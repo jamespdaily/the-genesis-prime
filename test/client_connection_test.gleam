@@ -6,6 +6,10 @@
 ////   counted only when the ask is answered, so a client that sends at the
 ////   rate through the rule's longest wait sends `per_second` times that wait
 ////   in seconds, rounded up, and the burst must hold it.
+//// - The client's own sending: one 0x637 per rendered frame while a dash lasts
+////   (UpdatePlayerMovement 0x1403a25c0, GameFormula 268 and 283), capped by
+////   video.framerateMax, default 120 and clamp 180 (0x140c3fea0), and not
+////   capped with vertical sync on (RunFramePass 0x1400094f0).
 //// - The rules' longest waits, in their doc comments: STS one ask; auth two
 ////   asks in a row; game two asks in a row and five claim retries of 100 ms.
 
@@ -15,13 +19,19 @@ import genesis_prime
 import genesis_prime/client_connection.{
   AskStore, BurstBelowOne, BurstBelowWait, Continue, Done, PerSecondBelowOne,
 }
+import genesis_prime/server
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, Ask, AskId, Effects, EffectsThenAsk, Log,
   LogInfo, LogLine, Stop,
 }
 import genesis_prime/store
+import gleam/int
+import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
+import gleam/string
 import owned_test
+import simplifile
 import spawn_support
 
 pub fn a_bucket_that_holds_less_than_one_or_never_fills_is_refused_test() -> Nil {
@@ -71,11 +81,7 @@ pub fn each_rules_bucket_in_the_servers_settings_holds_what_a_client_sends_at_th
   // server that is started sets them for real.
   envoy.set("GENESIS_GAME_ADDRESS", "127.0.0.1")
   envoy.set("GENESIS_REALM_NAME", "Test")
-  let settings =
-    genesis_prime.settings(
-      tables: character_tables.shared(),
-      spawns: spawn_support.key_without_spawns(),
-    )
+  let settings = the_servers_settings()
   let sts = settings.login.sts.settings
   let auth = settings.login.auth.settings
   let game = settings.game.settings
@@ -92,6 +98,216 @@ pub fn each_rules_bucket_in_the_servers_settings_holds_what_a_client_sends_at_th
   assert client_connection.burst(game.rate)
     >= sent_through(game.rate, 2 * game.ask_deadline_ms + 5 * 100)
     as "game asks twice in a row, and a Sessions that is not running is claimed from five times, 100 ms apart"
+  assert client_connection.per_second(game.rate)
+    >= vertical_sync_frames_a_second + other_frames_a_second
+    as "the game bucket fills by what a client with vertical sync sends in a second, and the 20 a second every other frame together peaked at in the recording (its world-entry burst)"
+  assert client_connection.per_second(sts.rate) >= pings_a_second
+    as "STS fills by the ping's one each 500 ms (opcode.0x0)"
+  assert client_connection.per_second(auth.rate) >= pings_a_second
+    as "auth fills by the ping's one each 500 ms (opcode.0x0)"
+}
+
+/// A client with vertical sync on has no frame cap (RunFramePass 0x1400094f0),
+/// so the display sets the rate. 540 Hz is the highest display the server
+/// allows for: a server guess.
+const vertical_sync_frames_a_second = 540
+
+/// Every frame that is not a 0x637, together, at most in any second of the
+/// recording of a dashing client (its world-entry burst).
+const other_frames_a_second = 20
+
+/// The ping: at most one each 500 ms on a connection (opcode.0x0).
+const pings_a_second = 2
+
+fn the_servers_settings() -> server.Settings {
+  envoy.set("GENESIS_GAME_ADDRESS", "127.0.0.1")
+  envoy.set("GENESIS_REALM_NAME", "Test")
+  genesis_prime.settings(
+    tables: character_tables.shared(),
+    spawns: spawn_support.key_without_spawns(),
+  )
+}
+
+/// The index of the first of `frames` frames that the bucket refuses, when a
+/// client sends frame `i` at `frame_at(i)` ms after it connected, from a full
+/// bucket, or from one `emptied` by `burst` frames at the time of the first.
+fn first_refused(
+  rate rate: client_connection.Bucket,
+  emptied emptied: Bool,
+  frames frames: Int,
+  frame_at frame_at: fn(Int) -> Int,
+) -> Result(Int, Nil) {
+  let link =
+    client_connection.link(
+      connection: step.ConnectionId(1),
+      peer: step.Peer(address: "127.0.0.1", port: 1),
+      seed: <<0>>,
+      bucket: rate,
+      now: step.Now(monotonic_ms: 0, filetime: 0),
+    )
+  let link = case emptied {
+    False -> Ok(link)
+    True ->
+      int.range(
+        from: 0,
+        to: client_connection.burst(rate),
+        with: Ok(link),
+        run: fn(link, _) { result.try(link, charged_at(_, 0)) },
+      )
+  }
+  case link {
+    Error(_) -> Error(Nil)
+    Ok(link) -> refused_from(link, 0, frames, frame_at)
+  }
+}
+
+fn refused_from(
+  link: client_connection.Link,
+  index: Int,
+  frames: Int,
+  frame_at: fn(Int) -> Int,
+) -> Result(Int, Nil) {
+  case index >= frames {
+    True -> Error(Nil)
+    False ->
+      case charged_at(link, frame_at(index)) {
+        Ok(link) -> refused_from(link, index + 1, frames, frame_at)
+        Error(_) -> Ok(index)
+      }
+  }
+}
+
+fn charged_at(
+  link: client_connection.Link,
+  monotonic_ms: Int,
+) -> Result(
+  client_connection.Link,
+  client_connection.Handled(client_connection.Link),
+) {
+  client_connection.charge(
+    session: link,
+    link:,
+    now: step.Now(monotonic_ms:, filetime: 0),
+    about: step.no_one,
+    relinked: fn(link) { link },
+  )
+}
+
+/// The game bucket of the server's settings.
+fn game_bucket() -> client_connection.Bucket {
+  the_servers_settings().game.settings.rate
+}
+
+pub fn the_game_bucket_takes_every_frame_the_recorded_dashing_client_sent_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let assert Ok(text) =
+    simplifile.read("test/wire_recording/2026-11-28-dash-frame-times.txt")
+  let times =
+    string.split(text, "\n")
+    |> list.filter(fn(line) { line != "" && !string.starts_with(line, "#") })
+    |> list.map(fn(line) {
+      let assert Ok(ms) = int.parse(line)
+      ms
+    })
+  assert list.length(times) == 632
+    as "the extract holds the 632 outer frames the client sent"
+  let at = fn(index) {
+    let assert Ok(ms) = list.drop(times, index) |> list.first
+    ms
+  }
+  assert first_refused(
+      rate: game_bucket(),
+      emptied: False,
+      frames: 632,
+      frame_at: at,
+    )
+    == Error(Nil)
+    as "the client sent them all, so none may be refused (the 632nd, at 31754 ms, found a bucket of 210 empty)"
+}
+
+pub fn a_client_sending_at_the_most_the_clients_code_allows_is_never_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rate = game_bucket()
+  // Each row is held for 60 s at exactly that many frames a second.
+  let rows = [
+    // One 0x637 per rendered frame at the default video.framerateMax 120, a
+    // dash (UpdatePlayerMovement 0x1403a25c0 flushes every frame).
+    #("120 a second: the default frame cap", 120),
+    // The setting's clamp (0x140c3fea0).
+    #("180 a second: the frame cap's clamp", 180),
+    // 180 frames, each with the timer's and the direct flush's 0x637
+    // (opcode.0x637.client_clock), and the 2 pings.
+    #("362 a second: two 0x637 in each frame at the clamp, and the pings", 362),
+    // A server guess, not a client fact: see vertical_sync_frames_a_second.
+    #(
+      "540 a second: vertical sync, no frame cap (a server guess)",
+      vertical_sync_frames_a_second,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, per_second) = row
+    let frame_at = fn(index) { index * 1000 / per_second }
+    assert first_refused(
+        rate:,
+        emptied: False,
+        frames: per_second * 60,
+        frame_at:,
+      )
+      == Error(Nil)
+      as { name <> ", from a full bucket" }
+    assert first_refused(
+        rate:,
+        emptied: True,
+        frames: per_second * 60,
+        frame_at:,
+      )
+      == Error(Nil)
+      as { name <> ", from an empty bucket" }
+  })
+}
+
+pub fn a_client_sending_past_the_most_any_client_does_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rate = game_bucket()
+  let burst = client_connection.burst(rate)
+  let per_second = client_connection.per_second(rate)
+  assert first_refused(
+      rate:,
+      emptied: False,
+      frames: burst + 5,
+      frame_at: fn(_) { 0 },
+    )
+    == Ok(burst)
+    as "the burst plus one frames in one instant: the one past the burst is refused"
+  // Twice the rate drains the bucket by `per_second` a second, so it runs out
+  // after burst / per_second seconds (less the one the first frame spends), and not before.
+  let twice = fn(index) { index * 1000 / { 2 * per_second } }
+  let assert Ok(index) =
+    first_refused(
+      rate:,
+      emptied: False,
+      frames: 2 * burst + 10,
+      frame_at: twice,
+    )
+    as "twice the rate from a full bucket is refused when the bucket runs out"
+  let runs_out_ms = { burst - 1 } * 1000 / per_second
+  assert twice(index) >= runs_out_ms
+    && twice(index) <= runs_out_ms + 1000 / per_second
+    as "twice the rate is refused after burst / per_second seconds, not before"
+  // One frame a second over the rate drains it by one a second: the burst's
+  // seconds, less the one the first frame spends.
+  let over = fn(index) { index * 1000 / { per_second + 1 } }
+  let assert Ok(index) =
+    first_refused(
+      rate:,
+      emptied: False,
+      frames: { per_second + 1 } * { burst + 10 },
+      frame_at: over,
+    )
+    as "one frame a second over the rate from a full bucket is refused after the burst"
+  assert over(index) >= { burst - 1 } * 1000 - 50
+    && over(index) <= { burst - 1 } * 1000 + 50
+    as "one frame a second over the rate is refused after burst seconds, never before"
 }
 
 /// A flow over a session that is its unread bytes, each byte one item. A 1
