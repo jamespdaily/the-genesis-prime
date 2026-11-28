@@ -29,12 +29,13 @@ running(Pid) ->
     Running.
 
 %% How many asks an open connection keeps for a late answer or the end of
-%% their target: the Running record's kept dictionary.
+%% their target: the Running record's kept asks, `step/asking`'s `Kept`, whose one
+%% field is the dictionary of the kept asks' monitors.
 kept_asks(Pid) ->
-    {running, _Socket, _Script, _State, _Wire, _At, _TakenMs, _Reading, Kept,
-     _Watches, _Timers, _Stopping, _ClosedBy}
+    {running, _Socket, _Script, _State, _Wire, _At, _TakenMs, _Reading,
+     {kept, Monitors}, _Watches, _Timers, _Stopping, _ClosedBy}
         = running(Pid),
-    maps:size(Kept).
+    maps:size(Monitors).
 
 %% The buffer, in bytes, of an open connection's socket, which bounds what one
 %% read of it holds: the Running record's socket.
