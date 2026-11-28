@@ -198,11 +198,17 @@ pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a
       dagun: dagun.unit_id,
       pongs: #(1, 2),
     )
-  let #(ally_read, second_have, landed) =
-    list.fold([1, 2, 3, 4], #(walked, second_have, []), fn(so_far, _) {
-      let #(read, second_have, landed) = so_far
+  // A fire's heal go lists the ally only when the ally's answer to the heal strike reaches the
+  // caster inside the round's 1000 ms deadline on the driven clock (strike_tell.deadline_ms).
+  // The answer travels through the map in real time, which the driven clock does not wait for, so
+  // the test reads the heal's go before it advances the clock to the next blow.
+  let #(ally_read, second_have, landed, _) =
+    list.fold([1, 2, 3, 4], #(walked, second_have, [], False), fn(so_far, _) {
+      let #(read, second_have, landed, fired_at_the_blow_before) = so_far
       let landed_before = list.length(blows_on(frames: read, unit: ally_unit))
       let missed_before = list.length(game_client.missed_in(frames: read))
+      let heals_before =
+        list.length(heal_amounts_on(frames: read, unit: ally_unit))
       driven_time.advance(time:, ms: interval_ms)
       let #(more, second_have) =
         game_client.read_until(game: ally, have: second_have, found: fn(frames) {
@@ -211,12 +217,29 @@ pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a
           || list.length(game_client.missed_in(frames: seen)) > missed_before
         })
       let read = list.append(read, more)
+      let blow_landed =
+        list.length(blows_on(frames: read, unit: ally_unit)) > landed_before
+      let fires = blow_landed && !fired_at_the_blow_before
+      let #(go, second_have) = case fires {
+        True ->
+          game_client.read_until(
+            game: ally,
+            have: second_have,
+            found: fn(frames) {
+              list.length(heal_amounts_on(
+                frames: list.append(read, frames),
+                unit: ally_unit,
+              ))
+              > heals_before
+            },
+          )
+        False -> #([], second_have)
+      }
       #(
-        read,
+        list.append(read, go),
         second_have,
-        list.append(landed, [
-          list.length(blows_on(frames: read, unit: ally_unit)) > landed_before,
-        ]),
+        list.append(landed, [blow_landed]),
+        fires,
       )
     })
   let blows = blows_on(frames: ally_read, unit: ally_unit)
