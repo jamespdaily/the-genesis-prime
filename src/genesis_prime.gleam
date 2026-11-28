@@ -513,21 +513,8 @@ const game_max_connections = 2400
 /// `burst` what it may send at once. A rule counts the frames that wait for an
 /// ask only when the ask is answered, so `burst` holds what a client sends at
 /// the rate through the rule's longest wait (`client_connection.bucket`
-/// refuses less):
-/// - STS: `per_second` 4 holds the ping (one each 500 ms, so 2 a second) and
-///   a handful of requests; one ask, 5 s, so 4 * 5 = 20.
-/// - auth: the same 4 a second; two asks in a row, 10 s, so 4 * 10 = 40.
-/// - game: one 0x637 per rendered frame while a dash lasts (500 ms,
-///   GameFormula 268 and 283), flushed each frame by UpdatePlayerMovement
-///   0x1403a25c0, and the frame rate is capped by `video.framerateMax`, default
-///   120 and clamp 180 (0x140c3fea0), unless vertical sync is on, which has no
-///   cap (RunFramePass 0x1400094f0). So `per_second` 600 is the server's guess
-///   for a client with vertical sync on: a display of up to 540 Hz, and the 20
-///   a second every other frame together peaked at in the recording of a live
-///   session (its world-entry burst). A client that sent a 0x637 per frame at
-///   about 120 a second was closed by the 20 a second this had before. Two
-///   asks in a row and the claim's retries, 2 * 5 s + 5 * 100 ms = 10.5 s, so
-///   600 * 10.5 = 6,300.
+/// refuses less). STS: `per_second` 4 holds the ping (one each 500 ms, so 2 a
+/// second) and a handful of requests; one ask, 5 s, so 4 * 5 = 20.
 fn sts_rate() -> Bucket {
   rate(
     burst: 20,
@@ -536,6 +523,7 @@ fn sts_rate() -> Bucket {
   )
 }
 
+/// The same 4 a second; two asks in a row, 10 s, so 4 * 10 = 40.
 fn auth_rate() -> Bucket {
   rate(
     burst: 40,
@@ -544,6 +532,16 @@ fn auth_rate() -> Bucket {
   )
 }
 
+/// A client that dashes sends one 0x637 per rendered frame for 500 ms
+/// (GameFormula 268 and 283), flushed each frame by UpdatePlayerMovement
+/// 0x1403a25c0. The frame rate is capped by `video.framerateMax`, default 120
+/// and clamp 180 (0x140c3fea0), unless vertical sync is on, which has no cap
+/// (RunFramePass 0x1400094f0). So `per_second` 600 is the server's guess for a
+/// client with vertical sync on: a display of up to 540 Hz, and the 20 a second
+/// every other frame together peaked at in the recording of a live session (its
+/// world-entry burst). The 20 a second this had before closed a client at about
+/// 120 a second. Two asks in a row and the claim's retries, 2 * 5 s + 5 * 100 ms
+/// = 10.5 s, so 600 * 10.5 = 6,300.
 fn game_rate() -> Bucket {
   rate(
     burst: 6300,

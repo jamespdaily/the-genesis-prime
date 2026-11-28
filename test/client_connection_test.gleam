@@ -25,6 +25,7 @@ import genesis_prime/step.{
   LogInfo, LogLine, Stop,
 }
 import genesis_prime/store
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -176,23 +177,17 @@ fn refused_from(
   frames: Int,
   frame_at: fn(Int) -> Int,
 ) -> Result(Int, Nil) {
-  case index >= frames {
-    True -> Error(Nil)
-    False ->
-      case charged_at(link, frame_at(index)) {
-        Ok(link) -> refused_from(link, index + 1, frames, frame_at)
-        Error(_) -> Ok(index)
-      }
+  use <- bool.guard(when: index >= frames, return: Error(Nil))
+  case charged_at(link, frame_at(index)) {
+    Ok(link) -> refused_from(link, index + 1, frames, frame_at)
+    Error(Nil) -> Ok(index)
   }
 }
 
 fn charged_at(
   link: client_connection.Link,
   monotonic_ms: Int,
-) -> Result(
-  client_connection.Link,
-  client_connection.Handled(client_connection.Link),
-) {
+) -> Result(client_connection.Link, Nil) {
   client_connection.charge(
     session: link,
     link:,
@@ -200,6 +195,7 @@ fn charged_at(
     about: step.no_one,
     relinked: fn(link) { link },
   )
+  |> result.replace_error(Nil)
 }
 
 /// The game bucket of the server's settings.
@@ -235,7 +231,7 @@ pub fn the_game_bucket_takes_every_frame_the_recorded_dashing_client_sent_test()
 }
 
 pub fn a_client_sending_at_the_most_the_clients_code_allows_is_never_refused_test() -> Nil {
-  use <- owned_test.run(60_000)
+  use <- owned_test.run(10_000)
   let rate = game_bucket()
   // Each row is held for 60 s at exactly that many frames a second.
   let rows = [
@@ -276,7 +272,7 @@ pub fn a_client_sending_at_the_most_the_clients_code_allows_is_never_refused_tes
 }
 
 pub fn a_client_sending_past_the_most_any_client_does_is_refused_test() -> Nil {
-  use <- owned_test.run(60_000)
+  use <- owned_test.run(10_000)
   let rate = game_bucket()
   let burst = client_connection.burst(rate)
   let per_second = client_connection.per_second(rate)
