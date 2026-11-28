@@ -451,8 +451,9 @@ pub fn a_medic_kills_a_planted_beast_with_paralytic_surge_and_a_watcher_reads_th
       cast_id: 2,
     )
   assert healths
-    == healths_after(
-      hits: critical_hits_on(beast_unit, in: fight),
+    == game_client.healths_after(
+      from: 52,
+      hits: game_client.critical_hits_on(unit: beast_unit, in: fight),
       normal: 14,
       critical: 21,
     )
@@ -758,8 +759,9 @@ pub fn an_espers_telekinetic_strike_hits_only_the_beast_inside_its_never_drawn_t
       cast_id: 2,
     )
   assert healths
-    == healths_after(
-      hits: critical_hits_on(ahead, in: fight),
+    == game_client.healths_after(
+      from: 52,
+      hits: game_client.critical_hits_on(unit: ahead, in: fight),
       normal: 35,
       critical: 53,
     )
@@ -890,7 +892,8 @@ fn press_until_a_hit(
     list.find(game_client.health_in(frames:), fn(health) { health.0 == beast })
   {
     Ok(health) -> {
-      let assert [critical] = critical_hits_on(beast, in: frames)
+      let assert [critical] =
+        game_client.critical_hits_on(unit: beast, in: frames)
         as "one hit on the Beast"
       #(have, health.1, critical)
     }
@@ -905,38 +908,6 @@ fn press_until_a_hit(
         cast_id: cast_id + 1,
       )
   }
-}
-
-/// Whether each hit of the frames on the unit was a critical hit, in order.
-fn critical_hits_on(unit: Int, in frames: List(Frame)) -> List(Bool) {
-  game_client.fight_in(frames:)
-  |> list.flat_map(fn(event) {
-    case event {
-      game_client.Went(targets:, ..) -> targets
-      _ -> []
-    }
-  })
-  |> list.filter(fn(target) { target.0 == unit })
-  |> list.flat_map(fn(target) { list.map(target.1, fn(blow) { blow.critical }) })
-}
-
-/// The Beast's health after each hit, from its 52, a hit being `normal` or, when
-/// critical, `critical`, and never below 0.
-fn healths_after(
-  hits hits: List(Bool),
-  normal normal: Int,
-  critical critical: Int,
-) -> List(Int) {
-  list.scan(hits, 52, fn(health, is_critical) {
-    int.max(
-      health
-        - case is_critical {
-        True -> critical
-        False -> normal
-      },
-      0,
-    )
-  })
 }
 
 // ------------------------------------------- a creature fights back, on the whole server
