@@ -112,10 +112,9 @@ fn join_as(
     OwnEvent(Asked(
       caller: CallerId(caller),
       message: Join(
-        connection: ConnectionId(connection),
+        joiner: step.ConnectionId(connection),
         character:,
         place: place_support.live_character_place(),
-        stay: map_support.stay(count: 1),
         alive: True,
         hidden: set.new(),
       ),
@@ -147,6 +146,8 @@ fn without_sends(
     case effect {
       OwnEffect(step.Send(..)) -> False
       OwnEffect(Reply(..))
+      | OwnEffect(step.Register(..))
+      | OwnEffect(step.Unregister(..))
       | OwnEffect(step.StartCreature(..))
       | OwnEffect(step.StartServiceTimer(..))
       | OwnEffect(step.CancelServiceTimer(..))
@@ -169,23 +170,28 @@ fn unit_of(taken: ServiceStep(map_message.Outgoing), caller: Int) -> Int {
   unit.unit_id
 }
 
-pub fn the_first_join_is_unit_1_with_a_watch_on_the_connection_and_the_maps_incarnation_test() -> Nil {
+pub fn the_first_join_is_unit_1_registered_and_watched_by_its_address_with_the_maps_incarnation_test() -> Nil {
   use <- owned_test.run(5000)
   let #(_, taken) = join(state: started(), connection: 7, caller: 1)
+  let first_address = map_support.address_for(incarnation:, number: 1, rank: 7)
   assert support.effects_of(taken)
     == [
-      Watch(WatchId(1), Connection(ConnectionId(7))),
+      OwnEffect(step.Register(
+        group: step.Unit(first_address),
+        member: Connection(ConnectionId(7)),
+      )),
+      Watch(WatchId(1), step.Unit(first_address)),
       OwnEffect(Reply(
         CallerId(1),
         answer_of(
           character: map_support.character(107),
           unit_id: 1,
           body: row_10_body(),
-          address: map_support.address_for(incarnation:, number: 1, joiner: 7),
+          address: first_address,
         ),
       )),
     ]
-    as "the player's connection is watched, then the join is answered with the unit of the Join's character at the Join's place, in the map's realm, with the body of its look: unit ids start at 1"
+    as "the player's connection is registered for its unit's address, the unit is watched, then the join is answered with the unit of the Join's character at the Join's place, in the map's realm, with the body of its look: unit ids start at 1"
 }
 
 pub fn started_starts_the_sweep_timer_and_stopping_stops_the_rule_test() -> Nil {
@@ -209,16 +215,21 @@ pub fn each_join_gets_the_next_unit_id_and_its_own_watch_test() -> Nil {
   let #(_, second) = join(state:, connection: 8, caller: 2)
   assert unit_of(first, 1) == 1
   assert unit_of(second, 2) == 2
+  let second_address = map_support.address_for(incarnation:, number: 2, rank: 8)
   assert without_sends(support.effects_of(second))
     == [
-      Watch(WatchId(2), Connection(ConnectionId(8))),
+      OwnEffect(step.Register(
+        group: step.Unit(second_address),
+        member: Connection(ConnectionId(8)),
+      )),
+      Watch(WatchId(2), step.Unit(second_address)),
       OwnEffect(Reply(
         CallerId(2),
         answer_of(
           character: map_support.character(108),
           unit_id: 2,
           body: row_10_body(),
-          address: map_support.address_for(incarnation:, number: 2, joiner: 8),
+          address: second_address,
         ),
       )),
     ]
@@ -302,7 +313,19 @@ pub fn a_players_connection_ending_removes_the_player_so_its_next_join_is_a_new_
   use <- owned_test.run(5000)
   let #(state, first) = join(state: started(), connection: 7, caller: 1)
   let #(state, ended) = feed(state, WatchEnded(WatchId(1)))
-  assert ended == Effects([]) as "the player is removed; nothing is sent"
+  assert ended
+    == Effects([
+      OwnEffect(
+        step.Unregister(
+          group: step.Unit(map_support.address_for(
+            incarnation:,
+            number: 1,
+            rank: 7,
+          )),
+        ),
+      ),
+    ])
+    as "the player is removed and its address's group emptied; nothing is sent"
   let #(_, again) = join(state:, connection: 7, caller: 2)
   assert unit_of(first, 1) == 1
   assert unit_of(again, 2) == 2
@@ -324,7 +347,7 @@ pub fn a_character_whose_look_the_tables_lack_is_answered_with_fewer_visuals_tes
           character: unknown,
           unit_id: 1,
           body: [],
-          address: map_support.address_for(incarnation:, number: 1, joiner: 7),
+          address: map_support.address_for(incarnation:, number: 1, rank: 7),
         ),
       ),
     ]
@@ -385,7 +408,7 @@ fn leave(
     state,
     OwnEvent(Asked(
       caller: CallerId(caller),
-      message: Leave(connection: ConnectionId(connection)),
+      message: Leave(unit: map_support.unit(state:, connection:)),
     )),
   )
 }
@@ -394,33 +417,30 @@ pub fn a_leave_removes_the_player_and_its_unit_drops_its_watch_and_is_answered_l
   use <- owned_test.run(5000)
   let #(state, first) = join(state: started(), connection: 7, caller: 1)
   let #(state, other) = join(state:, connection: 8, caller: 2)
+  let first_address = map_support.address_for(incarnation:, number: 1, rank: 7)
+  let second_address = map_support.address_for(incarnation:, number: 2, rank: 8)
   let #(state, left) = leave(state:, connection: 7, caller: 3)
   assert support.effects_of(left)
     == [
+      OwnEffect(step.Unregister(group: step.Unit(first_address))),
       Unwatch(WatchId(1)),
       OwnEffect(step.Send(
-        Connection(ConnectionId(8)),
-        map_message.Noticed(
-          stay: map_support.stay(count: 1),
-          notice: map_message.PlayerUnseen(
-            unit_id: unit_of(first, 1),
-            generation: generation.first(),
-          ),
-        ),
+        step.Unit(second_address),
+        map_message.Noticed(notice: map_message.PlayerUnseen(
+          unit_id: unit_of(first, 1),
+          generation: generation.first(),
+        )),
       )),
       OwnEffect(step.Send(
-        Connection(ConnectionId(8)),
-        map_message.Noticed(
-          stay: map_support.stay(count: 1),
-          notice: map_message.UnseenBy(
-            by: ConnectionId(7),
-            generation: generation.after(generation: generation.first()),
-          ),
-        ),
+        step.Unit(second_address),
+        map_message.Noticed(notice: map_message.UnseenBy(
+          by: map_support.address_for(incarnation:, number: 1, rank: 7),
+          generation: generation.after(generation: generation.first()),
+        )),
       )),
       OwnEffect(Reply(CallerId(3), Left)),
     ]
-    as "the connection's watch, which the join opened as watch 1, is dropped: the connection goes on after its camp, so the map must not hold it as a player; the other player, who saw it, is told its unit is unseen (its 0x355) and its viewer 7 is gone; then the leave is answered"
+    as "the unit's group is emptied and its watch, which the join opened as watch 1, is dropped: the connection goes on after its camp, so the map must not hold it as a player; the other player, who saw it, is told its unit is unseen (its 0x355) and its viewer 7 is gone; then the leave is answered"
   assert support.logs(left) == []
   let #(_, again) = join(state:, connection: 7, caller: 4)
   assert unit_of(first, 1) == 1 && unit_of(other, 2) == 2
@@ -428,8 +448,14 @@ pub fn a_leave_removes_the_player_and_its_unit_drops_its_watch_and_is_answered_l
     as "opcode.0x262: a later play is a new unit with a unit id never given before, the client refuses one it has seen"
   assert support.logs_of(step: again, level: LogError) == []
     as "the connection was not in the map any more, so its join is no second join"
-  assert support.watches(again) == [#(WatchId(3), Connection(ConnectionId(7)))]
-    as "and it is watched again, under a new watch id"
+  assert support.watches(again)
+    == [
+      #(
+        WatchId(3),
+        step.Unit(map_support.address_for(incarnation:, number: 3, rank: 7)),
+      ),
+    ]
+    as "and its new unit is watched, under a new watch id"
 }
 
 pub fn a_leave_from_a_connection_not_in_the_map_logs_an_error_changes_nothing_and_is_answered_left_test() -> Nil {
@@ -441,10 +467,10 @@ pub fn a_leave_from_a_connection_not_in_the_map_logs_an_error_changes_nothing_an
   assert line.about
     == step.About(
       ..step.no_one,
-      connection: Some(ConnectionId(9)),
+      unit: Some(map_support.unit(state:, connection: 9)),
       map: Some(MapId(world_id: 3460, instance: 0)),
     )
-    as "the line is about the connection and the map"
+    as "the line is about the unit and the map"
   assert support.replies(left) == [#(CallerId(2), Left)]
     as "the answer lets the connection go on"
   assert support.watches(left) == []

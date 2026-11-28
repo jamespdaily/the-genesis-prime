@@ -56,9 +56,15 @@ const first_player = 2
 /// The viewer's connection, the one `game_connection_support.in_world` holds.
 const viewer = 1
 
+/// The address the map issues the viewer's player: the second join of its run, after the
+/// first player's.
+fn viewers_address() -> UnitAddress {
+  map_support.address_for(incarnation: 1, number: 2, rank: viewer)
+}
+
 /// The address the map issues the first player: the first join of its run.
 fn first_players_address() -> UnitAddress {
-  map_support.address_for(incarnation: 1, number: 1, joiner: first_player)
+  map_support.address_for(incarnation: 1, number: 1, rank: first_player)
 }
 
 fn beast() -> Spawn {
@@ -84,7 +90,7 @@ fn standing() -> Scene {
     legal_order_support.settle(legal_order_support.scene(
       map: map_state,
       creature: state,
-      viewer: game_connection_support.in_world(),
+      viewer: game_connection_support.in_world_at(address: viewers_address()),
       mail: list.append(
         legal_order_support.mail_of_the_map(joined),
         legal_order_support.mail_of_the_creature(started),
@@ -151,10 +157,9 @@ fn viewer_joins() -> Mail {
       OwnEvent(Asked(
         caller: CallerId(viewer),
         message: map_message.Join(
-          connection: ConnectionId(viewer),
+          joiner: ConnectionId(viewer),
           character: map_support.character(100 + viewer),
           place: spawns.at(0.0),
-          stay: map_support.stay(count: 1),
           alive: True,
           hidden: set.new(),
         ),
@@ -173,7 +178,7 @@ fn moves(x x: Float, seq seq: Int, name name: String) -> Mail {
     input: ToMap(
       OwnEvent(
         Told(map_message.Moved(
-          connection: ConnectionId(viewer),
+          unit: viewers_address(),
           place: spawns.at(x),
           seq:,
         )),
@@ -608,7 +613,7 @@ fn first_player_moves_out(seq seq: Int) -> Mail {
     input: ToMap(
       OwnEvent(
         Told(map_message.Moved(
-          connection: ConnectionId(first_player),
+          unit: first_players_address(),
           place: spawns.at(spawns.far),
           seq:,
         )),
@@ -741,7 +746,7 @@ pub fn legal_order_support_refuses_mail_to_a_creature_from_any_sender_but_its_ma
     legal_order_support.scene(
       map: standing().map,
       creature: creature_state_of(scene: standing()),
-      viewer: game_connection_support.in_world(),
+      viewer: game_connection_support.in_world_at(address: viewers_address()),
       mail: [mail(FromConnection)],
     )
   })
