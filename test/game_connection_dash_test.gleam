@@ -27,14 +27,13 @@ import gleam/list
 import owned_test
 import resource_frames_support
 
-/// A 0x015C of this direction, inside 0x038C: the direction in 3 bits.
-fn dash_message(direction direction: Int) -> BitArray {
-  connection_support.world_message(message_id: 0x015C, body: <<direction>>)
-}
-
-/// A 0x00DE of this direction, inside 0x038C: the direction in 3 bits.
-fn press_message(direction direction: Int) -> BitArray {
-  connection_support.world_message(message_id: 0x00DE, body: <<direction>>)
+/// A dash message of this number (0x015C, 0x00DE) of this direction, inside 0x038C: the
+/// direction in 3 bits.
+fn dash_message(
+  message_id message_id: Int,
+  direction direction: Int,
+) -> BitArray {
+  connection_support.world_message(message_id:, body: <<direction>>)
 }
 
 /// The tests' player in the world, with the unit id of its 0x262.
@@ -62,7 +61,10 @@ pub fn a_dash_pays_100_writes_0x935_of_stat_9_to_the_player_only_and_tells_no_vi
   use <- owned_test.run(10_000)
   let #(state, unit_id) = in_world()
   let #(_, taken) =
-    connection_support.read(state:, bytes: dash_message(direction: 1))
+    connection_support.read(
+      state:,
+      bytes: dash_message(message_id: 0x015C, direction: 1),
+    )
   assert connection_support.written_ids(taken) == [0x0935]
     as "one frame to the player's own client: no 0x07FF, since the client holds no cast of a dash"
   assert resource_frames_support.changes_written(taken)
@@ -82,14 +84,23 @@ pub fn a_dash_with_less_than_100_or_by_a_dead_player_is_dropped_with_a_log_and_t
   use <- owned_test.run(10_000)
   let #(state, unit_id) = in_world()
   let #(state, _) =
-    connection_support.read(state:, bytes: dash_message(direction: 1))
+    connection_support.read(
+      state:,
+      bytes: dash_message(message_id: 0x015C, direction: 1),
+    )
   let #(state, second) =
-    connection_support.read(state:, bytes: dash_message(direction: 3))
+    connection_support.read(
+      state:,
+      bytes: dash_message(message_id: 0x015C, direction: 3),
+    )
   assert resource_frames_support.changes_written(second)
     == [UnitFloatStatChanged(unit_id:, stat_id: 9, value: float32.to_bits(0.0))]
     as "the second dash empties it"
   let #(_, stale) =
-    connection_support.read(state:, bytes: dash_message(direction: 2))
+    connection_support.read(
+      state:,
+      bytes: dash_message(message_id: 0x015C, direction: 2),
+    )
   let assert [line] = support.logs_of(step: stale, level: step.LogWarning)
     as "one log line: the client's own press check refuses a dash below 100 before sending it, so this client holds a stale value"
   assert support.says(line, "0x015C")
@@ -99,7 +110,10 @@ pub fn a_dash_with_less_than_100_or_by_a_dead_player_is_dropped_with_a_log_and_t
   assert !support.stops(stale) as "a stale client is not ended"
   let #(dead, _) = connection_support.killed(in_world().0)
   let #(_, by_dead) =
-    connection_support.read(state: dead, bytes: dash_message(direction: 4))
+    connection_support.read(
+      state: dead,
+      bytes: dash_message(message_id: 0x015C, direction: 4),
+    )
   let assert [dead_line] =
     support.logs_of(step: by_dead, level: step.LogWarning)
     as "a dead player's dash is dropped with a line: the client's press check refuses it"
@@ -117,7 +131,10 @@ pub fn a_dash_direction_the_client_never_sends_ends_the_connection_test() -> Nil
   let #(state, _) = in_world()
   list.each([0, 5, 7], fn(direction) {
     let #(_, taken) =
-      connection_support.read(state:, bytes: dash_message(direction:))
+      connection_support.read(
+        state:,
+        bytes: dash_message(message_id: 0x015C, direction:),
+      )
     let assert [line] = support.logs_of(step: taken, level: step.LogError)
       as "0x14039f590 maps only the directions 1 to 4, and RequestDash returns on 0"
     assert support.says(line, "0x015C")
@@ -132,8 +149,8 @@ pub fn the_dash_timer_fires_through_the_connection_and_writes_0x935_test() -> Ni
   use <- owned_test.run(10_000)
   // The refill after a knockdown dash and after a press is the one timer.
   use message <- list.each([
-    dash_message(direction: 1),
-    press_message(direction: 1),
+    dash_message(message_id: 0x015C, direction: 1),
+    dash_message(message_id: 0x00DE, direction: 1),
   ])
   let #(state, unit_id) = in_world()
   let #(state, _) = connection_support.read(state:, bytes: message)
@@ -155,7 +172,10 @@ pub fn a_dash_press_pays_100_writes_0x935_of_stat_9_to_the_player_only_and_start
   use <- owned_test.run(10_000)
   let #(state, unit_id) = in_world()
   let #(_, taken) =
-    connection_support.read(state:, bytes: press_message(direction: 1))
+    connection_support.read(
+      state:,
+      bytes: dash_message(message_id: 0x00DE, direction: 1),
+    )
   assert connection_support.written_ids(taken) == [0x0935]
     as "one frame to the player's own client: the client holds no cast of a dash and waits for no answer (opcode.0xde)"
   assert resource_frames_support.changes_written(taken)
@@ -179,14 +199,23 @@ pub fn two_dash_presses_empty_the_energy_and_a_third_is_dropped_with_the_true_va
   }
   // The directions of the live sitting: 01, 04, 03.
   let #(state, first) =
-    connection_support.read(state:, bytes: press_message(direction: 1))
+    connection_support.read(
+      state:,
+      bytes: dash_message(message_id: 0x00DE, direction: 1),
+    )
   assert resource_frames_support.changes_written(first) == energy(100.0)
   let #(state, second) =
-    connection_support.read(state:, bytes: press_message(direction: 4))
+    connection_support.read(
+      state:,
+      bytes: dash_message(message_id: 0x00DE, direction: 4),
+    )
   assert resource_frames_support.changes_written(second) == energy(0.0)
     as "the second press empties it"
   let #(_, third) =
-    connection_support.read(state:, bytes: press_message(direction: 3))
+    connection_support.read(
+      state:,
+      bytes: dash_message(message_id: 0x00DE, direction: 3),
+    )
   let assert [line] = support.logs_of(step: third, level: step.LogWarning)
     as "one log line: the client's own press check refuses a dash below 100, so this client holds a stale value"
   assert support.says(line, "0x00DE")
@@ -200,7 +229,10 @@ pub fn a_dash_press_by_a_dead_player_writes_the_true_energy_again_test() -> Nil 
   let #(dead, _) = connection_support.killed(in_world().0)
   let unit_id = in_world().1
   let #(_, taken) =
-    connection_support.read(state: dead, bytes: press_message(direction: 4))
+    connection_support.read(
+      state: dead,
+      bytes: dash_message(message_id: 0x00DE, direction: 4),
+    )
   let assert [line] = support.logs_of(step: taken, level: step.LogWarning)
     as "a dead player's press is dropped with a line: the client's press check refuses it (result 57)"
   assert support.says(line, "0x00DE")
@@ -217,7 +249,10 @@ pub fn a_dash_press_direction_the_client_never_sends_ends_the_connection_test() 
   let #(state, _) = in_world()
   list.each([0, 7], fn(direction) {
     let #(_, taken) =
-      connection_support.read(state:, bytes: press_message(direction:))
+      connection_support.read(
+        state:,
+        bytes: dash_message(message_id: 0x00DE, direction:),
+      )
     let assert [line] = support.logs_of(step: taken, level: step.LogError)
       as "0x14039ef50 gives no spell for any other direction, and 0x14039eff0 sends only after a spell is found"
     assert support.says(line, "0x00DE")
