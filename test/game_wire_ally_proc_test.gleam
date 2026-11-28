@@ -16,8 +16,10 @@ import game_wire_support.{
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/message/spell_started
 import genesis_prime/message/terrain_loaded.{TerrainLoaded}
+import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/result
 import login_support
 import owned_test
 import spell_tables
@@ -200,15 +202,16 @@ pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a
     )
   // A fire's heal go lists the ally only when the ally's answer to the heal strike reaches the
   // caster inside the round's 1000 ms deadline on the driven clock (strike_tell.deadline_ms).
-  // The answer travels through the map in real time, which the driven clock does not wait for, so
-  // the test reads the heal's go before it advances the clock to the next blow.
-  let #(ally_read, second_have, landed, _) =
-    list.fold([1, 2, 3, 4], #(walked, second_have, [], False), fn(so_far, _) {
-      let #(read, second_have, landed, fired_at_the_blow_before) = so_far
+  // The driven clock waits for the map's participants before each advance, so the answer is in
+  // time unless a process outside the clock (the scratch delay on the map's sends) holds it
+  // past the deadline. The test reads the heal's go before it advances the clock to the next
+  // blow, and the go's listing of the ally is left to the amount assertion at the end.
+  let #(ally_read, second_have, landed, fired) =
+    list.fold([1, 2, 3, 4], #(walked, second_have, [], []), fn(so_far, number) {
+      let #(read, second_have, landed, fired) = so_far
       let landed_before = list.length(blows_on(frames: read, unit: ally_unit))
       let missed_before = list.length(game_client.missed_in(frames: read))
-      let heals_before =
-        list.length(heal_amounts_on(frames: read, unit: ally_unit))
+      let goes_before = heal_goes_in(frames: read)
       driven_time.advance(time:, ms: interval_ms)
       let #(more, second_have) =
         game_client.read_until(game: ally, have: second_have, found: fn(frames) {
@@ -217,34 +220,42 @@ pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a
           || list.length(game_client.missed_in(frames: seen)) > missed_before
         })
       let read = list.append(read, more)
-      let blow_landed =
-        list.length(blows_on(frames: read, unit: ally_unit)) > landed_before
-      let fires = blow_landed && !fired_at_the_blow_before
+      let blows_now = list.length(blows_on(frames: read, unit: ally_unit))
+      let missed_now = list.length(game_client.missed_in(frames: read))
+      let blow_landed = blows_now > landed_before
+      let fired_before = result.unwrap(list.last(fired), False)
+      let fires = blow_landed && !fired_before
       let #(go, second_have) = case fires {
         True ->
           game_client.read_until(
             game: ally,
             have: second_have,
             found: fn(frames) {
-              list.length(heal_amounts_on(
-                frames: list.append(read, frames),
-                unit: ally_unit,
-              ))
-              > heals_before
+              let seen = list.append(read, frames)
+              heal_goes_in(frames: seen) > goes_before
+              || list.length(blows_on(frames: seen, unit: ally_unit))
+              > blows_now
+              || list.length(game_client.missed_in(frames: seen)) > missed_now
             },
           )
         False -> #([], second_have)
       }
+      let read = list.append(read, go)
+      let unfired =
+        "opcode.0x7f4: blow "
+        <> int.to_string(number)
+        <> " landed with no heal in the window before it, so the proc fires, and its heal's go is read before the next blow's frames"
+      assert !fires || heal_goes_in(frames: read) > goes_before as unfired
       #(
-        list.append(read, go),
+        read,
         second_have,
         list.append(landed, [blow_landed]),
-        fires,
+        list.append(fired, [fires]),
       )
     })
   let blows = blows_on(frames: ally_read, unit: ally_unit)
   let landed_count = list.count(landed, fn(blow_landed) { blow_landed })
-  let fire_count = list.count(fires_at(landed:), fn(fires) { fires })
+  let fire_count = list.count(fired, fn(fires) { fires })
   let deflected_count = list.length(game_client.missed_in(frames: ally_read))
   assert landed_count + deflected_count == 4
     as "the Dagun strikes the ally at each of its four ticks: a blow is read as a description or as a deflect (0x7fb), and each tick gave one of them"
@@ -318,15 +329,23 @@ pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a
   login_support.stop(started)
 }
 
-/// Whether the proc fires at each of the blows one interval apart, `landed` saying which
-/// landed: a landed blow fires when none fired at the blow before it (the window, longer than
-/// one interval and no longer than two, Spell4Effects 86457 `data_bits04`).
-fn fires_at(landed landed: List(Bool)) -> List(Bool) {
-  list.scan(landed, #(False, False), fn(before, blow_landed) {
-    let fires = blow_landed && !before.0
-    #(fires, blow_landed)
+/// How many goes (0x7f4) the frames hold for the casts the frames start of the heal 39127.
+fn heal_goes_in(frames frames: List(Frame)) -> Int {
+  let events = game_client.fight_in(frames:)
+  let heal_casts =
+    list.filter_map(events, fn(event) {
+      case event {
+        game_client.Started(cast_id:, spell4_id:, ..) if spell4_id == heal ->
+          Ok(cast_id)
+        _ -> Error(Nil)
+      }
+    })
+  list.count(events, fn(event) {
+    case event {
+      game_client.Went(cast_id:, ..) -> list.contains(heal_casts, cast_id)
+      _ -> False
+    }
   })
-  |> list.map(fn(entry) { entry.0 })
 }
 
 /// The amount of each description of the heal 39127's go the frames list on `unit`: every
