@@ -62,8 +62,17 @@ pub fn no_kept() -> Kept {
 pub type Start(answer) {
   /// The ask's outcome is known without a wait.
   Decided(outcome: Outcome(answer))
-  /// The request went to `pid`; its answer comes tagged `tag`.
-  Waiting(tag: Reference, sent: Sent, pid: Pid)
+  /// The request went to `target`; its answer comes tagged `tag`.
+  Waiting(tag: Reference, target: Target)
+}
+
+/// The process a request went to, which is running: a lookup that got no reply
+/// has no target (`Decided`).
+pub type Target {
+  /// A long-lived service: at the deadline it is left running.
+  Service(pid: Pid)
+  /// A worker started for this ask alone: at the deadline it is ended.
+  Worker(pid: Pid)
 }
 
 /// How a wait ended.
@@ -114,8 +123,7 @@ pub fn start(
 pub fn wait(
   answers _answers: Subject(#(Reference, answer)),
   tag _tag: Reference,
-  sent _sent: Sent,
-  pid _pid: Pid,
+  target _target: Target,
   parent _parent: Pid,
   kept _kept: Kept,
   deadline_ms _deadline_ms: Int,

@@ -573,7 +573,7 @@ pub fn observed_gate(
       ..settings,
       rule: Rule(
         ..settings.rule,
-        step: fn(state, input: step.ServiceInput(gate_rule.Message)) {
+        step: fn(state, input: step.QuietServiceInput(gate_rule.Message)) {
           process.send(into, input.event)
           gate_rule.step(state, input)
         },

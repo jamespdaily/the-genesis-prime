@@ -465,29 +465,27 @@ fn asked(
       case started {
         asking.Decided(outcome:) ->
           answered(running:, now: time.clock(), ask:, outcome:)
-        asking.Waiting(tag:, sent:, pid:) ->
-          waited(running:, ask:, tag:, sent:, pid:, deadline_ms:)
+        asking.Waiting(tag:, target:) ->
+          waited(running:, ask:, tag:, target:, deadline_ms:)
       }
     }
   }
 }
 
-/// Waits for the outcome of the ask whose request went to `pid`, keeps what the
+/// Waits for the outcome of the ask whose request went to `target`, keeps what the
 /// wait keeps and notes a stop that ended it, then takes the outcome.
 fn waited(
   running running: Running(settings, state, request, message, answer, outgoing),
   ask ask: Ask(request),
   tag tag: Reference,
-  sent sent: Sent,
-  pid pid: Pid,
+  target target: asking.Target,
   deadline_ms deadline_ms: Int,
 ) -> Running(settings, state, request, message, answer, outgoing) {
   let asking.Finished(waited:, kept:) =
     asking.wait(
       answers: running.answers,
       tag:,
-      sent:,
-      pid:,
+      target:,
       parent: running.parent,
       kept: running.kept,
       deadline_ms:,

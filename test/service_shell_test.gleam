@@ -31,11 +31,11 @@ import genesis_prime/login/guid
 import genesis_prime/service
 import genesis_prime/service/shell as service_shell
 import genesis_prime/step.{
-  type Address, type Event, type NoAsk, type ServiceEffect, type ServiceEvent,
-  type ServiceInput, type Step, Asked, CallerId, Connection, ConnectionId,
-  Creature, CreatureNotStarted, Effects, Input, Now, OwnEffect, OwnEvent, Reply,
-  Rule, Send, ServiceTimerFired, Sessions, Started, Stop, Stopping, TimerId,
-  Told, WatchEnded, WatchId,
+  type Address, type Event, type NoAsk, type QuietServiceInput,
+  type ServiceEffect, type ServiceEvent, type Step, Asked, CallerId, Connection,
+  ConnectionId, Creature, CreatureNotStarted, Effects, Input, Now, OwnEffect,
+  OwnEvent, Reply, Rule, Send, ServiceTimerFired, Sessions, Started, Stop,
+  Stopping, TimerId, Told, WatchEnded, WatchId,
 }
 import genesis_prime/step/runtime
 import genesis_prime/store.{AccountId}
@@ -726,7 +726,7 @@ pub fn a_service_found_at_an_address_is_found_there_when_its_first_step_sends_te
 
 /// What a service of the clock rule is asked, and what it answers with.
 type Clocked =
-  ServiceInput(clock_rule.Command)
+  QuietServiceInput(clock_rule.Command)
 
 /// A service of the clock rule that takes its time from `time`, tells `sink` each
 /// input it takes that is not an ask, finds a creature's address at `target` and

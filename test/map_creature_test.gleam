@@ -24,9 +24,9 @@ import connection_rule_support as support
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/creature_kind.{Kind, Kinds}
 import genesis_prime/step.{
-  type ServiceStep, CancelServiceTimer, CreatureNotStarted, LogError, OwnEffect,
-  OwnEvent, Reply, Send, ServiceTimerFired, StartCreature, StartServiceTimer,
-  WatchEnded, WatchId,
+  type QuietServiceStep, CancelServiceTimer, CreatureNotStarted, LogError,
+  OwnEffect, OwnEvent, Reply, Send, ServiceTimerFired, StartCreature,
+  StartServiceTimer, WatchEnded, WatchId,
 }
 import genesis_prime/table/id.{Spell4Id}
 import genesis_prime/world_map/map.{type State}
@@ -45,7 +45,7 @@ import spawn_support
 
 /// The one creature a step starts, with its watch.
 fn the_start(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> #(step.WatchId, step.CreatureStart) {
   let assert [only] = spawns.starts(taken) as "exactly one creature starts"
   only

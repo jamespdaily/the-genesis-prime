@@ -29,7 +29,7 @@ fn ask(
   state state: State,
   caller caller: Int,
   message message: account_session.Message,
-) -> #(State, step.ServiceStep(account_session.Outgoing)) {
+) -> #(State, step.QuietServiceStep(account_session.Outgoing)) {
   account_session.step(
     state,
     support.input(OwnEvent(Asked(caller: CallerId(caller), message:))),
@@ -39,7 +39,7 @@ fn ask(
 fn ended(
   state state: State,
   watch watch: Int,
-) -> #(State, step.ServiceStep(account_session.Outgoing)) {
+) -> #(State, step.QuietServiceStep(account_session.Outgoing)) {
   account_session.step(state, support.input(WatchEnded(watch: WatchId(watch))))
 }
 
@@ -216,8 +216,8 @@ fn older_and_newer_claim(
   older_first older_first: Bool,
 ) -> #(
   State,
-  step.ServiceStep(account_session.Outgoing),
-  step.ServiceStep(account_session.Outgoing),
+  step.QuietServiceStep(account_session.Outgoing),
+  step.QuietServiceStep(account_session.Outgoing),
 ) {
   let older = Claim(account:, connection: first)
   let newer = Claim(account:, connection: second)

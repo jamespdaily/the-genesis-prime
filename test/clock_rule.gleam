@@ -4,8 +4,8 @@
 //// start and a watch, which start the inputs the shell reads the clock for.
 
 import genesis_prime/step.{
-  type Address, type CreatureStart, type Effect, type ServiceEffect,
-  type ServiceInput, type ServiceStep, Asked, CancelServiceTimer,
+  type Address, type CreatureStart, type Effect, type QuietServiceInput,
+  type QuietServiceStep, type ServiceEffect, Asked, CancelServiceTimer,
   CreatureNotStarted, Effects, Input, OwnEffect, OwnEvent, Reply, Send,
   ServiceTimerFired, Sessions, StartCreature, StartServiceTimer, Started, Stop,
   Stopping, TimerId, Told, Watch, WatchEnded, WatchId,
@@ -31,8 +31,8 @@ pub type Command {
 /// and a `Stopping` ends the service.
 pub fn step(
   state state: Nil,
-  input input: ServiceInput(Command),
-) -> #(Nil, ServiceStep(ServiceInput(Command))) {
+  input input: QuietServiceInput(Command),
+) -> #(Nil, QuietServiceStep(QuietServiceInput(Command))) {
   let Input(event:, ..) = input
   let reported = OwnEffect(Send(Sessions, input))
   let effects = case event {
@@ -51,7 +51,7 @@ pub fn step(
 
 fn commanded(
   command: Command,
-) -> List(Effect(ServiceEffect(ServiceInput(Command)))) {
+) -> List(Effect(ServiceEffect(QuietServiceInput(Command)))) {
   case command {
     Report -> []
     StartTimer(timer:, after_ms:) -> [

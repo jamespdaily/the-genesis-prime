@@ -449,7 +449,7 @@ fn frames_added(
 /// What a map's step sends to the players' connections, in order, as mail of the map's
 /// queues.
 pub fn mail_of_the_map(
-  taken taken: step.ServiceStep(map_message.Outgoing),
+  taken taken: step.QuietServiceStep(map_message.Outgoing),
 ) -> List(Mail) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
@@ -481,7 +481,7 @@ pub fn mail_of_the_map(
 /// the loadout the scene's tables give a joined character's class.
 fn answers_of_the_map(
   scene scene: Scene,
-  taken taken: step.ServiceStep(map_message.Outgoing),
+  taken taken: step.QuietServiceStep(map_message.Outgoing),
 ) -> List(Mail) {
   list.map(support.replies(taken), fn(reply) {
     let #(CallerId(number), outgoing) = reply

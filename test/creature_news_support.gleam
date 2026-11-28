@@ -13,7 +13,7 @@ import genesis_prime/shared/unit_news.{
   CreatureMoved, CreaturePlaced, Health, PeerNews, Targeting, Threat,
 }
 import genesis_prime/step.{
-  type ConnectionId, type ServiceStep, Connection, ConnectionId, Effects,
+  type ConnectionId, type QuietServiceStep, Connection, ConnectionId, Effects,
   OwnEffect, Send, Stop,
 }
 import genesis_prime/world_map/creature
@@ -98,7 +98,7 @@ pub fn named_among(
 
 /// What the step sends the creature's map, in order.
 pub fn to_the_map(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(creature.Outgoing) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
@@ -112,7 +112,9 @@ pub fn to_the_map(
 /// What the step sends the creature's map, one line each: news for every viewer by its name
 /// and `to all`; a tell to a player by what it says and the player's number; a snapshot by
 /// the viewer's number.
-pub fn said_to_the_map(taken: ServiceStep(creature.Outgoing)) -> List(String) {
+pub fn said_to_the_map(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(String) {
   list.map(to_the_map(taken), fn(sent) {
     case sent {
       creature.Broadcast(news: PeerNews(news:, ..), ..) ->
@@ -194,8 +196,8 @@ pub fn unseen(by by: ConnectionId) -> creature.Message {
 /// effects stay as they are.
 pub fn at_each_player(
   state state: creature.State,
-  taken taken: ServiceStep(creature.Outgoing),
-) -> ServiceStep(creature.Outgoing) {
+  taken taken: QuietServiceStep(creature.Outgoing),
+) -> QuietServiceStep(creature.Outgoing) {
   let viewers = unit_address.sorted(creature.viewers(state))
   Effects(
     list.flat_map(support.effects_of(taken), fn(effect) {
@@ -241,7 +243,7 @@ pub fn at_each_player(
 /// items of a snapshot for it, every broadcast and each relay that names it. The map's checks
 /// are the map's own (`genesis_prime/world_map/map`), tested there.
 pub fn relayed_to(
-  taken taken: ServiceStep(creature.Outgoing),
+  taken taken: QuietServiceStep(creature.Outgoing),
   connection connection: ConnectionId,
 ) -> List(map_message.Delivered) {
   let ours = fn(address) { connection_of(address:) == connection }

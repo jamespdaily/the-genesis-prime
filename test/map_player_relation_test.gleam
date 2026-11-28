@@ -21,7 +21,7 @@ import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_casts.{EndsAt, HeldEffect}
 import genesis_prime/shared/unit_news.{Health, PeerNews}
 import genesis_prime/shared/unit_properties.{Source}
-import genesis_prime/step.{type ServiceStep, WatchEnded, WatchId}
+import genesis_prime/step.{type QuietServiceStep, WatchEnded, WatchId}
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map
@@ -131,7 +131,7 @@ fn snapshot_to_two(
   state state: map.State,
   at_ms at_ms: Int,
   generation generation: Generation,
-) -> #(map.State, ServiceStep(map_message.Outgoing)) {
+) -> #(map.State, QuietServiceStep(map_message.Outgoing)) {
   players.snapshot(state:, at_ms:, owner: 1, viewer: 2, generation:, burst: [
     players.health(connection: 1, health: 10),
     players.health(connection: 1, health: 20),

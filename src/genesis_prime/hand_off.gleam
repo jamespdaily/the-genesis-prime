@@ -15,7 +15,7 @@
 
 import genesis_prime/login/guid.{type Guid}
 import genesis_prime/step.{
-  type QuietServiceRule, type ServiceInput, type ServiceStep, Asked,
+  type QuietServiceInput, type QuietServiceRule, type QuietServiceStep, Asked,
   CreatureNotStarted, Effects, OwnEffect, OwnEvent, Reply, Rule,
   ServiceTimerFired, Started, Stop, Stopping, Told, WatchEnded,
 }
@@ -89,8 +89,8 @@ pub fn new(_settings: Nil) -> State {
 /// a service's shell never gives is a bug, and crashes the process.
 pub fn step(
   state state: State,
-  input input: ServiceInput(Message),
-) -> #(State, ServiceStep(Answer)) {
+  input input: QuietServiceInput(Message),
+) -> #(State, QuietServiceStep(Answer)) {
   let now = input.now.monotonic_ms
   let state = drop_expired(state, now)
   case input.event {

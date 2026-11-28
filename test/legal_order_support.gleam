@@ -440,7 +440,7 @@ pub fn deliver(scene scene: Scene, mail mail: Mail) -> Scene {
 fn news_outside_the_relation(
   scene scene: Scene,
   event event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
-  taken taken: step.ServiceStep(map_message.Outgoing),
+  taken taken: step.QuietServiceStep(map_message.Outgoing),
 ) -> Option(Violation) {
   let relays_news =
     list.any(support.effects_of(taken), fn(effect) {
@@ -496,7 +496,7 @@ fn reaching_a_running_creature(
 /// What a map's step sends to the creatures and to the viewer's connection, in order, as
 /// mail.
 pub fn mail_of_the_map(
-  taken: step.ServiceStep(map_message.Outgoing),
+  taken: step.QuietServiceStep(map_message.Outgoing),
 ) -> List(Mail) {
   mail_of_the_map_for(taken:, next_life: None)
 }
@@ -504,7 +504,7 @@ pub fn mail_of_the_map(
 /// The same when a creature of life `next_life` runs after the first: what the map sends
 /// to the creature of that life is the next creature's mail.
 pub fn mail_of_the_map_for(
-  taken taken: step.ServiceStep(map_message.Outgoing),
+  taken taken: step.QuietServiceStep(map_message.Outgoing),
   next_life next_life: Option(Int),
 ) -> List(Mail) {
   list.filter_map(support.effects_of(taken), fn(effect) {
@@ -540,14 +540,14 @@ pub fn mail_of_the_map_for(
 
 /// What a creature's step sends to its map, in order, as mail.
 pub fn mail_of_the_creature(
-  taken: step.ServiceStep(creature.Outgoing),
+  taken: step.QuietServiceStep(creature.Outgoing),
 ) -> List(Mail) {
   mail_of_the_creature_as(taken:, sender: FromCreature, prefix: "")
 }
 
 /// The same for the creature that is `sender`, each mail named after `prefix`.
 fn mail_of_the_creature_as(
-  taken taken: step.ServiceStep(creature.Outgoing),
+  taken taken: step.QuietServiceStep(creature.Outgoing),
   sender sender: Sender,
   prefix prefix: String,
 ) -> List(Mail) {
@@ -606,7 +606,7 @@ fn creature_ended(life life: Int) -> Mail {
 
 /// The creature the step starts, if it starts one.
 fn started_by(
-  taken taken: step.ServiceStep(map_message.Outgoing),
+  taken taken: step.QuietServiceStep(map_message.Outgoing),
 ) -> Result(step.CreatureStart, Nil) {
   list.find_map(support.effects_of(taken), fn(effect) {
     case effect {
@@ -897,7 +897,7 @@ pub fn creature_started(
   start start: step.CreatureStart,
   spawn spawn: spawn.Spawn,
   at_ms at_ms: Int,
-) -> #(creature.State, step.ServiceStep(creature.Outgoing)) {
+) -> #(creature.State, step.QuietServiceStep(creature.Outgoing)) {
   creature.step(
     creature.new(creature.Settings(
       creature: start,

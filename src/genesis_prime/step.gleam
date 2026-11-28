@@ -94,13 +94,21 @@ pub type ServiceRule(settings, state, request, message, answer, outgoing) =
 pub type QuietServiceRule(settings, state, message, outgoing) =
   ServiceRule(settings, state, NoAsk, message, NoAnswer, outgoing)
 
+/// An input to a service's rule.
+pub type ServiceInput(message, answer) =
+  Input(ServiceEvent(message, answer))
+
+/// What a service's rule returns.
+pub type ServiceStep(request, outgoing) =
+  Step(request, ServiceEffect(outgoing))
+
 /// An input to the rule of a service that makes no ask.
-pub type ServiceInput(message) =
-  Input(ServiceEvent(message, NoAnswer))
+pub type QuietServiceInput(message) =
+  ServiceInput(message, NoAnswer)
 
 /// What the rule of a service that makes no ask returns.
-pub type ServiceStep(outgoing) =
-  Step(NoAsk, ServiceEffect(outgoing))
+pub type QuietServiceStep(outgoing) =
+  ServiceStep(NoAsk, outgoing)
 
 /// The request type of a rule that makes no ask: it has no values, so such a
 /// rule cannot build an `EffectsThenAsk`.

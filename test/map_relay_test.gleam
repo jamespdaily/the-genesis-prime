@@ -19,8 +19,8 @@ import genesis_prime/shared/strike_tell.{
 }
 import genesis_prime/shared/unit_news.{Health, PeerNews}
 import genesis_prime/step.{
-  type ServiceStep, Creature, LogError, OwnEvent, ServiceTimerFired, TimerId,
-  Told, WatchId,
+  type QuietServiceStep, Creature, LogError, OwnEvent, ServiceTimerFired,
+  TimerId, Told, WatchId,
 }
 import genesis_prime/table/id.{Creature2Id, Faction2Id, PrerequisiteId}
 import genesis_prime/world_map/creature
@@ -53,7 +53,7 @@ type Told {
 
 /// What the step tells creatures of their relations, in order: the first viewers of each
 /// creature it starts, then each `Seen` and `Unseen` it sends.
-fn told(taken: ServiceStep(map_message.Outgoing)) -> List(Told) {
+fn told(taken: QuietServiceStep(map_message.Outgoing)) -> List(Told) {
   let started =
     list.flat_map(spawns.starts(taken), fn(start) {
       list.map({ start.1 }.viewers, fn(viewer) {
@@ -83,13 +83,13 @@ fn told_by_a_creature(
   state state: State,
   at_ms at_ms: Int,
   message message: map_message.Message,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   spawns.feed(state:, at_ms:, event: OwnEvent(Told(message:)))
 }
 
 /// What the step relays, each as the number of the address it is sent to and the payload.
 fn relayed(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, map_message.Delivered)) {
   list.filter_map(support.sends(taken), fn(sent) {
     case sent.1 {
@@ -481,7 +481,7 @@ pub fn a_relay_from_a_live_retiring_or_releasing_creature_is_admitted_and_one_fr
 /// What the step tells creatures a player told them, as each creature's unit and life and
 /// what the map sends it: the number of the sender's address and the payload.
 fn told_creatures(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, Int, Int, map_message.Inbound)) {
   list.filter_map(spawns.sends(taken), fn(sent) {
     case sent {
