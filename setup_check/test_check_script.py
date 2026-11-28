@@ -1648,6 +1648,30 @@ class LiteralAreaTest(unittest.TestCase):
         return [line for line in run.done.stdout.splitlines()
                 if line.startswith("check WARNING: ") and not WARNING.match(line)]
 
+    def test_the_test_vm_reserves_the_literal_region_the_check_measures_against_test(self):
+        flags = subprocess.run(
+            ["sh", "-c", '. setup_check/environment.sh && printf %s "$ERL_AFLAGS"'],
+            cwd=REPOSITORY, env={"PATH": os.environ["PATH"], "GENESIS_HOME": "/nonexistent", "GENESIS_NO_CLIENT": "1"},
+            capture_output=True, text=True, check=True,
+        ).stdout
+        reserved = re.findall(r"\+MIscs (\d+)", flags)
+        found = re.findall(r"(?m)^literal_region_bytes=(\d+)$", CHECK.read_text())
+        self.assertEqual(len(found), 1, found)
+        self.assertEqual(reserved, ["2048"], flags)
+        self.assertEqual(int(reserved[0]) * 2**20, int(found[0]))
+        self.assertEqual(int(found[0]), 2 * 1024**3)
+
+    def test_the_literal_warning_stays_at_85_percent_of_the_reserved_region_test(self):
+        self.assertEqual(literal_limit_percent(), 85)
+        quiet = self.at(1006 * 2**20)
+        self.assert_part_ok(quiet)
+        self.assertEqual(self.warnings(quiet), [])
+        self.assertIn("MiB of 2048 MiB", quiet.done.stdout)
+        loud = self.at(1800 * 2**20)
+        self.assert_part_ok(loud)
+        (warning,) = self.warnings(loud)
+        self.assertTrue(warning.startswith("check WARNING: literal area over 85% of its region: "), warning)
+
     def test_a_run_whose_peak_is_under_the_limit_passes_and_prints_its_share(self):
         peak = self.limit() // 2
         run = self.at(peak)
@@ -2079,6 +2103,21 @@ def slowest_modules(output: str) -> tuple[str, list[tuple[str, str]]]:
     return lines[heading[0]], found
 
 
+def slowest_tests(output: str) -> list[tuple[str, str, str]]:
+    """The (seconds, module, test) lines of the summary's slowest-tests list, in its order."""
+    lines = output.splitlines()
+    heading = [i for i, line in enumerate(lines) if line.startswith("  slowest tests")]
+    if not heading:
+        return []
+    found = []
+    for line in lines[heading[0] + 1:]:
+        match = re.fullmatch(r"\s+([\d.]+) s\s+(\S+)\s+(\S+)", line)
+        if not match:
+            break
+        found.append(match.groups())
+    return found
+
+
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
 class ModuleTimeTest(unittest.TestCase):
     """The gleam-test part's two runs print unitest's table of each test's duration, and the
@@ -2097,6 +2136,24 @@ class ModuleTimeTest(unittest.TestCase):
         # The balance of a shard is read from the sum of all its modules, not only the ten printed:
         # 1 to 12 s, m05 as 2.0 + 3.5 s instead of 5, and the serial run's 15.0 + 0.5 s.
         self.assertIn("  total test time: 94.0 s in 12 modules", run.output.splitlines())
+
+    def test_a_shard_summary_lists_its_30_slowest_tests_slowest_first_test(self):
+        def plant(case):
+            plant_table_rows(case, "workers", [("PASS", "m%02d_test" % (i % 7), "t%02d" % i, "%dms" % (i * 100 + 5)) for i in range(1, 41)])
+
+        found = slowest_tests(shared_run("test-times", prepare=plant).output)
+        self.assertEqual(
+            found,
+            [("%.1f" % ((i * 100 + 5) / 1000), "m%02d_test" % (i % 7), "t%02d" % i) for i in range(40, 10, -1)],
+        )
+
+        def few(case):
+            plant_table_rows(case, "workers", [("PASS", "m01_test", "a", "300ms"), ("PASS", "m02_test", "b", "900ms"), ("SKIP", "m03_test", "c", "-")])
+
+        self.assertEqual(
+            slowest_tests(shared_run("test-times-few", prepare=few).output),
+            [("0.9", "m02_test", "b"), ("0.3", "m01_test", "a")],
+        )
 
     def test_a_skipped_test_adds_no_time_and_its_module_is_not_listed(self):
         def plant(case):
