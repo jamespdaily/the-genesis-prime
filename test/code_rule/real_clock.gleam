@@ -585,7 +585,7 @@ pub fn genuine_real_time() -> List(Exception) {
     ),
     Exception(
       "test/late_sends_support.gleam",
-      "holds the maps' sends to one connection back by a real time, the late map that makes a race between a viewer's picture and the moves told to it happen on demand: no driven clock reaches a send between two processes of the tree, and the tests that use it assert what holds whatever the timing",
+      "holds the maps' sends to one connection back by a real time (a forwarder), or sleeps inside the map before a send (`slowing`), the late map that makes a race between a viewer's picture and the moves told to it happen on demand: no driven clock reaches a send between two processes of the tree, and the tests that use it assert what holds whatever the timing",
     ),
     Exception(
       "test/world_map_registry_test.gleam",

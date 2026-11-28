@@ -1004,6 +1004,25 @@ pub fn started_with_the_maps_sends_delayed(
   })
 }
 
+/// A server on the driven clock `time` whose maps sleep `delay_ms` of real time inside their
+/// own process before each send that tells a player another player has left its sight
+/// (`late_sends_support.slowing`): the map is a participant of the clock that is busy, so a
+/// barrier over the participants waits for it and a read to a pong does not.
+pub fn started_with_a_slow_map(
+  time time: driven_time.Time,
+  delay_ms delay_ms: Int,
+) -> login_support.Started {
+  login_support.start_with(time:, change: fn(settings) {
+    server.Settings(
+      ..settings,
+      world: server.World(
+        ..settings.world,
+        maps_reach: late_sends_support.slowing(delay_ms:),
+      ),
+    )
+  })
+}
+
 /// Where the Dagun stands: 23.5 units along -z from where a new test character
 /// stands in World 1387, zone 1100, at 1.5, 2.5, 3.5.
 pub const dagun_z = -20.0
@@ -1121,6 +1140,28 @@ pub fn read_after_the_map_and_the_creature_took_it(
   let #(second, have) =
     game_client.read_until_pong(game:, have:, number: pongs.1)
   #(list.append(first, second), have)
+}
+
+/// The frames the connection wrote once every participant of the clock had taken all it was
+/// sent. Not built yet.
+pub fn read_settled(
+  time _time: driven_time.Time,
+  game _game: game_client.Game,
+  have _have: BitArray,
+) -> #(List(Frame), BitArray) {
+  panic as "read_settled is not built"
+}
+
+/// The settled read, failing naming `what` when the frame `found` looks for is absent. Not
+/// built yet.
+pub fn await_settled(
+  time _time: driven_time.Time,
+  game _game: game_client.Game,
+  have _have: BitArray,
+  what _what: String,
+  found _found: fn(List(Frame)) -> Bool,
+) -> #(List(Frame), BitArray) {
+  panic as "await_settled is not built"
 }
 
 /// The edit that takes Paralytic Surge's recharge off: Spell4 42352's spellCoolDown of

@@ -233,12 +233,7 @@ fn calls_of(file: SourceFile, runners: List(String)) -> List(Call) {
     syntax.calls(module)
     |> list.map(fn(call) { #(call.function.start, call.arguments) })
     |> dict.from_list
-  let functions =
-    module.functions
-    |> list.map(fn(definition) {
-      #(definition.definition.location.start, definition.definition.name)
-    })
-    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  let functions = syntax.function_starts(module)
   let lines = string.split(file.text, "\n")
   let starts =
     syntax.references_to(module:, from: ["owned_test"], named: runners)
@@ -249,7 +244,7 @@ fn calls_of(file: SourceFile, runners: List(String)) -> List(Call) {
     fn(start, line) {
       Call(
         module: syntax.module_name(file.path),
-        function: enclosing(functions, start),
+        function: syntax.enclosing(functions:, offset: start),
         path: file.path,
         line:,
         deadline_ms: deadline_of(arguments_by_start, start),
@@ -257,16 +252,6 @@ fn calls_of(file: SourceFile, runners: List(String)) -> List(Call) {
       )
     },
   )
-}
-
-/// The function whose declaration is the last one that starts at or before the
-/// offset.
-fn enclosing(functions: List(#(Int, String)), offset: Int) -> String {
-  functions
-  |> list.filter(fn(function) { function.0 <= offset })
-  |> list.last
-  |> result.map(fn(function) { function.1 })
-  |> result.unwrap("")
 }
 
 /// The integer literal a call gives as its deadline: its `timeout_ms:`

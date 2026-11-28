@@ -8,6 +8,9 @@
 //// map ── send(to, outgoing) ──▶ forwarder ── to the viewer: held `delay_ms`, in the map's order ──▶ viewer
 ////                                        └─ to any other: carried out when taken ──────────────────▶ that connection
 //// ```
+////
+//// The other late map, `slowing`, is slow inside the map's own process: the map, a participant of
+//// the driven clock, sleeps before its send, so a barrier over the participants waits for it.
 
 import genesis_prime/map/message as map_message
 import genesis_prime/service.{type Reach}
@@ -34,6 +37,27 @@ pub fn delaying(
     service.Reach(..reach, send: fn(to, outgoing) {
       process.send(forwarder, Sent(Send(to:, outgoing:, carry_out: reach.send)))
       Ok(Nil)
+    })
+  }
+}
+
+/// The reach of a world's maps whose send sleeps `delay_ms` of real time, in the map's own
+/// process, before each notice that tells a player another player left its sight
+/// (`UnseenBy`, `PlayerUnseen`), and then carries it out. The map is busy while it sleeps, as
+/// a map is that is slow to send, and it is a participant of the clock: the settled read
+/// (`game_wire_support.read_settled`) waits for it and a read to a pong does not.
+pub fn slowing(
+  delay_ms delay_ms: Int,
+) -> fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing) {
+  fn(reach: Reach(map_message.Outgoing)) {
+    service.Reach(..reach, send: fn(to, outgoing) {
+      case outgoing {
+        map_message.Noticed(notice: map_message.UnseenBy(..), ..)
+        | map_message.Noticed(notice: map_message.PlayerUnseen(..), ..) ->
+          process.sleep(delay_ms)
+        _ -> Nil
+      }
+      reach.send(to, outgoing)
     })
   }
 }

@@ -1,0 +1,180 @@
+//// The settled read of `game_wire_support`, on the whole server with two players on a driven
+//// clock: a read to a pong holds only what the connection wrote itself, and the settled read
+//// waits until every process that reads the clock has taken all it was sent, so it holds news
+//// that takes another hop through them. Each scene is the same walk: the first player walks out
+//// of the second's sight (the client removes a unit it no longer sees with one 0x355,
+//// `opcode.0x355`) and the second player's connection is read.
+
+import ask_support
+import character_tables
+import driven_time
+import game_client
+import game_wire_support.{
+  TwoEntered, await_settled, read_settled, started_with_a_slow_map,
+  started_with_the_maps_sends_delayed, two_players_enter, walk_to,
+  world_with_a_dagun_on,
+}
+import genesis_prime/connection/frame.{type Frame}
+import gleam/erlang/process
+import gleam/list
+import gleam/option.{None}
+import gleam/string
+import login_support
+import owned_test
+import server_tree
+
+/// The real time the sends of the map are held in these scenes.
+const held_ms = 400
+
+/// The walker is the first unit of the map: the first player.
+const walker = 1
+
+/// The scene: two players in one map on `started`, the first walks 1040 along z, past the
+/// 1024 of the second's sight, and its connection has taken the move and told the map
+/// (its own pong). The second's connection and its bytes read so far.
+fn walker_leaves(
+  started started: login_support.Started,
+) -> #(game_client.Game, game_client.Game, BitArray) {
+  let TwoEntered(first:, second:, first_have:, second_have:, ..) =
+    two_players_enter(started:, first_class: 4, level: 1)
+  walk_to(game: first, z: 1040.0, clock: 1)
+  let #(_, _) =
+    game_client.read_until_pong(game: first, have: first_have, number: 1)
+  #(first, second, second_have)
+}
+
+fn walker_removed(frames frames: List(Frame)) -> Bool {
+  list.contains(game_client.removals_in(frames:), walker)
+}
+
+pub fn a_settled_read_holds_news_a_map_sends_slowly_that_a_read_to_a_pong_misses_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(
+    [
+      #(
+        "a read to a pong",
+        fn(_time, game, have) {
+          game_client.read_until_pong(game:, have:, number: 1)
+        },
+        False,
+        "holds no 0x355 of the walker: the map is still asleep inside its send, so the absence is vacuous",
+      ),
+      #(
+        "a settled read",
+        fn(time, game, have) { read_settled(time:, game:, have:) },
+        True,
+        "holds the 0x355: the map is a participant, so the read waited for it to finish its send",
+      ),
+      #(
+        "a settled wait for the 0x355",
+        fn(time, game, have) {
+          await_settled(
+            time:,
+            game:,
+            have:,
+            what: "the walker's 0x355",
+            found: walker_removed,
+          )
+        },
+        True,
+        "returns the 0x355 it names",
+      ),
+    ],
+    fn(row) {
+      let #(reader, read, expected, reason) = row
+      let time = driven_time.new()
+      let started = started_with_a_slow_map(time:, delay_ms: held_ms)
+      let #(first, second, have) = walker_leaves(started:)
+      let #(frames, _) = read(time, second, have)
+      assert walker_removed(frames:) == expected as { reader <> " " <> reason }
+      game_client.close(game: first)
+      game_client.close(game: second)
+      login_support.stop(started)
+    },
+  )
+}
+
+pub fn a_settled_read_misses_news_a_process_outside_the_clock_holds_back_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let time = driven_time.new()
+  let started =
+    started_with_the_maps_sends_delayed(
+      tables: character_tables.shared(),
+      time:,
+      delay_ms: held_ms,
+    )
+  let #(first, second, have) = walker_leaves(started:)
+  let #(settled, have) = read_settled(time:, game: second, have:)
+  assert !walker_removed(frames: settled)
+    as "the settled read holds no 0x355: the forwarder that holds the map's sends is no participant, so the barrier cannot wait for it"
+  let #(waited, _) =
+    game_client.read_until(game: second, have:, found: walker_removed)
+  assert walker_removed(frames: waited)
+    as "a wait for the named frame gets it once the forwarder lets it go"
+  game_client.close(game: first)
+  game_client.close(game: second)
+  login_support.stop(started)
+}
+
+pub fn a_settled_wait_for_a_frame_that_never_comes_fails_naming_the_frame_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let time = driven_time.new()
+  let started = login_support.start(time:)
+  let before = driven_time.now(time:)
+  // The wait runs in a process that made the connections: only that process reads them.
+  let ended =
+    ask_support.ended_running(fn() {
+      let TwoEntered(second:, second_have:, ..) =
+        two_players_enter(started:, first_class: 4, level: 1)
+      let _read =
+        await_settled(
+          time:,
+          game: second,
+          have: second_have,
+          what: "the walker's 0x355",
+          found: walker_removed,
+        )
+      Nil
+    })
+  let message = ask_support.panic_message(ask_support.raised(ended))
+  assert string.contains(message, "the walker's 0x355")
+    as "the panic names the frame"
+  assert string.contains(message, "quiet")
+    as "the panic says why the wait cannot end: the participants are quiet"
+  assert driven_time.now(time:) == before
+    as "a wait never moves the clock, so it has no deadline of its own"
+  login_support.stop(started)
+}
+
+pub fn every_process_the_server_tree_starts_is_a_participant_or_named_as_outside_the_clock_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let time = driven_time.new()
+  let started =
+    world_with_a_dagun_on(tables: character_tables.shared(), blow: None, time:)
+  let _entered = two_players_enter(started:, first_class: 4, level: 1)
+  driven_time.wait_until_quiet(time)
+  let members = server_tree.members(root: started.tree)
+  let assert Ok(creatures) =
+    process.named(started.settings.world.creature_supervisor)
+    as "the creature supervisor runs under its name"
+  assert list.any(members, fn(member) { member.supervisor == creatures })
+    as "the Dagun's creature runs in the tree the walk reads: a player saw its spawn"
+  let participants = driven_time.participants(time:)
+  let outside = server_tree.outside_the_clock(started:)
+  let strays =
+    list.filter(members, fn(member) {
+      !list.contains(participants, member.pid)
+      && !list.any(outside, fn(named) { named.matches(member) })
+    })
+  assert list.map(strays, fn(stray) { stray.started_as }) == []
+    as "every process under the server's supervisor is a participant of the clock or named as outside it, with its reason"
+  assert list.all(participants, fn(pid) {
+    list.any(members, fn(member) { member.pid == pid })
+  })
+    as "every participant is found by the walk, so the walk misses no process the barrier waits for"
+  assert list.all(outside, fn(named) {
+    list.any(members, fn(member) { named.matches(member) })
+  })
+    as "every named process is found in the tree, so no row of the list is stale"
+  login_support.stop(started)
+}
