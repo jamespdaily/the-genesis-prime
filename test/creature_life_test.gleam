@@ -21,6 +21,7 @@
 
 import genesis_prime/shared/damage
 import genesis_prime/shared/hit.{Blow, Offence, Rolls, Worked}
+import genesis_prime/shared/shield
 import genesis_prime/shared/strike_tell.{
   Answered, Dead, Deflected, Despawned, Key, Landed, Refused, Strike,
 }
@@ -37,7 +38,13 @@ import place_support
 import spawn_support
 
 fn beast() -> creature_life.Body {
-  Body(max_health: 52, combat: spawn_support.beast_combat(), respawn_ms: 60_000)
+  Body(
+    max_health: 52,
+    max_shield: 0,
+    regeneration: shield.Regeneration(percent: 0.0, reboot_ms: 0, tick_ms: 0),
+    combat: spawn_support.beast_combat(),
+    respawn_ms: 60_000,
+  )
 }
 
 /// A strike of one blow of `damage`, which no roll turns into a critical hit or a

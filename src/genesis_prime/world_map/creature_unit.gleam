@@ -66,6 +66,7 @@ pub fn create(
   spawn spawn: Spawn,
   unit_id unit_id: Int,
   health health: Int,
+  shield _shield: Option(Int),
   interrupt_armor interrupt_armor: Option(Int),
   server_time_estimate_start server_time_estimate_start: Int,
 ) -> UnitCreateCreature {

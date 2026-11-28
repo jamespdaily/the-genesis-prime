@@ -63,6 +63,7 @@ pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -
       spawn: beast,
       unit_id: 0x1001,
       health: 52,
+      shield: option.None,
       interrupt_armor: option.None,
       server_time_estimate_start: 0,
     )
@@ -96,6 +97,7 @@ pub fn a_turret_creature_is_created_as_unit_type_13_test() -> Nil {
       spawn: sim_turret,
       unit_id: 0x1001,
       health: 52,
+      shield: option.None,
       interrupt_armor: option.None,
       server_time_estimate_start: 0,
     )
@@ -128,6 +130,7 @@ pub fn a_turret_create_carries_stat_15_like_any_creature_test() -> Nil {
       spawn: sim_turret,
       unit_id: 0x1001,
       health: 52,
+      shield: option.None,
       interrupt_armor: option.None,
       server_time_estimate_start: 0,
     )
@@ -160,6 +163,7 @@ pub fn a_recorded_health_is_sent_as_stat_0_and_as_base_health_test() -> Nil {
       spawn: beast,
       unit_id: 0x1001,
       health: 300,
+      shield: option.None,
       interrupt_armor: option.None,
       server_time_estimate_start: 0,
     )
@@ -185,6 +189,7 @@ pub fn a_creatures_current_armor_is_stat_21_of_its_0x262_and_no_armor_adds_no_st
       spawn: beast,
       unit_id: 0x1001,
       health: 52,
+      shield: option.None,
       interrupt_armor: armor,
       server_time_estimate_start: 0,
     )
@@ -213,6 +218,7 @@ pub fn a_vendor_is_created_with_create_flag_4_test() -> Nil {
       spawn:,
       unit_id: 0x1001,
       health: 52,
+      shield: option.None,
       interrupt_armor: option.None,
       server_time_estimate_start: 0,
     )

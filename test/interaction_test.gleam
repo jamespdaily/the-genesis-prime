@@ -125,6 +125,7 @@ fn walker_appears(
         spawn: walker,
         unit_id:,
         health:,
+        shield: None,
         interrupt_armor: None,
         server_time_estimate_start: 0,
       ),

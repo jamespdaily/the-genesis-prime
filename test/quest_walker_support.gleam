@@ -148,6 +148,7 @@ pub fn creature_appears(
         spawn: spawned,
         unit_id: 40,
         health: 52,
+        shield: option.None,
         interrupt_armor: option.None,
         server_time_estimate_start: 0,
       ),
