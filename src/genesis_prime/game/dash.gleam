@@ -1,10 +1,10 @@
-//// The player's dash: the client's 0x015C names a direction, and the server pays the
-//// dash's cost from the dash energy. A feature of the game connection's rule
+//// The player's dash: the client's 0x00DE (the double-tap press) or 0x015C (the dash out of a
+//// knockdown) names a direction, and the server pays the dash's cost from the dash energy. A feature of the game connection's rule
 //// (genesis_prime/game/connection) taken from inside 0x038C with the player in the world.
 ////
 //// ```
-//// load: GameFormula 477 to 480 ─▶ Spell4 of each direction ─▶ its innate costs ─▶ Dashes
-//// 0x015C {direction} ─▶ take(dashes, life, resources, body)
+//// load: GameFormula 419 to 422 and 477 to 480 ─▶ Spell4 of each direction ─▶ its innate costs ─▶ Dashes
+//// 0x00DE or 0x015C {direction} ─▶ take(dashes, kind, life, resources, body)
 ////      alive, the cost held                ─▶ Pays(payments): the connection pays them (class_resource.pay),
 ////                                             0x935 of stat 9 to the player, nothing to viewers
 ////      dead, or the energy below the cost  ─▶ Dropped(reason): a log line, the true value sent again
@@ -13,20 +13,24 @@
 //// ```
 ////
 //// - **The dash is the client's own movement.** It sets a local dash state and sends only
-////   0x015C; no cast is created, so the server answers with no cast and no 0x7ff. Its
+////   0x00DE or 0x015C; no cast is created, so the server answers with no cast and no 0x7ff. Its
 ////   movement reaches the server in 0x637 and viewers through the movement relay
 ////   (`dash.client_movement`).
-//// - **The direction** 1 to 4 names GameFormula 479, 480, 477 and 478, whose dataint0 is the
-////   Spell4 of the dash: Forward 28772, Backward 28773, Left 28770 and Right 28771
-////   (`opcode.0x15c`, `0x14039f590`). The spell's cost is its innate cost, 100 of type 16, which
+//// - **One rule, two messages** (`opcode.0xde`, `opcode.0x15c`): the same cost, the same
+////   meter, the same 0x935; only the spells differ.
+//// - **The direction** 1 to 4 of 0x00DE names GameFormula 421, 422, 419 and 420, whose dataint0
+////   is the Spell4 on foot: Forward 25295, Backward 25296, Left 25293 and Right 25294
+////   (`0x14039ef50`). That of 0x015C names GameFormula 479, 480, 477 and 478: Forward 28772,
+////   Backward 28773, Left 28770 and Right 28771 (`opcode.0x15c`, `0x14039f590`). The spell's cost is its innate cost, 100 of type 16, which
 ////   reads resource slot 7, the dash energy (genesis_prime/shared/spell_plan).
 //// - **A dash the server cannot pay** is dropped: the client's own press check refuses a dash
 ////   below 100 or from a dead player before it sends, so only a client holding a stale energy
 ////   or a stale death state sends one. The connection writes a log line and the true energy
 ////   again so the client corrects its meter (the server's choice).
-//// - **A knockdown dash and the passives that trigger on a dash** are not handled: the dash
-////   spells' effect (type 27, CC state 8) has no reader in the client, and no event of the
-////   cast rule fires a dash's procs (`gaps`).
+//// - **The effect of a dash spell and the passives that trigger on a dash** are not handled:
+////   the effect of the knockdown dash spells (type 27, CC state 8) and of the press spells
+////   (type 2) has no reader in the client, and no event of the cast rule fires a dash's
+////   procs (`gaps`).
 
 import genesis_prime/client_connection.{type Undecoded, type Unwritten}
 import genesis_prime/game/cast/cost
@@ -68,8 +72,13 @@ const dashes_key: table_store.DerivedKey(Dashes) =
 
 /// Each message, each direction the client sends in it and the GameFormula row that names
 /// its dash spell: for 0x015C 1 Forward 479, 2 Backward 480, 3 Left 477, 4 Right 478
-/// (`0x14039f590`).
+/// (`0x14039f590`); for 0x00DE 1 Forward 421, 2 Backward 422, 3 Left 419, 4 Right 420
+/// (`0x14039ef50`, dataint0 the spell on foot).
 const direction_formulas = [
+  #(Press, 1, 421),
+  #(Press, 2, 422),
+  #(Press, 3, 419),
+  #(Press, 4, 420),
   #(Knockdown, 1, 479),
   #(Knockdown, 2, 480),
   #(Knockdown, 3, 477),
@@ -286,6 +295,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Dash",
       missing: "a dash out of a knockdown (the dash spells' effect is of a type the client has no reader for) and the passive abilities that trigger on a dash are not handled: the server has no knockdown of a player and no event of the cast rule fires a dash's procs",
+    ),
+    gap.Entry(
+      area: "Dash",
+      missing: "the effect of each press spell (Spell4Effects type 2, which the client's effect switch has no case for) is not carried out and nothing is sent for it: the client cannot say what a cast would do, and a retail recording of a dash would show whether an effect message follows the press",
+    ),
+    gap.Entry(
+      area: "Dash",
+      missing: "the refusals the client makes before it sends 0x00DE are not made again: a dash under way (500 ms, GameFormula 268 dataint01) or a jump request pending, which the server cannot tell from a press as it holds no window, and a unit off the ground, in a spaceship going forward or backward, or held in a crowd-control state of flag 2, for which the server holds no applied movement flags and no crowd-control state of a player; a false refusal ends the connection, so a paid press is taken at any time",
     ),
     gap.Entry(
       area: "Dash",
