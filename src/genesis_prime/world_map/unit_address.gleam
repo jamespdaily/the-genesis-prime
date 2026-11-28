@@ -70,9 +70,11 @@ pub fn compare(
     order.Eq ->
       case int.compare(first.number, second.number) {
         order.Eq -> int.compare(first.incarnation, second.incarnation)
-        by_number -> by_number
+        order.Lt -> order.Lt
+        order.Gt -> order.Gt
       }
-    by_rank -> by_rank
+    order.Lt -> order.Lt
+    order.Gt -> order.Gt
   }
 }
 
