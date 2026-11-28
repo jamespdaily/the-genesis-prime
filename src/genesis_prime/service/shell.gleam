@@ -37,7 +37,7 @@
 //// - **StartCreature** has `reach` start it and watches it; failure is `CreatureNotStarted`.
 //// - **A timer** fires once as `ServiceTimerFired(id)` on `Settings.time`; repeated ids crash.
 //// - **`CancelServiceTimer`** cancels it: no firing follows, and a stale firing is dropped.
-//// - **An ask** (`EffectsThenAsk`): `asked` calls the `directory`, waits, takes `ServiceAnswered`.
+//// - **An ask** (`EffectsThenAsk`): `directory`, wait, `ServiceAnswered`; at start, on `Begin`.
 
 import genesis_prime/connection/script.{
   type Elapsed, type NodeClock, type Scheduler,
@@ -143,6 +143,9 @@ type Mail(message, answer, outgoing) {
   /// An ask's answer, tagged with the ask's reference, whether the shell still
   /// waits for it or not: one that arrives outside a wait is late.
   AnswerArrived(tag: Reference, answer: answer)
+  /// The first message: the actor sends it to itself as it starts, before it registers
+  /// its name, so an ask the `Started` step ended in is made after start-up has returned.
+  Begin
   /// A message no other selector takes.
   Stray(message: Dynamic)
 }
@@ -169,7 +172,17 @@ type Running(settings, state, request, message, answer, outgoing) {
     answers: Subject(#(Reference, answer)),
     kept: Kept,
     stopping: Option(Int),
+    /// Whether the `Started` step is being taken, in the actor's start-up: an ask it
+    /// ends in is kept in `deferred` for `Begin`, never made there.
+    starting: Bool,
+    deferred: Option(Deferred(request)),
   )
+}
+
+/// The ask the `Started` step ended in, with the node's time for that input and the
+/// input's own time, which its deadline is counted from.
+type Deferred(request) {
+  Deferred(ask: Ask(request), taken_ms: Int, at: step.Now)
 }
 
 /// Why a service could not start.
@@ -220,8 +233,8 @@ fn start(
   parent parent: Pid,
   name name: Option(Name(Call(message, outgoing))),
 ) -> actor.StartResult(Subject(Call(message, outgoing))) {
-  actor.new_with_initialiser(5000, fn(_subject) {
-    initialise(settings:, parent:, name:) |> result.map_error(explain)
+  actor.new_with_initialiser(5000, fn(subject) {
+    initialise(subject:, settings:, parent:, name:) |> result.map_error(explain)
   })
   |> actor.on_message(handle)
   |> actor.start
@@ -243,6 +256,7 @@ fn select_told(
 /// to (an unnamed one), joins its address when it is found at one, traps exits
 /// and takes `Started`.
 fn initialise(
+  subject subject: Subject(Mail(message, answer, outgoing)),
   settings settings: Settings(
     settings,
     state,
@@ -261,6 +275,7 @@ fn initialise(
   ),
   StartFailure,
 ) {
+  process.send(subject, Begin)
   use calls <- result.try(case name {
     Some(name) ->
       process.register(process.self(), name)
@@ -292,13 +307,17 @@ fn initialise(
         answers:,
         kept: asking.no_kept(),
         stopping: None,
+        starting: True,
+        deferred: None,
       ),
       now: settings.time.clock(),
       event: OwnEvent(Started),
     )
+  let running = Running(..running, starting: False)
   let selector =
     process.new_selector()
     |> process.select_other(Stray)
+    |> process.select(subject)
     |> process.select_map(calls, Called)
     |> select_told(
       scope: option.map(settings.found_at, fn(found_at) { found_at.scope }),
@@ -356,6 +375,17 @@ fn handle(
           ))
         Error(Nil) -> actor.continue(running)
       }
+    Begin ->
+      case running.deferred {
+        Some(Deferred(ask:, taken_ms:, at:)) ->
+          actor.continue(asked(
+            running: Running(..running, deferred: None),
+            now: at,
+            taken_ms:,
+            ask:,
+          ))
+        None -> actor.continue(running)
+      }
     Ended(down:) -> actor.continue(watch_ended(running:, down:))
     AnswerArrived(tag:, ..) ->
       actor.continue(
@@ -395,13 +425,20 @@ fn take(
   event event: Event(ServiceEvent(message, answer)),
 ) -> Running(settings, state, request, message, answer, outgoing) {
   let rule = running.settings.rule
+  let taken_ms = running.settings.time.node_monotonic_ms(now)
   let #(state, step) = rule.step(running.state, Input(now:, event:))
   let running = Running(..running, state:)
   case step {
     Effects(effects:) ->
       settled(running: carry(running:, effects:, ending: False))
-    EffectsThenAsk(effects:, ask:) ->
-      asked(running: carry(running:, effects:, ending: False), now:, ask:)
+    EffectsThenAsk(effects:, ask:) -> {
+      let running = carry(running:, effects:, ending: False)
+      case running.starting {
+        True ->
+          Running(..running, deferred: Some(Deferred(ask:, taken_ms:, at: now)))
+        False -> asked(running:, now:, taken_ms:, ask:)
+      }
+    }
   }
 }
 
@@ -442,6 +479,7 @@ fn settled(
 fn asked(
   running running: Running(settings, state, request, message, answer, outgoing),
   now now: step.Now,
+  taken_ms taken_ms: Int,
   ask ask: Ask(request),
 ) -> Running(settings, state, request, message, answer, outgoing) {
   let time = running.settings.time
@@ -449,12 +487,7 @@ fn asked(
     Some(_) ->
       answered(running:, now: time.clock(), ask:, outcome: StoppedWaiting)
     None -> {
-      let deadline_ms =
-        asking.real_deadline_ms(
-          taken_ms: time.node_monotonic_ms(now),
-          at: now,
-          ask:,
-        )
+      let deadline_ms = asking.real_deadline_ms(taken_ms:, at: now, ask:)
       let started =
         asking.start(
           directory: running.settings.directory,

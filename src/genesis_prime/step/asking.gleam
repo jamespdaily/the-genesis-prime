@@ -39,7 +39,10 @@
 ////   ask of that step gets `StoppedWaiting` with no call to the directory.
 
 import genesis_prime/service.{type Sent}
-import genesis_prime/step.{type Ask, type Now, type Outcome}
+import genesis_prime/step.{
+  type Ask, type Now, type Outcome, Answer, EndedBeforeAnswer, NoAnswerInTime,
+  NotRunning, StoppedWaiting,
+}
 import genesis_prime/step/runtime
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Monitor, type Pid, type Selector, type Subject}
@@ -75,6 +78,12 @@ pub type Target {
   Worker(pid: Pid)
 }
 
+fn pid_of(target: Target) -> Pid {
+  case target {
+    Service(pid:) | Worker(pid:) -> pid
+  }
+}
+
 /// How a wait ended.
 pub type Waited(answer) {
   Replied(answer: answer)
@@ -97,43 +106,133 @@ pub type Finished(answer) {
 /// ask's own deadline; in a replay the input's `Now` comes from the recording, so
 /// only the time allowed carries over.
 pub fn real_deadline_ms(
-  taken_ms _taken_ms: Int,
-  at _at: Now,
-  ask _ask: Ask(request),
+  taken_ms taken_ms: Int,
+  at at: Now,
+  ask ask: Ask(request),
 ) -> Int {
-  panic as "the shared ask module is a stub"
+  taken_ms + ask.deadline_ms - at.monotonic_ms
 }
 
 /// Makes the ask through the directory, whose reply sends the answer to
 /// `answers` tagged with a new reference, given the ask's deadline on the node's
 /// clock so a lookup on the way ends by it.
 pub fn start(
-  directory _directory: fn(request, Int, fn(answer) -> Nil) -> Result(Sent, Nil),
-  request _request: request,
-  deadline_ms _deadline_ms: Int,
-  answers _answers: Subject(#(Reference, answer)),
+  directory directory: fn(request, Int, fn(answer) -> Nil) -> Result(Sent, Nil),
+  request request: request,
+  deadline_ms deadline_ms: Int,
+  answers answers: Subject(#(Reference, answer)),
 ) -> Start(answer) {
-  panic as "the shared ask module is a stub"
+  let tag = reference.new()
+  let reply = fn(answer) { process.send(answers, #(tag, answer)) }
+  case directory(request, deadline_ms, reply) {
+    Error(Nil) -> Decided(outcome: NotRunning)
+    Ok(service.NoReplyInTime) -> Decided(outcome: NoAnswerInTime)
+    Ok(service.ToService(pid:)) -> Waiting(tag:, target: Service(pid:))
+    Ok(service.ToWorker(pid:)) -> Waiting(tag:, target: Worker(pid:))
+  }
 }
 
-/// Monitors the process the request went to and waits for the ask's outcome
-/// until `deadline_ms` on the node's clock. An ask that ends at its deadline or
-/// at the parent's exit is kept, and a worker it went to is ended at the
-/// deadline.
+/// What an ask's wait heard.
+type Heard(answer) {
+  AnswerHeard(tag: Reference, answer: answer)
+  TargetDown
+  ParentGone
+  OtherGone
+}
+
+/// Monitors the target and waits for the ask's outcome by a selective receive of the
+/// answers subject, the target's monitor and the exits (the parent's ends the wait, another
+/// process's is skipped) until `deadline_ms` on the node's clock, so every other message
+/// stays in the mailbox in arrival order. An answer to the ask drops its monitor; the
+/// answer of a kept ask is dropped with its monitor, that of no kept ask as it is. An ask
+/// that ends at its deadline or the parent's exit is kept, and a worker is ended.
 pub fn wait(
-  answers _answers: Subject(#(Reference, answer)),
-  tag _tag: Reference,
-  target _target: Target,
-  parent _parent: Pid,
-  kept _kept: Kept,
-  deadline_ms _deadline_ms: Int,
+  answers answers: Subject(#(Reference, answer)),
+  tag tag: Reference,
+  target target: Target,
+  parent parent: Pid,
+  kept kept: Kept,
+  deadline_ms deadline_ms: Int,
 ) -> Finished(answer) {
-  panic as "the shared ask module is a stub"
+  let monitor = process.monitor(pid_of(target))
+  let selector =
+    process.new_selector()
+    |> process.select_map(answers, fn(reply) {
+      AnswerHeard(tag: reply.0, answer: reply.1)
+    })
+    |> process.select_specific_monitor(monitor, fn(_down) { TargetDown })
+    |> process.select_trapped_exits(fn(exit) {
+      case exit.pid == parent {
+        True -> ParentGone
+        False -> OtherGone
+      }
+    })
+  let #(waited, kept) =
+    wait_until(selector:, tag:, monitor:, kept:, deadline_ms:)
+  let kept = case waited {
+    Replied(..) | TargetEnded -> kept
+    DeadlinePassed -> {
+      case target {
+        Worker(pid:) -> service.end_worker(service.ToWorker(pid:))
+        Service(..) -> Nil
+      }
+      keep(kept:, tag:, monitor:)
+    }
+    ParentStopping -> keep(kept:, tag:, monitor:)
+  }
+  Finished(waited:, kept:)
+}
+
+/// Receives until the deadline on the node's own monotonic clock
+/// (`receive_until`), so no stream of other messages puts the deadline off and
+/// the wait ends within the time the ask allowed.
+fn wait_until(
+  selector selector: Selector(Heard(answer)),
+  tag tag: Reference,
+  monitor monitor: Monitor,
+  kept kept: Kept,
+  deadline_ms deadline_ms: Int,
+) -> #(Waited(answer), Kept) {
+  case
+    receive_until(selector:, deadline_ms:, skip: fn(heard) {
+      case heard {
+        OtherGone -> True
+        AnswerHeard(..) | TargetDown | ParentGone -> False
+      }
+    })
+  {
+    Ok(AnswerHeard(tag: heard, answer:)) if heard == tag -> {
+      process.demonitor_process(monitor)
+      #(Replied(answer:), kept)
+    }
+    Ok(AnswerHeard(tag: heard, ..)) ->
+      wait_until(
+        selector:,
+        tag:,
+        monitor:,
+        kept: drop_late(kept:, tag: heard),
+        deadline_ms:,
+      )
+    Ok(TargetDown) -> #(TargetEnded, kept)
+    Ok(ParentGone) -> #(ParentStopping, kept)
+    Ok(OtherGone) -> wait_until(selector:, tag:, monitor:, kept:, deadline_ms:)
+    Error(Nil) -> #(DeadlinePassed, kept)
+  }
+}
+
+/// Keeps an ask's tag and monitor until its target answers or ends.
+fn keep(kept kept: Kept, tag tag: Reference, monitor monitor: Monitor) -> Kept {
+  Kept(monitors: dict.insert(kept.monitors, tag, monitor))
 }
 
 /// The outcome the rule is given for the way the wait ended.
-pub fn outcome(_waited: Waited(answer)) -> Outcome(answer) {
-  panic as "the shared ask module is a stub"
+pub fn outcome(waited: Waited(answer)) -> Outcome(answer) {
+  case waited {
+    Replied(answer:) -> Answer(answer:)
+    TargetEnded -> EndedBeforeAnswer
+    DeadlinePassed -> NoAnswerInTime
+    ParentStopping -> StoppedWaiting
+  }
 }
 
 /// Drops the kept ask tagged `tag`, with its monitor: its target answered after
@@ -164,7 +263,7 @@ pub fn ended(kept kept: Kept, monitor monitor: Monitor) -> Result(Kept, Nil) {
 /// clock that is read again after each message passed over, so no stream of
 /// messages puts the deadline off. `Error(Nil)` when the deadline passes first,
 /// also when it has already passed.
-pub fn receive_until(
+fn receive_until(
   selector selector: Selector(heard),
   deadline_ms deadline_ms: Int,
   skip skip: fn(heard) -> Bool,

@@ -332,7 +332,8 @@ pub fn a_service_ask_deadline_counts_from_the_time_the_step_took_its_input_not_f
       calls: process.new_subject(),
       workers: process.new_subject(),
     )
-  let clock = service_ask_support.new_clock(1000)
+  let base = ask_support.monotonic_ms()
+  let clock = service_ask_support.new_clock(base)
   let setup =
     service_ask_support.setup(
       directory: fn(request, deadline_ms, reply) {
@@ -343,12 +344,12 @@ pub fn a_service_ask_deadline_counts_from_the_time_the_step_took_its_input_not_f
     )
   let setup = service_ask_support.on_the_set_clock(setup:, clock:)
   // The step's effect, the send to Sessions, takes a long time on the node's clock, as a
-  // creature's start can: the clock reads 1,000,000 when it returns.
+  // creature's start can: the clock reads 5 s later when it returns.
   let setup =
     service_ask_support.Setup(
       ..setup,
       reach: service.Reach(..setup.reach, send: fn(_to, _message) {
-        service_ask_support.set_clock(clock, 1_000_000)
+        service_ask_support.set_clock(clock, base + 5000)
         Ok(Nil)
       }),
     )
@@ -359,7 +360,7 @@ pub fn a_service_ask_deadline_counts_from_the_time_the_step_took_its_input_not_f
       message: Ask(OfGate(gate_rule.Echo(1)), short),
     )
   assert open_wait.received(from: deadlines, what: "the ask's deadline")
-    == 1000 + short
+    == base + short
     as "the time allowed is counted from the node's time when the step took its input, not from when its effects had been carried out"
   let _outcome = service_ask_support.reply(from: replies)
   let _reason = ask_support.stop_tree(tree)

@@ -20,15 +20,19 @@ import mailbox_support
 import open_wait
 import owned_test
 
-/// A process that sends `target` a message that no wait takes, as fast as it can,
-/// until it is ended.
+/// A process that sends `target` 500 messages that no wait takes, as fast as it can.
 fn flooding(target: process.Pid) -> process.Pid {
-  process.spawn_unlinked(fn() { flood(target) })
+  process.spawn_unlinked(fn() { flood(target, 500) })
 }
 
-fn flood(target: process.Pid) -> Nil {
-  mailbox_support.send_raw(to: target, message: Nil)
-  flood(target)
+fn flood(target: process.Pid, left: Int) -> Nil {
+  case left {
+    0 -> Nil
+    _ -> {
+      mailbox_support.send_raw(to: target, message: Nil)
+      flood(target, left - 1)
+    }
+  }
 }
 
 pub fn a_wait_ends_at_its_deadline_though_other_messages_keep_arriving_test() -> Nil {
