@@ -594,11 +594,18 @@ pub fn a_stalkers_second_tap_of_shred_strikes_the_beast_with_the_stages_proxy_on
   assert own_go_targets(frames: first_tap, beast: beast_unit)
     == [[], [], [beast_unit], [beast_unit], [beast_unit]]
     as "Spell4.38765, Shred: its own go names nobody (it has no damage), so does the Stalker's passive 45057 (its ungated Proxy 147125 starts 60724 after 50 ms, with no damage), and Shred's Proxy 38767, aimed at the area (Spell4Effects 83788, targetFlags 4), goes in three phases (SpellPhase 3712 to 3714), each naming the Beast 3 m away inside Spell4AoeTargetConstraints 694 (360 degrees, 6.5 m)"
+  let first_healths =
+    game_client.healths_after(
+      from: 52,
+      hits: game_client.critical_hits_on(unit: beast_unit, in: first_tap),
+      normal: 9,
+      critical: 14,
+    )
   assert list.map(game_client.health_in(frames: first_tap), fn(health) {
       health.1
     })
-    == [43, 34, 25]
-    as "a Stalker of level 1 with the Novice gear (Assault Power 50.77): a hit of Shred's Proxy is 0.0967 x 50.77 = 4.91 plus 4.22 for the level, 9.13, rounded to 9 (Spell4Effects 83788, 0x140565600); the Beast has 52 health and never deflects, so each of the three hits takes 9"
+    == first_healths
+    as "a Stalker of level 1 with the Novice gear (Assault Power 50.77): a hit of Shred's Proxy is 0.0967 x 50.77 = 4.91 plus 4.22 for the level, 9.13, rounded to 9 (Spell4Effects 83788, 0x140565600), or 14 when its combat result is a critical hit (9 x 1.5 = 13.5, UnitProperty2 127's default; a player's chance is 0.05, CreatureLevel row 101); the Beast has 52 health and never deflects, so with no critical hit the three hits leave 43, 34 and 25"
   let #(second_tap, _) =
     press_and_read_gos(
       game:,
@@ -613,11 +620,18 @@ pub fn a_stalkers_second_tap_of_shred_strikes_the_beast_with_the_stages_proxy_on
   assert own_go_targets(frames: second_tap, beast: beast_unit)
     == [[], [beast_unit], [beast_unit], [beast_unit], [own]]
     as "Spell4Thresholds 238: the second tap casts the stage 38766, which strikes nobody itself, and the stage's Proxy 39467 (Spell4Effects 83782), aimed at the area by Spell4Effects 86439 on Spell4 39467's area row 694, goes in three phases (SpellPhase 4032 to 4034), each naming the Beast; then the Stalker's passive 45057 starts 63366 (its row 159136, type 14, dataBits00 44), whose Spell4Effects 159134 (type 73) is aimed at the caster"
+  let assert Ok(after_first) = list.last(first_healths)
+    as "the first tap's three hits"
   assert list.map(game_client.health_in(frames: second_tap), fn(health) {
       health.1
     })
-    == [16, 7, 0]
-    as "each go of the stage's Proxy hits for 9 as the base's does (Spell4Effects 86439 holds the parameters of 83788): 25 less 9 is 16, 7 and then the Beast's last 7 health"
+    == game_client.healths_after(
+      from: after_first,
+      hits: game_client.critical_hits_on(unit: beast_unit, in: second_tap),
+      normal: 9,
+      critical: 14,
+    )
+    as "each go of the stage's Proxy hits for 9 as the base's does, or 14 when critical (Spell4Effects 86439 holds the parameters of 83788): with no critical hit, 25 less 9 is 16, 7 and then the Beast's last 7 health"
   game_client.close(game:)
   login_support.stop(started)
 }

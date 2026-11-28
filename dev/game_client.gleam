@@ -673,6 +673,40 @@ pub fn ticks_in(
   })
 }
 
+/// Whether each blow the gos among the frames land on the unit was a critical hit, in
+/// order (opcode.0x7f4).
+pub fn critical_hits_on(unit unit: Int, in frames: List(Frame)) -> List(Bool) {
+  fight_in(frames:)
+  |> list.flat_map(fn(event) {
+    case event {
+      Went(targets:, ..) -> targets
+      _ -> []
+    }
+  })
+  |> list.filter(fn(target) { target.0 == unit })
+  |> list.flat_map(fn(target) { list.map(target.1, fn(blow) { blow.critical }) })
+}
+
+/// A unit's health after each hit, from `from`, a hit taking `normal` or, when critical,
+/// `critical`, and never below 0.
+pub fn healths_after(
+  from from: Int,
+  hits hits: List(Bool),
+  normal normal: Int,
+  critical critical: Int,
+) -> List(Int) {
+  list.scan(hits, from, fn(health, is_critical) {
+    int.max(
+      health
+        - case is_critical {
+        True -> critical
+        False -> normal
+      },
+      0,
+    )
+  })
+}
+
 /// Whether each 0x7f8 among the frames, in order, has a description whose combat
 /// result is a critical hit (opcode.0x7f8).
 pub fn critical_ticks_in(frames frames: List(Frame)) -> List(Bool) {
