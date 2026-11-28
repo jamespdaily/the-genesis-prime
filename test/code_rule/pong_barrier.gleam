@@ -141,19 +141,17 @@ fn list_breaches(
   listed listed: List(Listed),
   most_rows most_rows: Int,
 ) -> List(Breach) {
-  let too_many = case list.length(listed) > most_rows, list.last(listed) {
-    True, Ok(last) -> [
-      list_file.breach(
-        path: list_path,
-        line: last.line,
-        name: last.module <> " " <> last.function,
-        what: "is past the "
-          <> int.to_string(most_rows)
-          <> " rows the list may hold: move the function onto the settled read instead of listing it",
-      ),
-    ]
-    True, Error(Nil) | False, _ -> []
-  }
+  let too_many =
+    list_file.past_the_most(
+      rows: listed,
+      most_rows:,
+      path: list_path,
+      line: fn(row) { row.line },
+      name: fn(row) { row.module <> " " <> row.function },
+      what: "is past the "
+        <> int.to_string(most_rows)
+        <> " rows the list may hold: move the function onto the settled read instead of listing it",
+    )
   let disordered =
     list_file.disordered(
       rows: listed,
