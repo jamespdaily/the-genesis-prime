@@ -12,16 +12,15 @@ import fight_bot
 import fixture_tables
 import game_client
 import game_wire_support.{
-  beast_health_in, beast_place, dagun_attack_interval_ms, dagun_z,
+  await_settled, beast_health_in, beast_place, dagun_attack_interval_ms, dagun_z,
   enters_and_sees_the_beasts, entry_stat, finishes, holds_a_finish, index_where,
   is_near, new_player, new_player_at_level,
   on_rows_with_turrets_that_never_deflect,
   on_rows_without_paralytic_surges_recharge, press_and_fire,
-  press_until_dead_reading, read_settled, read_settled_then_until, send_play,
-  start_with_creatures, start_with_world_data, static_objects_created_in,
-  the_dagun_and_its_map, walk_to, with_world_data_on_ground,
-  without_paralytic_surges_recharge, world_on, world_with_a_beast_ahead,
-  world_with_a_dagun_on, world_with_beasts,
+  press_until_dead_reading, read_settled, send_play, start_with_creatures,
+  start_with_world_data, static_objects_created_in, the_dagun_and_its_map,
+  walk_to, with_world_data_on_ground, without_paralytic_surges_recharge,
+  world_on, world_with_a_beast_ahead, world_with_a_dagun_on, world_with_beasts,
 }
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/connection/registry
@@ -561,22 +560,29 @@ pub fn three_ticks_reach_the_client_and_health_falls_three_times_test() -> Nil {
   let #(taken, have) = read_settled(time:, game:, have:)
   driven_time.advance(time:, ms: fight_bot.paralytic_surge_cast_ms)
   // The go strikes the Beast as the press is taken, with no timer on the way: the settled
-  // read waits for the Beast's answer, the 0x7f4 it lets out and the Beast's 0x937. The
-  // answer comes through the map, which a process outside the clock may hold back, so the
-  // read is until the go and the Beast's health have come.
+  // read waits for the Beast's answer, the 0x7f4 it lets out and the Beast's 0x937, and
+  // fails naming them if they are not there.
   let #(went, have) =
-    read_settled_then_until(time:, game:, have:, found: fn(frames) {
-      let at_go = list.append(taken, frames)
-      beast_health_in(frames: at_go, beast: beast_unit) != []
-      && case game_client.confirmed_cast_of(frames: at_go, client_cast_id: 1) {
-        Ok(cast_id) ->
-          list.contains(
-            game_client.casts_in(frames: at_go),
-            game_client.CastWent(cast_id:, phase: 0),
-          )
-        Error(Nil) -> False
-      }
-    })
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the go and the Beast's health",
+      found: fn(frames) {
+        let at_go = list.append(taken, frames)
+        beast_health_in(frames: at_go, beast: beast_unit) != []
+        && case
+          game_client.confirmed_cast_of(frames: at_go, client_cast_id: 1)
+        {
+          Ok(cast_id) ->
+            list.contains(
+              game_client.casts_in(frames: at_go),
+              game_client.CastWent(cast_id:, phase: 0),
+            )
+          Error(Nil) -> False
+        }
+      },
+    )
   let at_go = list.append(taken, went)
   let assert Ok(cast_id) =
     game_client.confirmed_cast_of(frames: at_go, client_cast_id: 1)
@@ -598,13 +604,17 @@ pub fn three_ticks_reach_the_client_and_health_falls_three_times_test() -> Nil {
     list.fold([1, 2, 3], #([], have), fn(so_far, _) {
       let #(rounds, have) = so_far
       driven_time.advance(time:, ms: 2000)
-      // The tick comes through the map, which a process outside the clock may hold back, so
-      // a round is read until its tick and the Beast's health have come.
       let #(round, have) =
-        read_settled_then_until(time:, game:, have:, found: fn(frames) {
-          game_client.ticks_in(frames:) != []
-          && beast_health_in(frames:, beast: beast_unit) != []
-        })
+        await_settled(
+          time:,
+          game:,
+          have:,
+          what: "the round's tick and the Beast's health",
+          found: fn(frames) {
+            game_client.ticks_in(frames:) != []
+            && beast_health_in(frames:, beast: beast_unit) != []
+          },
+        )
       #(list.append(rounds, [round]), have)
     })
   // Each tick's crit roll is from the connection's random seed, so a tick is a
@@ -1526,9 +1536,6 @@ pub fn a_bot_killed_by_a_dagun_in_its_ring_is_struck_no_more_the_dagun_rests_at_
     game_client.Threatens(unit_id: dagun, other_unit_id: own, threat: 0),
   )
     as "opcode.0x90a: the Dagun erases the body's threat when it leashes"
-  // The leash's tell reaches the creature through the map, which a process outside the clock
-  // may hold back, so the clock fires the home timer the leash started, due now, here.
-  driven_time.advance(time:, ms: 0)
   let #(_, creature) = the_dagun_and_its_map(started:, dagun:)
   assert !creature_walks_home(creature:)
     as "the Dagun took its home timer: the clock fired it after the leash"

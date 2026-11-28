@@ -25,6 +25,7 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/hand_off.{Holder, Put, SessionKey}
 import genesis_prime/import_world_data
 import genesis_prime/login/guid
+import genesis_prime/map/message as map_message
 import genesis_prime/message/character_list
 import genesis_prime/message/character_list_entry
 import genesis_prime/message/create_character.{CreateCharacter}
@@ -991,11 +992,25 @@ pub fn started_with_the_maps_sends_delayed(
   time time: driven_time.Time,
   delay_ms delay_ms: Int,
 ) -> login_support.Started {
-  let late = late_sends_support.delaying(owner: process.self(), delay_ms:)
+  started_with_late_maps(
+    tables:,
+    time:,
+    maps_reach: late_sends_support.delaying(owner: process.self(), delay_ms:),
+  )
+}
+
+/// A server on the driven clock `time` with the maps' reach `maps_reach` (a reach of
+/// `late_sends_support`).
+pub fn started_with_late_maps(
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+  maps_reach maps_reach: fn(service.Reach(map_message.Outgoing)) ->
+    service.Reach(map_message.Outgoing),
+) -> login_support.Started {
   login_support.start_with(time:, change: fn(settings) {
     server.Settings(
       ..settings,
-      world: server.World(..settings.world, maps_reach: late),
+      world: server.World(..settings.world, maps_reach:),
       game: server.Served(
         ..settings.game,
         settings: connection_state.Settings(..settings.game.settings, tables:),
@@ -1004,20 +1019,20 @@ pub fn started_with_the_maps_sends_delayed(
   })
 }
 
-/// A server on the driven clock `time` whose maps sleep `delay_ms` of real time inside their
-/// own process before each send that tells a player another player has left its sight
+/// A server on the driven clock `time` whose maps run `hold` (a sleep of real time, or a wait
+/// at a gate of `late_sends_support`) inside their own process before each send that tells a player another player has left its sight
 /// (`late_sends_support.slowing`): the map is a participant of the clock that is busy, so a
 /// barrier over the participants waits for it and a read to a pong does not.
 pub fn started_with_a_slow_map(
   time time: driven_time.Time,
-  delay_ms delay_ms: Int,
+  hold hold: fn() -> Nil,
 ) -> login_support.Started {
   login_support.start_with(time:, change: fn(settings) {
     server.Settings(
       ..settings,
       world: server.World(
         ..settings.world,
-        maps_reach: late_sends_support.slowing(delay_ms:),
+        maps_reach: late_sends_support.slowing(hold:),
       ),
     )
   })
@@ -1148,25 +1163,28 @@ pub fn read_after_the_map_and_the_creature_took_it(
 /// the connection has taken what the test sent, so the map has what the connection told it.
 /// Then `driven_time.wait_until_quiet`: every participant has taken everything in its
 /// mailbox, what the participants sent each other meanwhile too. Then a second ping and its
-/// pong: the connection has written what that last round gave it. A frame that is absent
-/// after it is absent for good until the clock moves, so a test may assert an absence on it.
-/// The numbers 1 and 2 are the connection's own pings, each read to its own pong.
+/// pong: the connection has written what that last round gave it. The numbers 1 and 2 are the
+/// connection's own pings, each read to its own pong.
 ///
 /// Its limit: a hop through a process that is no participant (a forwarder, a gate, a
 /// registry) is invisible to the barrier, so news held there is not waited for.
-/// `server_tree.outside_the_clock` names those the server's own tree starts.
+/// `server_tree.outside_the_clock` names those the server's own tree starts, and none of them
+/// sits on a map's send to a connection or a creature, so in the real server a frame made by
+/// the participants is there when this read returns. Only a test that puts a process outside
+/// the clock on that path itself (`late_sends_support.delaying`) can see a frame absent that
+/// comes later.
 ///
 /// Which read to use:
+/// - a frame the test needs: `await_settled`, which fails at once naming the frame when the
+///   participants are quiet and it is absent. It is the default: a test that waits for a frame
+///   with a read that has no end hangs when the server is wrong, and a hang names nothing.
 /// - a window or an absence (nothing of a kind arrived, a frame came before another): this
-///   read;
-/// - a frame that crosses a map send or any hop a delay can hold (a creature's answer, a
-///   viewer's notice): `read_settled_then_until`, naming the frame, since a test must pass
-///   whatever the delay on that hop (the 150 ms hold of every map send to a connection,
-///   `late_sends_support`, is the check; a sleep inside the map process discriminates
-///   nothing, because the barrier waits for the map);
-/// - a frame that must be there once the participants are quiet: `await_settled`, which
-///   fails naming it at once.
-/// A pong read (`read_until_pong`) is only for a test outside whole-server modules.
+///   read; the absence holds for good until the clock moves, for the frames the participants
+///   make.
+/// - `game_client.read_until` only where the test itself holds a process outside the clock on
+///   the path (`late_sends_support.delaying`), for the frame that process lets go.
+/// A pong read (`read_until_pong`) is for no test under `test/`: the pong rule lists the
+/// functions that still have one.
 pub fn read_settled(
   time time: driven_time.Time,
   game game: game_client.Game,
@@ -1198,28 +1216,6 @@ pub fn await_settled(
         <> what
         <> " never came"
       }
-  }
-}
-
-/// The settled read (`read_settled`) and then, when `found` is not yet true of its frames, a wait
-/// for the frame by name (`game_client.read_until`): for news that crosses a process outside the
-/// clock, which the settled read's barrier cannot wait for. The frames of both reads.
-pub fn read_settled_then_until(
-  time time: driven_time.Time,
-  game game: game_client.Game,
-  have have: BitArray,
-  found found: fn(List(Frame)) -> Bool,
-) -> #(List(Frame), BitArray) {
-  let #(settled, have) = read_settled(time:, game:, have:)
-  case found(settled) {
-    True -> #(settled, have)
-    False -> {
-      let #(more, have) =
-        game_client.read_until(game:, have:, found: fn(frames) {
-          found(list.append(settled, frames))
-        })
-      #(list.append(settled, more), have)
-    }
   }
 }
 

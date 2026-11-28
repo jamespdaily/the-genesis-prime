@@ -8,20 +8,26 @@
 %% parent declares a supervisor that runs other code is not asked: pog's pool is
 %% declared one, and `which_children` crashes it. Each is the pid, its
 %% supervisor's pid and the first call it ran, as `module:function` text. A
-%% supervisor that is gone while the walk reads it has no children.
--spec processes(pid()) -> [{pid(), pid(), binary()}].
+%% supervisor that is gone while the walk reads it has no children, and a child that
+%% is gone is left out. Each is the pid, its supervisor's pid, the first call it ran
+%% as `module:function` text, its child id as text and its registered name as text
+%% (empty when it has none): the call alone names no Gleam actor.
+-spec processes(pid()) -> [{pid(), pid(), binary(), binary(), binary()}].
 processes(Root) ->
     walk(Root, []).
 
 walk(Supervisor, Seen) ->
     lists:foldl(
-      fun({_Id, Child, Type, _Modules}, Found) when is_pid(Child) ->
-              Started = started_as(Child),
-              Here = [{Child, Supervisor, Started} | Found],
-              case {Type, binary:split(Started, <<":">>)} of
-                  {supervisor, [<<"supervisor">>, _]} -> walk(Child, Here);
-                  {supervisor, [<<"ranch_conns_sup">>, _]} -> walk(Child, Here);
-                  _ -> Here
+      fun({Id, Child, Type, _Modules}, Found) when is_pid(Child) ->
+              case started_as(Child) of
+                  <<"gone:gone">> -> Found;
+                  Started ->
+                      Here = [{Child, Supervisor, Started, text(Id), registered(Child)} | Found],
+                      case {Type, binary:split(Started, <<":">>)} of
+                          {supervisor, [<<"supervisor">>, _]} -> walk(Child, Here);
+                          {supervisor, [<<"ranch_conns_sup">>, _]} -> walk(Child, Here);
+                          _ -> Here
+                      end
               end;
          (_Gone, Found) -> Found
       end,
@@ -33,6 +39,14 @@ children(Supervisor) ->
         Children -> Children
     catch
         exit:_ -> []
+    end.
+
+text(Term) -> iolist_to_binary(io_lib:format("~tp", [Term])).
+
+registered(Pid) ->
+    case process_info(Pid, registered_name) of
+        {registered_name, Name} -> atom_to_binary(Name);
+        _ -> <<>>
     end.
 
 started_as(Pid) ->

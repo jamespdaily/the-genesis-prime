@@ -1,8 +1,7 @@
-//// The pong-barrier rule: a whole-server test module (one that imports `login_support` or
-//// `game_wire_support`) that reads to a pong with `game_client.read_until_pong` or
-//// `read_through_pong` is a breach unless the function that reads is on the list, and the
-//// list can only shrink: more rows than its most, a repeated row, a row out of order and a
-//// row for a function that reads no pong are breaches. Every case is planted in a made-up
+//// The pong-barrier rule: a test module that reads to a pong with `game_client.read_until_pong`
+//// or `read_through_pong` is a breach unless the function that reads is on the list, and the
+//// list can only shrink: a row count other than its most, a repeated row, a row out of order
+//// and a row for a function that reads no pong are breaches. Every case is planted in a made-up
 //// file; the last test runs the rule over the real tree and its real list.
 
 import code_rule/planted
@@ -28,7 +27,7 @@ fn module_reading(
 
 const read = "  game_client.read_until_pong(game:, have:, number: 1)"
 
-pub fn a_pong_read_in_a_whole_server_test_module_is_a_breach_unless_its_function_is_listed_test() -> Nil {
+pub fn a_pong_read_in_a_test_module_is_a_breach_unless_its_function_is_listed_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let whole_server = ["import game_client", "import login_support"]
@@ -73,21 +72,36 @@ pub fn a_pong_read_in_a_whole_server_test_module_is_a_breach_unless_its_function
       #(
         module_reading(imports: ["import game_client"], body: [read]),
         [],
-        [],
-        "a module that imports neither `login_support` nor `game_wire_support` is not read",
+        [4],
+        "a module that imports neither `login_support` nor `game_wire_support` is read too",
       ),
       #(
-        planted.file("test/game_wire_support.gleam", [
+        planted.file("test/x_support.gleam", [
           "import game_client",
-          "import login_support",
           "",
-          "pub fn a_test() {",
+          "pub fn read_after(game game, have have) {",
           read,
           "}",
         ]),
         [],
+        [4],
+        "a support module's helper that reads a pong is a breach as well",
+      ),
+      #(
+        planted.file("test/game_wire_support.gleam", [
+          "import game_client",
+          "",
+          "pub fn read_settled() {",
+          read,
+          "}",
+          "",
+          "pub fn press_and_fire() {",
+          read,
+          "}",
+        ]),
         [],
-        "the primitive's own module reads a pong, which is what the settled read is made of",
+        [8],
+        "`game_wire_support`'s `read_settled` is made of pongs, but its other functions are not exempt",
       ),
       #(
         planted.file("test/game_wire_settled_test.gleam", [
@@ -130,7 +144,7 @@ pub fn a_pong_read_in_a_whole_server_test_module_is_a_breach_unless_its_function
   )
 }
 
-pub fn the_pong_barrier_list_cannot_grow_and_a_row_for_a_function_with_no_pong_read_is_a_breach_test() -> Nil {
+pub fn the_pong_barrier_list_is_exactly_its_most_and_a_row_for_a_function_with_no_pong_read_is_a_breach_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let reading =
@@ -171,6 +185,13 @@ pub fn the_pong_barrier_list_cannot_grow_and_a_row_for_a_function_with_no_pong_r
         1,
         [2],
         "a second row past the most of 1 is a breach at that row",
+      ),
+      #(
+        both,
+        [row("a_test", 1), row("b_test", 2)],
+        3,
+        [2],
+        "fewer rows than the most is a breach at the last row, so a gone row is no slack",
       ),
       #(
         reading,
@@ -218,7 +239,7 @@ pub fn the_pong_barrier_list_cannot_grow_and_a_row_for_a_function_with_no_pong_r
   )
 }
 
-pub fn the_real_tests_read_no_pong_in_a_whole_server_module_outside_the_list_test() -> Nil {
+pub fn the_real_tests_read_no_pong_outside_the_list_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let listed =

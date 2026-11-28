@@ -37,7 +37,6 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/order
 import gleam/result
 import gleam/string
 
@@ -201,24 +200,26 @@ fn list_breaches(
   most_rows most_rows: Int,
 ) -> List(Breach) {
   let rows = list.length(listed)
-  let wrong_count = case int.compare(rows, most_rows), list.last(listed) {
-    order.Gt, Ok(last) -> [
-      list_file.breach(
+  let wrong_count =
+    list.append(
+      list_file.past_the_most(
+        rows: listed,
+        most_rows:,
         path: list_path,
-        line: last.line,
-        name: last.module,
+        line: fn(row) { row.line },
+        name: fn(row) { row.module },
         what: "is past the "
           <> int.to_string(most_rows)
           <> " rows the list may hold: a new module cannot add a `let assert`;"
           <> " a module split off one that holds some raises `most_rows` by one"
           <> " in the same change, and review checks the moved count",
       ),
-    ]
-    order.Lt, Ok(last) -> [
-      list_file.breach(
+      list_file.under_the_most(
+        rows: listed,
+        most_rows:,
         path: list_path,
-        line: last.line,
-        name: last.module,
+        line: fn(row) { row.line },
+        name: fn(row) { row.module },
         what: "is the last of "
           <> int.to_string(rows)
           <> " rows, under the "
@@ -227,9 +228,7 @@ fn list_breaches(
           <> int.to_string(rows)
           <> ", so a gone row is no slack for a new module",
       ),
-    ]
-    order.Gt, Error(Nil) | order.Lt, Error(Nil) | order.Eq, _ -> []
-  }
+    )
   let disordered =
     list_file.disordered(
       rows: listed,

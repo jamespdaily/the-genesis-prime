@@ -1,26 +1,28 @@
-//// The pong-barrier rule: a whole-server test module (one that imports `login_support` or
-//// `game_wire_support`) reads no pong with `game_client.read_until_pong` or `read_through_pong`
-//// outside a function on the list. A pong proves only that the connection took what the test
+//// The pong-barrier rule: no test module reads a pong with `game_client.read_until_pong` or
+//// `read_through_pong` outside a function on the list. A pong proves only that the connection took what the test
 //// sent, not that another process's news has arrived, and a test that treated it as proof
 //// failed at random when that news took one more hop (`game_wire_support.read_settled` waits
 //// for it). The list holds the functions not yet moved, and can only shrink.
 ////
 //// ```
-//// test module ──► imports login_support or game_wire_support, and is not game_wire_support?
-////                   each pong read, by the function it is in
+//// each module under test/ except the settled read's own ──► each pong read, by its function
 ////                     on the list ─► passes        not on it ─► breach at the read
 //// the list ──► a row for a function that reads no pong (moved, renamed, gone) ─► breach at the row
-////              more than `most_rows` rows, a repeated row, a row out of order  ─► breach at the row
+////              not `most_rows` rows, a repeated row, a row out of order        ─► breach at the row
 //// ```
 ////
 //// - The list (`list_path`) holds one `module function` row per function, sorted, one row each:
 ////   the function that holds the read, a test or a helper, in its module as `syntax.module_name`
 ////   writes it. Moving a function onto the settled read takes its row off the list, and the
 ////   row of a function that no longer reads a pong is a breach, so no row stays as slack.
-//// - `most_rows` is the list's length now: a read added to a new function has no row to take.
-////   Cutting rows lowers it in the same change.
-//// - `game_wire_support`, where the settled read is made of pongs, and `game_wire_settled_test`,
-////   which shows what a pong read misses, are not read.
+//// - `most_rows` is the list's length now, exactly: a read added to a new function has no row
+////   to take, and cutting rows without lowering it is a breach, so a gone row is no slack.
+//// - The exempt: `game_wire_support`'s `read_settled`, which is made of pongs, and the module
+////   `game_wire_settled_test`, which shows what a pong read misses. No other function of
+////   `game_wire_support` is: its helpers that read a pong are rows until they move.
+//// - Its gap: a row for a helper that tests call (`game_wire_chat_test written_to`) covers
+////   every test that calls it, so a new test that calls a listed helper reads a pong with no
+////   new row. Moving the helper takes its row off.
 ////
 //// What the rule does not read: `game_client.read_until`, which names its frame, and the pongs
 //// the bots in `dev` read inside themselves.
@@ -43,13 +45,13 @@ pub type Listed {
 pub const list_path = "test/code_rule/pong_barriers.txt"
 
 /// The most rows the list may hold: its length now.
-pub const most_rows = 45
+pub const most_rows = 49
 
-/// The modules the settled read is made and tried in, whose pongs are the read itself.
-const primitive_modules = ["game_wire_support", "game_wire_settled_test"]
+/// The module the settled read is tried in, whose pongs show what a pong read misses.
+const primitive_module = "game_wire_settled_test"
 
-/// The modules that make a test module a whole-server one.
-const whole_server_modules = ["login_support", "game_wire_support"]
+/// The one function of `game_wire_support` that is made of pongs.
+const primitive_function = #("game_wire_support", "read_settled")
 
 /// The functions of `game_client` that read to a pong.
 const pong_reads = ["read_until_pong", "read_through_pong"]
@@ -65,14 +67,18 @@ type Read {
   Read(module: String, function: String, path: String, line: Int)
 }
 
-/// Each pong read in a whole-server test module outside the list, each row of the list that
+/// Each pong read in a test outside the list, each row of the list that
 /// no pong read answers, and the faults of the list itself.
 pub fn breaches(
   files files: List(SourceFile),
   listed listed: List(Listed),
   most_rows most_rows: Int,
 ) -> List(Breach) {
-  let reads = list.flat_map(files, reads_of)
+  let reads =
+    list.flat_map(files, reads_of)
+    |> list.filter(fn(read) {
+      #(read.module, read.function) != primitive_function
+    })
   let unlisted =
     list.filter(reads, fn(read) {
       !list.any(listed, fn(row) {
@@ -83,7 +89,7 @@ pub fn breaches(
       Breach(
         path: read.path,
         line: read.line,
-        rule: "a pong read in a whole-server test module: read with `game_wire_support.read_settled`, which waits for the processes that read the clock, or `await_settled` for a named frame",
+        rule: "a pong read in a test: read with `game_wire_support.read_settled`, which waits for the processes that read the clock, or `await_settled` for a named frame",
       )
     })
   let stale =
@@ -103,15 +109,12 @@ pub fn breaches(
   list.flatten([unlisted, stale, list_breaches(listed:, most_rows:)])
 }
 
-/// Every pong read of the file when it is a whole-server test module, in the order written.
+/// Every pong read of the file when it is a test module, in the order written.
 fn reads_of(file: SourceFile) -> List(Read) {
   let module_name = syntax.module_name(file.path)
-  let imports = syntax.imported_modules(file)
-  let whole_server =
-    string.starts_with(file.path, "test/")
-    && !list.contains(primitive_modules, module_name)
-    && list.any(whole_server_modules, list.contains(imports, _))
-  case whole_server {
+  let read_here =
+    string.starts_with(file.path, "test/") && module_name != primitive_module
+  case read_here {
     False -> []
     True -> {
       let module = syntax.parse(file)
@@ -135,8 +138,8 @@ fn reads_of(file: SourceFile) -> List(Read) {
   }
 }
 
-/// A breach at the last row when the list holds more than `most_rows`, and one at each row
-/// that is not after the row before it.
+/// A breach at the last row when the list holds more or fewer than `most_rows`, and one at
+/// each row that is not after the row before it.
 fn list_breaches(
   listed listed: List(Listed),
   most_rows most_rows: Int,
@@ -164,5 +167,20 @@ fn list_breaches(
       name: fn(row) { row.module <> " " <> row.function },
       what: "is out of order or repeated: keep one row per function, sorted by module and then function",
     )
-  list.append(too_many, disordered)
+  let too_few =
+    list_file.under_the_most(
+      rows: listed,
+      most_rows:,
+      path: list_path,
+      line: fn(row) { row.line },
+      name: fn(row) { row.module <> " " <> row.function },
+      what: "is the last of "
+        <> int.to_string(list.length(listed))
+        <> " rows, under the "
+        <> int.to_string(most_rows)
+        <> " the list may hold: lower `most_rows` to "
+        <> int.to_string(list.length(listed))
+        <> ", so a gone row is no slack for a new function",
+    )
+  list.flatten([too_many, too_few, disordered])
 }

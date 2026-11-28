@@ -32,7 +32,34 @@ pub fn delaying(
   owner owner: process.Pid,
   delay_ms delay_ms: Int,
 ) -> fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing) {
-  let forwarder = start_forwarder(owner:, delay_ms:)
+  holding(owner:, release: fn(inbox) {
+    let _timer = process.send_after(inbox, delay_ms, HoldEnded)
+    Nil
+  })
+}
+
+/// `delaying` with the hold ended by the test, not by a time: every send to the viewer is held
+/// until `open(gate)`, then carried out in order. For a test that asserts what the read holds
+/// while the news is held, which no real time can bound.
+pub fn delaying_until(
+  owner owner: process.Pid,
+  gate gate: Gate,
+) -> fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing) {
+  holding(owner:, release: fn(inbox) {
+    let _watcher =
+      process.spawn_unlinked(fn() {
+        wait_at(gate:)
+        process.send(inbox, HoldEnded)
+      })
+    Nil
+  })
+}
+
+fn holding(
+  owner owner: process.Pid,
+  release release: fn(process.Subject(Forwarding)) -> Nil,
+) -> fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing) {
+  let forwarder = start_forwarder(owner:, release:)
   fn(reach: Reach(map_message.Outgoing)) {
     service.Reach(..reach, send: fn(to, outgoing) {
       process.send(forwarder, Sent(Send(to:, outgoing:, carry_out: reach.send)))
@@ -41,20 +68,84 @@ pub fn delaying(
   }
 }
 
-/// The reach of a world's maps whose send sleeps `delay_ms` of real time, in the map's own
-/// process, before each notice that tells a player another player left its sight
-/// (`UnseenBy`, `PlayerUnseen`), and then carries it out. The map is busy while it sleeps, as
-/// a map is that is slow to send, and it is a participant of the clock: the settled read
-/// (`game_wire_support.read_settled`) waits for it and a read to a pong does not.
+/// A hold the test ends: open until `shut`, then `wait_at` returns only once the test has called
+/// `open`. The world's players enter with the gate open; the test shuts it before the news it
+/// wants held.
+pub opaque type Gate {
+  Gate(inbox: process.Subject(GateMessage))
+}
+
+type GateMessage {
+  Wait(reply: process.Subject(Nil))
+  Shut(reply: process.Subject(Nil))
+  Open
+}
+
+/// A gate, open.
+pub fn new_gate() -> Gate {
+  let ready = process.new_subject()
+  process.spawn_unlinked(fn() {
+    let inbox = process.new_subject()
+    process.send(ready, inbox)
+    keep_gate(inbox:, shut: False, waiting: [])
+  })
+  Gate(inbox: open_wait.received(from: ready, what: "the gate's process"))
+}
+
+fn keep_gate(
+  inbox inbox: process.Subject(GateMessage),
+  shut shut: Bool,
+  waiting waiting: List(process.Subject(Nil)),
+) -> Nil {
+  case process.receive_forever(inbox) {
+    Wait(reply:) ->
+      case shut {
+        True -> keep_gate(inbox:, shut:, waiting: [reply, ..waiting])
+        False -> {
+          process.send(reply, Nil)
+          keep_gate(inbox:, shut:, waiting:)
+        }
+      }
+    Shut(reply:) -> {
+      process.send(reply, Nil)
+      keep_gate(inbox:, shut: True, waiting:)
+    }
+    Open -> {
+      list.each(waiting, process.send(_, Nil))
+      keep_gate(inbox:, shut: False, waiting: [])
+    }
+  }
+}
+
+/// From now on `wait_at` waits, until `open`.
+pub fn shut(gate gate: Gate) -> Nil {
+  process.call_forever(gate.inbox, Shut)
+}
+
+/// Ends every hold at the gate, and holds none after.
+pub fn open(gate gate: Gate) -> Nil {
+  process.send(gate.inbox, Open)
+}
+
+/// Returns at once when the gate is open, and once the test calls `open` when it is shut.
+pub fn wait_at(gate gate: Gate) -> Nil {
+  process.call_forever(gate.inbox, Wait)
+}
+
+/// The reach of a world's maps whose send holds, in the map's own process, before each notice
+/// that tells a player another player left its sight (`UnseenBy`, `PlayerUnseen`) by running
+/// `hold` (a sleep of real time, or `wait_at` a gate), and then carries it out. The map is
+/// busy while it holds, as a map is that is slow to send, and it is a participant of the
+/// clock: the settled read (`game_wire_support.read_settled`) waits for it and a read to a
+/// pong does not.
 pub fn slowing(
-  delay_ms delay_ms: Int,
+  hold hold: fn() -> Nil,
 ) -> fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing) {
   fn(reach: Reach(map_message.Outgoing)) {
     service.Reach(..reach, send: fn(to, outgoing) {
       case outgoing {
         map_message.Noticed(notice: map_message.UnseenBy(..))
-        | map_message.Noticed(notice: map_message.PlayerUnseen(..)) ->
-          process.sleep(delay_ms)
+        | map_message.Noticed(notice: map_message.PlayerUnseen(..)) -> hold()
         _ -> Nil
       }
       reach.send(to, outgoing)
@@ -82,7 +173,7 @@ type Forwarding {
 /// Starts the one process that carries out every send of the world's maps (`delaying`).
 fn start_forwarder(
   owner owner: process.Pid,
-  delay_ms delay_ms: Int,
+  release release: fn(process.Subject(Forwarding)) -> Nil,
 ) -> process.Subject(Forwarding) {
   let ready = process.new_subject()
   process.spawn_unlinked(fn() {
@@ -94,7 +185,7 @@ fn start_forwarder(
       |> process.select_specific_monitor(process.monitor(owner), fn(_) {
         OwnerEnded
       })
-    forward(selector:, inbox:, delay_ms:, viewer: None, held: [])
+    forward(selector:, inbox:, release:, viewer: None, held: [])
   })
   open_wait.received(from: ready, what: "the forwarder of the maps' sends")
 }
@@ -102,7 +193,7 @@ fn start_forwarder(
 fn forward(
   selector selector: process.Selector(Forwarding),
   inbox inbox: process.Subject(Forwarding),
-  delay_ms delay_ms: Int,
+  release release: fn(process.Subject(Forwarding)) -> Nil,
   viewer viewer: Option(UnitAddress),
   held held: List(Send),
 ) -> Nil {
@@ -112,9 +203,9 @@ fn forward(
       case held {
         [Send(to:, outgoing:, carry_out:), ..rest] -> {
           carried_out(sent: carry_out(to, outgoing))
-          forward(selector:, inbox:, delay_ms:, viewer:, held: rest)
+          forward(selector:, inbox:, release:, viewer:, held: rest)
         }
-        [] -> forward(selector:, inbox:, delay_ms:, viewer:, held:)
+        [] -> forward(selector:, inbox:, release:, viewer:, held:)
       }
     Sent(send: Send(to:, outgoing:, carry_out:) as send) -> {
       let viewer = case viewer, to, outgoing {
@@ -135,18 +226,18 @@ fn forward(
       }
       case to, viewer {
         step.Unit(told), Some(delayed) if told == delayed -> {
-          process.send_after(inbox, delay_ms, HoldEnded)
+          release(inbox)
           forward(
             selector:,
             inbox:,
-            delay_ms:,
+            release:,
             viewer:,
             held: list.append(held, [send]),
           )
         }
         _, _ -> {
           carried_out(sent: carry_out(to, outgoing))
-          forward(selector:, inbox:, delay_ms:, viewer:, held:)
+          forward(selector:, inbox:, release:, viewer:, held:)
         }
       }
     }

@@ -13,12 +13,11 @@ import fixture_tables
 import game_client
 import game_connection_support as connection_support
 import game_wire_support.{
-  type TwoEntered, TwoEntered, beast_health_in, beast_place,
+  type TwoEntered, TwoEntered, await_settled, beast_health_in, beast_place,
   enters_and_sees_the_beasts, finishes, health_in, index_where, location_4_items,
-  new_player_at_level, read_settled, read_settled_then_until, refusals,
-  send_play, started_on, two_players_enter, two_players_enter_after,
-  two_players_enter_one_map, unit_of, walk_to, world_with_a_beast_ahead,
-  world_with_beasts, world_with_spawns,
+  new_player_at_level, read_settled, refusals, send_play, started_on,
+  two_players_enter, two_players_enter_after, two_players_enter_one_map, unit_of,
+  walk_to, world_with_a_beast_ahead, world_with_beasts, world_with_spawns,
 }
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast/state as cast_state
@@ -1479,30 +1478,35 @@ pub fn a_viewer_arriving_after_a_medic_fissures_a_beast_shows_the_debuff_on_the_
   // each, whose nodes push the earlier ones off the Beast at the stack cap (the server's choice on
   // stacking).
   driven_time.advance(time:, ms: 500)
-  // The viewer is told through the map, which a process outside the clock may hold back: the
-  // read is until the first node's end, both later phases' children and the four changes of
-  // property 160 they make (each push takes the earlier node's modifier off and the new one's
-  // on) have come.
+  // The read must hold the first node's end, both later phases' children and the four changes
+  // of property 160 they make (each push takes the earlier node's modifier off and the new
+  // one's on).
   let #(phased, have) =
-    read_settled_then_until(time:, game: second, have:, found: fn(frames) {
-      list.contains(
-        game_client.targets_removed_in(frames:),
-        #(child, [
-          beast.unit_id,
-        ]),
-      )
-      && list.length(game_client.starts_of(
-        events: game_client.casts_in(frames:),
-        spell4_id: 41_886,
-      ))
-      == 2
-      && list.length(property_entries_of(
-        frames:,
-        unit_id: beast.unit_id,
-        property_id: 160,
-      ))
-      == 4
-    })
+    await_settled(
+      time:,
+      game: second,
+      have:,
+      what: "the first node's end, both later phases' children and the four changes of property 160",
+      found: fn(frames) {
+        list.contains(
+          game_client.targets_removed_in(frames:),
+          #(child, [
+            beast.unit_id,
+          ]),
+        )
+        && list.length(game_client.starts_of(
+          events: game_client.casts_in(frames:),
+          spell4_id: 41_886,
+        ))
+        == 2
+        && list.length(property_entries_of(
+          frames:,
+          unit_id: beast.unit_id,
+          property_id: 160,
+        ))
+        == 4
+      },
+    )
   assert list.contains(
     game_client.targets_removed_in(frames: phased),
     #(child, [beast.unit_id]),
@@ -1530,11 +1534,21 @@ pub fn a_viewer_arriving_after_a_medic_fissures_a_beast_shows_the_debuff_on_the_
     as "the last phase's child still holds the Beast, and its modifier, before its 8000 ms are over"
   driven_time.advance(time:, ms: 2000)
   let #(ended, _) =
-    read_settled_then_until(time:, game: second, have:, found: fn(frames) {
-      list.contains(finished_casts_in(frames:), last_child)
-      && property_entries_of(frames:, unit_id: beast.unit_id, property_id: 160)
-      != []
-    })
+    await_settled(
+      time:,
+      game: second,
+      have:,
+      what: "the last child's end and a change of property 160",
+      found: fn(frames) {
+        list.contains(finished_casts_in(frames:), last_child)
+        && property_entries_of(
+          frames:,
+          unit_id: beast.unit_id,
+          property_id: 160,
+        )
+        != []
+      },
+    )
   assert list.contains(finished_casts_in(frames: ended), last_child)
     as "opcode.0x7fe: the last phase's child ends 8000 ms after its go, the finish alone ending its last node"
   assert list.last(property_entries_of(
@@ -1974,14 +1988,19 @@ pub fn a_medic_presses_nullifier_and_a_beast_in_its_box_is_given_an_affliction_e
   let #(early, have) = advanced_and_read(game:, time:, have:, ms: 999)
   assert starts_of_spell(frames: early, spell4_id: 77_099) == []
     as "row 141450: tickTime 1000, so no Affliction 999 ms after the field's start"
-  // A tick's go lists its effect on the Beast through the map, which a process outside the
-  // clock may hold back, so a tick is read until the go that names the Beast arrives.
+  // A tick's go lists its effect on the Beast: the read fails naming the go when it is absent.
   let go_on_the_beast = fn(frames) {
     list.any(go_effects_in(frames:), fn(entry) { entry.1 == beast_unit })
   }
   let at_second = fn(have, ms) {
     driven_time.advance(time:, ms:)
-    read_settled_then_until(time:, game:, have:, found: go_on_the_beast)
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the go that names the Beast",
+      found: go_on_the_beast,
+    )
   }
   let #(first_tick, have) = at_second(have, 1)
   let assert [
@@ -2068,11 +2087,10 @@ pub fn a_medic_presses_restrictor_and_a_beast_in_its_field_is_shown_a_snare_stat
   let #(early, have) = advanced_and_read(game:, time:, have:, ms: 499)
   assert starts_of_spell(frames: early, spell4_id: 77_118) == []
     as "row 131274: tickTime 500, so no Snare 499 ms after the field's start"
-  // Each tick's state is told through the map, which a process outside the clock may hold
-  // back, so a tick is read until the state it tells arrives.
+  // Each tick's state is told by the Snare: the read fails naming it when it is absent.
   let tick = fn(have, ms, found) {
     driven_time.advance(time:, ms:)
-    read_settled_then_until(time:, game:, have:, found:)
+    await_settled(time:, game:, have:, what: "the tick's state", found:)
   }
   let state_told = fn(frames) { states_told_in(frames:) != [] }
   let state_told_and_the_last_ended = fn(frames) {
@@ -3671,13 +3689,13 @@ pub fn a_player_that_arrives_beside_an_ally_after_its_esper_walked_away_shows_th
       absorptions_in(frames:, unit: medic) == [0]
     })
   walk_to(game: second, z: 3.0, clock: 1)
-  // The 0x811 comes through the map, which a process outside the clock may hold back, so the
-  // read is until it and the move have both come.
+  // The read must hold the 0x811 and the move.
   let #(until_end, _) =
-    read_settled_then_until(
+    await_settled(
       time:,
       game: third,
       have: third_have,
+      what: "the 0x811 and the Medic's move",
       found: fn(frames) {
         list.any(game_client.fight_in(frames:), fn(event) {
           case event {

@@ -11,14 +11,14 @@ import driven_time
 import game_client
 import game_wire_support.{
   TwoEntered, await_settled, read_settled, started_with_a_slow_map,
-  started_with_the_maps_sends_delayed, two_players_enter, walk_to,
-  world_with_a_dagun_on,
+  started_with_late_maps, two_players_enter, walk_to, world_with_a_dagun_on,
 }
 import genesis_prime/connection/frame.{type Frame}
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None}
 import gleam/string
+import late_sends_support
 import login_support
 import owned_test
 import server_tree
@@ -29,14 +29,17 @@ const held_ms = 400
 /// The walker is the first unit of the map: the first player.
 const walker = 1
 
-/// The scene: two players in one map on `started`, the first walks 1040 along z, past the
+/// The scene: two players in one map on `started` enter with the `gate` open, which is then
+/// shut; the first walks 1040 along z, past the
 /// 1024 of the second's sight, and its connection has taken the move and told the map
 /// (its own pong). The second's connection and its bytes read so far.
 fn walker_leaves(
   started started: login_support.Started,
+  gate gate: late_sends_support.Gate,
 ) -> #(game_client.Game, game_client.Game, BitArray) {
   let TwoEntered(first:, second:, first_have:, second_have:, ..) =
     two_players_enter(started:, first_class: 4, level: 1)
+  late_sends_support.shut(gate:)
   walk_to(game: first, z: 1040.0, clock: 1)
   let #(_, _) =
     game_client.read_until_pong(game: first, have: first_have, number: 1)
@@ -49,20 +52,32 @@ fn walker_removed(frames frames: List(Frame)) -> Bool {
 
 pub fn a_settled_read_holds_news_a_map_sends_slowly_that_a_read_to_a_pong_misses_test() -> Nil {
   use <- owned_test.run(10_000)
+  // The map holds its send until the test opens the gate, so the pong read's absence is not
+  // a race against a sleep.
+  let gate = late_sends_support.new_gate()
+  let time = driven_time.new()
+  let started =
+    started_with_a_slow_map(time:, hold: fn() {
+      late_sends_support.wait_at(gate:)
+    })
+  let #(first, second, have) = walker_leaves(started:, gate:)
+  let #(pong, have) =
+    game_client.read_until_pong(game: second, have:, number: 1)
+  assert !walker_removed(frames: pong)
+    as "a read to a pong holds no 0x355 of the walker: the map is still held inside its send, so the absence is vacuous"
+  late_sends_support.open(gate:)
+  let #(settled, _) = read_settled(time:, game: second, have:)
+  assert walker_removed(frames: settled)
+    as "a settled read holds the 0x355 once the map is let go: the map is a participant, so the read waited for it to finish its send"
+  game_client.close(game: first)
+  game_client.close(game: second)
+  login_support.stop(started)
+  // The map's send sleeps in real time: the settled read waits for it, whichever way.
   list.each(
     [
       #(
-        "a read to a pong",
-        fn(_time, game, have) {
-          game_client.read_until_pong(game:, have:, number: 1)
-        },
-        False,
-        "holds no 0x355 of the walker: the map is still asleep inside its send, so the absence is vacuous",
-      ),
-      #(
         "a settled read",
         fn(time, game, have) { read_settled(time:, game:, have:) },
-        True,
         "holds the 0x355: the map is a participant, so the read waited for it to finish its send",
       ),
       #(
@@ -76,17 +91,18 @@ pub fn a_settled_read_holds_news_a_map_sends_slowly_that_a_read_to_a_pong_misses
             found: walker_removed,
           )
         },
-        True,
         "returns the 0x355 it names",
       ),
     ],
     fn(row) {
-      let #(reader, read, expected, reason) = row
+      let #(reader, read, reason) = row
       let time = driven_time.new()
-      let started = started_with_a_slow_map(time:, delay_ms: held_ms)
-      let #(first, second, have) = walker_leaves(started:)
+      let started =
+        started_with_a_slow_map(time:, hold: fn() { process.sleep(held_ms) })
+      let #(first, second, have) =
+        walker_leaves(started:, gate: late_sends_support.new_gate())
       let #(frames, _) = read(time, second, have)
-      assert walker_removed(frames:) == expected as { reader <> " " <> reason }
+      assert walker_removed(frames:) as { reader <> " " <> reason }
       game_client.close(game: first)
       game_client.close(game: second)
       login_support.stop(started)
@@ -96,17 +112,23 @@ pub fn a_settled_read_holds_news_a_map_sends_slowly_that_a_read_to_a_pong_misses
 
 pub fn a_settled_read_misses_news_a_process_outside_the_clock_holds_back_test() -> Nil {
   use <- owned_test.run(10_000)
+  // The forwarder holds the map's sends until the test opens the gate.
+  let gate = late_sends_support.new_gate()
   let time = driven_time.new()
   let started =
-    started_with_the_maps_sends_delayed(
+    started_with_late_maps(
       tables: character_tables.shared(),
       time:,
-      delay_ms: held_ms,
+      maps_reach: late_sends_support.delaying_until(
+        owner: process.self(),
+        gate:,
+      ),
     )
-  let #(first, second, have) = walker_leaves(started:)
+  let #(first, second, have) = walker_leaves(started:, gate:)
   let #(settled, have) = read_settled(time:, game: second, have:)
   assert !walker_removed(frames: settled)
     as "the settled read holds no 0x355: the forwarder that holds the map's sends is no participant, so the barrier cannot wait for it"
+  late_sends_support.open(gate:)
   let #(waited, _) =
     game_client.read_until(game: second, have:, found: walker_removed)
   assert walker_removed(frames: waited)
@@ -166,7 +188,8 @@ pub fn every_process_the_server_tree_starts_is_a_participant_or_named_as_outside
       !list.contains(participants, member.pid)
       && !list.any(outside, fn(named) { named.matches(member) })
     })
-  assert list.map(strays, fn(stray) { stray.started_as }) == []
+  assert list.map(strays, fn(stray) { server_tree.describe(member: stray) })
+    == []
     as "every process under the server's supervisor is a participant of the clock or named as outside it, with its reason"
   assert list.all(participants, fn(pid) {
     list.any(members, fn(member) { member.pid == pid })

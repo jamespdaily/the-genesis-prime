@@ -7,10 +7,27 @@ import gleam/string
 import login_support
 import supervisor_children
 
-/// A process of the tree: its pid, its supervisor's pid, and the first call it ran
-/// as `module:function` text.
+/// A process of the tree: its pid, its supervisor's pid, the first call it ran as
+/// `module:function` text (every Gleam actor runs the same one), its child id in the
+/// supervisor, and its registered name ("" when it has none).
 pub type Member {
-  Member(pid: Pid, supervisor: Pid, started_as: String)
+  Member(
+    pid: Pid,
+    supervisor: Pid,
+    started_as: String,
+    child_id: String,
+    registered: String,
+  )
+}
+
+/// The member as one line that names it: its first call, child id and registered name.
+pub fn describe(member member: Member) -> String {
+  member.started_as
+  <> " (child "
+  <> member.child_id
+  <> ", registered as \""
+  <> member.registered
+  <> "\")"
 }
 
 /// A kind of process that reads no driven clock: what it is, why none of its work waits on
@@ -20,14 +37,20 @@ pub type Outside {
 }
 
 @external(erlang, "server_tree_ffi", "processes")
-fn walked(root: Pid) -> List(#(Pid, Pid, String))
+fn walked(root: Pid) -> List(#(Pid, Pid, String, String, String))
 
 /// Every process under the supervisor `root` (not `root` itself), found by walking each
 /// child that is a supervisor.
 pub fn members(root root: Pid) -> List(Member) {
   walked(root)
   |> list.map(fn(row) {
-    Member(pid: row.0, supervisor: row.1, started_as: row.2)
+    Member(
+      pid: row.0,
+      supervisor: row.1,
+      started_as: row.2,
+      child_id: row.3,
+      registered: row.4,
+    )
   })
 }
 
@@ -65,12 +88,13 @@ pub fn outside_the_clock(
       name: "a pg scope",
       reason: "OTP's pg keeps group members for the connection and creature registries and holds no timer",
       matches: fn(member) {
-        string.starts_with(member.started_as, "data_publisher:")
+        string.starts_with(member.registered, "connections$")
+        || string.starts_with(member.registered, "creatures$")
       },
     ),
     Outside(
       name: "Maps",
-      reason: "the registry actor that finds a map or starts it answers a call and holds no timer",
+      reason: "the registry actor that finds a map or starts it answers a call and holds no timer; it also takes each map's end (`MapEnded`), so a find right after a map ends can reach the dead map through it, a hop outside the clock that a test must not rely on",
       matches: is(maps),
     ),
     Outside(
