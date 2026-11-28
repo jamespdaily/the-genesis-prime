@@ -1,9 +1,9 @@
 import argv
 import character_tables
+import chosen_tests
 import client_tables
 import code_rule/repository
 import envoy
-import filepath
 import fixture_tables
 import gleam/bool
 import gleam/list
@@ -66,10 +66,19 @@ import unitest
 /// folder instead of `test`: `./check part gleam-test K/N` builds a folder of symlinks
 /// to the files of shard K of N, and the first run and the serial run both read it.
 ///
+/// With `GENESIS_TEST_FILES` set to test files separated by spaces
+/// (`GENESIS_TEST_FILES="test/a_test.gleam test/b_test.gleam" gleam test`), one run
+/// reads only those files, from a folder of links as a shard's is; a name that is
+/// not a file ends the run at once, before the tables are warmed.
+///
 /// With `GENESIS_LITERAL_PEAK_FILE` set to a file, the run keeps the literal
 /// allocator's highest carriers size in it (`literal_area`), which `./check`
 /// reads when the run has ended.
 pub fn main() -> Nil {
+  let test_directory =
+    shard_directory()
+    |> result.lazy_or(fn() { chosen_test_directory(argv.load().arguments) })
+    |> result.unwrap(unitest.default_options().test_directory)
   case envoy.get("GENESIS_LITERAL_PEAK_FILE") {
     Ok(file) -> literal_area.record_peak(into: file)
     Error(Nil) -> Nil
@@ -94,9 +103,7 @@ pub fn main() -> Nil {
   unitest.run(
     unitest.Options(
       ..unitest.default_options(),
-      test_directory: shard_directory()
-        |> result.lazy_or(fn() { chosen_test_directory(argv.load().arguments) })
-        |> result.unwrap(unitest.default_options().test_directory),
+      test_directory:,
       ignored_tags: list.append(
         skipped_when_set("GENESIS_TEST_SKIP_SERIAL", tag: "serial"),
         list.flatten([
@@ -132,47 +139,46 @@ fn runs_chosen_tests(arguments: List(String)) -> Bool {
   })
 }
 
-/// The folder unitest reads its tests from when the run names a test file
-/// (`test/x_test.gleam` or `test/x_test.gleam:LINE`, with no `--test` or `--tag`).
-/// unitest parses every file under its test folder before it applies the file
-/// name, which takes about 10 s for the whole suite, so the folder is a new one
-/// under `build/chosen_tests` holding only a symlink to the named file, at the
-/// same path below `test` (the folder ends in `test`, so the module name and the
-/// file name unitest matches stay the same). unitest takes one file name; the
-/// first one is used. Any other arguments give `Error(Nil)`, and the run reads
-/// the whole `test` folder.
+/// The folder unitest reads its tests from when the run names test files: one
+/// as an argument (`test/x_test.gleam` or `test/x_test.gleam:LINE`, with no
+/// `--test` or `--tag`), or several in `GENESIS_TEST_FILES`, separated by
+/// spaces. unitest takes one file name as an argument and filters to it, so
+/// several files are named in the variable and the run is given none: the
+/// folder holds exactly those files (`chosen_tests`). A name that is not a file
+/// ends the run before any test runs. Anything else gives `Error(Nil)`, and the
+/// run reads the whole `test` folder.
 fn chosen_test_directory(arguments: List(String)) -> Result(String, Nil) {
   use <- bool.guard(when: runs_chosen_tests(arguments), return: Error(Nil))
-  let files =
-    list.map(arguments, fn(argument) {
-      string.split_once(argument, ":")
-      |> result.map(fn(parts) { parts.0 })
-      |> result.unwrap(argument)
-    })
-  use path <- result.try(
-    list.find(files, fn(file) {
-      string.starts_with(file, "test/") && string.ends_with(file, ".gleam")
-    }),
-  )
-  use <- bool.guard(
-    when: simplifile.is_file(path) != Ok(True),
-    return: Error(Nil),
-  )
-  use current <- result.try(
-    simplifile.current_directory() |> result.replace_error(Nil),
-  )
-  let directory =
-    "build/chosen_tests/"
-    <> string.replace(string.drop_end(path, 6), each: "/", with: "__")
-    <> "/test"
-  let link = directory <> string.drop_start(path, string.length("test"))
-  use _ <- result.try(
-    simplifile.create_directory_all(filepath.directory_name(link))
-    |> result.replace_error(Nil),
-  )
-  case simplifile.create_symlink(to: current <> "/" <> path, from: link) {
-    Ok(Nil) | Error(simplifile.Eexist) -> Ok(directory)
-    Error(_) -> Error(Nil)
+  let named = case envoy.get("GENESIS_TEST_FILES") {
+    Ok(names) ->
+      string.split(names, " ") |> list.filter(fn(name) { name != "" })
+    Error(Nil) -> []
+  }
+  let files = case named {
+    [] ->
+      list.map(arguments, fn(argument) {
+        string.split_once(argument, ":")
+        |> result.map(fn(parts) { parts.0 })
+        |> result.unwrap(argument)
+      })
+      |> list.filter(fn(file) {
+        string.starts_with(file, "test/") && string.ends_with(file, ".gleam")
+      })
+      |> list.take(1)
+    _ -> named
+  }
+  use <- bool.guard(when: files == [], return: Error(Nil))
+  let assert Ok(root) = simplifile.current_directory()
+    as "the working directory is known"
+  case chosen_tests.directory(files:, root:, into: "build/chosen_tests") {
+    Ok(directory) -> Ok(directory)
+    Error(chosen_tests.NoSuchFile(name:)) ->
+      panic as { "the test file " <> name <> " is not a file under test/" }
+    Error(chosen_tests.FolderFailed(reason:)) ->
+      panic as {
+        "the folder of the chosen test files could not be made: "
+        <> simplifile.describe_error(reason)
+      }
   }
 }
 
