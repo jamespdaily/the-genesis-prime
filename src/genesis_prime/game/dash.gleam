@@ -294,7 +294,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Dash",
-      missing: "a dash out of a knockdown (the dash spells' effect is of a type the client has no reader for) and the passive abilities that trigger on a dash are not handled: the server has no knockdown of a player and no event of the cast rule fires a dash's procs",
+      missing: "the effect of a dash out of a knockdown (its spells' effect is of a type the client has no reader for) is not carried out, though its cost is paid, and the passive abilities that trigger on a dash are not handled: the server has no knockdown of a player and no event of the cast rule fires a dash's procs",
     ),
     gap.Entry(
       area: "Dash",
