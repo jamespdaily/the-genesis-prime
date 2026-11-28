@@ -130,7 +130,10 @@ fn the_servers_settings() -> server.Settings {
 
 /// The index of the first of `frames` frames that the bucket refuses, when a
 /// client sends frame `i` at `frame_at(i)` ms after it connected, from a full
-/// bucket, or from one `emptied` by `burst` frames at the time of the first.
+/// bucket, or from one `emptied` by `burst` frames at the time it connected,
+/// the first frame sent 5 ms later: the clock counts whole milliseconds, which
+/// put two frames 1 ms apart at the highest rows, so the bucket needs a few
+/// frames' worth before the client's gaps even out.
 fn first_refused(
   rate rate: client_connection.Bucket,
   emptied emptied: Bool,
@@ -157,7 +160,13 @@ fn first_refused(
   }
   case link {
     Error(_) -> Error(Nil)
-    Ok(link) -> refused_from(link, 0, frames, frame_at)
+    Ok(link) -> {
+      let start = case emptied {
+        False -> 0
+        True -> 5
+      }
+      refused_from(link, 0, frames, fn(index) { start + frame_at(index) })
+    }
   }
 }
 
@@ -305,9 +314,8 @@ pub fn a_client_sending_past_the_most_any_client_does_is_refused_test() -> Nil {
       frame_at: over,
     )
     as "one frame a second over the rate from a full bucket is refused after the burst"
-  assert over(index) >= { burst - 1 } * 1000 - 50
-    && over(index) <= { burst - 1 } * 1000 + 50
-    as "one frame a second over the rate is refused after burst seconds, never before"
+  assert over(index) >= { burst - 2 } * 1000 && over(index) <= burst * 1000
+    as "one frame a second over the rate is refused after about burst seconds (the whole milliseconds of the frame times give a second's margin), never before"
 }
 
 /// A flow over a session that is its unread bytes, each byte one item. A 1

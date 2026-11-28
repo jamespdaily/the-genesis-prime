@@ -509,17 +509,25 @@ const auth_max_connections = 2400
 
 const game_max_connections = 2400
 
-/// A rule's rate placeholders. The recording of the live session's game
-/// connection (102 frames, counted by the read that completed each) holds 15
-/// frames in one read, 19 within 29 ms of each other, and at most 20 in any
-/// second, so `per_second` is 20 for the game and the logins send a handful of
-/// requests in all, so 4. A rule counts the frames that wait for an ask only
-/// when the ask is answered, so `burst` holds what a client sends at its rate
-/// through the rule's longest wait (`client_connection.bucket` refuses less):
-/// - STS: one ask, 5 s, so 4 * 5 = 20.
-/// - auth: two asks in a row, 10 s, so 4 * 10 = 40.
-/// - game: two asks in a row and the claim's retries, 2 * 5 s + 5 * 100 ms =
-///   10.5 s, so 20 * 10.5 = 210.
+/// A rule's rate: `per_second` is what a client may send in a second and
+/// `burst` what it may send at once. A rule counts the frames that wait for an
+/// ask only when the ask is answered, so `burst` holds what a client sends at
+/// the rate through the rule's longest wait (`client_connection.bucket`
+/// refuses less):
+/// - STS: `per_second` 4 holds the ping (one each 500 ms, so 2 a second) and
+///   a handful of requests; one ask, 5 s, so 4 * 5 = 20.
+/// - auth: the same 4 a second; two asks in a row, 10 s, so 4 * 10 = 40.
+/// - game: one 0x637 per rendered frame while a dash lasts (500 ms,
+///   GameFormula 268 and 283), flushed each frame by UpdatePlayerMovement
+///   0x1403a25c0, and the frame rate is capped by `video.framerateMax`, default
+///   120 and clamp 180 (0x140c3fea0), unless vertical sync is on, which has no
+///   cap (RunFramePass 0x1400094f0). So `per_second` 600 is the server's guess
+///   for a client with vertical sync on: a display of up to 540 Hz, and the 20
+///   a second every other frame together peaked at in the recording of a live
+///   session (its world-entry burst). A client that sent a 0x637 per frame at
+///   about 120 a second was closed by the 20 a second this had before. Two
+///   asks in a row and the claim's retries, 2 * 5 s + 5 * 100 ms = 10.5 s, so
+///   600 * 10.5 = 6,300.
 fn sts_rate() -> Bucket {
   rate(
     burst: 20,
@@ -538,8 +546,8 @@ fn auth_rate() -> Bucket {
 
 fn game_rate() -> Bucket {
   rate(
-    burst: 210,
-    per_second: 20,
+    burst: 6300,
+    per_second: 600,
     longest_wait_ms: game_connection.longest_wait_ms(ask_deadline_ms:),
   )
 }
