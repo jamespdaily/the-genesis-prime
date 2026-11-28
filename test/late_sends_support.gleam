@@ -52,8 +52,8 @@ pub fn slowing(
   fn(reach: Reach(map_message.Outgoing)) {
     service.Reach(..reach, send: fn(to, outgoing) {
       case outgoing {
-        map_message.Noticed(notice: map_message.UnseenBy(..), ..)
-        | map_message.Noticed(notice: map_message.PlayerUnseen(..), ..) ->
+        map_message.Noticed(notice: map_message.UnseenBy(..))
+        | map_message.Noticed(notice: map_message.PlayerUnseen(..)) ->
           process.sleep(delay_ms)
         _ -> Nil
       }
