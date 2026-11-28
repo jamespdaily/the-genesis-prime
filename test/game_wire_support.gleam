@@ -1153,9 +1153,20 @@ pub fn read_after_the_map_and_the_creature_took_it(
 /// The numbers 1 and 2 are the connection's own pings, each read to its own pong.
 ///
 /// Its limit: a hop through a process that is no participant (a forwarder, a gate, a
-/// registry) is invisible to the barrier, so news held there is not waited for. A test that
-/// stands behind such a process reads the frame by name (`game_client.read_until`).
+/// registry) is invisible to the barrier, so news held there is not waited for.
 /// `server_tree.outside_the_clock` names those the server's own tree starts.
+///
+/// Which read to use:
+/// - a window or an absence (nothing of a kind arrived, a frame came before another): this
+///   read;
+/// - a frame that crosses a map send or any hop a delay can hold (a creature's answer, a
+///   viewer's notice): `read_settled_then_until`, naming the frame, since a test must pass
+///   whatever the delay on that hop (the 150 ms hold of every map send to a connection,
+///   `late_sends_support`, is the check; a sleep inside the map process discriminates
+///   nothing, because the barrier waits for the map);
+/// - a frame that must be there once the participants are quiet: `await_settled`, which
+///   fails naming it at once.
+/// A pong read (`read_until_pong`) is only for a test outside whole-server modules.
 pub fn read_settled(
   time time: driven_time.Time,
   game game: game_client.Game,
