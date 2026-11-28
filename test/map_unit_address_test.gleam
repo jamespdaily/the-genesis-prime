@@ -12,9 +12,9 @@
 ////   its Leave, so the map's old second-join path is gone.
 
 import connection_rule_support as support
-import genesis_prime/map/message.{Joined} as map_message
+import genesis_prime/map/message as map_message
 import genesis_prime/shared/strike_tell
-import genesis_prime/step.{type ServiceStep, OwnEvent, Started, Told, WatchEnded}
+import genesis_prime/step.{OwnEvent, Started, Told, WatchEnded}
 import genesis_prime/world_map/map.{type State}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
@@ -31,30 +31,6 @@ fn started(incarnation incarnation: Int) -> State {
   let state = map_support.empty(incarnation:)
   let #(state, _) = spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started))
   state
-}
-
-/// The address the step's `Joined` answer names, when it answers one.
-fn joined_address(
-  taken: ServiceStep(map_message.Outgoing),
-) -> Result(UnitAddress, Nil) {
-  list.find_map(support.replies(taken), fn(reply) {
-    case reply.1 {
-      Joined(address:, ..) -> Ok(address)
-      _ -> Error(Nil)
-    }
-  })
-}
-
-/// The watch the step opens on the joiner.
-fn watch_of(
-  taken: ServiceStep(map_message.Outgoing),
-) -> Result(step.WatchId, Nil) {
-  list.find_map(support.effects_of(taken), fn(effect) {
-    case effect {
-      step.Watch(watch:, ..) -> Ok(watch)
-      _ -> Error(Nil)
-    }
-  })
 }
 
 // ---- the property ----
@@ -85,11 +61,11 @@ fn issued(ops ops: List(Op)) -> List(UnitAddress) {
       case op {
         Joins(connection:) -> {
           let #(state, taken) = spawns.join(state:, at_ms:, connection:, x: 0.0)
-          let watches = case watch_of(taken) {
+          let watches = case spawns.watch_of(taken) {
             Ok(watch) -> dict.insert(watches, connection, watch)
             Error(Nil) -> watches
           }
-          case joined_address(taken) {
+          case spawns.joined_address(taken) {
             Ok(address) -> #(state, watches, [address, ..addresses])
             Error(Nil) -> #(state, watches, addresses)
           }
@@ -146,13 +122,13 @@ pub fn a_restarted_run_that_reuses_a_wire_unit_id_names_another_address_test() -
     )
   assert spawns.joined_unit_id(first) == 1 && spawns.joined_unit_id(second) == 1
     as "both runs give the unit id 1 to their first joiner"
-  assert joined_address(first)
+  assert spawns.joined_address(first)
     == Ok(map_support.address_in(incarnation: 1, number: 1))
     as "the first run's address names its incarnation"
-  assert joined_address(second)
+  assert spawns.joined_address(second)
     == Ok(map_support.address_in(incarnation: 2, number: 1))
     as "the restarted run's address names its own incarnation"
-  assert joined_address(first) != joined_address(second)
+  assert spawns.joined_address(first) != spawns.joined_address(second)
     as "so a message for the first run's unit names no unit of the second"
 }
 
@@ -176,8 +152,8 @@ pub fn a_join_issues_the_next_address_and_sends_the_notices_to_each_units_addres
       alive: True,
       hidden: set.new(),
     )
-  assert joined_address(first) == Ok(map_support.address(number: 1))
-    && joined_address(second) == Ok(map_support.address(number: 2))
+  assert spawns.joined_address(first) == Ok(map_support.address(number: 1))
+    && spawns.joined_address(second) == Ok(map_support.address(number: 2))
     as "each join is answered with the next address of the run"
   assert list.map(player_support.notices(taken: second), fn(sent) { sent.0 })
     == [1, 2]
@@ -205,8 +181,8 @@ pub fn a_second_join_of_one_joiner_removes_its_first_unit_as_a_leave_does_and_jo
       hidden: set.new(),
     )
   let old = map_support.address(number: 1)
-  assert joined_address(first) == Ok(old)
-  assert joined_address(again)
+  assert spawns.joined_address(first) == Ok(old)
+  assert spawns.joined_address(again)
     == Ok(map_support.address_for(incarnation: 1, number: 3, rank: 1))
     as "the second join is a new unit under the next address of the run"
   assert spawns.joined_unit_id(again) != spawns.joined_unit_id(first)

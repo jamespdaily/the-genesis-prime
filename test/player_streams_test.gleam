@@ -87,17 +87,12 @@ fn written_for_c(scene scene: scene.Scene) -> List(String) {
   scene.written_for(scene:, connection: 2, unit_id: unit_of(connection: 1))
 }
 
-/// The address the map issued the player of connection `connection` in the scene's map.
-fn unit_in(scene: scene.Scene, connection: Int) -> unit_address.UnitAddress {
-  map_support.unit(state: scene.map, connection:)
-}
-
 /// The relation the map holds with V as a viewer of C.
 fn relation(scene scene: scene.Scene) -> option.Option(map.Relation) {
   map.player_relation(
     state: scene.map,
-    owner: unit_in(scene, 1),
-    viewer: unit_in(scene, 2),
+    owner: map_support.unit(state: scene.map, connection: 1),
+    viewer: map_support.unit(state: scene.map, connection: 2),
   )
 }
 
@@ -517,7 +512,7 @@ fn t_leaves_c_sight(pressed pressed: scene.Scene) -> scene.Scene {
     from: scene.FromConnection(2),
     event: step.OwnEvent(
       step.Told(message: map_message.Moved(
-        unit: unit_in(pressed, 2),
+        unit: map_support.unit(state: pressed.map, connection: 2),
         place: scene.at(x: 1030.0),
         seq: 1,
       )),
@@ -589,7 +584,7 @@ fn v_leaves_c_sight(pressed pressed: scene.Scene) -> scene.Scene {
     from: scene.FromConnection(3),
     event: step.OwnEvent(
       step.Told(message: map_message.Moved(
-        unit: unit_in(pressed, 3),
+        unit: map_support.unit(state: pressed.map, connection: 3),
         place: scene.at(x: 1030.0),
         seq: 1,
       )),
@@ -813,8 +808,8 @@ pub fn the_other_player_that_shows_a_player_who_joins_again_is_written_its_0x355
   let assert Some(map.Relation(generation: first, ..)) =
     map.player_relation(
       state: settled.map,
-      owner: unit_in(settled, 1),
-      viewer: unit_in(settled, 2),
+      owner: map_support.unit(state: settled.map, connection: 1),
+      viewer: map_support.unit(state: settled.map, connection: 2),
     )
     as "the map holds the sight E has of H"
   // H's connection enters again from its own state, in its second stay, the map taking the
@@ -830,8 +825,8 @@ pub fn the_other_player_that_shows_a_player_who_joins_again_is_written_its_0x355
   let assert Some(map.Relation(generation: second, ..)) =
     map.player_relation(
       state: again.map,
-      owner: unit_in(again, 1),
-      viewer: unit_in(again, 2),
+      owner: map_support.unit(state: again.map, connection: 1),
+      viewer: map_support.unit(state: again.map, connection: 2),
     )
     as "the map holds a new sight of H for E"
   assert generation.compare(second, first) == order.Gt
@@ -921,7 +916,7 @@ pub fn an_unseen_ends_a_real_cast_the_departed_ally_is_relayed_nothing_after_it_
       from: scene.FromConnection(2),
       event: step.OwnEvent(
         step.Told(message: map_message.Moved(
-          unit: unit_in(held, 2),
+          unit: map_support.unit(state: held.map, connection: 2),
           place: scene.at(x: 3000.0),
           seq: 1,
         )),
@@ -933,14 +928,14 @@ pub fn an_unseen_ends_a_real_cast_the_departed_ally_is_relayed_nothing_after_it_
   let assert Some(map.Relation(generation: sight, ..)) =
     map.player_relation(
       state: held.map,
-      owner: unit_in(held, 1),
-      viewer: unit_in(held, 2),
+      owner: map_support.unit(state: held.map, connection: 1),
+      viewer: map_support.unit(state: held.map, connection: 2),
     )
     as "the map holds the sight T has of C"
   let late_move =
     c_tells_t_a_move(
       scene: leaving,
-      address: unit_in(held, 2),
+      address: map_support.unit(state: held.map, connection: 2),
       move: move_stamp.Move(
         unit_id: unit_of(connection: 1),
         generation: sight,
@@ -1111,7 +1106,7 @@ pub fn at_the_ally_a_change_start_then_the_casters_unseen_ends_or_keeps_it_by_it
   let source = Source(cast_id: 100, effect_id: Spell4EffectsId(62_024))
   let start = fn(sight: player_change.Sight) {
     map_message.ChangeStart(change: player_change.PlayerChangeStarts(
-      from: unit_in(settled, 1),
+      from: map_support.unit(state: settled.map, connection: 1),
       source:,
       change: player_change.Applies(player_change.Absorb(amount: 300, mask: 7)),
       sight:,
@@ -1129,8 +1124,8 @@ pub fn at_the_ally_a_change_start_then_the_casters_unseen_ends_or_keeps_it_by_it
       from: scene.FromConnection(1),
       event: step.OwnEvent(
         step.Told(message: map_message.TellLanding(
-          from: unit_in(world, 1),
-          to: unit_in(world, 2),
+          from: map_support.unit(state: world.map, connection: 1),
+          to: map_support.unit(state: world.map, connection: 2),
           landing: start(sight),
         )),
       ),
@@ -1200,11 +1195,11 @@ pub fn a_change_told_to_a_player_before_it_took_the_notice_of_its_caster_is_appl
       from: scene.FromConnection(1),
       event: step.OwnEvent(
         step.Told(message: map_message.TellLanding(
-          from: unit_in(entering, 1),
-          to: unit_in(entering, 2),
+          from: map_support.unit(state: entering.map, connection: 1),
+          to: map_support.unit(state: entering.map, connection: 2),
           landing: map_message.ChangeStart(
             change: player_change.PlayerChangeStarts(
-              from: unit_in(entering, 1),
+              from: map_support.unit(state: entering.map, connection: 1),
               source:,
               change: player_change.Applies(player_change.Absorb(
                 amount: 300,
@@ -1395,7 +1390,7 @@ pub fn a_heal_the_map_accepted_before_its_caster_left_sight_is_applied_and_one_f
         sent: client_connection.SentByPlayer(
           tell: client_connection.Strike(
             strike: strike_support.heal_strike(
-              from: unit_in(world, 2),
+              from: map_support.unit(state: world.map, connection: 2),
               cast_id: 100,
               unit_id: unit_of(connection: 1),
               outgoing: 1.0,

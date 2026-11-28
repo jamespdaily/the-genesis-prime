@@ -5,7 +5,6 @@
 //// address with no member finds none. A message that must not arrive is shown by a later
 //// message to the same process arriving without it: a sender's messages arrive in order.
 
-import ask_support
 import game_connection_support
 import genesis_prime/client_connection.{ForUnit, SentByMove, TellMove}
 import genesis_prime/connection/registry.{type Registry}
@@ -13,22 +12,10 @@ import genesis_prime/server
 import genesis_prime/step
 import genesis_prime/world_map/unit_address
 import gleam/erlang/process.{type Pid, type Subject}
-import gleam/otp/static_supervisor as supervisor
 import map_support
 import open_wait
 import owned_test
-
-fn started() -> Registry(message) {
-  let scope = registry.new()
-  let assert Ok(tree) =
-    supervisor.new(supervisor.OneForOne)
-    |> supervisor.add(registry.supervised(scope))
-    |> supervisor.start
-    as "the scope started"
-  process.unlink(tree.pid)
-  ask_support.guard(tree.pid)
-  scope
-}
+import registry_support
 
 /// A process that tells `got` each message the registry delivers to it.
 fn host(scope scope: Registry(message)) -> #(Pid, Subject(message)) {
@@ -57,7 +44,7 @@ fn forward(
 
 pub fn a_message_to_an_address_that_ended_is_dropped_by_the_unit_registry_test() -> Nil {
   use <- owned_test.run(5000)
-  let scope = started()
+  let scope = registry_support.started()
   let #(pid, got) = host(scope:)
   let ended = step.Unit(map_support.address(number: 1))
   let live = step.Unit(map_support.address(number: 2))
@@ -77,7 +64,7 @@ pub fn a_message_to_an_address_that_ended_is_dropped_by_the_unit_registry_test()
 
 pub fn a_unit_registered_by_the_map_is_found_by_its_address_only_and_not_after_its_leave_test() -> Nil {
   use <- owned_test.run(5000)
-  let scope = started()
+  let scope = registry_support.started()
   let #(pid, _got) = host(scope:)
   let address = map_support.address(number: 1)
   let other = map_support.address_for(incarnation: 2, number: 1, rank: 1)
@@ -95,7 +82,7 @@ pub fn a_unit_registered_by_the_map_is_found_by_its_address_only_and_not_after_i
 
 pub fn a_move_for_an_address_that_ended_reaches_nobody_test() -> Nil {
   use <- owned_test.run(5000)
-  let scope = started()
+  let scope = registry_support.started()
   let #(viewer, viewer_got) = host(scope:)
   let #(other, other_got) = host(scope:)
   let ended = map_support.address(number: 1)

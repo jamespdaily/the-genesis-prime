@@ -783,16 +783,12 @@ pub fn entered_again_holding(
   character character: store.Character,
   saved_experience saved_experience: Option(Int),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  let #(state, taken) =
-    joining_holding(
-      in_character_select:,
-      character:,
-      saved_health: None,
-      saved_experience:,
-      quests: [],
-    )
-  let answer_of = mapped(map_state: map_after_a_stay(), taken:).1
-  answer(state:, taken:, outcome: step.Answer(FromMap(answer_of)))
+  entered_holding_in(
+    map_state: map_after_a_stay(),
+    in_character_select:,
+    character:,
+    saved_experience:,
+  )
 }
 
 /// `in_character_select` after the store gave `character` with the health its
@@ -814,6 +810,21 @@ pub fn entered_holding(
   character character: store.Character,
   saved_experience saved_experience: Option(Int),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  entered_holding_in(
+    map_state: map_with_four_players(),
+    in_character_select:,
+    character:,
+    saved_experience:,
+  )
+}
+
+/// `entered_holding` for the map `map_state` that takes the character.
+fn entered_holding_in(
+  map_state map_state: map.State,
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  saved_experience saved_experience: Option(Int),
+) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) =
     joining_holding(
       in_character_select:,
@@ -822,7 +833,8 @@ pub fn entered_holding(
       saved_experience:,
       quests: [],
     )
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken))))
+  let answer_of = mapped(map_state:, taken:).1
+  answer(state:, taken:, outcome: step.Answer(FromMap(answer_of)))
 }
 
 /// The tests' connection in character select after the store gave `character`, with the

@@ -8,11 +8,11 @@ import genesis_prime/map/message.{Joined} as map_message
 import genesis_prime/shared/player_change
 import genesis_prime/shared/unit_casts.{EndsAt, HeldEffect}
 import genesis_prime/shared/unit_properties.{Source}
-import genesis_prime/step.{type ServiceStep, OwnEvent, Started, Told, WatchEnded}
+import genesis_prime/step.{type ServiceStep, OwnEvent, Told, WatchEnded}
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/world_map/unit_address
 import gleam/list
 import gleam/option
 import gleam/set
@@ -20,34 +20,6 @@ import map_player_support as player_support
 import map_spawn_support as spawns
 import map_support
 import owned_test
-
-fn started() -> map.State {
-  let state = map_support.empty(incarnation: 1)
-  let #(state, _) = spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started))
-  state
-}
-
-fn joined_address(
-  taken: ServiceStep(map_message.Outgoing),
-) -> Result(UnitAddress, Nil) {
-  list.find_map(support.replies(taken), fn(reply) {
-    case reply.1 {
-      Joined(address:, ..) -> Ok(address)
-      _ -> Error(Nil)
-    }
-  })
-}
-
-fn watch_of(
-  taken: ServiceStep(map_message.Outgoing),
-) -> Result(step.WatchId, Nil) {
-  list.find_map(support.effects_of(taken), fn(effect) {
-    case effect {
-      step.Watch(watch:, ..) -> Ok(watch)
-      _ -> Error(Nil)
-    }
-  })
-}
 
 /// The kind of each effect of a step, in order.
 fn kinds(taken: ServiceStep(map_message.Outgoing)) -> List(String) {
@@ -79,12 +51,17 @@ fn kinds(taken: ServiceStep(map_message.Outgoing)) -> List(String) {
 pub fn a_join_registers_the_joiner_then_watches_its_address_then_replies_then_sends_the_notices_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) =
-    spawns.join(state: started(), at_ms: 6000, connection: 1, x: 0.0)
+    spawns.join(
+      state: spawns.started_with_spawns(spawns: []),
+      at_ms: 6000,
+      connection: 1,
+      x: 0.0,
+    )
   let #(_, second) = spawns.join(state:, at_ms: 6100, connection: 2, x: 10.0)
   assert kinds(second)
     == ["Register", "Watch", "Joined", "Send to a unit", "Send to a unit"]
     as "the joiner is registered under its address, then watched there, then answered, then each notice is sent"
-  let assert Ok(address) = joined_address(second)
+  let assert Ok(address) = spawns.joined_address(second)
   assert list.take(support.effects_of(second), 1)
     == [
       step.OwnEffect(step.Register(
@@ -101,10 +78,15 @@ pub fn a_join_registers_the_joiner_then_watches_its_address_then_replies_then_se
 pub fn a_leave_unregisters_unwatches_and_answers_left_whether_the_unit_was_there_or_not_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) =
-    spawns.join(state: started(), at_ms: 6000, connection: 1, x: 0.0)
+    spawns.join(
+      state: spawns.started_with_spawns(spawns: []),
+      at_ms: 6000,
+      connection: 1,
+      x: 0.0,
+    )
   let #(state, second) =
     spawns.join(state:, at_ms: 6100, connection: 2, x: 10.0)
-  let assert Ok(address) = joined_address(second)
+  let assert Ok(address) = spawns.joined_address(second)
   let #(state, left) = spawns.leave(state:, at_ms: 6200, connection: 2)
   assert list.take(kinds(left), 2) == ["Unregister", "Unwatch"]
     as "the group is emptied, then the watch dropped, before any send"
@@ -123,8 +105,13 @@ pub fn a_leave_unregisters_unwatches_and_answers_left_whether_the_unit_was_there
 pub fn a_joiner_that_ends_before_the_map_registers_it_is_removed_by_the_watch_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, joined) =
-    spawns.join(state: started(), at_ms: 6000, connection: 1, x: 0.0)
-  let assert Ok(watch) = watch_of(joined)
+    spawns.join(
+      state: spawns.started_with_spawns(spawns: []),
+      at_ms: 6000,
+      connection: 1,
+      x: 0.0,
+    )
+  let assert Ok(watch) = spawns.watch_of(joined)
   let #(state, ended) =
     spawns.feed(state:, at_ms: 6100, event: WatchEnded(watch))
   assert list.take(kinds(ended), 1) == ["Unregister"]
@@ -140,7 +127,7 @@ pub fn relays_to_the_viewers_of_a_unit_go_in_the_order_of_their_addresses_test()
   use <- owned_test.run(5000)
   // Connections 3, 1 and 2 join in that order: their addresses are numbers 1, 2 and 3 with
   // ranks 3, 1 and 2.
-  let state = started()
+  let state = spawns.started_with_spawns(spawns: [])
   let #(state, _) = spawns.join(state:, at_ms: 6000, connection: 3, x: 0.0)
   let #(state, _) = spawns.join(state:, at_ms: 6010, connection: 1, x: 10.0)
   let #(state, _) = spawns.join(state:, at_ms: 6020, connection: 2, x: 20.0)
@@ -198,7 +185,12 @@ pub fn relays_to_the_viewers_of_a_unit_go_in_the_order_of_their_addresses_test()
 pub fn a_rejoined_player_has_its_relation_under_its_new_address_and_none_under_its_old_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) =
-    spawns.join(state: started(), at_ms: 6000, connection: 1, x: 0.0)
+    spawns.join(
+      state: spawns.started_with_spawns(spawns: []),
+      at_ms: 6000,
+      connection: 1,
+      x: 0.0,
+    )
   let #(state, _) = spawns.join(state:, at_ms: 6010, connection: 2, x: 10.0)
   let old_viewer = map_support.unit(state:, connection: 2)
   let owner = map_support.unit(state:, connection: 1)
@@ -217,7 +209,12 @@ pub fn a_rejoined_player_has_its_relation_under_its_new_address_and_none_under_i
 pub fn a_relay_after_a_rejoin_goes_to_the_new_address_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) =
-    spawns.join(state: started(), at_ms: 6000, connection: 1, x: 0.0)
+    spawns.join(
+      state: spawns.started_with_spawns(spawns: []),
+      at_ms: 6000,
+      connection: 1,
+      x: 0.0,
+    )
   let #(state, _) = spawns.join(state:, at_ms: 6010, connection: 2, x: 10.0)
   let old_viewer = map_support.unit(state:, connection: 2)
   let #(state, _) = spawns.leave(state:, at_ms: 6100, connection: 2)
@@ -273,7 +270,12 @@ pub fn a_relay_after_a_rejoin_goes_to_the_new_address_test() -> Nil {
 pub fn a_player_tell_from_an_address_not_in_the_map_changes_nothing_for_each_kind_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) =
-    spawns.join(state: started(), at_ms: 6000, connection: 1, x: 0.0)
+    spawns.join(
+      state: spawns.started_with_spawns(spawns: []),
+      at_ms: 6000,
+      connection: 1,
+      x: 0.0,
+    )
   let #(state, _) = spawns.join(state:, at_ms: 6010, connection: 2, x: 10.0)
   let stranger = map_support.address_for(incarnation: 1, number: 99, rank: 9)
   let place = spawns.at(50.0)

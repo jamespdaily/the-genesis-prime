@@ -738,3 +738,27 @@ pub fn joined_unit_id(taken: ServiceStep(map_message.Outgoing)) -> Int {
     as "a join is answered with one Joined"
   unit_id
 }
+
+/// The address the step's `Joined` answer names, when it answers one.
+pub fn joined_address(
+  taken: ServiceStep(map_message.Outgoing),
+) -> Result(UnitAddress, Nil) {
+  list.find_map(support.replies(taken), fn(reply) {
+    case reply.1 {
+      map_message.Joined(address:, ..) -> Ok(address)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The watch the step opens on the joiner.
+pub fn watch_of(
+  taken: ServiceStep(map_message.Outgoing),
+) -> Result(step.WatchId, Nil) {
+  list.find_map(support.effects_of(taken), fn(effect) {
+    case effect {
+      step.Watch(watch:, ..) -> Ok(watch)
+      _ -> Error(Nil)
+    }
+  })
+}
