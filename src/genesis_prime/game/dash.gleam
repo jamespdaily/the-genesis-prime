@@ -34,6 +34,7 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/player_life
 import genesis_prime/gap
 import genesis_prime/message/dash
+import genesis_prime/message/dash_press
 import genesis_prime/shared/class_resource.{type Payment, type Resources}
 import genesis_prime/shared/spell_plan.{type Cost}
 import genesis_prime/table/game_formula
@@ -47,7 +48,15 @@ import gleam/result
 
 /// The dash of each direction: its Spell4 and what the press pays.
 pub opaque type Dashes {
-  Dashes(by_direction: Dict(Int, Dash))
+  Dashes(by_direction: Dict(#(Kind, Int), Dash))
+}
+
+/// Which message the client sent a dash in: both are paid by the same rule.
+pub type Kind {
+  /// 0x00DE, the ordinary dash press.
+  Press
+  /// 0x015C, the dash out of a knockdown.
+  Knockdown
 }
 
 type Dash {
@@ -57,9 +66,15 @@ type Dash {
 const dashes_key: table_store.DerivedKey(Dashes) =
   table_store.DerivedKey("Dashes")
 
-/// Each direction the client sends and the GameFormula row that names its dash spell:
-/// 1 Forward 479, 2 Backward 480, 3 Left 477, 4 Right 478 (`0x14039f590`).
-const direction_formulas = [#(1, 479), #(2, 480), #(3, 477), #(4, 478)]
+/// Each message, each direction the client sends in it and the GameFormula row that names
+/// its dash spell: for 0x015C 1 Forward 479, 2 Backward 480, 3 Left 477, 4 Right 478
+/// (`0x14039f590`).
+const direction_formulas = [
+  #(Knockdown, 1, 479),
+  #(Knockdown, 2, 480),
+  #(Knockdown, 3, 477),
+  #(Knockdown, 4, 478),
+]
 
 /// What a 0x015C the client may send asks for.
 pub type Taken {
@@ -113,7 +128,7 @@ pub fn dashes(tables tables: table_store.Tables) -> Dashes {
 
 fn build(tables tables: table_store.Tables) -> Result(Dashes, BuildError) {
   list.try_map(direction_formulas, fn(entry) {
-    let #(direction, formula_id) = entry
+    let #(kind, direction, formula_id) = entry
     use formula <- result.try(
       game_formula.get(tables:, id: GameFormulaId(formula_id))
       |> result.replace_error(NoFormula(id: formula_id)),
@@ -127,7 +142,7 @@ fn build(tables tables: table_store.Tables) -> Result(Dashes, BuildError) {
       spell_plan.innate_costs(row:)
       |> result.map_error(CostNotPlanned(spell4_id:, error: _)),
     )
-    #(direction, Dash(spell4_id:, costs:))
+    #(#(kind, direction), Dash(spell4_id:, costs:))
   })
   |> result.map(fn(entries) { Dashes(by_direction: dict.from_list(entries)) })
 }
@@ -155,9 +170,10 @@ fn describe_build(error error: BuildError) -> String {
 /// The Spell4 the dash of a direction is, `Error(Nil)` for a direction the client never sends.
 pub fn spell4_id_of(
   dashes dashes: Dashes,
+  kind kind: Kind,
   direction direction: Int,
 ) -> Result(Int, Nil) {
-  dict.get(dashes.by_direction, direction)
+  dict.get(dashes.by_direction, #(kind, direction))
   |> result.map(fn(dash) { dash.spell4_id })
 }
 
@@ -165,32 +181,32 @@ pub fn spell4_id_of(
 /// sends.
 pub fn costs_of(
   dashes dashes: Dashes,
+  kind kind: Kind,
   direction direction: Int,
 ) -> Result(List(Cost), Nil) {
-  dict.get(dashes.by_direction, direction)
+  dict.get(dashes.by_direction, #(kind, direction))
   |> result.map(fn(dash) { dash.costs })
 }
 
-/// What the client's 0x015C asks for: the payment of the dash's cost, or why it is dropped
-/// or refused.
+/// What the client's 0x015C or 0x00DE asks for: the payment of the dash's cost, or why it is
+/// dropped or refused.
 pub fn take(
   dashes dashes: Dashes,
+  kind kind: Kind,
   life life: player_life.State,
   resources resources: Resources,
   body body: BitArray,
 ) -> Result(Taken, Refusal) {
-  use asked <- result.try(
-    dash.decode(body)
-    |> client_connection.decoded(message_id: dash.message_id)
-    |> result.map_error(NotDecoded),
+  use direction <- result.try(
+    direction_of(kind:, body:) |> result.map_error(NotDecoded),
   )
   use costs <- result.try(
-    costs_of(dashes:, direction: asked.direction)
+    costs_of(dashes:, kind:, direction:)
     |> result.replace_error(
       UnknownDirection(client_connection.Unwritten(
-        message_id: dash.message_id,
+        message_id: message_id_of(kind:),
         field: "the direction",
-        value: asked.direction,
+        value: direction,
       )),
     ),
   )
@@ -208,17 +224,48 @@ pub fn take(
   }
 }
 
+fn message_id_of(kind kind: Kind) -> Int {
+  case kind {
+    Press -> dash_press.message_id
+    Knockdown -> dash.message_id
+  }
+}
+
+/// The direction in the body of the message of this kind.
+fn direction_of(
+  kind kind: Kind,
+  body body: BitArray,
+) -> Result(Int, Undecoded) {
+  case kind {
+    Press ->
+      dash_press.decode(body)
+      |> client_connection.decoded(message_id: dash_press.message_id)
+      |> result.map(fn(asked) { asked.direction })
+    Knockdown ->
+      dash.decode(body)
+      |> client_connection.decoded(message_id: dash.message_id)
+      |> result.map(fn(asked) { asked.direction })
+  }
+}
+
 /// A sentence that says why a dash is dropped, for the log.
-pub fn describe_dropped(reason reason: Dropped) -> String {
+pub fn describe_dropped(kind kind: Kind, reason reason: Dropped) -> String {
+  let name = case kind {
+    Press -> "0x00DE"
+    Knockdown -> "0x015C"
+  }
   case reason {
     PlayerDead ->
-      "0x015C from a dead player is dropped: the client's own check refuses a dash then"
+      name
+      <> " from a dead player is dropped: the client's own check refuses a dash then"
     EnergyBelowCost(result:) ->
-      "0x015C with the dash energy below its cost (result "
+      name
+      <> " with the dash energy below its cost (result "
       <> int.to_string(result)
       <> ") is dropped: the client's own check refuses a dash then, so its energy is stale"
     CostNotHeld(result:) ->
-      "0x015C is dropped: its cost is one the server holds no energy for (result "
+      name
+      <> " is dropped: its cost is one the server holds no energy for (result "
       <> int.to_string(result)
       <> ")"
   }
