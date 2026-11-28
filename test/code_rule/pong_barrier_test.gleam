@@ -90,6 +90,19 @@ pub fn a_pong_read_in_a_whole_server_test_module_is_a_breach_unless_its_function
         "the primitive's own module reads a pong, which is what the settled read is made of",
       ),
       #(
+        planted.file("test/game_wire_settled_test.gleam", [
+          "import game_client",
+          "import login_support",
+          "",
+          "pub fn a_test() {",
+          read,
+          "}",
+        ]),
+        [],
+        [],
+        "the primitive's own tests read a pong, to show what it misses",
+      ),
+      #(
         module_reading(imports: whole_server, body: [read]),
         listed,
         [],

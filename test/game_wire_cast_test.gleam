@@ -15,9 +15,10 @@ import game_connection_support as connection_support
 import game_wire_support.{
   type TwoEntered, TwoEntered, beast_health_in, beast_place,
   enters_and_sees_the_beasts, finishes, health_in, index_where, location_4_items,
-  new_player_at_level, refusals, send_play, started_on, two_players_enter,
-  two_players_enter_after, two_players_enter_one_map, unit_of, walk_to,
-  world_with_a_beast_ahead, world_with_beasts, world_with_spawns,
+  new_player_at_level, read_settled, read_settled_then_until, refusals,
+  send_play, started_on, two_players_enter, two_players_enter_after,
+  two_players_enter_one_map, unit_of, walk_to, world_with_a_beast_ahead,
+  world_with_beasts, world_with_spawns,
 }
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast/state as cast_state
@@ -1426,8 +1427,7 @@ pub fn a_viewer_arriving_after_a_medic_fissures_a_beast_shows_the_debuff_on_the_
             != Error(Nil)
           })
         driven_time.advance(time:, ms: 200)
-        let #(settled, have) =
-          game_client.read_until_pong(game:, have:, number: 5)
+        let #(settled, have) = read_settled(time:, game:, have:)
         #(list.flatten([seen, pressed, settled]), have)
       },
     )
@@ -1460,14 +1460,35 @@ pub fn a_viewer_arriving_after_a_medic_fissures_a_beast_shows_the_debuff_on_the_
     ),
   )
     as "Spell4Effects 94370: the same go's modifier of property 160, mode 2, dataBits02 the bits of 1.1, is on the Beast the viewer is shown"
-  let #(settled, have) =
-    game_client.read_until_pong(game: second, have:, number: 6)
+  let #(settled, have) = read_settled(time:, game: second, have:)
   // Fissure's second and third phases, 250 ms and 500 ms after its first, start a child
   // each, whose nodes push the earlier ones off the Beast at the stack cap (the server's choice on
   // stacking).
   driven_time.advance(time:, ms: 500)
+  // The viewer is told through the map, which a process outside the clock may hold back: the
+  // read is until the first node's end, both later phases' children and the four changes of
+  // property 160 they make (each push takes the earlier node's modifier off and the new one's
+  // on) have come.
   let #(phased, have) =
-    game_client.read_until_pong(game: second, have:, number: 7)
+    read_settled_then_until(time:, game: second, have:, found: fn(frames) {
+      list.contains(
+        game_client.targets_removed_in(frames:),
+        #(child, [
+          beast.unit_id,
+        ]),
+      )
+      && list.length(game_client.starts_of(
+        events: game_client.casts_in(frames:),
+        spell4_id: 41_886,
+      ))
+      == 2
+      && list.length(property_entries_of(
+        frames:,
+        unit_id: beast.unit_id,
+        property_id: 160,
+      ))
+      == 4
+    })
   assert list.contains(
     game_client.targets_removed_in(frames: phased),
     #(child, [beast.unit_id]),
@@ -1484,8 +1505,7 @@ pub fn a_viewer_arriving_after_a_medic_fissures_a_beast_shows_the_debuff_on_the_
     as "the last phase's child is another cast than the first"
   // The last child's node is the one nothing pushes off: it ends 8000 ms after its go.
   driven_time.advance(time:, ms: 7000)
-  let #(holding, have) =
-    game_client.read_until_pong(game: second, have:, number: 8)
+  let #(holding, have) = read_settled(time:, game: second, have:)
   assert !list.contains(finished_casts_in(frames: holding), last_child)
     && property_entries_of(
       frames: holding,
@@ -1495,7 +1515,12 @@ pub fn a_viewer_arriving_after_a_medic_fissures_a_beast_shows_the_debuff_on_the_
     == []
     as "the last phase's child still holds the Beast, and its modifier, before its 8000 ms are over"
   driven_time.advance(time:, ms: 2000)
-  let #(ended, _) = game_client.read_until_pong(game: second, have:, number: 9)
+  let #(ended, _) =
+    read_settled_then_until(time:, game: second, have:, found: fn(frames) {
+      list.contains(finished_casts_in(frames:), last_child)
+      && property_entries_of(frames:, unit_id: beast.unit_id, property_id: 160)
+      != []
+    })
   assert list.contains(finished_casts_in(frames: ended), last_child)
     as "opcode.0x7fe: the last phase's child ends 8000 ms after its go, the finish alone ending its last node"
   assert list.last(property_entries_of(
@@ -1924,7 +1949,7 @@ pub fn a_medic_presses_nullifier_and_a_beast_in_its_box_is_given_an_affliction_e
       base: 47_675,
     )
   game_client.press_ability(game:, client_cast_id: 1, bag_index:, target: 0)
-  let #(pressed, have) = game_client.read_until_pong(game:, have:, number: 1)
+  let #(pressed, have) = read_settled(time:, game:, have:)
   assert refusals(frames: pressed) == []
     as "opcode.0x7fc: Nullifier is planned, so the press is not refused"
   let assert [game_client.CastStarted(cast_id: field, caster_unit_id:, ..)] =
@@ -1932,14 +1957,19 @@ pub fn a_medic_presses_nullifier_and_a_beast_in_its_box_is_given_an_affliction_e
     as "opcode.0x7ff: Proxy 180619 starts the field at the press"
   assert starts_of_spell(frames: pressed, spell4_id: 77_099) == []
     as "the field's Proxy ticks: it casts nothing at the go"
-  let #(early, have) =
-    advanced_and_read(game:, time:, have:, number: 2, ms: 999)
+  let #(early, have) = advanced_and_read(game:, time:, have:, ms: 999)
   assert starts_of_spell(frames: early, spell4_id: 77_099) == []
     as "row 141450: tickTime 1000, so no Affliction 999 ms after the field's start"
-  let at_second = fn(have, number, ms) {
-    advanced_and_read(game:, time:, have:, number:, ms:)
+  // A tick's go lists its effect on the Beast through the map, which a process outside the
+  // clock may hold back, so a tick is read until the go that names the Beast arrives.
+  let go_on_the_beast = fn(frames) {
+    list.any(go_effects_in(frames:), fn(entry) { entry.1 == beast_unit })
   }
-  let #(first_tick, have) = at_second(have, 3, 1)
+  let at_second = fn(have, ms) {
+    driven_time.advance(time:, ms:)
+    read_settled_then_until(time:, game:, have:, found: go_on_the_beast)
+  }
+  let #(first_tick, have) = at_second(have, 1)
   let assert [
     game_client.CastStarted(
       cast_id: child,
@@ -1959,9 +1989,9 @@ pub fn a_medic_presses_nullifier_and_a_beast_in_its_box_is_given_an_affliction_e
   )
     as "opcode.0x7f4: the child's go names the Beast and lists the Affliction's damage row 200387"
   let #(rounds, have) =
-    list.fold([4, 5, 6, 7, 8], #([], have), fn(so_far, number) {
+    list.fold(list.repeat(1000, 5), #([], have), fn(so_far, ms) {
       let #(rounds, have) = so_far
-      let #(round, have) = at_second(have, number, 1000)
+      let #(round, have) = at_second(have, ms)
       #(list.append(rounds, [round]), have)
     })
   list.each(rounds, fn(round) {
@@ -1986,7 +2016,7 @@ pub fn a_medic_presses_nullifier_and_a_beast_in_its_box_is_given_an_affliction_e
     })
   assert last_start >= 0 && finish_at > last_start
     as "opcode.0x7fe: the field finishes after the sixth Affliction starts (the tick at 6000 fires before the node ends)"
-  let #(later, _) = at_second(have, 9, 1000)
+  let #(later, _) = advanced_and_read(game:, time:, have:, ms: 1000)
   assert starts_of_spell(frames: later, spell4_id: 77_099) == []
     as "no seventh Affliction follows the field's end"
   game_client.close(game:)
@@ -2015,18 +2045,26 @@ pub fn a_medic_presses_restrictor_and_a_beast_in_its_field_is_shown_a_snare_stat
       base: 22_861,
     )
   game_client.press_ability(game:, client_cast_id: 1, bag_index:, target: 0)
-  let #(pressed, have) = game_client.read_until_pong(game:, have:, number: 1)
+  let #(pressed, have) = read_settled(time:, game:, have:)
   assert refusals(frames: pressed) == []
     as "opcode.0x7fc: Restrictor is planned, so the press is not refused"
   let assert [game_client.CastStarted(cast_id: field, ..)] =
     starts_of_spell(frames: pressed, spell4_id: 38_287)
     as "opcode.0x7ff: Proxy 82064 starts the field at the press"
-  let #(early, have) =
-    advanced_and_read(game:, time:, have:, number: 2, ms: 499)
+  let #(early, have) = advanced_and_read(game:, time:, have:, ms: 499)
   assert starts_of_spell(frames: early, spell4_id: 77_118) == []
     as "row 131274: tickTime 500, so no Snare 499 ms after the field's start"
-  let #(first_tick, have) =
-    advanced_and_read(game:, time:, have:, number: 3, ms: 1)
+  // Each tick's state is told through the map, which a process outside the clock may hold
+  // back, so a tick is read until the state it tells arrives.
+  let tick = fn(have, ms, found) {
+    driven_time.advance(time:, ms:)
+    read_settled_then_until(time:, game:, have:, found:)
+  }
+  let state_told = fn(frames) { states_told_in(frames:) != [] }
+  let state_told_and_the_last_ended = fn(frames) {
+    state_told(frames) && states_ended_in(frames:) != []
+  }
+  let #(first_tick, have) = tick(have, 1, state_told)
   let assert [game_client.CastStarted(cast_id: first_child, ..)] =
     starts_of_spell(frames: first_tick, spell4_id: 77_118)
     as "opcode.0x7ff: one Snare child starts at 500, on the Beast"
@@ -2064,13 +2102,11 @@ pub fn a_medic_presses_restrictor_and_a_beast_in_its_field_is_shown_a_snare_stat
   assert states_told_in(frames: first_tick)
     == [#(beast_unit, 21, first_effect_instance)]
     as "opcode.0x87f: the Beast is told Snare (state 21) under the id the go listed"
-  let #(second_tick, have) =
-    advanced_and_read(game:, time:, have:, number: 4, ms: 500)
+  let #(second_tick, have) = tick(have, 500, state_told_and_the_last_ended)
   let #(rounds, have) =
-    list.fold([5, 6, 7, 8, 9, 10], #([], have), fn(so_far, number) {
+    list.fold(list.repeat(500, 6), #([], have), fn(so_far, ms) {
       let #(rounds, have) = so_far
-      let #(round, have) =
-        advanced_and_read(game:, time:, have:, number:, ms: 500)
+      let #(round, have) = tick(have, ms, state_told_and_the_last_ended)
       #(list.append(rounds, [round]), have)
     })
   // The eight rounds end at 500, 1000, 1500, 2000, 2500, 3000, 3500 and 4000, the ticks.
@@ -2107,7 +2143,7 @@ pub fn a_medic_presses_restrictor_and_a_beast_in_its_field_is_shown_a_snare_stat
       |> list.take(7)
     ]
     as "opcode.0x880: at each tick after the first, the previous child's state ends under its cast and instance id, so the Beast holds one Snare at a time"
-  let #(later, _) = advanced_and_read(game:, time:, have:, number: 11, ms: 500)
+  let #(later, _) = advanced_and_read(game:, time:, have:, ms: 500)
   assert starts_of_spell(frames: later, spell4_id: 77_118) == []
     && list.any(rounds, finishes(frames: _, cast_id: field))
     as "the field finishes at 4000 and no ninth Snare follows"
@@ -2117,17 +2153,16 @@ pub fn a_medic_presses_restrictor_and_a_beast_in_its_field_is_shown_a_snare_stat
   login_support.stop(started)
 }
 
-/// Advances the driven clock by `ms` and reads what the connection wrote up to its pong with
-/// `number`.
+/// Advances the driven clock by `ms` and reads what the connection wrote, settled
+/// (`read_settled`).
 fn advanced_and_read(
   game game: game_client.Game,
   time time: driven_time.Time,
   have have: BitArray,
-  number number: Int,
   ms ms: Int,
 ) -> #(List(Frame), BitArray) {
   driven_time.advance(time:, ms:)
-  game_client.read_until_pong(game:, have:, number:)
+  read_settled(time:, game:, have:)
 }
 
 /// A Warrior of level 24 presses Augmented Blade (SpellLevel 922: Spell4 46935, base 30896) on
@@ -2175,16 +2210,13 @@ pub fn a_warrior_turns_augmented_blade_on_for_two_stacks_and_off_and_the_client_
     != Error(Nil)
     as "opcode.0x7fd: Augmented Blade is planned and the press is confirmed, not refused"
   // At 1999 no stack has started; the first starts at 2000 and the second at 3000.
-  let #(at_1999, have) =
-    advanced_and_read(game:, time:, have:, number: 2, ms: 1999)
+  let #(at_1999, have) = advanced_and_read(game:, time:, have:, ms: 1999)
   assert starts_of_spell(frames: at_1999, spell4_id: 79_757) == []
     as "row 210304: delayTime 1000 and tickTime 1000, so no stack before 2000"
-  let #(at_2000, have) =
-    advanced_and_read(game:, time:, have:, number: 3, ms: 1)
+  let #(at_2000, have) = advanced_and_read(game:, time:, have:, ms: 1)
   assert list.length(starts_of_spell(frames: at_2000, spell4_id: 79_757)) == 1
     as "the first Kinetic Rage stack starts at 2000"
-  let #(at_3000, have) =
-    advanced_and_read(game:, time:, have:, number: 4, ms: 1000)
+  let #(at_3000, have) = advanced_and_read(game:, time:, have:, ms: 1000)
   assert list.length(starts_of_spell(frames: at_3000, spell4_id: 79_757)) == 1
     as "the second starts at 3000"
   // The second press at 3500 turns it off: 57357 starts, and 82838 one ms later.
@@ -2199,29 +2231,24 @@ pub fn a_warrior_turns_augmented_blade_on_for_two_stacks_and_off_and_the_client_
     as "rows 136943 and 210350 take the toggle's cast and 79753 off, and Proxy 210340 starts 57357"
   assert starts_of_spell(frames: second_press, spell4_id: 82_838) == []
     as "82838 starts one ms after 57357's go, not at the press"
-  let #(at_3501, have) =
-    advanced_and_read(game:, time:, have:, number: 6, ms: 1)
+  let #(at_3501, have) = advanced_and_read(game:, time:, have:, ms: 1)
   let assert [game_client.CastStarted(cast_id: removal_buff, ..)] =
     starts_of_spell(frames: at_3501, spell4_id: 82_838)
     as "row 217946: 82838 starts at 3501"
-  let #(at_4000, have) =
-    advanced_and_read(game:, time:, have:, number: 7, ms: 499)
+  let #(at_4000, have) = advanced_and_read(game:, time:, have:, ms: 499)
   assert starts_of_spell(frames: at_4000, spell4_id: 79_757) == []
     && starts_of_spell(frames: at_4000, spell4_id: 82_839) == []
     as "79753's Proxy is gone, so no third stack, and 82838's first tick is not due before 4001"
-  let #(at_4001, have) =
-    advanced_and_read(game:, time:, have:, number: 8, ms: 1)
+  let #(at_4001, have) = advanced_and_read(game:, time:, have:, ms: 1)
   assert list.length(starts_of_spell(frames: at_4001, spell4_id: 82_839)) == 1
     && !finishes(frames: at_4001, cast_id: removal_buff)
     as "Proxy 217944's first tick, 500 ms after 82838's go, starts 82839 and a stack is left"
-  let #(at_4501, have) =
-    advanced_and_read(game:, time:, have:, number: 9, ms: 500)
+  let #(at_4501, have) = advanced_and_read(game:, time:, have:, ms: 500)
   assert list.length(starts_of_spell(frames: at_4501, spell4_id: 82_839)) == 1
     as "the second tick starts the second 82839"
   assert finishes(frames: at_4501, cast_id: removal_buff)
     as "opcode.0x7fe: 82838 ends in the input that takes the last stack"
-  let #(at_6501, _) =
-    advanced_and_read(game:, time:, have:, number: 10, ms: 2000)
+  let #(at_6501, _) = advanced_and_read(game:, time:, have:, ms: 2000)
   assert starts_of_spell(frames: at_6501, spell4_id: 82_839) == []
     && starts_of_spell(frames: at_6501, spell4_id: 79_757) == []
     as "no third removal and no stack follows"
@@ -3630,15 +3657,26 @@ pub fn a_player_that_arrives_beside_an_ally_after_its_esper_walked_away_shows_th
       absorptions_in(frames:, unit: medic) == [0]
     })
   walk_to(game: second, z: 3.0, clock: 1)
+  // The 0x811 comes through the map, which a process outside the clock may hold back, so the
+  // read is until it and the move have both come.
   let #(until_end, _) =
-    game_client.read_until(game: third, have: third_have, found: fn(frames) {
-      list.any(game_client.fight_in(frames:), fn(event) {
-        case event {
-          game_client.Moves(unit_id:, ..) -> unit_id == medic
-          _ -> False
-        }
-      })
-    })
+    read_settled_then_until(
+      time:,
+      game: third,
+      have: third_have,
+      found: fn(frames) {
+        list.any(game_client.fight_in(frames:), fn(event) {
+          case event {
+            game_client.Moves(unit_id:, ..) -> unit_id == medic
+            _ -> False
+          }
+        })
+        && list.contains(
+          game_client.targets_removed_in(frames:),
+          #(started_cast.cast_id, [medic]),
+        )
+      },
+    )
   assert list.count(
       game_client.targets_removed_in(frames: until_end),
       fn(removed) { removed == #(started_cast.cast_id, [medic]) },

@@ -9,9 +9,8 @@ import driven_time
 import game_client
 import game_connection_support as connection_support
 import game_wire_support.{
-  TwoEntered, dagun_attack_interval_ms, dagun_z, health_in,
-  read_after_the_map_and_the_creature_took_it, refusals, two_players_enter_after,
-  unit_of, walk_to, world_with_a_dagun_on,
+  TwoEntered, dagun_attack_interval_ms, dagun_z, health_in, read_settled,
+  refusals, two_players_enter_after, unit_of, walk_to, world_with_a_dagun_on,
 }
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/message/spell_started
@@ -138,7 +137,7 @@ pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a
         })
       },
     )
-  let assert [dagun] = game_client.creatures_created_in(frames: first_acted)
+  let assert [_] = game_client.creatures_created_in(frames: first_acted)
   let caster_unit =
     game_client.unit_create_player_in(frames: first_burst).unit_id
   let ally_unit = unit_of(seen_second)
@@ -174,7 +173,7 @@ pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a
     target: 0,
   )
   let #(pressed, first_have) =
-    game_client.read_until_pong(game: caster, have: first_have, number: 1)
+    read_settled(time:, game: caster, have: first_have)
   assert refusals(frames: pressed) == []
     as "opcode.0x7fc: Healing Salve is planned, so the press is not refused"
   driven_time.advance(time:, ms: 1000)
@@ -191,13 +190,7 @@ pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a
   // at one interval, two, three and four after this moment on the driven clock.
   walk_to(game: ally, z: dagun_z +. 9.0, clock: 100)
   let #(walked, second_have) =
-    read_after_the_map_and_the_creature_took_it(
-      game: ally,
-      have: second_have,
-      started:,
-      dagun: dagun.unit_id,
-      pongs: #(1, 2),
-    )
+    read_settled(time:, game: ally, have: second_have)
   let #(ally_read, second_have, landed) =
     list.fold([1, 2, 3, 4], #(walked, second_have, []), fn(so_far, _) {
       let #(read, second_have, landed) = so_far

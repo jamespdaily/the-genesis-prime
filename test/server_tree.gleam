@@ -3,7 +3,9 @@
 
 import gleam/erlang/process.{type Pid}
 import gleam/list
+import gleam/string
 import login_support
+import supervisor_children
 
 /// A process of the tree: its pid, its supervisor's pid, and the first call it ran
 /// as `module:function` text.
@@ -33,7 +35,48 @@ pub fn members(root root: Pid) -> List(Member) {
 /// process of the tree that is neither a participant nor one of these breaks the settled
 /// read's promise (`game_wire_support.read_settled`): the barrier would not wait for it.
 pub fn outside_the_clock(
-  started _started: login_support.Started,
+  started started: login_support.Started,
 ) -> List(Outside) {
-  panic as "the kinds of process outside the clock are not named yet"
+  let settings = started.settings
+  let maps = process.named(settings.world.maps)
+  let closer = list.last(supervisor_children.in_start_order(started.tree))
+  let is = fn(pid: Result(Pid, Nil)) {
+    fn(member: Member) { pid == Ok(member.pid) }
+  }
+  [
+    Outside(
+      name: "a supervisor",
+      reason: "it starts and ends its children and takes no input of the game",
+      matches: fn(member) {
+        string.starts_with(member.started_as, "supervisor:")
+      },
+    ),
+    Outside(
+      name: "a Ranch process",
+      reason: "Ranch's listener, acceptor and connection supervisor take sockets and start the connection shells, which are the participants",
+      matches: fn(member) { string.starts_with(member.started_as, "ranch_") },
+    ),
+    Outside(
+      name: "the database pool",
+      reason: "pog's pool holds the Postgres connections; a query's time is the database's",
+      matches: fn(member) { string.starts_with(member.started_as, "pgo_pool:") },
+    ),
+    Outside(
+      name: "a pg scope",
+      reason: "OTP's pg keeps group members for the connection and creature registries and holds no timer",
+      matches: fn(member) {
+        string.starts_with(member.started_as, "data_publisher:")
+      },
+    ),
+    Outside(
+      name: "Maps",
+      reason: "the registry actor that finds a map or starts it answers a call and holds no timer",
+      matches: is(maps),
+    ),
+    Outside(
+      name: "the closer",
+      reason: "it closes the listeners as the tree stops and nothing else",
+      matches: is(closer),
+    ),
+  ]
 }

@@ -1142,26 +1142,74 @@ pub fn read_after_the_map_and_the_creature_took_it(
   #(list.append(first, second), have)
 }
 
-/// The frames the connection wrote once every participant of the clock had taken all it was
-/// sent. Not built yet.
+/// Every frame the connection wrote once the processes that read the driven clock
+/// (`driven_time.participants`: the connections, hand-off, Sessions, the maps, the creatures)
+/// had taken all they were sent, whatever chain of them it took. A ping and its pong first:
+/// the connection has taken what the test sent, so the map has what the connection told it.
+/// Then `driven_time.wait_until_quiet`: every participant has taken everything in its
+/// mailbox, what the participants sent each other meanwhile too. Then a second ping and its
+/// pong: the connection has written what that last round gave it. A frame that is absent
+/// after it is absent for good until the clock moves, so a test may assert an absence on it.
+/// The numbers 1 and 2 are the connection's own pings, each read to its own pong.
+///
+/// Its limit: a hop through a process that is no participant (a forwarder, a gate, a
+/// registry) is invisible to the barrier, so news held there is not waited for. A test that
+/// stands behind such a process reads the frame by name (`game_client.read_until`).
+/// `server_tree.outside_the_clock` names those the server's own tree starts.
 pub fn read_settled(
-  time _time: driven_time.Time,
-  game _game: game_client.Game,
-  have _have: BitArray,
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
 ) -> #(List(Frame), BitArray) {
-  panic as "read_settled is not built"
+  let #(first, have) = game_client.read_until_pong(game:, have:, number: 1)
+  driven_time.wait_until_quiet(time)
+  let #(second, have) = game_client.read_until_pong(game:, have:, number: 2)
+  #(list.append(first, second), have)
 }
 
-/// The settled read, failing naming `what` when the frame `found` looks for is absent. Not
-/// built yet.
+/// The settled read (`read_settled`), failing when the frame `found` looks for is not among
+/// the frames it read: the participants are quiet and no input waits for them, so nothing
+/// more can happen before the clock moves, and the panic names `what`. It has no deadline of
+/// its own. The frames read, which `found` was true of.
 pub fn await_settled(
-  time _time: driven_time.Time,
-  game _game: game_client.Game,
-  have _have: BitArray,
-  what _what: String,
-  found _found: fn(List(Frame)) -> Bool,
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+  what what: String,
+  found found: fn(List(Frame)) -> Bool,
 ) -> #(List(Frame), BitArray) {
-  panic as "await_settled is not built"
+  let #(frames, have) = read_settled(time:, game:, have:)
+  case found(frames) {
+    True -> #(frames, have)
+    False ->
+      panic as {
+        "the driven clock's participants are quiet and no input waits for them, so nothing more can happen before the clock moves: "
+        <> what
+        <> " never came"
+      }
+  }
+}
+
+/// The settled read (`read_settled`) and then, when `found` is not yet true of its frames, a wait
+/// for the frame by name (`game_client.read_until`): for news that crosses a process outside the
+/// clock, which the settled read's barrier cannot wait for. The frames of both reads.
+pub fn read_settled_then_until(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+  found found: fn(List(Frame)) -> Bool,
+) -> #(List(Frame), BitArray) {
+  let #(settled, have) = read_settled(time:, game:, have:)
+  case found(settled) {
+    True -> #(settled, have)
+    False -> {
+      let #(more, have) =
+        game_client.read_until(game:, have:, found: fn(frames) {
+          found(list.append(settled, frames))
+        })
+      #(list.append(settled, more), have)
+    }
+  }
 }
 
 /// The edit that takes Paralytic Surge's recharge off: Spell4 42352's spellCoolDown of
