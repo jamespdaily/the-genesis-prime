@@ -24,6 +24,10 @@ fi
 # queue takes. ERL_AFLAGS goes before a command line's own flags, so a VM that names +hmqd
 # itself keeps its own: the release (release/vm.args) and the load-run server name
 # off_heap too. A child VM (a peer, a port) inherits it.
-ERL_AFLAGS="+hmqd off_heap${ERL_AFLAGS:+ $ERL_AFLAGS}"
+# The same flags reserve a 2 GiB literal region (+MIscs 2048, in MiB), which ./check's
+# literal_region_bytes measures against: the persistent terms of one test run peak at 870 to
+# 1,006 MiB, past the 1,024 MiB default's 97% where a VM dies. A person's own +MIscs, later
+# in the list, wins.
+ERL_AFLAGS="+hmqd off_heap +MIscs 2048${ERL_AFLAGS:+ $ERL_AFLAGS}"
 export ERL_AFLAGS
 unset genesis_home

@@ -66,13 +66,13 @@ fn starting_creatures(
     name: gate,
     shutdown_ms: 1000,
     reach: service.Reach(
-      locate: fn(address) {
+      ..service.watch_only(locate: fn(address) {
         process.send(located, address)
         case address == a_creatures_address() {
           True -> Ok(target)
           False -> Error(Nil)
         }
-      },
+      }),
       send: fn(_to, _message) { Error(Nil) },
       start_creature: fn(creature) {
         process.send(started, creature)
@@ -348,7 +348,7 @@ pub fn a_creature_that_exits_before_the_shell_watches_it_comes_back_as_watch_end
       name: gate,
       shutdown_ms: 1000,
       reach: service.Reach(
-        locate: fn(_address) { Error(Nil) },
+        ..service.watch_only(locate: fn(_address) { Error(Nil) }),
         send: fn(_to, _message) { Error(Nil) },
         start_creature: fn(creature) {
           process.send(started, creature)

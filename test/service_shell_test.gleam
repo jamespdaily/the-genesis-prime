@@ -257,7 +257,7 @@ pub fn a_send_is_handed_to_the_receivers_address_and_one_to_a_receiver_not_runni
   let running = Connection(ConnectionId(1))
   let reach =
     service.Reach(
-      locate: fn(_address) { Error(Nil) },
+      ..service.watch_only(locate: fn(_address) { Error(Nil) }),
       send: fn(to, message) {
         process.send(sent, #(to, message))
         case to == running {
@@ -501,12 +501,12 @@ fn watching(
     name: gate,
     shutdown_ms: 1000,
     reach: service.Reach(
-      locate: fn(address) {
+      ..service.watch_only(locate: fn(address) {
         case address == locating {
           True -> Ok(target)
           False -> Error(Nil)
         }
-      },
+      }),
       send: fn(_to, _message) { Error(Nil) },
       start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
     ),
@@ -687,7 +687,7 @@ pub fn a_service_found_at_an_address_is_found_there_when_its_first_step_sends_te
         },
       ),
       reach: service.Reach(
-        locate: fn(_address) { Error(Nil) },
+        ..service.watch_only(locate: fn(_address) { Error(Nil) }),
         send: fn(_to, _message) {
           let looked = process.new_subject()
           process.send(sent, #(process.self(), looked))
@@ -739,12 +739,12 @@ fn clocked(
         step: clock_rule.step,
       ),
       reach: service.Reach(
-        locate: fn(address) {
+        ..service.watch_only(locate: fn(address) {
           case address == service_shell_creature_test.a_creatures_address() {
             True -> Ok(target)
             False -> Error(Nil)
           }
-        },
+        }),
         send: fn(_to, message) {
           process.send(sink, message)
           Ok(Nil)

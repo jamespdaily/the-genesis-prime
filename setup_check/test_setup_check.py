@@ -564,10 +564,10 @@ class TestVmFlagsTest(unittest.TestCase):
         return done.stdout
 
     def test_sourcing_the_environment_keeps_every_test_vms_message_queue_off_its_heap(self):
-        self.assertEqual(self.sourced(), "+hmqd off_heap")
+        self.assertEqual(self.sourced(), "+hmqd off_heap +MIscs 2048")
 
     def test_sourcing_the_environment_keeps_the_flags_a_person_already_set(self):
-        self.assertEqual(self.sourced(ERL_AFLAGS="+MIscs 4096"), "+hmqd off_heap +MIscs 4096")
+        self.assertEqual(self.sourced(ERL_AFLAGS="+MIscs 4096"), "+hmqd off_heap +MIscs 2048 +MIscs 4096")
 
     def test_the_release_names_its_own_message_queue_so_the_environment_cannot_change_it(self):
         lines = [line.strip() for line in (REPOSITORY / "release" / "vm.args").read_text().splitlines()]
