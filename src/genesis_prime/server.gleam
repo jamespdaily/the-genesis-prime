@@ -556,11 +556,76 @@ pub fn tell_a_connection(
     Error(Nil) -> {
       runtime.log(
         LogError,
-        "a rule sent a connection something other than a move or a chat tell between characters",
+        "a rule sent a connection something other than a move told to a unit's address or a chat tell between characters",
         step.no_one,
       )
       Error(Nil)
     }
+  }
+}
+
+/// Makes the process of the connection `member` a member of the group of the unit `group`.
+/// A connection that has no process makes the group no member; a group that is no unit, or
+/// a member that is no connection, is an error line and registers nothing.
+pub fn register_unit(
+  registry registry: Registry(Message),
+  group group: step.Address,
+  member member: step.Address,
+) -> Nil {
+  case group, member {
+    step.Unit(..), step.Connection(connection:) ->
+      case registry.find(registry, connection) {
+        Ok(pid) -> registry.join_unit(registry, group, pid)
+        Error(Nil) -> Nil
+      }
+    step.Unit(..), step.Sessions
+    | step.Unit(..), step.HandOff
+    | step.Unit(..), step.Store
+    | step.Unit(..), step.Maps
+    | step.Unit(..), step.Map(..)
+    | step.Unit(..), step.Unit(..)
+    | step.Unit(..), step.Creature(..)
+    | step.Unit(..), step.CharacterNamed(..)
+    | step.Unit(..), step.ZoneChannel(..)
+    | step.Sessions, _
+    | step.HandOff, _
+    | step.Store, _
+    | step.Maps, _
+    | step.Map(..), _
+    | step.Connection(..), _
+    | step.Creature(..), _
+    | step.CharacterNamed(..), _
+    | step.ZoneChannel(..), _
+    ->
+      runtime.log(
+        LogError,
+        "a service registered something other than a connection under a unit",
+        step.no_one,
+      )
+  }
+}
+
+/// Empties the group of the unit `group`; a group that is no unit is an error line.
+pub fn unregister_unit(
+  registry registry: Registry(Message),
+  group group: step.Address,
+) -> Nil {
+  case group {
+    step.Unit(..) -> registry.leave_unit(registry, group)
+    step.Sessions
+    | step.HandOff
+    | step.Store
+    | step.Maps
+    | step.Map(..)
+    | step.Connection(..)
+    | step.Creature(..)
+    | step.CharacterNamed(..)
+    | step.ZoneChannel(..) ->
+      runtime.log(
+        LogError,
+        "a service emptied a group that is no unit",
+        step.no_one,
+      )
   }
 }
 
@@ -591,58 +656,8 @@ fn connection_reach(
         Ok(message), _ -> send_to_a_connection(registry:, to:, message:)
       }
     },
-    register: fn(group, member) {
-      case group, member {
-        step.Unit(..), step.Connection(connection:) ->
-          case registry.find(registry, connection) {
-            Ok(pid) -> registry.join_unit(registry, group, pid)
-            Error(Nil) -> Nil
-          }
-        step.Unit(..), step.Sessions
-        | step.Unit(..), step.HandOff
-        | step.Unit(..), step.Store
-        | step.Unit(..), step.Maps
-        | step.Unit(..), step.Map(..)
-        | step.Unit(..), step.Unit(..)
-        | step.Unit(..), step.Creature(..)
-        | step.Unit(..), step.CharacterNamed(..)
-        | step.Unit(..), step.ZoneChannel(..)
-        | step.Sessions, _
-        | step.HandOff, _
-        | step.Store, _
-        | step.Maps, _
-        | step.Map(..), _
-        | step.Connection(..), _
-        | step.Creature(..), _
-        | step.CharacterNamed(..), _
-        | step.ZoneChannel(..), _
-        ->
-          runtime.log(
-            LogError,
-            "a service registered something other than a connection under a unit",
-            step.no_one,
-          )
-      }
-    },
-    unregister: fn(group) {
-      case group {
-        step.Unit(..) -> registry.leave_unit(registry, group)
-        step.Sessions
-        | step.HandOff
-        | step.Store
-        | step.Maps
-        | step.Map(..)
-        | step.Connection(..)
-        | step.Creature(..)
-        | step.CharacterNamed(..)
-        | step.ZoneChannel(..) ->
-          runtime.log(
-            LogError,
-            "a service emptied a group that is no unit",
-            step.no_one,
-          )
-      }
-    },
+    register: fn(group, member) { register_unit(registry:, group:, member:) },
+    unregister: fn(group) { unregister_unit(registry:, group:) },
     start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
   )
 }

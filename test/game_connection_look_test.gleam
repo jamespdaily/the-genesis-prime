@@ -317,21 +317,6 @@ pub fn a_viewer_that_shows_the_unit_writes_its_0x933_and_one_that_does_not_write
     as "a news after the unit was removed writes nothing"
 }
 
-pub fn a_look_news_of_an_earlier_stay_is_dropped_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let shown = support.viewer_showing_unit_9()
-  let #(_, taken) =
-    support.feed(
-      shown,
-      support.in_second_unit(support.news_sent_by_a_peer(
-        unit_id: 9,
-        news: LookChanged(item_visuals: [suit(display: 7221)]),
-      )),
-    )
-  assert support.heard(taken, support.keyed()) == []
-    as "the news is for the player's second address and the connection holds its first (ForUnit)"
-}
-
 // ---- the end of the player's stay ----
 
 fn the_death_writes_the_restore_to_the_player_and_each_viewer(

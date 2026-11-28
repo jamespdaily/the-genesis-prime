@@ -634,7 +634,7 @@
 //// | a creature takes `Unseen` of a joiner's earlier address after `Seen` of its later one | the later viewer stays: viewers are keyed by address (`a_creature_names_a_viewer_by_its_address_and_an_unseen_of_an_earlier_address_keeps_the_later_viewer_test`) |
 //// | a creature is told `Seen` of a joiner's new address while it charges a telegraph at the first | the row bound to the first address is gone and the new unit, never its target, is struck by nothing: the client drops a telegraph when its unit is gone (`0x14054b1b0.unit_gone`) and the 0xAD of the new join removes every unit (`a_telegraph_whose_target_left_and_joined_again_during_the_charge_strikes_nobody_test`) |
 //// | a creature picks among players that tie (the first target, a tie of threat) | the lowest connection of the joiners, as it did when it named connections: a server's choice, the client holds no rule (`a_creature_that_ranks_players_ties_by_their_connection_and_not_by_the_order_they_joined_test`) |
-//// | two runs of a map both issue the connection the number 1 | the run is part of the address, so the host's fence compares unequal addresses and drops the first run's notice (`a_map_change_between_two_runs_that_both_issue_stay_1_drops_the_first_runs_notice_test`) |
+//// | two runs of a map both issue the connection the number 1 | the run is part of the address, so the host's fence compares unequal addresses and drops the first run's notice (`a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test`) |
 //// | a creature relays to an address of the run | the map sends it to `Unit(a)`, which the host takes while a is its player's own (`a_creature_relay_is_sent_to_the_unit_address_it_names_test`) |
 //// | a join is answered with an address | the next of the run, never one a join of the run had, a restarted run's apart (`a_map_run_never_issues_one_address_twice_over_any_sequence_of_joins_leaves_and_ends_test`, `a_restarted_run_that_reuses_a_wire_unit_id_names_another_address_test`, `a_join_issues_the_next_address_and_sends_the_notices_to_each_units_address_test`) |
 //// | a `TargetMoved`, `ModifierStarts` or `CastViewSet` is from an address that is not a unit of this run | dropped (`SourceRefused`), with no line: a start or a view told after its connection's leave holds nothing on the creature (`a_start_told_after_its_casters_leave_holds_nothing_on_the_creature_test`) |
@@ -697,9 +697,9 @@
 //// | an owner's connection ends (a crash, a close, a takeover) | it sends nothing; the map sends each viewer `PlayerUnseen` and every player in the map `Gone`, and a player writes the 0x355 if its client shows the unit (one that stopped seeing the owner just before may never have been sent it, since an end saves the place first) (`a_connection_ending_tells_gone_to_every_player_in_the_map_even_one_that_no_longer_sees_it_test`) |
 //// | an owner's 0x262 lands after the map's `Gone` of it | the viewer drops it: the unit is no ghost (`the_maps_gone_before_the_owners_notice_drops_what_is_held_for_the_unit_with_one_warning_that_names_it_and_counts_the_chunks_test`) |
 //// | an owner's 0x638 reaches a viewer before the owner's 0x262 of it, or after its 0x355 | not possible from one sender; one that lands after `Gone` is dropped, since the viewer shows no such unit (`a_viewer_writes_a_0x262_only_for_a_unit_its_client_does_not_hold_and_a_0x638_or_0x355_only_for_one_it_holds_test`) |
-//// | a 0x262, 0x638 or 0x355 for a unit of another run of the map, or another map | dropped by the viewer's connection: it was sent to an earlier address of its connection (`messages_of_the_stay_before_are_dropped_in_a_restarted_run_that_gives_the_same_unit_id_test`) |
+//// | a 0x262, 0x638 or 0x355 for a unit of another run of the map, or another map | dropped by the viewer's connection: it was sent to an earlier address of its connection (`a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test`) |
 //// | `Moved` reaches the map after that connection's `Leave` | ignored, with an error line (`a_moved_after_the_connections_leave_is_ignored_with_an_error_test`) |
-//// | a connection's `SeenBy` or `UnseenBy` reaches it with no player in the world, or as a later unit | dropped: a player that enters again starts with no viewers and is sent a `SeenBy` for each player in sight by its new join (`after_the_players_own_leave_nothing_more_is_written_for_other_units_test`, `messages_of_the_stay_before_a_camp_are_dropped_after_the_next_entry_test`) |
+//// | a connection's `SeenBy` or `UnseenBy` reaches it with no player in the world, or as a later unit | dropped: a player that enters again starts with no viewers and is sent a `SeenBy` for each player in sight by its new join (`after_the_players_own_leave_nothing_more_is_written_for_other_units_test`, `a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test`) |
 //// | the same pair crosses sight twice in one `Moved` batch | the map decides on the final place: at most one `SeenBy` or `UnseenBy` per pair per `Moved` (`a_pair_that_crosses_sight_twice_in_one_batch_is_decided_on_the_final_place_test`) |
 //// | a creature does not start | an error line with the supervisor's reason; the spawn stays empty for the run; the burst's other spawns start (`a_creature_that_does_not_start_leaves_its_spawn_empty_for_the_run_and_the_others_appear_test`) |
 //// | the map crashes in the middle of a burst of starts | every creature started sees the run end and stops; the players' connections end with the run (`a_map_that_ends_while_its_burst_of_starts_runs_ends_every_creature_it_started_test`, `the_end_of_the_players_map_saves_the_place_then_writes_0x036a_reason_8_and_ends_the_connection_test`) |
@@ -731,7 +731,7 @@
 //// | a `LifeChanged(True)` reaches the map before the player's first `Ready` (Wake Here before the first 0xF2) | the player is only marked alive; its `Ready` decides its rings (`a_player_that_wakes_before_its_ready_is_only_marked_and_ready_sends_approached_to_each_ring_test`) |
 //// | a dead player's connection ends or camps | its creatures are told `Unseen`; the next entry's `Join` names `alive` False from its saved health 0 (`a_ready_player_in_a_ring_that_leaves_or_whose_connection_ends_alive_or_dead_sends_its_creature_unseen_and_caster_gone_and_no_withdrew_test`, `an_entry_at_a_saved_health_of_0_joins_its_map_dead_and_any_other_entry_and_the_holocrypts_join_alive_test`, `a_player_dead_at_camp_enters_again_dead_at_the_body_and_a_character_never_saved_enters_alive_and_full_test`) |
 //// | the Holocrypt's `Leave`, then its `Join` | `alive` True; the old map sent no `LifeChanged(True)`, so no ring creature aggroes the player for one step before the leave (`the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_the_start_of_the_race_and_faction_in_its_world_test`) |
-//// | an `ObjectsSeen` or `ObjectsUnseen` reaches a later unit of its connection | dropped by the host's address fence (`an_object_notice_for_another_stay_is_dropped_test`) |
+//// | an `ObjectsSeen` or `ObjectsUnseen` reaches a later unit of its connection | dropped by the host's address fence (`a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test`) |
 //// | the map crashes and restarts | the player's connection's watch of the map ends: it saves the place, writes 0x036A reason 8 (LostUserServer) and ends, so no rejoin happens and the hidden set dies with the connection (`the_end_of_the_players_map_saves_the_place_then_writes_0x036a_reason_8_and_ends_the_connection_test`); the next play's `Join` carries the set worked out from the store |
 //// | the connection ends | the existing path: the map removes the player and sends `UnseenBy`, `PlayerUnseen` and `Gone` (`a_players_connection_ending_removes_the_player_so_its_next_join_is_a_new_unit_test`, `a_connection_ending_tells_each_player_who_saw_it_unwatched_and_gone_once_test`, `the_news_a_connection_sent_before_it_ended_is_relayed_before_its_removal_test`) |
 //// | a `VisibilityChanged` reaches a map the player has left, or from a connection never in it | dropped, like `Moved`, with an error line (`a_late_or_unchanged_visibility_changed_gives_no_effect_test`) |
@@ -1675,12 +1675,14 @@ pub fn admitted(
     running(state:, unit_id:, life:),
     CreatureEnded,
   ))
-  // A creature's payload has no sender to check: its source is read by no arm.
-  let relay.Kind(destination: relay.UnitOfRun, source: _) =
-    relay.kind_of(payload:)
-  case in_run(state:, address: to) {
-    True -> Ok(payload)
-    False -> Error(DestinationRefused)
+  case relay.kind_of(payload:) {
+    relay.Kind(destination: relay.UnitOfRun, source: relay.NoSourceCheck) ->
+      case in_run(state:, address: to) {
+        True -> Ok(payload)
+        False -> Error(DestinationRefused)
+      }
+    relay.Kind(destination: relay.UnitOfRun, source: relay.SenderUnitOfRun) ->
+      panic as "a creature's payload has no sender to check"
   }
 }
 

@@ -129,8 +129,12 @@ fn started(
       reach: service.Reach(
         locate: fn(address) { locate(connections:, address:) },
         send: fn(to, outgoing) { send(connections:, gate:, to:, outgoing:) },
-        register: fn(group, member) { register(connections:, group:, member:) },
-        unregister: fn(group) { registry.leave_unit(connections, group) },
+        register: fn(group, member) {
+          server.register_unit(registry: connections, group:, member:)
+        },
+        unregister: fn(group) {
+          server.unregister_unit(registry: connections, group:)
+        },
         start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
       ),
     )
@@ -172,31 +176,6 @@ fn locate(
     | step.Creature(..)
     | step.CharacterNamed(..)
     | step.ZoneChannel(..) -> Error(Nil)
-  }
-}
-
-/// Makes the process of the connection `member` the member of the unit group `group`, as
-/// the server's reach does.
-fn register(
-  connections connections: Registry(Message),
-  group group: Address,
-  member member: Address,
-) -> Nil {
-  case member {
-    Connection(connection:) ->
-      case registry.find(connections, connection) {
-        Ok(pid) -> registry.join_unit(connections, group, pid)
-        Error(Nil) -> Nil
-      }
-    step.Sessions
-    | step.HandOff
-    | step.Store
-    | step.Maps
-    | step.Map(..)
-    | step.Unit(..)
-    | step.Creature(..)
-    | step.CharacterNamed(..)
-    | step.ZoneChannel(..) -> Nil
   }
 }
 

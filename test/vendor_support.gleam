@@ -4,6 +4,7 @@
 
 import character_tables
 import game_connection_support as connection_support
+import genesis_prime/client_connection.{type Answer, type Request, FromStore}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/currency.{type Currencies}
@@ -13,8 +14,10 @@ import genesis_prime/game/vendor.{type Vendors, ItemRow, VendorRow}
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/vendor_trade.{type Effect, Log, Refuse, Send}
 import genesis_prime/game/world_entry
+import genesis_prime/message/item_place
 import genesis_prime/shared/creature_combat.{Hostile}
 import genesis_prime/shared/creature_path
+import genesis_prime/step
 import genesis_prime/store.{type HeldItem, HeldItem}
 import genesis_prime/table/id
 import genesis_prime/world_map/spawn_id.{SpawnId}
@@ -295,6 +298,57 @@ pub fn sale_of_stacks(
       words: list.map(sold, fn(stack) {
         store.SoldWord(item_guid: stack.item_guid, words: store.plain_words)
       }),
+    ),
+  )
+}
+
+/// The player holds 5 of Item2 20791 (guid 500) and 100 credits at Dorian Walker, and
+/// sells 2: the connection waits on the store.
+pub fn selling() -> #(game_connection.State, step.ConnectionStep(Request)) {
+  connection_support.sale_requested(
+    state: at_the_vendor(
+      state: connection_support.in_world_stocking_holding(
+        vendors: stocking(creature_ids: [74_812]),
+        credits: 100,
+        items: [
+          HeldItem(
+            item_guid: 500,
+            item2_id: id.Item2Id(20_791),
+            location: 1,
+            bag_index: 0,
+            stack_count: 5,
+            words: store.ItemWords(
+              random_stats: 0,
+              charges: 0,
+              item_flags: 0,
+              expires_at_unix_ms: option.None,
+            ),
+          ),
+        ],
+      ),
+    ),
+    place: item_place.ItemPlace(location: 1, bag_index: 0),
+    quantity: 2,
+  )
+}
+
+/// The store's answer to the sale: 102 credits are held, the 2 items sold.
+pub fn sale_saved() -> step.Outcome(Answer) {
+  step.Answer(
+    FromStore(
+      store.ForItems(
+        store.Sold(amount: 102, words: [
+          store.SoldWord(
+            item_guid: 500,
+            words: store.ItemWords(
+              random_stats: 0,
+              charges: 0,
+              item_flags: 0,
+              expires_at_unix_ms: option.None,
+            ),
+          ),
+        ]),
+      ),
     ),
   )
 }

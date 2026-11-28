@@ -42,7 +42,7 @@ pub fn sent_to(
   |> list.map(fn(sent) { sent.1 })
 }
 
-/// What the step relays, each as the number of the unit's address and what is delivered.
+/// What the step relays, each as the rank of the unit's address (its connection's number) and what is delivered.
 pub fn relayed(
   taken taken: ServiceStep(map_message.Outgoing),
 ) -> List(#(Int, map_message.Delivered)) {
@@ -54,7 +54,7 @@ pub fn relayed(
   })
 }
 
-/// What a step sends as a notice (`Noticed`), each as the number of the unit's address it is
+/// What a step sends as a notice (`Noticed`), each as the rank of the unit's address (its connection's number) it is
 /// sent to and the notice, in the order sent.
 pub fn notices(
   taken taken: ServiceStep(map_message.Outgoing),

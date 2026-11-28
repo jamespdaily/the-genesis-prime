@@ -113,7 +113,8 @@ import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
 import genesis_prime/world_map/map_id.{type MapId, MapId}
 import genesis_prime/world_map/spawn
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
+import genesis_prime/world_map/static_object.{type Created}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
 import gleam/int
@@ -3935,5 +3936,63 @@ pub fn spellslinger_holding_a_salve_on_the_ally() -> #(
       let #(state, more) = fired_at(state:, timer: due.1, ms: due.0)
       #(state, list.append(taken, [more]))
     },
+  )
+}
+
+/// Spell4Effects 62024 on the ally alone with instance count 1, ignore-cooldown 1 and no
+/// positions (`opcode.0x7ff`, `opcode.0x7f4`), written out here, not built by `held_start`.
+pub fn held_cast_started(
+  cast_id cast_id: Int,
+  caster caster: Int,
+) -> unit_news.News {
+  unit_news.HeldCastStarted(
+    start: spell_started.SpellStarted(
+      ..spell_started_of(cast_id:, caster:),
+      spell4_id: 32_823,
+      root_spell4_id: 32_823,
+      primary_target_unit_id: 9,
+    ),
+    go: spell_go.SpellGo(
+      cast_id:,
+      ignore_cooldown: 1,
+      destination: spell_position.SpellPosition(x: 0, y: 0, z: 0),
+      targets: [
+        cast_support.listed_target_info(
+          unit_id: 9,
+          index: 0,
+          count: 1,
+          effects: [
+            cast_support.listed_effect_info(
+              effect_id: 62_024,
+              instance_id: 1,
+              delay_ms: 0,
+              lifetime_ms: 10_000,
+            ),
+          ],
+        ),
+      ],
+      initial_positions: [],
+      telegraph_positions: [],
+      missiles: [],
+      phase: 0,
+    ),
+  )
+}
+
+/// The 0x262 of a Holoring (Creature2 73416, a type 10 object of world 3460's
+/// start) as unit `unit_id`.
+pub fn object_unit(unit_id: Int) -> #(SpawnId, Created) {
+  spawn_support.seen(
+    object: spawn_support.holoring(
+      number: unit_id,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 5967,
+        x: 1.0,
+        y: 2.0,
+        z: 3.0,
+      ),
+    ),
+    unit_id:,
   )
 }

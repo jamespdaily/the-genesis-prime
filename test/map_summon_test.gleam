@@ -112,7 +112,7 @@ pub fn a_summon_starts_the_creature_at_the_players_place_and_facing_for_the_play
       map_support.address(number: 1),
       map_support.address(number: 2),
     ]
-    as "the players who see the place get the creature, each by its stay, in connection order; the far one does not"
+    as "the players who see the place get the creature, each at its address, in the order of the connections; the far one does not"
 }
 
 pub fn the_summoner_is_answered_once_the_start_is_known_not_with_the_start_test() -> Nil {

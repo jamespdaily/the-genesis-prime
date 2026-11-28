@@ -102,7 +102,7 @@ pub fn a_leave_unregisters_unwatches_and_answers_left_whether_the_unit_was_there
     as "a leave of a unit that is not there logs one error, empties no group and is answered"
 }
 
-pub fn a_joiner_that_ends_before_the_map_registers_it_is_removed_by_the_watch_test() -> Nil {
+pub fn a_watch_end_removes_the_unit_and_empties_its_group_first_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, joined) =
     spawns.join(
@@ -125,17 +125,19 @@ pub fn a_joiner_that_ends_before_the_map_registers_it_is_removed_by_the_watch_te
 
 pub fn relays_to_the_viewers_of_a_unit_go_in_the_order_of_their_addresses_test() -> Nil {
   use <- owned_test.run(5000)
-  // Connections 3, 1 and 2 join in that order: their addresses are numbers 1, 2 and 3 with
-  // ranks 3, 1 and 2.
+  // Connections 3, 2 and 1 join in that order: their addresses are numbers 1, 2 and 3 with
+  // ranks 3, 2 and 1, so the two viewers' join order is the opposite of their connections'.
   let state = spawns.started_with_spawns(spawns: [])
   let #(state, _) = spawns.join(state:, at_ms: 6000, connection: 3, x: 0.0)
-  let #(state, _) = spawns.join(state:, at_ms: 6010, connection: 1, x: 10.0)
-  let #(state, _) = spawns.join(state:, at_ms: 6020, connection: 2, x: 20.0)
+  let #(state, _) = spawns.join(state:, at_ms: 6010, connection: 2, x: 10.0)
+  let #(state, _) = spawns.join(state:, at_ms: 6020, connection: 1, x: 20.0)
   let owner = map_support.unit(state:, connection: 3)
-  let viewers = [
-    map_support.unit(state:, connection: 1),
-    map_support.unit(state:, connection: 2),
-  ]
+  let first_to_join = map_support.unit(state:, connection: 2)
+  let last_to_join = map_support.unit(state:, connection: 1)
+  assert [unit_address.number(first_to_join), unit_address.number(last_to_join)]
+    == [2, 3]
+    as "guard: the viewers' numbers run opposite to their ranks"
+  let viewers = [first_to_join, last_to_join]
   let relaying =
     list.fold(viewers, state, fn(state, viewer) {
       let assert option.Some(map.Relation(generation:, ..)) =
@@ -176,10 +178,10 @@ pub fn relays_to_the_viewers_of_a_unit_go_in_the_order_of_their_addresses_test()
         _ -> Error(Nil)
       }
     })
-  assert to == unit_address.sorted(set.from_list(viewers))
-    as "the relays go to the viewers in the order of their addresses"
+  assert to == [last_to_join, first_to_join]
+    as "the relays go by rank, the connections' order as the creatures' ties are, not by the order of the joins"
   assert list.map(to, unit_address.rank) == [1, 2]
-    as "an order that is the connections' order, as the creatures' ties are"
+    as "the ranks of the relays' addresses, literally"
 }
 
 pub fn a_rejoined_player_has_its_relation_under_its_new_address_and_none_under_its_old_test() -> Nil {

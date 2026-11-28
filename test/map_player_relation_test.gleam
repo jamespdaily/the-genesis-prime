@@ -193,8 +193,8 @@ pub fn a_players_snapshot_is_relayed_only_for_the_generation_and_stay_the_relati
   // This clause is a guard, not a decision: a stay change is also a new generation for each
   // pair (`joined_again`), so the generation check alone drops this snapshot too, and a build
   // that ignores the relation's stay passes it. The guard is the second assertion, that the
-  // new stay's sight is a new generation; the map's stay check (`in_current_stay`) stands
-  // for a path that renews a stay and not the generation.
+  // new stay's sight is a new generation; the relation is held under the viewer's address, which a
+  // rejoin renews (`a_rejoined_player_has_its_relation_under_its_new_address_and_none_under_its_old_test`).
   let #(left, _) = spawns.leave(state:, at_ms: at_ms + 8, connection: 2)
   let #(rejoined, _) =
     spawns.join_hiding(
@@ -448,7 +448,7 @@ pub fn a_second_join_ends_each_pair_and_begins_it_again_in_both_directions_and_f
   assert list.all(players.relayed(taken:), fn(delivery) { delivery.0 == 1 })
     && healths(relayed: players.relayed(taken:)) == [#(1, 7)]
     && list.length(players.relayed(taken:)) == 2
-    as "the new snapshot, the owner's 0x262 and its news, is relayed to the joiner for its new stay"
+    as "the new snapshot, the owner's 0x262 and its news, is relayed to the joiner, rank 1: `a_relay_after_a_rejoin_goes_to_the_new_address_test` checks the address"
 }
 
 /// A landing of each kind, as the tests send them from connection 1, in its first stay, to

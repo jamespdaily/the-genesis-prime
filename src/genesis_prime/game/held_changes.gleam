@@ -89,8 +89,7 @@ type Entry {
 }
 
 /// The sources a unit holds from other units' casts, with the caster of each, in the order
-/// they started. `by` names a caster: a player's connection on a player's side, a unit's
-/// address on a creature's.
+/// they started. `by` names the caster's unit: its address, on a player's side and on a creature's.
 pub opaque type Held {
   Held(entries: List(Entry))
 }
@@ -100,10 +99,10 @@ pub fn new() -> Held {
   Held(entries: [])
 }
 
-/// The source `source` held for the connection `by` whose unit is `unit_id`, kept as
+/// The source `source` held for the caster at the address `by` whose unit is `unit_id`, kept as
 /// `sight` says and listed to a viewer as the cast of `spell4_id` with the effect `effect`,
 /// the caster waiting for the event `trigger` when there is one: `True` when it was not held. The same source told again by its holder keeps its place
-/// and takes the new spell and effect (a later go of one cast); told by another connection
+/// and takes the new spell and effect (a later go of one cast); told by another caster
 /// it changes nothing.
 pub fn started(
   held held: Held,

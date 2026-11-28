@@ -17,6 +17,11 @@
 ////   connection's queue to the map, its answer mail of the answer's own queue, and the mail
 ////   of an asking connection waits. The store answers an ask at once: a worker's answer is
 ////   taken by the same wait, so nothing is lost by taking it in the step that asked.
+//// - A send to a unit's address goes to the connection whose number is the address's rank,
+////   with no registry in between: mail for an address that left still reaches that
+////   connection, where the real registry drops it. The connection's fence drops it too, so a
+////   frame is the same, but this scene does not show the registry's drop
+////   (`world_unit_registration_test` does).
 //// - The invariants are the client's: a unit is created once and removed once, and it is
 ////   told no frame before its 0x262 or after its 0x355 (`opcode.0x262`, `opcode.0x355`).
 ////

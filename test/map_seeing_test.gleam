@@ -97,7 +97,7 @@ fn move(
     at_ms: started_at_ms + elapsed_ms,
     event: OwnEvent(
       Told(message: Moved(
-        unit: map_support.address(number: connection),
+        unit: map_support.unit(state:, connection:),
         place: at(x),
         seq: elapsed_ms,
       )),
@@ -116,7 +116,7 @@ fn leave(
     at_ms: started_at_ms + elapsed_ms,
     event: OwnEvent(Asked(
       CallerId(9),
-      Leave(unit: map_support.address(number: connection)),
+      Leave(unit: map_support.unit(state:, connection:)),
     )),
   )
 }
@@ -136,8 +136,8 @@ fn two_players(x: Float) -> #(State, ServiceStep(map_message.Outgoing)) {
   join(state: state, connection: 2, place: at(x), elapsed_ms: 200)
 }
 
-/// What a step tells players' connections about who sees whom: the number of the unit the
-/// notice is sent to and the notice, in the order sent. The viewer's own notice that a
+/// What a step tells players' connections about who sees whom: the rank of the unit's address (its
+/// connection's number) the notice is sent to and the notice, in the order sent. The viewer's own notice that a
 /// unit is unseen (`PlayerUnseen`) is checked by the table tests of
 /// `map_player_relation_test`.
 fn notices(

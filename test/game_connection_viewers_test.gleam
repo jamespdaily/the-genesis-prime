@@ -14,7 +14,7 @@ import game_connection_support.{
 }
 import game_wire_support
 import genesis_prime/client_connection.{
-  ForUnit, FromMap, FromStore, SentByMap, SentByMove, SentByPeer, TellMoved,
+  FromMap, FromStore, SentByPeer, TellMoved,
 }
 import genesis_prime/connection/cipher
 import genesis_prime/connection/frame.{type Frame, Frame}
@@ -50,7 +50,6 @@ import genesis_prime/message/spell_effect_info
 import genesis_prime/message/spell_effect_tick
 import genesis_prime/message/spell_finished
 import genesis_prime/message/spell_go
-import genesis_prime/message/spell_position
 import genesis_prime/message/spell_started
 import genesis_prime/message/spell_target_info
 import genesis_prime/message/spell_targets_removed
@@ -76,7 +75,6 @@ import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
 import genesis_prime/server
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
-import genesis_prime/shared/effect_kind
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/player_change
 import genesis_prime/shared/player_unit
@@ -97,9 +95,7 @@ import genesis_prime/world_map/creature_fight
 import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
-import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
-import genesis_prime/world_map/static_object.{type Created}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -308,75 +304,6 @@ pub fn a_0x262_or_0x355_naming_the_viewers_own_unit_or_unit_0_is_refused_with_an
       },
     )
   })
-}
-
-pub fn news_for_another_stay_is_dropped_for_each_kind_and_this_stays_is_written_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let in_unit = fn(address, sent) {
-    game_connection_support.for_unit(address, sent)
-  }
-  let kinds =
-    list.append(
-      list.map(
-        [
-          Appeared(
-            unit: game_connection_support.another_unit(),
-            generation: generation.first(),
-          ),
-          Removed,
-          held_cast_started(cast_id: 2_147_497_985, caster: 7),
-        ],
-        fn(news) { SentByPeer(PeerNews(unit_id: 9, news:)) },
-      ),
-      [
-        SentByMove(game_connection_support.moving(
-          unit_id: 9,
-          generation: generation.first(),
-          server_time_ms: 1,
-          commands: game_connection_support.moved_unit_commands(),
-        )),
-      ],
-    )
-  // The unit is shown first, so that every kind would be written but for its stay.
-  let #(shown, _) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      game_connection_support.event_of(Appears),
-    )
-  list.each(kinds, fn(sent) {
-    let #(_, taken) =
-      game_connection_support.feed(
-        shown,
-        in_unit(game_connection_support.own_address_again(), sent),
-      )
-    assert support.writes(taken) == []
-      as "another stay: in another run or map the unit id may name another unit"
-    assert !support.stops(taken) && support.logs(taken) == []
-      as "news that was on its way when the viewer left is no bug"
-  })
-  let #(_, taken) =
-    game_connection_support.feed(
-      shown,
-      in_unit(
-        game_connection_support.own_address(),
-        SentByPeer(PeerNews(unit_id: 9, news: Removed)),
-      ),
-    )
-  assert game_connection_support.written_ids(taken) == [0x0355]
-    as "the stay the viewer is in"
-  let #(_, taken) =
-    game_connection_support.feed(
-      shown,
-      in_unit(
-        game_connection_support.own_address(),
-        SentByPeer(PeerNews(
-          unit_id: 9,
-          news: held_cast_started(cast_id: 2_147_497_985, caster: 7),
-        )),
-      ),
-    )
-  assert game_connection_support.written_ids(taken) == [0x07FF, 0x07F4]
-    as "the start an ally tells is written in the stay the viewer is in"
 }
 
 pub fn after_the_players_own_leave_nothing_more_is_written_for_other_units_test() -> Nil {
@@ -1105,101 +1032,7 @@ pub fn a_command_kind_that_is_not_relayed_is_named_once_a_connection_and_not_rel
 
 // ---- messages of an earlier stay
 //
-// Expected values: each join of a map is a new stay of the player, after every
-// earlier one (genesis_prime/world_map/stay). A message sent for one stay can
-// reach the connection after the leave that ended it (the Holocrypt's, the
-// camp's) and the next join, even in the same run of the map, or in a run that
-// restarted and gave the player the same unit id again. That client holds none
-// of the earlier stay's units and fights none of its creatures, so such a message
-// is dropped: nothing written, told or answered. The same message for the stay
-// the player is in is taken.
-
-/// What other processes send the tests' player for a stay, in an order the
-/// player takes each of: the map's `SeenBy` of connection 3, a peer's 0x262 of
-/// unit 9, a creature's threat, its strike on the player's unit `unit_id`, a heal
-/// strike of the player of connection 3 (answered by a tell, which is its effect),
-/// and the creature's release.
-fn stay_messages(
-  unit_id unit_id: Int,
-) -> List(#(String, client_connection.StaySent)) {
-  let assert OwnEvent(Woken(ForUnit(sent: strike, ..))) =
-    game_connection_support.a_beast_strike(unit_id)
-    as "a strike is a creature's message for a stay"
-  [
-    #(
-      "the map's SeenBy",
-      SentByMap(SeenBy(
-        by: map_support.address(number: 3),
-        unit_id: game_connection_support.viewer_unit_id(3),
-        generation: game_connection_support.viewer_sight(3),
-      )),
-    ),
-    #(
-      "a peer's 0x262",
-      SentByPeer(game_connection_support.news_of(
-        unit_id: 9,
-        news: Appeared(
-          unit: game_connection_support.another_unit(),
-          generation: generation.first(),
-        ),
-      )),
-    ),
-    #(
-      "a creature's threat",
-      client_connection.SentByFoe(strike_tell.Threatened(unit_id: 7, life: 3)),
-    ),
-    #("a creature's strike", strike),
-    #(
-      "a player's heal strike",
-      game_connection_support.a_player_strike(
-        from: 3,
-        cast_id: 100,
-        outgoing: 1.0,
-        heals: [#(effect_kind.Health, 40)],
-      ),
-    ),
-    #(
-      "a creature's release",
-      client_connection.SentByFoe(strike_tell.Released(unit_id: 7)),
-    ),
-  ]
-}
-
-/// Checks the tests' player in `state`, as its unit `address` and unit id `unit_id`
-/// after its first stay as unit 5: each message of the first stay is dropped,
-/// and each sent to `address`, in order, is taken.
-fn takes_only_its_own_stay(
-  state state: game_connection.State,
-  address address: UnitAddress,
-  unit_id unit_id: Int,
-) -> Nil {
-  list.each(
-    stay_messages(unit_id: game_connection_support.own_unit_id),
-    fn(message) {
-      let #(_, taken) =
-        game_connection_support.feed(
-          state,
-          game_connection_support.for_unit(
-            game_connection_support.own_address(),
-            message.1,
-          ),
-        )
-      assert support.effects_of(taken) == []
-        as { message.0 <> " of the stay before is dropped" }
-    },
-  )
-  list.fold(stay_messages(unit_id:), state, fn(state, message) {
-    let #(state, taken) =
-      game_connection_support.feed(
-        state,
-        game_connection_support.for_unit(address, message.1),
-      )
-    assert support.effects_of(taken) != []
-      as { message.0 <> " of this stay is taken" }
-    state
-  })
-  Nil
-}
+// The fence is checked for each kind of message in `unit_delivery_test`.
 
 pub fn a_strike_answer_of_the_stay_before_a_camp_is_dropped_though_the_next_stays_strike_has_its_key_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -1254,115 +1087,6 @@ pub fn a_strike_answer_of_the_stay_before_a_camp_is_dropped_though_the_next_stay
     as "this stay's answer closes the round: its go is written"
 }
 
-pub fn messages_of_the_stay_before_the_holocrypt_are_dropped_after_its_join_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, taken) = game_connection_support.at_the_holocrypt()
-  assert game_connection_support.player_in(taken).unit_id == 6
-  takes_only_its_own_stay(
-    state:,
-    address: game_connection_support.own_address_again(),
-    unit_id: 6,
-  )
-}
-
-pub fn messages_of_the_stay_before_a_camp_are_dropped_after_the_next_entry_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(camped, _) = game_connection_support.camped_out()
-  let #(state, taken) =
-    game_connection_support.read(camped, game_connection_support.select_start())
-  let #(state, _) =
-    game_connection_support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(FromStore(ForSelect(Listed([])))),
-    )
-  let #(state, taken) =
-    game_connection_support.joining_from(
-      state,
-      game_connection_support.world_character(),
-    )
-  let #(_, joined) =
-    game_connection_support.mapped(
-      map_state: game_connection_support.map_after_a_stay(),
-      taken:,
-    )
-  let #(state, entry) =
-    game_connection_support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(FromMap(joined)),
-    )
-  assert game_connection_support.player_in(entry).unit_id == 6
-  takes_only_its_own_stay(
-    state:,
-    address: game_connection_support.own_address_again(),
-    unit_id: 6,
-  )
-}
-
-pub fn messages_of_the_stay_before_are_dropped_in_a_restarted_run_that_gives_the_same_unit_id_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // The Holocrypt's join reaches a run of the map that started after the old one
-  // ended, with four players in it: it gives the player unit 5 again, the unit
-  // id of the stay before.
-  let #(state, taken) =
-    game_connection_support.at_the_holocrypt_in(
-      game_connection_support.map_run_with_four_players(
-        game_connection_support.incarnation + 1,
-      ),
-    )
-  assert game_connection_support.player_in(taken).unit_id
-    == game_connection_support.own_unit_id
-  takes_only_its_own_stay(
-    state:,
-    address: map_support.address_for(
-      incarnation: game_connection_support.incarnation + 1,
-      number: 5,
-      rank: 1,
-    ),
-    unit_id: game_connection_support.own_unit_id,
-  )
-}
-
-pub fn a_map_change_between_two_runs_that_both_issue_stay_1_drops_the_first_runs_notice_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // The player's first join is the fifth of its run and its Holocrypt join the fifth of the
-  // next run: both runs issue the player the address number 5, the map's own count. The
-  // connection counts its stays itself, so the first run's notice, which names the
-  // connection's first stay, is dropped after the second join, whatever the maps number.
-  let #(_, first) =
-    game_connection_support.mapped(
-      map_state: game_connection_support.map_with_four_players(),
-      taken: game_connection_support.joining().1,
-    )
-  let next_run =
-    game_connection_support.map_run_with_four_players(
-      game_connection_support.incarnation + 1,
-    )
-  let #(_, second) =
-    game_connection_support.mapped(
-      map_state: next_run,
-      taken: game_connection_support.holocrypt_joining().1,
-    )
-  let assert map_message.Joined(address: first_address, ..) = first
-  let assert map_message.Joined(address: second_address, ..) = second
-  assert unit_address.number(address: first_address)
-    == unit_address.number(address: second_address)
-    as "both runs issue the same number"
-  assert first_address != second_address
-    as "the addresses differ: the run is part of the address"
-  let #(state, _) = game_connection_support.at_the_holocrypt_in(next_run)
-  takes_only_its_own_stay(
-    state:,
-    address: map_support.address_for(
-      incarnation: game_connection_support.incarnation + 1,
-      number: 5,
-      rank: 1,
-    ),
-    unit_id: game_connection_support.own_unit_id,
-  )
-}
-
 // ---- static objects ----
 //
 // Expected values: the map owns static objects and tells the connection which
@@ -1372,24 +1096,6 @@ pub fn a_map_change_between_two_runs_that_both_issue_stay_1_drops_the_first_runs
 // unit with a 0x355 (`opcode.0x355`), so a viewer writes a 0x262 only for an
 // object its client does not show and is not gone, and a 0x355 only for one it
 // shows.
-
-/// The 0x262 of a Holoring (Creature2 73416, a type 10 object of world 3460's
-/// start) as unit `unit_id`.
-fn object_unit(unit_id: Int) -> #(SpawnId, Created) {
-  spawn_support.seen(
-    object: spawn_support.holoring(
-      number: unit_id,
-      place: place_support.at(
-        world_id: 3460,
-        world_zone_id: 5967,
-        x: 1.0,
-        y: 2.0,
-        z: 3.0,
-      ),
-    ),
-    unit_id:,
-  )
-}
 
 pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -1493,7 +1199,11 @@ pub fn objects_seen_writes_a_0x262_for_each_object_not_shown_and_not_gone_and_no
     )
   let seen =
     game_connection_support.sent_by_the_map(
-      ObjectsSeen(units: [object_unit(20), object_unit(9), object_unit(21)]),
+      ObjectsSeen(units: [
+        game_connection_support.object_unit(20),
+        game_connection_support.object_unit(9),
+        game_connection_support.object_unit(21),
+      ]),
     )
   let #(state, taken) = game_connection_support.feed(state, seen)
   let written =
@@ -1517,7 +1227,7 @@ pub fn objects_unseen_writes_a_0x355_for_each_shown_object_and_none_for_one_not_
     game_connection_support.feed(
       game_connection_support.in_world(),
       game_connection_support.sent_by_the_map(
-        ObjectsSeen(units: [object_unit(20)]),
+        ObjectsSeen(units: [game_connection_support.object_unit(20)]),
       ),
     )
   let #(state, taken) =
@@ -1534,7 +1244,7 @@ pub fn objects_unseen_writes_a_0x355_for_each_shown_object_and_none_for_one_not_
     game_connection_support.feed(
       state,
       game_connection_support.sent_by_the_map(
-        ObjectsSeen(units: [object_unit(20)]),
+        ObjectsSeen(units: [game_connection_support.object_unit(20)]),
       ),
     )
   assert game_connection_support.written_ids(taken) == [0x0262]
@@ -1551,7 +1261,11 @@ pub fn an_object_notice_naming_the_players_own_unit_or_unit_0_writes_nothing_for
     game_connection_support.feed(
       game_connection_support.in_world(),
       game_connection_support.sent_by_the_map(
-        ObjectsSeen(units: [object_unit(own), object_unit(20), object_unit(0)]),
+        ObjectsSeen(units: [
+          game_connection_support.object_unit(own),
+          game_connection_support.object_unit(20),
+          game_connection_support.object_unit(0),
+        ]),
       ),
     )
   assert list.map(
@@ -1579,32 +1293,6 @@ pub fn an_object_notice_naming_the_players_own_unit_or_unit_0_writes_nothing_for
     == Ok(UnitDestroyed(unit_id: 20, chest_world_object_delay: 0))
   assert list.length(support.logs_of(step: taken, level: LogError)) == 2
     as "an error line for each of unit 0 and the player's own unit"
-}
-
-pub fn an_object_notice_for_another_stay_is_dropped_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(shown, _) =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      game_connection_support.sent_by_the_map(
-        ObjectsSeen(units: [object_unit(20)]),
-      ),
-    )
-  list.each(
-    [ObjectsSeen(units: [object_unit(21)]), ObjectsUnseen(unit_ids: [20])],
-    fn(notice) {
-      let #(_, taken) =
-        game_connection_support.feed(
-          shown,
-          game_connection_support.for_unit(
-            game_connection_support.own_address_again(),
-            SentByMap(notice),
-          ),
-        )
-      assert support.effects_of(taken) == []
-        as "a notice of another stay names units of another run or map"
-    },
-  )
 }
 
 pub fn a_shown_units_crowd_control_news_is_written_as_0x87f_and_0x880_and_none_for_a_unit_not_shown_test() -> Nil {
@@ -1888,7 +1576,7 @@ pub fn an_object_unseen_and_seen_again_under_the_same_id_writes_a_0x355_then_a_0
   // only if the removal made the connection forget it, and it never becomes gone.
   let seen =
     game_connection_support.sent_by_the_map(
-      ObjectsSeen(units: [object_unit(20)]),
+      ObjectsSeen(units: [game_connection_support.object_unit(20)]),
     )
   let #(state, _) =
     game_connection_support.feed(game_connection_support.in_world(), seen)
@@ -2112,7 +1800,10 @@ fn the_allys_start(
 ) -> step.Event(
   step.ConnectionEvent(client_connection.Message, client_connection.Answer),
 ) {
-  from_unit(unit_id:, news: held_cast_started(cast_id:, caster:))
+  from_unit(
+    unit_id:,
+    news: game_connection_support.held_cast_started(cast_id:, caster:),
+  )
 }
 
 /// The end of the cast `cast_id` that the ally `unit_id` tells the viewer.
@@ -2309,46 +2000,6 @@ fn check_written_rows(
 
 /// The ally 9's tell of the cast `cast_id` of the unit `caster` it holds, as it builds it
 /// (`landing.cast_went`): the 0x7ff naming the ally as primary target and the 0x7f4 that lists
-/// Spell4Effects 62024 on the ally alone with instance count 1, ignore-cooldown 1 and no
-/// positions (`opcode.0x7ff`, `opcode.0x7f4`), written out here, not built by `held_start`.
-fn held_cast_started(
-  cast_id cast_id: Int,
-  caster caster: Int,
-) -> unit_news.News {
-  unit_news.HeldCastStarted(
-    start: spell_started.SpellStarted(
-      ..game_connection_support.spell_started_of(cast_id:, caster:),
-      spell4_id: 32_823,
-      root_spell4_id: 32_823,
-      primary_target_unit_id: 9,
-    ),
-    go: spell_go.SpellGo(
-      cast_id:,
-      ignore_cooldown: 1,
-      destination: spell_position.SpellPosition(x: 0, y: 0, z: 0),
-      targets: [
-        cast_support.listed_target_info(
-          unit_id: 9,
-          index: 0,
-          count: 1,
-          effects: [
-            cast_support.listed_effect_info(
-              effect_id: 62_024,
-              instance_id: 1,
-              delay_ms: 0,
-              lifetime_ms: 10_000,
-            ),
-          ],
-        ),
-      ],
-      initial_positions: [],
-      telegraph_positions: [],
-      missiles: [],
-      phase: 0,
-    ),
-  )
-}
-
 /// The cast id of the cast the viewer holds with no caster after `orphaned_by_its_caster_leaving`.
 const orphan_id = 100
 
@@ -2435,7 +2086,7 @@ pub fn a_cast_an_ally_starts_is_written_once_borrowed_from_the_ally_and_dropped_
   let caster_starts = the_casters_start(cast_id:, caster:)
   let caster_finishes = the_casters_finish(unit_id: caster, cast_id:)
   let assert unit_news.HeldCastStarted(start:, go:) =
-    held_cast_started(cast_id:, caster:)
+    game_connection_support.held_cast_started(cast_id:, caster:)
   let written = [Started(start:), Went(go:)]
   let orphan_caster = orphan_caster_unit()
   let orphaned_by_its_caster_leaving =
@@ -2484,7 +2135,10 @@ pub fn a_cast_an_ally_starts_is_written_once_borrowed_from_the_ally_and_dropped_
       [
         from_unit(
           unit_id: ally,
-          news: held_cast_started(cast_id: orphan_id, caster: orphan_caster),
+          news: game_connection_support.held_cast_started(
+            cast_id: orphan_id,
+            caster: orphan_caster,
+          ),
         ),
       ],
       [[]],
@@ -4470,7 +4124,7 @@ pub fn a_players_copy_takes_the_generation_the_map_gave_each_viewer_and_an_unsee
 /// The go of the cast `cast_id`, as `held_cast_started` builds the ally's.
 fn go_of(cast_id cast_id: Int) -> spell_go.SpellGo {
   let assert unit_news.HeldCastStarted(go:, ..) =
-    held_cast_started(cast_id:, caster: 7)
+    game_connection_support.held_cast_started(cast_id:, caster: 7)
   go
 }
 
@@ -4669,10 +4323,13 @@ pub fn a_held_cast_start_is_written_where_the_cast_is_held_in_no_state_and_its_c
   }
   let orphan_caster = orphan_caster_unit()
   let assert unit_news.HeldCastStarted(start:, go:) =
-    held_cast_started(cast_id:, caster:)
+    game_connection_support.held_cast_started(cast_id:, caster:)
   let written = [Started(start:), Went(go:)]
   let assert unit_news.HeldCastStarted(start: start_of_eight, go: go_of_eight) =
-    held_cast_started(cast_id: cast_id_of_eight, caster: 8)
+    game_connection_support.held_cast_started(
+      cast_id: cast_id_of_eight,
+      caster: 8,
+    )
   check_written_rows(rows: [
     #(
       "held in no state: written",
@@ -4799,7 +4456,7 @@ pub fn a_caster_that_died_between_its_go_and_the_allys_start_is_written_nothing_
   }
   let ally_ends = the_allys_end(unit_id: ally, cast_id: own_cast_id)
   let assert unit_news.HeldCastStarted(start:, go:) =
-    held_cast_started(cast_id:, caster: 7)
+    game_connection_support.held_cast_started(cast_id:, caster: 7)
   check_written_rows(rows: [
     #(
       "the ally's create dropped the viewer's own cast and its start names the viewer as caster: none is written, and the ally's end writes no 0x811",

@@ -58,7 +58,7 @@ genesis_prime/game/objective item The quest's stand-in scripts (`script_of`), a 
 genesis_prime/game/objective item Whether the creature gives or receives a quest none of whose objectives counts the use 13
 genesis_prime/game/player_life item A heal of the player's own `vital` by `amount` (genesis_prime/game/cast `Heal`), worked 11
 genesis_prime/game/player_life item A player entering the world with the health its last save kept: `saved` 17
-genesis_prime/game/player_life module A player's health and shield in a fight, and the creatures it fights: the 304
+genesis_prime/game/player_life module A player's health and shield in a fight, and the creatures it fights: the 302
 genesis_prime/game/projector module The training simulation's four projectors and where each puts the player: the rule behind 45
 genesis_prime/game/quest item Whether the client marks the creature with a quest dialog for this player 11
 genesis_prime/game/quest module A player's requests that change the quest log: to accept a quest, 0x035B, to retry a 51

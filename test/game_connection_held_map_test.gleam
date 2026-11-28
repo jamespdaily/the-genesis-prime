@@ -134,57 +134,6 @@ fn at_the_vendor(state state: game_connection.State) -> game_connection.State {
   vendor_support.at_the_vendor(state:)
 }
 
-/// The player holds 5 of Item2 20791 (guid 500) and 100 credits at Dorian Walker, and
-/// sells 2: the connection waits on the store.
-fn selling() -> #(game_connection.State, step.ConnectionStep(Request)) {
-  connection_support.sale_requested(
-    state: at_the_vendor(
-      state: connection_support.in_world_stocking_holding(
-        vendors: vendor_support.stocking(creature_ids: [74_812]),
-        credits: 100,
-        items: [
-          HeldItem(
-            item_guid: 500,
-            item2_id: Item2Id(20_791),
-            location: 1,
-            bag_index: 0,
-            stack_count: 5,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-            ),
-          ),
-        ],
-      ),
-    ),
-    place: item_place.ItemPlace(location: 1, bag_index: 0),
-    quantity: 2,
-  )
-}
-
-/// The store's answer to the sale: 102 credits are held, the 2 items sold.
-fn sale_saved() -> step.Outcome(Answer) {
-  step.Answer(
-    FromStore(
-      store.ForItems(
-        store.Sold(amount: 102, words: [
-          store.SoldWord(
-            item_guid: 500,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-            ),
-          ),
-        ]),
-      ),
-    ),
-  )
-}
-
 /// The frames of the sale's answer (`interaction_test`).
 const sale_frames = [0x0919, 0x00DD, 0x017F, 0x00BA]
 
@@ -400,7 +349,7 @@ fn a_change_told(
 
 pub fn map_messages_held_while_the_store_works_are_taken_in_arrival_order_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, taken) = selling()
+  let #(state, taken) = vendor_support.selling()
   let #(state, _) =
     connection_support.feed(
       state:,
@@ -455,7 +404,11 @@ pub fn map_messages_held_while_the_store_works_are_taken_in_arrival_order_test()
   })
     as "a change another player told is held with the rest: nothing is written before the store has answered"
   let #(_, answered) =
-    connection_support.answer(state:, taken:, outcome: sale_saved())
+    connection_support.answer(
+      state:,
+      taken:,
+      outcome: vendor_support.sale_saved(),
+    )
   assert connection_support.written_ids(answered)
     == list.append(sale_frames, [
       0x01AC,
@@ -481,25 +434,10 @@ pub fn map_messages_held_while_the_store_works_are_taken_in_arrival_order_test()
     as "taken after the Beast's strike, so on the 448 shield and 735 health it left"
 }
 
-pub fn a_held_message_for_another_stay_is_dropped_when_taken_test() -> Nil {
+pub fn a_proc_event_for_another_address_fires_no_row_of_the_caster_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, taken) = selling()
-  let #(state, _) =
-    connection_support.feed(
-      state:,
-      event: kill_of(unit_id: 8, address: connection_support.viewer_address(2)),
-    )
-  let #(state, _) =
-    connection_support.feed(
-      state:,
-      event: kill_of(unit_id: 7, address: connection_support.own_address()),
-    )
-  let #(_, answered) =
-    connection_support.answer(state:, taken:, outcome: sale_saved())
-  assert kill_sources(taken: answered) == [7]
-    as "the kill told for another stay of the player counts for nothing, the one of the present stay does"
-  // An ally's event reaches a caster that holds a Proc row on that ally by the same fence: the
-  // Spellslinger's Healing Salve holds row 86457 on the ally, unit 9 of connection 3.
+  // An ally's event reaches a caster that holds a Proc row on that ally only for the caster's
+  // own address. The Spellslinger's Healing Salve holds row 86457 on the ally, unit 9 of connection 3.
   use <- unitest.guard(client_tables.present())
   let #(caster, _) =
     connection_support.spellslinger_holding_a_salve_on_the_ally()
@@ -938,7 +876,12 @@ pub fn a_quest_deadline_passing_while_a_sale_waits_botches_the_quest_once_the_sa
     && support.asked(fired) == None
     as "the botch waits for the store's answer to the sale"
   let #(_, answered) =
-    answered_at(state:, taken:, outcome: sale_saved(), ms: 61_000)
+    answered_at(
+      state:,
+      taken:,
+      outcome: vendor_support.sale_saved(),
+      ms: 61_000,
+    )
   assert connection_support.quest_states(taken: answered) == [botched_1872]
     as "quest 1872's time ran out at 61,000 ms: the client is told Botched once"
   // The botch is saved.
@@ -1013,7 +956,7 @@ pub fn each_in_world_wait_takes_each_timer_without_ending_the_connection_test() 
     #("a summon", summoning().0),
     #("an item move", moving_an_item().0),
     #("a buy", buying_plainly().0),
-    #("a sale", selling().0),
+    #("a sale", vendor_support.selling().0),
     #("a currency set", granting().0),
     #("a turn-in", turning_state),
     #(
