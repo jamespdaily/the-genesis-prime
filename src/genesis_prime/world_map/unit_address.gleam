@@ -66,9 +66,14 @@ pub fn compare(
   first first: UnitAddress,
   second second: UnitAddress,
 ) -> order.Order {
-  int.compare(first.rank, second.rank)
-  |> order.break_tie(int.compare(first.number, second.number))
-  |> order.break_tie(int.compare(first.incarnation, second.incarnation))
+  case int.compare(first.rank, second.rank) {
+    order.Eq ->
+      case int.compare(first.number, second.number) {
+        order.Eq -> int.compare(first.incarnation, second.incarnation)
+        by_number -> by_number
+      }
+    by_rank -> by_rank
+  }
 }
 
 /// The addresses of a set in the order of `compare`, so what is sent to each is the same
