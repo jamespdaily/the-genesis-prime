@@ -1069,7 +1069,7 @@ pub fn the_buyback_list_survives_a_world_change_and_is_empty_after_entering_the_
     as "an id is given once in a world entry, also across the join"
   // The player camps out and plays the character again on the same connection: a new play
   // entry, whose store holds the 5 of 20791 and 100 credits again, and in whose picture the
-  // vendor is shown again (the connection's third stay: the first, the Holocrypt's join).
+  // vendor is shown again (to the address the map answered this entry).
   let #(camped, _, _) = experience_support.camped(state: rejoined)
   let entered =
     connection_support.entered_stocking_holding(
@@ -1094,14 +1094,11 @@ pub fn the_buyback_list_survives_a_world_change_and_is_empty_after_entering_the_
   let #(entered, _) =
     connection_support.feed(
       state: entered,
-      event: connection_support.in_unit(
-        count: 3,
-        event: walker_appears(
-          unit_id: walker_unit,
-          gap: sale_reach -. 0.1,
-          health: 52,
-          hostile_to: friendly,
-        ),
+      event: walker_appears(
+        unit_id: walker_unit,
+        gap: sale_reach -. 0.1,
+        health: 52,
+        hostile_to: friendly,
       ),
     )
   let #(entered, listed) = buyback_listed(state: entered)

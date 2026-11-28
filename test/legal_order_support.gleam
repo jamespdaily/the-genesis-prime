@@ -514,7 +514,8 @@ pub fn mail_of_the_map_for(
           creature_mail(told:, to_the_next: next_life == Some(life))
         })
       OwnEffect(Send(to: step.Unit(address), message:)) ->
-        case unit_address.number(address:) == 1 {
+        // The viewer is connection 1: its unit is the one ranked 1.
+        case unit_address.rank(address:) == 1 {
           True ->
             case server.map_message(to: step.Unit(address), outgoing: message) {
               Ok(sent) ->
@@ -835,7 +836,10 @@ pub fn check(scene scene: Scene) -> Result(Nil, Violation) {
     Ok(map.Live(unit_id:, relations:, ..)) -> {
       let shown = shows(frames: scene.frames, unit_id:)
       let at_end = list.length(scene.frames)
-      case dict_get(relations, map_support.address(number: 1)), shown {
+      case
+        dict_get(relations, map_support.unit(state: scene.map, connection: 1)),
+        shown
+      {
         Some(map.Relation(state: map.Relaying, ..)), _ -> Ok(Nil)
         Some(map.Relation(state: map.AwaitingSnapshot, ..)), _ ->
           Error(Violation(RelationEndsMatchTheMap, at_end, unit_id))

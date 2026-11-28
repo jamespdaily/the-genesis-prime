@@ -370,11 +370,22 @@ pub fn the_viewers_decisions_give_the_frames_the_caster_wrote_for_a_go_a_restric
       )
     seen_after_the_go_by(state: caster, pressed:, late: late_viewer)
   }
-  let ally =
-    connection_support.watched_by(
+  // The caster (connection 1) is the first of the ally's viewers, under the address the
+  // map issued it: the one the caster's tells to the ally name as their sender.
+  let #(with_the_caster, _) =
+    connection_support.feed(
       state: connection_support.in_world(),
-      viewers: [1, early_viewer, late_viewer],
+      event: connection_support.sent_by_the_map(SeenBy(
+        by: connection_support.own_address(),
+        unit_id: connection_support.viewer_unit_id(1),
+        generation: connection_support.viewer_sight(1),
+      )),
     )
+  let ally =
+    connection_support.watched_by(state: with_the_caster, viewers: [
+      early_viewer,
+      late_viewer,
+    ])
   let told = deliveries(steps: armor, ally:)
   assert written_to(
       viewer: early_viewer,

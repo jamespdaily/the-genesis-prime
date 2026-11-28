@@ -93,7 +93,7 @@ pub fn a_credit_for_a_player_who_left_is_dropped_test() -> Nil {
   assert after == camped as "and changes nothing"
   // The player enters again: its second stay. A credit of its first is dropped.
   let #(second, _) =
-    support.entered_holding(
+    support.entered_again_holding(
       in_character_select: camped,
       character: store.Character(..support.world_character(), level:),
       saved_experience: Some(saved),

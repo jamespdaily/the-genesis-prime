@@ -138,7 +138,12 @@ pub fn a_viewer_writes_the_creatures_snapshot_and_then_its_news_in_the_order_the
   let frames =
     list.fold(
       messages,
-      #(game_connection_support.in_world(), []),
+      #(
+        game_connection_support.in_world_at(
+          address: world_watch_support.address_of(run:, connection: 1),
+        ),
+        [],
+      ),
       fn(held, message) {
         let #(state, frames) = held
         let #(state, taken) =

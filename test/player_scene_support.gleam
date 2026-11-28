@@ -395,7 +395,7 @@ pub fn tells_the_map_it_moved(
         input: ToMap(
           OwnEvent(
             Told(message: map_message.Moved(
-              unit: map_support.address(number: connection),
+              unit: map_support.unit(state: scene.map, connection:),
               place:,
               seq:,
             )),
@@ -452,13 +452,13 @@ pub fn mail_of_the_map(
         case server.map_message(to:, outgoing: message) {
           Ok(sent) ->
             Ok(order_explorer.Mail(
-              to: ConnectionProcess(unit_address.number(address:)),
+              to: ConnectionProcess(unit_address.rank(address:)),
               from: FromMap,
               input: ToConnection(OwnEvent(Woken(sent))),
               name: "map "
                 <> outgoing_name(message:)
                 <> " to "
-                <> int_name(unit_address.number(address:)),
+                <> int_name(unit_address.rank(address:)),
             ))
           Error(Nil) -> Error(Nil)
         }
@@ -603,13 +603,13 @@ fn tells_of_the_connection(
         client_connection.told_to_a_connection(to:, request:)
         |> result.map(fn(message) {
           order_explorer.Mail(
-            to: ConnectionProcess(unit_address.number(address:)),
+            to: ConnectionProcess(unit_address.rank(address:)),
             from: FromConnection(connection),
             input: ToConnection(OwnEvent(Woken(message))),
             name: "tell of "
               <> int_name(connection)
               <> " to "
-              <> int_name(unit_address.number(address:))
+              <> int_name(unit_address.rank(address:))
               <> ": "
               <> request_name(request:),
           )

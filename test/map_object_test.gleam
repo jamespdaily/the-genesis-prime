@@ -146,8 +146,9 @@ pub fn a_join_in_sight_of_objects_answers_joined_then_tells_each_object_in_spawn
   // Objects 101 and 102 at 0 and 1024 are in sight of x 0; 103 at 1024.5 is not.
   let state = started(creatures: [500.0], objects: [1024.0, 0.0, 1024.5])
   let #(_, taken) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
-  assert kinds_of(taken) == ["Watch", "Joined", "ObjectsSeen", "StartCreature"]
-    as "Joined first, then one notice of the objects, then the creature's start"
+  assert kinds_of(taken)
+    == ["Register", "Watch", "Joined", "ObjectsSeen", "StartCreature"]
+    as "Joined after the registration and the watch, then one notice of the objects, then the creature's start"
   let assert [Seen(connection: 1, units:)] = object_notices(taken)
     as "one notice of objects, to the joiner"
   assert list.map(units, fn(unit) { unit.creature_id }) == [73_416, 73_416]

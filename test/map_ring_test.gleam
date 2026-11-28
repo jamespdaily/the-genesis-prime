@@ -42,7 +42,7 @@ fn ready(
     at_ms: map_spawn_support.started_at_ms + 10,
     event: OwnEvent(
       Told(message: map_message.Ready(
-        unit: map_support.address(number: connection),
+        unit: map_support.unit(state:, connection:),
         seq: 0,
       )),
     ),
@@ -267,7 +267,7 @@ pub fn a_player_ready_before_any_move_of_its_stay_is_approached_with_the_connect
       at_ms: map_spawn_support.started_at_ms + 10,
       event: OwnEvent(
         Told(message: map_message.Ready(
-          unit: map_support.address(number: 1),
+          unit: map_support.unit(state:, connection: 1),
           seq: 5,
         )),
       ),
@@ -1028,7 +1028,7 @@ fn answers(
       map_spawn_support.tell_creature(
         state:,
         at_ms:,
-        from: map_support.address(number: 1),
+        from: map_support.unit(state:, connection: 1),
         unit_id:,
         life:,
         payload: map_message.StrikeAnswered(answered: inbound_support.answered(

@@ -770,8 +770,27 @@ pub fn entered_again_from(
   in_character_select in_character_select: game_connection.State,
   character character: store.Character,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  entered_again_holding(
+    in_character_select:,
+    character:,
+    saved_experience: None,
+  )
+}
+
+/// `entered_again_from` for a character whose last save kept this experience (`None` for none).
+pub fn entered_again_holding(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  saved_experience saved_experience: Option(Int),
+) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) =
-    joining_saved(in_character_select:, character:, saved_health: None)
+    joining_holding(
+      in_character_select:,
+      character:,
+      saved_health: None,
+      saved_experience:,
+      quests: [],
+    )
   let answer_of = mapped(map_state: map_after_a_stay(), taken:).1
   answer(state:, taken:, outcome: step.Answer(FromMap(answer_of)))
 }
@@ -899,6 +918,33 @@ pub fn entered() -> #(game_connection.State, ConnectionStep(Request)) {
 /// The connection in the world, with its burst taken.
 pub fn in_world() -> game_connection.State {
   entered().0
+}
+
+/// The connection in the world as a map other than the tests' answered its join: `address` is
+/// the one that map issued the player, the one its messages for the player name.
+pub fn in_world_at(address address: UnitAddress) -> game_connection.State {
+  let #(state, taken) = joining()
+  let assert map_message.Joined(
+    unit:,
+    loadout:,
+    incarnation:,
+    clock_origin_ms:,
+    ..,
+  ) = map_answer(taken)
+    as "the map takes the player"
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(
+      FromMap(map_message.Joined(
+        unit:,
+        loadout:,
+        address:,
+        incarnation:,
+        clock_origin_ms:,
+      )),
+    ),
+  ).0
 }
 
 /// The connection in the world of an Exile, with its burst taken: the character
@@ -3122,8 +3168,13 @@ pub fn with_the_tables_loadout(
   tables tables: store_tables.Tables,
   class_id class_id: Int,
 ) -> map_message.Outgoing {
-  let assert map_message.Joined(unit:, incarnation:, clock_origin_ms:, ..) =
-    joined
+  let assert map_message.Joined(
+    unit:,
+    address:,
+    incarnation:,
+    clock_origin_ms:,
+    ..,
+  ) = joined
     as "the map took the player"
   let assert Ok(held) =
     loadout.of(tables:, class_id: ClassId(class_id), faction_id: 166)
@@ -3131,7 +3182,7 @@ pub fn with_the_tables_loadout(
   map_message.Joined(
     unit:,
     loadout: held,
-    address: own_address(),
+    address:,
     incarnation:,
     clock_origin_ms:,
   )

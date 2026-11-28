@@ -3732,18 +3732,12 @@ pub fn a_seen_a_snapshot_and_an_unseen_taken_twice_change_nothing_the_second_tim
     map_spawn_support.join(state: map_state, at_ms: 6000, connection: 9, x: 0.0)
   let assert Ok(map.Live(unit_id:, life:, relations:, ..)) =
     map.spawn_state(state: map_state, spawn: SpawnId(1))
-  let assert Ok(map.Relation(generation: held, ..)) =
-    dict.get(relations, map_support.address(number: 9))
+  let owner = map_support.unit(state: map_state, connection: 9)
+  let assert Ok(map.Relation(generation: held, ..)) = dict.get(relations, owner)
   let snapshot =
-    map_message.Snapshot(
-      unit_id:,
-      life:,
-      by: map_support.address_for(incarnation: 1, number: 1, rank: 9),
-      generation: held,
-      burst: [
-        PeerNews(unit_id:, news: unit_news.Health(health: 52, dead: False)),
-      ],
-    )
+    map_message.Snapshot(unit_id:, life:, by: owner, generation: held, burst: [
+      PeerNews(unit_id:, news: unit_news.Health(health: 52, dead: False)),
+    ])
   let #(map_state, first_taken) =
     map_spawn_support.feed(
       state: map_state,

@@ -1408,7 +1408,9 @@ pub fn go_in_the_same_world_moves_the_unit_the_client_sees_test() -> Nil {
     )
   let sights =
     dev_support.sights_the_map_gave(class_id: 4, level: 3, experience: 1800)
-  list.each([2, 3, 4, 5], fn(viewer) {
+  // The four watchers are the map's units 1 to 4 (connections 2 to 5): `move_tells` and the
+  // sights name each by its address number.
+  list.each([1, 2, 3, 4], fn(viewer) {
     assert list.any(connection_support.move_tells(taken:), fn(tell) {
       tell.0 == viewer
       && tell.1.unit_id == connection_support.own_unit_id
@@ -1516,7 +1518,7 @@ pub fn go_to_another_world_enters_it_and_the_first_maps_watcher_sees_the_unit_le
   let #(second_map, joined, logs) =
     connection_support.mapped_logging(map_state: second_map, taken: joining)
   assert logs == [] as "the second map takes the join without a line"
-  let #(_, burst) =
+  let #(state, burst) =
     connection_support.answer(
       state:,
       taken: joining,
@@ -1534,8 +1536,15 @@ pub fn go_to_another_world_enters_it_and_the_first_maps_watcher_sees_the_unit_le
   assert game_client.unit_create_player_in(frames:).unit_id
     == connection_support.own_unit_id
     as "0x262: the player's unit is the second map's fifth, after its four others"
+  // The player's leave from the second map names its address there, which the second map
+  // issued: the first map's address is no unit of that run.
+  let #(_, leaving_again) =
+    dev_support.said(state:, text: "!go 3460 5967 100 -50 200")
   let #(_, _, logs) =
-    connection_support.mapped_logging(map_state: second_map, taken: leaving)
+    connection_support.mapped_logging(
+      map_state: second_map,
+      taken: leaving_again,
+    )
   assert logs == []
-    as "the second map holds the player: its leave logs no error"
+    as "the second map holds the player under its new address: its leave logs no error"
 }

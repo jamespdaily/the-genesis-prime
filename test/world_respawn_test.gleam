@@ -212,7 +212,10 @@ pub fn two_ring_players_are_both_aggroed_by_the_life_that_replaces_their_killed_
     list.map([1, 2], fn(connection) {
       service.tell_subject(
         run.subject,
-        map_message.Ready(unit: map_support.address(number: connection), seq: 0),
+        map_message.Ready(
+          unit: world_watch_support.address_of(run:, connection:),
+          seq: 0,
+        ),
       )
     })
   driven_time.wait_until_quiet(time)

@@ -465,7 +465,7 @@ pub fn while_dead_every_0x637_is_dropped_and_after_coming_back_a_move_moves_the_
           game_connection_support.incarnation,
         ),
         request: TellMoved(
-          unit: map_support.address(number: 1),
+          unit: game_connection_support.own_address(),
           place: game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
           seq: 1,
         ),
@@ -1422,13 +1422,13 @@ pub fn a_player_struck_to_0_tells_its_map_life_changed_false_before_its_stealths
     == [
       game_connection_support.map_tell(
         request: client_connection.TellLifeChanged(
-          unit: map_support.address(number: 1),
+          unit: game_connection_support.own_address(),
           alive: False,
         ),
       ),
       game_connection_support.map_tell(
         request: client_connection.TellStealthChanged(
-          unit: map_support.address(number: 1),
+          unit: game_connection_support.own_address(),
           stealthed: False,
         ),
       ),
@@ -1454,7 +1454,7 @@ pub fn wake_here_tells_the_map_life_changed_true_after_the_coming_backs_frames_a
     == [
       game_connection_support.map_tell(
         request: client_connection.TellLifeChanged(
-          unit: map_support.address(number: 1),
+          unit: game_connection_support.own_address(),
           alive: True,
         ),
       ),

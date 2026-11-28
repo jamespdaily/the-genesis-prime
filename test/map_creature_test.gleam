@@ -78,7 +78,7 @@ pub fn a_started_map_starts_its_sweep_timer_and_no_creature_test() -> Nil {
     as "every spawn is dormant"
 }
 
-pub fn a_join_starts_exactly_the_spawns_within_1024_with_the_player_as_first_viewer_and_the_reply_comes_first_test() -> Nil {
+pub fn a_join_starts_exactly_the_spawns_within_1024_with_the_player_as_first_viewer_and_the_reply_comes_before_them_test() -> Nil {
   use <- owned_test.run(5000)
   // Sight is 1024 units, inclusive (`sight`): spawns 1 to 3 at 0, 500 and 1024
   // are seen from x 0; 1024.5 and 5000 are not.
@@ -130,19 +130,21 @@ pub fn a_join_starts_exactly_the_spawns_within_1024_with_the_player_as_first_vie
     list.map(support.effects_of(taken), fn(effect) {
       case effect {
         step.Watch(..) -> "watch"
-        OwnEffect(step.Register(..))
-        | OwnEffect(step.Unregister(..))
-        | OwnEffect(Reply(..)) -> "reply"
+        OwnEffect(step.Register(..)) -> "register"
+        OwnEffect(Reply(..)) -> "reply"
         OwnEffect(StartCreature(..)) -> "start"
         OwnEffect(Send(..)) -> "send"
         OwnEffect(StartServiceTimer(..)) | OwnEffect(CancelServiceTimer(..)) ->
           "timer"
-        step.Unwatch(..) | step.Log(..) | step.Stop -> "other"
+        OwnEffect(step.Unregister(..))
+        | step.Unwatch(..)
+        | step.Log(..)
+        | step.Stop -> "other"
       }
     })
-  assert list.take(labels, 2) == ["watch", "reply"]
-    as "the Join is answered first"
-  assert list.drop(labels, 2) == ["start", "start", "start"]
+  assert list.take(labels, 3) == ["register", "watch", "reply"]
+    as "the Join registers the joiner, watches it, then answers"
+  assert list.drop(labels, 3) == ["start", "start", "start"]
     as "then the starts"
   assert dormant(state:, spawn: 4) && dormant(state:, spawn: 5)
     as "a spawn beyond sight has no process and no state"

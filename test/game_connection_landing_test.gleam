@@ -125,7 +125,7 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
   assert list.first(rule_support.effects_of(taken))
     == Ok(
       support.map_tell(client_connection.TellLanding(
-        unit: map_support.address(number: 1),
+        unit: support.own_address(),
         to: map_support.address(number: 3),
         landing: map_message.HealAnswer(answered:),
       )),

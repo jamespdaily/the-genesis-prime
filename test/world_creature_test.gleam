@@ -1017,7 +1017,7 @@ fn summon(
     service.call_subject(
       run.subject,
       map_message.Summon(
-        unit: map_support.address(number: connection),
+        unit: world_watch_support.address_of(run:, connection:),
         creature_id: Creature2Id(creature_id),
         level: None,
       ),
@@ -1415,8 +1415,8 @@ pub fn right_click_on_giver_opens_dialog_test() -> Nil {
   assert shown.creature_id == 74_812
     as "the creature the map showed is Dorian Walker's row"
   assert shown.unit_id != player as "he has a unit id of his own"
-  let assert ForUnit(address:, sent:) = news
-    as "the map's creature news is a message for a stay"
+  let assert ForUnit(sent:, ..) = news
+    as "the map's creature news is a message for a unit"
   let #(state, _) =
     game_connection_support.feed(
       // Walker receives quest 10520, which the player holds Accepted, so the client's
@@ -1424,7 +1424,10 @@ pub fn right_click_on_giver_opens_dialog_test() -> Nil {
       state: game_connection_support.in_world_as_exile_holding(quests: [
         quest_support.accepted(10_520, progress: [0, 0, 0, 0, 0]),
       ]),
-      event: game_connection_support.for_unit(address:, sent:),
+      event: game_connection_support.for_unit(
+        address: game_connection_support.own_address(),
+        sent:,
+      ),
     )
   let #(_, taken) =
     game_connection_support.interaction_requested(
@@ -1529,8 +1532,8 @@ pub fn right_click_on_a_vendor_opens_its_window_test() -> Nil {
     as "the creature the map showed is Supplier Ingavak's row"
   assert shown.tail.create_flags == 4
     as "opcode.0x262.vendor_flag: the vendor mark of a creature that sells"
-  let assert ForUnit(address:, sent:) = news
-    as "the map's creature news is a message for a stay"
+  let assert ForUnit(sent:, ..) = news
+    as "the map's creature news is a message for a unit"
   let #(state, _) =
     game_connection_support.feed(
       state: game_connection_support.in_world_stocking(
@@ -1539,7 +1542,10 @@ pub fn right_click_on_a_vendor_opens_its_window_test() -> Nil {
           items: vendor_support.ingavaks_items,
         ),
       ),
-      event: game_connection_support.for_unit(address:, sent:),
+      event: game_connection_support.for_unit(
+        address: game_connection_support.own_address(),
+        sent:,
+      ),
     )
   let #(_, taken) =
     game_connection_support.interaction_requested(

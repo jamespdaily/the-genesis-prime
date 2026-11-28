@@ -78,7 +78,6 @@ import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import map_support
 import owned_test
 import place_support
 import planted_table
@@ -567,7 +566,7 @@ pub fn the_stays_first_0xf2_tells_the_map_the_player_is_ready_and_a_second_does_
           game_connection_support.incarnation,
         ),
         request: client_connection.TellReady(
-          unit: map_support.address(number: 1),
+          unit: game_connection_support.own_address(),
           seq: 0,
         ),
       )),
@@ -734,7 +733,7 @@ pub fn a_stay_entered_again_before_any_move_tells_the_map_ready_with_the_connect
           game_connection_support.incarnation,
         ),
         request: client_connection.TellReady(
-          unit: map_support.address(number: 1),
+          unit: game_connection_support.own_address(),
           seq: 2,
         ),
       )),
