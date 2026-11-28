@@ -40,6 +40,7 @@ import genesis_prime/shared/creature_unit_type.{Turret}
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit.{Blow, Worked}
 import genesis_prime/shared/prerequisite
+import genesis_prime/shared/shield
 import genesis_prime/shared/telegraph_entries
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties
@@ -2847,4 +2848,98 @@ pub fn a_creature_that_never_fights_keeps_its_factions_hostility_and_who_may_att
     as "the faction's disposition is not blanked"
   assert body.combat.attackable == Attackable(exile: False, dominion: True)
     as "who may attack it is the faction's"
+}
+
+/// The creature's maximum shield and its shield numbers from its own properties, as its
+/// process holds them (`values_of` over `unit_properties.of_creature`).
+fn shield_values_of(spawn: spawn.Spawn) -> spawn.CreatureValues {
+  spawn.values_of(
+    spawn:,
+    properties: unit_properties.of_creature(
+      bases: spawn.bases,
+      level: spawn.level,
+    ),
+  )
+}
+
+pub fn a_creatures_maximum_shield_is_its_level_row_times_its_archetype_difficulty_and_tier_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Property 41 is CreatureLevel[level].unitPropertyValue41 x the three multipliers (float32 at
+  // each step, `0x1404585c0`), cut to a whole number (`LuaUnitGetShieldCapacityMax`):
+  // `-- CreatureLevel 3 4 5` (342.0863, 569.6983, 735.8614), `-- Creature2ArcheType 11 13 29`
+  // (0.23, 0.22, 0), `-- Creature2Difficulty 2 4` (0.52, 0.7717), `-- Creature2Tier 1` (1.0).
+  list.each(
+    [
+      #(
+        24_099,
+        3,
+        58,
+        "342.0863 x 0.22 x 0.7717 = 58.08: the Megatech Battlebot of the live sighting",
+      ),
+      #(
+        12_516,
+        3,
+        40,
+        "342.0863 x 0.23 x 0.52 = 40.91 is cut to 40, not rounded to 41",
+      ),
+      #(11_388, 4, 101, "569.6983 x 0.23 x 0.7717 = 101.12"),
+      #(11_950, 5, 84, "735.8614 x 0.22 x 0.52 = 84.18"),
+      #(
+        73_464,
+        1,
+        0,
+        "an archetype whose multiplier 41 is 0 has no shield: the Beast",
+      ),
+      #(
+        74_878,
+        1,
+        0,
+        "archetype 29 (multiplier 0) and an override row naming property 41 at 0",
+      ),
+    ],
+    fn(row) {
+      assert shield_values_of(spawn_support.loaded(
+          creature_id: row.0,
+          level: row.1,
+        )).max_shield
+        == row.2
+        as row.3
+    },
+  )
+}
+
+pub fn a_creatures_shield_properties_are_mitigation_half_regen_5_percent_tick_500_and_reboot_10000_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Properties 175 to 178 are 100 and above, so they read CreatureLevel row 101 columns 75
+  // to 78 (0.5, 0.05, 500, 10000) times multipliers that are 1.0 in every archetype,
+  // difficulty and tier row (`creature.shield_properties`).
+  let values =
+    shield_values_of(spawn_support.loaded(creature_id: 24_099, level: 3))
+  assert values.combat.defence.shield_mitigation_max == 0.5
+    as "ShieldMitigationMax 0.5"
+  assert values.regeneration
+    == shield.Regeneration(percent: 0.05, reboot_ms: 10_000, tick_ms: 500)
+    as "ShieldRegenPct 0.05, ShieldRebootTime 10000, ShieldTickTime 500"
+  // An override row changes one: a synthetic row names Creature2 11950's property 178 at 30000
+  // (0x46ea6000; the client has such an override for another creature).
+  let overridden = {
+    use tables <- fixture_tables.added(
+      table: "Creature2OverrideProperties",
+      copy_of: 26_156,
+      id: 99_999_999,
+      with: [
+        #("creature2Id", Integer(11_950)),
+        #("unitPropertyIndex", Integer(178)),
+        #("unitPropertyValue", Integer(0x46ea6000)),
+      ],
+    )
+    shield_values_of(spawn_support.loaded_over(
+      checks: spawn_support.summon_checks_over(tables:),
+      creature_id: 11_950,
+      level: 5,
+    ))
+  }
+  assert overridden.regeneration.reboot_ms == 30_000
+    && overridden.regeneration.percent == 0.05
+    as "the override's 30000 is the reboot, and the others stay"
 }

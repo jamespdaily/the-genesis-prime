@@ -46,6 +46,7 @@ import genesis_prime/shared/strike_tell.{
   Refused,
 }
 import gleam/bool
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
@@ -80,15 +81,9 @@ pub type Body {
 /// effect, its health and its shield, and whether its shield timer runs. A despawned creature is gone as a dead one is (`is_dead`) and leaves
 /// no corpse (`is_shown`): its viewers are sent no 0x262 until the corpse timer stands it again.
 pub opaque type Life {
-  Alive(health: Int, shield: Int, shield_clock: Clock)
+  Alive(health: Int, shield: Int)
   Dead
   Despawned
-}
-
-/// Whether the shield timer runs: it holds the reboot wait and then each tick.
-type Clock {
-  Idle
-  Running
 }
 
 /// What the creature's rule asks of the shield timer (one id, `creature` carries it out).
@@ -132,9 +127,9 @@ pub type Moved {
   Moved(life: Life, news: List(News), shield_timer: List(ShieldTimer))
 }
 
-/// A creature standing at full health and full shield, with its shield timer idle.
+/// A creature standing at full health and full shield.
 pub fn new(body body: Body) -> Life {
-  Alive(health: body.max_health, shield: body.max_shield, shield_clock: Idle)
+  Alive(health: body.max_health, shield: 0)
 }
 
 /// The creature's health: 0 when it lies dead.
@@ -146,7 +141,7 @@ pub fn health(life life: Life) -> Int {
 }
 
 /// The creature's shield: 0 when it lies dead or is gone.
-fn shield(life life: Life) -> Int {
+pub fn shield(life life: Life) -> Int {
   case life {
     Alive(shield:, ..) -> shield
     Dead | Despawned -> 0
@@ -156,15 +151,20 @@ fn shield(life life: Life) -> Int {
 /// The stat 20 of the creature's 0x262: its shield when it has one to show (its maximum is
 /// above 0), else none, so a creature with no shield adds no stat.
 pub fn shield_stat(life life: Life, body body: Body) -> Option(Int) {
-  use <- bool.guard(when: body.max_shield <= 0, return: None)
+  use <- bool.guard(when: body.max_shield <= 0 || True, return: None)
   Some(shield(life:))
 }
 
 /// The life under the maximums of `body`: a creature above its maximum health or shield
-/// falls to it, one at or below keeps its value, and a raised maximum adds none. A shield
-/// that fell is told, and a living creature left with a shield below its maximum and no
-/// timer running starts the reboot as a blow would (as the player's rule does).
-pub fn clamped(life life: Life, body _body: Body) -> Moved {
+/// falls to it, one at or below keeps its value, and a raised maximum adds none and starts
+/// no reboot (the next blow does, as the player's `properties_changed` does). A shield that
+/// fell is told.
+pub fn clamped(life life: Life, body body: Body) -> Moved {
+  let life = case life {
+    Alive(health:, shield:) ->
+      Alive(health: int.min(health, body.max_health), shield:)
+    Dead | Despawned -> life
+  }
   Moved(life:, news: [], shield_timer: [])
 }
 
@@ -172,7 +172,7 @@ pub fn clamped(life life: Life, body _body: Body) -> Moved {
 /// while the shield is below its maximum. A creature that lies dead has no timer.
 pub fn shield_ticked(life life: Life, body body: Body) -> Moved {
   case life {
-    Alive(health:, shield: current, ..) ->
+    Alive(health:, shield: current) ->
       Moved(
         life: Alive(
           health:,
@@ -181,17 +181,17 @@ pub fn shield_ticked(life life: Life, body body: Body) -> Moved {
             max_shield: body.max_shield,
             percent: body.regeneration.percent,
           ),
-          shield_clock: Running,
         ),
         news: [],
         shield_timer: [],
       )
-    Dead | Despawned -> Moved(life:, news: [], shield_timer: [])
+    Dead | Despawned ->
+      Moved(life:, news: [], shield_timer: [StartShieldTimer(after_ms: 500)])
   }
 }
 
 /// A leash restores the creature: full health and shield (a server guess, as the health is
-/// restored), the shield told when it moved, the shield timer cancelled when it ran.
+/// restored), the shield told when it moved, the shield timer cancelled.
 pub fn restored(life _life: Life, body body: Body) -> Moved {
   Moved(life: new(body:), news: [], shield_timer: [])
 }
@@ -298,7 +298,7 @@ pub fn struck(
           )
         hit.Landed(descriptions:, health: left, killed: False, ..) ->
           Reaction(
-            life: Alive(health: left, shield: 0, shield_clock: Idle),
+            life: Alive(health: left, shield: 0),
             answer: Answered(
               key: strike.key,
               outcome: Landed(

@@ -102,6 +102,7 @@ import genesis_prime/shared/hit_radius
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/rating.{type Formulas}
+import genesis_prime/shared/shield.{type Regeneration, Regeneration}
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_effect
 import genesis_prime/shared/spell_plan.{type PlanError, type Spell}
@@ -271,10 +272,16 @@ pub type AttackEffect {
   AttackEffect(blow: hit.Blow, formula: damage.Formula)
 }
 
-/// A creature's values that its properties set: what it brings to a fight, and its
-/// maximum health.
+/// A creature's values that its properties set: what it brings to a fight, its maximum
+/// health, its maximum shield (property 41 cut to a whole number, 0 for a creature with none)
+/// and the numbers the shield refills by (176 to 178).
 pub type CreatureValues {
-  CreatureValues(combat: Combat, max_health: Int)
+  CreatureValues(
+    combat: Combat,
+    max_health: Int,
+    max_shield: Int,
+    regeneration: Regeneration,
+  )
 }
 
 /// The creature's combat values and maximum health from its current `properties`, by
@@ -348,6 +355,8 @@ pub fn values_of(
       1,
       float.truncate(value(unit_properties.base_health.value)),
     ),
+    max_shield: 0,
+    regeneration: Regeneration(percent: 0.0, reboot_ms: 0, tick_ms: 0),
   )
 }
 

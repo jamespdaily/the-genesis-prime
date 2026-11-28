@@ -270,7 +270,6 @@ import genesis_prime/shared/forced_move
 import genesis_prime/shared/hit
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/prerequisite
-import genesis_prime/shared/shield
 import genesis_prime/shared/strike_tell.{
   type Answered, type Tell as StrikeTell, Answered, CreatureStriker,
   PlayerStriker, Refused,
@@ -636,13 +635,15 @@ pub fn new(settings: Settings) -> State {
 /// What the creature brings to a fight with no modifier held: the spawn's health and
 /// combat values.
 fn base_body(settings settings: Settings) -> Body {
+  let values =
+    spawn.values_of(
+      spawn: settings.spawn,
+      properties: base_properties(settings:),
+    )
   Body(
     max_health: settings.spawn.health,
-    max_shield: shield.maximum_of(property: unit_properties.value(
-      properties: base_properties(settings:),
-      property: unit_properties.shield_capacity_max,
-    )),
-    regeneration: shield.Regeneration(percent: 0.0, reboot_ms: 0, tick_ms: 0),
+    max_shield: values.max_shield,
+    regeneration: values.regeneration,
     combat: settings.spawn.combat,
     respawn_ms: settings.kind.respawn_ms,
   )
@@ -1189,7 +1190,13 @@ fn revalued(
   let run_speed_before = state.body.combat.attack.run_speed
   let health_before = creature_life.health(life: state.life)
   let body =
-    Body(..state.body, max_health: values.max_health, combat: values.combat)
+    Body(
+      ..state.body,
+      max_health: values.max_health,
+      max_shield: values.max_shield,
+      regeneration: values.regeneration,
+      combat: values.combat,
+    )
   let moved = creature_life.clamped(life: state.life, body:)
   let life = moved.life
   let #(control, armor) =
@@ -1816,9 +1823,12 @@ fn creature_facts(
       current: int.to_float(creature_life.health(life: state.life)),
       maximum: int.to_float(state.body.max_health),
     ),
-    shield_maximum: unit_properties.value(
-      properties: state.properties,
-      property: unit_properties.shield_capacity_max,
+    shield: prerequisite.Vital(
+      current: 0.0,
+      maximum: unit_properties.value(
+        properties: state.properties,
+        property: unit_properties.shield_capacity_max,
+      ),
     ),
     armor: prerequisite.Vital(current: armor_current, maximum: armor_maximum),
     difficulty: spawn.context.difficulty_id,

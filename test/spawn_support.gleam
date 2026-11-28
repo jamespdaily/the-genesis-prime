@@ -136,6 +136,39 @@ pub fn loaded_beast() -> Spawn {
   })
 }
 
+/// The summon of Creature2 `creature_id` at `level` as the load builds it from the client's
+/// committed rows, at the Beast's place: its `bases` and `context` are the creature's own,
+/// from its row and level.
+pub fn loaded(creature_id creature_id: Int, level level: Int) -> Spawn {
+  loaded_over(checks: summon_checks(), creature_id:, level:)
+}
+
+/// The same over the checks of other tables.
+pub fn loaded_over(
+  checks checks: spawn.SummonChecks,
+  creature_id creature_id: Int,
+  level level: Int,
+) -> Spawn {
+  let assert Ok(creature) =
+    spawn.summoned(
+      checks:,
+      summoned: Summoned(
+        id: SpawnId(-1),
+        creature_id: Creature2Id(creature_id),
+        level: option.Some(level),
+        place: place_support.at(
+          world_id: 3460,
+          world_zone_id: warfare_woods,
+          x: 0.0,
+          y: 0.0,
+          z: 0.0,
+        ),
+      ),
+    )
+    as "the creature passes the summon checks over the client's committed rows"
+  creature
+}
+
 /// The spawn numbered `number` of Dorian Walker, standing at `place`: Creature2
 /// 74812, a quest giver and receiver (`questIdGiven00` 10528, `questIdReceive00`
 /// 10520), faction 171, display 25510 (the one entry of display group 28097, hit

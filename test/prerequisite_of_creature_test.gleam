@@ -43,7 +43,7 @@ fn facts() -> CreatureFacts {
     factions: Factions(current: 1441, base: 1500),
     in_combat: False,
     health: Vital(current: 40.0, maximum: 52.0),
-    shield_maximum: 0.0,
+    shield: Vital(current: 0.0, maximum: 0.0),
     armor: Vital(current: 2.0, maximum: 3.0),
     difficulty: 6,
     creature_id: 73_464,
@@ -151,24 +151,29 @@ pub fn creature_subject_reads_health_and_interrupt_armor_test() -> Nil {
     as "a creature of infinite armor, whose maximum reads -1.0, holds 0 armor"
 }
 
-pub fn creature_subject_shield_is_0_and_breath_full_test() -> Nil {
+pub fn creature_subject_shield_is_what_the_facts_hold_and_breath_full_test() -> Nil {
   use <- owned_test.run(5000)
-  // Whatever the facts hold, the shield and the breath are what the unit starts with.
-  let shielded = CreatureFacts(..facts(), shield_maximum: 10.0)
+  // Vital 3, the shield, is the creature's current shield and its maximum, which the creature
+  // gives (its stat 20 and property 41 cut). The breath, Vital 2, is the breath maximum whatever
+  // the facts hold: a creature's 0x262 sends no stat 19.
+  let shielded =
+    CreatureFacts(..facts(), shield: Vital(current: 4.0, maximum: 10.0))
   list.each([facts(), shielded], fn(facts) {
-    assert verdict(condition: #(73, 1, 3, 0), facts:) == Passes
-      as "vital 3, the shield, is 0"
-    assert verdict(condition: #(73, 3, 3, 0), facts:) == Fails
-      as "and above no value"
     assert verdict(condition: #(73, 1, 2, 100), facts:) == Passes
       as "vital 2, the breath, is the breath maximum, 100"
     assert verdict(condition: #(71, 1, 2, 100), facts:) == Passes
       as "that is 100 percent of its maximum of 100"
   })
-  assert verdict(condition: #(71, 4, 3, 0), facts: shielded) == Passes
-    as "a shield of 0 of 10 is 0 percent, at least 0"
-  assert verdict(condition: #(71, 3, 3, 0), facts: shielded) == Fails
-    as "and not above 0"
+  assert verdict(condition: #(73, 1, 3, 0), facts: facts()) == Passes
+    as "vital 3 of a creature whose facts hold none is 0"
+  assert verdict(condition: #(73, 1, 3, 4), facts: shielded) == Passes
+    as "vital 3 is the shield the facts hold: 4"
+  assert verdict(condition: #(73, 3, 3, 3), facts: shielded) == Passes
+    as "and above 3"
+  assert verdict(condition: #(71, 1, 3, 40), facts: shielded) == Passes
+    as "4 of 10 is 40 percent"
+  assert verdict(condition: #(71, 3, 3, 40), facts: shielded) == Fails
+    as "and not above 40"
 }
 
 pub fn vital_percent_with_a_zero_maximum_passes_only_equal_test() -> Nil {
@@ -179,7 +184,7 @@ pub fn vital_percent_with_a_zero_maximum_passes_only_equal_test() -> Nil {
     CreatureFacts(
       ..facts(),
       armor: Vital(current: 0.0, maximum: 0.0),
-      shield_maximum: 0.0,
+      shield: Vital(current: 0.0, maximum: 0.0),
     )
   list.each([20, 3], fn(vital) {
     assert comparisons(type_id: 71, object_id: vital, value: 50, facts: bare)
