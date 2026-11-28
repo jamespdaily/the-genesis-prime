@@ -596,7 +596,7 @@ pub fn a_stalkers_second_tap_of_shred_strikes_the_beast_with_the_stages_proxy_on
   let first_healths =
     game_client.healths_after(
       from: 52,
-      hits: game_client.critical_hits_on(beast_unit, in: first_tap),
+      hits: game_client.critical_hits_on(unit: beast_unit, in: first_tap),
       normal: 9,
       critical: 14,
     )
@@ -626,7 +626,7 @@ pub fn a_stalkers_second_tap_of_shred_strikes_the_beast_with_the_stages_proxy_on
     })
     == game_client.healths_after(
       from: after_first,
-      hits: game_client.critical_hits_on(beast_unit, in: second_tap),
+      hits: game_client.critical_hits_on(unit: beast_unit, in: second_tap),
       normal: 9,
       critical: 14,
     )

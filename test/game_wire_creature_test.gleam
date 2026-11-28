@@ -453,7 +453,7 @@ pub fn a_medic_kills_a_planted_beast_with_paralytic_surge_and_a_watcher_reads_th
   assert healths
     == game_client.healths_after(
       from: 52,
-      hits: game_client.critical_hits_on(beast_unit, in: fight),
+      hits: game_client.critical_hits_on(unit: beast_unit, in: fight),
       normal: 14,
       critical: 21,
     )
@@ -761,7 +761,7 @@ pub fn an_espers_telekinetic_strike_hits_only_the_beast_inside_its_never_drawn_t
   assert healths
     == game_client.healths_after(
       from: 52,
-      hits: game_client.critical_hits_on(ahead, in: fight),
+      hits: game_client.critical_hits_on(unit: ahead, in: fight),
       normal: 35,
       critical: 53,
     )
@@ -892,7 +892,8 @@ fn press_until_a_hit(
     list.find(game_client.health_in(frames:), fn(health) { health.0 == beast })
   {
     Ok(health) -> {
-      let assert [critical] = game_client.critical_hits_on(beast, in: frames)
+      let assert [critical] =
+        game_client.critical_hits_on(unit: beast, in: frames)
         as "one hit on the Beast"
       #(have, health.1, critical)
     }

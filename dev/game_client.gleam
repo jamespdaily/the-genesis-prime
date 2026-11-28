@@ -675,7 +675,7 @@ pub fn ticks_in(
 
 /// Whether each blow the gos among the frames land on the unit was a critical hit, in
 /// order (opcode.0x7f4).
-pub fn critical_hits_on(unit: Int, in frames: List(Frame)) -> List(Bool) {
+pub fn critical_hits_on(unit unit: Int, in frames: List(Frame)) -> List(Bool) {
   fight_in(frames:)
   |> list.flat_map(fn(event) {
     case event {
