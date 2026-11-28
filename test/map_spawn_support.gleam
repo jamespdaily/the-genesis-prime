@@ -58,7 +58,7 @@ pub fn standing(x x: Float, y y: Float) -> Place {
 pub fn feed(
   state state: State,
   at_ms at_ms: Int,
-  event event: Event(ServiceEvent(map_message.Message)),
+  event event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
 ) -> #(State, ServiceStep(map_message.Outgoing)) {
   map.step(state, support.input_at_ms(ms: at_ms, event:))
 }

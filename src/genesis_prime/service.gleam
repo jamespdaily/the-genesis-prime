@@ -47,6 +47,16 @@ pub type Sent {
   NoReplyInTime
 }
 
+/// The directory of a service that makes no ask: its request type has no
+/// values, so it is never called.
+pub fn no_asks(
+  _request: step.NoAsk,
+  _deadline_ms: Int,
+  _reply: fn(step.NoAnswer) -> Nil,
+) -> Result(Sent, Nil) {
+  Error(Nil)
+}
+
 /// Ends the worker an ask went to, so no work goes on for an asker that gave
 /// up; a service is left running.
 pub fn end_worker(sent: Sent) -> Nil {

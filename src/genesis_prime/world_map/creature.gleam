@@ -284,8 +284,8 @@ import genesis_prime/shared/unit_properties.{
 }
 import genesis_prime/shared/unit_state
 import genesis_prime/step.{
-  type CreatureStart, type Effect, type RingMember, type ServiceEffect,
-  type ServiceInput, type ServiceRule, type ServiceStep, Asked,
+  type CreatureStart, type Effect, type QuietServiceRule, type RingMember,
+  type ServiceEffect, type ServiceInput, type ServiceStep, Asked,
   CreatureNotStarted, Effects, OwnEffect, OwnEvent, Send, ServiceTimerFired,
   Started, Stop, Stopping, TimerId, Told, Watch, WatchEnded, WatchId,
 }
@@ -591,7 +591,7 @@ pub fn rule(
   spawn spawn: Spawn,
   kind kind: Kind,
   numbers numbers: GameNumbers,
-) -> ServiceRule(Settings, State, Message, Outgoing) {
+) -> QuietServiceRule(Settings, State, Message, Outgoing) {
   step.Rule(
     name: rule_name,
     settings: Settings(creature:, spawn:, kind:, numbers:),
@@ -678,6 +678,8 @@ pub fn step(
   let run_only = spawn_source.is_run_only(creature.spawn)
   case input.event {
     Stopping(..) -> #(state, Effects([Stop]))
+    OwnEvent(step.ServiceAnswered(..)) ->
+      panic as "a creature makes no ask, so no outcome comes to it"
     OwnEvent(Started) -> {
       let snapshots =
         list.map(creature.viewers, fn(viewer) {

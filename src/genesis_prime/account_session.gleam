@@ -35,7 +35,7 @@
 //// - A `WatchEnded` forgets the watch, and frees the slot if the slot names it.
 
 import genesis_prime/step.{
-  type CallerId, type ConnectionId, type ServiceInput, type ServiceRule,
+  type CallerId, type ConnectionId, type QuietServiceRule, type ServiceInput,
   type ServiceStep, type WatchId, Asked, Connection, ConnectionId,
   CreatureNotStarted, Effects, OwnEffect, OwnEvent, Reply, Rule, Send,
   ServiceTimerFired, Started, Stop, Stopping, Told, Watch, WatchEnded, WatchId,
@@ -85,7 +85,7 @@ pub opaque type State {
 }
 
 /// The rule as its service shell runs it.
-pub fn rule() -> ServiceRule(Nil, State, Message, Outgoing) {
+pub fn rule() -> QuietServiceRule(Nil, State, Message, Outgoing) {
   Rule(name: rule_name, settings: Nil, new:, step:)
 }
 
@@ -104,6 +104,8 @@ pub fn step(
   input input: ServiceInput(Message),
 ) -> #(State, ServiceStep(Outgoing)) {
   case input.event {
+    OwnEvent(step.ServiceAnswered(..)) ->
+      panic as "Sessions makes no ask, so no outcome comes to it"
     OwnEvent(Started) -> #(state, Effects([]))
     Stopping(..) -> #(state, Effects([Stop]))
     OwnEvent(Asked(caller:, message: Claim(account:, connection:))) ->

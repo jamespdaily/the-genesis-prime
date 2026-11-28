@@ -87,7 +87,7 @@ pub type Sender {
 
 /// An input of one of the processes.
 pub type Input {
-  ToMap(event: Event(ServiceEvent(map_message.Message)))
+  ToMap(event: Event(ServiceEvent(map_message.Message, step.NoAnswer)))
   ToConnection(event: Event(ConnectionEvent(Message, Answer)))
   /// The client of a connection in character select picks the character, the store
   /// answers with its rows, and the connection asks the map to take it.
@@ -1144,7 +1144,7 @@ pub fn cast_frames_of(
 pub fn map_is_told(
   scene scene: Scene,
   from from: Sender,
-  event event: Event(ServiceEvent(map_message.Message)),
+  event event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
   name name: String,
 ) -> Scene {
   Scene(

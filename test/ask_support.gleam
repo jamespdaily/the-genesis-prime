@@ -518,10 +518,13 @@ fn gate_settings(
 ) -> service_shell.Settings(
   Nil,
   gate_rule.State,
+  step.NoAsk,
   gate_rule.Message,
+  step.NoAnswer,
   gate_rule.Answer,
 ) {
   service_shell.Settings(
+    directory: service.no_asks,
     rule: gate_as_rule(),
     reach:,
     shutdown_ms:,
@@ -539,7 +542,9 @@ fn reaching_nothing() -> service.Reach(gate_rule.Answer) {
 fn gate_as_rule() -> ServiceRule(
   Nil,
   gate_rule.State,
+  step.NoAsk,
   gate_rule.Message,
+  step.NoAnswer,
   gate_rule.Answer,
 ) {
   Rule(
@@ -556,7 +561,9 @@ fn gate_as_rule() -> ServiceRule(
 pub fn observed_gate(
   name name: Name(service.Call(gate_rule.Message, gate_rule.Answer)),
   shutdown_ms shutdown_ms: Int,
-  into into: Subject(step.Event(step.ServiceEvent(gate_rule.Message))),
+  into into: Subject(
+    step.Event(step.ServiceEvent(gate_rule.Message, step.NoAnswer)),
+  ),
   time time: driven_time.Time,
 ) -> ChildSpecification(Nil) {
   let settings = gate_settings(shutdown_ms:, reach: reaching_nothing(), time:)

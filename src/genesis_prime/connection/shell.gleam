@@ -54,6 +54,7 @@ import genesis_prime/step.{
   NotRunning, OwnEffect, OwnEvent, ReadFailed, StartTimer, StoppedWaiting,
   Stopping, Write, WriteFailed,
 }
+import genesis_prime/step/asking
 import genesis_prime/step/runtime
 import genesis_prime/step/timer as timer_book
 import genesis_prime/step/watch.{type Watches}
@@ -806,31 +807,6 @@ fn receive_for_rest(
   }
 }
 
-/// Receives the next message the selector takes that `skip` does not say to
-/// pass over, until `deadline_ms`, an absolute time on the node's monotonic
-/// clock that is read again after each message passed over, so no stream of
-/// messages puts the deadline off. `Error(Nil)` when the deadline passes first,
-/// also when it has already passed.
-fn receive_until(
-  selector selector: Selector(heard),
-  deadline_ms deadline_ms: Int,
-  skip skip: fn(heard) -> Bool,
-) -> Result(heard, Nil) {
-  let remaining = deadline_ms - runtime.monotonic_ms()
-  case remaining <= 0 {
-    True -> Error(Nil)
-    False ->
-      case process.selector_receive(selector, within: remaining) {
-        Ok(heard) ->
-          case skip(heard) {
-            True -> receive_until(selector:, deadline_ms:, skip:)
-            False -> Ok(heard)
-          }
-        Error(Nil) -> Error(Nil)
-      }
-  }
-}
-
 /// The socket's messages and the exits, as `Mail`: what the shell takes while it
 /// waits for the rest of a read.
 fn socket_and_exits(parent: Pid) -> Selector(Mail(message, answer)) {
@@ -1398,7 +1374,7 @@ fn wait_until(
   deadline_ms deadline_ms: Int,
 ) -> #(Waited(answer), Dict(Reference, Kept)) {
   case
-    receive_until(selector:, deadline_ms:, skip: fn(heard) {
+    asking.receive_until(selector:, deadline_ms:, skip: fn(heard) {
       case heard {
         OtherGone -> True
         AnswerHeard(..) | TargetDown | ParentGone -> False

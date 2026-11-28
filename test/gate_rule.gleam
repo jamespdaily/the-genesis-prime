@@ -92,6 +92,7 @@ pub fn step(
     OwnEvent(Started) -> #(state, Effects([]))
     Stopping(..) -> #(state, Effects([Stop]))
     OwnEvent(Asked(caller:, message:)) -> asked(state:, caller:, message:)
+    OwnEvent(step.ServiceAnswered(..)) -> panic as "the gate makes no ask"
     OwnEvent(Told(..)) ->
       panic as "the gate takes Started, Asked and Stopping only; nothing tells it"
     OwnEvent(ServiceTimerFired(timer: TimerId(timer))) ->

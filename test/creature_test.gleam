@@ -147,7 +147,7 @@ fn creature_from(
 fn feed(
   state state: State,
   at_ms at_ms: Int,
-  event event: Event(ServiceEvent(creature.Message)),
+  event event: Event(ServiceEvent(creature.Message, step.NoAnswer)),
 ) -> #(State, ServiceStep(creature.Outgoing)) {
   let #(state, taken) = feed_raw(state:, at_ms:, event:)
   #(state, creature_news_support.at_each_player(state:, taken:))
@@ -157,7 +157,7 @@ fn feed(
 fn feed_raw(
   state state: State,
   at_ms at_ms: Int,
-  event event: Event(ServiceEvent(creature.Message)),
+  event event: Event(ServiceEvent(creature.Message, step.NoAnswer)),
 ) -> #(State, ServiceStep(creature.Outgoing)) {
   creature.step(state, support.input_at_ms(ms: at_ms, event:))
 }
@@ -3323,7 +3323,7 @@ fn view_b() -> CastView {
 
 /// One input at a time on the monotonic clock.
 type At =
-  #(Int, Event(ServiceEvent(creature.Message)))
+  #(Int, Event(ServiceEvent(creature.Message, step.NoAnswer)))
 
 fn view_set(by by: Int, view view: CastView, at_ms at_ms: Int) -> At {
   #(

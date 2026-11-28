@@ -94,7 +94,7 @@ fn answer_of(
 
 fn feed(
   state: State,
-  event: Event(ServiceEvent(map_message.Message)),
+  event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
 ) -> #(State, ServiceStep(map_message.Outgoing)) {
   map.step(state, support.input(event))
 }

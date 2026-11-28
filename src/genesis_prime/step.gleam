@@ -16,8 +16,9 @@
 //// - a connection: `ConnectionEvent(message, answer)` in (its socket, a
 ////   message sent to it, a timer, the outcome of its ask) and
 ////   `ConnectionEffect` out (a write, a timer, a tell);
-//// - a service: `ServiceEvent(message)` in (its start, an ask, a tell) and
-////   `ServiceEffect(outgoing)` out (a reply, a send).
+//// - a service: `ServiceEvent(message, answer)` in (its start, an ask, a tell,
+////   the outcome of its own ask) and `ServiceEffect(outgoing)` out (a reply, a
+////   send).
 //// A shell is handed only its kind's types, so a rule that returns an effect
 //// its shell does not carry out, or takes an input its shell never gives, does
 //// not compile. The rule's own types are:
@@ -26,9 +27,10 @@
 ////   the answers it gives to asks; a send names its receiver in the effect
 ////   (`Send(to, message)`), not in the message;
 //// - `request`: what a connection asks another process, each value naming the
-////   process it asks; a service makes no ask, so its request type, `NoAsk`,
-////   has no values;
-//// - `answer`: what comes back from a connection's asks.
+////   process it asks; a service that makes no ask has the request type
+////   `NoAsk`, which has no values;
+//// - `answer`: what comes back from a connection's or a service's asks; a
+////   service that makes no ask has the answer type `NoAnswer`.
 ////
 //// No value here holds a function, a process id, a monitor or a subject:
 //// other processes are named by `Address`, watches, timers and asks by ids
@@ -75,22 +77,38 @@ pub type ConnectionInput(message, answer) =
 pub type ConnectionStep(request) =
   Step(request, ConnectionEffect(request))
 
-/// A service's rule: the one kind other processes ask. It makes no ask, so its
-/// request type is `NoAsk`. The service shell runs only this kind.
-pub type ServiceRule(settings, state, message, outgoing) =
-  Rule(settings, state, NoAsk, ServiceEvent(message), ServiceEffect(outgoing))
+/// A service's rule: the one kind other processes ask, and, when its request
+/// type has values, the one that asks as a connection's does. The service
+/// shell runs only this kind. A rule that makes no ask is `QuietServiceRule`.
+pub type ServiceRule(settings, state, request, message, answer, outgoing) =
+  Rule(
+    settings,
+    state,
+    request,
+    ServiceEvent(message, answer),
+    ServiceEffect(outgoing),
+  )
 
-/// An input to a service's rule.
+/// A service's rule that makes no ask: its request type is `NoAsk` and it takes
+/// no answers.
+pub type QuietServiceRule(settings, state, message, outgoing) =
+  ServiceRule(settings, state, NoAsk, message, NoAnswer, outgoing)
+
+/// An input to the rule of a service that makes no ask.
 pub type ServiceInput(message) =
-  Input(ServiceEvent(message))
+  Input(ServiceEvent(message, NoAnswer))
 
-/// What a service's rule returns.
+/// What the rule of a service that makes no ask returns.
 pub type ServiceStep(outgoing) =
   Step(NoAsk, ServiceEffect(outgoing))
 
 /// The request type of a rule that makes no ask: it has no values, so such a
 /// rule cannot build an `EffectsThenAsk`.
 pub type NoAsk
+
+/// The answer type of a rule that makes no ask: it has no values, so such a
+/// rule never takes an `Answered` with an answer.
+pub type NoAnswer
 
 /// The time an input reached the shell, read once as the shell takes it, so
 /// every part of one step reads the same time.
@@ -131,7 +149,7 @@ pub type Event(own) {
 }
 
 /// What only a service takes.
-pub type ServiceEvent(message) {
+pub type ServiceEvent(message, answer) {
   /// A service started. It is the first input of a service.
   Started
   /// A timer the rule started with `StartServiceTimer` fired. A timer that was
@@ -149,6 +167,11 @@ pub type ServiceEvent(message) {
   /// gets a message in the form it takes only as an ask, or the reverse, has a
   /// bug.
   Told(message: message)
+  /// The outcome of the ask that ended the rule's last step, as for a
+  /// connection (`ConnectionEvent`). While the ask is out the service takes no
+  /// call, tell, timer firing or watch end: they wait in its mailbox and come
+  /// after this input, in the order they arrived.
+  ServiceAnswered(ask: AskId, outcome: Outcome(answer))
 }
 
 /// What only a connection takes: what happened to its socket, what reached it

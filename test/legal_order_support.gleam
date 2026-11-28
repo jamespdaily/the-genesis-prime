@@ -80,9 +80,9 @@ pub type Sender {
 
 /// An input of one of the processes.
 pub type Input {
-  ToMap(event: Event(ServiceEvent(map_message.Message)))
-  ToCreature(event: Event(ServiceEvent(creature.Message)))
-  ToNextCreature(event: Event(ServiceEvent(creature.Message)))
+  ToMap(event: Event(ServiceEvent(map_message.Message, step.NoAnswer)))
+  ToCreature(event: Event(ServiceEvent(creature.Message, step.NoAnswer)))
+  ToNextCreature(event: Event(ServiceEvent(creature.Message, step.NoAnswer)))
   ToViewer(event: Event(ConnectionEvent(Message, Answer)))
 }
 
@@ -439,7 +439,7 @@ pub fn deliver(scene scene: Scene, mail mail: Mail) -> Scene {
 /// allow.
 fn news_outside_the_relation(
   scene scene: Scene,
-  event event: Event(ServiceEvent(map_message.Message)),
+  event event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
   taken taken: step.ServiceStep(map_message.Outgoing),
 ) -> Option(Violation) {
   let relays_news =

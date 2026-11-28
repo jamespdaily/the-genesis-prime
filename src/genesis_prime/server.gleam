@@ -299,6 +299,7 @@ pub fn start(
     settings: service_shell.Settings(
       rule: hand_off.rule(),
       reach: service.watch_only(locate: locate(settings)),
+      directory: service.no_asks,
       shutdown_ms: settings.hand_off_shutdown_ms,
       found_at: None,
       time: settings.service_time,
@@ -311,6 +312,7 @@ pub fn start(
       reach: connection_reach(settings, fn(_to, message) {
         Ok(SentBySessions(message))
       }),
+      directory: service.no_asks,
       shutdown_ms: settings.sessions_shutdown_ms,
       found_at: None,
       time: settings.service_time,
@@ -818,6 +820,7 @@ pub fn add_world(
             sweep_ms: world.sweep_ms,
           ),
           reach: map_reach(world:, reach:),
+          directory: service.no_asks,
           shutdown_ms: world.map_shutdown_ms,
           found_at: Some(service_shell.ToldThrough(scope: world.map_tells)),
           time:,
@@ -921,6 +924,7 @@ fn start_creature_process(
           numbers: content_game_number.numbers(world.spawns),
         ),
         reach: creature_reach(world:, reach:, start:),
+        directory: service.no_asks,
         shutdown_ms: world.creature_shutdown_ms,
         found_at: Some(service_shell.FoundAt(
           scope: creature_registry.scope(world.creatures),

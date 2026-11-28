@@ -770,8 +770,8 @@ import genesis_prime/shared/sight
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news.{type PeerNews, Appeared, PeerNews}
 import genesis_prime/step.{
-  type CallerId, type ConnectionId, type Effect, type RingMember,
-  type ServiceEffect, type ServiceInput, type ServiceRule, type ServiceStep,
+  type CallerId, type ConnectionId, type Effect, type QuietServiceRule,
+  type RingMember, type ServiceEffect, type ServiceInput, type ServiceStep,
   type TimerId, type WatchId, Asked, CancelServiceTimer, Connection,
   ConnectionId, CreatureStart, Effects, Log, LogError, LogLine, OwnEffect,
   OwnEvent, Register, Reply, RingMember, Send, ServiceTimerFired, StartCreature,
@@ -1049,7 +1049,7 @@ pub fn rule(
   numbers numbers: GameNumbers,
   idle_stop_ms idle_stop_ms: Int,
   sweep_ms sweep_ms: Int,
-) -> ServiceRule(Settings, State, Message, Outgoing) {
+) -> QuietServiceRule(Settings, State, Message, Outgoing) {
   step.Rule(
     name: rule_name,
     settings: Settings(
@@ -1100,6 +1100,8 @@ pub fn step(
   input input: ServiceInput(Message),
 ) -> #(State, ServiceStep(Outgoing)) {
   case input.event {
+    OwnEvent(step.ServiceAnswered(..)) ->
+      panic as "a map makes no ask, so no outcome comes to it"
     OwnEvent(Started) ->
       started(State(..state, started_ms: input.now.monotonic_ms))
     Stopping(..) -> #(state, Effects([Stop]))
