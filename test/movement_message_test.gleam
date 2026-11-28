@@ -20,6 +20,7 @@
 import genesis_prime/message/bit_stream
 import genesis_prime/message/client_message
 import genesis_prime/message/dash.{Dash}
+import genesis_prime/message/dash_press.{DashPress}
 import genesis_prime/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/message/half_float.{Finite, Infinite}
 import genesis_prime/message/impact_severity.{ImpactSeverity}
@@ -727,6 +728,25 @@ pub fn a_dash_message_is_one_3_bit_direction_test() -> Nil {
     decode: dash.decode,
   )
   assert dash.encode(Dash(direction: 8)) |> result.is_error
+    as "a direction of 8 does not fit the 3 bits the writer takes"
+}
+
+pub fn the_dash_press_body_is_the_3_bit_direction_the_live_client_sent_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert dash_press.message_id == 0x00DE as "opcode.0xde: message 0xde (222)"
+  // The first three of the seven bodies of the sitting 2026-11-28-154508, one byte each:
+  // 01 Forward, 04 Right, 03 Left (opcode.0xde, writer 0x14007edf0).
+  list.each([1, 4, 3], fn(direction) {
+    message_support.assert_codec(
+      name: "opcode.0xde: the direction in 3 bits (writer 0x14007edf0, WriteBitsSlow(direction, 3)), live byte "
+        <> int.to_string(direction),
+      body: message_support.packed([#(3, direction)]),
+      value: DashPress(direction:),
+      encode: dash_press.encode,
+      decode: dash_press.decode,
+    )
+  })
+  assert dash_press.encode(DashPress(direction: 8)) |> result.is_error
     as "a direction of 8 does not fit the 3 bits the writer takes"
 }
 

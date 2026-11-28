@@ -359,6 +359,18 @@ pub fn the_refusal_says_the_kind_test() -> Nil {
     == "0x038C holds the kind 4 (0x4), which the client never writes"
 }
 
+pub fn the_dash_press_is_a_row_taken_inside_0x038c_with_the_player_in_the_world_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert routing.route(AtWorld, InsideWorldMessage, 0x00DE)
+    == Ok(routing.DashPress)
+    as "0x00DE is the dash press row in the world (opcode.0xde: the client sends it from inside 0x038C like every message of the world)"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x00DE)
+    == Error(Nil)
+    as "it is not taken in character select: the connection logs it as unhandled"
+  assert routing.route(AtWorld, OnItsOwn, 0x00DE) == Error(Nil)
+    as "it is not taken outside 0x038C"
+}
+
 pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_world_test() -> Nil {
   use <- owned_test.run(5000)
   assert routing.route(AtWorld, InsideWorldMessage, 0x015C) == Ok(routing.Dash)
