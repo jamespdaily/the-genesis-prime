@@ -1610,7 +1610,7 @@ class CodeRuleAndRegistryTestsTest(unittest.TestCase):
         self.assertNotRegex(run.output, r"(?m)^  (code-rules|registry-tests)\b")
 
 
-REGION = 1024 * 1024 * 1024
+REGION = 2048 * 1024 * 1024
 
 
 def literal_limit_percent() -> int:
@@ -1622,7 +1622,7 @@ def literal_limit_percent() -> int:
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
 class LiteralAreaTest(unittest.TestCase):
-    """The persistent terms of a test run live in a literal region of 1 GiB, and a
+    """The persistent terms of a test run live in a literal region of 2 GiB, and a
     run that fills it dies partway (`literal_alloc: Cannot allocate`). The full
     check reads the highest carriers size the run recorded and warns over a share
     of the region, so the margin cannot vanish unnoticed again. The limit is on the
@@ -1680,7 +1680,7 @@ class LiteralAreaTest(unittest.TestCase):
         tenths = peak * 1000 // REGION
         self.assertRegex(
             run.done.stdout,
-            r"(?m)^  literal area: peak %d MiB of 1024 MiB \(%d\.%d%%\), limit %d%%$"
+            r"(?m)^  literal area: peak %d MiB of 2048 MiB \(%d\.%d%%\), limit %d%%$"
             % (peak // 2**20, tenths // 10, tenths % 10, literal_limit_percent()),
         )
 
@@ -1694,7 +1694,7 @@ class LiteralAreaTest(unittest.TestCase):
             with self.subTest(peak=peak):
                 run = self.at(peak)
                 self.assert_part_ok(run)
-                self.assertRegex(run.done.stdout, r"(?m)^  literal area: peak %d MiB of 1024 MiB" % (peak // 2**20))
+                self.assertRegex(run.done.stdout, r"(?m)^  literal area: peak %d MiB of 2048 MiB" % (peak // 2**20))
                 (warning,) = self.warnings(run)
                 self.assertTrue(warning.startswith("check WARNING: literal area over %d%% of its region: " % literal_limit_percent()), warning)
 
@@ -1738,8 +1738,8 @@ class LiteralAreaTest(unittest.TestCase):
                 first, own = self.limit() // 2, self.limit() // 3
                 run = self.part_at(part, first, own)
                 self.assertEqual(run.done.returncode, 0, run.output)
-                self.assertIn("literal area: peak %d MiB of 1024 MiB" % (first // 2**20), run.done.stdout)
-                self.assertIn("literal area of the %s run: peak %d MiB of 1024 MiB" % (part, own // 2**20), run.done.stdout)
+                self.assertIn("literal area: peak %d MiB of 2048 MiB" % (first // 2**20), run.done.stdout)
+                self.assertIn("literal area of the %s run: peak %d MiB of 2048 MiB" % (part, own // 2**20), run.done.stdout)
 
     def test_a_tagged_run_over_the_limit_warns_naming_the_run_though_the_first_run_is_under_it(self):
         for part in parts_with_a_peak():

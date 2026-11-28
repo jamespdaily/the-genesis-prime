@@ -30,7 +30,7 @@
 # the caller named the part. It prints `scope: part NAME ...`, the summary's row of
 # the part and of each part it needs, then the seeds, the `literal area` lines of the
 # runs it made (gleam-test K/N its first run, real-tables and world-data their own, no
-# other part any), the ten slowest modules, the warnings and `check passed (part NAME),
+# other part any), the ten slowest modules and thirty slowest tests, the warnings and `check passed (part NAME),
 # wall time Ns, budget Ns`, or `check FAILED: PART` naming what failed. The budget and
 # the hang limit are the full check's.
 #
@@ -165,12 +165,12 @@
 #                                                       (after gleam-build)
 #   literal-area   the test run's room for persistent terms: the highest carriers
 #                  size of the literal allocator (the region the VM keeps its
-#                  persistent terms in, 1 GiB) that the first test run recorded
+#                  persistent terms in, 2 GiB) that the first test run recorded
 #                  (test/literal_area.gleam), against literal_limit_percent of
 #                  the region. Never fails: over the limit, when the run recorded
 #                  nothing, or when ERL_FLAGS, ERL_AFLAGS, ERL_ZFLAGS or
-#                  ELIXIR_ERL_OPTIONS sets +MIscs (the share is of the default
-#                  region), it is `ok` and the summary prints a `check WARNING`
+#                  ELIXIR_ERL_OPTIONS sets a +MIscs other than the environment's 2048
+#                  (the share is of that region), it is `ok` and the summary prints a `check WARNING`
 #                  line. Prints the peak and its share, for the real-tables and
 #                  world-data runs too (each a VM with a region of its own)
 #                                                       (after gleam-test, real-tables and world-data)
@@ -327,23 +327,26 @@ client_scripts=.claude/skills/decoding-the-client/scripts
 # client suite, 118 to 123 s, is then its longest part.
 test_workers=${GENESIS_TEST_WORKERS:-2}
 
-# The literal region of the test VM, in bytes: literal_alloc's super carrier, 1024
-# MiB unless +MIscs says otherwise (the check warns of that). A new carrier needs
-# one free stretch of it, and a fill test in a fresh VM stopped at 97% of it, so
-# a run that nears the region dies partway with `literal_alloc: Cannot allocate`.
-# The client's tables are persistent terms held once for the run, and a `Tables`
-# is only a handle of their keys and its own edits, so a copy of it (an ETS
-# insert, a spawn, Ranch's protocol options) copies no table. The test VM's
-# first run peaked at 717 MiB (70.0%) and the world-data VM's at 619 MiB
-# (60.4%), under the 85% limit below. The limit is 85%: it warns at 870 MiB and
-# leaves 154 MiB free, 1.4 times the largest table the suite puts (Spline2Node,
-# 115.7 MB), and 123 MiB before the 97% where the VM dies. A run over it warns in
-# the summary, so the margin cannot vanish unnoticed again; the limit is on the
-# harness's own memory, so it never fails the check (a run that dies of it fails
-# its tests). The limit is not set from outside: +MIscs only warns that the share
-# is not of the default region, and a higher limit is a change to this line with
-# the measurement that justifies it.
-literal_region_bytes=1073741824
+# The literal region of the test VM, in bytes: literal_alloc's super carrier, which
+# setup_check/environment.sh sets to 2048 MiB (+MIscs 2048; the VM's default is 1024
+# MiB). A new carrier needs one free stretch of it, and a fill test in a fresh VM stopped
+# at 97% of it, so a run that nears the region dies partway with `literal_alloc: Cannot
+# allocate`. The client's tables are persistent terms held once for the run, and a
+# `Tables` is only a handle of their keys and its own edits, so a copy of it (an ETS
+# insert, a spawn, Ranch's protocol options) copies no table. The reason for 2048 is the
+# fill measured in the #1410 root-cause report: a VM's persistent terms total 861 MiB (client
+# tables 607, parsed source files 167, fixtures 87), the shards peaked at 898, 898 and
+# 902 MiB (87.7 to 88.0% of 1,024 MiB) and shard 3/3 at 976 and 1,006 MiB (98.2%) in two
+# other runs of the same code, so the 1,024 MiB region was past its 97% line and survived
+# by luck, and one run of every test in one VM died at 3,208 of 6,729 tests. With 2048 MiB
+# the same peaks are 44 to 49%. The limit is 85%: it warns at 1,740 MiB and leaves 307 MiB
+# free, 2.7 times the largest table the suite puts (Spline2Node, 115.7 MB). A run over it
+# warns in the summary, so the margin cannot vanish unnoticed again; the limit is on the
+# harness's own memory, so it never fails the check (a run that dies of it fails its
+# tests). The limit is not set from outside: a +MIscs other than 2048 only warns that the
+# share is not of this region, and a higher limit is a change to this line with the
+# measurement that justifies it.
+literal_region_bytes=2147483648
 literal_limit_percent=85
 
 # The machine's settings (env.sh), before any part.
@@ -1079,6 +1082,24 @@ test_module_times() {
     awk '{ printf "    %6.1f s  %s\n", $1 / 1000, $2 }'
 }
 
+# slowest_tests LOG: prints the thirty tests with the most test time in LOG (a fewer
+# when LOG holds fewer), slowest first, as `    SECONDS s  module  test`: the same
+# rows module_milliseconds adds up, one line each, so a shard's log answers which tests
+# cost the time without a local run. Equal times are in module then test order.
+slowest_tests() {
+  awk -F'|' '
+    $2 ~ /^ *(PASS|FAIL) *$/ && $5 ~ /[0-9]ms *$/ {
+      module = $3
+      test = $4
+      gsub(/^ +| +$/, "", module)
+      gsub(/^ +| +$/, "", test)
+      milliseconds = $5
+      gsub(/[^0-9]/, "", milliseconds)
+      printf "%d %s %s\n", milliseconds, module, test
+    }' "$1" | sort -k1,1nr -k2,2 -k3,3 | head -30 |
+    awk '{ printf "    %6.1f s  %s  %s\n", $1 / 1000, $2, $3 }'
+}
+
 # test_total_time LOG: prints the test time of all the modules of LOG added up, and how many
 # there are, so the balance of the shards of gleam-test can be read from each one's summary.
 test_total_time() {
@@ -1114,9 +1135,10 @@ literal_peak_report() {
 # with `check WARNING` are the warnings, which the check prints under the parts.
 literal_area_check() {
   local run
-  case "${ERL_FLAGS:-} ${ERL_AFLAGS:-} ${ERL_ZFLAGS:-} ${ELIXIR_ERL_OPTIONS:-}" in
+  local flags="${ERL_FLAGS:-} ${ERL_AFLAGS:-} ${ERL_ZFLAGS:-} ${ELIXIR_ERL_OPTIONS:-}"
+  case "${flags//+MIscs 2048/}" in
     *+MIscs*)
-      echo "check WARNING: +MIscs set in ERL_FLAGS, ERL_AFLAGS, ERL_ZFLAGS or ELIXIR_ERL_OPTIONS: the limit is a share of the default 1 GiB literal region, so the area was not measured against it; unset it"
+      echo "check WARNING: +MIscs set in ERL_FLAGS, ERL_AFLAGS, ERL_ZFLAGS or ELIXIR_ERL_OPTIONS: the limit is a share of the 2048 MiB literal region setup_check/environment.sh reserves, so the area was not measured against it; unset it"
       return 0
       ;;
   esac
@@ -1305,6 +1327,8 @@ if [ -f "$work/gleam-test.log" ]; then
     echo "  slowest test modules (the sum of each module's test times, gleam-test part):"
     echo "$module_times"
     test_total_time "$work/gleam-test.log"
+    echo "  slowest tests (each test's own time, gleam-test part):"
+    slowest_tests "$work/gleam-test.log"
   fi
 fi
 
