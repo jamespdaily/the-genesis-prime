@@ -509,12 +509,8 @@ const auth_max_connections = 2400
 
 const game_max_connections = 2400
 
-/// A rule's rate: `per_second` is what a client may send in a second and
-/// `burst` what it may send at once. A rule counts the frames that wait for an
-/// ask only when the ask is answered, so `burst` holds what a client sends at
-/// the rate through the rule's longest wait (`client_connection.bucket`
-/// refuses less). STS: `per_second` 4 holds the ping (one each 500 ms, so 2 a
-/// second) and a handful of requests; one ask, 5 s, so 4 * 5 = 20.
+/// `per_second` 4 holds the ping (one each 500 ms, so 2 a second) and a handful
+/// of requests; one ask, 5 s, so 4 * 5 = 20.
 fn sts_rate() -> Bucket {
   rate(
     burst: 20,
@@ -533,15 +529,14 @@ fn auth_rate() -> Bucket {
 }
 
 /// A client that dashes sends one 0x637 per rendered frame for 500 ms
-/// (GameFormula 268 and 283), flushed each frame by UpdatePlayerMovement
-/// 0x1403a25c0. The frame rate is capped by `video.framerateMax`, default 120
-/// and clamp 180 (0x140c3fea0), unless vertical sync is on, which has no cap
-/// (RunFramePass 0x1400094f0). So `per_second` 600 is the server's guess for a
-/// client with vertical sync on: a display of up to 540 Hz, and the 20 a second
-/// every other frame together peaked at in the recording of a live session (its
-/// world-entry burst). The 20 a second this had before closed a client at about
-/// 120 a second. Two asks in a row and the claim's retries, 2 * 5 s + 5 * 100 ms
-/// = 10.5 s, so 600 * 10.5 = 6,300.
+/// (GameFormula 268 and 283, UpdatePlayerMovement 0x1403a25c0), capped by
+/// `video.framerateMax`, 120 by default and at most 180 (0x140c3fea0), unless
+/// vertical sync is on, which has no cap (RunFramePass 0x1400094f0). So
+/// `per_second` is the server's guess: 540 frames of a 540 Hz display, 8 of the
+/// movement timer, 2 pings and the 20 every other frame together peaked at in a
+/// live session (test/wire_recording/2026-11-28-dash-frame-times.txt) make 570,
+/// rounded up to 600. Two asks in a row and the claim's retries, 2 * 5 s + 5 *
+/// 100 ms = 10.5 s, so 600 * 10.5 = 6,300.
 fn game_rate() -> Bucket {
   rate(
     burst: 6300,
@@ -550,7 +545,11 @@ fn game_rate() -> Bucket {
   )
 }
 
-/// A rate bucket, or a stop with the reason when the values are refused.
+/// A rule's rate bucket, or a stop with the reason when the values are refused:
+/// `per_second` is what a client may send in a second and `burst` what it may
+/// send at once. A rule counts the frames that wait for an ask only when the ask
+/// is answered, so `burst` holds what a client sends at the rate through the
+/// rule's longest wait (`client_connection.bucket` refuses less).
 fn rate(
   burst burst: Int,
   per_second per_second: Int,

@@ -78,10 +78,6 @@ pub fn a_burst_below_what_a_client_sends_at_the_rate_through_the_longest_wait_is
 
 pub fn each_rules_bucket_in_the_servers_settings_holds_what_a_client_sends_at_the_rate_through_its_longest_wait_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The settings read these two variables, which the test gives values; a
-  // server that is started sets them for real.
-  envoy.set("GENESIS_GAME_ADDRESS", "127.0.0.1")
-  envoy.set("GENESIS_REALM_NAME", "Test")
   let settings = the_servers_settings()
   let sts = settings.login.sts.settings
   let auth = settings.login.auth.settings
@@ -121,6 +117,7 @@ const other_frames_a_second = 20
 const pings_a_second = 2
 
 fn the_servers_settings() -> server.Settings {
+  // The settings read these two variables; a started server sets them for real.
   envoy.set("GENESIS_GAME_ADDRESS", "127.0.0.1")
   envoy.set("GENESIS_REALM_NAME", "Test")
   genesis_prime.settings(
@@ -240,9 +237,10 @@ pub fn a_client_sending_at_the_most_the_clients_code_allows_is_never_refused_tes
     #("120 a second: the default frame cap", 120),
     // The setting's clamp (0x140c3fea0).
     #("180 a second: the frame cap's clamp", 180),
-    // 180 frames, each with the timer's and the direct flush's 0x637
-    // (opcode.0x637.client_clock), and the 2 pings.
-    #("362 a second: two 0x637 in each frame at the clamp, and the pings", 362),
+    // 180 frames, the timer's own 0x637 on top, at most one each 125 ms
+    // (FlushPlayerMovementCommands 0x14057a2c0 re-arms at 0x140c3a004), and
+    // the 2 pings, one each 500 ms (opcode.0x0).
+    #("190 a second: the clamp, the movement timer and the pings", 190),
     // A server guess, not a client fact: see vertical_sync_frames_a_second.
     #(
       "540 a second: vertical sync, no frame cap (a server guess)",
