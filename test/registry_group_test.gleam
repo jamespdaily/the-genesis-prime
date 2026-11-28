@@ -6,16 +6,15 @@
 //// skips it. A message that must not arrive is shown by a later message to the
 //// same process arriving without it: a sender's messages arrive in order.
 
-import ask_support
 import event_wait
 import genesis_prime/connection/registry.{type Registry}
 import genesis_prime/step
 import genesis_prime/world_map/map_id.{MapId}
 import gleam/erlang/process.{type Subject}
 import gleam/list
-import gleam/otp/static_supervisor as supervisor
 import open_wait
 import owned_test
+import registry_support
 
 /// What a member process is told to do, or was delivered.
 type Command {
@@ -27,18 +26,6 @@ type Command {
 
 /// The last message of a test, which ends each member's list.
 const last = 99
-
-fn started() -> Registry(Int) {
-  let scope = registry.new()
-  let assert Ok(tree) =
-    supervisor.new(supervisor.OneForOne)
-    |> supervisor.add(registry.supervised(scope))
-    |> supervisor.start
-    as "the scope started"
-  process.unlink(tree.pid)
-  ask_support.guard(tree.pid)
-  scope
-}
 
 /// A member process: it joins and leaves groups as it is told, answers each
 /// command on `done` once it has carried it out, and tells `got` each message
@@ -123,7 +110,7 @@ fn zone(top_zone_id: Int) -> step.Address {
 
 pub fn a_joined_character_name_finds_its_member_test() -> Nil {
   use <- owned_test.run(30_000)
-  let scope = started()
+  let scope = registry_support.started()
   let one = member(scope:)
   assert registry.find_named(scope, "ab cd") == Error(Nil)
     as "no connection holds the name"
@@ -135,7 +122,7 @@ pub fn a_joined_character_name_finds_its_member_test() -> Nil {
 
 pub fn a_second_member_of_a_name_is_the_one_found_test() -> Nil {
   use <- owned_test.run(30_000)
-  let scope = started()
+  let scope = registry_support.started()
   let older = member(scope:)
   let newer = member(scope:)
   let name = step.CharacterNamed("ab cd")
@@ -152,7 +139,7 @@ pub fn a_second_member_of_a_name_is_the_one_found_test() -> Nil {
 
 pub fn a_process_that_joins_a_group_twice_is_one_member_and_one_leave_removes_it_test() -> Nil {
   use <- owned_test.run(30_000)
-  let scope = started()
+  let scope = registry_support.started()
   let one = member(scope:)
   told(one, Join(zone(7)))
   told(one, Join(zone(7)))
@@ -167,7 +154,7 @@ pub fn a_process_that_joins_a_group_twice_is_one_member_and_one_leave_removes_it
 
 pub fn a_message_to_a_zone_channel_reaches_each_member_once_and_an_empty_group_gets_none_test() -> Nil {
   use <- owned_test.run(30_000)
-  let scope = started()
+  let scope = registry_support.started()
   let first = member(scope:)
   let second = member(scope:)
   let other = member(scope:)
@@ -187,7 +174,7 @@ pub fn a_message_to_a_zone_channel_reaches_each_member_once_and_an_empty_group_g
 
 pub fn a_member_that_ends_is_no_longer_in_its_groups_and_later_messages_go_to_the_others_test() -> Nil {
   use <- owned_test.run(30_000)
-  let scope = started()
+  let scope = registry_support.started()
   let first = member(scope:)
   let second = member(scope:)
   told(first, Join(zone(7)))
@@ -205,7 +192,7 @@ pub fn a_member_that_ends_is_no_longer_in_its_groups_and_later_messages_go_to_th
 
 pub fn a_leave_of_a_group_the_process_is_not_in_does_nothing_test() -> Nil {
   use <- owned_test.run(30_000)
-  let scope = started()
+  let scope = registry_support.started()
   let one = member(scope:)
   told(one, Leave(zone(3)))
   assert registry.deliver_group(scope, zone(3), 1) == Error(Nil)

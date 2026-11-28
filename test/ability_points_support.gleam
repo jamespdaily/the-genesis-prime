@@ -19,7 +19,6 @@ import genesis_prime/table/id.{ClassId}
 import genesis_prime/table/loader/store as table_store
 import gleam/list
 import gleam/option.{Some}
-import map_support
 
 /// Every 0x0169 among the frames, in order, as (points to spend, total).
 pub fn points_in(frames frames: List(Frame)) -> List(#(Int, Int)) {
@@ -54,8 +53,13 @@ pub fn level_up_on(
     )
   // The tests' map holds the committed rows, whose loadout lacks the class's later
   // abilities; the map of a server on these tables answers with the class's loadout on them.
-  let assert map_message.Joined(unit:, incarnation:, clock_origin_ms:, ..) =
-    support.map_answer(taken)
+  let assert map_message.Joined(
+    unit:,
+    address:,
+    incarnation:,
+    clock_origin_ms:,
+    ..,
+  ) = support.map_answer(taken)
     as "the map takes the player"
   let assert Ok(loadout) =
     loadout.of(tables:, class_id: ClassId(class_id), faction_id: 166)
@@ -68,7 +72,7 @@ pub fn level_up_on(
         FromMap(map_message.Joined(
           unit:,
           loadout:,
-          address: map_support.address(number: 1),
+          address:,
           incarnation:,
           clock_origin_ms:,
         )),

@@ -897,7 +897,7 @@ pub fn a_kill_sends_its_experience_then_objective_progress_and_achieved_test() -
   let #(state, stale) =
     experience_support.credited_in(
       state:,
-      stay: connection_support.viewer_stay(2),
+      address: connection_support.viewer_address(2),
       creature_id: 73_464,
       level: 1,
     )
@@ -947,7 +947,7 @@ pub fn a_kill_counts_toward_a_group_objective_by_the_credits_faction_test() -> N
   let #(_, other) =
     experience_support.credited_of_faction(
       state:,
-      stay: connection_support.own_stay(),
+      address: connection_support.own_address(),
       creature_id: 73_464,
       faction_id: 249,
       level: 1,
@@ -959,7 +959,7 @@ pub fn a_kill_counts_toward_a_group_objective_by_the_credits_faction_test() -> N
   let #(_, member) =
     experience_support.credited_of_faction(
       state:,
-      stay: connection_support.own_stay(),
+      address: connection_support.own_address(),
       creature_id: 73_464,
       faction_id: 248,
       level: 1,
@@ -1004,31 +1004,6 @@ pub fn a_named_group_kill_sends_no_progress_until_its_last_member_test() -> Nil 
       state_frame(quest: strange_brew, state: 2),
     ]
     as "opcode.0x361 and opcode.0x35c: objective 0 of quest 7908 is at 1 of 1 (count 1), and the quest, whose only objective is done, is Achieved"
-}
-
-pub fn a_group_member_credit_for_another_stay_counts_nothing_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, _) =
-    connection_support.entered_with_quests(quests: [
-      quest_support.accepted(quest_id: strange_brew, progress: [0]),
-    ])
-  // The credit for the first member is told for another stay of the player: dropped.
-  let #(state, stale) =
-    experience_support.credited_in(
-      state:,
-      stay: connection_support.viewer_stay(2),
-      creature_id: 38_117,
-      level: 1,
-    )
-  assert connection_support.written_ids(stale) == []
-    as "a credit for another stay writes nothing"
-  let #(state, second) =
-    experience_support.credited(state:, creature_id: 38_125, level: 1)
-  let #(_, third) =
-    experience_support.credited(state:, creature_id: 40_502, level: 1)
-  assert list.append(quest_frames(taken: second), quest_frames(taken: third))
-    == []
-    as "the other stay's kill of 38117 set no bit, so the player's own kills of the other two leave the group one short and no objective message is written"
 }
 
 pub fn a_relog_keeps_the_group_members_already_killed_test() -> Nil {

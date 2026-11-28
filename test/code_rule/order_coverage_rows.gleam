@@ -97,7 +97,7 @@ fn stay_sent() -> List(Row) {
       type_name: "StaySent",
       variants: ["SentByKill"],
       cover: Owner(
-        "game_connection_held_map_test.a_held_message_for_another_stay_is_dropped_when_taken_test",
+        "unit_delivery_test.a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test",
       ),
     ),
     Row(
@@ -113,7 +113,7 @@ fn stay_sent() -> List(Row) {
       type_name: "StaySent",
       variants: ["SentByPeer", "SentByMove"],
       cover: Owner(
-        "game_connection_viewers_test.news_for_another_stay_is_dropped_for_each_kind_and_this_stays_is_written_test",
+        "unit_delivery_test.a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test",
       ),
     ),
     Row(
@@ -121,7 +121,7 @@ fn stay_sent() -> List(Row) {
       type_name: "StaySent",
       variants: ["SentByMap"],
       cover: Owner(
-        "game_connection_viewers_test.an_object_notice_for_another_stay_is_dropped_test",
+        "unit_delivery_test.a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test",
       ),
     ),
     Row(
@@ -697,9 +697,9 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: connection,
       type_name: "Message",
-      variants: ["ForStay"],
+      variants: ["ForUnit"],
       cover: Owner(
-        "game_connection_held_map_test.a_held_message_for_another_stay_is_dropped_when_taken_test",
+        "unit_delivery_test.a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test",
       ),
     ),
     Row(
