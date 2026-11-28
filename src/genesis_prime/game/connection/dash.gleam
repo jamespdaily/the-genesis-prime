@@ -16,9 +16,10 @@ import genesis_prime/game/world_entry
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{type Now, LogWarning}
 
-/// What the 0x015C taken from inside 0x038C with the player in the world does.
+/// What the 0x015C or 0x00DE taken from inside 0x038C with the player in the world does.
 pub fn take_message(
   session session: Session,
+  kind kind: dash.Kind,
   now now: Now,
   entered entered: world_entry.Entered,
   inner inner: Frame,
@@ -26,6 +27,7 @@ pub fn take_message(
   case
     dash.take(
       dashes: dash.dashes(tables: session.settings.tables),
+      kind:,
       life: player_life.state(life: entered.life),
       resources: entered.resources,
       body: inner.body,
@@ -40,7 +42,7 @@ pub fn take_message(
         connection_state.log(
           session:,
           level: LogWarning,
-          text: dash.describe_dropped(reason:),
+          text: dash.describe_dropped(kind:, reason:),
         ),
         connection_state.to_client(
           session,

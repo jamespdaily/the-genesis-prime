@@ -84,6 +84,7 @@ import genesis_prime/game/connection/vendor_sale as connection_vendor_sale
 import genesis_prime/game/connection/viewers as connection_viewers
 import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/connection/world as connection_world
+import genesis_prime/game/dash
 import genesis_prime/game/departures
 import genesis_prime/game/hello_reply
 import genesis_prime/game/movement
@@ -512,6 +513,7 @@ fn routed(
     | Ok(routing.Innate(..))
     | Ok(routing.LevelUp)
     | Ok(routing.Dash)
+    | Ok(routing.DashPress)
     | Ok(routing.LimitedActionSet)
     | Ok(routing.Interaction(..))
     | Ok(routing.Quest(..))
@@ -745,6 +747,15 @@ fn world_carried(
                 Ok(routing.Dash) ->
                   connection_dash.take_message(
                     session:,
+                    kind: dash.Knockdown,
+                    now:,
+                    entered:,
+                    inner: whole,
+                  )
+                Ok(routing.DashPress) ->
+                  connection_dash.take_message(
+                    session:,
+                    kind: dash.Press,
                     now:,
                     entered:,
                     inner: whole,
