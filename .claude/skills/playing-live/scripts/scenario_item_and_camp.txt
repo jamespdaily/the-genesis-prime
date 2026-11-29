@@ -1,0 +1,18 @@
+# The part 7 sitting as a scenario (scenario.sh's header lists the steps): a throwaway character
+# is made, given three Basic Medishots, uses one, camps and comes back, goes to another map and
+# back, and is deleted. The client is at character select with nine characters.
+create 9 Testa Sevenpart
+click welcome-close
+give 14838 3
+use
+camp
+expect-item 14838 2 Testa Sevenpart
+enter 10
+expect-item 14838 2 Testa Sevenpart
+go 8300
+go 426 651 4060 -736 -5470
+summon 75048 2
+camp
+expect-world 426 Testa Sevenpart
+delete 10 Testa Sevenpart
+expect-deleted Testa Sevenpart
