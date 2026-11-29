@@ -25,6 +25,7 @@
 
 import client_message_test
 import genesis_prime/client_connection.{Unwritten}
+import genesis_prime/game/intent
 import genesis_prime/game/intent/reader
 import genesis_prime/game/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, Character, CharacterAfterUnit,
@@ -430,7 +431,7 @@ pub fn routing_rows_name_their_owner_test() -> Nil {
         sample.0 == message_id
       })
       as { named <> " is a message the client sends" }
-    assert reader.owner_of(message)
+    assert intent.owner_of(message)
       == case owner {
         Link -> reader.Link
         Unit -> reader.Unit

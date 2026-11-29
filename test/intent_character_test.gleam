@@ -13,6 +13,7 @@
 ////   the rows: the character's ids in it are exactly the rows here.
 
 import genesis_prime/game/chat
+import genesis_prime/game/intent
 import genesis_prime/game/intent/character
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
@@ -286,18 +287,18 @@ pub fn every_row_of_the_routing_table_the_character_owns_decodes_to_its_intent_o
   use <- owned_test.run(10_000)
   list.each(rows(), fn(row) {
     let named = "0x" <> int.to_base16(row.message_id) <> ": " <> row.why
-    assert character.decode(message_id: row.message_id, body: row.body)
+    assert intent.for_character(message_id: row.message_id, body: row.body)
       == Ok(row.intent)
       as { named <> " decodes to the row's intent" }
     case row.cut {
       NothingToCut -> Nil
       Refused -> {
         assert intent_support.refused_as_undecoded(
-          character.decode(
+          outcome: intent.for_character(
             message_id: row.message_id,
             body: intent_support.cut_short(row.body),
           ),
-          row.message_id,
+          message_id: row.message_id,
         )
           as { named <> " cut short is refused under its own id" }
       }

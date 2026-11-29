@@ -19,8 +19,8 @@
 
 import dropped_support
 import genesis_prime/game/dropped
+import genesis_prime/game/intent
 import genesis_prime/game/intent/link
-import genesis_prime/game/intent/reader
 import genesis_prime/game/routing.{InsideWorldMessage, OnItsOwn}
 import genesis_prime/message/create_character.{CreateCharacter}
 import genesis_prime/message/delete_character.{DeleteCharacter}
@@ -273,35 +273,23 @@ fn rows() -> List(Row) {
   ]
 }
 
-/// What the link makes of the row's body cut short: the shared reader's refusal,
-/// which is the only refusal of a message of one frame.
-fn cut_decode(row: Row) -> Result(link.Intent, reader.Refusal) {
-  case
-    link.decode(
-      message_id: row.message_id,
-      body: intent_support.cut_short(row.body),
-    )
-  {
-    Ok(intent) -> Ok(intent)
-    Error(link.Unread(refusal)) -> Error(refusal)
-    Error(_) -> panic as "a body cut short is no carrier's refusal"
-  }
-}
-
 pub fn every_row_of_the_routing_table_the_link_owns_decodes_to_its_intent_or_is_refused_by_its_own_id_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each(rows(), fn(row) {
     let named = "0x" <> int.to_base16(row.message_id) <> ": " <> row.why
-    let assert Ok(intent) =
-      link.decode(message_id: row.message_id, body: row.body)
+    let assert Ok(taken) =
+      intent.for_link(message_id: row.message_id, body: row.body)
       as { named <> " decodes" }
-    assert row.expected(intent) as { named <> " is the row's intent" }
+    assert row.expected(taken) as { named <> " is the row's intent" }
     case row.cut {
       NothingToCut -> Nil
       Refused -> {
         assert intent_support.refused_as_undecoded(
-          cut_decode(row),
-          row.message_id,
+          outcome: intent.for_link(
+            message_id: row.message_id,
+            body: intent_support.cut_short(row.body),
+          ),
+          message_id: row.message_id,
         )
           as { named <> " cut short is refused under its own id" }
       }

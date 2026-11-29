@@ -15,12 +15,10 @@
 
 import client_message_test
 import genesis_prime/connection/frame
-import genesis_prime/game/intent/character
-import genesis_prime/game/intent/link
+import genesis_prime/game/intent
 import genesis_prime/game/intent/reader.{
   Character, Link, NotDecoded, NotTheOwners, Unit, Wire,
 }
-import genesis_prime/game/intent/unit
 import genesis_prime/message/client_message
 import gleam/list
 import owned_test
@@ -32,57 +30,36 @@ pub fn every_client_message_has_exactly_one_owner_in_the_shared_list_test() -> N
     let named = frame.message_text(message_id:)
     let assert Ok(body) = client_message.encode(message)
       as "every sample field is within its width"
+    // The three intent readers take what the list gives their owner, and refuse
+    // the rest with the same refusal under the owner asked and the message's id.
+    let refused_by_link =
+      refused(outcome: intent.for_link(message_id:, body:), owner: Link, named:)
+    let refused_by_unit =
+      refused(outcome: intent.for_unit(message_id:, body:), owner: Unit, named:)
+    let refused_by_character =
+      refused(
+        outcome: intent.for_character(message_id:, body:),
+        owner: Character,
+        named:,
+      )
     let takers =
-      list.filter([Link, Unit, Character], fn(owner) {
-        case reader.read_by(owner:, message_id:, body:) {
-          Ok(read) -> {
-            assert read == message
-              as { named <> " is read as the message it is" }
-            True
-          }
-          Error(NotTheOwners(owner: refused, message_id: refused_id)) -> {
-            assert refused == owner && refused_id == message_id
-              as { named <> " is refused under the owner asked and its own id" }
-            False
-          }
-          Error(NotDecoded(..)) ->
-            panic as { named <> " is a body the client's reader reads" }
-        }
-      })
-    // The three intent modules take what the list gives them and refuse the rest
-    // with the same refusal.
-    let refused_by_link = case link.decode(message_id:, body:) {
-      Error(link.Unread(NotTheOwners(..))) -> True
-      _ -> False
-    }
-    let refused_by_unit = case unit.decode(message_id:, body:) {
-      Error(NotTheOwners(..)) -> True
-      _ -> False
-    }
-    let refused_by_character = case character.decode(message_id:, body:) {
-      Error(NotTheOwners(..)) -> True
-      _ -> False
-    }
-    assert list.filter([Link, Unit, Character], fn(owner) {
-        case owner {
-          Link -> !refused_by_link
-          Unit -> !refused_by_unit
-          Character -> !refused_by_character
-          Wire -> False
-        }
-      })
-      == takers
-      as {
-        named <> " is taken by the modules of its owner and refused by the rest"
-      }
+      list.filter(
+        [
+          #(Link, refused_by_link),
+          #(Unit, refused_by_unit),
+          #(Character, refused_by_character),
+        ],
+        fn(owner) { !owner.1 },
+      )
+      |> list.map(fn(owner) { owner.0 })
     assert takers
-      == case reader.owner_of(message) {
+      == case intent.owner_of(message) {
         Wire -> []
         owner -> [owner]
       }
       as { named <> " is taken by the owner the list names and by no other" }
   })
-  assert reader.read_by(owner: Unit, message_id: 0xFFFF, body: <<>>)
+  assert intent.for_unit(message_id: 0xFFFF, body: <<>>)
     == Error(NotTheOwners(owner: Unit, message_id: 0xFFFF))
     as "a number no message of the client has is no owner's"
   assert reader.describe(NotTheOwners(owner: Link, message_id: 0x0167))
@@ -92,4 +69,31 @@ pub fn every_client_message_has_exactly_one_owner_in_the_shared_list_test() -> N
   assert reader.describe(NotTheOwners(owner: Character, message_id: 0x07E0))
     == frame.message_text(message_id: 0x07E0)
     <> " is not a message of the character"
+}
+
+/// Whether the outcome is the refusal of a message that is not this owner's. A
+/// message that decoded can be refused otherwise only as the link's own: a 0x025C
+/// that carries no 0x025B.
+fn refused(
+  outcome outcome: Result(a, reader.Refusal),
+  owner owner: reader.Owner,
+  named named: String,
+) -> Bool {
+  case outcome {
+    Ok(_) -> False
+    Error(NotTheOwners(owner: refused_owner, message_id:)) -> {
+      assert refused_owner == owner
+        as { named <> " is refused under the owner asked" }
+      assert frame.message_text(message_id:) == named
+        as { named <> " is refused under its own id" }
+      True
+    }
+    Error(NotDecoded(..))
+    | Error(reader.CarrierHoldsNoFrame(..))
+    | Error(reader.CarrierHolds(..)) -> {
+      assert owner == Link
+        as { named <> " is refused as its own only by the link" }
+      False
+    }
+  }
 }

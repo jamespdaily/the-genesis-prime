@@ -24,6 +24,7 @@ import genesis_prime/client_connection.{Unwritten}
 import genesis_prime/game/dropped.{
   EventNamesAnotherCharacter, EventTextTooLong, NotWritten,
 }
+import genesis_prime/game/intent
 import genesis_prime/game/intent/link
 import genesis_prime/message/client_option
 import genesis_prime/message/statistic_event.{StatisticEvent}
@@ -81,7 +82,7 @@ fn take_with(
   tables tables: table_store.Tables,
   character_id character_id: Option(Int),
 ) -> Result(Nil, dropped.Refusal) {
-  let assert Ok(link.Dropped(report:)) = link.decode(message_id:, body:)
+  let assert Ok(link.Dropped(report:)) = intent.for_link(message_id:, body:)
     as "the body is one the client's reader takes"
   dropped.take(report:, tables:, character_id:)
 }

@@ -5,6 +5,7 @@
 //// failed test here, since the rules no longer see bytes.
 
 import genesis_prime/game/chat
+import genesis_prime/game/intent
 import genesis_prime/game/intent/character
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
@@ -22,7 +23,7 @@ fn decoded(
   message_id message_id: Int,
   body body: BitArray,
 ) -> character.Intent {
-  let assert Ok(intent) = character.decode(message_id:, body:)
+  let assert Ok(intent) = intent.for_character(message_id:, body:)
     as "the body is one the client's reader accepts"
   intent
 }
