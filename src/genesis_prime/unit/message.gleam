@@ -23,6 +23,7 @@
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/intent/character as intent_character
+import genesis_prime/shared/chat_tell.{type Said}
 import genesis_prime/shared/copy.{type Change}
 
 /// A message the unit takes.
@@ -41,4 +42,7 @@ pub type Message {
   /// The unit `unit_id` an objective counted is taken out of sight for everyone for the release
   /// time (`objective.ReleaseUnit`): the unit tells its map, after the frames before it.
   Release(unit_id: Int)
+  /// A line of local chat the character accepted: the unit tells its map, which relays it to
+  /// each player that sees the unit (genesis_prime/shared/chat_tell `Said`).
+  Say(said: Said)
 }

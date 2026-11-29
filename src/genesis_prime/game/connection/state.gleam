@@ -878,6 +878,9 @@ pub fn character_rules(
     numbers: session.settings.numbers,
     loadout: entered.loadout,
     account_id: holder.account_id,
+    realm_name: session.settings.realm_name,
+    connection: client_connection.connection(session.link),
+    dev_commands: session.settings.game.dev_commands,
     quests: character_rule.QuestRules(
       reused_unit_objectives: session.settings.reused_unit_objectives,
       held_objectives: session.settings.held_objectives,
