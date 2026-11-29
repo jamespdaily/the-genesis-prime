@@ -711,11 +711,11 @@ fn world_unit_intent(
 /// The chat's zone channel follows the zone the client reported: the character takes the
 /// unit's report and decides what to write and whom to tell.
 fn zone_followed(
-  session: Session,
-  now: Now,
-  entered: world_entry.Entered,
-  world_zone_id: Int,
-  by: movement.ReportedBy,
+  session session: Session,
+  now now: Now,
+  entered entered: world_entry.Entered,
+  world_zone_id world_zone_id: Int,
+  by by: movement.ReportedBy,
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
   let event = case by {
     movement.ReportedByTerrainReady ->

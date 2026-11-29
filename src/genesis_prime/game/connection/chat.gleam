@@ -195,7 +195,7 @@ pub fn said_sent(
 /// Turns what the chat decided into writes, tells, watches, group joins and log
 /// lines. A channel the server does not build is logged as unhandled once for
 /// each channel on the connection.
-pub fn carry_chat(
+fn carry_chat(
   session session: Session,
   effects effects: List(chat.Effect),
 ) -> client_connection.Handled(Session) {
