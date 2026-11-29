@@ -1,5 +1,8 @@
-//// The import and build rule: who may import or build what. Its first part is the levels
-//// matrix; its second is the table `Rule`, one row for each other place a file may not
+//// The import and build rule: who may import or build what. Its one table is `Rule`. Four
+//// rows read the levels matrix below: the table of levels (`LevelTable`), the imports the
+//// matrix forbids (`LevelImports`), the root modules only a root module imports
+//// (`RootImports`) and the shared folder (`SharedFolder`). The others are one row for each
+//// other place a file may not
 //// import, build or hold: a message module with a function (`MessageModule`), a `UnitRef`,
 //// the quest log imported by a unit, map or shared module (`QuestLogImport`), a quest view
 //// built outside the log (`QuestViewBuilder`), a unit fact read that no routing row names
@@ -511,9 +514,18 @@ pub fn shared_folder_breaches(
 
 // ── The rows of the build rule ──────────────────────────────────────────────
 
-/// One row of the rule's table: what a file may not import, build or hold, beside the
-/// levels' matrix above.
+/// One row of the rule's table: what a file may not import, build or hold.
 pub type Rule {
+  /// Every hand-written module has one row of the levels table, in order, and each row
+  /// names a module of `src`.
+  LevelTable(rows: List(Row))
+  /// A module of an enforced level imports no level the matrix forbids, except the imports
+  /// `allowed` lists, which can only shrink.
+  LevelImports(rows: List(Row), enforced: List(Level), allowed: List(Allowed))
+  /// A module of another level imports no root module, enforced level or not.
+  RootImports(rows: List(Row))
+  /// A module is under `genesis_prime/shared/` exactly when its row says shared.
+  SharedFolder(rows: List(Row))
   /// A message module holds the inbox types and no function; `types` are the ones it must
   /// define.
   MessageModule(types: List(String))
@@ -538,6 +550,10 @@ pub type Rule {
 /// The name a row's breaches carry.
 pub fn rule_name(rule rule: Rule) -> String {
   case rule {
+    LevelTable(..) -> "level table"
+    LevelImports(..) -> "level imports"
+    RootImports(..) -> "root imports"
+    SharedFolder(..) -> "shared folder"
     MessageModule(..) -> "message module"
     UnitRef -> "unit ref"
     QuestLogImport(..) -> "quest log import"
@@ -633,6 +649,16 @@ pub fn messages_of_the_unit_and_the_character() -> List(Int) {
 pub fn rules() -> List(Rule) {
   let rows = parse_rows(source.read(list_path))
   list.flatten([
+    [
+      LevelTable(rows:),
+      LevelImports(
+        rows:,
+        enforced:,
+        allowed: parse_allowed(text: source.read(allowed_path)),
+      ),
+      RootImports(rows:),
+      SharedFolder(rows:),
+    ],
     [MessageModule(types: map_message_types), UnitRef, QuestLogImport(rows:)],
     [QuestViewBuilder, ServiceAskers, CharacterIdMakers],
     list.map(unit_fact_features, fn(feature) {
@@ -653,6 +679,8 @@ pub fn rules() -> List(Rule) {
 /// The files a row reads in the repository.
 pub fn real_files(rule rule: Rule) -> List(SourceFile) {
   case rule {
+    LevelTable(..) | LevelImports(..) | RootImports(..) | SharedFolder(..) ->
+      repository.sources(under: ["src"])
     MessageModule(..) -> [read_file(map_message_path)]
     UnitRef | ServiceAskers -> repository.sources(under: ["src"])
     QuestLogImport(..) -> repository.sources(under: ["src"])
@@ -669,7 +697,7 @@ fn read_file(path: String) -> SourceFile {
 
 /// The breaches of a row in its real files, but the places it allows.
 pub fn real_breaches(rule rule: Rule) -> List(Breach) {
-  list.flat_map(real_files(rule:), fn(file) { breaches(rule:, file:) })
+  breaches(rule:, files: real_files(rule:))
   |> list.filter(fn(breach) {
     case rule {
       CharacterIdMakers ->
@@ -680,9 +708,35 @@ pub fn real_breaches(rule rule: Rule) -> List(Breach) {
   })
 }
 
-/// Every place the file breaks the row, in line order.
-pub fn breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
+/// Every place the files break the row: a row of the levels reads the files together,
+/// every other row reads each file alone.
+pub fn breaches(
+  rule rule: Rule,
+  files files: List(SourceFile),
+) -> List(Breach) {
   case rule {
+    LevelTable(rows:) -> table_breaches(files:, rows:)
+    LevelImports(rows:, enforced:, allowed:) ->
+      import_breaches(files:, rows:, enforced:, allowed:)
+    RootImports(rows:) -> root_breaches(files:, rows:)
+    SharedFolder(rows:) -> shared_folder_breaches(files:, rows:)
+    MessageModule(..)
+    | UnitRef
+    | QuestLogImport(..)
+    | QuestViewBuilder
+    | UnitFacts(..)
+    | NoDecode(..)
+    | ServiceAskers
+    | CharacterIdMakers ->
+      list.flat_map(files, fn(file) { file_breaches(rule:, file:) })
+  }
+}
+
+/// Every place the file breaks a row of one file, in line order.
+fn file_breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
+  case rule {
+    LevelTable(..) | LevelImports(..) | RootImports(..) | SharedFolder(..) ->
+      breaches(rule:, files: [file])
     MessageModule(types:) -> message_module_breaches(file:, types:)
     UnitRef ->
       syntax.numbered_lines(file:)
