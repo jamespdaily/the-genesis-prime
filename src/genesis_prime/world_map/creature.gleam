@@ -343,7 +343,8 @@ const despawn_timer = TimerId(3)
 /// issued; no control's (from 11), guard's (from 12) or other timer's (1 to 5) is 6.
 /// A blow that lowers shield or health cancels a running timer and starts the reboot; a kill
 /// and a leash cancel it; a crash takes it with the process, and the map starts the spawn again
-/// as a new unit at full shield. A tick that fires on a dead creature does nothing.
+/// as a new unit at full shield. A tick that fires on a dead or despawned creature
+/// does nothing.
 const shield_timer = TimerId(6)
 
 /// The one timer of the held unit states, armed for the earliest end: 4, which is free. A
@@ -1824,11 +1825,8 @@ fn creature_facts(
       maximum: int.to_float(state.body.max_health),
     ),
     shield: prerequisite.Vital(
-      current: 0.0,
-      maximum: unit_properties.value(
-        properties: state.properties,
-        property: unit_properties.shield_capacity_max,
-      ),
+      current: int.to_float(creature_life.shield(life: state.life)),
+      maximum: int.to_float(state.body.max_shield),
     ),
     armor: prerequisite.Vital(current: armor_current, maximum: armor_maximum),
     difficulty: spawn.context.difficulty_id,

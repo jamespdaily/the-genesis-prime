@@ -826,10 +826,7 @@ pub fn a_creature_appears_with_its_shield_and_a_blow_tells_the_shield_before_the
   let world =
     one_creature(
       time:,
-      spawn: spawn.Spawn(
-        ..spawn_support.loaded(creature_id: 24_099, level: 3),
-        id: SpawnId(1),
-      ),
+      spawn: spawn_support.megatech_battlebot(),
       respawn_ms: 60_000,
     )
   let run = world_watch_support.started(world)
@@ -916,15 +913,7 @@ pub fn a_creature_struck_dead_is_answered_shown_dead_and_stands_again_after_its_
   list.each(
     [
       #(spawn_support.battle_beast(number: 1, x: 0.0), 60, 52, None),
-      #(
-        spawn.Spawn(
-          ..spawn_support.loaded(creature_id: 24_099, level: 3),
-          id: SpawnId(1),
-        ),
-        5000,
-        357,
-        Some(58),
-      ),
+      #(spawn_support.megatech_battlebot(), 5000, 357, Some(58)),
     ],
     fn(row) {
       let time = driven_time.new()

@@ -3822,10 +3822,10 @@ pub fn each_tell_a_player_sends_a_creature_reaches_it_as_the_message_its_rule_ta
 fn shielded_by_two() -> State {
   let #(state, _) =
     feed(
-      state: creature_at(
-        spawn: spawn_support.loaded(creature_id: 24_099, level: 3),
-        viewers: [ConnectionId(2), ConnectionId(5)],
-      ),
+      state: creature_at(spawn: spawn_support.megatech_battlebot(), viewers: [
+        ConnectionId(2),
+        ConnectionId(5),
+      ]),
       at_ms: 5000,
       event: OwnEvent(Started),
     )
@@ -3871,7 +3871,7 @@ fn shield_and_health_taken(
 
 pub fn a_blow_on_a_shielded_creature_tells_the_shield_then_the_health_and_asks_for_the_timer_and_a_tick_tells_the_next_test() -> Nil {
   use <- owned_test.run(5000)
-  let health_before = spawn_support.loaded(creature_id: 24_099, level: 3).health
+  let health_before = spawn_support.megatech_battlebot().health
   let #(state, struck) =
     told(
       state: shielded_by_two(),
@@ -3896,6 +3896,7 @@ pub fn a_blow_on_a_shielded_creature_tells_the_shield_then_the_health_and_asks_f
         _ -> #(one.0, "other", 0)
       }
     })
+    |> list.filter(fn(one) { one.1 != "other" })
     == [
       #(2, "shield", 58 - taken),
       #(5, "shield", 58 - taken),

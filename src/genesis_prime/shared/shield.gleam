@@ -8,6 +8,9 @@
 ////   stops at the maximum. The 1 is the server's choice: the client holds no minimum
 ////   (`regen.client`).
 
+import gleam/float
+import gleam/int
+
 /// The numbers a shield regenerates by: ShieldRegenPct (176), ShieldRebootTime (178) and
 /// ShieldTickTime (177).
 pub type Regeneration {
@@ -23,16 +26,20 @@ pub type Regeneration {
 }
 
 /// The maximum shield of a unit whose property 41 is `property`: cut to a whole number.
-pub fn maximum_of(property _property: Float) -> Int {
-  0
+pub fn maximum_of(property property: Float) -> Int {
+  float.truncate(property)
 }
 
 /// The shield after one tick: `shield` plus the larger of 1 and the share `percent` gives of
 /// `max_shield`, up to `max_shield`.
 pub fn ticked(
   shield shield: Int,
-  max_shield _max_shield: Int,
-  percent _percent: Float,
+  max_shield max_shield: Int,
+  percent percent: Float,
 ) -> Int {
-  shield
+  let share =
+    int.to_float(max_shield) *. percent
+    |> float.truncate
+    |> int.max(1)
+  int.min(shield + share, max_shield)
 }

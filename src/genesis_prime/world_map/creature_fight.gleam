@@ -1330,7 +1330,9 @@ pub fn arrival_news(
 }
 
 /// The threat a landed strike adds: each blow's damage taken (to health) times its
-/// effect's threatMultiplier (`Spell4Effects.threatMultiplier`), matched by effect.
+/// effect's threatMultiplier (`Spell4Effects.threatMultiplier`), matched by effect. A server
+/// guess: only the health a blow took counts, not the shield's share, so a shielded creature's
+/// threat per blow is about half until its shield is gone.
 pub fn threat_of(
   offence offence: Offence,
   descriptions descriptions: List(hit.Description),

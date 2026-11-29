@@ -45,6 +45,7 @@ import genesis_prime/shared/equip_spell
 import genesis_prime/shared/item_property.{
   type ItemProperties, type ItemPropertyError, Shield,
 }
+import genesis_prime/shared/shield as shared_shield
 import genesis_prime/shared/unit_properties
 import genesis_prime/shared/worn_visual.{type WornVisualError}
 import genesis_prime/store.{type HeldItem}
@@ -309,7 +310,7 @@ pub fn player_combat_bases(
 /// none with no shield worn (`player.level1_gear_properties`).
 pub fn shield_capacity(gear gear: Gear) -> Option(Int) {
   option.map(gear.properties.shield, fn(shield) {
-    float.round(shield.capacity_max)
+    shared_shield.maximum_of(property: shield.capacity_max)
   })
 }
 

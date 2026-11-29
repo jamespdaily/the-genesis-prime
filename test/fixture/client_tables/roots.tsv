@@ -25,7 +25,7 @@ Creature2	24099	Megatech Battlebot (archetype 13, difficulty 4, tier 1): a level
 Creature2	12516	Northern Wilds Bruiser (archetype 11, difficulty 2): a shield from its level row	spawn_test
 Creature2	11388	Settler's Reach Protector (archetype 11, difficulty 4): a level 4 one has a maximum shield of 101	spawn_test
 Creature2	11950	Northern Wilds RangedDPS (archetype 13, difficulty 2): a level 5 one has a maximum shield of 84	spawn_test
-Creature2	74878	Exile Turret of the first quest area (archetype 29) whose override row names property 41	spawn_test
+Creature2	74878	Exile Turret of the first quest area (archetype 29) whose override row 26156 names property 41 at 0, the row spawn_test copies	spawn_test
 Spell4	5649	creature auto-attack	creature_kind_test
 World	22	a world with no spawn	content_load_test
 PathMission	33	a soldier mission with a row	spawn_test

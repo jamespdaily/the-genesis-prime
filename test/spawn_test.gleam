@@ -40,7 +40,6 @@ import genesis_prime/shared/creature_unit_type.{Turret}
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit.{Blow, Worked}
 import genesis_prime/shared/prerequisite
-import genesis_prime/shared/shield
 import genesis_prime/shared/telegraph_entries
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties
@@ -2890,12 +2889,6 @@ pub fn a_creatures_maximum_shield_is_its_level_row_times_its_archetype_difficult
         0,
         "an archetype whose multiplier 41 is 0 has no shield: the Beast",
       ),
-      #(
-        74_878,
-        1,
-        0,
-        "archetype 29 (multiplier 0) and an override row naming property 41 at 0",
-      ),
     ],
     fn(row) {
       assert shield_values_of(spawn_support.loaded(
@@ -2906,6 +2899,24 @@ pub fn a_creatures_maximum_shield_is_its_level_row_times_its_archetype_difficult
         as row.3
     },
   )
+  // An override row naming property 41 is the value (Creature2OverrideProperties; the client's
+  // row 26156 gives Creature2 74878 a 0). A synthetic row gives Creature2 11950 a 0 where its
+  // level row would give 84.
+  let overridden = {
+    use tables <- fixture_tables.added(
+      table: "Creature2OverrideProperties",
+      copy_of: 26_156,
+      id: 26_255,
+      with: [#("creature2Id", Integer(11_950))],
+    )
+    shield_values_of(spawn_support.loaded_over(
+      checks: spawn_support.summon_checks_over(tables:),
+      creature_id: 11_950,
+      level: 5,
+    ))
+  }
+  assert overridden.max_shield == 0
+    as "an override of property 41 at 0 leaves no shield"
 }
 
 pub fn a_creatures_shield_properties_are_mitigation_half_regen_5_percent_tick_500_and_reboot_10000_test() -> Nil {
@@ -2917,16 +2928,17 @@ pub fn a_creatures_shield_properties_are_mitigation_half_regen_5_percent_tick_50
     shield_values_of(spawn_support.loaded(creature_id: 24_099, level: 3))
   assert values.combat.defence.shield_mitigation_max == 0.5
     as "ShieldMitigationMax 0.5"
-  assert values.regeneration
-    == shield.Regeneration(percent: 0.05, reboot_ms: 10_000, tick_ms: 500)
-    as "ShieldRegenPct 0.05, ShieldRebootTime 10000, ShieldTickTime 500"
+  assert float.loosely_equals(values.regeneration.percent, 0.05, 0.000001)
+    && #(values.regeneration.reboot_ms, values.regeneration.tick_ms)
+    == #(10_000, 500)
+    as "ShieldRegenPct 0.05 (a float32), ShieldRebootTime 10000, ShieldTickTime 500"
   // An override row changes one: a synthetic row names Creature2 11950's property 178 at 30000
   // (0x46ea6000; the client has such an override for another creature).
   let overridden = {
     use tables <- fixture_tables.added(
       table: "Creature2OverrideProperties",
       copy_of: 26_156,
-      id: 99_999_999,
+      id: 26_256,
       with: [
         #("creature2Id", Integer(11_950)),
         #("unitPropertyIndex", Integer(178)),
@@ -2940,6 +2952,6 @@ pub fn a_creatures_shield_properties_are_mitigation_half_regen_5_percent_tick_50
     ))
   }
   assert overridden.regeneration.reboot_ms == 30_000
-    && overridden.regeneration.percent == 0.05
+    && float.loosely_equals(overridden.regeneration.percent, 0.05, 0.000001)
     as "the override's 30000 is the reboot, and the others stay"
 }

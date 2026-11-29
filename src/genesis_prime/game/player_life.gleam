@@ -564,7 +564,7 @@ fn properties_followed(
       property: unit_properties.base_health,
     ))
   let max_shield =
-    float.round(unit_properties.value(
+    shared_shield.maximum_of(property: unit_properties.value(
       properties:,
       property: unit_properties.shield_capacity_max,
     ))
@@ -1254,11 +1254,12 @@ fn shield_gained(
   life life: Life,
   regeneration regeneration: shared_shield.Regeneration,
 ) -> #(Life, List(Effect)) {
-  let share =
-    int.to_float(life.max_shield) *. regeneration.percent
-    |> float.truncate
-    |> int.max(1)
-  let shield = int.min(life.shield + share, life.max_shield)
+  let shield =
+    shared_shield.ticked(
+      shield: life.shield,
+      max_shield: life.max_shield,
+      percent: regeneration.percent,
+    )
   let life = Life(..life, shield:)
   let #(life, timers) = case shield < life.max_shield {
     True -> #(Life(..life, shield_clock: Running), [

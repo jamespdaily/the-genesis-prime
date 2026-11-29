@@ -335,7 +335,9 @@ pub fn values_of(
         formulas:,
         level: spawn.level,
         value:,
-        shield_mitigation_max: 0.0,
+        shield_mitigation_max: value(
+          unit_properties.shield_mitigation_max.value,
+        ),
       ),
       attack: worked(combat.attack, effects),
       alternates: list.map2(combat.alternates, alternate_effects, worked),
@@ -355,8 +357,14 @@ pub fn values_of(
       1,
       float.truncate(value(unit_properties.base_health.value)),
     ),
-    max_shield: 0,
-    regeneration: Regeneration(percent: 0.0, reboot_ms: 0, tick_ms: 0),
+    max_shield: shield.maximum_of(property: value(
+      unit_properties.shield_capacity_max.value,
+    )),
+    regeneration: Regeneration(
+      percent: value(unit_properties.shield_regen_percent.value),
+      reboot_ms: float.round(value(unit_properties.shield_reboot_time.value)),
+      tick_ms: float.round(value(unit_properties.shield_tick_time.value)),
+    ),
   )
 }
 
@@ -1309,7 +1317,9 @@ fn combat_of(
         formulas:,
         level:,
         value:,
-        shield_mitigation_max: 0.0,
+        shield_mitigation_max: value(
+          unit_properties.shield_mitigation_max.value,
+        ),
       ),
       attack:,
       alternates: list.map(alternates, fn(alternate) { alternate.0 }),

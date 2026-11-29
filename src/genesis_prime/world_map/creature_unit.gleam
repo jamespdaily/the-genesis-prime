@@ -51,7 +51,7 @@ import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties.{type Properties}
 import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/world_map/spawn.{type Spawn}
-import gleam/option.{type Option, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The create flag of a vendor (bit 4 of the 0x262's flags byte), which shows the
@@ -66,39 +66,46 @@ pub fn create(
   spawn spawn: Spawn,
   unit_id unit_id: Int,
   health health: Int,
-  shield _shield: Option(Int),
+  shield shield: Option(Int),
   interrupt_armor interrupt_armor: Option(Int),
   server_time_estimate_start server_time_estimate_start: Int,
 ) -> UnitCreateCreature {
   let Creature2Id(creature_id) = spawn.creature_id
+  let tail =
+    unit_fields.spawned_tail(
+      create_flags: case spawn.vendor {
+        True -> vendor_flag
+        False -> 0
+      },
+      health: Some(health),
+      level: Some(spawn.level),
+      interrupt_armor:,
+      base_health: unit_fields.sent_base_health(
+        max_health: spawn.health,
+        health_source: spawn.health_source,
+      ),
+      standing: player_unit.standing(place: spawn.place),
+      faction_id: spawn.faction_id,
+      base_faction_id: spawn.base_faction_id,
+      world_object_id: 0,
+      world_socket_id: 0,
+      display_info_id: spawn.display_info_id,
+      outfit_info_id: spawn.outfit_info_id,
+      server_time_estimate_start:,
+    )
+  let tail = case shield {
+    Some(value) ->
+      unit_fields.with_stat(
+        stat: unit_fields.integer_stat(stat_id: unit_fields.shield_stat, value:),
+        tail:,
+      )
+    None -> tail
+  }
   UnitCreateCreature(
     unit_id:,
     creature_id:,
     checklist_index: spawn.checklist_index,
-    tail: unit_fields.with_stat(
-      stat: unit_fields.sheathed(),
-      tail: unit_fields.spawned_tail(
-        create_flags: case spawn.vendor {
-          True -> vendor_flag
-          False -> 0
-        },
-        health: Some(health),
-        level: Some(spawn.level),
-        interrupt_armor:,
-        base_health: unit_fields.sent_base_health(
-          max_health: spawn.health,
-          health_source: spawn.health_source,
-        ),
-        standing: player_unit.standing(place: spawn.place),
-        faction_id: spawn.faction_id,
-        base_faction_id: spawn.base_faction_id,
-        world_object_id: 0,
-        world_socket_id: 0,
-        display_info_id: spawn.display_info_id,
-        outfit_info_id: spawn.outfit_info_id,
-        server_time_estimate_start:,
-      ),
-    ),
+    tail: unit_fields.with_stat(stat: unit_fields.sheathed(), tail:),
   )
 }
 

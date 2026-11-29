@@ -143,6 +143,18 @@ pub fn loaded(creature_id creature_id: Int, level level: Int) -> Spawn {
   loaded_over(checks: summon_checks(), creature_id:, level:)
 }
 
+/// The Megatech Battlebot (Creature2 24099) at level 3 as the live sighting showed it: 357
+/// health, the world database's recorded value (`world_data.spawn_health`), and a maximum shield
+/// of 58 (`creature.shield_max`), as spawn 1.
+pub fn megatech_battlebot() -> Spawn {
+  Spawn(
+    ..loaded(creature_id: 24_099, level: 3),
+    id: SpawnId(1),
+    health: 357,
+    health_source: unit_fields.Recorded,
+  )
+}
+
 /// The same over the checks of other tables.
 pub fn loaded_over(
   checks checks: spawn.SummonChecks,
