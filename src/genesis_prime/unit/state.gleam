@@ -40,7 +40,7 @@ import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look
 import genesis_prime/shared/unit_properties
 import genesis_prime/table/id.{type PrerequisiteId}
-import genesis_prime/unit/message.{type Identity}
+import genesis_prime/unit/message.{type Identity, type UnitStart}
 import genesis_prime/unit/readiness.{type Readiness}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
@@ -112,4 +112,34 @@ pub type State {
     /// the move begins (genesis_prime/game/departures); none otherwise.
     departing: Option(Place),
   )
+}
+
+/// What the unit takes beside its `UnitStart`: the map's answer to the join (the unit's
+/// record with its unit id, the loadout, the address, the incarnation and the clock origin) and
+/// what the host works out from the tables, the gear and the saved health (the movement, life,
+/// properties, look and class resources).
+pub type Derived {
+  Derived(
+    map: MapId,
+    address: UnitAddress,
+    incarnation: Int,
+    unit_id: Int,
+    unit: UnitCreatePlayer,
+    loadout: Loadout,
+    clock_origin_ms: Int,
+    movement: movement.State,
+    life: player_life.Life,
+    properties: unit_properties.Properties,
+    look: look.Look,
+    resources: class_resource.Resources,
+  )
+}
+
+/// A unit that has just entered: attached to the character `start` names, with the identity,
+/// the copies, the counters and the random stream it gives, the readiness its arrival leaves the
+/// client in, and nothing else held: no viewers, no picture, no cast, no strike, no held
+/// change, no camp and no departure.
+pub fn new(start start: UnitStart, derived derived: Derived) -> State {
+  let _ = #(start, derived)
+  panic as "the unit's state is built from its start"
 }

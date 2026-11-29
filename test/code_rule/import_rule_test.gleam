@@ -318,6 +318,23 @@ fn message_module_case(
   )
 }
 
+fn sender_case(
+  lines: List(String),
+  expected: List(#(Int, String)),
+  reason: String,
+) -> Case {
+  file_case(
+    import_rule.SenderNamed(
+      type_name: "CharacterMessage",
+      field: "from",
+      field_type: "CharacterAddress",
+    ),
+    planted.file("src/planted/message.gleam", lines),
+    Texts(expected),
+    reason,
+  )
+}
+
 /// The levels rows' cases: the files with their rows of the levels table.
 fn level_cases() -> List(Case) {
   let first = module_file("genesis_prime/a", [])
@@ -681,6 +698,36 @@ fn build_cases() -> List(Case) {
       ["Inbox", "Outbox"],
       [#(1, "the message module defines no type Outbox")],
       "a type the module is meant to hold and lacks fails at line 1",
+    ),
+    sender_case(
+      [
+        "pub type CharacterMessage {", "  Leave(from: CharacterAddress)",
+        "  Say(from: CharacterAddress, said: Said)", "}",
+      ],
+      [],
+      "every constructor names its sender",
+    ),
+    sender_case(
+      [
+        "pub type CharacterMessage {", "  Leave(from: CharacterAddress)",
+        "  ReportNow(request: Int)", "  Release(unit_id: Int, from: Int)", "}",
+      ],
+      [
+        #(
+          3,
+          "ReportNow names no sender: a message of the character has `from: CharacterAddress`",
+        ),
+        #(
+          4,
+          "Release names no sender: a message of the character has `from: CharacterAddress`",
+        ),
+      ],
+      "a constructor with no from, or a from of another type, fails at its line",
+    ),
+    sender_case(
+      ["pub type Other {", "  Leave", "}"],
+      [#(1, "the message module defines no type CharacterMessage")],
+      "a module with no such type fails at line 1",
     ),
     file_case(
       import_rule.UnitRef,
@@ -1107,4 +1154,17 @@ pub fn the_shared_folder_and_the_tables_shared_rows_agree_test() -> Nil {
     |> list.sort(string.compare)
   assert shared_rows == under_folder
     as "the tree's shared/ folder and the table's shared rows differ"
+}
+
+pub fn every_message_to_the_unit_names_the_character_that_sent_it_test() -> Nil {
+  use <- owned_test.run(20_000)
+  use <- unitest.tag("code_rule")
+  let rule =
+    import_rule.SenderNamed(
+      type_name: "CharacterMessage",
+      field: "from",
+      field_type: "CharacterAddress",
+    )
+  assert import_rule.real_breaches(rule:) == []
+    as "each constructor of the unit's message from the character has `from`"
 }
