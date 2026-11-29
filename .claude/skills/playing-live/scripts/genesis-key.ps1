@@ -2,7 +2,7 @@
 # window forward, presses the key with a hardware scan code, holds it, and releases it. It reads
 # genesis-key.ps1.in (UTF-8: the pid of the client client.sh started, a newline, that process's start
 # time as a file time in UTC, a newline, the scan code as a decimal number (0xE000 added for an
-# extended key), a newline, the hold in milliseconds), deletes it, and writes genesis-key-result.txt
+# extended key), a newline, the hold in milliseconds, and optionally a newline and a text), deletes it, and writes genesis-key-result.txt
 # last, all at once (a .tmp moved into place). It acts only on the process with that pid, the name
 # WildStar64 and that start time, so a reused pid never reaches another client, the person's own
 # included. client.sh runs it only with --pc-free (or GENESIS_PC_FREE=1): it takes the person's focus
@@ -26,6 +26,9 @@ public class Key {
   [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort vk; public ushort scan; public uint flags; public uint time; public IntPtr extra; }
   [StructLayout(LayoutKind.Explicit, Size = 40)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public KEYBDINPUT k; }
   [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
+  [DllImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true)] public static extern bool PostMessage(IntPtr h, uint message, IntPtr wParam, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern short VkKeyScan(char c);
+  [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint type);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
@@ -55,6 +58,7 @@ $extendedFlag = 1
 $releaseFlag = 2
 $restore = 9
 $slice = 20
+$chatOpenWait = 250
 
 try {
   $ErrorActionPreference = 'Stop'
@@ -63,6 +67,8 @@ try {
   $wantedStart = [int64]$lines[1]
   $code = [int]$lines[2]
   $hold = [int]$lines[3]
+  $text = $null
+  if ($lines.Count -gt 4) { $text = $lines[4].TrimEnd("`r") }
   $scan = [uint16]($code -band 0xFF)
   $flags = $scanCodeFlag
   if (($code -band 0xFF00) -eq 0xE000) { $flags = $flags -bor $extendedFlag }
@@ -115,7 +121,23 @@ try {
   $held = $watch.ElapsedMilliseconds
   if ($error2 -ne 0) { throw "SendInput refused the release with error $error2" }
   if ($lost) { throw "the client lost the front after $held ms of the $hold ms hold; the key was released then" }
-  $result = "pressed=0x$('{0:X}' -f $code) held=$held foreground_is_client=$([Key]::GetForegroundWindow() -eq $window) pid=$($p.Id)"
+  $typed = ''
+  if ($text) {
+    # The client reads the key on its own frame: wait for one before the text, or it goes to no box.
+    Start-Sleep -Milliseconds $chatOpenWait
+    # The scan code goes in bits 16-23 of lParam, the repeat count is 1 (VkKeyScan gives Return its
+    # virtual key 13, MapVirtualKey its scan code 0x1C).
+    foreach ($c in (($text + "`r").ToCharArray())) {
+      $virtual = [Key]::VkKeyScan($c)
+      if ($virtual -eq -1) { $charScan = 0 } else { $charScan = [Key]::MapVirtualKey($virtual -band 0xff, 0) }
+      if (-not [Key]::PostMessage($window, 0x0102, [IntPtr][int]$c, [IntPtr](1 -bor ($charScan -shl 16)))) {
+        throw "PostMessage failed with error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+      }
+      Start-Sleep -Milliseconds 30
+    }
+    $typed = " typed=$($text.Length)"
+  }
+  $result = "pressed=0x$('{0:X}' -f $code) held=$held$typed foreground_is_client=$([Key]::GetForegroundWindow() -eq $window) pid=$($p.Id)"
 } catch {
   $result = 'error: ' + ($_.Exception.Message -replace '\s+', ' ')
 } finally {

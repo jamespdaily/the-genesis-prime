@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts the WildStar client on the PC in the person's session, types into it and closes it, without
-# moving focus: Jim may be using the PC. Only click, rclick and key <scan>, in takeover mode, take the focus and the mouse or keyboard.
+# moving focus: Jim may be using the PC. Only click, rclick, chat and key <scan>, in takeover mode, take the focus and the mouse or keyboard.
 #
 #   client.sh start [--type-login]   starts the client hidden and logged in from its command line;
 #                                    with --type-login, without an account or password
@@ -15,13 +15,23 @@
 #                                    refuses without --pc-free (or GENESIS_PC_FREE=1) and fails,
 #                                    releasing the key at once, when the client loses the front
 #                                    during the hold. Tab 0x0F, 1 0x02, W 0x11, A 0x1E, Escape 0x01
+#   client.sh chat <text> --pc-free  takeover mode, one remote task: presses Enter by its scan code
+#                                    (0x1C, which opens the chat box), then posts <text> and a Return
+#                                    as WM_CHAR, so a chat line or a development command (!item 14838
+#                                    3, /camp) is one call; <text> is 1 to 200 characters on one line
+#   client.sh wait <event> [text] [seconds]  waits, with no PC, until the server's recording shows the
+#                                    event after the last action (world, select, system <text>,
+#                                    answer <text>): recording_wait.sh's header lists them
 #   client.sh click <x> <y> --pc-free  takeover mode: brings the client's window forward, moves the real
 #                                    mouse to the client point (x, y) and clicks the left button there;
 #                                    refuses without --pc-free (or GENESIS_PC_FREE=1 in the environment)
 #   client.sh click <target> --pc-free  the same at a named point of the 3840x2160 client: enter-game,
 #                                    create-none and create-one (the create row with no or one
-#                                    character), next, novice, veteran, human, warrior, soldier,
-#                                    randomize, first-name, last-name
+#                                    character), create-nine (the create row under nine characters),
+#                                    row-<n> (the n-th character of the list, 1 to 14), next, novice,
+#                                    veteran, human, warrior, soldier, randomize, first-name,
+#                                    last-name, welcome-close, holocrypt, delete, delete-name,
+#                                    delete-confirm
 #   client.sh rclick <x> <y> --pc-free  and
 #   client.sh rclick <target> --pc-free  the same as click, with the right button: a creature's
 #                                    interact, a bag item's use
@@ -42,7 +52,9 @@
 # client it started runs on; a start that fails without recording a client gives it back.
 # session.sh --recover stops such a client and releases the lock.
 # type, key, click, rclick and stop act only on the process with that pid, that name and that start time, so
-# a reused pid never reaches another client; with no client recorded, type, key, click and rclick refuse.
+# a reused pid never reaches another client; with no client recorded, type, key, chat, click and rclick refuse.
+# Each of start, type, key, chat, click and rclick first notes the end of the newest game recording
+# (recording_wait.sh mark), which wait reads from.
 # click and rclick run genesis-click.ps1 (task GenesisClick; rclick sends right as the fifth input
 # line where click sends left) and key with a scan code runs genesis-key.ps1 (task
 # GenesisKey); they are the commands that move focus: the client reads the real cursor for its
@@ -53,9 +65,13 @@
 # up whenever the task ends, short of a kill, which the limit keeps from falling in the hold.
 set -euo pipefail
 
-usage() { sed -n '5,28p' "$0" >&2; exit 2; }
+usage() { sed -n '5,38p' "$0" >&2; exit 2; }
 
 command=${1:-}
+# wait reads the server's recording and needs no PC, no lock and no client.
+if [ "$command" = wait ]; then
+  exec "$(dirname "$0")/recording_wait.sh" "$@"
+fi
 # rclick is click with the right button: the arity, numeric and --pc-free checks below are click's.
 button=left
 if [ "$command" = rclick ]; then
@@ -97,6 +113,17 @@ case "$command" in
         fi
         command=press ;;
     esac ;;
+  chat)
+    # chat <text> [--pc-free]: the key is Enter, 0x1C, held 50 ms; the gate is key's.
+    chat_text=${2:-}
+    { [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = --pc-free ]; }; } || usage
+    [[ -n $chat_text && ${#chat_text} -le 200 && $chat_text != *[$'\n\r\t']* ]] || usage
+    if [ $# -ne 3 ] && [ "${GENESIS_PC_FREE:-}" != 1 ]; then
+      echo "client: chat takes the PC's focus and keyboard; it runs only with --pc-free or GENESIS_PC_FREE=1, when the PC is free" >&2
+      exit 1
+    fi
+    scan_code=$((0x1C))
+    hold=50 ;;
   click)
     # Points read from screenshots of the client at 3840x2160 (a 1280 screenshot's point times 3).
     case "${2:-}" in
@@ -112,6 +139,15 @@ case "$command" in
       randomize) point='180 795' ;;
       first-name) point='1755 1986' ;;
       last-name) point='2115 1986' ;;
+      create-nine) point='312 1514' ;;
+      welcome-close) point='2695 509' ;;
+      holocrypt) point='1776 336' ;;
+      delete) point='94 1680' ;;
+      delete-name) point='1915 1948' ;;
+      delete-confirm) point='1915 2016' ;;
+      row-[1-9]|row-1[0-4])
+        # Rows are 112 px apart; the first is at y 506, which puts the tenth at the create row's 1514.
+        point="312 $((506 + 112 * (${2#row-} - 1)))" ;;
       *) point= ;;
     esac
     if [ -n "$point" ]; then
@@ -138,7 +174,10 @@ before_finish() {
   fi
 }
 case "$command" in
-  type|key|press|click|stop) lock_allows_client_use || exit 1 ;;
+  type|key|press|chat|click|stop) lock_allows_client_use || exit 1 ;;
+esac
+case "$command" in
+  start|type|key|press|chat|click) "$(dirname "$0")/recording_wait.sh" mark || true ;;
 esac
 if [ "$command" = start ]; then
   : "${GENESIS_PLAY_ADDRESS:?set GENESIS_PLAY_ADDRESS (the server host the client is pointed at, an address on the PC network) in ~/.genesis-prime/env.sh}"
@@ -185,13 +224,17 @@ send_click() {
   esac
 }
 
-# Holds the key with scan code $1 (0xE000 added for an extended key) for $2 ms (takeover mode, checked above).
+# Holds the key with scan code $1 (0xE000 added for an extended key) for $2 ms (takeover mode, checked above),
+# then types the text $3 when there is one.
 send_key() {
+  local typed=${3:-}
   read_state
   printf '%s\n%s\n%s\n%s' "$pid" "$started" "$1" "$2" > "$pc_tmp/key"
-  # The task's limit is the 30 s every script gets plus the hold, rounded up: run_task ends a task that
-  # passes its limit, and an ended PowerShell never releases the key.
-  run_task GenesisKey genesis-key.ps1 genesis-key-result.txt $((30 + ($2 + 999) / 1000)) "$pc_tmp/key"
+  if [ $# -ge 3 ]; then printf '\n%s' "$3" >> "$pc_tmp/key"; fi
+  # The task's limit is the 30 s every script gets plus the hold, rounded up, plus 30 ms for each
+  # character of the text and its Return: run_task ends a task that passes its limit, and an ended
+  # PowerShell never releases the key.
+  run_task GenesisKey genesis-key.ps1 genesis-key-result.txt $((30 + ($2 + 999) / 1000 + (${#typed} + 1) * 30 / 1000 + 1)) "$pc_tmp/key"
   case "$result" in
     pressed=*) echo "$result" ;;
     *) echo "client: $result" >&2; exit 1 ;;
@@ -218,6 +261,7 @@ case "$command" in
   type) send_input "$2" ;;
   key) send_input "$text" ;;
   press) send_key "$scan_code" "$hold" ;;
+  chat) send_key "$scan_code" "$hold" "$chat_text" ;;
   click) send_click "$2" "$3" "$button" ;;
   stop)
     read_state
