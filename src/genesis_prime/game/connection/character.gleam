@@ -108,7 +108,7 @@ pub fn taken(
   now now: Now,
   message message: character_message.Message,
 ) -> Handled(Session) {
-  finished(stepped(session:, original: session, now:, message:))
+  finished(step_message(session:, now:, message:))
 }
 
 /// The client's chat line or whisper, decided by the character and carried out. A command
@@ -119,12 +119,7 @@ pub fn chatted(
   now now: Now,
   asked asked: chat.Asked,
 ) -> connection_chat.Taken {
-  stepped(
-    session:,
-    original: session,
-    now:,
-    message: character_message.Chatted(asked:),
-  )
+  step_message(session:, now:, message: character_message.Chatted(asked:))
 }
 
 /// The end of a watch the character opened for a whisper, carried out; `Error(Nil)` when the

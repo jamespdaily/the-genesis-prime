@@ -7,11 +7,11 @@
 //// - **Chat** is a feature of its own (genesis_prime/game/chat): the character keeps its
 ////   chat, and takes 0x1c3 and 0x1d4, the WorldZone id the client reports (0xF2 and 0x63A,
 ////   the first 0xF2 of a stay also writes the zone channel's 0x1BC again) and what other
-////   connections tell it (`SentByChat`). Its effects here are the tells (`TellSay`, to the
-////   player's map, which relays the line to each viewer for the viewer's stay as `SentByLine`,
-////   which the unit writes with `said_sent`; `TellChat`, to a `ZoneChannel` and to a whisper's
-////   `CharacterNamed`), the watch on a whisper's target and the `JoinGroup` and `LeaveGroup` of
-////   the player's groups. The player joins its groups as the entry burst is written and leaves
+////   connections tell it (`SentByChat`). Its effects here are the tells (`TellChat`, to a
+////   `ZoneChannel` and to a whisper's `CharacterNamed`), the watch on a whisper's target and
+////   the `JoinGroup` and `LeaveGroup` of the player's groups. A line the player says goes to its
+////   unit as `Say`, whose `TellSay` to the player's map relays it to each viewer for the viewer's
+////   stay as `SentByLine`, which the unit writes with `said_sent`. The player joins its groups as the entry burst is written and leaves
 ////   them in the step that starts the camp's leave, so a new entry joins again
 ////   (genesis_prime/game/chat has the sequences, the refusals and the failure table).
 //// - **A development command** (genesis_prime/game/dev_command): a `!` line the
@@ -20,9 +20,7 @@
 ////   run. A `!summon` is the character's own ask of the player's map
 ////   (`character_rule`), whose refusal is written by `not_summoned_text`'s words.
 
-import genesis_prime/client_connection.{
-  type Request, Continue, TellChat, TellSay,
-}
+import genesis_prime/client_connection.{type Request, Continue, TellChat}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/dev_command
@@ -37,7 +35,7 @@ import genesis_prime/step.{
 import genesis_prime/world_map/spawn
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import gleam/set
 
 /// What taking a chat message decided.
@@ -115,24 +113,8 @@ pub fn chat_effects(
           OwnEffect(step.Tell(to:, request: TellChat(tell))),
           ..written
         ])
-        chat.TellSay(said:) ->
-          case connection_state.entered_of(session.status) {
-            Some(entered) -> #(session, [
-              connection_state.tells_the_map(
-                entered:,
-                request: TellSay(unit: entered.address, said:),
-              ),
-              ..written
-            ])
-            None -> #(session, [
-              connection_state.log(
-                session:,
-                level: step.LogError,
-                text: "a line was said with no player in the world, so it is not told to the map",
-              ),
-              ..written
-            ])
-          }
+        chat.TellSay(..) ->
+          panic as "the character tells the unit its player's line as `Say`, never as a chat effect"
         chat.TellWatched(watch:, tell:) -> #(session, [
           OwnEffect(step.TellWatched(watch:, request: TellChat(tell))),
           ..written
