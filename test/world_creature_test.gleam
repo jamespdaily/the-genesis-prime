@@ -21,21 +21,34 @@
 //// 60 s. Every wait is for an event, with a deadline a passing test never reaches.
 
 import ask_support
+import cast_support
+import creature_news_support
 import driven_time
 import event_wait
-import genesis_prime/client_connection.{ForUnit, SentByMap}
+import genesis_prime/client_connection.{
+  type Message, ForUnit, SentByMap, SentByPeer,
+}
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/map/message as map_message
+import genesis_prime/message/combat_result
+import genesis_prime/message/damage_type
+import genesis_prime/message/spell_go
+import genesis_prime/message/spell_started
 import genesis_prime/message/start_movement
 import genesis_prime/message/unit_position_command
 import genesis_prime/service
+import genesis_prime/shared/hit
 import genesis_prime/shared/spell_plan
+import genesis_prime/shared/strike_tell.{Answered, Landed}
 import genesis_prime/shared/unit_fields
+import genesis_prime/shared/unit_news.{PeerNews}
+import genesis_prime/step
 import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
+import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/registry.{type MapProcess}
 import genesis_prime/world_map/spawn
-import gleam/erlang/process
+import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
 import gleam/list
 import gleam/option.{None}
@@ -43,6 +56,7 @@ import gleam/string
 import mailbox_support
 import open_wait
 import owned_test
+import place_support
 import planted_table.{Integer}
 import spawn_support
 import spell_tables
@@ -618,8 +632,344 @@ pub fn a_creature_that_crashes_with_a_despawn_pending_is_gone_and_returns_new_te
     as "the spawn returns once more as a new unit"
   world_support.stop(world: watched.world)
 }
+
 // A creature's special through its process: a Rootbrute Grimspore's Earthen Roar (Spell4 55317)
 // on the client's own rows for Creature2 12212, 13118 and 13549, built as the load builds a
 // creature (`spawn_support.special_creature`). The player's connection is the world's subject for
 // it, so a message the connection would write is the message it is sent, and every wait is for
 // the driven clock.
+
+/// The Rootbrute Grimspore `creature_id` that casts Earthen Roar.
+fn roaring_rootbrute(creature_id creature_id: Int) -> spawn.Spawn {
+  spawn_support.special_creature(number: 1, creature_id:, spell4_id: 55_317)
+}
+
+/// A world of the one creature `creature`, on `time`.
+fn roaring_world(
+  time time: driven_time.Time,
+  creature creature: spawn.Spawn,
+) -> World {
+  world_support.start(
+    time:,
+    spawns: [creature],
+    respawn_ms: 60_000,
+    idle_stop_ms: 60_000,
+    sweep_ms: 60_000,
+  )
+}
+
+/// A player's strike on the creature from `connection`, standing at `x`, with one blow of
+/// `damage`, as a caster's connection tells it.
+fn struck_from(
+  run run: MapProcess,
+  connection connection: Int,
+  unit_id unit_id: Int,
+  x x: Float,
+  damage damage: Int,
+  cast_id cast_id: Int,
+) -> Nil {
+  struck_with_states(
+    run:,
+    connection:,
+    unit_id:,
+    x:,
+    damage:,
+    cast_id:,
+    controls: [],
+  )
+}
+
+/// The same strike carrying these crowd-control states.
+fn struck_with_states(
+  run run: MapProcess,
+  connection connection: Int,
+  unit_id unit_id: Int,
+  x x: Float,
+  damage damage: Int,
+  cast_id cast_id: Int,
+  controls controls: List(strike_tell.ControlTell),
+) -> Nil {
+  let assert creature.Strike(tell:) =
+    world_watch_support.strike_message(
+      from: world_watch_support.address_of(run:, connection:),
+      unit_id:,
+      damage_type: 3,
+      damage:,
+      cast_id:,
+      occasion: strike_tell.AtGo(phase: 0),
+    )
+  let payload =
+    map_message.Strike(
+      tell: strike_tell.Strike(
+        ..tell,
+        from: step.Unit(world_watch_support.address_of(run:, connection:)),
+        striker: strike_tell.PlayerStriker(
+          unit_id: connection * 10,
+          place: place_support.at(
+            world_id: 3460,
+            world_zone_id: 5967,
+            x:,
+            y: 0.0,
+            z: 0.0,
+          ),
+          seq: 1,
+          hit_radius: place_support.player_hit_radius,
+          rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+        ),
+        controls:,
+      ),
+    )
+  world_watch_support.told_creature_by(
+    run:,
+    connection:,
+    unit_id:,
+    life: 2,
+    payload:,
+  )
+}
+
+/// The next cast start the connection was sent, the creature's 0x7ff.
+fn next_cast_started(
+  received received: Subject(Message),
+) -> spell_started.SpellStarted {
+  world_watch_support.next(
+    received:,
+    what: "the creature's 0x7ff",
+    wanted: fn(message) {
+      case message {
+        ForUnit(
+          sent: SentByPeer(PeerNews(news: unit_news.CastStarted(start:), ..)),
+          ..,
+        ) -> Ok(start)
+        ForUnit(..)
+        | client_connection.SentBySessions(..)
+        | client_connection.SentByChat(..) -> Error(Nil)
+      }
+    },
+  )
+}
+
+/// The go the message is, the creature's 0x7f4, when it is one.
+fn cast_went(message: Message) -> Result(spell_go.SpellGo, Nil) {
+  case message {
+    ForUnit(sent: SentByPeer(PeerNews(news: unit_news.CastWent(go:), ..)), ..) ->
+      Ok(go)
+    ForUnit(..)
+    | client_connection.SentBySessions(..)
+    | client_connection.SentByChat(..) -> Error(Nil)
+  }
+}
+
+/// The next go the connection was sent, the creature's 0x7f4.
+fn next_cast_went(received received: Subject(Message)) -> spell_go.SpellGo {
+  world_watch_support.next(
+    received:,
+    what: "the creature's 0x7f4",
+    wanted: cast_went,
+  )
+}
+
+/// The strike the creature told the connection's player to take: its key.
+fn next_strike_told(received received: Subject(Message)) -> strike_tell.Key {
+  world_watch_support.next(
+    received:,
+    what: "the creature's strike",
+    wanted: world_watch_support.strike_told,
+  )
+}
+
+/// Everything the world sent the connection `id` that a message `wanted` takes, once the
+/// marker through the connection has come back (`world_support.sent_before_the_marker`).
+fn sent_so_far(
+  world world: World,
+  id id: Int,
+  received received: Subject(Message),
+  wanted wanted: fn(Message) -> Result(a, Nil),
+) -> List(a) {
+  world_support.sent_before_the_marker(world:, id:, received:)
+  |> list.filter_map(wanted)
+}
+
+/// The cast news of the creature among what the connection has been sent so far.
+fn cast_news(message: Message) -> Result(String, Nil) {
+  creature_news_support.named_among(names: ["0x7ff", "0x7f4", "0x7fe", "0x7f9"])(
+    message,
+  )
+}
+
+/// The answer of a fighter the strike hit, as its connection's hit rule gives it
+/// (genesis_prime/game/player_life): one damage description for the special's damage effect
+/// `spell4_effects_id`.
+fn hit_answer(
+  key key: strike_tell.Key,
+  spell4_effects_id spell4_effects_id: Int,
+) -> creature.Message {
+  creature.StrikeAnswered(answered: Answered(
+    key:,
+    outcome: Landed(
+      descriptions: [
+        hit.Description(
+          spell4_effects_id:,
+          delay_ms: 0,
+          damage: cast_support.landed_damage(
+            amount: 21,
+            killed: 0,
+            combat_result: combat_result.Hit,
+            damage_type: damage_type.Physical,
+          ),
+        ),
+      ],
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [],
+    ),
+  ))
+}
+
+/// A world with the roaring creature struck by player 1 (unit 10) standing on it, the
+/// player's connection, the creature's process and the clock, with the strike taken.
+type Roaring {
+  Roaring(
+    time: driven_time.Time,
+    world: World,
+    run: MapProcess,
+    received: Subject(Message),
+    pid: Pid,
+    unit_id: Int,
+    damage_effects_id: Int,
+  )
+}
+
+/// The fight of Earthen Roar, whose damage effect is Spell4Effects 131967.
+fn roaring_fight() -> Roaring {
+  rootbrute_fight(creature_id: 12_212)
+}
+
+/// The fight of Earthen Roar with the Rootbrute Grimspore `creature_id`.
+fn rootbrute_fight(creature_id creature_id: Int) -> Roaring {
+  fight_of(
+    creature: roaring_rootbrute(creature_id:),
+    damage_effects_id: 131_967,
+    x: 0.0,
+  )
+}
+
+/// A fight with `creature`, whose special's damage effect is the row `damage_effects_id`.
+fn fight_of(
+  creature creature: spawn.Spawn,
+  damage_effects_id damage_effects_id: Int,
+  x x: Float,
+) -> Roaring {
+  let time = driven_time.new()
+  let world = roaring_world(time:, creature:)
+  let run = world_watch_support.started(world)
+  let received = world_support.connection(world:, id: 1)
+  let _player = world_watch_support.join(run:, connection: 1)
+  let first =
+    world_watch_support.next(
+      received:,
+      what: "the creature's 0x262",
+      wanted: world_watch_support.appearance,
+    )
+  let pid =
+    world_watch_support.creature_pid(
+      time:,
+      world:,
+      run:,
+      unit_id: first.unit_id,
+      life: 2,
+    )
+  struck_from(
+    run:,
+    connection: 1,
+    unit_id: first.unit_id,
+    x:,
+    damage: 5,
+    cast_id: 1,
+  )
+  driven_time.settled(pid)
+  Roaring(
+    time:,
+    world:,
+    run:,
+    received:,
+    pid:,
+    unit_id: first.unit_id,
+    damage_effects_id:,
+  )
+}
+
+/// The player's answer to the creature's strike of `key`, told to the map by the player's
+/// connection as it tells it, for the creature of life 2 (`hit_answer`).
+fn answer_through_the_map(
+  roaring roaring: Roaring,
+  key key: strike_tell.Key,
+) -> Nil {
+  let assert creature.StrikeAnswered(answered:) =
+    hit_answer(key:, spell4_effects_id: roaring.damage_effects_id)
+    as "the hit answer is a strike's answer"
+  world_watch_support.told_creature(
+    run: roaring.run,
+    unit_id: roaring.unit_id,
+    life: 2,
+    payload: map_message.StrikeAnswered(answered:),
+  )
+  driven_time.wait_until_quiet(roaring.time)
+}
+
+/// A fight of Earthen Roar taken to the moment the creature tells the player to take its
+/// hit: the fight, the cast's start and the key of the strike.
+fn at_the_hit() -> #(Roaring, spell_started.SpellStarted, strike_tell.Key) {
+  let roaring = roaring_fight()
+  driven_time.advance(time: roaring.time, ms: 1500)
+  let start = next_cast_started(received: roaring.received)
+  driven_time.advance(time: roaring.time, ms: 2500)
+  let _first = next_cast_went(received: roaring.received)
+  driven_time.advance(time: roaring.time, ms: 500)
+  #(roaring, start, next_strike_told(received: roaring.received))
+}
+
+/// The phase and the targeted units of each go the connection was sent so far.
+fn gos_so_far(roaring roaring: Roaring) -> List(#(Int, List(Int))) {
+  sent_so_far(
+    world: roaring.world,
+    id: 1,
+    received: roaring.received,
+    wanted: cast_went,
+  )
+  |> list.map(fn(go) {
+    #(go.phase, list.map(go.targets, fn(target) { target.unit_id }))
+  })
+}
+
+pub fn an_answer_that_reaches_the_creature_after_its_round_closed_changes_nothing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The creature's strike round for the player waits `strike_tell.deadline_ms` for the
+  // answer. The player's answer reaches the creature only through the map, which reads no
+  // clock and keeps no deadline: an answer in time closes the round by the answer, and an
+  // answer the test sends after the deadline finds the round closed by it. (An answer the
+  // map holds in its queue past the deadline is the same input to the creature; holding it
+  // there is the load gate's planted run, since the driven clock's barrier cannot pass a
+  // suspended map.)
+  let #(in_time, _, key) = at_the_hit()
+  answer_through_the_map(roaring: in_time, key:)
+  assert gos_so_far(roaring: in_time) == [#(1, [10])]
+    as "the answer through the map in time closes the round by the answer: the go lists the player"
+  world_support.stop(world: in_time.world)
+  let #(late, _, key) = at_the_hit()
+  driven_time.advance(time: late.time, ms: strike_tell.deadline_ms)
+  assert gos_so_far(roaring: late) == [#(1, [])]
+    as "the deadline closes the round of an answer not yet sent: the go leaves the player out"
+  answer_through_the_map(roaring: late, key:)
+  assert gos_so_far(roaring: late) == []
+    as "the late answer, taken by the creature after the round closed, changes nothing: no second go"
+  assert sent_so_far(
+      world: late.world,
+      id: 1,
+      received: late.received,
+      wanted: cast_news,
+    )
+    == []
+    as "and no other cast news follows it"
+  world_support.stop(world: late.world)
+}

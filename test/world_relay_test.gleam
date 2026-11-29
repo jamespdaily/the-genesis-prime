@@ -13,6 +13,7 @@
 
 import cast_struck_support
 import driven_time
+import game_connection_support
 import genesis_prime/client_connection.{
   type Message, ForUnit, SentByKill, SentByPeer, SentByTarget,
 }
@@ -21,9 +22,11 @@ import genesis_prime/map/message as map_message
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell.{type Answered, Landed, Refused}
 import genesis_prime/shared/unit_news.{PeerNews}
+import genesis_prime/step.{Woken}
 import genesis_prime/world_map/creature
 import gleam/list
 import gleam/result
+import legal_order_support
 import owned_test
 import send_gate
 import spawn_support
@@ -85,6 +88,77 @@ fn answered_of(message: Message) -> Result(Answered, Nil) {
     | client_connection.SentBySessions(..)
     | client_connection.SentByChat(..) -> Error(Nil)
   }
+}
+
+pub fn a_viewer_writes_the_creatures_snapshot_and_then_its_news_in_the_order_the_map_relayed_them_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let time = driven_time.new()
+  let world = gated_beast_world(time:, respawn_ms: 60_000)
+  let run = world_watch_support.started(world)
+  let received = world_support.connection(world:, id: 1)
+  send_gate.close(gate: world_support.gate(world:))
+  let _player = world_watch_support.join(run:, connection: 1)
+  held_at_least(time:, world:, count: 1)
+  // A caster that is not in the map (connection 2) strikes the creature once: the damage
+  // applies and the creature tells the map its health, with no threat for a connection that is
+  // no viewer, so no fight and no path follow.
+  let unit_id = 2
+  let assert creature.Strike(tell:) =
+    world_watch_support.strike_message(
+      from: world_watch_support.address_of(run:, connection: 1),
+      unit_id:,
+      damage_type: 3,
+      damage: 14,
+      cast_id: 1,
+      occasion: strike_tell.AtGo(phase: 0),
+    )
+  world_watch_support.told_creature_by(
+    run:,
+    connection: 2,
+    unit_id:,
+    life: 2,
+    payload: map_message.Strike(
+      tell: strike_tell.Strike(
+        ..tell,
+        from: step.Unit(world_watch_support.address_of(run:, connection: 2)),
+      ),
+    ),
+  )
+  held_at_least(time:, world:, count: 2)
+  send_gate.open(gate: world_support.gate(world:))
+  let messages = world_support.sent_before_the_marker(world:, id: 1, received:)
+  // The messages go to a real connection, as its shell hands them to it.
+  let frames =
+    list.fold(
+      messages,
+      #(
+        game_connection_support.in_world_at(
+          address: world_watch_support.address_of(run:, connection: 1),
+        ),
+        [],
+      ),
+      fn(held, message) {
+        let #(state, frames) = held
+        let #(state, taken) =
+          game_connection_support.feed(
+            state:,
+            event: step.OwnEvent(Woken(message)),
+          )
+        #(
+          state,
+          list.append(
+            frames,
+            game_connection_support.heard(
+              taken,
+              game_connection_support.keyed(),
+            ),
+          ),
+        )
+      },
+    ).1
+  assert legal_order_support.names(frames:) == ["0x262(2)", "0x937(2)"]
+    as "the viewer's frames are the creature's 0x262 and then the news of the strike, the order the map relayed them in"
+  world_support.stop(world:)
 }
 
 pub fn the_caster_is_told_the_answer_the_credit_and_the_health_news_in_that_order_while_the_maps_sends_are_held_back_test() -> Nil {
