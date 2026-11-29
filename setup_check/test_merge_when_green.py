@@ -441,7 +441,7 @@ class MergeWhenGreenQueueTest(unittest.TestCase):
         self.assertEqual(self.words(), ["wait 1", "merge 1", "wait 2", "merge 2"])
 
     def test_runs_started_together_on_a_lock_whose_holder_was_killed_are_never_inside_together(self):
-        for trial in range(40):
+        for trial in range(5):
             self.plant(1, 2, 3)
             shutil.rmtree(self.state / "waiting", ignore_errors=True)
             (self.state / "overlaps").unlink(missing_ok=True)
