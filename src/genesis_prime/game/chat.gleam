@@ -82,6 +82,14 @@ pub type Message {
   WhisperSent
 }
 
+/// A chat message of the client, read.
+pub type Asked {
+  /// 0x01C3, with the line the client sent.
+  LineAsked(line: SendChatLine)
+  /// 0x01D4, with the whisper the client sent.
+  WhisperAsked(whisper: SendWhisper)
+}
+
 /// What chat makes the game connection's rule carry out.
 pub type Effect {
   /// Send this message to the client, in the game wrapper under the

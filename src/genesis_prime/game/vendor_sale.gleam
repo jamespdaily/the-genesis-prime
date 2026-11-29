@@ -114,8 +114,8 @@ import genesis_prime/message/buyback_list.{BuybackList}
 import genesis_prime/message/buyback_removed
 import genesis_prime/message/float32
 import genesis_prime/message/item_place.{type ItemPlace}
-import genesis_prime/message/vendor_sale as vendor_sale_message
-import genesis_prime/message/vendor_sell_junk as vendor_sell_junk_message
+import genesis_prime/message/vendor_sale.{type VendorSale} as vendor_sale_message
+import genesis_prime/message/vendor_sell_junk.{type VendorSellJunk} as vendor_sell_junk_message
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/item_property
 import genesis_prime/store.{
@@ -142,6 +142,14 @@ pub const sale_message_id = vendor_sale_message.message_id
 
 /// The id of the message that sells all junk.
 pub const junk_message_id = vendor_sell_junk_message.message_id
+
+/// A sale message of the client, read.
+pub type Asked {
+  /// 0x0166: `quantity` items of the stack at a place.
+  StackAsked(request: VendorSale)
+  /// 0x0167: every junk stack.
+  JunkAsked(request: VendorSellJunk)
+}
 
 /// A sale message the client sent, with its body.
 pub type Request {

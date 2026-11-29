@@ -295,6 +295,27 @@ pub fn talkable(
   }
 }
 
+/// What a unit is to the rules of the character, which talk to units and read nothing
+/// else of the picture.
+pub type Fact {
+  /// A shown creature, as a click on it reads it.
+  Creature(talkable: Talkable)
+  /// A shown static object, as a click on it reads it.
+  Object(talkable: Talkable)
+  /// Another player's unit: a unit that is no creature or object.
+  AnotherPlayer
+}
+
+/// The units a character feature reads, by unit id, as they stand at one time.
+pub type Facts =
+  Dict(Int, Fact)
+
+/// The facts of every unit of the picture at monotonic time `now_ms`.
+pub fn facts(picture picture: Picture, now_ms now_ms: Int) -> Facts {
+  let _ = #(picture, now_ms)
+  todo as "stub"
+}
+
 /// The faction of a character, by its Faction2 id (Dominion 166, Exile 167), or
 /// `Error(Nil)` for any other.
 pub fn faction_of(faction_id faction_id: Int) -> Result(PlayerFaction, Nil) {

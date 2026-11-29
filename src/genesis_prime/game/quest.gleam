@@ -56,12 +56,12 @@ import genesis_prime/game/quest_log.{type QuestLog}
 import genesis_prime/game/shown.{type Picture}
 import genesis_prime/gap
 import genesis_prime/message/item_place
-import genesis_prime/message/quest_abandon
-import genesis_prime/message/quest_accept
-import genesis_prime/message/quest_ignore
-import genesis_prime/message/quest_mention
-import genesis_prime/message/quest_retry
-import genesis_prime/message/quest_track
+import genesis_prime/message/quest_abandon.{type QuestAbandon}
+import genesis_prime/message/quest_accept.{type QuestAccept}
+import genesis_prime/message/quest_ignore.{type QuestIgnore}
+import genesis_prime/message/quest_mention.{type QuestMention}
+import genesis_prime/message/quest_retry.{type QuestRetry}
+import genesis_prime/message/quest_track.{type QuestTrack}
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view.{type QuestView}
@@ -103,6 +103,22 @@ pub type Message {
   Track
   /// 0x035E, the player ignores a quest, or stops ignoring it.
   Ignore
+}
+
+/// A quest message of the client, read.
+pub type Asked {
+  /// 0x035B, with the quest and the place of the item it came by.
+  AcceptAsked(request: QuestAccept)
+  /// 0x0365.
+  RetryAsked(request: QuestRetry)
+  /// 0x035A.
+  AbandonAsked(request: QuestAbandon)
+  /// 0x0360.
+  MentionAsked(request: QuestMention)
+  /// 0x0364.
+  TrackAsked(request: QuestTrack)
+  /// 0x035E.
+  IgnoreAsked(request: QuestIgnore)
 }
 
 /// What the server does not read that a check of the client's needs.

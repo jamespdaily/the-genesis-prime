@@ -5,7 +5,7 @@
 import code_rule/no_decode_in_rules
 import code_rule/planted
 import code_rule/source.{SourceFile}
-import genesis_prime/game/routing.{Link, Unit}
+import genesis_prime/game/routing.{Character, CharacterAfterUnit, Link, Unit}
 import gleam/list
 import owned_test
 import unitest
@@ -101,6 +101,32 @@ pub fn a_rule_module_of_an_enforced_owner_decodes_no_client_message_test() -> Ni
       ),
       #(
         [
+          "import genesis_prime/message/quest_accept",
+          "",
+          "pub fn take(body: BitArray) {",
+          "  quest_accept.decode(body)",
+          "}",
+        ],
+        [Character, CharacterAfterUnit],
+        Character,
+        [4],
+        "a call of a message module's decode in a rule of the character is a breach",
+      ),
+      #(
+        [
+          "import genesis_prime/message/vendor_sale as sale",
+          "",
+          "pub fn take(body: BitArray) {",
+          "  sale.decode(body)",
+          "}",
+        ],
+        [Character, CharacterAfterUnit],
+        CharacterAfterUnit,
+        [4],
+        "a call of a message module's decode in a rule of the character after the unit is a breach",
+      ),
+      #(
+        [
           "import genesis_prime/message/play_character",
           "",
           "pub fn take(body: BitArray) {",
@@ -140,6 +166,10 @@ pub fn a_rule_module_of_an_enforced_owner_decodes_no_client_message_test() -> Ni
   // The rule modules of every owner whose switch is on.
   assert list.contains(no_decode_in_rules.enforced, Link)
     as "the link's switch is on"
+  assert list.contains(no_decode_in_rules.enforced, Character)
+    as "the character's switch is on"
+  assert list.contains(no_decode_in_rules.enforced, CharacterAfterUnit)
+    as "the switch of the character after the unit is on"
   list.each(no_decode_in_rules.enforced, fn(owner) {
     let modules = no_decode_in_rules.modules(owner:)
     assert modules != [] as "an enforced owner has rule modules to read"

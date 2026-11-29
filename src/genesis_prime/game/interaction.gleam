@@ -71,8 +71,8 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group.{type Unit, Unit}
 import genesis_prime/game/vendor.{type Vendor, type Vendors}
 import genesis_prime/gap
-import genesis_prime/message/dialog_responses_shown
-import genesis_prime/message/interaction_request
+import genesis_prime/message/dialog_responses_shown.{type DialogResponsesShown}
+import genesis_prime/message/interaction_request.{type InteractionRequest}
 import genesis_prime/shared/area
 import genesis_prime/shared/creature_combat.{type Hostile}
 import genesis_prime/shared/creature_path
@@ -97,6 +97,14 @@ pub type Message {
   Requested
   /// 0x0356, the client shows a dialog with more than one response.
   ResponsesShown
+}
+
+/// An interaction message of the client, read.
+pub type Asked {
+  /// 0x07EA.
+  RequestAsked(request: InteractionRequest)
+  /// 0x0356, which carries nothing.
+  ResponsesShownAsked(shown: DialogResponsesShown)
 }
 
 /// What the rule asks the connection to do.

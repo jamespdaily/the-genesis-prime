@@ -88,6 +88,16 @@ pub type Message {
   DeleteAsked
 }
 
+/// An inventory message of the client, read.
+pub type Asked {
+  /// 0x0182.
+  MoveRequested(request: item_move.ItemMove)
+  /// 0x017D.
+  SplitRequested(request: item_split.ItemSplit)
+  /// 0x0149.
+  DeleteRequested(request: item_delete.ItemDelete)
+}
+
 /// What the rule asks the connection to do.
 pub type Effect {
   /// Write a frame to the player's client.

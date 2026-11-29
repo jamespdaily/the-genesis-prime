@@ -31,6 +31,7 @@ import genesis_prime/table/spell4_base
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/dict
 import gleam/float
+import gleam/int
 import gleam/list
 import gleam/option
 import owned_test
@@ -1103,4 +1104,59 @@ fn with_health(
 ) -> shown.Shown {
   let assert ShownPlayer(state:) = player as "the helper is given a player"
   ShownPlayer(state: PlayerState(..state, health:, maximum_health:))
+}
+
+pub fn facts_hold_the_talkable_creatures_and_objects_as_of_the_units_now_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A click on a unit reads its row, life, disposition and range and not its unit type
+  // (`0x14047a060`, `0x1403add00`), so a creature and a static object are both held with
+  // what the click reads; another player is held as no creature or object, which the
+  // vendor's check answers differently from a unit that is not shown (`opcode.0x7ea`).
+  // A running creature is where its path puts it at the time asked (`creature_path.place_at`).
+  let assert ShownCreature(path: standing_path, ..) as from =
+    creature(x: 0.0, attackable: both, alive: True)
+  let start = creature_path.end(path: standing_path)
+  let running_path =
+    creature_path.Running(
+      from: start,
+      via: [],
+      to: start_place.moved(place: start, x: 0.0, y: 0.0, z: -20.0),
+      started_ms: 1000,
+      speed: 10.0,
+    )
+  let running = ShownCreature(..from, path: running_path)
+  let hostile = Hostile(exile: True, dominion: False)
+  let picture =
+    dict.from_list([
+      #(1, running),
+      #(2, creature(x: 2.0, attackable: both, alive: False)),
+      #(3, an_object()),
+      #(4, ShownPlayer(state: player_state_support.a_player())),
+      #(5, ShownCreature(..from, hostile_to: hostile)),
+    ])
+  let facts = shown.facts(picture:, now_ms: 2000)
+  assert dict.keys(facts) |> list.sort(int.compare) == [1, 2, 3, 4, 5]
+    as "every unit of the picture is held, a player too"
+  let assert Ok(shown.Creature(talkable: moving)) = dict.get(facts, 1)
+    as "a running creature is held as a creature"
+  assert moving.place
+    == creature_path.place_at(path: running_path, now_ms: 2000)
+    as "a creature running at 10 a second from 1000 ms is 10 along after a second"
+  assert moving.alive as "a creature that lives is alive"
+  assert moving.hit_radius == 3.0 as "the radius is its display's"
+  let assert Ok(shown.Creature(talkable: dead)) = dict.get(facts, 2)
+    as "a dead creature is held"
+  assert !dead.alive as "a creature the news says died is not alive"
+  let assert Ok(shown.Object(talkable: object)) = dict.get(facts, 3)
+    as "a static object is held as an object"
+  assert object.alive as "a static object is never created dead"
+  assert object.hit_radius == 0.5 as "the radius is its display's"
+  assert dict.get(facts, 4) == Ok(shown.AnotherPlayer)
+    as "another player is held as no creature or object"
+  let assert Ok(shown.Creature(talkable: foe)) = dict.get(facts, 5)
+    as "a hostile creature is held"
+  assert foe.hostile_to == hostile
+    as "which factions the creature is Hostile to is held for the click's disposition check"
+  assert shown.facts(picture:, now_ms: 1000) != facts
+    as "the facts are those of the time asked, not of the picture alone"
 }
