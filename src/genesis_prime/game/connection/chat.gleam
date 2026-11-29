@@ -24,7 +24,6 @@ import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/dev_command
 import genesis_prime/game/start_place
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request, Continue, TellChat}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/chat_channel
@@ -32,6 +31,7 @@ import genesis_prime/shared/chat_tell
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, LogWarning, OwnEffect, Unwatch, Watch,
 }
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/spawn
 import gleam/int
 import gleam/list
@@ -78,10 +78,18 @@ pub fn not_summoned_text(reason reason: map_message.NotSummoned) -> String {
 /// the world in the stay the line names.
 pub fn said_sent(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   said said: chat_tell.Said,
 ) -> exchange.Handled(Session) {
-  carry_chat(session:, effects: chat.said(chat: entered.character.chat, said:))
+  carry_chat(
+    session:,
+    effects: chat.said(
+      own_faction_id: entered.identity.faction_id,
+      map: entered.map,
+      incarnation: entered.incarnation,
+      said:,
+    ),
+  )
 }
 
 /// Turns what the chat decided into writes, tells, watches, group joins and log

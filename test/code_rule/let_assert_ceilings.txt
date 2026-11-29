@@ -52,7 +52,6 @@ genesis_prime/game/connection/life 1
 genesis_prime/game/connection/properties 1
 genesis_prime/game/connection/state 2
 genesis_prime/game/connection/viewers 1
-genesis_prime/game/connection/world 1
 genesis_prime/game/currency 1
 genesis_prime/game/departures 3
 genesis_prime/game/dev_command 3

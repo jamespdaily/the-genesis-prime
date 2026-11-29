@@ -19,6 +19,7 @@ import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/shared/unit_casts
 import genesis_prime/store.{AccountId}
 import genesis_prime/table/id.{Creature2Id}
+import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -38,15 +39,15 @@ fn told() -> dict.Dict(#(Int, Int), cast_state.Told) {
   ])
 }
 
-fn telling(entered: world_entry.Entered) -> world_entry.Entered {
-  world_entry.Entered(
+fn telling(entered: unit_state.State) -> unit_state.State {
+  unit_state.State(
     ..entered,
     cast: cast_state.State(..entered.cast, creature_told: told()),
   )
 }
 
-fn forgetting(entered: world_entry.Entered) -> world_entry.Entered {
-  world_entry.Entered(
+fn forgetting(entered: unit_state.State) -> unit_state.State {
+  unit_state.State(
     ..entered,
     cast: cast_state.State(..entered.cast, creature_told: dict.new()),
   )
@@ -58,7 +59,7 @@ type Row {
   Row(name: String, status: Status, holds_player: Bool, takes_a_send: Bool)
 }
 
-fn rows(entered entered: world_entry.Entered) -> List(Row) {
+fn rows(entered entered: unit_state.State) -> List(Row) {
   let holder = support.holder()
   let #(entering, _) =
     world_entry.take(
@@ -74,7 +75,16 @@ fn rows(entered entered: world_entry.Entered) -> List(Row) {
       False,
       False,
     ),
-    Row("in the world", InWorld(holder:, entered:), True, True),
+    Row(
+      "in the world",
+      InWorld(
+        holder:,
+        character: world_entry_support.a_character(),
+        unit: entered,
+      ),
+      True,
+      True,
+    ),
     Row(
       "a creature is summoned",
       asked(
@@ -126,16 +136,17 @@ fn rows(entered entered: world_entry.Entered) -> List(Row) {
 /// The status of a connection whose character has the ask `kind` out.
 fn asked(
   holder holder: hand_off.Holder,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   kind kind: character_ask.Kind,
 ) -> Status {
   Waiting(
     holder:,
     on: Asked(
-      entered: world_entry.Entered(
-        ..entered,
-        character: character.State(..entered.character, asking: Some(kind)),
+      character: character.State(
+        ..world_entry_support.a_character(),
+        asking: Some(kind),
       ),
+      unit: entered,
     ),
   )
 }

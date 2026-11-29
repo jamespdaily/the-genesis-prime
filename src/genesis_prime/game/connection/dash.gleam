@@ -10,17 +10,17 @@ import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/dash
 import genesis_prime/game/player_life
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{Continue}
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{type Now, LogWarning}
+import genesis_prime/unit/state as unit_state
 
 /// What the 0x015C or 0x00DE taken from inside 0x038C with the player in the world does.
 pub fn take_message(
   session session: Session,
   kind kind: dash.Kind,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   direction direction: Int,
 ) -> exchange.Handled(Session) {
   case

@@ -1,5 +1,5 @@
 //// The player's look on the game connection (genesis_prime/game/connection): its rule
-//// (genesis_prime/shared/look) is kept in the player's `Entered` beside its properties,
+//// (genesis_prime/shared/look) is kept in the player's `unit/state.State` beside its properties,
 //// and this module turns what the cast rule decides into the rule's inputs and carries
 //// out the slots that changed. No new process: the connection that owns the player
 //// speaks for its unit to each viewer, as it does for stealth and properties.
@@ -37,11 +37,11 @@
 //// - **A change that moves nothing is not told:** a disguise that shows what the slot
 ////   shows, a source already held, and an end of a source that is not held.
 //// - **A player not held in the world** (a save, a leave) takes no change: its look goes
-////   with its `Entered`.
+////   with its `unit/state.State`.
 //// - **Death:** the cast rule's `died` ends the modifiers of its casts (`CasterChangeEnds`),
 ////   so the look ends in the death's step and the restore 0x933 goes to the player and
 ////   its viewers in the order the cast rule gives the ends.
-//// - **Camp or the Holocrypt:** the viewers get `Removed` (0x355) and no 0x933; `Entered`
+//// - **Camp or the Holocrypt:** the viewers get `Removed` (0x355) and no 0x933; `unit/state.State`
 ////   and its look go, and the next stay's 0x262 holds the base visuals.
 //// - **The connection crashes:** the supervisor rebuilds it from storage, the map sends
 ////   its viewers `UnseenBy`, `Gone` writes their 0x355, and the next entry has the base
@@ -55,13 +55,13 @@
 
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/state.{type Session} as connection_state
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/item_visual.{type ItemVisual}
 import genesis_prime/shared/look
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type ConnectionEffect, type Effect}
+import genesis_prime/unit/state as unit_state
 import gleam/option.{None, Some}
 
 /// A disguise of the player's own spell starts (genesis_prime/game/cast
@@ -93,7 +93,7 @@ pub fn rebased(
 }
 
 /// The session with the look changed by `change`, and for the visuals it reports: the
-/// look held and everything told. The player's `Entered` is updated once.
+/// look held and everything told. The player's `unit/state.State` is updated once.
 fn changed(
   session session: Session,
   change change: fn(look.Look) -> #(look.Look, List(ItemVisual)),
@@ -102,7 +102,7 @@ fn changed(
     None -> #(session, [])
     Some(#(_, entered)) -> {
       let #(look, visuals) = change(entered.look)
-      let updated = world_entry.Entered(..entered, look:)
+      let updated = unit_state.State(..entered, look:)
       let session =
         connection_state.with_entered(session:, change: fn(_) { updated })
       case visuals {
@@ -116,7 +116,7 @@ fn changed(
 /// 0x933 to the player's client and `LookChanged` to the map, the same visuals.
 fn told(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   visuals visuals: List(ItemVisual),
 ) -> List(Effect(ConnectionEffect(Request))) {
   [

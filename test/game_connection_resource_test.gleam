@@ -19,7 +19,6 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/float32
 import genesis_prime/message/unit_float_stat_changed.{
@@ -35,6 +34,7 @@ import genesis_prime/shared/strike_tell
 import genesis_prime/step.{type ConnectionStep, Now, OwnEvent, TimerFired}
 import genesis_prime/store.{Character}
 import genesis_prime/table/id.{ClassId}
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
@@ -472,7 +472,8 @@ pub fn a_gain_of_a_fired_cast_moves_the_resource_and_raises_no_resource_event_te
       let session =
         game_connection_support.session_in(status: connection_state.InWorld(
           holder: game_connection_support.holder(),
-          entered: world_entry.Entered(..entered, cast: held),
+          character: world_entry_support.a_character(),
+          unit: unit_state.State(..entered, cast: held),
         ))
       let #(session, written) =
         casting.cast_effects(

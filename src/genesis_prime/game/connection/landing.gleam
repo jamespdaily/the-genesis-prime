@@ -37,7 +37,6 @@ import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/held_changes
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
-import genesis_prime/game/world_entry
 import genesis_prime/gap
 import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/map/message as map_message
@@ -47,6 +46,7 @@ import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/dict
@@ -58,7 +58,7 @@ import gleam/option.{None, Some}
 pub fn struck(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   strike strike: strike_tell.PlayerStrike,
 ) -> exchange.Handled(Session) {
   let #(life, outcome, effects) =
@@ -122,7 +122,7 @@ pub fn ended(
 pub fn changed(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   change change: player_change.PlayerChange,
 ) -> exchange.Handled(Session) {
   case change {
@@ -153,7 +153,7 @@ pub fn changed(
                   effect:,
                   trigger: held_changes.trigger_of(told: change),
                 )
-              world_entry.Entered(..entered, held:)
+              unit_state.State(..entered, held:)
             })
           Continue(session, effects)
         }
@@ -165,7 +165,7 @@ pub fn changed(
         Ok(#(held, by)) if by == from -> {
           let session =
             connection_state.with_entered(session:, change: fn(entered) {
-              world_entry.Entered(..entered, held:)
+              unit_state.State(..entered, held:)
             })
           let #(session, effects) = ended(session:, now:, source:)
           let #(session, finished) = orphans_finished(session:)
@@ -192,7 +192,7 @@ pub fn changed(
 fn cast_went(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   from from: UnitAddress,
   cast_id cast_id: Int,
 ) -> exchange.Handled(Session) {
@@ -260,7 +260,7 @@ pub fn caster_removed(
 /// one of them gets one tell, the player's unit and the
 /// events it waits for in the order they were raised. A dead player tells nobody.
 pub fn events_told(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   events events: List(proc_event.Event),
 ) -> List(Effect(ConnectionEffect(Request))) {
   use <- bool.guard(
@@ -309,7 +309,7 @@ fn released_ended(
       let #(held, sources) = release(entered.held)
       let session =
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(..entered, held:)
+          unit_state.State(..entered, held:)
         })
       let #(session, effects) =
         list.fold(sources, #(session, []), fn(so_far, source) {
@@ -371,7 +371,7 @@ fn orphans_finished(
       use <- bool.guard(when: done == [], return: #(session, []))
       let session =
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(
+          unit_state.State(
             ..entered,
             client_casts: client_casts.orphans_ended(
               casts: entered.client_casts,

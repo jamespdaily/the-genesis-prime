@@ -698,9 +698,12 @@ pub fn a_worn_item_move_the_store_has_not_answered_ends_the_connection_and_the_n
     as "the connection ends with 0x036A reason 8"
   // The store never saved the move, so the next entry holds the chest still.
   let character = game_connection_support.world_character()
-  let #(_, entered) =
-    world_entry_support.entry(tables: character_tables.shared(), character:)
-  assert entered.character.gear.properties.armor == 250.0
+  let #(_, played, _) =
+    world_entry_support.entry_played(
+      tables: character_tables.shared(),
+      character:,
+    )
+  assert played.gear.properties.armor == 250.0
     as "the next entry builds its gear from the items the store holds: the chest is worn, so the Engineer's armor is 250"
 }
 

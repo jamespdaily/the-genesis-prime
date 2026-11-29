@@ -27,7 +27,7 @@
 ////   player (genesis_prime/world_map/map), with the body's visuals and the loadout,
 ////   and answers 0x262's record and the typed loadout. `joined` works out the gear
 ////   from the items the character holds at location 0 (genesis_prime/shared/gear), which
-////   `Entered` keeps, writes its item visuals and properties into the record, and sends
+////   `unit/state.State` keeps, writes its item visuals and properties into the record, and sends
 ////   it with the health the player enters at as stat 0. A level the tables have no Base
 ////   Health row for is `GearFault`: the connection is ended with an error. A play enters at the health its last save kept,
 ////   capped at the maximum, and at full health when none was kept; the
@@ -132,7 +132,7 @@
 ////   is `Error(Nil)`, as character select gives, and the
 ////   rule treats it as a bug.
 //// - **The address** (genesis_prime/world_map/unit_address) is the one the map issues
-////   each join and names in `Joined`; `Entered` is built from that answer and keeps it,
+////   each join and names in `Joined`; `unit/state.State` is built from that answer and keeps it,
 ////   so a connection waiting for its join holds none, and takes a message another
 ////   process sent to the player's unit only when it names that one.
 //// - **Instance 0** for every world: open worlds share one instance
@@ -145,29 +145,23 @@ import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
 import genesis_prime/game/barrier.{type Barrier}
 import genesis_prime/game/buyback.{type Buyback, Buyback}
-import genesis_prime/game/camp
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/character.{Saves, State as CharacterState}
+import genesis_prime/game/character.{
+  type State as CharacterState, Saves, State as CharacterState,
+}
 import genesis_prime/game/character_state
 import genesis_prime/game/chat
-import genesis_prime/game/client_casts
-import genesis_prime/game/copies
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/departures
 import genesis_prime/game/experience
-import genesis_prime/game/held_changes
 import genesis_prime/game/inventory
 import genesis_prime/game/limited_action_set
-import genesis_prime/game/move_stamp
 import genesis_prime/game/movement
 import genesis_prime/game/objective
-import genesis_prime/game/player_address
 import genesis_prime/game/player_life
 import genesis_prime/game/quest_log.{type QuestLog}
 import genesis_prime/game/reward_property
 import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/strike
 import genesis_prime/game/tutorial
 import genesis_prime/game/visibility
 import genesis_prime/gap
@@ -185,6 +179,9 @@ import genesis_prime/message/reward_properties
 import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/message/unit_is_player.{UnitIsPlayer}
 import genesis_prime/shared/amp_spec
+import genesis_prime/shared/character_address.{
+  type CharacterAddress, CharacterAddress,
+}
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/copy.{Revisions}
@@ -204,6 +201,10 @@ import genesis_prime/table/id.{
   type PrerequisiteId, type Spell4BaseId, type UnitProperty2Id,
 }
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/message.{
+  type Arrival, ArrivesFromPlay, ArrivesFromWorld, Identity, UnitStart,
+}
+import genesis_prime/unit/state.{Derived} as unit_state
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/map
 import genesis_prime/world_map/map_id.{type MapId, MapId}
@@ -294,7 +295,7 @@ pub opaque type State {
     /// At the Holocrypt's join, the unit the character leaves and its barrier, which the
     /// character keeps (a held frame, an intent unsettled) until the new unit is attached
     /// (`Attached`); a play has none and starts a barrier of its own.
-    previous: Option(#(UnitAddress, Barrier)),
+    previous: Option(#(CharacterAddress, UnitAddress, Barrier)),
     saved_health: Option(Int),
     experience: Int,
     items: List(store.HeldItem),
@@ -334,12 +335,31 @@ pub type Loaded {
   Fault(text: String)
 }
 
+/// What a join starts its unit from beside the character: the play the link numbered (a
+/// play's character is named by it, and a map change keeps the earlier one), the counters of
+/// the connection's life the unit goes on from, and the seed of its random stream, made from
+/// a label the join names (the incarnation and the unit's number).
+pub type Origin {
+  Origin(
+    play: Int,
+    move_seq: Int,
+    report_seq: Int,
+    unrelayed_logged: Set(Int),
+    seed: fn(BitArray) -> BitArray,
+  )
+}
+
 /// What the map's answer to the join leads to.
 pub type Joined {
   /// The player is in the world: what it keeps, and the messages that put it
   /// there, and the system line to write after them and the chat burst, when the
   /// entry carries one.
-  InTheWorld(entered: Entered, effects: List(Effect), told: Option(String))
+  InTheWorld(
+    character: CharacterState,
+    unit: unit_state.State,
+    effects: List(Effect),
+    told: Option(String),
+  )
   /// The map refused the character (`map_message.NotJoined`); character select refuses
   /// the play, as it does for a character with no saved place.
   NotInTheWorld(character_id: Int, warning: String)
@@ -353,109 +373,9 @@ pub type Joined {
   ActionSlotFault(text: String)
 }
 
-/// A player in the world: its character and what the character holds
-/// (genesis_prime/game/character), the place it entered this stay at, the
-/// address the map issued for its join, its map, the run of the map that took it, which the
-/// rule watches as `Map(map, incarnation)`, its unit id, the
-/// origin of the map's clock (`Joined` carries it), its loadout (typed, from the
-/// tables: the abilities and the innate), its own 0x262 record
-/// (`Joined`'s unit, which the connection sends the players who see it), who
-/// sees it, the units its own client shows, the casts of other units its client
-/// has been sent the start of, where it stands
-/// (genesis_prime/game/movement), whether its client has sent the stay's first 0xF2, its
-/// health, shield and the creatures it fights (genesis_prime/game/player_life),
-/// and whether it is camping
-/// (genesis_prime/game/camp), its casts (genesis_prime/game/cast) and the rounds of
-/// its strikes (genesis_prime/game/strike), which the rule keeps up to date. A player that has
-/// just entered is not camping, has no viewers and shows no unit: the map's
-/// `SeenBy` and `UnseenBy` keep `viewers`, the connections whose players see
-/// this one, each with its player's unit id as the map named them, the
-/// connection sends everything about the player's own unit to them, and `shown`
-/// and `gone` are the units its client holds and the ones the map reported gone
-/// (genesis_prime/game/connection).
-pub type Entered {
-  Entered(
-    /// The character the player plays and what it holds (genesis_prime/game/character).
-    character: character.State,
-    /// What the player's unit holds of the character's values it reads, each with the
-    /// revision it was applied at (genesis_prime/game/copies).
-    copies: copies.Copies,
-    entered_at: Place,
-    address: UnitAddress,
-    map: MapId,
-    incarnation: Int,
-    unit_id: Int,
-    unit: UnitCreatePlayer,
-    loadout: Loadout,
-    clock_origin_ms: Int,
-    viewers: Dict(UnitAddress, player_address.Viewer),
-    shown: shown.Picture,
-    /// The casts the client holds that the connection must end, each by its caster's
-    /// frames, by an ally's tell or by the player's own ledger
-    /// (genesis_prime/game/client_casts).
-    client_casts: client_casts.Casts,
-    gone: Set(Int),
-    /// What the viewer holds of the moves of the players' units it is sent: the sight
-    /// of each unit and the chunks held for the map's notice of their generation, which end
-    /// with the stay (genesis_prime/game/move_stamp).
-    viewing: move_stamp.Viewing,
-    movement: movement.State,
-    readiness: Readiness,
-    life: player_life.Life,
-    /// The player's properties, each with its base and value
-    /// (genesis_prime/shared/unit_properties): the connection owns them beside the life
-    /// and the cast, applies a modifier of its own spell to them, and hands the
-    /// strike, the damage, the defence and the regeneration the values they read.
-    properties: unit_properties.Properties,
-    /// The player's look, its item visuals and the disguises of its own spells held over
-    /// them (genesis_prime/shared/look): the connection owns it beside the properties.
-    look: look.Look,
-    /// The changes other players' casts hold on the player, by caster
-    /// (genesis_prime/game/held_changes): empty at each entry, and gone with the entry at
-    /// a camp or a leave.
-    held: held_changes.Held,
-    resources: class_resource.Resources,
-    camp: camp.Camp,
-    cast: cast_state.State,
-    strike: strike.State,
-    /// The visibility prerequisites of the world that fail for the player, as the
-    /// join named them and the connection's end-of-step check last told its map
-    /// (genesis_prime/game/connection/visibility_check): a change from this set is
-    /// what the connection tells the map.
-    hidden: Set(PrerequisiteId),
-    /// The place the player's departures terminal lands it at
-    /// (genesis_prime/game/departures), kept from the end of its cast until the move
-    /// begins; none otherwise.
-    departing: Option(Place),
-  )
-}
-
-/// Whether the player's client has finished loading the world: the connection
-/// tells its map `Ready` once, at the stay's first 0xF2 (`opcode.0xf2`), so no
-/// creature fights a loading player.
-pub type Readiness {
-  ClientLoading
-  /// Loading after the Holocrypt's join. The client moved its ghost until the
-  /// join's 0xAD reached it, which removes every unit and its control
-  /// (`opcode.0x637`, 0x1403b6de0): a ghost's 0x637 sent before it arrives is
-  /// taken in this stay, and is dropped as the ghost's until the stay's first
-  /// 0xF2. A body's 0x637 before that 0xF2 is dropped too; the body stands at
-  /// the Holocrypt place the join gave, and its next move is taken.
-  InWorldLoading
-  /// The server moved the player inside its world with 0x83c, 0x639, 0x638 and a 0x636
-  /// whose value is `echo_value` (`in_world_move`): the client's 0x637 sent before it has taken
-  /// the placement came from the old place and is dropped, as a ghost's is. The 0x635 that
-  /// echoes `echo_value` lifts it and returns the player to `before`, the readiness the move
-  /// replaced (`ClientLoading`, `InWorldLoading` or `ClientReady`, never `Placed`), so a
-  /// player whose terrain was not ready still has its map told when it is; the entry's 0x635
-  /// echoes 0, which does not lift it.
-  Placed(echo_value: Int, before: Readiness)
-  ClientReady
-}
-
 /// The player's own unit and where it stands, which a creature that faces the player is
 /// turned toward (genesis_prime/game/shown `pose_of`).
-pub fn viewer(entered entered: Entered) -> shown.Viewer {
+pub fn viewer(entered entered: unit_state.State) -> shown.Viewer {
   shown.Viewer(
     unit_id: entered.unit_id,
     place: movement.place(entered.movement),
@@ -466,10 +386,10 @@ pub fn viewer(entered entered: Entered) -> shown.Viewer {
 /// `now_ms` (genesis_prime/game/shown `with_resolved`): called before a move or news changes
 /// where a creature or the unit it faces stands.
 pub fn with_creatures_resolved(
-  entered entered: Entered,
+  entered entered: unit_state.State,
   now_ms now_ms: Int,
-) -> Entered {
-  Entered(
+) -> unit_state.State {
+  unit_state.State(
     ..entered,
     shown: shown.with_resolved(
       picture: entered.shown,
@@ -477,34 +397,6 @@ pub fn with_creatures_resolved(
       viewer: viewer(entered:),
     ),
   )
-}
-
-/// The readiness a move replaces: a placed player's own `before`, any other as it is, so
-/// a move before the echo of another keeps the readiness before both.
-pub fn before_the_move(readiness readiness: Readiness) -> Readiness {
-  case readiness {
-    Placed(before:, ..) -> before
-    ClientLoading | InWorldLoading | ClientReady -> readiness
-  }
-}
-
-/// Whether the map has been told the player is ready, which the stay's first 0xF2 does.
-pub fn told_ready(readiness readiness: Readiness) -> Bool {
-  case readiness {
-    ClientReady -> True
-    ClientLoading | InWorldLoading -> False
-    Placed(before:, ..) -> told_ready(readiness: before)
-  }
-}
-
-/// The readiness once the stay's first 0xF2 is taken: ready, and a placed player is
-/// ready for when its placement is taken.
-pub fn terrain_loaded(readiness readiness: Readiness) -> Readiness {
-  case readiness {
-    Placed(echo_value:, before:) ->
-      Placed(echo_value:, before: terrain_loaded(readiness: before))
-    ClientLoading | InWorldLoading | ClientReady -> ClientReady
-  }
 }
 
 /// 0x636 for the body of a player that enters alive. A player that enters dead
@@ -963,6 +855,7 @@ pub fn joined(
   scripts scripts: objective.ScriptRows,
   held_objectives held_objectives: Set(Int),
   tables tables: table_store.Tables,
+  origin origin: Origin,
   now now: Now,
 ) -> Result(Joined, Nil) {
   case state {
@@ -1057,7 +950,8 @@ pub fn joined(
             )
             |> with_shield_stat(worn:, shield: player_life.shield(life:))
           let unit_id = unit.unit_id
-          let #(carried_unit, carried) = attachment(previous:, address:)
+          let #(carried_character, carried_unit, carried) =
+            attachment(previous:, address:, play: origin.play)
           // Each join starts a unit that numbers its spends from 1, and an earlier unit's spends are
           // dropped by address, so no spend is answered at a join.
           let spend_answered = 0
@@ -1078,83 +972,95 @@ pub fn joined(
               tables:,
               now:,
             )
-          Ok(InTheWorld(
-            entered: Entered(
-              character: CharacterState(
-                loaded: character,
-                character_id: character.character_id,
-                items:,
-                currencies:,
-                vendor: None,
-                buyback:,
-                experience:,
-                quests:,
-                action_sets:,
-                buttons:,
-                completing:,
-                gear: worn,
-                chat: chat.new(
-                  speaker: chat_tell.Speaker(
-                    realm_id:,
-                    character_id: character_id_number,
-                    name: character.name,
-                    faction_id: character.faction_id,
-                    unit_id:,
-                    map:,
-                    incarnation:,
-                  ),
-                  next_whisper:,
+          let bars = limited_action_set.held_bars(saved: action_sets)
+          let quests_copy = character.quests_copy(quests:, buttons:)
+          let unit_state =
+            unit_state.new(
+              start: UnitStart(
+                character: carried_character,
+                identity: Identity(
+                  race_id: character.race_id,
+                  class_id: character.class_id,
+                  faction_id: character.faction_id,
+                  gender: character.gender,
+                  path: character.path,
                 ),
-                saves:,
-                unit: carried_unit,
-                barrier: carried,
-                sent_quests: character.quests_copy(quests:, buttons:),
-                spend_answered:,
-                report: Some(unit_report.Report(
-                  revision: 0,
-                  place:,
-                  health: Some(player_life.saved_health(life:)),
-                )),
-                pulling: None,
-                asking: None,
-                leaving: None,
-                rolling: None,
-                logged: set.new(),
-              ),
-              copies: copies.entering(
-                bars: limited_action_set.held_bars(saved: action_sets),
-                quests: character.quests_copy(quests:, buttons:),
+                arrival: arrival_of(entry:),
+                place:,
+                hidden:,
+                bars:,
+                quests: quests_copy,
                 items:,
-                answered: spend_answered,
                 gear: worn,
                 revisions: carried.sent,
+                move_seq: origin.move_seq,
+                report_seq: origin.report_seq,
+                unrelayed_logged: origin.unrelayed_logged,
+                seed: origin.seed(<<
+                  incarnation:size(64),
+                  unit_address.number(address:):size(64),
+                >>),
               ),
-              entered_at: place,
-              address:,
-              map:,
-              incarnation:,
-              unit_id:,
-              unit:,
+              derived: Derived(
+                map:,
+                address:,
+                incarnation:,
+                unit_id:,
+                unit:,
+                loadout:,
+                clock_origin_ms:,
+                movement:,
+                life:,
+                properties:,
+                look: look.new(base: unit.tail.item_visuals),
+                resources:,
+              ),
+            )
+          Ok(InTheWorld(
+            character: CharacterState(
+              loaded: character,
+              character_id: character.character_id,
+              items:,
+              currencies:,
+              vendor: None,
+              buyback:,
+              experience:,
+              quests:,
+              action_sets:,
+              buttons:,
+              completing:,
+              gear: worn,
+              chat: chat.new(
+                speaker: chat_tell.Speaker(
+                  realm_id:,
+                  character_id: character_id_number,
+                  name: character.name,
+                  faction_id: character.faction_id,
+                  unit_id:,
+                  map:,
+                  incarnation:,
+                ),
+                next_whisper:,
+              ),
+              saves:,
+              unit: carried_unit,
+              address: carried_character,
               loadout:,
-              clock_origin_ms:,
-              viewers: dict.new(),
-              shown: dict.new(),
-              client_casts: client_casts.new(),
-              gone: set.new(),
-              viewing: move_stamp.new(),
-              movement:,
-              readiness: readiness_of(entry:),
-              life:,
-              properties:,
-              look: look.new(base: unit.tail.item_visuals),
-              held: held_changes.new(),
-              resources:,
-              camp: camp.none(),
-              cast: cast_state.new(),
-              strike: strike.new(),
-              hidden:,
-              departing: None,
+              barrier: carried,
+              sent_quests: quests_copy,
+              spend_answered:,
+              report: Some(unit_report.Report(
+                revision: 0,
+                place:,
+                health: Some(player_life.saved_health(life:)),
+              )),
+              pulling: None,
+              asking: None,
+              leaving: None,
+              rolling: None,
+              logged: set.new(),
             ),
+            unit: unit_state,
             effects: list.flatten([
               [
                 enter_world(place: sent),
@@ -1333,13 +1239,12 @@ fn with_saved_bars(
   }
 }
 
-/// What the player's client does until its stay's first 0xF2: a play loads the
-/// world as it was told to, and the Holocrypt's join leaves the ghost moving
-/// until the join's 0xAD reaches it (`InWorldLoading`).
-fn readiness_of(entry entry: Entry) -> Readiness {
+/// Which way the player comes into the world, which the readiness its client starts the stay
+/// in follows from (`unit/state.new`).
+fn arrival_of(entry entry: Entry) -> Arrival {
   case entry {
-    PlayEntry(..) -> ClientLoading
-    InWorldEntry(..) -> InWorldLoading
+    PlayEntry(..) -> ArrivesFromPlay
+    InWorldEntry(..) -> ArrivesFromWorld
   }
 }
 
@@ -1457,7 +1362,8 @@ fn character_state_sent(entry entry: Entry) -> List(Effect) {
 /// gives). The system line `told`, when there is one, is written after the entry
 /// burst. The map's answer comes back to `joined`, as at a play.
 pub fn rejoining(
-  entered entered: Entered,
+  character character: CharacterState,
+  unit unit: unit_state.State,
   place place: Place,
   health health: Option(Int),
   told told: Option(String),
@@ -1466,20 +1372,20 @@ pub fn rejoining(
   visibility visibility: Dict(Int, List(Prerequisite)),
 ) -> #(State, List(Effect)) {
   joining(
-    character: entered.character.loaded,
+    character: character.loaded,
     place:,
-    movement: movement.placed(state: entered.movement, place:),
-    saves: entered.character.saves,
-    previous: Some(#(entered.character.unit, entered.character.barrier)),
+    movement: movement.placed(state: unit.movement, place:),
+    saves: character.saves,
+    previous: Some(#(character.address, character.unit, character.barrier)),
     saved_health: health,
-    experience: entered.character.experience,
-    items: entered.character.items,
-    currencies: entered.character.currencies,
-    quests: entered.character.quests,
-    action_sets: limited_action_set.rows(saved: entered.character.action_sets),
-    buyback: entered.character.buyback,
+    experience: character.experience,
+    items: character.items,
+    currencies: character.currencies,
+    quests: character.quests,
+    action_sets: limited_action_set.rows(saved: character.action_sets),
+    buyback: character.buyback,
     connection:,
-    entry: InWorldEntry(completing: entered.character.completing, told:),
+    entry: InWorldEntry(completing: character.completing, told:),
     tables:,
     visibility:,
   )
@@ -1494,7 +1400,7 @@ fn joining(
   place place: Place,
   movement movement: movement.State,
   saves saves: character.Saves,
-  previous previous: Option(#(UnitAddress, Barrier)),
+  previous previous: Option(#(CharacterAddress, UnitAddress, Barrier)),
   saved_health saved_health: Option(Int),
   experience experience: Int,
   items items: List(store.HeldItem),
@@ -1784,12 +1690,14 @@ pub fn gaps() -> List(gap.Entry) {
 /// unit with a barrier made with no copy sent, at the Holocrypt's join the unit it leaves and
 /// the barrier it keeps, until `Attached` names the new one.
 fn attachment(
-  previous previous: Option(#(UnitAddress, Barrier)),
+  previous previous: Option(#(CharacterAddress, UnitAddress, Barrier)),
   address address: UnitAddress,
-) -> #(UnitAddress, Barrier) {
+  play play: Int,
+) -> #(CharacterAddress, UnitAddress, Barrier) {
   case previous {
-    Some(#(left, kept)) -> #(left, kept)
+    Some(#(character, left, kept)) -> #(character, left, kept)
     None -> #(
+      CharacterAddress(play:),
       address,
       barrier.new(revisions: Revisions(
         bars: 0,

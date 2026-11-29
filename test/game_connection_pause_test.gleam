@@ -61,7 +61,8 @@ fn playing(paused paused: Bool) -> Session {
   Session(
     ..game_connection_support.session_in(status: InWorld(
       holder: game_connection_support.holder(),
-      entered: world_entry_support.entered_after(clock_origin_ms: 600),
+      character: world_entry_support.a_character(),
+      unit: world_entry_support.entered_after(clock_origin_ms: 600),
     )),
     paused:,
   )

@@ -545,6 +545,10 @@ pub type Rule {
   ServiceAskers
   /// A reference to `store.character_id`, which makes a character id from an Int.
   CharacterIdMakers
+  /// Each constructor of the type `type_name` in the unit's message module has a field
+  /// `field` of the type `field_type`: a message of the character names its sender, so the unit
+  /// takes it only from the character it is attached to (the Design of #1483, 4.2a).
+  SenderNamed(type_name: String, field: String, field_type: String)
 }
 
 /// The name a row's breaches carry.
@@ -562,6 +566,7 @@ pub fn rule_name(rule rule: Rule) -> String {
     NoDecode(..) -> "no decode in rules"
     ServiceAskers -> "service askers"
     CharacterIdMakers -> "character id makers"
+    SenderNamed(..) -> "sender named"
   }
 }
 
@@ -620,6 +625,8 @@ pub const map_message_types = [
 
 const map_message_path = "src/genesis_prime/map/message.gleam"
 
+const unit_message_path = "src/genesis_prime/unit/message.gleam"
+
 const game_path = "src/genesis_prime/game/"
 
 /// The routing row of a message inside 0x038C.
@@ -661,6 +668,13 @@ pub fn rules() -> List(Rule) {
     ],
     [MessageModule(types: map_message_types), UnitRef, QuestLogImport(rows:)],
     [QuestViewBuilder, ServiceAskers, CharacterIdMakers],
+    [
+      SenderNamed(
+        type_name: "CharacterMessage",
+        field: "from",
+        field_type: "CharacterAddress",
+      ),
+    ],
     list.map(unit_fact_features, fn(feature) {
       UnitFacts(
         feature: feature.0,
@@ -686,6 +700,7 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
     QuestLogImport(..) -> repository.sources(under: ["src"])
     QuestViewBuilder -> repository.sources(under: ["src", "dev", "test"])
     CharacterIdMakers -> repository.sources(under: ["src", "dev"])
+    SenderNamed(..) -> [read_file(unit_message_path)]
     UnitFacts(feature:, ..) -> [read_file(game_path <> feature <> ".gleam")]
     NoDecode(owner:, ..) -> list.map(no_decode_modules(owner:), read_file)
   }
@@ -727,7 +742,8 @@ pub fn breaches(
     | UnitFacts(..)
     | NoDecode(..)
     | ServiceAskers
-    | CharacterIdMakers ->
+    | CharacterIdMakers
+    | SenderNamed(..) ->
       list.flat_map(files, fn(file) { file_breaches(rule:, file:) })
   }
 }
@@ -738,6 +754,8 @@ fn file_breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
     LevelTable(..) | LevelImports(..) | RootImports(..) | SharedFolder(..) ->
       breaches(rule:, files: [file])
     MessageModule(types:) -> message_module_breaches(file:, types:)
+    SenderNamed(type_name:, field:, field_type:) ->
+      sender_breaches(file:, type_name:, field:, field_type:)
     UnitRef ->
       syntax.numbered_lines(file:)
       |> list.filter(fn(numbered) { string.contains(numbered.1, "UnitRef") })
@@ -823,6 +841,70 @@ fn message_module_breaches(
       int.compare(first.line, second.line)
     }),
   )
+}
+
+// ── The sender of a message ─────────────────────────────────────────────────
+
+/// A breach at line 1 when the file defines no type `type_name`, and for each of its
+/// constructors with no field labelled `field` of the type `field_type`, at the constructor's
+/// line.
+fn sender_breaches(
+  file file: SourceFile,
+  type_name type_name: String,
+  field field: String,
+  field_type field_type: String,
+) -> List(Breach) {
+  let module = syntax.parse(file)
+  case
+    list.find(module.custom_types, fn(definition) {
+      definition.definition.name == type_name
+    })
+  {
+    Error(Nil) -> [
+      Breach(
+        path: file.path,
+        line: 1,
+        rule: "the message module defines no type " <> type_name,
+      ),
+    ]
+    Ok(definition) ->
+      definition.definition.variants
+      |> list.filter(fn(variant) {
+        !list.any(variant.fields, fn(variant_field) {
+          case variant_field {
+            glance.LabelledVariantField(
+              item: glance.NamedType(name:, ..),
+              label:,
+            ) -> label == field && name == field_type
+            glance.LabelledVariantField(..)
+            | glance.UnlabelledVariantField(..) -> False
+          }
+        })
+      })
+      |> list.map(fn(variant) {
+        Breach(
+          path: file.path,
+          line: constructor_line(file:, name: variant.name),
+          rule: variant.name
+            <> " names no sender: a message of the character has `"
+            <> field
+            <> ": "
+            <> field_type
+            <> "`",
+        )
+      })
+  }
+}
+
+/// The line, counted from 1, that starts the constructor `name`, or 1.
+fn constructor_line(file file: SourceFile, name name: String) -> Int {
+  syntax.numbered_lines(file:)
+  |> list.find(fn(numbered) {
+    string.starts_with(string.trim_start(numbered.1), name <> "(")
+    || string.trim(numbered.1) == name
+  })
+  |> result.map(fn(numbered) { numbered.0 })
+  |> result.unwrap(1)
 }
 
 // ── The quest view ──────────────────────────────────────────────────────────

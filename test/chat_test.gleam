@@ -234,9 +234,8 @@ fn nothing_told(effects: List(chat.Effect)) -> Bool {
 }
 
 fn reader_of(speaker: chat_tell.Speaker) -> List(chat.Effect) {
-  let reader = chat_of(speaker)
-  chat.said(
-    reader,
+  said_to(
+    speaker,
     Said(
       speaker: Speaker(..speaker, name: "Zed Other"),
       line: Line(
@@ -314,17 +313,15 @@ pub fn the_speaker_tells_its_map_the_line_once_on_its_own_channel_type_test() ->
 pub fn a_viewer_writes_one_0x1c8_with_every_field_the_design_lists_test() -> Nil {
   use <- owned_test.run(5000)
   let viewer =
-    chat_of(
-      Speaker(
-        ..speaker(),
-        character_id: 9,
-        name: "Zed Other",
-        faction_id: 166,
-        unit_id: 6,
-      ),
+    Speaker(
+      ..speaker(),
+      character_id: 9,
+      name: "Zed Other",
+      faction_id: 166,
+      unit_id: 6,
     )
   let effects =
-    chat.said(
+    said_to(
       viewer,
       Said(
         speaker: speaker(),
@@ -368,11 +365,9 @@ pub fn bcrossfaction_is_1_only_when_the_factions_differ_on_every_channel_test() 
     fn(channel) {
       let told = fn(reader_faction) {
         let reader =
-          chat_of(
-            Speaker(..speaker(), character_id: 9, faction_id: reader_faction),
-          )
+          Speaker(..speaker(), character_id: 9, faction_id: reader_faction)
         let effects =
-          chat.said(
+          said_to(
             reader,
             Said(
               speaker: speaker(),
@@ -396,7 +391,7 @@ pub fn bcrossfaction_is_1_only_when_the_factions_differ_on_every_channel_test() 
 
 pub fn a_viewer_drops_a_line_naming_another_map_or_another_run_of_the_map_test() -> Nil {
   use <- owned_test.run(5000)
-  let reader = chat_of(Speaker(..speaker(), character_id: 9))
+  let reader = Speaker(..speaker(), character_id: 9)
   let line =
     Line(
       channel_type: chat_channel.Say,
@@ -410,7 +405,7 @@ pub fn a_viewer_drops_a_line_naming_another_map_or_another_run_of_the_map_test()
       Speaker(..speaker(), incarnation: run + 1),
     ],
     fn(other) {
-      assert chat.said(reader, Said(speaker: other, line:)) == []
+      assert said_to(reader, Said(speaker: other, line:)) == []
         as "a line from another map or run is dropped, as unit news is: the unit id there may name another unit (server choice)"
     },
   )
@@ -2537,4 +2532,18 @@ fn failed_frame_of(target target: String, message_id message_id: Int) -> Frame {
       chat_message_id: message_id,
     ))
   Frame(message_id: whisper_failed.message_id, body:)
+}
+
+/// What `reader`, a player in the world, writes for a line of local chat the map relayed: the
+/// unit's call, which reads the reader's faction, map and run.
+fn said_to(
+  reader: chat_tell.Speaker,
+  said: chat_tell.Said,
+) -> List(chat.Effect) {
+  chat.said(
+    own_faction_id: reader.faction_id,
+    map: reader.map,
+    incarnation: reader.incarnation,
+    said:,
+  )
 }

@@ -1,6 +1,6 @@
 //// What a unit holds from other units' casts: the changes a caster's cast put on it,
 //// and the tells between a caster's connection and the connection of a player that holds
-//// one. A pure ledger, kept by the player's connection (`Entered.held`) and by a
+//// one. A pure ledger, kept by the player's connection (`State.held`) and by a
 //// creature, so the two end a caster's changes by one rule; a caster is named by its
 //// unit address on both sides.
 ////

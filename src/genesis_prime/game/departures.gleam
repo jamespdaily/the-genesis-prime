@@ -6,7 +6,7 @@
 ////   ├ closed ─▶ 0x7fc, no 0x7fd
 ////   └ open ─▶ 0x7fd ─▶ yes ─▶ the cast's Activated(unit, creature)
 //// Activated ─▶ landing ─ Ok(place) ─▶ objective.Used counts what is open
-////                                      ─▶ Entered.departing = Some(place), 0 ms `timer`
+////                                      ─▶ State.departing = Some(place), 0 ms `timer`
 //// timer ─▶ connection/departures.due ─▶ leave the tutorial map, join the landing's
 //// world entry ─▶ recovered ─▶ a login between the count and the move enters at the landing
 //// ```

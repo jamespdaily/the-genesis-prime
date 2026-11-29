@@ -10,7 +10,6 @@ import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/hit_radius
@@ -18,6 +17,7 @@ import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, CancelTimer, OwnEffect,
   StartTimer,
 }
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -28,7 +28,7 @@ import gleam/option.{None, Some}
 pub fn life_effects(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   effects effects: List(player_life.Effect),
 ) -> List(Effect(ConnectionEffect(Request))) {
   list.flat_map(effects, fn(effect) {
@@ -55,10 +55,10 @@ pub fn life_effects(
           entered:,
           fighter: #(unit_id, life),
           place: movement.place(entered.movement),
-          seq: session.move_seq,
+          seq: entered.move_seq,
           hit_radius: hit_radius.of_playing(
             tables: session.settings.tables,
-            race_id: entered.character.loaded.race_id,
+            race_id: entered.identity.race_id,
           ),
         ),
       ]
@@ -81,7 +81,7 @@ pub fn life_effects(
 pub fn life_changed(
   session session: Session,
   now now: Now,
-  change change: fn(world_entry.Entered) ->
+  change change: fn(unit_state.State) ->
     #(player_life.Life, List(player_life.Effect)),
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
   case connection_state.held_in_the_world(session) {
@@ -90,7 +90,7 @@ pub fn life_changed(
       let #(life, effects) = change(entered)
       let session =
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(..entered, life:)
+          unit_state.State(..entered, life:)
         })
       #(session, life_effects(session:, now:, entered:, effects:))
     }

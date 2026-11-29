@@ -37,7 +37,6 @@ import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_sale
-import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
@@ -69,6 +68,7 @@ import genesis_prime/table/id.{
 }
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/unit_address
 import gleam/list
@@ -514,7 +514,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
 pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releases_the_waits_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = a_spellslinger_at(level: 10)
-  let old = entered.address
+  let old = entered.unit.address
   let other = map_support.address(number: 99)
   let #(state, outs) =
     character_rule.step(
@@ -565,7 +565,7 @@ pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releas
         revisions: Revisions(bars: 1, level: 0, quests: 0, items: 0, gear: 0),
         report: the_unit_reports(
           revision: 0,
-          at: entered.entered_at,
+          at: entered.unit.entered_at,
           health: 100,
         ),
       ),
@@ -647,23 +647,29 @@ pub fn a_character_frame_after_an_unapplied_level_waits_for_its_applied_test() -
 
 // ---- 4. the level message carries the character's frames in the client's order ----
 
-fn a_medic_at(level level: Int) -> #(world_entry.Entered, Rules) {
+/// A player in the world as the character's rule tests hold it: its character and its unit.
+type Player {
+  Player(character: character.State, unit: unit_state.State)
+}
+
+fn a_medic_at(level level: Int) -> #(Player, Rules) {
   a_character_of(class_id: medic, level:)
 }
 
-fn a_spellslinger_at(level level: Int) -> #(world_entry.Entered, Rules) {
+fn a_spellslinger_at(level level: Int) -> #(Player, Rules) {
   a_character_of(class_id: limited.spellslinger, level:)
 }
 
 fn a_character_of(
   class_id class_id: Int,
   level level: Int,
-) -> #(world_entry.Entered, Rules) {
-  let #(_, entered) = world_entry_support.entering(class_id:, level:)
+) -> #(Player, Rules) {
+  let #(_, character, unit) =
+    world_entry_support.entering_played(class_id:, level:)
   #(
-    entered,
+    Player(character:, unit:),
     world_entry_support.character_rules(
-      entered:,
+      character:,
       tables: character_tables.shared(),
     ),
   )
@@ -696,6 +702,7 @@ fn level_copy(out: Out) -> #(Int, Int, List(Int), List(Int)) {
     revision:,
     change: LevelChanged(level:, after_stat:, ..),
     before:,
+    ..,
   )) = out
     as "a level copy"
   #(
@@ -829,7 +836,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
       rules:,
       now: world_entry_support.now(),
       message: character_message.Event(
-        from: entered.address,
+        from: entered.unit.address,
         facts: facts_support.none(),
         event: character_message.Killed(credit:),
       ),
@@ -870,7 +877,12 @@ pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_do
       ),
     )
   let assert [
-    ToUnit(unit_message.Copy(revision: 1, change: BarsChanged(bars:), before:)),
+    ToUnit(unit_message.Copy(
+      revision: 1,
+      change: BarsChanged(bars:),
+      before:,
+      ..,
+    )),
   ] = outs
     as "the pick changes the held AMPs: one copy of the bars"
   assert bars.held_amps
@@ -906,9 +918,7 @@ pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_do
 
 /// A player in the world with these quest rows, as the character holds it, the rule's
 /// reading of the content, and the facts of its unit.
-fn a_player_with(
-  quests quests: List(store.QuestRow),
-) -> #(world_entry.Entered, Rules) {
+fn a_player_with(quests quests: List(store.QuestRow)) -> #(Player, Rules) {
   a_player_in(tables: character_tables.shared(), level: 3, quests:)
 }
 
@@ -916,17 +926,20 @@ fn a_player_in(
   tables tables: table_store.Tables,
   level level: Int,
   quests quests: List(store.QuestRow),
-) -> #(world_entry.Entered, Rules) {
+) -> #(Player, Rules) {
   let character = world_entry_support.character(class: 1, faction: 166, level:)
-  let #(_, entered) =
-    world_entry_support.entry_at(
+  let #(_, played, unit) =
+    world_entry_support.entry_at_played(
       tables:,
       character:,
       items: world_entry_support.novice_items(character:),
       quests:,
       now: world_entry_support.now(),
     )
-  #(entered, world_entry_support.character_rules(entered:, tables:))
+  #(
+    Player(character: played, unit:),
+    world_entry_support.character_rules(character: played, tables:),
+  )
 }
 
 fn the_unit_reports(
@@ -980,9 +993,9 @@ type Saves {
 pub fn the_save_rows_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = a_player_with(quests: [])
-  let unit = entered.address
+  let unit = entered.unit.address
   let other = map_support.address(number: 99)
-  let here = entered.entered_at
+  let here = entered.unit.entered_at
   let there = moved_to(place: here, x: 100.0)
   let elsewhere = moved_to(place: here, x: 200.0)
   let first = the_unit_reports(revision: 1, at: there, health: 90)
@@ -990,7 +1003,7 @@ pub fn the_save_rows_test() -> Nil {
     unit_report.Report(
       revision: 0,
       place: here,
-      health: Some(player_life.saved_health(life: entered.life)),
+      health: Some(player_life.saved_health(life: entered.unit.life)),
     )
   let pull = character_message.Timer(timer: character_message.SaveTimer)
   let reported = fn(from, request, report) {
@@ -1183,7 +1196,7 @@ pub fn a_character_that_holds_no_report_saves_nothing_when_the_unit_is_late_or_e
     as "a late unit that never reported: nothing is saved, a warning says so, the player goes on"
   let #(after, outs) =
     steps(state: bare, rules:, messages: [
-      character_message.UnitEnded(from: entered.address),
+      character_message.UnitEnded(from: entered.unit.address),
     ])
   let assert [Log(level: LogWarning, ..), SaveDone(then: done)] = outs
     as "a unit that ended before any report: nothing is saved"
@@ -1830,7 +1843,7 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
 pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each_kind_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = a_player_with(quests: [])
-  let old = entered.address
+  let old = entered.unit.address
   let new = map_support.address(number: 100)
   let credit =
     Credit(
@@ -1839,12 +1852,17 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
       faction_id: Faction2Id(0),
       level: 1,
     )
-  let report = the_unit_reports(revision: 1, at: entered.entered_at, health: 90)
+  let report =
+    the_unit_reports(revision: 1, at: entered.unit.entered_at, health: 90)
   let attached =
     character_message.Attached(
       address: new,
       revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
-      report: the_unit_reports(revision: 0, at: entered.entered_at, health: 100),
+      report: the_unit_reports(
+        revision: 0,
+        at: entered.unit.entered_at,
+        health: 100,
+      ),
     )
   // Each kind of message of a unit, from `from`.
   let kinds = [
@@ -1913,7 +1931,7 @@ const the_scientist = 26_037
 
 /// A player of level 3 who hunts for quest 5895 (kill the scientist, then his assistant),
 /// whose kill objective 8866 is in the kill table: an accepted log and the rule's content.
-fn a_hunter() -> #(world_entry.Entered, Rules) {
+fn a_hunter() -> #(Player, Rules) {
   let rows = [quest_support.accepted(quest_id: 5895, progress: [0, 0])]
   let #(entered, rules) = a_player_with(quests: rows)
   // The entry's own settle, with no kill table, counts a type 5 objective as a stand-in, so the
@@ -1930,7 +1948,7 @@ fn a_hunter() -> #(world_entry.Entered, Rules) {
       ),
     )
   #(
-    world_entry.Entered(..entered, character: held),
+    Player(character: held, unit: entered.unit),
     Rules(
       ..rules,
       quests: character_rule.QuestRules(
@@ -1973,8 +1991,8 @@ fn written_ids(outs outs: List(Out)) -> List(Int) {
 pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_its_legal_order_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = a_hunter()
-  let unit = entered.address
-  let place = entered.entered_at
+  let unit = entered.unit.address
+  let place = entered.unit.entered_at
   // The shell takes no message during an ask, so the answer is taken first and the message
   // after it. Each message's result is its own, whatever ask it waited behind.
   let saved_then = fn() {
@@ -2017,7 +2035,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   assert outs
     == [
       character_rule.StartsSaveTimer,
-      ToUnit(unit_message.ReportNow(request: 2)),
+      ToUnit(unit_message.ReportNow(from: after_a_save.address, request: 2)),
     ]
     as "the next save is numbered 2"
   assert pulling.pulling
@@ -2070,7 +2088,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   assert after_a_turn_in.asking == None as "the answer ends the ask"
   let #(_, outs) =
     steps(state: after_a_turn_in, rules: dorian_rules, messages: [
-      a_kill_of(creature: 73_464, from: dorian.address),
+      a_kill_of(creature: 73_464, from: dorian.unit.address),
     ])
   assert written_ids(outs:) == [0x01AC]
     as "a kill after a turn-in's answer gives its experience"
@@ -2081,7 +2099,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   assert outs
     == [
       character_rule.StartsSaveTimer,
-      ToUnit(unit_message.ReportNow(request: 2)),
+      ToUnit(unit_message.ReportNow(from: after_a_turn_in.address, request: 2)),
     ]
     as "the next save is numbered after the turn-in's"
   let #(_, outs) =
@@ -2155,7 +2173,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
 fn copies_sent(outs outs: List(Out)) -> List(#(Kind, Int, List(Int))) {
   list.filter_map(outs, fn(out) {
     case out {
-      ToUnit(unit_message.Copy(revision:, change:, before:)) ->
+      ToUnit(unit_message.Copy(revision:, change:, before:, ..)) ->
         Ok(#(copy.kind_of(change:), revision, cast_support.ids(frames: before)))
       _ -> Error(Nil)
     }
@@ -2170,7 +2188,7 @@ fn copies_sent(outs outs: List(Out)) -> List(#(Kind, Int, List(Int))) {
 /// (`game_connection_item_expiry_test`, `game_connection_inventory_test`).
 fn items_during_an_ask() -> Nil {
   let #(player, rules) = a_player_with(quests: [])
-  let unit = player.address
+  let unit = player.unit.address
   let facts = facts_support.none()
   let items = player.character.items
   let assert [worn, ..] = list.filter(items, fn(item) { item.location == 0 })
@@ -2401,7 +2419,7 @@ pub fn the_level_message_carries_the_kills_objective_frames_after_the_levels_tes
   let state = character.State(..entered.character, experience: 2859)
   let #(_, outs) =
     steps(state:, rules:, messages: [
-      a_kill_of(creature: the_scientist, from: entered.address),
+      a_kill_of(creature: the_scientist, from: entered.unit.address),
     ])
   let assert [
     ToUnit(unit_message.Copy(
@@ -2419,7 +2437,7 @@ pub fn the_level_message_carries_the_kills_objective_frames_after_the_levels_tes
   // Without a rise the objective frames are the character's own.
   let #(_, outs) =
     steps(state: entered.character, rules:, messages: [
-      a_kill_of(creature: the_scientist, from: entered.address),
+      a_kill_of(creature: the_scientist, from: entered.unit.address),
     ])
   assert list.take(written_ids(outs:), 2) == [0x01AC, 0x0361]
     as "no rise: 0x1ac, then 0x361"
@@ -2436,8 +2454,8 @@ pub fn a_fallback_save_never_writes_a_place_older_than_one_already_saved_test() 
     a_player_in(tables:, level: 4, quests: [
       quest_turn_in_support.achieved(quest_id: 5859),
     ])
-  let unit = entered.address
-  let here = entered.entered_at
+  let unit = entered.unit.address
+  let here = entered.unit.entered_at
   let there = moved_to(place: here, x: 100.0)
   let facts = unit_facts.Facts(..facts_support.none(), place: there)
   // The save timer's report put the player at `here`; then a turn-in saved `there`.
@@ -2504,26 +2522,27 @@ fn outs_draw(state state: character.State) -> option.Option(Int) {
 
 /// A player at Dorian Walker (Creature2 74812) holding quest 10520 Achieved, with his facts: the
 /// scene the turn-in tests share (`quest_turn_in_support`).
-fn a_player_at_dorian() -> #(world_entry.Entered, Rules, unit_facts.Facts) {
+fn a_player_at_dorian() -> #(Player, Rules, unit_facts.Facts) {
   let tables = character_tables.shared()
   let character =
     store.Character(
       ..world_entry_support.character(class: 5, faction: 167, level: 1),
       race_id: id.RaceId(3),
     )
-  let #(_, entered) =
-    world_entry_support.entry_at(
+  let #(_, played, unit) =
+    world_entry_support.entry_at_played(
       tables:,
       character:,
       items: world_entry_support.novice_items(character:),
       quests: [quest_turn_in_support.achieved(quest_id: 10_520)],
       now: world_entry_support.now(),
     )
+  let entered = Player(character: played, unit:)
   let rules =
     Rules(
       tables:,
       numbers: spawn_support.numbers,
-      loadout: entered.loadout,
+      loadout: entered.unit.loadout,
       account_id: AccountId(7),
       quests: world_entry_support.quest_rules(),
       realm_name: "Test Realm",
@@ -2607,12 +2626,12 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
   let #(_, outs) =
     steps(state: done, rules:, messages: [
       character_message.Applied(
-        from: entered.address,
+        from: entered.unit.address,
         kind: LevelKind,
         revision: 1,
       ),
       character_message.Applied(
-        from: entered.address,
+        from: entered.unit.address,
         kind: QuestsKind,
         revision:,
       ),
@@ -2739,7 +2758,7 @@ fn seen(outs: List(Out)) -> Seen {
     }),
     said: list.filter_map(outs, fn(out) {
       case out {
-        ToUnit(unit_message.Say(said:)) -> Ok(said)
+        ToUnit(unit_message.Say(said:, ..)) -> Ok(said)
         _ -> Error(Nil)
       }
     }),
@@ -2891,7 +2910,9 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
   // character: the character has no message for it, and the write is the chat's `said`.
   let relayed =
     chat.said(
-      chat: state.chat,
+      own_faction_id: speaker().faction_id,
+      map: speaker().map,
+      incarnation: speaker().incarnation,
       said: Said(speaker: another_player(), line: line_of(chat_channel.Say, 0)),
     )
   assert list.map(relayed, fn(effect) {
@@ -2966,7 +2987,7 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
 
 fn world_entry_unit() -> unit_address.UnitAddress {
   let #(entered, _) = a_medic_at(level: 3)
-  entered.address
+  entered.unit.address
 }
 
 // ---- the leave and the join (Design 4.7, R6) ----
@@ -2976,7 +2997,7 @@ fn leave_word(out: Out) -> String {
   case out {
     character_rule.Chatted(..) -> "chat"
     character_rule.CancelsStayTimers -> "timers"
-    ToUnit(unit_message.Leave) -> "unit leaves"
+    ToUnit(unit_message.Leave(..)) -> "unit leaves"
     ToUnit(unit_message.ReportNow(..)) -> "report"
     character_rule.AskMap(
       message: map_message.Leave(..),
@@ -3009,9 +3030,9 @@ fn leave_words(outs outs: List(Out)) -> List(String) {
 pub fn the_leave_and_join_rows_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = a_player_with(quests: [])
-  let unit = entered.address
+  let unit = entered.unit.address
   let state = entered.character
-  let here = entered.entered_at
+  let here = entered.unit.entered_at
   let there = moved_to(place: here, x: 500.0)
   let report = the_unit_reports(revision: 1, at: here, health: 90)
   let saved =
@@ -3169,13 +3190,13 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
   let state = entered.character
   let facts =
     shown.facts(
-      picture: entered.shown,
-      life: entered.life,
-      place: movement.place(state: entered.movement),
+      picture: entered.unit.shown,
+      life: entered.unit.life,
+      place: movement.place(state: entered.unit.movement),
       now_ms: 0,
     )
-  let unit = entered.address
-  let there = moved_to(place: entered.entered_at, x: 500.0)
+  let unit = entered.unit.address
+  let there = moved_to(place: entered.unit.entered_at, x: 500.0)
   // Message in, the last word of what the character does, and who it asks. The character owns
   // what the commands change (items, currencies, experience, the quest log, the place of another
   // world's leave) and asks the store or the map itself; the host carries out only what is the

@@ -25,7 +25,6 @@ import character_tables
 import client_tables
 import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/game/connection/casting
-import genesis_prime/game/world_entry
 import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/shared/area.{Point, Pose}
@@ -35,6 +34,7 @@ import genesis_prime/shared/prerequisite.{
 }
 import genesis_prime/shared/spell_plan.{type Plans, CastGate, Spell}
 import genesis_prime/table/id.{PrerequisiteId}
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test
@@ -280,7 +280,7 @@ pub fn the_caster_carries_the_faction_and_base_faction_of_its_0x262_test() -> Ni
       character: character_support.character(number: 1),
     )
   let with_unit_factions = fn(current, base) {
-    world_entry.Entered(
+    unit_state.State(
       ..entered,
       unit: UnitCreatePlayer(
         ..entered.unit,

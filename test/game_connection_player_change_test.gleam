@@ -18,7 +18,6 @@ import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/state.{type Session, InWorld}
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/lasting
@@ -32,6 +31,7 @@ import genesis_prime/step.{type Effect, Now, OwnEffect}
 import genesis_prime/table/id.{
   type Spell4Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
+import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/list
 import gleam/result
@@ -78,14 +78,15 @@ fn held_effect() -> HeldEffect {
 }
 
 /// The tests' caster, in the world.
-fn entered() -> world_entry.Entered {
+fn entered() -> unit_state.State {
   world_entry_support.entered_after(clock_origin_ms: 600)
 }
 
 fn in_the_world() -> Session {
   support.session_in(status: InWorld(
     holder: support.holder(),
-    entered: entered(),
+    character: world_entry_support.a_character(),
+    unit: entered(),
   ))
 }
 
@@ -224,7 +225,7 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
       started_ms: 0,
     )
   let leaving =
-    world_entry.Entered(
+    unit_state.State(
       ..entered(),
       cast: cast_state.State(
         ..entered().cast,
@@ -235,7 +236,8 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
     connection_leave.left(
       session: support.session_in(status: InWorld(
         holder: support.holder(),
-        entered: leaving,
+        character: world_entry_support.a_character(),
+        unit: leaving,
       )),
       now: Now(monotonic_ms: 0, filetime: 0),
       entered: leaving,

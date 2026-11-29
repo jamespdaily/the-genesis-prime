@@ -1,6 +1,6 @@
 //// A player's look: the item visuals its model shows, and the disguises of its own
 //// spells that change them for their time. The connection keeps one `Look` for its
-//// player (genesis_prime/game/world_entry `Entered`), starts and ends a disguise when
+//// player (genesis_prime/unit/state `State`), starts and ends a disguise when
 //// the cast rule says so (genesis_prime/game/cast `CasterChangeStarts` with a `Look`
 //// change, `CasterChangeEnds`), writes the slots that changed to the player's client and
 //// tells its viewers (genesis_prime/game/connection/look), and hands a viewer that
@@ -56,7 +56,7 @@
 //// | A disguise ends | as above | the same source ended twice reports nothing the second time | ending a source not held reports nothing |
 //// | Two disguises on one slot | | the newest shows; its end shows the older; the older's end first reports nothing | |
 //// | The caster dies | the cast rule's `CasterChangeEnds` ends each disguise of its casts, each reported | | |
-//// | The caster leaves | `Entered` goes with its look; the next entry starts from the base | | |
+//// | The caster leaves | `unit/state.State` goes with its look; the next entry starts from the base | | |
 
 import genesis_prime/gap
 import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}

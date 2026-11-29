@@ -69,7 +69,10 @@ pub fn hidden_at_entry(
   let player =
     prerequisite.player_of(
       tables:,
-      character:,
+      race_id: character.race_id,
+      class_id: character.class_id,
+      path: character.path,
+      gender: character.gender,
       world_id: start_place.world_id(place),
       zone: start_place.world_zone_id(place),
       level: character.level,

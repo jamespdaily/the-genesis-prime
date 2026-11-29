@@ -1,6 +1,6 @@
 //// A unit's properties: each UnitProperty2 id's base and value, and the property
 //// modifiers of spells that change the value for their time. The connection keeps one
-//// `Properties` for its player (genesis_prime/game/world_entry `Entered`), applies and
+//// `Properties` for its player (genesis_prime/unit/state `State`), applies and
 //// removes a modifier of the player's own spell when the cast rule says so
 //// (genesis_prime/game/cast `CasterChangeStarts`, `CasterChangeEnds`), tells the player's
 //// client and its viewers the entries that changed (0x93a), and hands each rule the
@@ -82,7 +82,7 @@
 //// | A modifier starts | the connection restarts from storage with the table's bases and no modifier, and the client is created again | the same source applied twice is held once | n/a |
 //// | A modifier ends | as above | the same source removed twice changes nothing the second time | removing a source that is not held changes nothing |
 //// | The caster dies | each modifier of its casts is removed by the cast rule's `CasterChangeEnds`, each reported | | |
-//// | The caster leaves | the connection's `Entered` goes with its properties; the next entry starts from the bases | | |
+//// | The caster leaves | the connection's `unit/state.State` goes with its properties; the next entry starts from the bases | | |
 
 import genesis_prime/gap
 import genesis_prime/message/float32

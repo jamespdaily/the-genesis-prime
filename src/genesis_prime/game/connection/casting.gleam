@@ -4,7 +4,7 @@
 //// out.
 ////
 //// - **Casts** are a feature of their own (genesis_prime/game/cast): the player's
-////   `Entered` keeps its cast state, the routing table sends 0x9a, 0x4DB and 0x801 to it
+////   `unit/state.State` keeps its cast state, the routing table sends 0x9a, 0x4DB and 0x801 to it
 ////   from inside 0x038C with the player in the world, and the timers `cast_state.owns`
 ////   names are its (`other_timer_fired`). The rule turns its
 ////   effects into writes to the caster, tells of news to the viewers
@@ -106,6 +106,7 @@ import genesis_prime/game/inventory
 import genesis_prime/game/item_use
 import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/map/message as map_message
+import genesis_prime/message/bit_stream
 import genesis_prime/shared/activate
 import genesis_prime/shared/area
 import genesis_prime/shared/damage
@@ -125,8 +126,6 @@ import genesis_prime/game/spell_surge
 import genesis_prime/game/strike
 import genesis_prime/game/target_group
 import genesis_prime/game/world_entry
-import genesis_prime/hand_off.{type Holder}
-import genesis_prime/message/bit_stream
 import genesis_prime/message/cast_activate.{type CastActivate}
 import genesis_prime/message/cast_objective_ability.{type CastObjectiveAbility}
 import genesis_prime/message/client_activate_unit.{type ClientActivateUnit}
@@ -146,7 +145,7 @@ import genesis_prime/shared/strike_tell.{
   type Answered, type PlayerAnswered, type PlayerEvent,
 }
 import genesis_prime/shared/unit_news
-import genesis_prime/shared/unit_state
+import genesis_prime/shared/unit_state as held_unit_state
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type TimerId, CancelTimer,
   LogWarning, OwnEffect, StartTimer,
@@ -158,6 +157,7 @@ import genesis_prime/table/id.{
 }
 import genesis_prime/table/item2
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/spawn_id.{type SpawnId}
 import gleam/bit_array
 import gleam/bool
@@ -176,7 +176,7 @@ import gleam/result
 pub fn cast_message(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   asked asked: intent_unit.Cast,
 ) -> exchange.Handled(Session) {
   let WorldCast(caster:, target_of:, ..) = world_cast(session:, now:, entered:)
@@ -207,7 +207,7 @@ pub fn cast_message(
 pub fn activate_message(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   press press: CastActivate,
 ) -> exchange.Handled(Session) {
   let WorldCast(caster:, caster_radius:, target_of:) =
@@ -243,8 +243,7 @@ pub fn activate_message(
 pub fn item_use_message(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   press press: item_use_message.ItemUse,
 ) -> exchange.Handled(Session) {
   let tables = session.settings.tables
@@ -305,7 +304,6 @@ pub fn item_use_message(
       connection_item_spend.pressed(
         session:,
         now:,
-        holder:,
         entered:,
         press:,
         start:,
@@ -328,7 +326,7 @@ pub fn item_use_message(
 pub fn shortcut_message(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   press press: CastObjectiveAbility,
 ) -> exchange.Handled(Session) {
   let tables = session.settings.tables
@@ -374,7 +372,7 @@ type WorldCast {
 fn world_cast(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
 ) -> WorldCast {
   let tables = session.settings.tables
   let caster = caster_of(tables:, entered:)
@@ -393,7 +391,7 @@ fn world_cast(
       tables:,
       picture: entered.shown,
       player: interaction.Player(
-        race_id: entered.character.loaded.race_id,
+        race_id: entered.identity.race_id,
         faction:,
         place: movement.place(state: entered.movement),
       ),
@@ -416,7 +414,7 @@ fn world_cast(
 pub fn activate_unit_message(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   activation activation: ClientActivateUnit,
   use_targets use_targets: fn(target_group.Unit, Int, objective.SpawnedUnit) ->
     Bool,
@@ -579,7 +577,7 @@ fn link_of(
 /// saw it (`link_of`).
 fn projector_link(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   target target: target_group.Unit,
   unit_id unit_id: Int,
   checklist_index checklist_index: Int,
@@ -724,7 +722,7 @@ fn usable(
 pub fn target_taken(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   answered answered: Answered,
 ) -> exchange.Handled(Session) {
   let #(updated, effects) =
@@ -738,7 +736,7 @@ pub fn target_taken(
 pub fn player_taken(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   answered answered: PlayerAnswered,
 ) -> exchange.Handled(Session) {
   let #(updated, effects) =
@@ -754,7 +752,7 @@ pub fn player_taken(
 pub fn ally_event_taken(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   event event: PlayerEvent,
 ) -> exchange.Handled(Session) {
   let #(session, fired) =
@@ -887,7 +885,7 @@ pub fn creatures_told(
             connection_state.with_entered_in_any_status(
               session:,
               change: fn(entered) {
-                world_entry.Entered(..entered, cast: compared)
+                unit_state.State(..entered, cast: compared)
               },
             ),
             list.append(effects, told),
@@ -902,7 +900,7 @@ pub fn creatures_told(
 /// The player's cast state compared against what the creatures were told
 /// (`creature_view.compared`), and the tell of each change.
 pub fn creatures_settled(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
 ) -> #(cast_state.State, List(Effect(ConnectionEffect(Request)))) {
   let #(compared, changes) =
     creature_view.compared(cast: entered.cast, caster_unit_id: entered.unit_id)
@@ -933,7 +931,7 @@ pub fn creatures_settled(
 /// holds, who sees it, whether it is dead or in combat and its health and shield.
 pub fn caster_of(
   tables tables: table_store.Tables,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
 ) -> cast_state.Caster {
   let life = entered.life
   let level = connection_state.level_of(entered:)
@@ -954,7 +952,7 @@ pub fn caster_of(
     ),
     hit_radius: hit_radius.of_playing(
       tables:,
-      race_id: entered.character.loaded.race_id,
+      race_id: entered.identity.race_id,
     ),
     pvp_flagged: int.bitwise_and(entered.unit.pvp_flags, 1) == 1,
     group_id: entered.unit.group_id,
@@ -994,7 +992,7 @@ pub fn caster_of(
 /// Rating, its attributes and the passed-in value at its level.
 fn stats_of(
   tables tables: table_store.Tables,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
 ) -> damage.Attacker {
   let level = connection_state.level_of(entered:)
   damage.attacker_of(
@@ -1010,7 +1008,7 @@ pub fn with_cast(
   cast cast: cast_state.State,
 ) -> Session {
   connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.Entered(..entered, cast:)
+    unit_state.State(..entered, cast:)
   })
 }
 
@@ -1019,7 +1017,7 @@ pub fn with_cast(
 /// of the list. The warning is also written at each regear, not only at a join; it cannot be
 /// reached, since the load fails without a plan for every class's passive.
 pub fn standing_wanted(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   plans plans: spell_plan.Plans,
 ) -> #(List(cast_state.Standing), List(cast_state.Effect)) {
   case entered.loadout.innate {
@@ -1064,7 +1062,7 @@ pub fn worn_wanted(
 /// an AMP with no row (`limited_action_set.entering`), and a pick is checked against the rows
 /// (`amp_spec.check`).
 fn amp_wanted(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   tables tables: table_store.Tables,
   amp_plans amp_plans: dict.Dict(Int, spell_plan.Spell),
 ) -> #(List(cast_state.Standing), List(Int)) {
@@ -1139,7 +1137,7 @@ pub type Wanted {
 /// then the spells of the AMPs the active set holds in AMP id order (`standing_wanted`,
 /// `worn_wanted`, `amp_wanted`).
 pub fn wanted_of(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   tables tables: table_store.Tables,
   plans plans: spell_plan.Plans,
 ) -> Wanted {
@@ -1224,7 +1222,7 @@ fn counted_target(
 /// the player still sees (`counted_target`), as `Activated` counts it.
 fn use_event(
   tables tables: table_store.Tables,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   alive_at_press alive_at_press: Bool,
   by_item by_item: Bool,
@@ -1253,7 +1251,7 @@ fn use_event(
 /// counts it.
 fn cast_event(
   tables tables: table_store.Tables,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   spell4_id spell4_id: Int,
   target target: Option(cast_state.PressedAt),
 ) -> Result(objective.Event, Nil) {
@@ -1286,7 +1284,7 @@ fn cast_event(
 /// the same. A unit still shown is judged as at the go.
 fn advance_event(
   tables tables: table_store.Tables,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   with with: cast_state.AdvanceWith,
 ) -> Option(objective.Event) {
   case with {
@@ -1791,7 +1789,7 @@ const proc_word_bytes = 4
 /// The session it returns holds the link after the draw.
 fn creature_thrown(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   life life: Int,
   move move: forced_move.Move,
@@ -1803,7 +1801,7 @@ fn creature_thrown(
       place: movement.place(entered.movement),
       radius: hit_radius.of_playing(
         tables: session.settings.tables,
-        race_id: entered.character.loaded.race_id,
+        race_id: entered.identity.race_id,
       ),
     )
   #(
@@ -1825,7 +1823,7 @@ fn creature_thrown(
 /// strike's tell goes: the connection tells the creature `Despawn` with `delay_ms` and
 /// `went_at_ms`, and draws nothing.
 fn creature_despawned(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   life life: Int,
   went_at_ms went_at_ms: Int,
@@ -1843,11 +1841,11 @@ fn creature_despawned(
 /// player's map as a removal goes: the connection tells the creature `UnitStates` with the
 /// go's `rows` and its time, and draws nothing.
 fn creature_holds_unit_states(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   life life: Int,
   went_at_ms went_at_ms: Int,
-  rows rows: List(unit_state.Row),
+  rows rows: List(held_unit_state.Row),
 ) -> Effect(ConnectionEffect(Request)) {
   connection_state.tells_the_creature(
     entered:,
@@ -1863,7 +1861,7 @@ fn creature_holds_unit_states(
 fn strike_begins(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   asked asked: cast_state.GoAsked,
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
   let tables = session.settings.tables
@@ -1922,7 +1920,7 @@ fn strike_begins(
 fn tick_strike_begins(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   asked asked: cast_state.TickAsked,
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
   let #(link, entropy) =
@@ -1951,7 +1949,7 @@ fn tick_strike_begins(
 fn proxy_tick_units_found(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   asked asked: cast_state.ProxyTickAsked,
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
   let tables = session.settings.tables
@@ -1992,7 +1990,7 @@ fn proxy_tick_units_found(
 /// read them) and its properties.
 fn attacker_of(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
 ) -> strike.Attacker {
   let place = movement.place(entered.movement)
   let assert Ok(faction) =
@@ -2003,10 +2001,10 @@ fn attacker_of(
     address: entered.address,
     pose: area.pose_of(place:),
     place:,
-    move_seq: session.move_seq,
+    move_seq: entered.move_seq,
     hit_radius: hit_radius.of_playing(
       tables: session.settings.tables,
-      race_id: entered.character.loaded.race_id,
+      race_id: entered.identity.race_id,
     ),
     faction:,
     stats: stats_of(tables: session.settings.tables, entered:),
@@ -2025,7 +2023,7 @@ pub fn with_strike(
   strike strike: strike.State,
 ) -> Session {
   connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.Entered(..entered, strike:)
+    unit_state.State(..entered, strike:)
   })
 }
 
@@ -2163,7 +2161,7 @@ fn strike_carried_out(
 /// for its health, 0x88c for its death.
 pub fn creature_news_frames(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   news news: unit_news.News,
 ) -> List(Effect(ConnectionEffect(Request))) {

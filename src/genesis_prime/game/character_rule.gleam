@@ -160,7 +160,7 @@ pub type Out {
   /// A message for the link.
   ToLink(message: link_message.Message)
   /// A message for the unit.
-  ToUnit(message: unit_message.Message)
+  ToUnit(message: unit_message.CharacterMessage)
   /// A log line; the host says whom it is about.
   Log(level: LogLevel, text: String)
   /// The host draws `count` values of the connection's random stream and answers `Drawn`: the
@@ -432,7 +432,10 @@ fn left_behind(state state: State) -> #(State, List(Out)) {
     chat_decided(state:, chat: state.chat, effects: chat.left(state.chat))
   #(
     state,
-    list.append(chat_outs, [ToUnit(unit_message.Leave), CancelsStayTimers]),
+    list.append(chat_outs, [
+      ToUnit(unit_message.Leave(from: state.address)),
+      CancelsStayTimers,
+    ]),
   )
 }
 
@@ -807,7 +810,7 @@ fn chat_decided(
           }
         }
         chat.TellSay(said:) -> #(barrier, [
-          ToUnit(unit_message.Say(said:)),
+          ToUnit(unit_message.Say(from: state.address, said:)),
           ..outs
         ])
         chat.RunCommand(command:) -> #(barrier, [RunCommand(command:), ..outs])
@@ -1056,6 +1059,7 @@ fn gained(
         barrier.sent(barrier: counted, kind: GearKind)
       #(State(..state, gear: worn, barrier: counted), [
         ToUnit(unit_message.Copy(
+          from: state.address,
           revision:,
           change: LevelChanged(
             level: progress.level,
@@ -1128,7 +1132,7 @@ fn copy_sent(
   let #(counted, revision) = barrier.sent(barrier: state.barrier, kind:)
   #(
     State(..state, barrier: counted),
-    ToUnit(unit_message.Copy(revision:, change:, before:)),
+    ToUnit(unit_message.Copy(from: state.address, revision:, change:, before:)),
     Wait(kind:, revision:, before:),
   )
 }
@@ -1153,7 +1157,7 @@ fn tail_outs(
   }
   let released =
     list.map(told.released, fn(unit_id) {
-      ToUnit(unit_message.Release(unit_id:))
+      ToUnit(unit_message.Release(from: state.address, unit_id:))
     })
   #(state, list.flatten([moves, copied, released]), waits)
 }
@@ -1290,7 +1294,10 @@ fn asker_of(
   quest.Asker(
     player: prerequisite.player_of(
       tables: rules.tables,
-      character: state.loaded,
+      race_id: state.loaded.race_id,
+      class_id: state.loaded.class_id,
+      path: state.loaded.path,
+      gender: state.loaded.gender,
       world_id: start_place.world_id(place),
       zone: start_place.world_zone_id(place),
       level:,
@@ -3095,7 +3102,9 @@ fn pull(
   }
   #(
     State(..state, pulling: Some(character.Pulling(request:, then:))),
-    list.append(before, [ToUnit(unit_message.ReportNow(request:))]),
+    list.append(before, [
+      ToUnit(unit_message.ReportNow(from: state.address, request:)),
+    ]),
   )
 }
 

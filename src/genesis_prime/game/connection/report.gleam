@@ -6,7 +6,7 @@
 //// ToUnit(ReportNow(request)) ─▶ taken ─▶ Reported(from: the unit, request, Report(revision, place, health))
 //// ```
 ////
-//// - **The revision is the unit's count of its reports** (`Session.report_seq`): it goes up
+//// - **The revision is the unit's count of its reports** (`unit/state.State.report_seq`): it goes up
 ////   with each report, and a health change with no move is a new report, so the character can
 ////   tell a resend from a newer one.
 //// - **The place is `movement.place` and the health `player_life.saved_health`**, read at this
@@ -14,18 +14,17 @@
 ////   (genesis_prime/game/connection/state `unit_report_of`).
 
 import genesis_prime/character/message as character_message
-import genesis_prime/game/connection/state.{type Session} as connection_state
-import genesis_prime/game/world_entry
+import genesis_prime/game/connection/state as connection_state
+import genesis_prime/unit/state as unit_state
 
 /// The answer to `ReportNow(request)`, from the unit of `entered`.
 pub fn taken(
-  session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   request request: Int,
-) -> #(Session, character_message.Message) {
-  let #(session, report) = connection_state.unit_report_of(session:, entered:)
+) -> #(unit_state.State, character_message.Message) {
+  let #(entered, report) = connection_state.unit_report_of(entered:)
   #(
-    session,
+    entered,
     character_message.Reported(from: entered.address, request:, report:),
   )
 }
