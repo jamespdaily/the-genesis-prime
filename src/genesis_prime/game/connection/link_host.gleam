@@ -126,7 +126,9 @@ fn to_character(
     | character_message.Event(..)
     | character_message.Credited(..)
     | character_message.Applied(..)
-    | character_message.Attached(..) ->
+    | character_message.Attached(..)
+    | character_message.Chatted(..)
+    | character_message.Told(..) ->
       panic as "the link sends the character only Start, Stop, Pause and Resume"
   }
 }

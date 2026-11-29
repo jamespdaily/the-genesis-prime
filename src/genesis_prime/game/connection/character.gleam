@@ -45,8 +45,8 @@ pub fn client(
   case message, connection_state.entered_of(session.status) {
     unit_message.Client(seq:, intent:), Some(entered) ->
       forwarded(session:, now:, entered:, seq:, intent:)
-    unit_message.Copy(..), _ ->
-      panic as "a copy comes from the character, not the link"
+    unit_message.Copy(..), _ | unit_message.Say(..), _ ->
+      panic as "a copy and a line come from the character, not the link"
     unit_message.Client(..), None ->
       panic as "the link forwarded an intent with no player in the world"
   }
@@ -90,6 +90,9 @@ pub fn taken(
             tables: session.settings.tables,
             numbers: session.settings.numbers,
             loadout: entered.loadout,
+            realm_name: session.settings.realm_name,
+            connection: client_connection.connection(session.link),
+            dev_commands: session.settings.game.dev_commands,
           ),
           message:,
         )
@@ -172,6 +175,10 @@ fn carried_out(
     }
     [ToUnit(unit_message.Client(..)), ..] ->
       panic as "the character does not send the unit a client intent"
+    [ToUnit(unit_message.Say(..)), ..] ->
+      panic as "the character does not tell a line to the unit yet"
+    [character_rule.Chatted(..), ..] | [character_rule.RunCommand(..), ..] ->
+      panic as "the character does not decide chat yet"
   }
 }
 

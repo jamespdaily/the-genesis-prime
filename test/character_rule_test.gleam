@@ -14,20 +14,35 @@ import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/barrier.{
   type Barrier, type Release, Release, Settled, Wait,
 }
+import genesis_prime/game/character.{type State, State}
 import genesis_prime/game/character_rule.{
   type Out, type Rules, Rules, ToLink, ToUnit,
 }
+import genesis_prime/game/chat
 import genesis_prime/game/copies.{Applied, Copies, Stale}
 import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
+import genesis_prime/message/bit_stream
+import genesis_prime/message/chat_channel_joined
+import genesis_prime/message/chat_line
+import genesis_prime/message/chat_line_accepted
+import genesis_prime/message/chat_zone_named
+import genesis_prime/message/send_chat_line.{SendChatLine}
+import genesis_prime/message/send_whisper.{SendWhisper}
+import genesis_prime/shared/chat_channel
+import genesis_prime/shared/chat_tell.{type Line, Line, Said, Speaker}
 import genesis_prime/shared/copy.{
   type Kind, BarsChanged, BarsKind, LevelChanged, LevelKind, Revisions,
 }
 import genesis_prime/shared/kill_credit.{Credit}
+import genesis_prime/shared/top_zone
+import genesis_prime/step.{ConnectionId}
 import genesis_prime/table/id.{Creature2Id, EldanAugmentationId, Faction2Id}
 import genesis_prime/unit/message as unit_message
+import genesis_prime/world_map/map_id.{MapId}
+import genesis_prime/world_map/unit_address
 import gleam/list
 import gleam/option.{None, Some}
 import limited_action_set_support as limited
@@ -380,6 +395,9 @@ fn a_character_of(
       tables: character_tables.shared(),
       numbers: spawn_support.numbers,
       loadout: entered.loadout,
+      realm_name: "Test Realm",
+      connection: ConnectionId(1),
+      dev_commands: False,
     ),
   )
 }
@@ -400,7 +418,10 @@ fn a_pick_of_amps() -> intent_character.Intent {
 fn is_log(out: Out) -> Bool {
   case out {
     character_rule.Log(..) -> True
-    ToLink(..) | ToUnit(..) -> False
+    ToLink(..)
+    | ToUnit(..)
+    | character_rule.Chatted(..)
+    | character_rule.RunCommand(..) -> False
   }
 }
 
@@ -589,4 +610,347 @@ pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_do
     as "no copy: Settled at once, with the answer"
   assert cast_support.ids(frames: frames)
     == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
+}
+
+// ---- 5. chat: written by the process that takes each input ----
+
+/// The player's speaker: the run of a map the chat tests use (opcode.0x1c8 names the speaker
+/// by realm, character, name, faction, unit, map and run).
+fn speaker() -> chat_tell.Speaker {
+  Speaker(
+    realm_id: 1,
+    character_id: 42,
+    name: "Ab Cd",
+    faction_id: 166,
+    unit_id: 5,
+    map: MapId(world_id: 3460, instance: 0),
+    incarnation: 77,
+  )
+}
+
+fn another_player() -> chat_tell.Speaker {
+  Speaker(..speaker(), character_id: 9, name: "Cd Ef", unit_id: 6)
+}
+
+/// WorldZone 6009 rolls up to the top zone 4961 (the chat tests' zone with a row).
+const top_zone_4961 = 4961
+
+fn the_zone_channel() -> step.Address {
+  step.ZoneChannel(
+    map: MapId(world_id: 3460, instance: 0),
+    incarnation: 77,
+    top_zone_id: top_zone_4961,
+  )
+}
+
+/// A character in the world that has entered the zone 6009 of the run, at level 3.
+fn a_chatter() -> #(State, Rules, copy.Revisions) {
+  let #(entered, rules) = a_medic_at(level: 3)
+  let chat =
+    chat.entered_world(
+      chat: chat.new(speaker: speaker(), next_whisper: 1),
+      world_zone_id: 6009,
+      top_zones: top_zone.top_zones(character_tables.shared()),
+    ).0
+  #(State(..entered.character, chat:), rules, Revisions(bars: 0, level: 0))
+}
+
+fn line_of(channel_type: chat_channel.ChannelType, channel_id: Int) -> Line {
+  Line(
+    channel_type:,
+    channel_id:,
+    text: bit_stream.utf16_units("Hello"),
+    formats: [],
+  )
+}
+
+fn said_by_the_player(
+  channel_type: chat_channel.ChannelType,
+  channel_id: Int,
+) -> character_message.Message {
+  let assert Ok(body) =
+    send_chat_line.encode(SendChatLine(
+      channel_type: chat_channel.id(channel_type),
+      channel_id:,
+      text: bit_stream.utf16_units("Hello"),
+      formats: [],
+      chat_message_id: 1,
+    ))
+    as "the line fits its fields"
+  character_message.Chatted(asked: character_intent_support.chat(
+    message_id: send_chat_line.message_id,
+    body:,
+  ))
+}
+
+fn whispered_by_the_player(target: String) -> character_message.Message {
+  let assert Ok(body) =
+    send_whisper.encode(SendWhisper(
+      target_name: bit_stream.utf16_units(target),
+      target_realm_name: [],
+      text: bit_stream.utf16_units("Hi"),
+      formats: [],
+      chat_message_id: 3,
+      account: 0,
+    ))
+    as "the whisper fits its fields"
+  character_message.Chatted(asked: character_intent_support.chat(
+    message_id: send_whisper.message_id,
+    body:,
+  ))
+}
+
+/// What a step's outs say, by who carries each out: the frame ids the link writes, the lines
+/// the unit tells its map, the chat's other effects the host carries out, and whether a
+/// command is to be run.
+type Seen {
+  Seen(
+    frames: List(Int),
+    said: List(chat_tell.Said),
+    chatted: List(chat.Effect),
+    command: Bool,
+  )
+}
+
+fn seen(outs: List(Out)) -> Seen {
+  Seen(
+    frames: list.flat_map(outs, fn(out) {
+      case out {
+        ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
+        ToLink(..)
+        | ToUnit(..)
+        | character_rule.Log(..)
+        | character_rule.Chatted(..)
+        | character_rule.RunCommand(..) -> []
+      }
+    }),
+    said: list.filter_map(outs, fn(out) {
+      case out {
+        ToUnit(unit_message.Say(said:)) -> Ok(said)
+        ToLink(..)
+        | ToUnit(..)
+        | character_rule.Log(..)
+        | character_rule.Chatted(..)
+        | character_rule.RunCommand(..) -> Error(Nil)
+      }
+    }),
+    chatted: list.filter_map(outs, fn(out) {
+      case out {
+        character_rule.Chatted(effect:) -> Ok(effect)
+        ToLink(..)
+        | ToUnit(..)
+        | character_rule.Log(..)
+        | character_rule.RunCommand(..) -> Error(Nil)
+      }
+    }),
+    command: list.any(outs, fn(out) {
+      case out {
+        character_rule.RunCommand(..) -> True
+        ToLink(..)
+        | ToUnit(..)
+        | character_rule.Log(..)
+        | character_rule.Chatted(..) -> False
+      }
+    }),
+  )
+}
+
+fn nothing_seen() -> Seen {
+  Seen(frames: [], said: [], chatted: [], command: False)
+}
+
+pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, _) = a_chatter()
+  let unit = world_entry_unit()
+  let step_on = fn(state, message) {
+    character_rule.step(state:, rules:, message:)
+  }
+  let first_watch = step.WatchId(101)
+  // (what the input is, the state it meets, the input, what the step decided).
+  // Sources: opcode.0x1c2 (the speaker's own answer), opcode.0x1c8 (a line written for a
+  // reader), opcode.0x1da and opcode.0x1bc (the zone channel's name and join), the chat
+  // module's header (who tells what to whom) and part 7's map (the character takes the chat).
+  let rows = [
+    #(
+      "the player's say: the character answers 0x1c2 and gives the unit the line for its map",
+      said_by_the_player(chat_channel.Say, 0),
+      Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], said: [
+        Said(speaker: speaker(), line: line_of(chat_channel.Say, 0)),
+      ]),
+    ),
+    #(
+      "the player's zone line: 0x1c2 and a tell to the zone channel of its run and top zone",
+      said_by_the_player(chat_channel.Zone, 1),
+      Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], chatted: [
+        chat.Tell(
+          to: the_zone_channel(),
+          tell: chat_tell.ZoneLine(
+            speaker: speaker(),
+            top_zone_id: top_zone_4961,
+            line: line_of(chat_channel.Zone, 1),
+          ),
+        ),
+      ]),
+    ),
+    #(
+      "the player's whisper: watched and told through the watch by the target's folded name",
+      whispered_by_the_player("Cd Ef"),
+      Seen(..nothing_seen(), chatted: [
+        chat.Watch(
+          watch: first_watch,
+          target: step.CharacterNamed(folded_name: "cd ef"),
+        ),
+        chat.TellWatched(
+          watch: first_watch,
+          tell: chat_tell.Whisper(
+            whisper: 1,
+            speaker: speaker(),
+            from: ConnectionId(1),
+            line: line_of(chat_channel.Whisper, 0),
+          ),
+        ),
+      ]),
+    ),
+    #(
+      "a whisper another connection told: written as 0x1c8 and answered Heard with the player's name",
+      character_message.Told(tell: chat_tell.Whisper(
+        whisper: 7,
+        speaker: another_player(),
+        from: ConnectionId(2),
+        line: line_of(chat_channel.Whisper, 0),
+      )),
+      Seen(..nothing_seen(), frames: [chat_line.message_id], chatted: [
+        chat.Tell(
+          to: step.Connection(ConnectionId(2)),
+          tell: chat_tell.Heard(whisper: 7, name: "Ab Cd"),
+        ),
+      ]),
+    ),
+    #(
+      "a zone line of another player of the run and top zone: written as 0x1c8",
+      character_message.Told(tell: chat_tell.ZoneLine(
+        speaker: another_player(),
+        top_zone_id: top_zone_4961,
+        line: line_of(chat_channel.Zone, 1),
+      )),
+      Seen(..nothing_seen(), frames: [chat_line.message_id]),
+    ),
+    #(
+      "a reply to a whisper the player never made is dropped",
+      character_message.Told(tell: chat_tell.Heard(whisper: 5, name: "Cd Ef")),
+      nothing_seen(),
+    ),
+    #(
+      "the unit's report of zone 0: 0x1da with 0 and the zone channel left",
+      character_message.Event(
+        from: unit,
+        event: character_message.ZoneChanged(world_zone_id: 0),
+      ),
+      Seen(..nothing_seen(), frames: [chat_zone_named.message_id], chatted: [
+        chat.LeaveGroup(address: the_zone_channel()),
+      ]),
+    ),
+    #(
+      "the unit's first terrain report of the stay writes the zone channel's 0x1bc again",
+      character_message.Event(
+        from: unit,
+        event: character_message.TerrainReady(world_zone_id: 6009),
+      ),
+      Seen(..nothing_seen(), frames: [chat_channel_joined.message_id]),
+    ),
+    #(
+      "a zone report from another unit is dropped",
+      character_message.Event(
+        from: map_support.address(number: 99),
+        event: character_message.ZoneChanged(world_zone_id: 0),
+      ),
+      nothing_seen(),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, message, expected) = row
+    let #(_, outs) = step_on(state, message)
+    assert seen(outs) == expected as name
+  })
+  // A relayed local line is written by the unit that took it from the map, never by the
+  // character: the character has no message for it, and the write is the chat's `said`.
+  let relayed =
+    chat.said(
+      chat: state.chat,
+      said: Said(speaker: another_player(), line: line_of(chat_channel.Say, 0)),
+    )
+  assert list.map(relayed, fn(effect) {
+      let assert chat.Send(frame:) = effect as "a line is one write"
+      frame.message_id
+    })
+    == [chat_line.message_id]
+    as "opcode.0x1c8: a viewer's line is one 0x1c8, written with no step of the character"
+  // A whisper that finds no player in the world is answered NotHeard; any other tell is
+  // dropped (the chat module's header).
+  assert character_rule.without_player(tell: chat_tell.Whisper(
+      whisper: 7,
+      speaker: another_player(),
+      from: ConnectionId(2),
+      line: line_of(chat_channel.Whisper, 0),
+    ))
+    == [
+      character_rule.Chatted(effect: chat.Tell(
+        to: step.Connection(ConnectionId(2)),
+        tell: chat_tell.NotHeard(whisper: 7),
+      )),
+    ]
+    as "the whisper's speaker is told no one heard it"
+  assert character_rule.without_player(tell: chat_tell.ZoneLine(
+      speaker: another_player(),
+      top_zone_id: top_zone_4961,
+      line: line_of(chat_channel.Zone, 1),
+    ))
+    == []
+    as "a zone line with no player is dropped"
+  // The whisper counter is the character's: each whisper takes the next number, and the
+  // number the next entry starts from is the count the state holds.
+  let #(one, _) = step_on(state, whispered_by_the_player("Cd Ef"))
+  let #(two, outs) = step_on(one, whispered_by_the_player("Ef Gh"))
+  assert chat.next_whisper(chat: two.chat) == 3
+    as "two whispers made: the next is the third, and a camp carries that number on"
+  let assert [chat.Watch(watch: step.WatchId(102), ..), ..] = seen(outs).chatted
+    as "the second whisper is watched under its own number"
+  // A reply to the player's whisper writes its answer and forgets the whisper.
+  let #(_, outs) =
+    step_on(
+      one,
+      character_message.Told(tell: chat_tell.Heard(whisper: 1, name: "Cd Ef")),
+    )
+  assert seen(outs)
+    == Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], chatted: [
+      chat.Unwatch(watch: first_watch),
+    ])
+    as "opcode.0x1c2: the speaker's whisper is accepted once its target is heard"
+  // While a level is unapplied the character holds its own frames: a tell's frames wait for
+  // the unit's Applied (part 0 decision 1) and are written after it, in order.
+  let #(barrier, revision) =
+    barrier.sent(barrier: state.barrier, kind: LevelKind)
+  let waiting = State(..state, barrier:)
+  let line_told =
+    character_message.Told(tell: chat_tell.ZoneLine(
+      speaker: another_player(),
+      top_zone_id: top_zone_4961,
+      line: line_of(chat_channel.Zone, 1),
+    ))
+  let #(waiting, outs) = step_on(waiting, line_told)
+  assert seen(outs) == nothing_seen()
+    as "a zone line told while a level is unapplied is held"
+  let #(_, outs) =
+    step_on(
+      waiting,
+      character_message.Applied(from: unit, kind: LevelKind, revision:),
+    )
+  assert seen(outs) == Seen(..nothing_seen(), frames: [chat_line.message_id])
+    as "the Applied releases the held line"
+}
+
+fn world_entry_unit() -> unit_address.UnitAddress {
+  let #(entered, _) = a_medic_at(level: 3)
+  entered.address
 }
