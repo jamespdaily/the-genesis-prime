@@ -17,7 +17,9 @@
 //// - **A unit starts with the character's revisions** (`entering`), so a copy sent to the unit
 ////   before it is stale for the new one and an `Applied` for it never comes.
 
-import genesis_prime/shared/copy.{type Bars, type Change, type Revisions}
+import genesis_prime/shared/copy.{
+  type Bars, type Change, type Revisions, BarsChanged, LevelChanged, Revisions,
+}
 
 /// What the unit holds of the character's values.
 pub type Copies {
@@ -39,9 +41,34 @@ pub fn entering(bars bars: Bars, revisions revisions: Revisions) -> Copies {
 
 /// One copy taken: applied only above the held revision of its kind.
 pub fn take(
-  copies _copies: Copies,
-  revision _revision: Int,
-  change _change: Change,
+  copies copies: Copies,
+  revision revision: Int,
+  change change: Change,
 ) -> Taken {
-  panic as "part 7a1, phase 2"
+  case change {
+    BarsChanged(bars:) ->
+      case revision > copies.revisions.bars {
+        True ->
+          Applied(
+            copies: Copies(
+              bars:,
+              revisions: Revisions(..copies.revisions, bars: revision),
+            ),
+            change:,
+          )
+        False -> Stale(held: copies.revisions.bars)
+      }
+    LevelChanged(..) ->
+      case revision > copies.revisions.level {
+        True ->
+          Applied(
+            copies: Copies(
+              ..copies,
+              revisions: Revisions(..copies.revisions, level: revision),
+            ),
+            change:,
+          )
+        False -> Stale(held: copies.revisions.level)
+      }
+  }
 }

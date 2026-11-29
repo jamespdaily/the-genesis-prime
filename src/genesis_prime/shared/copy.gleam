@@ -26,9 +26,10 @@ pub type Change {
   BarsChanged(bars: Bars)
   /// The player reached `level`: the unit sets stat 10, its properties and the gear's bases at
   /// it, writes 0x938, then `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and
-  /// in 7a2 the kill's objective frames, which must follow 0x938: part 0 row C), then the
-  /// bases, and tells its viewers. The gear it reads is `entered.character.gear` until 7b1
-  /// gives it a copy.
+  /// in 7a2 the kill's objective frames, which must follow 0x938: part 0 row C), tells its
+  /// viewers the news of the level, and then writes the gear's bases at the level (0x93a, and
+  /// the viewers' news of the bases): the order the experience wrote them in before the
+  /// copy. The gear it reads is `entered.character.gear` until 7b1 gives it a copy.
   LevelChanged(level: Int, after_stat: List(Frame))
 }
 
@@ -47,4 +48,12 @@ pub type Bars {
 /// waiting on the next one.
 pub type Revisions {
   Revisions(bars: Int, level: Int)
+}
+
+/// The kind a change is of.
+pub fn kind_of(change change: Change) -> Kind {
+  case change {
+    BarsChanged(..) -> BarsKind
+    LevelChanged(..) -> LevelKind
+  }
 }

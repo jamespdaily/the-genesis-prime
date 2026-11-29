@@ -27,10 +27,11 @@
 //// | store answered, before `answered` runs | the turn-in is saved; the next login loads it | n/a (frames held) | n/a |
 //// | connection dies while TurningIn | the store finishes or rolls back; the next login loads whichever | n/a | n/a |
 
+import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{Continue, FromStore}
 import genesis_prime/game/character
 import genesis_prime/game/character_state
-import genesis_prime/game/connection/experience as connection_experience
+import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/quest as connection_quest
@@ -362,11 +363,10 @@ fn saved(
 ) -> client_connection.Handled(Session) {
   let session = Session(..session, status: InWorld(holder:, entered:))
   case
-    connection_experience.gained(
+    connection_character.taken(
       session:,
       now:,
-      entered:,
-      credited: turn_in.credited,
+      message: character_message.Credited(credited: turn_in.credited),
     )
   {
     Continue(session, told) -> {

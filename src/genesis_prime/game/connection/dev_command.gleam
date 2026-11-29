@@ -10,7 +10,7 @@
 ////   Summon                           ─▶ chat.summoning ─▶ the map is asked
 ////   GiveItem                         ─▶ info log, vendor_purchase.given ─▶ the store is asked, or one system line
 ////   RaiseToLevel / RaiseToExperience ─▶ experience.raised(held, target)
-////        Ok(credited) ─▶ info log, connection/experience.gained (0x1ac, 0x938 ...), one system line
+////        Ok(credited) ─▶ info log, connection/character.taken `Credited` (0x1ac, 0x938 ...), one system line
 ////        Already, Lowering ─▶ one system line, nothing changes
 ////   SetCurrency                      ─▶ info log, store SetCurrency asked, status Granting
 ////        granted: CurrencySet ─▶ 0x919 (0xdd when higher), one system line
@@ -32,7 +32,7 @@
 ////   target at or below what the player holds changes nothing and is answered
 ////   with a line (`opcode.0x1ac`).
 //// - **A raise is a gain of kind 1, Cheat**, written as any gain is, with the
-////   level rise's frames when it crosses a level (genesis_prime/game/connection/experience).
+////   level rise's frames when it crosses a level (genesis_prime/game/character_rule).
 //// - **Every accepted command is logged once** at info, naming the command and
 ////   what it changed; a refused one writes its line and no log, since the line is
 ////   its record.
@@ -77,14 +77,15 @@
 ////   while it leaves or joins makes no final save. The line comes after the join.
 //// - **A `!go` refuses while the player is dead**, as the departures' move does.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{
   type Answer, type Request, Asking, Continue, Done,
 }
 import genesis_prime/game/character
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting
+import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
-import genesis_prime/game/connection/experience as connection_experience
 import genesis_prime/game/connection/inventory as connection_inventory
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/projector as connection_projector
@@ -577,7 +578,15 @@ fn went(
               {
                 True -> placed(session:, now:, written:, place:)
                 False ->
-                  crossed(session:, now:, holder:, entered:, written:, place:)
+                  crossed(
+                    session:,
+                    now:,
+                    holder:,
+                    entered:,
+                    facts:,
+                    written:,
+                    place:,
+                  )
               }
           }
       }
@@ -677,6 +686,7 @@ fn crossed(
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
+  facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   place place: start_place.Place,
 ) -> client_connection.Handled(Session) {
@@ -692,7 +702,7 @@ fn crossed(
     holder:,
     entered: world_entry.Entered(..entered, departing: None),
     place:,
-    health: Some(player_life.saved_health(life: entered.life)),
+    health: Some(player_life.saved_health(life: facts.life)),
     told: Some("moved to " <> described(place:)),
     before: list.append(written, [logged]),
   )
@@ -789,7 +799,7 @@ fn raised(
             ]),
           )
         Ok(credited) ->
-          gained(session:, now:, written:, named:, entered:, held:, credited:)
+          gained(session:, now:, written:, named:, held:, credited:)
       }
     }
   }
@@ -801,7 +811,6 @@ fn gained(
   now now: Now,
   written written: List(Effect(ConnectionEffect(Request))),
   named named: String,
-  entered entered: world_entry.Entered,
   held held: Progress,
   credited credited: experience.Credited,
 ) -> client_connection.Handled(Session) {
@@ -821,7 +830,13 @@ fn gained(
         <> ", experience "
         <> int.to_string(reached.experience),
     )
-  case connection_experience.gained(session:, now:, entered:, credited:) {
+  case
+    connection_character.taken(
+      session:,
+      now:,
+      message: character_message.Credited(credited:),
+    )
+  {
     Continue(session, told) ->
       Continue(
         session,

@@ -196,10 +196,12 @@ pub type Owner {
   Link
   /// The unit's rule, from the unit's own state.
   Unit
-  /// The character's rule, which reads no unit fact.
+  /// The character's rule. The connection gives every character rule the facts of the unit
+  /// as they stand (`shown.Facts`: the units, the player's life and its place), so a row's
+  /// `reads` names what the rule may read and a code rule checks it (`code_rule/unit_facts`).
   Character
-  /// The character's rule, given what the unit knows when it has taken the
-  /// message: the facts of the row's `reads`.
+  /// The character's rule for a message that reads the unit's facts: the unit takes it
+  /// first, reads the facts at that moment and forwards it with them (`Forwarded`).
   CharacterAfterUnit
 }
 
@@ -428,7 +430,7 @@ const table = [
     replay_level_up.message_id,
     InsideWorldMessage,
     LevelUp,
-    Character,
+    Unit,
     [],
     [AtWorld],
   ),

@@ -7,7 +7,7 @@ import code_rule/planted
 import code_rule/source.{SourceFile}
 import code_rule/unit_facts
 import genesis_prime/game/routing.{
-  CharacterAfterUnit, LifeFact, Link, PictureFact, Unit,
+  CharacterAfterUnit, LifeFact, Link, PictureFact, PlaceFact, Unit,
 }
 import gleam/int
 import gleam/list
@@ -54,6 +54,23 @@ pub fn a_feature_whose_rule_takes_a_picture_a_life_or_a_place_has_a_unit_first_r
         [#(CharacterAfterUnit, [PictureFact])],
         [#(1, "take reads the place, and no row taken after the unit names it")],
         "a fact that no row names is found though another is named",
+      ),
+      #(
+        ["pub fn take(facts facts: Facts) -> Int {", "  facts.life", "}"],
+        [#(CharacterAfterUnit, [PictureFact])],
+        [
+          #(
+            1,
+            "take reads the life of the facts, and no row taken after the unit names it",
+          ),
+        ],
+        "a take that reads the life of the facts, and a row that names only the picture, is found (review of 7a0: the label `facts` named the picture only)",
+      ),
+      #(
+        ["pub fn take(facts facts: Facts) -> Int {", "  facts.place", "}"],
+        [#(CharacterAfterUnit, [PictureFact, PlaceFact])],
+        [],
+        "a take that reads the place of the facts and a row that names it passes",
       ),
       #(
         ["pub fn take(facts facts: Facts) -> Int {", "  1", "}"],

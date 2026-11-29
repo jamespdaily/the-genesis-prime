@@ -34,7 +34,6 @@ genesis_prime/game/cast/tick item What a prerequisite may read about the caster,
 genesis_prime/game/client_casts module The casts a player's client holds, or held and saw its caster finish, that the player's 53
 genesis_prime/game/connection/casting module The player's casts and strikes on the game connection 79
 genesis_prime/game/connection/dev_command module The development commands carried out on the game connection 81
-genesis_prime/game/connection/experience module The player's experience on the game connection (genesis_prime/game/connection): what a 43
 genesis_prime/game/connection/frames item 0x638 for a creature that runs a path: kind 0, the map's time the path starts at 15
 genesis_prime/game/connection/frames item 0x638 that turns a creature standing at `standing_at`, in the map's time of `at_ms`: kind 14
 genesis_prime/game/connection/life module The player's life on the game connection (genesis_prime/game/connection): a 73

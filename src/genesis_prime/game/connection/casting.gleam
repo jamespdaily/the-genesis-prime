@@ -105,7 +105,6 @@ import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
 import genesis_prime/game/item_use
-import genesis_prime/game/limited_action_set
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/activate
 import genesis_prime/shared/area
@@ -937,7 +936,7 @@ pub fn caster_of(
   entered entered: world_entry.Entered,
 ) -> cast_state.Caster {
   let life = entered.life
-  let level = entered.character.loaded.level
+  let level = connection_state.level_of(entered:)
   cast_state.Caster(
     unit_id: entered.unit_id,
     place: movement.place(entered.movement),
@@ -1070,17 +1069,11 @@ fn amp_wanted(
   amp_plans amp_plans: dict.Dict(Int, spell_plan.Spell),
 ) -> #(List(cast_state.Standing), List(Int)) {
   wanted_from(
-    sources: list.map(
-      limited_action_set.held_amps(
-        saved: entered.character.action_sets,
-        set: limited_action_set.set_number(set: limited_action_set.first_set()),
-      ),
-      fn(id) {
-        let assert Ok(row) = eldan_augmentation.get(tables:, id:)
-          as "a held AMP has an EldanAugmentation row: the entry and the pick check it"
-        row
-      },
-    ),
+    sources: list.map(entered.copies.bars.held_amps, fn(id) {
+      let assert Ok(row) = eldan_augmentation.get(tables:, id:)
+        as "a held AMP has an EldanAugmentation row: the entry and the pick check it"
+      row
+    }),
     plans: amp_plans,
     spell4_id_of: fn(amp) { amp.spell4_id_augment },
     from: fn(_) { None },

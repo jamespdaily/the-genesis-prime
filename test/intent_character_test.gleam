@@ -36,7 +36,6 @@ import genesis_prime/message/quest_mention.{QuestMention}
 import genesis_prime/message/quest_retry.{QuestRetry}
 import genesis_prime/message/quest_track.{QuestTrack}
 import genesis_prime/message/quest_turn_in.{QuestTurnIn}
-import genesis_prime/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/message/send_chat_line.{SendChatLine}
 import genesis_prime/message/send_whisper.{SendWhisper}
 import genesis_prime/message/vendor_buyback.{VendorBuyback}
@@ -108,13 +107,6 @@ fn rows() -> List(Row) {
       character.Chat(chat.WhisperAsked(whisper:)),
       Refused,
       "0x01D4, a whisper by name",
-    ),
-    Row(
-      0x07A5,
-      bit_stream.must(ReplayLevelUp(level: 7), replay_level_up.encode),
-      character.LevelUpReplayed(ReplayLevelUp(level: 7)),
-      Refused,
-      "0x07A5, the fanfare of level 7",
     ),
     Row(
       0x00B1,

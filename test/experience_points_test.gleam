@@ -1,4 +1,4 @@
-//// The ability points a level rise sends (`genesis_prime/game/connection/experience`,
+//// The ability points a level rise sends (`genesis_prime/game/character_rule`,
 //// `genesis_prime/game/ability_points`), on the game connection and the client's committed
 //// rows. Expected values come from these places.
 //// - `XpPerLevel.abilityPointsPerLevel`: 0 for IDs 1 to 9 and 1 for IDs 10 to 50, so the

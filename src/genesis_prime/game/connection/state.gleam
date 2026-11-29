@@ -169,10 +169,7 @@ pub fn held_plans_of(
       plans: spell_plan.plans_with_later(tables),
       tier_plans: spell_plan.tier_plans(tables),
       tiers: spell_tier.tiers(tables),
-      held: limited_action_set.held_tiers(
-        saved: entered.character.action_sets,
-        set: limited_action_set.set_number(set: limited_action_set.first_set()),
-      ),
+      held: entered.copies.bars.held_tiers,
     ),
     proxies: session.settings.server_proxies,
   )

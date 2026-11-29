@@ -56,6 +56,7 @@
 ////   A stop that cuts the claim short with the player in the world goes back to
 ////   the world, and the stop that follows saves.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{
   type Answer, type Request, AskMapRun, Continue, Done, FromHandOff, FromMap,
   FromSessions, FromStore,
@@ -63,6 +64,7 @@ import genesis_prime/client_connection.{
 import genesis_prime/game/camp
 import genesis_prime/game/character
 import genesis_prime/game/chat
+import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/effects.{
   type Decided, Chats, SavesPlace, StartsQuestResetTimer, StartsSaveTimer,
   ToClient,
@@ -978,31 +980,66 @@ fn in_the_world(
       ),
       now:,
     )
-  connection_effects.carry_out(
-    session: Session(..session, status: InWorld(holder:, entered:)),
+  attached(
+    handled: connection_effects.carry_out(
+      session: Session(..session, status: InWorld(holder:, entered:)),
+      now:,
+      effects: list.flatten([
+        list.map(effects, connection_effects.from_entry),
+        [Chats(effects: burst)],
+        case told {
+          option.Some(text) -> [ToClient(frame: chat.system_line_frame(text:))]
+          option.None -> []
+        },
+        [StartsSaveTimer],
+        reset,
+        list.map(
+          deadline_timer.moved(
+            before: option.None,
+            after: quest_log.next_deadline(log: entered.character.quests),
+            now_ms: now.monotonic_ms,
+          ),
+          connection_effects.MovesDeadlineTimer(
+            connection_state.quest_deadline_timer,
+            _,
+          ),
+        ),
+        item_expiry_started(entered:, now:),
+      ]),
+      written: [],
+    ),
     now:,
-    effects: list.flatten([
-      list.map(effects, connection_effects.from_entry),
-      [Chats(effects: burst)],
-      case told {
-        option.Some(text) -> [ToClient(frame: chat.system_line_frame(text:))]
-        option.None -> []
-      },
-      [StartsSaveTimer],
-      reset,
-      list.map(
-        deadline_timer.moved(
-          before: option.None,
-          after: quest_log.next_deadline(log: entered.character.quests),
-          now_ms: now.monotonic_ms,
-        ),
-        connection_effects.MovesDeadlineTimer(
-          connection_state.quest_deadline_timer,
-          _,
-        ),
-      ),
-      item_expiry_started(entered:, now:),
-    ]),
-    written: [],
+    entered:,
   )
+}
+
+/// The character is told its new unit when it joined at the Holocrypt: it still holds the
+/// unit it left and the barrier it kept (`world_entry.rejoining`), and the new unit's start
+/// ends every wait on the old one (`Attached`). A play is made attached to its own unit.
+fn attached(
+  handled handled: client_connection.Handled(Session),
+  now now: Now,
+  entered entered: world_entry.Entered,
+) -> client_connection.Handled(Session) {
+  case handled, entered.character.unit == entered.address {
+    Continue(session, effects), False ->
+      case
+        connection_character.taken(
+          session:,
+          now:,
+          message: character_message.Attached(
+            address: entered.address,
+            revisions: entered.character.barrier.sent,
+          ),
+        )
+      {
+        Continue(session, told) -> Continue(session, list.append(effects, told))
+        client_connection.Asking(..) | client_connection.Done(..) ->
+          panic as "the character asked or ended the connection on Attached"
+      }
+    Continue(..), True
+    | client_connection.Asking(..), _
+    | client_connection.Done(..), _
+    -> handled
+  }
 }

@@ -25,8 +25,11 @@
 //// - **Held frames keep their order** and go out before the `Settled` that follows the `Applied`.
 
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/shared/copy.{type Kind, type Revisions}
-import gleam/option.{type Option}
+import genesis_prime/shared/copy.{
+  type Kind, type Revisions, BarsKind, LevelKind, Revisions,
+}
+import gleam/list
+import gleam/option.{type Option, None, Some}
 
 /// What the character holds for the barrier.
 pub type Barrier {
@@ -76,45 +79,136 @@ pub fn new(revisions revisions: Revisions) -> Barrier {
 
 /// The next revision of `kind`, which the copy the character is about to send carries. A
 /// `LevelKind` revision also holds the character's frames until the unit applies it.
-pub fn sent(barrier _barrier: Barrier, kind _kind: Kind) -> #(Barrier, Int) {
-  panic as "part 7a1, phase 2"
+pub fn sent(barrier barrier: Barrier, kind kind: Kind) -> #(Barrier, Int) {
+  case kind {
+    BarsKind -> {
+      let revision = barrier.sent.bars + 1
+      #(
+        Barrier(..barrier, sent: Revisions(..barrier.sent, bars: revision)),
+        revision,
+      )
+    }
+    LevelKind -> {
+      let revision = barrier.sent.level + 1
+      #(
+        Barrier(
+          ..barrier,
+          sent: Revisions(..barrier.sent, level: revision),
+          level_wait: Some(revision),
+        ),
+        revision,
+      )
+    }
+  }
 }
 
 /// The client intent `seq` is decided: `waits` are the copies it changed and `frames` are the
 /// frames it writes after the unit's burst. It settles at once with no wait and no level
 /// unapplied; otherwise when the last `Applied` comes.
 pub fn intent_decided(
-  barrier _barrier: Barrier,
-  seq _seq: Int,
-  waits _waits: List(Wait),
-  frames _frames: List(Frame),
+  barrier barrier: Barrier,
+  seq seq: Int,
+  waits waits: List(Wait),
+  frames frames: List(Frame),
 ) -> #(Barrier, Release) {
-  panic as "part 7a1, phase 2"
+  case waits, barrier.level_wait {
+    [], None -> #(
+      barrier,
+      Release(frames: [], settled: Some(Settled(seq:, frames:))),
+    )
+    _, _ -> #(
+      Barrier(
+        ..barrier,
+        unsettled: Some(Unsettled(seq:, waiting: waits, frames:)),
+      ),
+      Release(frames: [], settled: None),
+    )
+  }
 }
 
 /// Frames the character writes with no intent behind them: the frames to write now, none
 /// while a level is unapplied (they are held until its `Applied`).
 pub fn own_frames(
-  barrier _barrier: Barrier,
-  frames _frames: List(Frame),
+  barrier barrier: Barrier,
+  frames frames: List(Frame),
 ) -> #(Barrier, List(Frame)) {
-  panic as "part 7a1, phase 2"
+  case barrier.level_wait {
+    None -> #(barrier, frames)
+    Some(_) -> #(
+      Barrier(..barrier, held: list.append(barrier.held, frames)),
+      [],
+    )
+  }
 }
 
 /// The attached unit applied `kind` at `revision`.
 pub fn applied(
-  barrier _barrier: Barrier,
-  kind _kind: Kind,
-  revision _revision: Int,
+  barrier barrier: Barrier,
+  kind kind: Kind,
+  revision revision: Int,
 ) -> #(Barrier, Release) {
-  panic as "part 7a1, phase 2"
+  let level_wait = case kind == LevelKind, barrier.level_wait {
+    True, Some(waited) if revision >= waited -> None
+    True, Some(_) | True, None | False, Some(_) | False, None ->
+      barrier.level_wait
+  }
+  let unsettled =
+    option.map(barrier.unsettled, fn(unsettled) {
+      Unsettled(
+        ..unsettled,
+        waiting: list.filter(unsettled.waiting, fn(wait) {
+          !{ wait.kind == kind && revision >= wait.revision }
+        }),
+      )
+    })
+  released(barrier: Barrier(..barrier, level_wait:, unsettled:), lost: [])
 }
 
 /// The map attached a new unit, made with `revisions`: every wait on the unit that left is met
 /// by the new unit's start.
 pub fn reattached(
-  barrier _barrier: Barrier,
-  revisions _revisions: Revisions,
+  barrier barrier: Barrier,
+  revisions revisions: Revisions,
 ) -> #(Barrier, Release) {
-  panic as "part 7a1, phase 2"
+  let lost = case barrier.unsettled {
+    Some(unsettled) ->
+      list.flat_map(unsettled.waiting, fn(wait) { wait.before })
+    None -> []
+  }
+  released(
+    barrier: Barrier(
+      ..barrier,
+      sent: revisions,
+      level_wait: None,
+      unsettled: option.map(barrier.unsettled, fn(unsettled) {
+        Unsettled(..unsettled, waiting: [])
+      }),
+    ),
+    lost:,
+  )
+}
+
+/// What the barrier lets go once its waits are as they are: with no level unapplied, the
+/// frames held (after the `lost` frames of copies that never reached a unit) and, when the
+/// intent waits for nothing, its `Settled`.
+fn released(
+  barrier barrier: Barrier,
+  lost lost: List(Frame),
+) -> #(Barrier, Release) {
+  case barrier.level_wait {
+    Some(_) -> #(barrier, Release(frames: [], settled: None))
+    None -> {
+      let frames = list.append(lost, barrier.held)
+      case barrier.unsettled {
+        Some(Unsettled(seq:, waiting: [], frames: after)) -> #(
+          Barrier(..barrier, unsettled: None, held: []),
+          Release(frames:, settled: Some(Settled(seq:, frames: after))),
+        )
+        Some(Unsettled(..)) | None -> #(
+          Barrier(..barrier, held: []),
+          Release(frames:, settled: None),
+        )
+      }
+    }
+  }
 }

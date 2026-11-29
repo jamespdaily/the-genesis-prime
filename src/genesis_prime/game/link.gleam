@@ -952,7 +952,16 @@ fn character_sent(
         | InCharacterSelect(..) -> no_player_sent(state:)
       }
     link_message.Settled(seq:, frames:) -> settled(state:, seq:, frames:)
-    link_message.Frames(..) -> panic as "part 7a1, phase 2"
+    link_message.Frames(frames:) ->
+      case state.stage {
+        Ending(..) -> #(state, [])
+        AwaitingHelloReply
+        | TakingSessionKey(..)
+        | ClaimingSession(..)
+        | WaitingToClaim(..)
+        | InCharacterSelect(..)
+        | Playing(..) -> #(state, written(state:, frames:))
+      }
     link_message.Refused(character_id:, warning:) ->
       case state.stage {
         Playing(holder:) -> {
@@ -999,23 +1008,66 @@ fn character_sent(
 }
 
 /// A client intent of a feature of the character: numbered, told to the unit, and the link
-/// takes no client frame until the character settles it. Only at `Playing`.
+/// takes no client frame until the character settles it. Only at `Playing`, and only while
+/// no other intent is unsettled: the host takes no frame while `asking`.
 fn intent_taken(
-  state _state: State,
-  intent _intent: intent_character.Intent,
+  state state: State,
+  intent intent: intent_character.Intent,
 ) -> #(State, List(Out)) {
-  panic as "part 7a1, phase 2"
+  case state.stage, state.intents.unsettled {
+    Playing(..), None -> {
+      let seq = state.intents.numbered + 1
+      #(State(..state, intents: Intents(numbered: seq, unsettled: Some(seq))), [
+        ToUnit(message: unit_message.Client(seq:, intent:)),
+      ])
+    }
+    Playing(..), Some(_) ->
+      end_for(
+        state:,
+        text: "a client intent was taken while another was unsettled",
+      )
+    AwaitingHelloReply, _
+    | TakingSessionKey(..), _
+    | ClaimingSession(..), _
+    | WaitingToClaim(..), _
+    | InCharacterSelect(..), _
+    | Ending(..), _
+    -> end_for(state:, text: not_here_text)
+  }
 }
 
 /// The character settled the intent numbered `seq`: its `frames` are written after the unit's
 /// burst and the client's next frame is taken. A number that is not the unsettled one is
 /// dropped with a debug line.
 fn settled(
-  state _state: State,
-  seq _seq: Int,
-  frames _frames: List(Frame),
+  state state: State,
+  seq seq: Int,
+  frames frames: List(Frame),
 ) -> #(State, List(Out)) {
-  panic as "part 7a1, phase 2"
+  case state.stage, state.intents.unsettled {
+    Ending(..), _ -> #(state, [])
+    _, Some(waited) if waited == seq -> #(
+      State(..state, intents: Intents(..state.intents, unsettled: None)),
+      written(state:, frames:),
+    )
+    _, Some(waited) -> #(state, [
+      Log(
+        level: step.LogDebug,
+        text: "Settled "
+          <> int.to_string(seq)
+          <> " was dropped: the link waits on intent "
+          <> int.to_string(waited),
+      ),
+    ])
+    _, None -> #(state, [
+      Log(
+        level: step.LogDebug,
+        text: "Settled "
+          <> int.to_string(seq)
+          <> " was dropped: the link waits on no intent",
+      ),
+    ])
+  }
 }
 
 /// The character is done: the notice when there is one, then the stop. A stage that holds
@@ -1229,6 +1281,11 @@ pub fn account_id(state state: State) -> Option(Int) {
     }
     AwaitingHelloReply | TakingSessionKey(..) -> None
   }
+}
+
+/// Whether a client intent of the character's is forwarded and not yet settled.
+pub fn unsettled(state state: State) -> Bool {
+  option.is_some(state.intents.unsettled)
 }
 
 /// Whether an ask is out or the claim waits or the character is ending the connection, so

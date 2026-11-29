@@ -63,14 +63,15 @@ genesis_prime/game/communicator unit
 genesis_prime/game/connection host
 genesis_prime/game/connection/absorption unit
 genesis_prime/game/connection/casting unit
+genesis_prime/game/connection/character character
 genesis_prime/game/connection/chat character
+genesis_prime/game/connection/copy unit
 genesis_prime/game/connection/dash unit
 genesis_prime/game/connection/departures unit
 genesis_prime/game/connection/dev_command character
 genesis_prime/game/connection/dropped link
 genesis_prime/game/connection/effects host
 genesis_prime/game/connection/entry host
-genesis_prime/game/connection/experience character
 genesis_prime/game/connection/frames link
 genesis_prime/game/connection/healing unit
 genesis_prime/game/connection/interaction character
@@ -81,7 +82,6 @@ genesis_prime/game/connection/landing unit
 genesis_prime/game/connection/level_up character
 genesis_prime/game/connection/life unit
 genesis_prime/game/connection/life_effect unit
-genesis_prime/game/connection/limited_action_set character
 genesis_prime/game/connection/link_host host
 genesis_prime/game/connection/look unit
 genesis_prime/game/connection/movement unit

@@ -26,7 +26,9 @@ import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/character
 import genesis_prime/game/connection/casting
+import genesis_prime/game/copies
 import genesis_prime/game/gear
+import genesis_prime/game/limited_action_set
 import genesis_prime/game/world_entry
 import genesis_prime/message/ability_tier.{AbilityTier}
 import genesis_prime/message/ability_tiers
@@ -371,17 +373,19 @@ pub fn the_wanted_list_holds_the_amp_spells_of_set_0_in_id_order_after_the_worn_
           level: 10,
         ),
       )
+    let saved =
+      limited_support.saved_with_amps(tables:, class_id:, level: 10, amps:)
     world_entry.Entered(
       ..entered,
       character: character.State(
         ..entered.character,
         gear: worn,
-        action_sets: limited_support.saved_with_amps(
-          tables:,
-          class_id:,
-          level: 10,
-          amps:,
-        ),
+        action_sets: saved,
+      ),
+      // The unit reads the held AMPs from its copy of the bars (part 7a1).
+      copies: copies.Copies(
+        ..entered.copies,
+        bars: limited_action_set.held_bars(saved:),
       ),
     )
   }
@@ -523,17 +527,16 @@ fn standing_frames(
         level: 10,
       ),
     )
+  let saved =
+    limited_support.saved_with_amps(tables:, class_id:, level: 10, amps:)
   let entered =
     world_entry.Entered(
       ..entered,
-      character: character.State(
-        ..entered.character,
-        action_sets: limited_support.saved_with_amps(
-          tables:,
-          class_id:,
-          level: 10,
-          amps:,
-        ),
+      character: character.State(..entered.character, action_sets: saved),
+      // The unit reads the held AMPs from its copy of the bars (part 7a1).
+      copies: copies.Copies(
+        ..entered.copies,
+        bars: limited_action_set.held_bars(saved:),
       ),
     )
   let wanted =

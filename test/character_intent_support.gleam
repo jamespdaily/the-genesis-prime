@@ -13,7 +13,6 @@ import genesis_prime/game/quest
 import genesis_prime/game/vendor_sale
 import genesis_prime/message/action_set_save.{type ActionSetSave}
 import genesis_prime/message/quest_turn_in.{type QuestTurnIn} as quest_turn_in_message
-import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/message/vendor_purchase.{type VendorPurchase} as vendor_purchase_message
 import genesis_prime/message/vendor_sale as vendor_sale_message
@@ -75,14 +74,6 @@ pub fn junk_sale(body body: BitArray) -> vendor_sale.Asked {
   let assert character.Sale(asked:) =
     decoded(message_id: vendor_sell_junk.message_id, body:)
     as "a sale is a sale intent"
-  asked
-}
-
-/// The level the body of a 0x07A5 asks the fanfare of.
-pub fn level_up(body body: BitArray) -> ReplayLevelUp {
-  let assert character.LevelUpReplayed(asked:) =
-    decoded(message_id: replay_level_up.message_id, body:)
-    as "a fanfare request is a level up intent"
   asked
 }
 
