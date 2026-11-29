@@ -1253,7 +1253,9 @@ fn shield_effects(
 
 /// The shield timer fired: one tick of the creature's shield, told, and the next tick asked
 /// while the shield is below its maximum.
-fn shield_timer_fired(state state: State) -> #(State, ServiceStep(Outgoing)) {
+fn shield_timer_fired(
+  state state: State,
+) -> #(State, QuietServiceStep(Outgoing)) {
   let moved = creature_life.shield_ticked(life: state.life, body: state.body)
   let state = State(..state, life: moved.life)
   #(

@@ -3840,7 +3840,9 @@ fn shielded_by_two() -> State {
 const shield_timer = TimerId(6)
 
 /// The shield timer's effects of a step, in order: "start <ms>" and "cancel".
-fn shield_timer_effects(taken: ServiceStep(creature.Outgoing)) -> List(String) {
+fn shield_timer_effects(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(String) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(StartServiceTimer(timer:, after_ms:)) if timer == shield_timer ->
@@ -3853,7 +3855,9 @@ fn shield_timer_effects(taken: ServiceStep(creature.Outgoing)) -> List(String) {
 }
 
 /// The shield news a connection is sent, by connection.
-fn shields_sent(taken: ServiceStep(creature.Outgoing)) -> List(#(Int, Int)) {
+fn shields_sent(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(#(Int, Int)) {
   list.filter_map(sent(taken), fn(one) {
     case one.1 {
       PeerNews(news: unit_news.Shield(shield:), ..) -> Ok(#(one.0, shield))
@@ -3864,7 +3868,7 @@ fn shields_sent(taken: ServiceStep(creature.Outgoing)) -> List(#(Int, Int)) {
 
 /// The shield and the health a landed answer's one description says the blow took.
 fn shield_and_health_taken(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> #(Int, Int) {
   let assert Landed(descriptions: [description], ..) = answer_of(taken)
     as "the strike landed with one blow"
