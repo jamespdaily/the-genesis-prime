@@ -23,8 +23,8 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/map/message.{Join, Joined, Leave, Moved, SeenBy, UnseenBy} as map_message
 import genesis_prime/shared/sight
 import genesis_prime/step.{
-  type ServiceStep, Asked, CallerId, ConnectionId, LogError, OwnEvent, Started,
-  Told, WatchEnded, WatchId,
+  type QuietServiceStep, Asked, CallerId, ConnectionId, LogError, OwnEvent,
+  Started, Told, WatchEnded, WatchId,
 }
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map.{type State}
@@ -67,7 +67,7 @@ fn join(
   connection connection: Int,
   place place: Place,
   elapsed_ms elapsed_ms: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   map_spawn_support.feed(
     state: state,
     at_ms: started_at_ms + elapsed_ms,
@@ -91,7 +91,7 @@ fn move(
   connection connection: Int,
   x x: Float,
   elapsed_ms elapsed_ms: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   map_spawn_support.feed(
     state: state,
     at_ms: started_at_ms + elapsed_ms,
@@ -110,7 +110,7 @@ fn leave(
   state state: State,
   connection connection: Int,
   elapsed_ms elapsed_ms: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   map_spawn_support.feed(
     state: state,
     at_ms: started_at_ms + elapsed_ms,
@@ -123,14 +123,16 @@ fn leave(
 
 /// Each send of a step as the connection it goes to and what it says, with the
 /// viewers and units by number: `Watched by 2`, `Unwatched by 1`, `Gone 2`.
-fn shape(taken: ServiceStep(map_message.Outgoing)) -> List(#(Int, String)) {
+fn shape(
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> List(#(Int, String)) {
   list.map(support.sends(taken), fn(sent) {
     #(sent.0, map_spawn_support.said(sent.1))
   })
 }
 
 /// A map with connections 1 and 2 joined at x 0 and `x`.
-fn two_players(x: Float) -> #(State, ServiceStep(map_message.Outgoing)) {
+fn two_players(x: Float) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   let #(state, _) =
     join(state: started(), connection: 1, place: at(0.0), elapsed_ms: 100)
   join(state: state, connection: 2, place: at(x), elapsed_ms: 200)
@@ -141,7 +143,7 @@ fn two_players(x: Float) -> #(State, ServiceStep(map_message.Outgoing)) {
 /// unit is unseen (`PlayerUnseen`) is checked by the table tests of
 /// `map_player_relation_test`.
 fn notices(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, map_message.Notice)) {
   list.filter(player_support.notices(taken:), fn(sent) {
     case sent.1 {
@@ -205,7 +207,7 @@ fn ends(
   state state: State,
   connection connection: Int,
   elapsed_ms elapsed_ms: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   map_spawn_support.feed(
     state: state,
     at_ms: started_at_ms + elapsed_ms,

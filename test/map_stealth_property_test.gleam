@@ -167,7 +167,7 @@ fn parse(said: String) -> Result(#(String, Int), Nil) {
 /// stealthed and alive.
 fn noted(
   play play: Play,
-  taken taken: step.ServiceStep(map_message.Outgoing),
+  taken taken: step.QuietServiceStep(map_message.Outgoing),
   after after: String,
 ) -> Play {
   list.fold(map_spawn_support.ring_and_death_sends(taken), play, fn(play, sent) {

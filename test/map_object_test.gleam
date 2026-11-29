@@ -20,8 +20,8 @@ import connection_rule_support as support
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_static.{type UnitCreateStatic}
 import genesis_prime/step.{
-  type ServiceStep, Asked, CallerId, ConnectionId, OwnEffect, OwnEvent, Reply,
-  Send, Started,
+  type QuietServiceStep, Asked, CallerId, ConnectionId, OwnEffect, OwnEvent,
+  Reply, Send, Started,
 }
 import genesis_prime/world_map/map.{type State}
 import genesis_prime/world_map/spawn_id.{SpawnId}
@@ -81,7 +81,7 @@ fn holoring_message(created: static_object.Created) -> UnitCreateStatic {
 }
 
 fn object_notices(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(ObjectNotice) {
   list.filter_map(support.sends(taken), fn(sent) {
     case sent.1 {
@@ -118,7 +118,7 @@ fn ids(units: List(UnitCreateStatic)) -> List(Int) {
 }
 
 /// The kinds of the step's effects, in order, for the order of a join.
-fn kinds_of(taken: ServiceStep(map_message.Outgoing)) -> List(String) {
+fn kinds_of(taken: QuietServiceStep(map_message.Outgoing)) -> List(String) {
   list.map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(Reply(answer: map_message.Joined(..), ..)) -> "Joined"

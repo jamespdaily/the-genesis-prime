@@ -770,13 +770,13 @@ import genesis_prime/shared/sight
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news.{type PeerNews, Appeared, PeerNews}
 import genesis_prime/step.{
-  type CallerId, type ConnectionId, type Effect, type RingMember,
-  type ServiceEffect, type ServiceInput, type ServiceRule, type ServiceStep,
-  type TimerId, type WatchId, Asked, CancelServiceTimer, Connection,
-  ConnectionId, CreatureStart, Effects, Log, LogError, LogLine, OwnEffect,
-  OwnEvent, Register, Reply, RingMember, Send, ServiceTimerFired, StartCreature,
-  StartServiceTimer, Started, Stop, Stopping, TimerId, Told, Unit, Unregister,
-  Unwatch, Watch, WatchEnded, WatchId,
+  type CallerId, type ConnectionId, type Effect, type QuietServiceInput,
+  type QuietServiceRule, type QuietServiceStep, type RingMember,
+  type ServiceEffect, type TimerId, type WatchId, Asked, CancelServiceTimer,
+  Connection, ConnectionId, CreatureStart, Effects, Log, LogError, LogLine,
+  OwnEffect, OwnEvent, Register, Reply, RingMember, Send, ServiceTimerFired,
+  StartCreature, StartServiceTimer, Started, Stop, Stopping, TimerId, Told, Unit,
+  Unregister, Unwatch, Watch, WatchEnded, WatchId,
 }
 import genesis_prime/store.{type Character, CharacterId}
 import genesis_prime/table/id.{type Creature2Id, type PrerequisiteId}
@@ -1049,7 +1049,7 @@ pub fn rule(
   numbers numbers: GameNumbers,
   idle_stop_ms idle_stop_ms: Int,
   sweep_ms sweep_ms: Int,
-) -> ServiceRule(Settings, State, Message, Outgoing) {
+) -> QuietServiceRule(Settings, State, Message, Outgoing) {
   step.Rule(
     name: rule_name,
     settings: Settings(
@@ -1097,9 +1097,11 @@ pub fn new(settings: Settings) -> State {
 /// crashes the process.
 pub fn step(
   state state: State,
-  input input: ServiceInput(Message),
-) -> #(State, ServiceStep(Outgoing)) {
+  input input: QuietServiceInput(Message),
+) -> #(State, QuietServiceStep(Outgoing)) {
   case input.event {
+    OwnEvent(step.ServiceAnswered(..)) ->
+      panic as "a map makes no ask, so no outcome comes to it"
     OwnEvent(Started) ->
       started(State(..state, started_ms: input.now.monotonic_ms))
     Stopping(..) -> #(state, Effects([Stop]))
@@ -1202,7 +1204,7 @@ fn summoned(
   unit unit: UnitAddress,
   creature_id creature_id: Creature2Id,
   level level: Option(Int),
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let refused = fn(reason) {
     #(state, Effects([OwnEffect(Reply(caller, NotSummoned(reason:)))]))
   }
@@ -1297,7 +1299,7 @@ fn standing_for_players(
 fn summon_settled(
   state state: State,
   spawn spawn: SpawnId,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let assert Ok(Summoning(caller:, unit_id:)) = dict.get(state.summoning, spawn)
     as "a summon's timer fires only for a summon that waits for it"
   #(
@@ -1357,7 +1359,7 @@ fn player_snapshot_taken(
   viewer viewer: UnitAddress,
   generation generation: Generation,
   burst burst: List(PeerNews),
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let awaited = {
     use owner <- result.try(dict.get(state.players, by))
     use viewing <- result.try(dict.get(state.players, viewer))
@@ -1421,7 +1423,7 @@ fn player_broadcast(
   state state: State,
   from from: UnitAddress,
   news news: PeerNews,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.players, from) {
     Ok(owner) ->
       case news.unit_id == player_unit.unit_id(unit: owner.unit) {
@@ -1478,7 +1480,7 @@ fn landing_told(
   from from: UnitAddress,
   to to: UnitAddress,
   landing landing: Landing,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let relay.Kind(destination: relay.UnitOfRun, source:) =
     relay.landing_kind_of(landing:)
   let destination_admits = in_run(state:, address: to)
@@ -1509,7 +1511,7 @@ fn line_said(
   state state: State,
   from from: UnitAddress,
   said said: ChatSaid,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.players, from) {
     Ok(owner) ->
       case said.speaker.unit_id == player_unit.unit_id(unit: owner.unit) {
@@ -1557,7 +1559,7 @@ fn snapshot_taken(
   by by: UnitAddress,
   generation generation: Generation,
   burst burst: List(PeerNews),
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let awaited = {
     use #(spawn, spawn_state) <- result.try(running(state:, unit_id:, life:))
     use relations <- result.try(relations_of(spawn_state:))
@@ -1606,7 +1608,7 @@ fn broadcast(
   unit_id unit_id: Int,
   life life: Int,
   news news: PeerNews,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let relaying = {
     use #(_, spawn_state) <- result.try(running(state:, unit_id:, life:))
     use relations <- result.try(relations_of(spawn_state:))
@@ -1634,7 +1636,7 @@ fn relayed(
   life life: Int,
   to to: UnitAddress,
   payload payload: Payload,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case admitted(state:, unit_id:, life:, to:, payload:) {
     Ok(payload) -> #(
       state,
@@ -1716,7 +1718,7 @@ fn told_creature(
   unit_id unit_id: Int,
   life life: Int,
   payload payload: Inbound,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case admitted_inbound(state:, unit_id:, life:, from:, payload:) {
     Ok(delivery) -> #(
       state,
@@ -1867,7 +1869,7 @@ fn with_relations(
 
 /// A map's start: its clock is set and the sweep timer starts. No creature
 /// starts: a spawn gets one when a player first sees it.
-fn started(state: State) -> #(State, ServiceStep(Outgoing)) {
+fn started(state: State) -> #(State, QuietServiceStep(Outgoing)) {
   #(
     state,
     Effects([
@@ -1932,7 +1934,7 @@ fn expired(
   state state: State,
   unit_id unit_id: Int,
   life life: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case running(state:, unit_id:, life:) {
     Ok(#(spawn, Live(..))) -> #(
       State(
@@ -1956,7 +1958,7 @@ fn creature_not_started(
   state state: State,
   watch watch: WatchId,
   reason reason: String,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.creature_watches, watch) {
     Ok(spawn) -> {
       let SpawnId(number) = spawn
@@ -1994,7 +1996,7 @@ fn summon_not_started(
   spawn spawn: SpawnId,
   watch watch: WatchId,
   reason reason: String,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let SpawnId(number) = spawn
   let assert Ok(Summoning(caller:, ..)) = dict.get(state.summoning, spawn)
     as "a run-only creature is started for a summon whose asker waits"
@@ -2046,7 +2048,7 @@ fn without_run_spawn(state state: State, spawn spawn: SpawnId) -> State {
 fn swept(
   state state: State,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let idle =
     dict.to_list(state.spawns)
     |> list.filter_map(fn(entry) {
@@ -2108,7 +2110,7 @@ fn creature_ended(
   state state: State,
   spawn spawn: SpawnId,
   watch watch: WatchId,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let state =
     State(..state, creature_watches: dict.delete(state.creature_watches, watch))
   case dict.get(state.spawns, spawn) {
@@ -2160,7 +2162,7 @@ fn timer_fired(
   state state: State,
   timer timer: TimerId,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let TimerId(number) = timer
   let spawn = SpawnId(number)
   use <- bool.lazy_guard(when: timer == sweep_timer, return: fn() {
@@ -2182,7 +2184,7 @@ fn timer_fired(
 fn restart_due(
   state state: State,
   spawn spawn: SpawnId,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.spawns, spawn) {
     Ok(WaitingForRestart) -> started_for_those_who_see(state:, spawn:, ring: [])
     Ok(Live(..))
@@ -2249,7 +2251,7 @@ fn released(
   state state: State,
   unit_id unit_id: Int,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let held = fn(spawn) {
     case dict.get(state.spawns, spawn) {
       Ok(Live(..)) | Ok(Respawning(..)) -> True
@@ -2342,7 +2344,7 @@ fn object_returned(
   state state: State,
   spawn spawn: SpawnId,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let #(state, effects) =
     objects_redecided(
       state: State(
@@ -2412,7 +2414,7 @@ fn waiting_for_restart(
   spawn spawn: SpawnId,
   unit_id unit_id: Int,
   after_ms after_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let SpawnId(number) = spawn
   #(
     State(
@@ -2447,7 +2449,7 @@ fn started_for_those_who_see(
   state state: State,
   spawn spawn: SpawnId,
   ring ring: List(RingMember),
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case players_seeing(state:, spawn:) {
     [] -> #(
       State(..state, spawns: dict.delete(state.spawns, spawn)),
@@ -3066,7 +3068,7 @@ fn moved(
   place place: Place,
   seq seq: Int,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.players, unit) {
     Error(Nil) -> #(
       state,
@@ -3143,7 +3145,7 @@ fn ready(
   state state: State,
   unit unit: UnitAddress,
   seq seq: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.players, unit) {
     Ok(Player(readiness: StillLoading, ..) as player) -> {
       let #(player, effects) =
@@ -3175,7 +3177,7 @@ fn stealth_changed(
   state state: State,
   unit unit: UnitAddress,
   stealthed stealthed: Bool,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let stealth = case stealthed {
     True -> Stealthed
     False -> NotStealthed
@@ -3206,7 +3208,7 @@ fn told_about_player(
   change change: fn(Player) -> Player,
   decided decided: fn(Player) ->
     #(Player, List(Effect(ServiceEffect(Outgoing)))),
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.players, unit) {
     Error(Nil) -> #(
       state,
@@ -3242,7 +3244,7 @@ fn visibility_changed(
   unit unit: UnitAddress,
   hidden hidden: Set(PrerequisiteId),
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.players, unit) {
     Error(Nil) -> #(
       state,
@@ -3303,7 +3305,7 @@ fn life_changed(
   state state: State,
   unit unit: UnitAddress,
   alive alive: Bool,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let life = life_of(alive:)
   told_about_player(
     state:,
@@ -3485,7 +3487,7 @@ fn left(
   caller caller: CallerId,
   unit unit: UnitAddress,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.players, unit) {
     Ok(player) -> {
       let #(state, told) =
@@ -3522,7 +3524,7 @@ fn joined(
   alive alive: Bool,
   hidden hidden: Set(PrerequisiteId),
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let #(state, removal) = case
     list.find(dict.to_list(state.players), fn(entry) {
       { entry.1 }.joiner == joiner
@@ -3549,8 +3551,8 @@ fn joined(
 /// The step with the effects of a removal carried out first.
 fn effects_after(
   removal removal: List(Effect(ServiceEffect(Outgoing))),
-  joining joining: ServiceStep(Outgoing),
-) -> ServiceStep(Outgoing) {
+  joining joining: QuietServiceStep(Outgoing),
+) -> QuietServiceStep(Outgoing) {
   case joining {
     Effects(effects:) -> Effects(list.append(removal, effects))
     step.EffectsThenAsk(effects:, ask:) ->
@@ -3570,7 +3572,7 @@ fn joined_new(
   life life: Life,
   hidden hidden: Set(PrerequisiteId),
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let tables = state.settings.tables
   case loadout_of(tables:, character:) {
     Error(reason) -> not_joined(state:, caller:, joiner:, character:, reason:)
@@ -3640,7 +3642,7 @@ fn not_joined(
   joiner joiner: ConnectionId,
   character character: Character,
   reason reason: NotJoined,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let CharacterId(character_id) = character.character_id
   #(
     state,
@@ -3678,7 +3680,7 @@ fn joined_with(
   place place: Place,
   now_ms now_ms: Int,
   player player: Player,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let unit = player.unit
   let watch = player.watch
   let address = player.address
@@ -3878,7 +3880,7 @@ fn ended(
   state state: State,
   watch watch: WatchId,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.watches, watch) {
     Ok(address) ->
       case dict.get(state.players, address) {
@@ -3893,7 +3895,7 @@ fn ended(
   }
 }
 
-fn no_player_for_watch(state: State) -> #(State, ServiceStep(Outgoing)) {
+fn no_player_for_watch(state: State) -> #(State, QuietServiceStep(Outgoing)) {
   #(
     state,
     Effects([

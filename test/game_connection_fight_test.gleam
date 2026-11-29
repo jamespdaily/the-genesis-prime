@@ -1318,7 +1318,7 @@ fn medic_place(z_offset: Float) -> Place {
 /// Medic's connection at 1000 ms on the monotonic clock.
 fn a_beast_for_the_medic() -> #(
   creature.State,
-  step.ServiceStep(creature.Outgoing),
+  step.QuietServiceStep(creature.Outgoing),
 ) {
   a_beast_of(spawn_support.beast_at(number: 1, place: beast_spawn_place()))
 }
@@ -1328,7 +1328,7 @@ fn a_beast_for_the_medic() -> #(
 /// clock.
 fn a_beast_of(
   spawn: spawn.Spawn,
-) -> #(creature.State, step.ServiceStep(creature.Outgoing)) {
+) -> #(creature.State, step.QuietServiceStep(creature.Outgoing)) {
   let state =
     creature.new(creature.Settings(
       creature: step.CreatureStart(
@@ -1362,7 +1362,9 @@ fn a_beast_of(
 
 /// What the creature tells the Medic's connection, as the map relays it and the connection
 /// takes it (`server.relayed_message`).
-fn to_the_medic(taken: step.ServiceStep(creature.Outgoing)) -> List(Message) {
+fn to_the_medic(
+  taken: step.QuietServiceStep(creature.Outgoing),
+) -> List(Message) {
   list.map(
     creature_news_support.relayed_to(taken:, connection: ConnectionId(1)),
     fn(delivered) {
@@ -1415,7 +1417,7 @@ fn beast_takes(
   state state: creature.State,
   at_ms at_ms: Int,
   messages messages: List(creature.Message),
-) -> #(creature.State, List(step.ServiceStep(creature.Outgoing))) {
+) -> #(creature.State, List(step.QuietServiceStep(creature.Outgoing))) {
   list.fold(messages, #(state, []), fn(held, message) {
     let #(state, steps) = held
     let #(state, taken) =
@@ -1428,7 +1430,7 @@ fn beast_takes(
 }
 
 /// The attack tick the creature's step starts, of the kind's 1500 ms.
-fn tick_of(taken: step.ServiceStep(creature.Outgoing)) -> step.TimerId {
+fn tick_of(taken: step.QuietServiceStep(creature.Outgoing)) -> step.TimerId {
   let assert [#(timer, _)] =
     list.filter(started_but_the_arrival(taken), fn(started) {
       started.1 == 1500
@@ -1439,7 +1441,7 @@ fn tick_of(taken: step.ServiceStep(creature.Outgoing)) -> step.TimerId {
 
 /// The timers a step starts, with their delays, but for the chase's arrival timer.
 fn started_but_the_arrival(
-  taken: step.ServiceStep(creature.Outgoing),
+  taken: step.QuietServiceStep(creature.Outgoing),
 ) -> List(#(step.TimerId, Int)) {
   list.filter(support.service_timers_started(taken), fn(started) {
     started.0 != creature.chase_arrival_timer
@@ -1451,7 +1453,7 @@ fn fire_beast(
   state state: creature.State,
   at_ms at_ms: Int,
   timer timer: step.TimerId,
-) -> #(creature.State, step.ServiceStep(creature.Outgoing)) {
+) -> #(creature.State, step.QuietServiceStep(creature.Outgoing)) {
   creature.step(
     state,
     support.input_at_ms(
@@ -1466,7 +1468,7 @@ fn fire_beast(
 fn an_aggroed_medic() -> #(
   game_connection.State,
   creature.State,
-  step.ServiceStep(creature.Outgoing),
+  step.QuietServiceStep(creature.Outgoing),
   List(Frame),
 ) {
   let #(beast, started) = a_beast_for_the_medic()
@@ -1694,7 +1696,7 @@ fn beast_movements(
 /// The one timer a step starts besides the chase's arrival and the attack tick, with
 /// its delay: the walk home's arrival.
 fn home_timer_of(
-  taken: step.ServiceStep(creature.Outgoing),
+  taken: step.QuietServiceStep(creature.Outgoing),
 ) -> #(step.TimerId, Int) {
   let assert [started] =
     list.filter(started_but_the_arrival(taken), fn(started) {
@@ -1705,7 +1707,9 @@ fn home_timer_of(
 }
 
 /// The delay of the chase's arrival timer a step starts.
-fn chase_arrival_after_ms(taken: step.ServiceStep(creature.Outgoing)) -> Int {
+fn chase_arrival_after_ms(
+  taken: step.QuietServiceStep(creature.Outgoing),
+) -> Int {
   let assert [#(_, after_ms)] =
     list.filter(support.service_timers_started(taken), fn(started) {
       started.0 == creature.chase_arrival_timer
@@ -1952,7 +1956,7 @@ fn aggroed(
 ) -> #(
   game_connection.State,
   creature.State,
-  step.ServiceStep(creature.Outgoing),
+  step.QuietServiceStep(creature.Outgoing),
   List(Frame),
 ) {
   let #(beast, started) = a_beast_of(spawn)

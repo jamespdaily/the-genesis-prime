@@ -13,6 +13,7 @@ pub fn settings() {
       step: fn(state, _input) { #(state, Effects([OwnEffect(Write(<<1>>))])) },
     ),
     reach: service.watch_only(locate: fn(_address) { Error(Nil) }),
+    directory: service.no_asks,
     shutdown_ms: 100,
     found_at: None,
     time: shell.real_time(),

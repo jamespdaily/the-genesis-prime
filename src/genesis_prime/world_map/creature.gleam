@@ -284,8 +284,8 @@ import genesis_prime/shared/unit_properties.{
 }
 import genesis_prime/shared/unit_state
 import genesis_prime/step.{
-  type CreatureStart, type Effect, type RingMember, type ServiceEffect,
-  type ServiceInput, type ServiceRule, type ServiceStep, Asked,
+  type CreatureStart, type Effect, type QuietServiceInput, type QuietServiceRule,
+  type QuietServiceStep, type RingMember, type ServiceEffect, Asked,
   CreatureNotStarted, Effects, OwnEffect, OwnEvent, Send, ServiceTimerFired,
   Started, Stop, Stopping, TimerId, Told, Watch, WatchEnded, WatchId,
 }
@@ -600,7 +600,7 @@ pub fn rule(
   spawn spawn: Spawn,
   kind kind: Kind,
   numbers numbers: GameNumbers,
-) -> ServiceRule(Settings, State, Message, Outgoing) {
+) -> QuietServiceRule(Settings, State, Message, Outgoing) {
   step.Rule(
     name: rule_name,
     settings: Settings(creature:, spawn:, kind:, numbers:),
@@ -687,13 +687,15 @@ pub fn viewers(state state: State) -> Set(UnitAddress) {
 /// crashes the process.
 pub fn step(
   state state: State,
-  input input: ServiceInput(Message),
-) -> #(State, ServiceStep(Outgoing)) {
+  input input: QuietServiceInput(Message),
+) -> #(State, QuietServiceStep(Outgoing)) {
   let creature = state.settings.creature
   let now_ms = input.now.monotonic_ms
   let run_only = spawn_source.is_run_only(creature.spawn)
   case input.event {
     Stopping(..) -> #(state, Effects([Stop]))
+    OwnEvent(step.ServiceAnswered(..)) ->
+      panic as "a creature makes no ask, so no outcome comes to it"
     OwnEvent(Started) -> {
       let snapshots =
         list.map(creature.viewers, fn(viewer) {
@@ -897,7 +899,7 @@ fn thrown(
   state state: State,
   throw throw: forced_move.Throw,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   use <- bool.guard(
     when: creature_life.is_dead(life: state.life)
       || creature_unit_state.blocks_hostile(state: state.unit_state, now_ms:),
@@ -918,7 +920,7 @@ fn despawn_told(
   delay_ms delay_ms: Int,
   went_at_ms went_at_ms: Int,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let due_ms = went_at_ms + delay_ms
   case
     creature_life.despawned(life: state.life, body: state.body),
@@ -968,7 +970,7 @@ fn unit_states_told(
   rows rows: List(unit_state.Row),
   went_at_ms went_at_ms: Int,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   use <- bool.guard(when: creature_life.is_dead(life: state.life), return: #(
     state,
     Effects([]),
@@ -989,7 +991,7 @@ fn unit_states_told(
 fn unit_state_timer_fired(
   state state: State,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let #(unit_state, effects) =
     creature_unit_state.due(state: state.unit_state, now_ms:)
   let state = State(..state, unit_state:)
@@ -1040,7 +1042,7 @@ fn unit_states_shown(state state: State, now_ms now_ms: Int) -> List(PeerNews) {
 fn despawn_timer_fired(
   state state: State,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case
     state.despawn_due_ms,
     creature_life.despawned(life: state.life, body: state.body)
@@ -1069,7 +1071,7 @@ fn left_the_field(
   corpse_for_ms corpse_for_ms: Int,
   timer_running timer_running: Bool,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let #(state, unit_states) =
     unit_states_cleared(state: State(..state, life:, despawn_due_ms: None))
   let #(state, fought) =
@@ -1115,7 +1117,7 @@ fn modifier_started(
   source source: Source,
   modifier modifier: Modifier,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   use <- bool.guard(
     when: creature_life.is_dead(life: state.life)
       || result.is_ok(held_changes.holder_of(held: state.held, source:))
@@ -1139,7 +1141,7 @@ fn view_set(
   state state: State,
   by by: UnitAddress,
   view view: unit_casts.CastView,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   #(
     State(..state, views: dict.insert(state.views, view.cast_id, #(by, view))),
     Effects([]),
@@ -1152,7 +1154,7 @@ fn view_ended(
   state state: State,
   by by: UnitAddress,
   cast_id cast_id: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.views, cast_id) {
     Ok(#(holder, _)) if holder == by -> #(
       State(..state, views: dict.delete(state.views, cast_id)),
@@ -1267,7 +1269,7 @@ fn modifier_ended(
   state state: State,
   source source: Source,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case held_changes.released(held: state.held, source:) {
     Error(Nil) -> #(state, Effects([]))
     Ok(#(held, _)) -> {
@@ -1349,7 +1351,7 @@ fn struck(
   state state: State,
   tell tell: StrikeTell,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   case creature_fight.refusal(state: state.fight) {
     Error(why) -> #(
       state,
@@ -1875,7 +1877,7 @@ fn control_ended(
   state state: State,
   number number: Int,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   controls_ended(state:, now_ms:, ending: creature_control.ended(
     state: _,
     number:,
@@ -1889,7 +1891,7 @@ fn controls_ended_by(
   by by: UnitAddress,
   cast_id cast_id: Int,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   controls_ended(state:, now_ms:, ending: creature_control.ended_by(
     state: _,
     caster: step.Unit(address: by),
@@ -1904,7 +1906,7 @@ fn controls_ended(
   now_ms now_ms: Int,
   ending ending: fn(creature_control.State) ->
     #(creature_control.State, List(creature_control.Effect)),
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let was_still = still(state:)
   let was_held = turn_held(state:)
   let #(control, effects) = ending(state.control)
@@ -1951,7 +1953,7 @@ fn fought_alone(
   state state: State,
   input input: creature_fight.Input,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let #(state, effects) = fought(state:, input:, now_ms:)
   #(state, Effects(effects))
 }
@@ -2168,7 +2170,7 @@ fn guard_timer_fired(
   state state: State,
   timer timer: creature_guard.Timer,
   now_ms now_ms: Int,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let was_still = still(state:)
   let was_held = turn_held(state:)
   let #(state, effects) =

@@ -4,7 +4,6 @@ genesis_prime/client_connection item Sorts an input: what the client closing and
 genesis_prime/connection/closer module Closes every listener to new sockets as the server starts to stop, before 46
 genesis_prime/connection/registry module Where the connections are found: OTP's `pg` (process groups). A group is 52
 genesis_prime/connection/script module What one accepted connection takes from outside its socket: its seed, the 45
-genesis_prime/connection/shell item Waits for the outcome of the ask tagged `tag` by a selective receive that 12
 genesis_prime/content module The content tables: data the server owns, kept in Postgres and loaded once at 119
 genesis_prime/game/camp module The player's camp: leaving the world to character select, a feature of the 53
 genesis_prime/game/cast item A cast of `spell` starts as a child: a Proxy's child, a proc's spell and a periodic Proxy's 11

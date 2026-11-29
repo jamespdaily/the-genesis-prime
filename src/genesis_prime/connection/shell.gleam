@@ -54,6 +54,7 @@ import genesis_prime/step.{
   NotRunning, OwnEffect, OwnEvent, ReadFailed, StartTimer, StoppedWaiting,
   Stopping, Write, WriteFailed,
 }
+import genesis_prime/step/asking
 import genesis_prime/step/runtime
 import genesis_prime/step/timer as timer_book
 import genesis_prime/step/watch.{type Watches}
@@ -62,11 +63,9 @@ import genesis_prime/wire_recording/recorder.{
   type WireRecorder, type WireWriter, type WriteError,
 }
 import gleam/bit_array
-import gleam/dict.{type Dict}
 import gleam/dynamic.{type Dynamic}
-import gleam/erlang/process.{type Monitor, type Pid, type Selector, type Subject}
+import gleam/erlang/process.{type Pid, type Selector, type Subject}
 import gleam/erlang/reference.{type Reference}
-import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/result
@@ -172,20 +171,6 @@ type Mail(message, answer) {
   Stray(message: Dynamic)
 }
 
-/// How an ask's wait ended.
-type Waited(answer) {
-  Replied(answer: answer)
-  TargetEnded
-  ParentStopping
-  DeadlinePassed
-}
-
-/// An ask whose outcome came without an answer: its tag and its monitor are
-/// kept until the target answers or ends.
-type Kept {
-  Kept(monitor: Monitor)
-}
-
 /// A connection that has taken its socket: the socket, its script, the rule's
 /// state, the recording files when there are any, the `Now` of the input whose
 /// step is being carried out and the node's own monotonic time for it (the two
@@ -203,7 +188,7 @@ type Running(state, request) {
     at: step.Now,
     taken_ms: Int,
     reading: Reading,
-    kept: Dict(Reference, Kept),
+    kept: asking.Kept,
     /// The watches the rule has open, which keep the way to tell each process
     /// a watch found until the watch ends or is dropped.
     watches: Watches(fn(request) -> Nil),
@@ -528,7 +513,7 @@ fn accepted(
       at: now,
       taken_ms: script.node_monotonic_ms(now),
       reading: TakeWhatArrives,
-      kept: dict.new(),
+      kept: asking.no_kept(),
       watches: watch.new(),
       timers: timer_book.new(),
       stopping: None,
@@ -803,31 +788,6 @@ fn receive_for_rest(
     | Ended(..)
     | AnswerArrived(..)
     | Stray(..) -> mail
-  }
-}
-
-/// Receives the next message the selector takes that `skip` does not say to
-/// pass over, until `deadline_ms`, an absolute time on the node's monotonic
-/// clock that is read again after each message passed over, so no stream of
-/// messages puts the deadline off. `Error(Nil)` when the deadline passes first,
-/// also when it has already passed.
-fn receive_until(
-  selector selector: Selector(heard),
-  deadline_ms deadline_ms: Int,
-  skip skip: fn(heard) -> Bool,
-) -> Result(heard, Nil) {
-  let remaining = deadline_ms - runtime.monotonic_ms()
-  case remaining <= 0 {
-    True -> Error(Nil)
-    False ->
-      case process.selector_receive(selector, within: remaining) {
-        Ok(heard) ->
-          case skip(heard) {
-            True -> receive_until(selector:, deadline_ms:, skip:)
-            False -> Ok(heard)
-          }
-        Error(Nil) -> Error(Nil)
-      }
   }
 }
 
@@ -1233,7 +1193,7 @@ fn wait_for_input(
 
 /// Makes an ask through the settings' directory, whose reply sends the answer
 /// to the connection's answers subject tagged with the ask's reference, and
-/// waits for its outcome.
+/// waits for its outcome (genesis_prime/step/asking).
 fn make_ask(
   connection connection: Connection(settings, state, message, answer, request),
   running running: Running(state, request),
@@ -1242,97 +1202,61 @@ fn make_ask(
   Connection(settings, state, message, answer, request),
   Mail(message, answer),
 ) {
-  let tag = reference.new()
-  let answers = connection.answers
-  let reply = fn(answer) { process.send(answers, #(tag, answer)) }
-  let deadline_ms = real_deadline_ms(running:, ask:)
-  case connection.settings.directory(ask.request, deadline_ms, reply) {
-    Error(Nil) ->
+  let deadline_ms =
+    asking.real_deadline_ms(taken_ms: running.taken_ms, at: running.at, ask:)
+  let started =
+    asking.start(
+      directory: connection.settings.directory,
+      request: ask.request,
+      deadline_ms:,
+      answers: connection.answers,
+    )
+  case started {
+    asking.Decided(outcome:) ->
       take_next(
         connection:,
         running:,
-        event: OwnEvent(Answered(ask: ask.ask, outcome: NotRunning)),
+        event: OwnEvent(Answered(ask: ask.ask, outcome:)),
       )
-    Ok(service.NoReplyInTime) ->
-      take_next(
-        connection:,
-        running:,
-        event: OwnEvent(Answered(ask: ask.ask, outcome: NoAnswerInTime)),
-      )
-    Ok(service.ToService(pid:) as sent) | Ok(service.ToWorker(pid:) as sent) ->
-      wait_for_answer(
-        connection:,
-        running:,
-        ask:,
-        tag:,
-        sent:,
-        pid:,
-        deadline_ms:,
-      )
+    asking.Waiting(tag:, target:) ->
+      wait_for_answer(connection:, running:, ask:, tag:, target:, deadline_ms:)
   }
 }
 
-/// The ask's deadline on the node's own monotonic clock, which every wait of
-/// the shell and the directory's lookups count on: the time the ask allows from
-/// the `Now` of the input whose step made it (the ask's deadline less that
-/// input's monotonic time), counted from the node's time for the input
-/// (`taken_ms`). In the server the two clocks are one reading and this is the
-/// ask's own deadline; in a replay the input's `Now` comes from the recording,
-/// whose monotonic times are of another run, so only the time allowed carries
-/// over.
-fn real_deadline_ms(
-  running running: Running(state, request),
-  ask ask: Ask(request),
-) -> Int {
-  running.taken_ms + ask.deadline_ms - running.at.monotonic_ms
-}
-
-/// Watches the process the ask went to and waits for the ask's outcome, until
-/// `deadline_ms` on the node's own clock. An ask that ends without an answer, by
-/// its deadline or the server's stop, is kept by its tag until the target
-/// answers or ends.
+/// Waits for the ask's outcome until `deadline_ms` on the node's own clock. An ask
+/// that ends without an answer, by its deadline or the server's stop, is kept by
+/// its tag until the target answers or ends.
 fn wait_for_answer(
   connection connection: Connection(settings, state, message, answer, request),
   running running: Running(state, request),
   ask ask: Ask(request),
   tag tag: Reference,
-  sent sent: Sent,
-  pid pid: Pid,
+  target target: asking.Target,
   deadline_ms deadline_ms: Int,
 ) -> actor.Next(
   Connection(settings, state, message, answer, request),
   Mail(message, answer),
 ) {
-  let monitor = process.monitor(pid)
-  let #(waited, kept) =
-    await_answer(
+  let asking.Finished(waited:, kept:) =
+    asking.wait(
       answers: connection.answers,
       tag:,
-      monitor:,
+      target:,
       parent: connection.parent,
       kept: running.kept,
       deadline_ms:,
     )
-  let outcome = case waited {
-    Replied(answer:) -> Answer(answer:)
-    TargetEnded -> EndedBeforeAnswer
-    DeadlinePassed -> NoAnswerInTime
-    ParentStopping -> StoppedWaiting
-  }
+  let outcome = asking.outcome(waited)
   let known =
     running.script.clock(
       wire_recording.Answered(outcome: wire_outcome(outcome)),
     )
   let running = Running(..running, kept:)
   let running = case waited {
-    Replied(..) | TargetEnded -> running
-    DeadlinePassed -> {
-      service.end_worker(sent)
-      keep(running:, tag:, monitor:)
-    }
-    ParentStopping ->
+    asking.Replied(..) | asking.TargetEnded | asking.DeadlinePassed -> running
+    asking.ParentStopping ->
       Running(
-        ..keep(running:, tag:, monitor:),
+        ..running,
         stopping: Some(stop_deadline(known, connection.settings)),
       )
   }
@@ -1342,95 +1266,6 @@ fn wait_for_answer(
     now: known,
     event: OwnEvent(Answered(ask: ask.ask, outcome:)),
   )
-}
-
-/// What an ask's wait heard.
-type Heard(answer) {
-  AnswerHeard(tag: Reference, answer: answer)
-  TargetDown
-  ParentGone
-  OtherGone
-}
-
-/// Waits for the outcome of the ask tagged `tag` by a selective receive that
-/// takes only the answers subject, the target's monitor and the exits (the
-/// parent's ends the wait, another process's is dropped), until the deadline,
-/// an absolute time on the monotonic clock; a deadline already passed ends the
-/// wait at once. Every other message stays in the mailbox, so the rule's next
-/// inputs come in the order they arrived. An answer to the ask drops its
-/// monitor, with the DOWN that may already wait (`process.demonitor_process`
-/// flushes it), so no monitor stays on the target. The answer of a kept ask (an
-/// earlier ask's, past its deadline) is taken from the subject here too, since
-/// a subject cannot be received by tag: its monitor is dropped and the kept ask
-/// with it, and the kept asks that remain come back with the outcome. The
-/// answer of no kept ask is dropped.
-fn await_answer(
-  answers answers: Subject(#(Reference, answer)),
-  tag tag: Reference,
-  monitor monitor: Monitor,
-  parent parent: Pid,
-  kept kept: Dict(Reference, Kept),
-  deadline_ms deadline_ms: Int,
-) -> #(Waited(answer), Dict(Reference, Kept)) {
-  let selector =
-    process.new_selector()
-    |> process.select_map(answers, fn(reply) {
-      AnswerHeard(tag: reply.0, answer: reply.1)
-    })
-    |> process.select_specific_monitor(monitor, fn(_down) { TargetDown })
-    |> process.select_trapped_exits(fn(exit) {
-      case exit.pid == parent {
-        True -> ParentGone
-        False -> OtherGone
-      }
-    })
-  wait_until(selector:, tag:, monitor:, kept:, deadline_ms:)
-}
-
-/// Receives until the deadline on the node's own monotonic clock (`receive_until`),
-/// so no stream of other messages puts the deadline off and the wait ends within
-/// the time the ask allowed.
-fn wait_until(
-  selector selector: Selector(Heard(answer)),
-  tag tag: Reference,
-  monitor monitor: Monitor,
-  kept kept: Dict(Reference, Kept),
-  deadline_ms deadline_ms: Int,
-) -> #(Waited(answer), Dict(Reference, Kept)) {
-  case
-    receive_until(selector:, deadline_ms:, skip: fn(heard) {
-      case heard {
-        OtherGone -> True
-        AnswerHeard(..) | TargetDown | ParentGone -> False
-      }
-    })
-  {
-    Ok(AnswerHeard(tag: heard, answer:)) if heard == tag -> {
-      process.demonitor_process(monitor)
-      #(Replied(answer:), kept)
-    }
-    Ok(AnswerHeard(tag: heard, ..)) ->
-      wait_until(
-        selector:,
-        tag:,
-        monitor:,
-        kept: drop_kept(kept:, tag: heard),
-        deadline_ms:,
-      )
-    Ok(TargetDown) -> #(TargetEnded, kept)
-    Ok(ParentGone) -> #(ParentStopping, kept)
-    Ok(OtherGone) -> wait_until(selector:, tag:, monitor:, kept:, deadline_ms:)
-    Error(Nil) -> #(DeadlinePassed, kept)
-  }
-}
-
-/// Keeps an ask's tag and monitor until its target answers or ends.
-fn keep(
-  running running: Running(state, request),
-  tag tag: Reference,
-  monitor monitor: Monitor,
-) -> Running(state, request) {
-  Running(..running, kept: dict.insert(running.kept, tag, Kept(monitor:)))
 }
 
 /// The one end of a connection that was open: closes the socket, ends the
@@ -1505,12 +1340,8 @@ fn ended(
   Mail(message, answer),
 ) {
   let monitor = runtime.down_monitor(down)
-  case kept_with_monitor(running.kept, monitor) {
-    Ok(tag) ->
-      keep_open(
-        connection:,
-        running: Running(..running, kept: dict.delete(running.kept, tag)),
-      )
+  case asking.ended(kept: running.kept, monitor:) {
+    Ok(kept) -> keep_open(connection:, running: Running(..running, kept:))
     Error(Nil) ->
       case watch.ended(watches: running.watches, monitor:) {
         Ok(#(watch, watches)) ->
@@ -1522,16 +1353,6 @@ fn ended(
         Error(Nil) -> keep_open(connection:, running:)
       }
   }
-}
-
-/// The tag of the kept ask whose target `monitor` watches.
-fn kept_with_monitor(
-  kept: Dict(Reference, Kept),
-  monitor: Monitor,
-) -> Result(Reference, Nil) {
-  dict.to_list(kept)
-  |> list.find(fn(entry) { { entry.1 }.monitor == monitor })
-  |> result.map(fn(entry) { entry.0 })
 }
 
 /// Drops the answer of a kept ask, which gives the rule no input, with the
@@ -1546,22 +1367,11 @@ fn late_answer(
 ) {
   keep_open(
     connection:,
-    running: Running(..running, kept: drop_kept(kept: running.kept, tag:)),
+    running: Running(
+      ..running,
+      kept: asking.drop_late(kept: running.kept, tag:),
+    ),
   )
-}
-
-/// Forgets the kept ask tagged `tag`, if there is one, and drops its monitor.
-fn drop_kept(
-  kept kept: Dict(Reference, Kept),
-  tag tag: Reference,
-) -> Dict(Reference, Kept) {
-  case dict.get(kept, tag) {
-    Ok(Kept(monitor:)) -> {
-      process.demonitor_process(monitor)
-      dict.delete(kept, tag)
-    }
-    Error(Nil) -> kept
-  }
 }
 
 /// The deadline a stopping rule is given: the shutdown time from when the
