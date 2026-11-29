@@ -807,7 +807,10 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
             whisper: 1,
             speaker: speaker(),
             from: ConnectionId(1),
-            line: line_of(chat_channel.Whisper, 0),
+            line: Line(
+              ..line_of(chat_channel.Whisper, 0),
+              text: bit_stream.utf16_units("Hi"),
+            ),
           ),
         ),
       ]),

@@ -47,7 +47,6 @@ import genesis_prime/client_connection.{
 }
 import genesis_prime/connection/frame.{type Frame, type FrameError}
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/chat
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
@@ -220,7 +219,7 @@ fn connected(
     OwnEvent(Woken(message: ForUnit(address:, sent:))) ->
       settled(handled: unit_sent(session:, now:, address:, sent:), now:)
     OwnEvent(Woken(message: SentByChat(tell:))) ->
-      settled(handled: connection_chat.chat_sent(session:, tell:), now:)
+      settled(handled: connection_character.told(session:, now:, tell:), now:)
     WatchEnded(watch:) ->
       settled(handled: watch_ended(session:, now:, watch:), now:)
     OwnEvent(TimerFired(timer:)) ->
@@ -655,6 +654,7 @@ fn world_unit_intent(
           holder:,
           entered:,
           movement:,
+          followed: zone_followed,
         ),
       )
     intent_unit.Camping(camp:) ->
@@ -708,6 +708,34 @@ fn world_unit_intent(
   }
 }
 
+/// The chat's zone channel follows the zone the client reported: the character takes the
+/// unit's report and decides what to write and whom to tell.
+fn zone_followed(
+  session: Session,
+  now: Now,
+  entered: world_entry.Entered,
+  world_zone_id: Int,
+  by: movement.ReportedBy,
+) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+  let event = case by {
+    movement.ReportedByTerrainReady ->
+      character_message.TerrainReady(world_zone_id:)
+    movement.ReportedByZoneChanged(..) ->
+      character_message.ZoneChanged(world_zone_id:)
+  }
+  case
+    connection_character.taken(
+      session:,
+      now:,
+      message: character_message.Event(from: entered.address, event:),
+    )
+  {
+    Continue(session, written) -> #(session, written)
+    client_connection.Asking(..) | client_connection.Done(..) ->
+      panic as "the character asked or ended the connection on a zone report"
+  }
+}
+
 /// A message of the character's: its bytes are read into an intent
 /// (genesis_prime/game/intent/character), and a body the client's reader would
 /// refuse ends the connection. The facts of the unit are read once, now, and given to the
@@ -754,13 +782,7 @@ fn character_intent(
 ) -> client_connection.Handled(Session) {
   case intent {
     intent_character.Chat(asked:) ->
-      connection_dev_command.chat_message(
-        session:,
-        now:,
-        entered:,
-        facts:,
-        asked:,
-      )
+      connection_dev_command.chat_message(session:, now:, facts:, asked:)
     intent_character.ActionSetSaved(..) ->
       connection_link_host.taken(
         session:,
@@ -1343,13 +1365,9 @@ fn watch_ended(
     game_link.playing(session.linking) && watch != game_link.sessions_watch,
     session.status
   {
-    True, InWorld(entered:, ..) ->
-      case chat.watch_ended(chat: entered.character.chat, watch:) {
-        Ok(#(updated, effects)) ->
-          connection_chat.carry_chat(
-            session: connection_chat.with_chat(session:, chat: updated),
-            effects:,
-          )
+    True, InWorld(..) ->
+      case connection_character.whisper_watch_ended(session:, now:, watch:) {
+        Ok(handled) -> handled
         Error(Nil) -> connection_world.map_watch_ended(session:, now:, watch:)
       }
     True, _ -> connection_world.map_watch_ended(session:, now:, watch:)

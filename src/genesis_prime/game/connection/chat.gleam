@@ -1,21 +1,19 @@
 //// The player's chat on the game connection (genesis_prime/game/connection):
-//// the chat messages the client sends in the world, what other connections
-//// tell it, and the chat's effects carried out.
+//// what the chat decided carried out, the relayed local line the unit writes, and
+//// the summon the connection asks the map for. The character decides the client's
+//// chat messages and what other connections tell it (genesis_prime/game/character_rule,
+//// carried out by genesis_prime/game/connection/character).
 ////
-//// - **Chat** is a feature of its own (genesis_prime/game/chat): the player's
-////   `Entered` keeps its chat, the routing table sends 0x1c3 and 0x1d4 to it from
-////   inside 0x038C with the player in the world, and 0xF2 and 0x63A give it the
-////   WorldZone id the client reports (the first 0xF2 of a stay also writes the
-////   zone channel's 0x1BC again). The rule turns its effects into writes,
-////   tells (`TellSay`, to the player's map, which relays the line to each viewer for the
-////   viewer's stay; `TellChat`, to a `ZoneChannel` and to a whisper's `CharacterNamed`),
-////   the watch on a whisper's target and the `JoinGroup` and `LeaveGroup` of the player's
-////   groups. What other connections tell it (`SentByChat`) and what the map relays
-////   (`SentByLine`, for the stay) is taken by the chat with the player in the world: a whisper that finds none is answered
-////   `NotHeard`, and any other tell is dropped. The player joins its groups as the entry burst is written
-////   and leaves them in the step that starts the camp's leave, so a new entry
-////   joins again (genesis_prime/game/chat has the sequences, the refusals and
-////   the failure table).
+//// - **Chat** is a feature of its own (genesis_prime/game/chat): the character keeps its
+////   chat, and takes 0x1c3 and 0x1d4, the WorldZone id the client reports (0xF2 and 0x63A,
+////   the first 0xF2 of a stay also writes the zone channel's 0x1BC again) and what other
+////   connections tell it (`SentByChat`). Its effects here are the tells (`TellSay`, to the
+////   player's map, which relays the line to each viewer for the viewer's stay as `SentByLine`,
+////   which the unit writes with `said_sent`; `TellChat`, to a `ZoneChannel` and to a whisper's
+////   `CharacterNamed`), the watch on a whisper's target and the `JoinGroup` and `LeaveGroup` of
+////   the player's groups. The player joins its groups as the entry burst is written and leaves
+////   them in the step that starts the camp's leave, so a new entry joins again
+////   (genesis_prime/game/chat has the sequences, the refusals and the failure table).
 //// - **A development command** (genesis_prime/game/dev_command): a `!` line the
 ////   tables allow, with the setting on, is answered by the chat's 0x1c2 and
 ////   handed back as `Command` for genesis_prime/game/connection/dev_command to
@@ -32,7 +30,6 @@
 import genesis_prime/client_connection.{
   type Answer, type Request, AskMapRun, Continue, FromMap, TellChat, TellSay,
 }
-import genesis_prime/game/character
 import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{
   type Session, Buying, EnteringWorld, Granting, InWorld, LeavingMap, MovingItem,
@@ -72,35 +69,6 @@ pub type Taken {
     written: List(Effect(ConnectionEffect(Request))),
     command: dev_command.Command,
   )
-}
-
-/// What the chat messages do, taken from inside 0x038C, in the world
-/// (genesis_prime/game/chat): the line or whisper is answered, told or refused,
-/// and the effects are carried out. A command line is handed back as `Command`.
-pub fn chat_message(
-  session session: Session,
-  entered entered: world_entry.Entered,
-  asked asked: chat.Asked,
-) -> Taken {
-  let #(updated, effects) =
-    chat.take(
-      chat: entered.character.chat,
-      asked:,
-      realm_name: session.settings.realm_name,
-      connection: client_connection.connection(session.link),
-      tables: session.settings.tables,
-      dev_commands: session.settings.game.dev_commands,
-    )
-  case list.reverse(effects) {
-    [chat.RunCommand(command:), ..before] -> {
-      let session = with_chat(session:, chat: updated)
-      let #(session, written) =
-        chat_effects(session:, effects: list.reverse(before))
-      Command(session:, written:, command:)
-    }
-    _ ->
-      Taken(carry_chat(session: with_chat(session:, chat: updated), effects:))
-  }
 }
 
 /// The connection asks the run of its player's map to start the creature of a
@@ -222,44 +190,6 @@ pub fn said_sent(
   said said: chat_tell.Said,
 ) -> client_connection.Handled(Session) {
   carry_chat(session:, effects: chat.said(chat: entered.character.chat, said:))
-}
-
-/// What another player's connection told this one about chat
-/// (genesis_prime/shared/chat_tell): taken with the player in the world, and by
-/// `chat.told`. A whisper that finds no player in the world is answered
-/// `NotHeard`; any other tell is dropped.
-pub fn chat_sent(
-  session session: Session,
-  tell tell: chat_tell.Tell,
-) -> client_connection.Handled(Session) {
-  case connection_state.held_in_the_world(session) {
-    Some(#(_, entered)) -> {
-      let #(updated, effects) = chat.told(chat: entered.character.chat, tell:)
-      carry_chat(session: with_chat(session:, chat: updated), effects:)
-    }
-    None ->
-      case tell {
-        chat_tell.Whisper(whisper:, from:, ..) ->
-          Continue(session, [
-            OwnEffect(step.Tell(
-              to: step.Connection(from),
-              request: TellChat(chat_tell.NotHeard(whisper:)),
-            )),
-          ])
-        chat_tell.ZoneLine(..) | chat_tell.Heard(..) | chat_tell.NotHeard(..) ->
-          Continue(session, [])
-      }
-  }
-}
-
-/// The session with the chat of the player in the world replaced.
-pub fn with_chat(session session: Session, chat chat: chat.Chat) -> Session {
-  connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.Entered(
-      ..entered,
-      character: character.State(..entered.character, chat:),
-    )
-  })
 }
 
 /// Turns what the chat decided into writes, tells, watches, group joins and log
