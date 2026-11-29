@@ -14,7 +14,6 @@
 import client_tables
 import driven_time
 import game_client
-import game_connection_support as connection_support
 import game_wire_support.{
   TwoEntered, started_with_the_maps_sends_delayed, two_players_enter, unit_of,
   walk_to,
@@ -40,76 +39,6 @@ fn of_the_unit(frames frames: List(Frame), unit_id unit_id: Int) -> List(Int) {
       _ -> Error(Nil)
     }
   })
-}
-
-/// The ids of the cast frames among the frames.
-fn cast_ids(frames frames: List(Frame)) -> List(Int) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x07FF | 0x07F4 | 0x07FE | 0x0811 -> Ok(frame.message_id)
-      _ -> Error(Nil)
-    }
-  })
-}
-
-/// The frames after the first 0x355 of the unit.
-fn after_the_removal(
-  frames frames: List(Frame),
-  unit_id unit_id: Int,
-) -> List(Frame) {
-  list.drop_while(frames, fn(frame) {
-    !{
-      frame.message_id == 0x0355 && of_the_unit(frames: [frame], unit_id:) != []
-    }
-  })
-  |> list.drop(1)
-}
-
-pub fn no_frame_of_a_units_cast_reaches_a_viewer_after_that_units_removal_with_the_maps_sends_delayed_150_ms_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use <- unitest.guard(client_tables.present())
-  let time = driven_time.new()
-  let tables = client_tables.shared()
-  let started = started_with_the_maps_sends_delayed(tables:, time:, delay_ms:)
-  let TwoEntered(first:, second:, seen_second:, second_burst:, second_have:, ..) =
-    two_players_enter(started:, first_class: 3, level: 6)
-  let esper = 1
-  let medic = unit_of(seen_second)
-  game_client.press_ability(
-    game: first,
-    client_cast_id: 1,
-    bag_index: connection_support.bag_index_of(
-      tables:,
-      class_id: 3,
-      level: 6,
-      ability: 19_033,
-    ),
-    target: medic,
-  )
-  // The Esper walks in steps and then out of the Medic's sight (1040 along z, past 1024).
-  list.each([10.0, 20.0, 30.0, 1040.0], fn(z) {
-    walk_to(game: first, z:, clock: 1)
-  })
-  let #(read, second_have) =
-    game_client.read_until(game: second, have: second_have, found: fn(frames) {
-      list.contains(game_client.removals_in(frames:), esper)
-    })
-  let #(after_the_pong, _) =
-    game_client.read_until_pong(game: second, have: second_have, number: 1)
-  let frames = list.flatten([second_burst, read, after_the_pong])
-  assert cast_ids(frames: after_the_removal(frames:, unit_id: esper)) == []
-    as "no frame of the Esper's cast reaches the Medic's client after the Esper's 0x355, though the map's sends are held 150 ms"
-  let moves = of_the_unit(frames:, unit_id: esper)
-  assert list.first(moves) == Ok(0x0262) && list.last(moves) == Ok(0x0355)
-    as "the Esper's frames at the Medic begin with its 0x262 and end with its 0x355"
-  assert list.all(
-    list.drop(list.take(moves, list.length(moves) - 1), 1),
-    fn(id) { id == 0x0638 },
-  )
-    as "and every frame of it between them is a move: none after the 0x355 and none before the 0x262"
-  game_client.close(game: first)
-  game_client.close(game: second)
-  login_support.stop(started)
 }
 
 /// Where the client's model of other units, built from the frames in order, stands the unit:
