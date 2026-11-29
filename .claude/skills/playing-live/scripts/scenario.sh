@@ -7,7 +7,7 @@
 # (NN-<step>.jpg, by screenshot.sh), unless --no-shots. --pc-free (or GENESIS_PC_FREE=1) is what
 # client.sh needs to click and press keys: the file only runs on a PC that is free. --dry-run
 # prints what each step would run, touching nothing. The client is started and stopped by the
-# caller (session.sh, or client.sh start and stop), and the server runs in record mode: `wait`
+# caller (client.sh start and stop), and the server runs in record mode: `wait`
 # reads its recording. A step that fails ends the run, naming its line.
 #
 # A line is `step arguments`; blank lines and lines starting with # are skipped. The text steps
@@ -15,7 +15,7 @@
 #   click <target|x y>   rclick <target|x y>   key <tab|enter|scan> [ms]   type <text>   (client.sh)
 #   chat <text>          one call: Enter, the text, Return (client.sh chat)
 #   wait <event> [text] [seconds]   until the recording shows it (client.sh wait; the events are
-#                        recording_wait.sh's: world, select, system <text>, answer <text>)
+#                        recording_wait.sh's: world, select, deleted, system <text>, answer <text>)
 #   shot <label>         a screenshot by that name
 #   create <0|1|9> <first> <last>   a Veteran Human Warrior Soldier from the create row under 0, 1
 #                        or 9 characters (create-none, create-one, create-nine), up to and including
@@ -29,7 +29,8 @@
 #   summon <args>        chat `!summon <args>`; the answer is for the file to wait on
 #   camp                 chat `/camp`, wait for character select (the client's ExitWindow slash
 #                        command; the countdown is 10 s)
-#   delete <n> <count> <name>   the n-th of <count> characters: click it, Delete, type the name, confirm
+#   delete <n> <count> <name>   the n-th of <count> characters: click it, Delete, type the name, confirm,
+#                        wait for the server's DeleteOk answer
 #   expect-item <item2_id> <stack> <name>   the play database holds that stack of the item for the
 #                        character
 #   expect-world <world_id> <name>          the character's saved world
@@ -111,19 +112,25 @@ run_step() {
     chat) client chat "$rest" ;;
     wait)
       acted=
-      [ ${#words[@]} -ge 1 ] || { echo "scenario: wait takes <event> [seconds] [text]" >&2; return 1; }
-      # The text is the rest of the line, after the seconds when there are any.
-      after=${rest#"${words[0]}"}
-      after=${after# }
+      [ ${#words[@]} -ge 1 ] || { echo "scenario: wait takes <event> [text] [seconds]" >&2; return 1; }
       seconds=60
-      if [ ${#words[@]} -ge 2 ] && [[ ${words[1]} =~ ^[0-9]+$ ]]; then
-        seconds=${words[1]}
-        after=${after#"${words[1]}"}
-        after=${after# }
-      fi
       case "${words[0]}" in
-        system|answer) client wait "${words[0]}" "$after" "$seconds" ;;
-        *) client wait "${words[0]}" "$seconds" ;;
+        system|answer)
+          # The text is the rest of the line; a last word that is a number after at least one text
+          # word is the seconds, as in recording_wait.sh.
+          [ ${#words[@]} -ge 2 ] || { echo "scenario: wait ${words[0]} takes <text> [seconds]" >&2; return 1; }
+          after=${rest#"${words[0]}"}
+          after=${after# }
+          last=${words[${#words[@]} - 1]}
+          if [ ${#words[@]} -ge 3 ] && [[ $last =~ ^[0-9]+$ ]]; then
+            seconds=$last
+            after=${after%"$last"}
+            after=${after% }
+          fi
+          client wait "${words[0]}" "$after" "$seconds" ;;
+        *)
+          [ ${#words[@]} -le 2 ] || { echo "scenario: wait ${words[0]} takes [seconds]" >&2; return 1; }
+          client wait "${words[0]}" "${words[1]:-60}" ;;
       esac ;;
     shot) ;;
     create)
@@ -177,7 +184,8 @@ run_step() {
       page_settle
       client click delete-name
       client type "${rest#* * }"
-      client click delete-confirm ;;
+      client click delete-confirm
+      client wait deleted 30 ;;
     expect-item)
       acted=
       [ ${#words[@]} -ge 3 ] || { echo "scenario: expect-item takes <item2_id> <stack> <name>" >&2; return 1; }

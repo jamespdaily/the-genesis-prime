@@ -144,14 +144,16 @@ case "$command" in
       holocrypt) point='1776 336' ;;
       delete-[1-9]|delete-1[0-4])
         # The Delete button under a list of <count> characters: y 1622 under 9 and 1680 under 10
-        # (the part 7 sitting's screenshots), so 58 px lower for each character more.
+        # (the part 7 sitting's screenshots; only those two counts are measured), and a straight
+        # line, 58 px lower for each character more, is the guess for 1 to 14.
         point="94 $((1622 + 58 * (${2#delete-} - 9)))" ;;
       delete-name) point='1915 1948' ;;
       delete-confirm) point='1915 2016' ;;
       row-[1-9]/[1-9]|row-[1-9]/1[0-4]|row-1[0-4]/1[0-4])
         # row-<n>/<count>: the n-th of <count> characters. The list is centred, so its first row
         # is half a row (56 px) higher for each character more: y 494 under 9 and 439 under 10
-        # (the part 7 sitting's screenshots); rows are 112 px apart.
+        # (the part 7 sitting's screenshots; only those two counts are measured, the others are a
+        # guess along the same line); rows are 112 px apart.
         n=${2#row-}; count=${n#*/}; n=${n%/*}
         point="312 $((494 - 56 * (count - 9) + 112 * (n - 1)))" ;;
       *) point= ;;
@@ -183,7 +185,7 @@ case "$command" in
   type|key|press|chat|click|stop) lock_allows_client_use || exit 1 ;;
 esac
 case "$command" in
-  start|type|key|press|chat|click) "$(dirname "$0")/recording_wait.sh" mark || true ;;
+  type|key|press|chat|click) "$(dirname "$0")/recording_wait.sh" mark ;;
 esac
 if [ "$command" = start ]; then
   : "${GENESIS_PLAY_ADDRESS:?set GENESIS_PLAY_ADDRESS (the server host the client is pointed at, an address on the PC network) in ~/.genesis-prime/env.sh}"
@@ -193,6 +195,8 @@ if [ "$command" = start ]; then
     : "${GENESIS_PLAY_PASSWORD:?set GENESIS_PLAY_PASSWORD (the account password) in ~/.genesis-prime/env.sh}"
   fi
   lock_for_client_start || exit 1
+  # The mark moves only once this start holds the live lock, so a refused start leaves the holder's mark.
+  "$(dirname "$0")/recording_wait.sh" mark
   if [ -n "$lock_token" ]; then
     client_before=$(cat "$state" 2> /dev/null || true)
     lock_set client_before "$client_before" client_touched 1

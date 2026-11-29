@@ -5,9 +5,10 @@
 # ports 6600, 23115 and 24000 to have no listener, since the container's port
 # forward can still hold them right after podman stop returns; when one stays
 # held it names the holder on standard error and fails. Postgres keeps running.
-# Prints one line: "stopped" when it stopped a running server and the ports are
-# free, "not running" when the container was stopped or there is none.
-# session.sh uses the word to know whether to start it again.
+# Prints one line: "stopped" when it stopped a running server (printed before the
+# port wait, so a failed wait still says the container is stopped), "not running"
+# when the container was stopped or there is none. session.sh uses the word to
+# know whether to start it again.
 #
 # Usage: stop.sh [--hold]
 #
@@ -47,8 +48,8 @@ wait_for_free_ports() {
 if container_running "$server_container"; then
   podman stop --time 60 "$server_container" >/dev/null
   log "$server_container stopped"
-  wait_for_free_ports
   echo stopped
+  wait_for_free_ports
 else
   echo "not running"
 fi

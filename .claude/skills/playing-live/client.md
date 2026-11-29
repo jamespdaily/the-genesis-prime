@@ -23,7 +23,7 @@ Each script's header is its contract: what it runs on the PC, what it refuses, a
 
 ## A live test from a scenario
 
-`scripts/scenario.sh <file> <folder> --pc-free` runs a file of steps (create a character, give an item, use it, camp, enter, `!go`, `!summon`, delete, and database checks) with the client started and the server recording; its header lists the steps and `scripts/scenario_item_and_camp.txt` is an example. `--dry-run` prints what each step would run and touches nothing. It takes a screenshot after each step into `<folder>` and prints each step's seconds. A step waits for the server's recording, never a fixed sleep: `scripts/client.sh wait world|select|system <text>|answer <text> [seconds]` (header of `scripts/recording_wait.sh`). A chat line or a dev command is one call: `scripts/client.sh chat '!item 14838 3' --pc-free`.
+`scripts/scenario.sh <file> <folder> --pc-free` runs a file of steps with the client started and the server recording; its header lists the steps, `scripts/scenario_item_and_camp.txt` is an example, and `--dry-run` shows what it would run. A wait reads the server's recording (`scripts/recording_wait.sh`), a chat line is one call (`scripts/client.sh chat`).
 
 ## A fight played by hand
 

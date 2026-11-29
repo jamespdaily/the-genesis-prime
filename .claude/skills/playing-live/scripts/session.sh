@@ -270,10 +270,15 @@ stop_client() {
 # Stops the play server's container, which holds the server's ports, and records that this run did.
 # A container that was not running (or none) is left alone and started by no one.
 stop_play_service() {
-  local out
-  out=$(dev/play_service/stop.sh) || fail "the play server's container could not be stopped: $out"
+  local out status=0
+  out=$(dev/play_service/stop.sh) || status=$?
+  # The word comes before the port wait, so a failed wait still marks the container as stopped by this run.
   case $out in
-    *stopped*) mark play_service_stopped 1; step "play server container: stopped" ;;
+    *stopped*) mark play_service_stopped 1 ;;
+  esac
+  [ "$status" -eq 0 ] || fail "the play server's container could not be stopped cleanly: $out"
+  case $out in
+    *stopped*) step "play server container: stopped" ;;
     *) step "play server container: $out" ;;
   esac
 }

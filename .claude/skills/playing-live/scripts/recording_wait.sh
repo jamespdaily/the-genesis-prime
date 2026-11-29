@@ -16,7 +16,10 @@
 #   system <text>     the server sent a System channel chat line (ChatLine, channel type 2: the
 #                     ChatChannel table's row 2) that contains <text>
 #   answer <text>     the same line, for the answer of a development command (!item, !go, !summon)
-# <text> comes before <seconds>; world and select take only <seconds>.
+#   deleted           the server sent delete_character_result with DeleteOk: a character was deleted
+# <text> comes before <seconds>; world, select and deleted take only <seconds>.
+# A dump that fails (the checkout does not build, the file is refused) ends the wait at once with
+# the dump's own message and exit 1.
 #
 # The recording is the newest `genesis_prime.game.connection-*.jsonl` under ~/.genesis-prime/sittings
 # (GENESIS_SITTINGS_DIR), the folder the play server's container writes; a sitting being written is
@@ -31,7 +34,7 @@ sittings=${GENESIS_SITTINGS_DIR:-$home/sittings}
 mark_file=$home/recording.mark
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 
-usage() { sed -n '2,21p' "$0" >&2; exit 2; }
+usage() { sed -n '2,24p' "$0" >&2; exit 2; }
 
 # The newest game connection recording, empty when there is none.
 newest_recording() {
@@ -48,6 +51,7 @@ find_event() {
   printf '%s\n' "$1" | awk -v from="$2" -v event="$event" -v text="$text" '
     $1 ~ /^[0-9]+$/ && $1 + 0 > from && index($0, "server→client") {
       if (event == "world" && index($0, " enter_world ")) { print; exit }
+      if (event == "deleted" && index($0, " delete_character_result ") && index($0, "result: DeleteOk")) { print; exit }
       if (event == "select" && index($0, " character_list ")) { print; exit }
       if ((event == "system" || event == "answer") && index($0, " chat_line ChatLine(channel_type: 2,") && index($0, text)) { print; exit }
     }' | cut -c1-200 || true
@@ -69,7 +73,7 @@ case "$command" in
     event=${2:-}
     text=
     case "$event" in
-      world|select) [ $# -ge 2 ] && [ $# -le 3 ] || usage; seconds=${3:-60} ;;
+      world|select|deleted) [ $# -ge 2 ] && [ $# -le 3 ] || usage; seconds=${3:-60} ;;
       system|answer) [ $# -ge 3 ] && [ $# -le 4 ] || usage; text=$3; seconds=${4:-60} ;;
       *) usage ;;
     esac
@@ -77,6 +81,8 @@ case "$command" in
     marked_file=
     marked_sequence=0
     if [ -s "$mark_file" ]; then read -r marked_file marked_sequence < "$mark_file"; fi
+    dump_errors=$(mktemp)
+    trap 'rm -f "$dump_errors"' EXIT
     start=$SECONDS
     seen_size=-1
     seen_file=
@@ -91,7 +97,11 @@ case "$command" in
         if [ "$size" != "$seen_size" ] || [ "$file" != "$seen_file" ]; then
           seen_size=$size
           seen_file=$file
-          dump=$(cd "$root" && dev/with_env gleam run -m genesis_prime/recording_dump -- "$file" 2> /dev/null || true)
+          if ! dump=$(cd "$root" && dev/with_env gleam run -m genesis_prime/recording_dump -- "$file" 2> "$dump_errors"); then
+            echo "recording_wait: the recording dump of $file failed:" >&2
+            cat "$dump_errors" >&2
+            exit 1
+          fi
           found=$(find_event "$dump" "$from")
           if [ -n "$found" ]; then
             echo "$event seen after $((SECONDS - start)) s: $found"
