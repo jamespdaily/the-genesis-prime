@@ -15,11 +15,12 @@
 ////   reason 8, since the player is gone from the world. The map watches the
 ////   connection, so a connection that ends leaves its map. A takeover ends
 ////   it with reason 19, as in character select.
-//// - **A 0xC0 leaves the world in this order**: the save timer is cancelled and
-////   the place saved (`SavingPlace` with `Camped`), the map's run is asked to
-////   take the player out (`LeavingMap`; the 0x355 of its unit is sent to each
-////   viewer in the step that asks), the watch on the map is dropped and
-////   0x0594 is written with the bit set and reason 0 (opcode.0x594). The client
+//// - **A 0xC0 leaves the world in this order** (the character's rule, `character_rule` `pull`
+////   and `after_save`): its chat groups left, its timers cancelled and its unit's casts and
+////   strikes left (the 0x355 of its unit is sent to each viewer), the watch on the map dropped,
+////   the place saved (the character's `SavingPlace` with `Camped`), the map's run asked to take the player out
+////   (`LeavingMap`), and, once the old unit has ended (`ask_answered`),
+////   0x0594 written with the bit set and reason 0 (opcode.0x594). The client
 ////   can pick a character only after 0x0594, so a play never meets a save still
 ////   out. The client's 0x07E0 is then answered as at login, on the same
 ////   connection and claim (opcode.0x594.character_select).
@@ -46,7 +47,7 @@
 ////   takes no other input while it waits. The 60 s save leaves the player in the
 ////   world whatever the answer, a warning when there is none; an end writes its
 ////   notice and stops when the answer comes, whatever it is, so a store that does
-////   not answer cannot keep a connection open. Its status stays `SavingPlace`, so
+////   not answer cannot keep a connection open. Its status stays `Waiting`, so
 ////   no input after it, a failed write of the notice among them, saves a second
 ////   time. The server's stop gives the save the shorter of the settings' deadline
 ////   and the time its own deadline leaves, and asks nothing when none is left
@@ -58,24 +59,23 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{
-  type Answer, type Request, AskMapRun, Continue, Done, FromHandOff, FromMap,
-  FromSessions, FromStore,
+  type Answer, type Request, Continue, Done, FromHandOff, FromMap, FromSessions,
+  FromStore,
 }
 import genesis_prime/game/camp
 import genesis_prime/game/character
 import genesis_prime/game/character_ask.{Camped, Leaving, Playing}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
+import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/effects.{
   type Decided, Chats, StartsSaveTimer, ToClient,
 } as connection_effects
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/state.{
-  type AfterLeave, type EntryFrom, type Session, Buying, EnteringWorld,
-  FromCharacterSelect, FromInWorld, Granting, InWorld, JoinAt, LeavingMap,
-  MovingItem, NotPlaying, SavingPlace, Selling, Session, Spending, Summoning,
-  ToCharacterSelect, TurningIn,
+  type EntryFrom, type Session, Asked, Entering, FromCharacterSelect,
+  FromInWorld, InWorld, NotPlaying, Session, Waiting,
 } as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
@@ -88,7 +88,6 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/message as link_message
-import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/shared/top_zone
@@ -165,37 +164,38 @@ pub fn innate_message(
 }
 
 /// A save, quest reset or quest deadline timer fired while the player is not in the
-/// world. The three run only while the player is in the world, and a wait that returns
-/// the player there holds the firing (genesis_prime/game/connection `timer_fired`), so
-/// one that reaches here in a status of a stay that is ending is a firing that was
-/// already on its way when the leave or camp cancelled the timers, and is dropped. A
+/// world. The three run only while the player is in the world, and the shell takes no timer
+/// while an ask is out, so one that reaches here in a status of a stay that is ending is a firing
+/// that was already on its way when the leave or camp cancelled the timers, and is dropped. A
 /// firing in any other status is a bug.
 fn outside_the_world(
   session session: Session,
   now now: Now,
 ) -> client_connection.Handled(Session) {
   case session.status {
-    SavingPlace(entered:, ..) ->
-      case connection_state.after_save(entered:) {
-        Leaving(..) | Camped -> Continue(session, [])
-        Playing ->
+    Waiting(on: Asked(entered:), ..) ->
+      case entered.character.asking {
+        option.Some(character_ask.SavingPlace(then: Leaving(..)))
+        | option.Some(character_ask.SavingPlace(then: Camped))
+        | option.Some(character_ask.LeavingMap(..)) -> Continue(session, [])
+        option.Some(character_ask.SavingPlace(then: Playing))
+        | option.Some(character_ask.TurningIn(..))
+        | option.Some(character_ask.MovingItem(..))
+        | option.Some(character_ask.Buying(..))
+        | option.Some(character_ask.Selling(..))
+        | option.Some(character_ask.Granting(..))
+        | option.Some(character_ask.Spending(..))
+        | option.Some(character_ask.Summoning(..))
+        | option.Some(character_ask.Loading)
+        | option.Some(character_ask.Joining)
+        | option.None ->
           connection_state.end_for(
             session:,
             now:,
             text: "a timer the rule did not start fired",
           )
       }
-    LeavingMap(..) -> Continue(session, [])
-    InWorld(..)
-    | NotPlaying
-    | EnteringWorld(..)
-    | Summoning(..)
-    | MovingItem(..)
-    | Spending(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..) ->
+    InWorld(..) | NotPlaying | Waiting(on: Entering(..), ..) ->
       connection_state.end_for(
         session:,
         now:,
@@ -206,8 +206,7 @@ fn outside_the_world(
 
 /// The save timer fired: the player's place is saved and the timer started
 /// again, and the player goes on playing once the store answers. The timer
-/// runs only while the player is in the world; a firing during a wait that returns
-/// the player there is held until the wait ends.
+/// runs only while the player is in the world.
 pub fn save_due(
   session session: Session,
   now now: Now,
@@ -266,8 +265,7 @@ fn then_carried(
 /// The quest reset timer fired: the quest log says whether a reset passed
 /// (genesis_prime/game/quest_log `reset_due`); a reset sends 0x362, and the timer
 /// starts again for the next one. The timer runs only while the player is in the
-/// world; a firing during a wait that returns the player there is held until the
-/// wait ends.
+/// world.
 pub fn quest_reset_due(
   session session: Session,
   now now: Now,
@@ -289,8 +287,7 @@ pub fn quest_reset_due(
 /// (genesis_prime/game/quest_log `expire`), the client is told of each with 0x35C
 /// state 4, the timer starts again for the next deadline, and the log is saved so
 /// the botch outlasts the connection. A firing before the earliest deadline only
-/// starts the timer again. The timer runs only while the player is in the world; a
-/// firing during a wait that returns the player there is held until the wait ends.
+/// starts the timer again. The timer runs only while the player is in the world.
 pub fn quest_deadline_due(
   session session: Session,
   now now: Now,
@@ -350,8 +347,7 @@ fn item_expiry_started(
 /// The item expiry timer fired: the first held item whose moment has come is deleted as the
 /// player's own delete is, with the reason Expired (genesis_prime/game/item_expiry), and the
 /// answer moves the timer on to the next moment. A firing before the earliest moment, or after
-/// the item left, only starts the timer again. A firing during a wait that returns the player to
-/// the world is held until the wait ends.
+/// the item left, only starts the timer again.
 pub fn item_expiry_due(
   session session: Session,
   now now: Now,
@@ -371,8 +367,7 @@ pub fn item_expiry_due(
 }
 
 /// The link paused the character because Sessions went away: the player's save, quest
-/// reset, quest deadline and item expiry timers are cancelled, and what other processes
-/// send for the stay and the connection's other timers are held until `Resume`. Only a
+/// reset, quest deadline and item expiry timers are cancelled until `Resume`. Only a
 /// player in the world is paused: a character in an ask, which the shell takes no watch
 /// end in, is a bug; one that holds no player has nothing to pause.
 pub fn paused(
@@ -414,19 +409,7 @@ pub fn map_watch_ended(
         level: step.LogWarning,
         text: "the map the player is in ended",
       )
-    InWorld(..), _
-    | NotPlaying, _
-    | EnteringWorld(..), _
-    | Summoning(..), _
-    | MovingItem(..), _
-    | Spending(..), _
-    | Buying(..), _
-    | Granting(..), _
-    | Selling(..), _
-    | TurningIn(..), _
-    | SavingPlace(..), _
-    | LeavingMap(..), _
-    ->
+    InWorld(..), _ | NotPlaying, _ | Waiting(..), _ ->
       connection_state.end_for(
         session:,
         now:,
@@ -481,7 +464,7 @@ fn resumed(
 /// The store's answer to the save of the player's place: the character takes it by its ask
 /// table (genesis_prime/game/character_ask: what the answer says is logged, a save that gets no
 /// answer is a warning), and then the player goes on playing or the connection ends, as the
-/// ask's `then` says. The status of a connection that ends stays `SavingPlace`, so an input
+/// ask's `then` says. The status of a connection that ends stays `Waiting`, so an input
 /// after its notice, a failed write among them, never saves a second time.
 pub fn save_answered(
   session session: Session,
@@ -504,14 +487,7 @@ pub fn save_answered(
           )
         Leaving(notice:) -> connection_state.left(session:, lines:, notice:)
         Camped ->
-          leaving_the_map(
-            session:,
-            now:,
-            holder:,
-            entered: in_world_of(session:),
-            before: lines,
-            then: ToCharacterSelect,
-          )
+          panic as "a camp's save goes on to the map's leave inside the character"
       }
     client_connection.Asking(..) as ended | Done(..) as ended -> ended
   }
@@ -524,126 +500,116 @@ fn in_world_of(session session: Session) -> world_entry.Entered {
   entered
 }
 
-/// The camp's save is answered, or the player moves to another place
-/// (`leaving_to`): the map's run that took the player is asked to take it out,
-/// after the effects `before` and the unit's 0x355 to each viewer, and the
-/// connection waits in `LeavingMap` for what comes `then`.
-fn leaving_the_map(
-  session session: Session,
-  now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
-  before before: List(Effect(ConnectionEffect(Request))),
-  then then: AfterLeave,
-) -> client_connection.Handled(Session) {
-  connection_state.ask(
-    session: Session(..session, status: LeavingMap(holder:, entered:, then:)),
-    now:,
-    request: AskMapRun(
-      map: entered.map,
-      incarnation: entered.incarnation,
-      message: map_message.Leave(unit: entered.address),
-    ),
-    before:,
-  )
-}
-
-/// A player in the world moves to `place`, which may be in another world: its
-/// unit is removed from its viewers, its chat groups, casts and strikes are left
-/// and its stay's timers cancelled (`connection/effects.world_left`), after the
-/// effects `before`, and its map is asked to take it out. The join at `place`
-/// follows `Left`, with `health` as its saved health (`None` is a full one) and
-/// the system line `told` after the entry burst. Nothing is saved: the next stay's
-/// timer saves the new place.
+/// A player in the world moves to `place`, which may be in another world: the character asks
+/// the map to take it out (`character_rule` `map_change_taken`: its chat groups and timers and
+/// its unit's casts and strikes leave first), and the join at `place` follows the unit's end
+/// (`ask_answered`), with `health` as its saved health (`None` is a full one) and the system
+/// line `told` after the entry burst. Nothing is saved: the next stay's timer saves the new
+/// place. The effects `before` are written first.
 pub fn leaving_to(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
+  holder _holder: Holder,
   entered entered: world_entry.Entered,
   place place: Place,
   health health: Option(Int),
   told told: Option(String),
   before before: List(Effect(ConnectionEffect(Request))),
 ) -> client_connection.Handled(Session) {
-  let #(session, entered, left_behind) =
-    connection_effects.world_left(session:, now:, entered:)
-  leaving_the_map(
-    session:,
+  connection_character.taken(
+    session: connection_state.with_entered(session:, change: fn(_) { entered }),
     now:,
-    holder:,
-    entered:,
-    before: list.append(before, left_behind),
-    then: JoinAt(place:, health:, told:),
+    message: character_message.MapChange(
+      from: entered.address,
+      place:,
+      health:,
+      told:,
+    ),
   )
+  |> client_connection.prepended(effects: before)
 }
 
-/// The map's answer to a leave ask: `Left`, a map that is not running
-/// and a run that ended before its answer all put the client back in character
-/// select with 0x0594, the map's watch dropped and a new character select; no
-/// answer in time ends the connection with 0x036A reason 8, with no second
-/// save; the server stopping ends it without one.
-pub fn leave_answered(
+/// The answer to an ask of the character (a store ask, a summon, the map's leave): the character
+/// takes it by its ask table (genesis_prime/game/character_ask), and the player is in the world
+/// again with what the answer left. A leave the map has answered goes on once the old unit's end
+/// is taken, which in this process is the end of the step: the camp ends in a new character
+/// select, a map change joins the map of its place (`rejoin`).
+pub fn ask_answered(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  outcome outcome: Outcome(Answer),
+) -> client_connection.Handled(Session) {
+  case connection_character.answered_step(session:, now:, outcome:) {
+    connection_chat.Taken(handled: client_connection.Asking(..) as asked) ->
+      asked
+    connection_chat.Taken(handled: Done(..) as ended) -> ended
+    connection_chat.Taken(handled: Continue(session, effects)) ->
+      case connection_state.entered_of(session.status) {
+        option.Some(entered) ->
+          unit_ended(
+            session: Session(..session, status: InWorld(holder:, entered:)),
+            now:,
+            holder:,
+            entered:,
+            before: effects,
+          )
+        option.None ->
+          panic as "the player is in the world while its ask is answered"
+      }
+    connection_chat.Rejoin(..) | connection_chat.Command(..) ->
+      panic as "an answer is neither a join nor a command"
+  }
+}
+
+/// The unit that was leaving has ended, when the map has answered its leave: the character
+/// takes its end, and goes on to a new character select or to the join. A character with no
+/// leave answered has nothing to take.
+fn unit_ended(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  then then: AfterLeave,
-  outcome outcome: Outcome(Answer),
+  before before: List(Effect(ConnectionEffect(Request))),
 ) -> client_connection.Handled(Session) {
-  case outcome {
-    step.Answer(FromMap(map_message.Left))
-    | step.NotRunning
-    | step.EndedBeforeAnswer ->
-      case then {
-        JoinAt(place:, health:, told:) ->
-          joining_at(session:, now:, holder:, entered:, place:, health:, told:)
-        ToCharacterSelect ->
-          in_character_select(session:, written: [
-            Unwatch(watch: connection_state.map_watch),
-          ])
+  case entered.character.leaving {
+    option.Some(character.Leaving(unit:, left: True, ended: False, ..)) -> {
+      // The player is in no map now: the watch on it is dropped with the leave's answer.
+      let before =
+        list.append(before, [Unwatch(watch: connection_state.map_watch)])
+      case
+        connection_character.step_message(
+          session:,
+          now:,
+          message: character_message.UnitEnded(from: unit),
+        )
+      {
+        connection_chat.Taken(handled:) ->
+          client_connection.prepended(handled:, effects: before)
+        connection_chat.Rejoin(session:, written:, place:, health:, told:) ->
+          rejoin(
+            session:,
+            now:,
+            holder:,
+            entered:,
+            place:,
+            health:,
+            told:,
+            written: list.append(before, written),
+          )
+        connection_chat.Command(..) ->
+          panic as "the end of a unit is no development command"
       }
-    step.NoAnswerInTime ->
-      connection_state.told(
-        session:,
-        now:,
-        reason: LostUserServer,
-        level: LogWarning,
-        text: client_connection.without_answer(who: "the map", outcome:),
-      )
-    step.StoppedWaiting -> connection_state.stopped(session, now)
-    step.Answer(FromMap(map_message.Joined(..)))
-    | step.Answer(FromMap(map_message.NotJoined(..)))
-    | step.Answer(FromMap(map_message.Summoned(..)))
-    | step.Answer(FromMap(map_message.NotSummoned(..)))
-    | step.Answer(FromMap(map_message.Noticed(..)))
-    | step.Answer(FromMap(map_message.Seen(..)))
-    | step.Answer(FromMap(map_message.Unseen(..)))
-    | step.Answer(FromMap(map_message.Relayed(..)))
-    | step.Answer(FromMap(map_message.Retire))
-    | step.Answer(FromMap(map_message.Approached(..)))
-    | step.Answer(FromMap(map_message.Withdrew(..)))
-    | step.Answer(FromMap(map_message.PlayerDied(..)))
-    | step.Answer(FromMap(map_message.CasterGone(..)))
-    | step.Answer(FromMap(map_message.ToldCreature(..)))
-    | step.Answer(FromStore(..))
-    | step.Answer(FromHandOff(..))
-    | step.Answer(FromSessions(..)) ->
-      connection_state.told(
-        session:,
-        now:,
-        reason: LostUserServer,
-        level: step.LogError,
-        text: "the answer is none the leave of the map asked for",
-      )
+    }
+    option.Some(_) | option.None -> Continue(session, before)
   }
 }
 
-/// The second step of a move inside the game (the Holocrypt, a departures
-/// terminal, a `!go`), after the map's leave: the map of the place's world is asked to
-/// take the player at `place` for a new stay, with the earlier stay's movement
-/// and `health` as its saved health (`world_entry.rejoining`), the old map's watch
-/// dropped, in `EnteringWorld` from the world.
-fn joining_at(
+/// The second step of a move inside the game (the Holocrypt, a departures terminal, a `!go`),
+/// after the old unit's end: the map of the place's world is asked to take the player at `place`
+/// for a new stay, with the earlier stay's movement and `health` as its saved health
+/// (`world_entry.rejoining`), in `Waiting(Entering)` from the world.
+fn rejoin(
   session session: Session,
   now now: Now,
   holder holder: Holder,
@@ -651,6 +617,7 @@ fn joining_at(
   place place: Place,
   health health: Option(Int),
   told told: Option(String),
+  written written: List(Effect(ConnectionEffect(Request))),
 ) -> client_connection.Handled(Session) {
   let #(entry, effects) =
     world_entry.rejoining(
@@ -669,7 +636,7 @@ fn joining_at(
     entry:,
     from: FromInWorld,
     effects:,
-    written: [Unwatch(watch: connection_state.map_watch)],
+    written:,
   )
 }
 
@@ -686,14 +653,6 @@ pub fn entry_answered(
   outcome outcome: Outcome(Answer),
 ) -> client_connection.Handled(Session) {
   case outcome {
-    step.Answer(FromStore(store.Unavailable)) ->
-      connection_state.told(
-        session:,
-        now:,
-        reason: LostUserServer,
-        level: LogWarning,
-        text: "the store is unavailable",
-      )
     step.Answer(FromStore(store.ForWorld(answer))) -> {
       case
         world_entry.loaded(
@@ -768,27 +727,63 @@ pub fn entry_answered(
           }
         Error(Nil) -> entry_unasked(session, now)
       }
-    step.Answer(FromStore(store.ForLogin(..)))
+    step.Answer(FromStore(store.Unavailable))
+    | step.Answer(FromStore(store.ForLogin(..)))
     | step.Answer(FromStore(store.ForSelect(..)))
     | step.Answer(FromStore(store.ForMove(..)))
     | step.Answer(FromStore(store.ForItems(..)))
     | step.Answer(FromHandOff(..))
-    | step.Answer(FromSessions(..)) -> entry_unasked(session, now)
-    step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
+    | step.Answer(FromSessions(..))
+    | step.NotRunning
+    | step.NoAnswerInTime
+    | step.EndedBeforeAnswer
+    | step.StoppedWaiting ->
+      entry_not_answered(session:, now:, entry:, outcome:)
+  }
+}
+
+/// An outcome of world entry's ask that is none of its own answers: the ask table says what
+/// it is (genesis_prime/game/character_ask `Loading` and `Joining`, by the ask that is out).
+fn entry_not_answered(
+  session session: Session,
+  now now: Now,
+  entry entry: world_entry.State,
+  outcome outcome: Outcome(Answer),
+) -> client_connection.Handled(Session) {
+  let kind = case world_entry.awaiting(entry) {
+    world_entry.AwaitingStore -> character_ask.Loading
+    world_entry.AwaitingMap -> character_ask.Joining
+  }
+  case
+    character_ask.next(
+      kind:,
+      outcome: connection_character.ask_outcome(outcome:),
+    )
+  {
+    character_ask.Unanswered(text:) ->
       connection_state.told(
         session:,
         now:,
         reason: LostUserServer,
         level: LogWarning,
-        text: client_connection.without_answer(
-          who: case world_entry.awaiting(entry) {
-            world_entry.AwaitingStore -> "the store"
-            world_entry.AwaitingMap -> "the map"
-          },
-          outcome:,
-        ),
+        text:,
       )
-    step.StoppedWaiting -> connection_state.stopped(session, now)
+    character_ask.NotAsked(text:) ->
+      connection_state.told(
+        session:,
+        now:,
+        reason: LostUserServer,
+        level: step.LogError,
+        text:,
+      )
+    character_ask.Stopped -> connection_state.stopped(session, now)
+    character_ask.Read(..)
+    | character_ask.ReadMap(..)
+    | character_ask.NoMapHolds
+    | character_ask.NotAnswered(..)
+    | character_ask.WarnsAndGoesOn(..)
+    | character_ask.Lost(..) ->
+      panic as "world entry's ask has no other ending in the table"
   }
 }
 

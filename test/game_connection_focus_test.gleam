@@ -334,25 +334,14 @@ pub fn a_dead_healers_timer_is_cancelled_a_late_fire_or_one_after_leaving_writes
   assert resources.changes_written(back) == [focus_changed(unit_id:, to: pool)]
     as "coming back refills the pool: one 0x935 at the maximum, as health comes back full"
   let #(state, _) = medic_below_its_pool()
-  let #(state, camp_asked) =
-    game_connection_support.read(
-      state:,
-      bytes: game_connection_support.camp_request_message(True),
-    )
-  let #(state, camped) =
-    game_connection_support.read(
-      state:,
-      bytes: game_connection_support.camp_finished_message(),
-    )
+  let #(state, camp) = game_connection_support.camp_steps(state:)
   assert list.contains(
-    list.append(
-      resources.resource_timers_cancelled(camp_asked),
-      resources.resource_timers_cancelled(camped),
-    ),
+    list.flat_map(camp, resources.resource_timers_cancelled),
     class_resource.focus_timer,
   )
     as "leaving the stay cancels the running timer"
-  assert resources.changes_written(camped) == [] as "and writes nothing"
+  assert list.flat_map(camp, resources.changes_written) == []
+    as "and writes nothing"
   let #(_, after) =
     game_connection_support.fired_at(
       state:,

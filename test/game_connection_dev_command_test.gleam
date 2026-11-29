@@ -47,13 +47,10 @@ import genesis_prime/message/quest_state.{type QuestState, QuestState}
 import genesis_prime/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
-import genesis_prime/shared/chat_channel
-import genesis_prime/shared/chat_tell
 import genesis_prime/shared/strike_tell
 import genesis_prime/step.{
   type ConnectionEvent, type ConnectionStep, type Event, type Outcome,
-  CancelTimer, ConnectionId, OwnEffect, OwnEvent, StoppedWaiting, TimerFired,
-  TimerId, Woken,
+  CancelTimer, OwnEffect, OwnEvent, StoppedWaiting, TimerId,
 }
 import genesis_prime/store.{Items, Move, SavePlace}
 import genesis_prime/table/id.{Item2Id}
@@ -410,42 +407,6 @@ fn answered(
   outcome outcome: Outcome(Answer),
 ) -> #(game_connection.State, step.ConnectionStep(Request)) {
   support.answer(state:, taken:, outcome:)
-}
-
-/// A player of another connection, who speaks.
-fn another_speaker() -> chat_tell.Speaker {
-  chat_tell.Speaker(
-    realm_id: 1,
-    character_id: 7,
-    name: "Zed Other",
-    faction_id: 167,
-    unit_id: 9,
-    map: support.camp_map(),
-    incarnation: support.incarnation,
-  )
-}
-
-fn a_line(
-  channel_type channel_type: chat_channel.ChannelType,
-) -> chat_tell.Line {
-  chat_tell.Line(channel_type:, channel_id: 0, text: [0x48, 0x69], formats: [])
-}
-
-/// The chat tells the step sends other connections.
-fn chat_tells(
-  taken taken: step.ConnectionStep(Request),
-) -> List(#(step.Address, chat_tell.Tell)) {
-  list.filter_map(rule_support.effects_of(taken), fn(effect) {
-    case effect {
-      step.OwnEffect(step.Tell(to:, request: client_connection.TellChat(tell:))) ->
-        Ok(#(to, tell))
-      step.OwnEffect(_)
-      | step.Watch(..)
-      | step.Unwatch(..)
-      | step.Log(..)
-      | step.Stop -> Error(Nil)
-    }
-  })
 }
 
 /// One answer of the store to a `!currency 1 5000` of a player holding 800 credits.
@@ -892,12 +853,6 @@ fn leaving_world_22() -> #(game_connection.State, step.ConnectionStep(Request)) 
   )
 }
 
-/// The commanded player after the leave was answered: the step that asks the join.
-fn joining_world_870() -> #(game_connection.State, step.ConnectionStep(Request)) {
-  let #(state, leaving) = leaving_world_22()
-  dev_support.left_the_map(state:, leaving:)
-}
-
 /// The system line of the `!go` into World 870.
 const line_of_the_go = "moved to world 870, zone 1227, (-7700.0, -941.0, -659.0)"
 
@@ -1124,8 +1079,11 @@ pub fn a_connection_that_ends_while_leaving_or_entering_makes_no_final_save_test
   })
 }
 
-pub fn what_other_processes_send_while_leaving_or_entering_is_dropped_test() -> Nil {
+pub fn a_message_for_the_old_stay_is_dropped_once_the_join_has_given_a_new_one_test() -> Nil {
   use <- owned_test.run(60_000)
+  // While the leave and the join are out the shell takes no message; what other processes sent
+  // for the old stay waits in the mailbox and is taken after the join's answer (`ask_test`),
+  // when the connection's player has the new stay's address and the old one's is dropped.
   let seen_by =
     support.sent_by_the_map(map_message.SeenBy(
       by: support.viewer_address(4),
@@ -1137,41 +1095,6 @@ pub fn what_other_processes_send_while_leaving_or_entering_is_dropped_test() -> 
   assert support.snapshot_items(taken) != []
     as "the same message is taken by a connection that stands in the world"
   let #(leaving_state, leaving) = leaving_world_22()
-  let #(entering_state, _) = joining_world_870()
-  list.each(
-    [
-      #(leaving_state, seen_by, "a map message for the old stay in LeavingMap"),
-      #(
-        entering_state,
-        seen_by,
-        "a map message for the old stay in EnteringWorld",
-      ),
-      #(
-        leaving_state,
-        OwnEvent(TimerFired(connection_state.save_timer)),
-        "the old stay's save timer firing in LeavingMap",
-      ),
-    ],
-    fn(row) {
-      let #(_, dropped) = support.feed(state: row.0, event: row.1)
-      assert rule_support.effects_of(dropped) == [] as row.2
-    },
-  )
-  let whisper =
-    chat_tell.Whisper(
-      whisper: 5,
-      speaker: another_speaker(),
-      from: ConnectionId(8),
-      line: a_line(channel_type: chat_channel.Whisper),
-    )
-  let #(_, whispered) =
-    support.feed(
-      state: leaving_state,
-      event: OwnEvent(Woken(client_connection.SentByChat(whisper))),
-    )
-  assert chat_tells(taken: whispered)
-    == [#(step.Connection(ConnectionId(8)), chat_tell.NotHeard(whisper: 5))]
-    as "a whisper in LeavingMap is answered NotHeard to its sender"
   let #(state, joining) =
     dev_support.left_the_map(state: leaving_state, leaving:)
   let #(state, _) = dev_support.joined_world_870(state:, joining:)

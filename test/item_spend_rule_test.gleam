@@ -239,18 +239,8 @@ fn carried(scene scene: Scene, outs outs: List(Out)) -> Scene {
         Scene(..scene, to_unit: list.append(scene.to_unit, [message]))
       Log(level:, text:) ->
         Scene(..scene, logs: list.append(scene.logs, [#(level, text)]))
-      Ends(text:) | Breaks(text:) -> Scene(..scene, ended: Some(text))
-      character_rule.ToLink(..)
-      | character_rule.Draw(..)
-      | character_rule.SaveDone(..)
-      | character_rule.StopsWaiting
-      | character_rule.WaitsForTheStop
-      | character_rule.StartsSaveTimer
-      | character_rule.StartsQuestResetTimer(..)
-      | character_rule.MovesQuestDeadline(..)
-      | character_rule.Chatted(..)
-      | character_rule.RunCommand(..)
-      | character_rule.MovesItemExpiry(..) -> scene
+      Ends(text:, ..) | Breaks(text:) -> Scene(..scene, ended: Some(text))
+      _ -> scene
     }
   })
 }
