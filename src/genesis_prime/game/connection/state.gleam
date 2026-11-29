@@ -1154,36 +1154,30 @@ pub fn about_of(session: Session) -> About {
   }
 }
 
-/// The player in the world, while the connection holds one.
-/// The holder the connection plays for, in each status that holds a player in the world.
-pub fn holder_of(status: Status) -> Option(Holder) {
+/// The holder the connection plays for and the player it holds, in each status that holds a
+/// player in the world (an ask's included).
+fn held_by(status: Status) -> Option(#(Holder, world_entry.Entered)) {
   case status {
-    InWorld(holder:, ..)
-    | Summoning(holder:, ..)
-    | MovingItem(holder:, ..)
-    | SpendingCharge(holder:, ..)
-    | Buying(holder:, ..)
-    | Granting(holder:, ..)
-    | Selling(holder:, ..)
-    | TurningIn(holder:, ..)
-    | SavingPlace(holder:, ..)
-    | LeavingMap(holder:, ..) -> Some(holder)
+    InWorld(holder:, entered:)
+    | Summoning(holder:, entered:)
+    | MovingItem(holder:, entered:, ..)
+    | SpendingCharge(holder:, entered:, ..)
+    | Buying(holder:, entered:, ..)
+    | Granting(holder:, entered:, ..)
+    | Selling(holder:, entered:, ..)
+    | TurningIn(holder:, entered:)
+    | SavingPlace(holder:, entered:)
+    | LeavingMap(holder:, entered:, ..) -> Some(#(holder, entered))
     NotPlaying | EnteringWorld(..) -> None
   }
 }
 
+/// The holder the connection plays for, in each status that holds a player in the world.
+pub fn holder_of(status: Status) -> Option(Holder) {
+  option.map(held_by(status), fn(held) { held.0 })
+}
+
+/// The player in the world, while the connection holds one.
 pub fn entered_of(status: Status) -> Option(world_entry.Entered) {
-  case status {
-    InWorld(entered:, ..)
-    | Summoning(entered:, ..)
-    | MovingItem(entered:, ..)
-    | SpendingCharge(entered:, ..)
-    | Buying(entered:, ..)
-    | Granting(entered:, ..)
-    | Selling(entered:, ..)
-    | TurningIn(entered:, ..)
-    | SavingPlace(entered:, ..)
-    | LeavingMap(entered:, ..) -> Some(entered)
-    NotPlaying | EnteringWorld(..) -> None
-  }
+  option.map(held_by(status), fn(held) { held.1 })
 }

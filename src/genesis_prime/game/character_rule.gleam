@@ -337,13 +337,11 @@ fn ended_without_reading(
 }
 
 fn dropped(state state: State, what what: String) -> #(State, List(Out)) {
-  #(state, [
-    Log(
-      level: LogDebug,
-      text: what
-        <> " was dropped: it is not from the unit the character is attached to",
-    ),
-  ])
+  unwanted(
+    state:,
+    text: what
+      <> " was dropped: it is not from the unit the character is attached to",
+  )
 }
 
 /// What the barrier let go, as messages for the link: the frames, then the `Settled`.

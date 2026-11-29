@@ -186,7 +186,7 @@ pub fn delivered(
             input: game_link.CharacterSent(message:),
           )
           |> delivered(now:)
-          |> prepended(effects:)
+          |> client_connection.prepended(effects:)
       }
     Done(session, effects) ->
       case session.to_link {
@@ -197,7 +197,7 @@ pub fn delivered(
             now:,
             input: game_link.CharacterSent(message:),
           )
-          |> prepended(effects:)
+          |> client_connection.prepended(effects:)
         [_, ..] -> panic as "the rest sent the link a message besides its end"
       }
     Asking(session, ..) ->
@@ -222,19 +222,5 @@ pub fn agreed(
     True -> handled
     False ->
       panic as "the link's stage and the rest's status disagree about the player"
-  }
-}
-
-/// The handled step with the effects `before` it written first.
-fn prepended(
-  handled handled: client_connection.Handled(Session),
-  effects before: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
-  case handled {
-    Continue(session, effects) ->
-      Continue(session, list.append(before, effects))
-    Asking(session, effects, ask) ->
-      Asking(session, list.append(before, effects), ask)
-    Done(session, effects) -> Done(session, list.append(before, effects))
   }
 }

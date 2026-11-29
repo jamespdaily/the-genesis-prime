@@ -320,7 +320,7 @@ fn carried_out(
             level: step.LogError,
             text:,
           )
-          |> with_written(written:)
+          |> client_connection.prepended(effects: written)
       }
     [StopsWaiting, ..rest] ->
       case rest {
@@ -331,7 +331,7 @@ fn carried_out(
             Session(..session, status: original.status),
             now,
           )
-          |> with_written(written:)
+          |> client_connection.prepended(effects: written)
       }
     [WaitsForTheStop, ..rest] ->
       case rest {
@@ -381,22 +381,6 @@ fn carried_out(
   }
 }
 
-/// A handled step with the effects `written` before it.
-fn with_written(
-  handled handled: Handled(Session),
-  written written: List(
-    step.Effect(step.ConnectionEffect(client_connection.Request)),
-  ),
-) -> Handled(Session) {
-  case handled {
-    Continue(session, effects) ->
-      Continue(session, list.append(written, effects))
-    client_connection.Asking(session, effects, ask) ->
-      client_connection.Asking(session, list.append(written, effects), ask)
-    Done(session, effects) -> Done(session, list.append(written, effects))
-  }
-}
-
 /// A message the character took in the middle of carrying out its outs (the unit's report, its
 /// entropy): what it answered is carried out before the outs that follow. An ask, or the end of
 /// the connection, ends the step and nothing may follow it.
@@ -420,7 +404,7 @@ fn after_nested(
       )
     client_connection.Asking(..) | Done(..) ->
       case rest {
-        [] -> with_written(handled: nested, written:)
+        [] -> client_connection.prepended(handled: nested, effects: written)
         [_, ..] ->
           panic as "the character decided outputs after a step that asks or ends"
       }
@@ -563,7 +547,7 @@ pub fn completing(
                   facts: connection_state.facts_of(entered:, now:),
                 ),
               )
-              |> with_written(written: effects)
+              |> client_connection.prepended(effects:)
           }
         connection_state.NoPlayer | connection_state.Busy(..) -> handled
       }
