@@ -87,7 +87,7 @@ pub type Sender {
 
 /// An input of one of the processes.
 pub type Input {
-  ToMap(event: Event(ServiceEvent(map_message.Message)))
+  ToMap(event: Event(ServiceEvent(map_message.Message, step.NoAnswer)))
   ToConnection(event: Event(ConnectionEvent(Message, Answer)))
   /// The client of a connection in character select picks the character, the store
   /// answers with its rows, and the connection asks the map to take it.
@@ -449,7 +449,7 @@ fn frames_added(
 /// What a map's step sends to the players' connections, in order, as mail of the map's
 /// queues.
 pub fn mail_of_the_map(
-  taken taken: step.ServiceStep(map_message.Outgoing),
+  taken taken: step.QuietServiceStep(map_message.Outgoing),
 ) -> List(Mail) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
@@ -481,7 +481,7 @@ pub fn mail_of_the_map(
 /// the loadout the scene's tables give a joined character's class.
 fn answers_of_the_map(
   scene scene: Scene,
-  taken taken: step.ServiceStep(map_message.Outgoing),
+  taken taken: step.QuietServiceStep(map_message.Outgoing),
 ) -> List(Mail) {
   list.map(support.replies(taken), fn(reply) {
     let #(CallerId(number), outgoing) = reply
@@ -1144,7 +1144,7 @@ pub fn cast_frames_of(
 pub fn map_is_told(
   scene scene: Scene,
   from from: Sender,
-  event event: Event(ServiceEvent(map_message.Message)),
+  event event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
   name name: String,
 ) -> Scene {
   Scene(

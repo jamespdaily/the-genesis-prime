@@ -2,8 +2,8 @@
 //// rule with no socket: it turns everything that reaches the process into the
 //// rule's inputs, carries out the rule's effects in order and decides nothing.
 //// A named service registers its name; an unnamed one's subject is held by its
-//// starter (maps: genesis_prime/world_map/registry). Its `Call` and the ask path
-//// are in genesis_prime/service; the connection's shell: genesis_prime/connection/shell.
+//// starter (maps: genesis_prime/world_map/registry). Its `Call` is in genesis_prime/service,
+//// its ask path in genesis_prime/step/asking; connection shell: genesis_prime/connection/shell.
 ////
 //// One service, from start to end:
 ////
@@ -31,25 +31,29 @@
 //// - **A stray message** is dropped and logged by its kind, never contents (a possible secret).
 //// - **Stop** runs the other effects, then exits `shutdown`; `normal` is a supervisor failure.
 //// - **Send**, **Register**, **Unregister** go through the settings' `reach`; none there drops it.
-//// - **Watch** monitors what `locate` finds, ending once as `WatchEnded(id)`; repeated ids crash.
-//// - **Unwatch** drops the monitor and flushes its DOWN; an id with no open watch does nothing.
+//// - **Watch** monitors what `locate` finds, ending once as `WatchEnded(id)`; repeated ids crash;
+////   **Unwatch** drops the monitor and flushes its DOWN, and does nothing for an id not open.
 //// - **A restart** drops the process's watches and timers; a rule opens what it needs again.
 //// - **StartCreature** has `reach` start it and watches it; failure is `CreatureNotStarted`.
 //// - **A timer** fires once as `ServiceTimerFired(id)` on `Settings.time`; repeated ids crash.
 //// - **`CancelServiceTimer`** cancels it: no firing follows, and a stale firing is dropped.
-//// - **Kinds.** Effects `ServiceEffect`, inputs `ServiceEvent`; no ask: `NoAsk` has no values.
+//// - **An ask** (`EffectsThenAsk`): `directory`, wait, `ServiceAnswered`; at start, on `Begin`.
 
-import genesis_prime/connection/script.{type Elapsed, type Scheduler}
+import genesis_prime/connection/script.{
+  type Elapsed, type NodeClock, type Scheduler,
+}
 import genesis_prime/group_registry.{type Scope}
-import genesis_prime/service.{type Call, type Reach, Call, TellCall}
+import genesis_prime/service.{type Call, type Reach, type Sent, Call, TellCall}
 import genesis_prime/step.{
-  type Address, type CreatureStart, type Effect, type Event, type Now,
-  type ServiceEffect, type ServiceEvent, type ServiceRule, type TimerId,
-  type WatchId, Asked, CallerId, CancelServiceTimer, CreatureNotStarted, Effects,
-  EffectsThenAsk, Input, LogError, OwnEffect, OwnEvent, Register, Reply, Send,
-  ServiceTimerFired, StartCreature, StartServiceTimer, Started, Stopping, Told,
+  type Address, type Ask, type CreatureStart, type Effect, type Event, type Now,
+  type Outcome, type ServiceEffect, type ServiceEvent, type ServiceRule,
+  type TimerId, type WatchId, Asked, CallerId, CancelServiceTimer,
+  CreatureNotStarted, Effects, EffectsThenAsk, Input, LogError, OwnEffect,
+  OwnEvent, Register, Reply, Send, ServiceAnswered, ServiceTimerFired,
+  StartCreature, StartServiceTimer, Started, StoppedWaiting, Stopping, Told,
   Unregister, WatchEnded,
 }
+import genesis_prime/step/asking.{type Kept}
 import genesis_prime/step/runtime.{Shutdown}
 import genesis_prime/step/timer as timer_book
 import genesis_prime/step/watch.{type Watches}
@@ -63,27 +67,43 @@ import gleam/otp/actor
 import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
 
-/// The clock a service's inputs take their `Now` from and the scheduler its
-/// timers start on. A server's is `real_time()`; a whole-server test gives the
-/// service the driven clock's (`driven_time.service_time`), so a timer fires
-/// only when the test advances the clock.
+/// The clock a service's inputs take their `Now` from, the node's own time for
+/// an input (what an ask's wait counts its deadline from: `NodeClock`, as a
+/// connection's script has) and the scheduler its timers start on. A server's is
+/// `real_time()`; a whole-server test gives the service the driven clock's
+/// (`driven_time.service_time`), so a timer fires only when the test advances the
+/// clock, while an ask's deadline still counts on the node's clock.
 pub type ServiceTime {
-  ServiceTime(clock: fn() -> Now, schedule: Scheduler)
+  ServiceTime(
+    clock: fn() -> Now,
+    node_monotonic_ms: NodeClock,
+    schedule: Scheduler,
+  )
 }
 
 /// The node's own clock and the operating system's timer.
 pub fn real_time() -> ServiceTime {
-  ServiceTime(clock: runtime.now, schedule: script.operating_system_timer)
+  ServiceTime(
+    clock: runtime.now,
+    node_monotonic_ms: fn(now) { now.monotonic_ms },
+    schedule: script.operating_system_timer,
+  )
 }
 
 /// What a service is started with.
-pub type Settings(settings, state, message, outgoing) {
+pub type Settings(settings, state, request, message, answer, outgoing) {
   Settings(
-    /// The rule. A service makes no ask, so its request type is `NoAsk`, and
-    /// it takes no answers; `outgoing` is what it answers and sends with.
-    rule: ServiceRule(settings, state, message, outgoing),
+    /// The rule. `outgoing` is what it answers and sends with; a rule that makes
+    /// no ask has the request type `NoAsk` and the answer type `NoAnswer`.
+    rule: ServiceRule(settings, state, request, message, answer, outgoing),
     /// How it finds the processes its rule watches and sends to.
     reach: Reach(outgoing),
+    /// How the shell reaches the process a request names, as a connection's
+    /// (genesis_prime/connection/shell `Settings.directory`): it sends the
+    /// request with `reply` and says where it went, or `Error(Nil)` when that
+    /// process is not running. Made once at start from the services' names; a
+    /// rule never sees it. A service that makes no ask has `service.no_asks`.
+    directory: fn(request, Int, fn(answer) -> Nil) -> Result(Sent, Nil),
     /// How long it has to stop once the supervisor stops it; the child's
     /// shutdown timeout.
     shutdown_ms: Int,
@@ -109,7 +129,7 @@ pub type Reached(message, outgoing) {
 
 /// What reaches the actor: a call, an exit signal it traps, a timer's firing,
 /// the end of a process it watches, or a message it does not take.
-type Mail(message, outgoing) {
+type Mail(message, answer, outgoing) {
   /// A call sent through the service's subject, or a tell sent through its
   /// scope (`group_registry.deliver_one`).
   Called(call: Call(message, outgoing))
@@ -117,8 +137,15 @@ type Mail(message, outgoing) {
   /// (`script.Elapsed`).
   TimerElapsed(timer: TimerId, reference: Reference)
   Exited(exit: process.ExitMessage)
-  /// The end of a process the rule watches, by its monitor.
+  /// The end of a process the rule watches, by its monitor, or of the target of a
+  /// kept ask.
   Ended(down: process.Down)
+  /// An ask's answer, tagged with the ask's reference, whether the shell still
+  /// waits for it or not: one that arrives outside a wait is late.
+  AnswerArrived(tag: Reference, answer: answer)
+  /// The first message: the actor sends it to itself as it starts, before it registers
+  /// its name, so an ask the `Started` step ended in is made after start-up has returned.
+  Begin
   /// A message no other selector takes.
   Stray(message: Dynamic)
 }
@@ -126,11 +153,14 @@ type Mail(message, outgoing) {
 /// A running service: its settings, its parent, the rule's state, the calls
 /// not yet answered by the number the shell gave each, the monitor of each
 /// watch the rule has open, the timers it has running with the subject their
-/// firings arrive on, and the creatures that did not start in the step being
-/// carried out, each with the watch it was to be under, in the order named.
-type Running(settings, state, message, outgoing) {
+/// firings arrive on, the creatures that did not start in the step being
+/// carried out, each with the watch it was to be under, in the order named, the
+/// subject its asks are answered on (new at each start, so a restarted service
+/// never takes an old instance's answer), the asks kept without an answer and
+/// the stop deadline of a stop that arrived during an ask.
+type Running(settings, state, request, message, answer, outgoing) {
   Running(
-    settings: Settings(settings, state, message, outgoing),
+    settings: Settings(settings, state, request, message, answer, outgoing),
     parent: Pid,
     state: state,
     callers: Dict(Int, fn(outgoing) -> Nil),
@@ -139,7 +169,22 @@ type Running(settings, state, message, outgoing) {
     timers: timer_book.Timers,
     elapsed: Subject(Elapsed),
     unstarted: List(#(WatchId, String)),
+    answers: Subject(#(Reference, answer)),
+    kept: Kept,
+    stopping: Option(Int),
+    /// Whether the `Started` step is being taken, in the actor's start-up: an ask it
+    /// ends in is kept in `deferred` for `Begin`, never made there. A flag beside
+    /// `deferred`, because `deferred` is set only by a step that ended in an ask and
+    /// a step that did not must be told apart from one taken after start-up.
+    starting: Bool,
+    deferred: Option(Deferred(request)),
   )
+}
+
+/// The ask the `Started` step ended in, with the node's time for that input and the
+/// input's own time, which its deadline is counted from.
+type Deferred(request) {
+  Deferred(ask: Ask(request), taken_ms: Int, at: step.Now)
 }
 
 /// Why a service could not start.
@@ -151,7 +196,14 @@ type StartFailure {
 /// with `shutdown_ms` as its shutdown timeout. Askers find it by the name.
 pub fn supervised(
   name name: Name(Call(message, outgoing)),
-  settings settings: Settings(settings, state, message, outgoing),
+  settings settings: Settings(
+    settings,
+    state,
+    request,
+    message,
+    answer,
+    outgoing,
+  ),
 ) -> ChildSpecification(Nil) {
   // The supervisor runs the start function, so its own pid is the parent.
   supervision.worker(fn() {
@@ -166,18 +218,25 @@ pub fn supervised(
 /// function, such as the map supervisor, giving the subject askers send their
 /// calls to.
 pub fn start_unnamed(
-  settings: Settings(settings, state, message, outgoing),
+  settings: Settings(settings, state, request, message, answer, outgoing),
 ) -> actor.StartResult(Subject(Call(message, outgoing))) {
   start(settings:, parent: process.self(), name: None)
 }
 
 fn start(
-  settings settings: Settings(settings, state, message, outgoing),
+  settings settings: Settings(
+    settings,
+    state,
+    request,
+    message,
+    answer,
+    outgoing,
+  ),
   parent parent: Pid,
   name name: Option(Name(Call(message, outgoing))),
 ) -> actor.StartResult(Subject(Call(message, outgoing))) {
-  actor.new_with_initialiser(5000, fn(_subject) {
-    initialise(settings:, parent:, name:) |> result.map_error(explain)
+  actor.new_with_initialiser(5000, fn(subject) {
+    initialise(subject:, settings:, parent:, name:) |> result.map_error(explain)
   })
   |> actor.on_message(handle)
   |> actor.start
@@ -186,9 +245,9 @@ fn start(
 /// The selector with what is told through the scope added, when the service has
 /// one.
 fn select_told(
-  selector selector: process.Selector(Mail(message, outgoing)),
+  selector selector: process.Selector(Mail(message, answer, outgoing)),
   scope scope: Option(Scope(Call(message, outgoing))),
-) -> process.Selector(Mail(message, outgoing)) {
+) -> process.Selector(Mail(message, answer, outgoing)) {
   case scope {
     Some(scope) -> group_registry.select_delivered(scope, selector, Called)
     None -> selector
@@ -199,17 +258,26 @@ fn select_told(
 /// to (an unnamed one), joins its address when it is found at one, traps exits
 /// and takes `Started`.
 fn initialise(
-  settings settings: Settings(settings, state, message, outgoing),
+  subject subject: Subject(Mail(message, answer, outgoing)),
+  settings settings: Settings(
+    settings,
+    state,
+    request,
+    message,
+    answer,
+    outgoing,
+  ),
   parent parent: Pid,
   name name: Option(Name(Call(message, outgoing))),
 ) -> Result(
   actor.Initialised(
-    Running(settings, state, message, outgoing),
-    Mail(message, outgoing),
+    Running(settings, state, request, message, answer, outgoing),
+    Mail(message, answer, outgoing),
     Subject(Call(message, outgoing)),
   ),
   StartFailure,
 ) {
+  process.send(subject, Begin)
   use calls <- result.try(case name {
     Some(name) ->
       process.register(process.self(), name)
@@ -224,6 +292,7 @@ fn initialise(
   }
   process.trap_exits(True)
   let elapsed = process.new_subject()
+  let answers = process.new_subject()
   let rule = settings.rule
   let running =
     take(
@@ -237,19 +306,29 @@ fn initialise(
         timers: timer_book.new(),
         elapsed:,
         unstarted: [],
+        answers:,
+        kept: asking.no_kept(),
+        stopping: None,
+        starting: True,
+        deferred: None,
       ),
       now: settings.time.clock(),
       event: OwnEvent(Started),
     )
+  let running = Running(..running, starting: False)
   let selector =
     process.new_selector()
     |> process.select_other(Stray)
+    |> process.select(subject)
     |> process.select_map(calls, Called)
     |> select_told(
       scope: option.map(settings.found_at, fn(found_at) { found_at.scope }),
     )
     |> process.select_map(elapsed, fn(fired) {
       TimerElapsed(timer: fired.timer, reference: fired.reference)
+    })
+    |> process.select_map(answers, fn(reply) {
+      AnswerArrived(tag: reply.0, answer: reply.1)
     })
     |> process.select_trapped_exits(Exited)
     |> process.select_monitors(Ended)
@@ -261,11 +340,11 @@ fn initialise(
 }
 
 fn handle(
-  running: Running(settings, state, message, outgoing),
-  mail: Mail(message, outgoing),
+  running: Running(settings, state, request, message, answer, outgoing),
+  mail: Mail(message, answer, outgoing),
 ) -> actor.Next(
-  Running(settings, state, message, outgoing),
-  Mail(message, outgoing),
+  Running(settings, state, request, message, answer, outgoing),
+  Mail(message, answer, outgoing),
 ) {
   case mail {
     Called(Call(message:, reply:)) -> {
@@ -298,7 +377,22 @@ fn handle(
           ))
         Error(Nil) -> actor.continue(running)
       }
+    Begin ->
+      case running.deferred {
+        Some(Deferred(ask:, taken_ms:, at:)) ->
+          actor.continue(asked(
+            running: Running(..running, deferred: None),
+            now: at,
+            taken_ms:,
+            ask:,
+          ))
+        None -> actor.continue(running)
+      }
     Ended(down:) -> actor.continue(watch_ended(running:, down:))
+    AnswerArrived(tag:, ..) ->
+      actor.continue(
+        Running(..running, kept: asking.drop_late(kept: running.kept, tag:)),
+      )
     Stray(message:) -> {
       runtime.log_stray(message:, shell: "service shell")
       actor.continue(running)
@@ -320,24 +414,40 @@ fn handle(
   }
 }
 
-/// Folds one input through the rule, then carries out the step.
-/// Each creature the step named that did not start is then taken as
-/// `CreatureNotStarted`, in the order named, and the end of each watch of a
-/// target no process holds that the step opened as `WatchEnded`, in the order
-/// opened, each as the next input before the mailbox is read.
+/// Folds one input through the rule, then carries out the step. A step that ends
+/// in an ask is followed by the ask's outcome as the next input (`asked`), before
+/// anything else; a step that ends without one is followed (`settled`) by each
+/// creature the step named that did not start as `CreatureNotStarted`, in the
+/// order named, the end of each watch of a target no process holds as
+/// `WatchEnded`, in the order opened, and a stop that arrived during an ask as
+/// `Stopping`, each as the next input before the mailbox is read.
 fn take(
-  running running: Running(settings, state, message, outgoing),
+  running running: Running(settings, state, request, message, answer, outgoing),
   now now: step.Now,
-  event event: Event(ServiceEvent(message)),
-) -> Running(settings, state, message, outgoing) {
+  event event: Event(ServiceEvent(message, answer)),
+) -> Running(settings, state, request, message, answer, outgoing) {
   let rule = running.settings.rule
+  let taken_ms = running.settings.time.node_monotonic_ms(now)
   let #(state, step) = rule.step(running.state, Input(now:, event:))
   let running = Running(..running, state:)
-  let running = case step {
-    Effects(effects:) -> carry(running:, effects:, ending: False)
-    EffectsThenAsk(..) ->
-      panic as "a service step ended in an ask, which its request type has no value for"
+  case step {
+    Effects(effects:) ->
+      settled(running: carry(running:, effects:, ending: False))
+    EffectsThenAsk(effects:, ask:) -> {
+      let running = carry(running:, effects:, ending: False)
+      case running.starting {
+        True ->
+          Running(..running, deferred: Some(Deferred(ask:, taken_ms:, at: now)))
+        False -> asked(running:, now:, taken_ms:, ask:)
+      }
+    }
   }
+}
+
+/// What follows a step that ended without an ask.
+fn settled(
+  running running: Running(settings, state, request, message, answer, outgoing),
+) -> Running(settings, state, request, message, answer, outgoing) {
   case running.unstarted {
     [#(watch, reason), ..later] ->
       take(
@@ -346,25 +456,107 @@ fn take(
         event: OwnEvent(CreatureNotStarted(watch:, reason:)),
       )
     [] ->
-      case watch.next_unheld_end(running.watches) {
-        Ok(#(watch, watches)) ->
+      case watch.next_unheld_end(running.watches), running.stopping {
+        Ok(#(watch, watches)), _ ->
           take(
             running: Running(..running, watches:),
             now: running.settings.time.clock(),
             event: WatchEnded(watch:),
           )
-        Error(Nil) -> running
+        Error(Nil), Some(deadline_ms) ->
+          take(
+            running: Running(..running, stopping: None),
+            now: running.settings.time.clock(),
+            event: Stopping(deadline_ms:),
+          )
+        Error(Nil), None -> running
       }
   }
+}
+
+/// Makes the ask the step ended in and takes its outcome as the next input. The
+/// service takes no other input meanwhile (the wait receives only the answers, the
+/// target's end and the exits), and a stop that arrived during an earlier ask gives
+/// `StoppedWaiting` at once, with no call to the directory.
+fn asked(
+  running running: Running(settings, state, request, message, answer, outgoing),
+  now now: step.Now,
+  taken_ms taken_ms: Int,
+  ask ask: Ask(request),
+) -> Running(settings, state, request, message, answer, outgoing) {
+  let time = running.settings.time
+  case running.stopping {
+    Some(_) ->
+      answered(running:, now: time.clock(), ask:, outcome: StoppedWaiting)
+    None -> {
+      let deadline_ms = asking.real_deadline_ms(taken_ms:, at: now, ask:)
+      let started =
+        asking.start(
+          directory: running.settings.directory,
+          request: ask.request,
+          deadline_ms:,
+          answers: running.answers,
+        )
+      case started {
+        asking.Decided(outcome:) ->
+          answered(running:, now: time.clock(), ask:, outcome:)
+        asking.Waiting(tag:, target:) ->
+          waited(running:, ask:, tag:, target:, deadline_ms:)
+      }
+    }
+  }
+}
+
+/// Waits for the outcome of the ask whose request went to `target`, keeps what the
+/// wait keeps and notes a stop that ended it, then takes the outcome.
+fn waited(
+  running running: Running(settings, state, request, message, answer, outgoing),
+  ask ask: Ask(request),
+  tag tag: Reference,
+  target target: asking.Target,
+  deadline_ms deadline_ms: Int,
+) -> Running(settings, state, request, message, answer, outgoing) {
+  let asking.Finished(waited:, kept:) =
+    asking.wait(
+      answers: running.answers,
+      tag:,
+      target:,
+      parent: running.parent,
+      kept: running.kept,
+      deadline_ms:,
+    )
+  let known = running.settings.time.clock()
+  let stopping = case waited {
+    asking.ParentStopping ->
+      Some(known.monotonic_ms + running.settings.shutdown_ms)
+    asking.Replied(..) | asking.TargetEnded | asking.DeadlinePassed ->
+      running.stopping
+  }
+  answered(
+    running: Running(..running, kept:, stopping:),
+    now: known,
+    ask:,
+    outcome: asking.outcome(waited),
+  )
+}
+
+/// Takes the outcome of the ask as the rule's next input.
+fn answered(
+  running running: Running(settings, state, request, message, answer, outgoing),
+  now now: step.Now,
+  ask ask: Ask(request),
+  outcome outcome: Outcome(answer),
+) -> Running(settings, state, request, message, answer, outgoing) {
+  take(running:, now:, event: OwnEvent(ServiceAnswered(ask: ask.ask, outcome:)))
 }
 
 /// Carries out the effects in order. A `Stop` among them does not end the
 /// step: the effects after it are carried out, then the process ends.
 fn carry(
-  running running: Running(settings, state, message, outgoing),
+  running running: Running(settings, state, request, message, answer, outgoing),
   effects effects: List(Effect(ServiceEffect(outgoing))),
   ending ending: Bool,
-) -> Running(settings, state, message, outgoing) {
+) -> Running(settings, state, request, message, answer, outgoing) {
   case effects {
     [] ->
       case ending {
@@ -444,10 +636,10 @@ fn carry(
 /// Hands the message to the process at the address, or drops it when no
 /// process runs there.
 fn deliver(
-  running running: Running(settings, state, message, outgoing),
+  running running: Running(settings, state, request, message, answer, outgoing),
   to to: step.Address,
   message message: outgoing,
-) -> Running(settings, state, message, outgoing) {
+) -> Running(settings, state, request, message, answer, outgoing) {
   let _delivered = running.settings.reach.send(to, message)
   running
 }
@@ -455,10 +647,10 @@ fn deliver(
 /// Starts the timer the rule named, whose firing arrives with a reference of its
 /// own; an id already running is a bug, and ends the process.
 fn start_timer(
-  running running: Running(settings, state, message, outgoing),
+  running running: Running(settings, state, request, message, answer, outgoing),
   timer timer: TimerId,
   after_ms after_ms: Int,
-) -> Running(settings, state, message, outgoing) {
+) -> Running(settings, state, request, message, answer, outgoing) {
   let started =
     timer_book.start(timers: running.timers, timer:, schedule: fn(reference) {
       running.settings.time.schedule(
@@ -485,10 +677,10 @@ fn start_timer(
 /// rule's watch when it runs; one that did not start is kept to be given to the
 /// rule as `CreatureNotStarted` once the step's effects are carried out.
 fn start_creature(
-  running running: Running(settings, state, message, outgoing),
+  running running: Running(settings, state, request, message, answer, outgoing),
   watch watch: WatchId,
   creature creature: CreatureStart,
-) -> Running(settings, state, message, outgoing) {
+) -> Running(settings, state, request, message, answer, outgoing) {
   case running.settings.reach.start_creature(creature) {
     Ok(Nil) ->
       open_watch(
@@ -513,10 +705,10 @@ fn start_creature(
 
 /// Monitors the process at the address under the watch's id.
 fn open_watch(
-  running running: Running(settings, state, message, outgoing),
+  running running: Running(settings, state, request, message, answer, outgoing),
   watch watch: WatchId,
   target target: step.Address,
-) -> Running(settings, state, message, outgoing) {
+) -> Running(settings, state, request, message, answer, outgoing) {
   Running(
     ..running,
     watches: watch.open(
@@ -531,28 +723,32 @@ fn open_watch(
 
 /// Drops the watch's monitor, and the DOWN already waiting for it.
 fn close_watch(
-  running running: Running(settings, state, message, outgoing),
+  running running: Running(settings, state, request, message, answer, outgoing),
   watch watch: WatchId,
-) -> Running(settings, state, message, outgoing) {
+) -> Running(settings, state, request, message, answer, outgoing) {
   Running(..running, watches: watch.close(watches: running.watches, watch:))
 }
 
 /// Takes the end of a watched process as `WatchEnded` with the id of its
-/// watch, and forgets the watch; the DOWN of a monitor the shell does not hold
-/// is dropped.
+/// watch, and forgets the watch; the end of a kept ask's target only forgets the
+/// kept ask, and the DOWN of a monitor the shell holds under neither is dropped.
 fn watch_ended(
-  running running: Running(settings, state, message, outgoing),
+  running running: Running(settings, state, request, message, answer, outgoing),
   down down: process.Down,
-) -> Running(settings, state, message, outgoing) {
+) -> Running(settings, state, request, message, answer, outgoing) {
   let monitor = runtime.down_monitor(down)
-  case watch.ended(watches: running.watches, monitor:) {
-    Ok(#(watch, watches)) ->
-      take(
-        running: Running(..running, watches:),
-        now: running.settings.time.clock(),
-        event: WatchEnded(watch:),
-      )
-    Error(Nil) -> running
+  case asking.ended(kept: running.kept, monitor:) {
+    Ok(kept) -> Running(..running, kept:)
+    Error(Nil) ->
+      case watch.ended(watches: running.watches, monitor:) {
+        Ok(#(watch, watches)) ->
+          take(
+            running: Running(..running, watches:),
+            now: running.settings.time.clock(),
+            event: WatchEnded(watch:),
+          )
+        Error(Nil) -> running
+      }
   }
 }
 

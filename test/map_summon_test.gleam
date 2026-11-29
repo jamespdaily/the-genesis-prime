@@ -75,7 +75,7 @@ fn three_players() -> State {
 /// The summon of a Dagun by connection 1, asked by caller 50, at 6000.
 fn summoned_dagun(
   state state: State,
-) -> #(State, step.ServiceStep(map_message.Outgoing)) {
+) -> #(State, step.QuietServiceStep(map_message.Outgoing)) {
   spawns.summon(
     state:,
     at_ms: 6000,
@@ -87,7 +87,7 @@ fn summoned_dagun(
 
 /// The only creature a step starts, with its watch.
 fn the_start(
-  taken: step.ServiceStep(map_message.Outgoing),
+  taken: step.QuietServiceStep(map_message.Outgoing),
 ) -> #(step.WatchId, step.CreatureStart) {
   let assert [start] = spawns.starts(taken) as "the step starts one creature"
   start

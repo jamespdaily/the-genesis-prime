@@ -8,7 +8,7 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/map/message.{Join, Leave, Moved} as map_message
 import genesis_prime/shared/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/step.{
-  type Event, type ServiceEvent, type ServiceStep, Asked, CallerId,
+  type Event, type QuietServiceStep, type ServiceEvent, Asked, CallerId,
   CancelServiceTimer, Connection, ConnectionId, Creature, OwnEffect, OwnEvent,
   Reply, Send, ServiceTimerFired, StartCreature, StartServiceTimer, Started,
   Told,
@@ -58,15 +58,15 @@ pub fn standing(x x: Float, y y: Float) -> Place {
 pub fn feed(
   state state: State,
   at_ms at_ms: Int,
-  event event: Event(ServiceEvent(map_message.Message)),
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+  event event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   map.step(state, support.input_at_ms(ms: at_ms, event:))
 }
 
 /// A map with a spawn at each of these x positions, numbered from 1, started.
 pub fn started(
   at xs: List(Float),
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   started_with(at: xs, kinds: default_kinds())
 }
 
@@ -89,7 +89,7 @@ pub fn default_kinds() -> Kinds {
 pub fn started_with(
   at xs: List(Float),
   kinds kinds: Kinds,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   let state =
     map_support.standing_with(
       incarnation: 1,
@@ -115,7 +115,7 @@ pub fn join(
   at_ms at_ms: Int,
   connection connection: Int,
   x x: Float,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   join_as(state:, at_ms:, connection:, x:, alive: True)
 }
 
@@ -127,7 +127,7 @@ pub fn join_as(
   connection connection: Int,
   x x: Float,
   alive alive: Bool,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   join_hiding(state:, at_ms:, connection:, x:, alive:, hidden: set.new())
 }
 
@@ -140,7 +140,7 @@ pub fn join_hiding(
   x x: Float,
   alive alive: Bool,
   hidden hidden: Set(PrerequisiteId),
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -164,7 +164,7 @@ pub fn visibility_changed(
   at_ms at_ms: Int,
   connection connection: Int,
   hidden hidden: Set(PrerequisiteId),
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -183,7 +183,7 @@ pub fn move(
   at_ms at_ms: Int,
   connection connection: Int,
   x x: Float,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -202,7 +202,7 @@ pub fn leave(
   state state: State,
   at_ms at_ms: Int,
   connection connection: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -217,7 +217,7 @@ pub fn leave(
 pub fn sweep(
   state state: State,
   at_ms at_ms: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -231,7 +231,7 @@ pub fn released(
   state state: State,
   at_ms at_ms: Int,
   unit_id unit_id: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -285,7 +285,7 @@ pub fn generation_of(
 /// The creatures a step starts, each with the watch it is to be under, in the
 /// order named.
 pub fn starts(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(step.WatchId, step.CreatureStart)) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
@@ -311,7 +311,9 @@ pub fn first_viewers(start start: step.CreatureStart) -> List(UnitAddress) {
 }
 
 /// The timers a step starts, each with its id's number and its delay.
-pub fn timers(taken: ServiceStep(map_message.Outgoing)) -> List(#(Int, Int)) {
+pub fn timers(
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> List(#(Int, Int)) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(StartServiceTimer(timer: step.TimerId(number), after_ms:)) ->
@@ -332,7 +334,7 @@ pub fn timers(taken: ServiceStep(map_message.Outgoing)) -> List(#(Int, Int)) {
 
 /// What the step sends, to whom, in order.
 pub fn sends(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(step.Address, map_message.Outgoing)) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
@@ -354,7 +356,7 @@ pub fn sends(
 /// What the step sends to creatures, by the creature's unit id, its life and what it says
 /// (`Watched by 1`), in the order sent.
 pub fn creatures_told(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, Int, String)) {
   list.filter_map(sends(taken), fn(sent) {
     case sent.0 {
@@ -375,7 +377,7 @@ pub fn creatures_told(
 /// What the step sends to creatures, by the creature's unit id and what it says
 /// (`Watched by 1`), in the order sent.
 pub fn creature_sends(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, String)) {
   list.map(creatures_told(taken), fn(sent) { #(sent.0, sent.2) })
 }
@@ -383,7 +385,7 @@ pub fn creature_sends(
 /// What the step tells creatures of the rings, by the creature's unit id and what
 /// it says (`Approached by 1`, `Withdrew by 1`), in the order sent.
 pub fn ring_sends(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, String)) {
   creature_sends(taken)
   |> list.filter(fn(sent) {
@@ -397,7 +399,7 @@ pub fn ring_sends(
 /// What the step tells creatures of the rings and of a death, by the creature's unit id
 /// and what it says (`Approached by 1`, `PlayerDied by 1`), in the order sent.
 pub fn ring_and_death_sends(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, String)) {
   creature_sends(taken)
   |> list.filter(fn(sent) {
@@ -412,7 +414,7 @@ pub fn ring_and_death_sends(
 /// What the step tells creatures of a death, by the creature's unit id and what it
 /// says (`PlayerDied by 1`), in the order sent.
 pub fn death_sends(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, String)) {
   creature_sends(taken)
   |> list.filter(fn(sent) {
@@ -426,7 +428,7 @@ pub fn death_sends(
 /// What the step sends to players' connections, by the connection's number and
 /// what it says, in connection order.
 pub fn player_sends(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, String)) {
   support.sends(taken)
   |> list.map(fn(sent) { #(sent.0, said(sent.1)) })
@@ -489,7 +491,7 @@ pub fn move_to(
   at_ms at_ms: Int,
   connection connection: Int,
   place place: Place,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -508,7 +510,7 @@ pub fn ready(
   state state: State,
   at_ms at_ms: Int,
   connection connection: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -528,7 +530,7 @@ pub fn stealth(
   at_ms at_ms: Int,
   connection connection: Int,
   stealthed stealthed: Bool,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -548,7 +550,7 @@ pub fn life(
   at_ms at_ms: Int,
   connection connection: Int,
   alive alive: Bool,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -569,7 +571,7 @@ pub fn summon(
   caller caller: Int,
   connection connection: Int,
   creature_id creature_id: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   summon_at_level(
     state:,
     at_ms:,
@@ -588,7 +590,7 @@ pub fn summon_at_level(
   connection connection: Int,
   creature_id creature_id: Int,
   level level: Option(Int),
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -610,7 +612,7 @@ pub fn start_settled(
   state state: State,
   at_ms at_ms: Int,
   spawn spawn: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -624,7 +626,7 @@ pub fn creature_ended(
   state state: State,
   at_ms at_ms: Int,
   watch watch: step.WatchId,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(state:, at_ms:, event: step.WatchEnded(watch:))
 }
 
@@ -635,7 +637,7 @@ pub fn creature_not_started(
   at_ms at_ms: Int,
   watch watch: step.WatchId,
   reason reason: String,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -650,7 +652,7 @@ pub fn expired(
   at_ms at_ms: Int,
   unit_id unit_id: Int,
   life life: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -667,13 +669,13 @@ pub fn ring_of(start start: step.CreatureStart) -> List(Int) {
 /// What the step tells creatures, by the life of the creature told and what it says
 /// (`Approached by 1`), in the order sent.
 pub fn lives_told(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, String)) {
   list.map(creatures_told(taken), fn(sent) { #(sent.1, sent.2) })
 }
 
 /// How many relays to players the step sends.
-pub fn relays_sent(taken: ServiceStep(map_message.Outgoing)) -> Int {
+pub fn relays_sent(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
   list.count(player_sends(taken), fn(sent) { sent.1 == "Relayed" })
 }
 
@@ -703,7 +705,7 @@ pub fn tell_creature(
   unit_id unit_id: Int,
   life life: Int,
   payload payload: map_message.Inbound,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -714,7 +716,7 @@ pub fn tell_creature(
 }
 
 /// The unit id the step's one `Joined` answer gives the player.
-pub fn joined_unit_id(taken: ServiceStep(map_message.Outgoing)) -> Int {
+pub fn joined_unit_id(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
   let assert [unit_id] =
     list.filter_map(support.replies(taken), fn(reply) {
       case reply.1 {
@@ -741,7 +743,7 @@ pub fn joined_unit_id(taken: ServiceStep(map_message.Outgoing)) -> Int {
 
 /// The address the step's `Joined` answer names, when it answers one.
 pub fn joined_address(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> Result(UnitAddress, Nil) {
   list.find_map(support.replies(taken), fn(reply) {
     case reply.1 {
@@ -753,7 +755,7 @@ pub fn joined_address(
 
 /// The watch the step opens on the joiner.
 pub fn watch_of(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> Result(step.WatchId, Nil) {
   list.find_map(support.effects_of(taken), fn(effect) {
     case effect {

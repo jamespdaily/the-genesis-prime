@@ -62,7 +62,7 @@ import genesis_prime/shared/unit_news.{
 }
 import genesis_prime/shared/unit_properties.{type Modifier, Change}
 import genesis_prime/step.{
-  type ServiceStep, ConnectionId, CreatureStart, OwnEffect, OwnEvent,
+  type QuietServiceStep, ConnectionId, CreatureStart, OwnEffect, OwnEvent,
   ServiceTimerFired, StartServiceTimer, Started, Told,
 }
 import genesis_prime/table/id.{Creature2Id, Spell4Id, UnitProperty2Id}
@@ -162,7 +162,7 @@ fn started_with(
   kind kind: Kind,
   viewers viewers: List(Int),
   armor armor: creature_combat.InterruptArmor,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let #(state, taken) =
     started_raw(source:, spawn:, kind:, viewers:, ring: [], armor:)
   #(state, creature_news_support.at_each_player(state:, taken:))
@@ -177,7 +177,7 @@ fn started_raw(
   viewers viewers: List(Int),
   ring ring: List(step.RingMember),
   armor armor: creature_combat.InterruptArmor,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   started_among(
     source:,
     spawn:,
@@ -198,7 +198,7 @@ fn started_among(
   viewers viewers: List(UnitAddress),
   ring ring: List(step.RingMember),
   armor armor: creature_combat.InterruptArmor,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let state =
     creature.new(Settings(
       creature: CreatureStart(
@@ -249,7 +249,7 @@ fn tell(
   state state: State,
   at_ms at_ms: Int,
   message message: creature.Message,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let #(state, taken) = tell_raw(state:, at_ms:, message:)
   #(state, creature_news_support.at_each_player(state:, taken:))
 }
@@ -259,7 +259,7 @@ fn tell_raw(
   state state: State,
   at_ms at_ms: Int,
   message message: creature.Message,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   creature.step(
     state,
     support.input_at_ms(ms: start_ms + at_ms, event: OwnEvent(Told(message))),
@@ -270,7 +270,7 @@ fn fire(
   state state: State,
   at_ms at_ms: Int,
   timer timer: step.TimerId,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let #(state, taken) =
     creature.step(
       state,
@@ -345,7 +345,7 @@ fn strike_of(
 
 /// The tells of the step to players in the fight, by connection.
 fn fights_told(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(#(Int, strike_tell.Fight)) {
   list.filter_map(support.sends(taken), fn(sent) {
     case sent.1 {
@@ -361,13 +361,13 @@ fn fights_told(
 }
 
 /// The numbers of the players the step tells to take a strike, in order.
-fn struck_numbers(taken: ServiceStep(creature.Outgoing)) -> List(Int) {
+fn struck_numbers(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
   list.sort(list.map(fights_told(taken), fn(told) { told.0 }), int.compare)
 }
 
 /// Each send of the step in order, as one line: the news to a viewer, a fight's
 /// tell or a strike's answer to a connection.
-fn said(taken: ServiceStep(creature.Outgoing)) -> List(String) {
+fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
   list.map(support.sends(taken), fn(sent) {
     let to = " to " <> int.to_string(sent.0)
     case sent.1 {
@@ -413,7 +413,10 @@ fn said(taken: ServiceStep(creature.Outgoing)) -> List(String) {
 }
 
 /// The news sent to viewer `number`, in order.
-fn news_to(taken: ServiceStep(creature.Outgoing), number: Int) -> List(News) {
+fn news_to(
+  taken: QuietServiceStep(creature.Outgoing),
+  number: Int,
+) -> List(News) {
   list.filter_map(support.sends(taken), fn(sent) {
     case sent {
       #(to, creature.Broadcast(news: PeerNews(news:, ..), ..)) if to == number ->
@@ -425,7 +428,7 @@ fn news_to(taken: ServiceStep(creature.Outgoing), number: Int) -> List(News) {
 
 /// Whether the step sends the viewer `to` a 0x908 naming this unit as the creature's target.
 fn names_target(
-  taken taken: ServiceStep(creature.Outgoing),
+  taken taken: QuietServiceStep(creature.Outgoing),
   unit_id unit_id: Int,
   to to: Int,
 ) -> Bool {
@@ -438,13 +441,15 @@ fn names_target(
 }
 
 /// The timers the step starts, with their times.
-fn timers(taken: ServiceStep(creature.Outgoing)) -> List(#(step.TimerId, Int)) {
+fn timers(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(#(step.TimerId, Int)) {
   support.service_timers_started(taken)
 }
 
 /// The one timer the step starts for `after_ms`.
 fn timer_for(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
   after_ms: Int,
 ) -> step.TimerId {
   let assert [timer] =
@@ -459,7 +464,7 @@ fn timer_for(
 }
 
 /// The path of the step's 0x638 to a viewer.
-fn path_sent(taken: ServiceStep(creature.Outgoing)) -> creature_path.Path {
+fn path_sent(taken: QuietServiceStep(creature.Outgoing)) -> creature_path.Path {
   let assert [CreatureMoved(path:), ..] =
     list.filter(news_to(taken, 2), fn(news) {
       creature_news_support.name_of(news) == "0x638"
@@ -651,7 +656,7 @@ pub fn damage_adds_damage_times_each_effects_threat_multiplier_and_the_top_entry
 
 /// The lines of the step that are a fight's start: the target (0x908), the combat flag (0x89a), the
 /// threat told to the player and the turn to the target.
-fn fight_lines(taken: ServiceStep(creature.Outgoing)) -> List(String) {
+fn fight_lines(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
   list.filter(said(taken), fn(line) {
     string.starts_with(line, "0x908")
     || string.starts_with(line, "0x89a")
@@ -1213,7 +1218,7 @@ fn started_with_ring(
   viewers viewers: List(Int),
   ring ring: List(step.RingMember),
   fights fights: Bool,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let spawn = spawn_support.battle_beast(number: 1, x: 0.0)
   started_raw(
     source: spawn_source.Stored(id: SpawnId(1)),
@@ -2159,7 +2164,7 @@ fn killing_answer(key key: strike_tell.Key) -> creature.Message {
 
 /// Whether the step aggroes a player: it names a target (0x908) or tells a player
 /// `Threatened`.
-fn aggroes(taken: ServiceStep(creature.Outgoing)) -> Bool {
+fn aggroes(taken: QuietServiceStep(creature.Outgoing)) -> Bool {
   list.any(said(taken), fn(line) {
     string.starts_with(line, "0x908") || string.starts_with(line, "Threatened")
   })
@@ -2595,7 +2600,7 @@ fn armored(armor armor: creature_combat.InterruptArmor) -> State {
 
 /// The states' news the step sends to viewer `number`: `0x87f` and `0x880`, in order.
 fn state_news(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
   number: Int,
 ) -> List(unit_news.News) {
   list.filter(news_to(taken, number), fn(news) {
@@ -2605,7 +2610,7 @@ fn state_news(
 
 /// The states the step's answer to the caster says landed.
 fn landed_in(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(strike_tell.ControlLanded) {
   list.flat_map(support.sends(taken), fn(sent) {
     case sent.1 {
@@ -2628,7 +2633,7 @@ fn landed_in(
 
 /// The timers of the creature's states the step starts, with their times.
 fn control_timers(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(#(step.TimerId, Int)) {
   list.filter(timers(taken), fn(started) {
     creature.control_of(timer: started.0) != Error(Nil)
@@ -2636,7 +2641,7 @@ fn control_timers(
 }
 
 fn timers_cancelled(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(step.TimerId) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
@@ -2895,7 +2900,7 @@ pub fn a_deflected_stun_only_strike_lands_no_state_and_sends_no_0x87f_test() -> 
 
 /// The step's 0x938 of stat 21 to viewer `number`, for any armor from 0 to 10, in order.
 fn armor_news(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
   number: Int,
 ) -> List(unit_news.News) {
   let armors =
@@ -2907,7 +2912,7 @@ fn armor_news(
 
 /// The refill timers the step starts, with their times.
 fn refill_timers(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(#(step.TimerId, Int)) {
   list.filter(timers(taken), fn(started) { started.0 == step.TimerId(2) })
 }
@@ -2982,7 +2987,7 @@ pub fn armor_is_never_destroyed_below_0_test() -> Nil {
 }
 
 /// The armor the strike's answer says it took off the creature.
-fn armor_taken(taken: ServiceStep(creature.Outgoing)) -> List(Int) {
+fn armor_taken(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
   list.flat_map(support.sends(taken), fn(sent) {
     case sent.1 {
       creature.Relay(
@@ -3410,7 +3415,7 @@ fn flats_to_negative_move_speed() -> Modifier {
 }
 
 /// No 0x638 of any kind: the creature neither runs nor is placed.
-fn sends_no_path(taken: ServiceStep(creature.Outgoing)) -> Bool {
+fn sends_no_path(taken: QuietServiceStep(creature.Outgoing)) -> Bool {
   !list.any(said(taken), fn(line) { string.starts_with(line, "0x638") })
 }
 
@@ -3814,7 +3819,7 @@ fn turret(viewers viewers: List(Int)) -> State {
 /// 85472, with the step of its `Started`.
 fn guarded_turret(
   viewers viewers: List(Int),
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   turret_in(
     kinds: spawn_support.guarded_turret_kinds(),
     viewers:,
@@ -3828,7 +3833,7 @@ fn turret_in(
   kinds kinds: Kinds,
   viewers viewers: List(Int),
   armor armor: creature_combat.InterruptArmor,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let spawn =
     spawn_support.sim_turret(number: 1, place: map_spawn_support.at(0.0))
   let assert Ok(kind) = dict.get(kinds.by_creature, 73_494)
@@ -3881,7 +3886,7 @@ fn moved_at(
 /// and the step of the aggro, which starts the first attack tick at 3000 ms.
 fn fought(
   viewers viewers: List(Int),
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   tell(
     state: turret(viewers:),
     at_ms: 0,
@@ -3892,7 +3897,7 @@ fn fought(
 /// The guarded turret fought by player 2 the same way.
 fn guarded_fought(
   viewers viewers: List(Int),
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   tell(
     state: guarded_turret(viewers:).0,
     at_ms: 0,
@@ -3917,8 +3922,8 @@ fn with_player_5_at(state state: State, x x: Float, z z: Float) -> State {
 /// timer of its end, 8000 ms later.
 fn charge_opened(
   state state: State,
-  aggro aggro: ServiceStep(creature.Outgoing),
-) -> #(State, ServiceStep(creature.Outgoing), step.TimerId) {
+  aggro aggro: QuietServiceStep(creature.Outgoing),
+) -> #(State, QuietServiceStep(creature.Outgoing), step.TimerId) {
   let #(state, opened) =
     fire(state:, at_ms: 3000, timer: timer_for(aggro, 3000))
   #(state, opened, timer_for(opened, 8000))
@@ -3926,7 +3931,10 @@ fn charge_opened(
 
 /// The cast id the step's 0x7ff gave viewer `number`. A creature that can move turns to
 /// face its target first (0x638), so the 0x7ff is the first cast news, not the first news.
-fn cast_id_sent(taken: ServiceStep(creature.Outgoing), number: Int) -> Int {
+fn cast_id_sent(
+  taken: QuietServiceStep(creature.Outgoing),
+  number: Int,
+) -> Int {
   let assert Ok(CastStarted(start:)) =
     list.find(news_to(taken, number), fn(news) {
       creature_news_support.name_of(news) == "0x7ff"
@@ -4442,7 +4450,7 @@ pub fn a_fighter_released_mid_charge_is_not_struck_test() -> Nil {
 
 /// The casts' and states' news a viewer is sent, by the names `creature_news_support.name_of` gives them.
 fn news_named(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
   number: Int,
 ) -> List(News) {
   list.filter(news_to(taken, number), fn(news) {
@@ -4459,7 +4467,7 @@ fn names_of(news: List(News)) -> List(String) {
 
 /// The outcomes of the strikes the step answers.
 fn answers_of(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(strike_tell.Outcome) {
   list.filter_map(support.sends(taken), fn(sent) {
     case sent.1 {
@@ -4510,7 +4518,7 @@ fn guarded_charge(viewers viewers: List(Int)) -> OpenCharge {
 fn stunned_at(
   state state: State,
   at_ms at_ms: Int,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   tell(
     state:,
     at_ms:,
@@ -4521,7 +4529,7 @@ fn stunned_at(
 }
 
 /// How many timers of 15000 ms, the opening's length, the step starts.
-fn openings_ending(taken: ServiceStep(creature.Outgoing)) -> Int {
+fn openings_ending(taken: QuietServiceStep(creature.Outgoing)) -> Int {
   list.length(list.filter(timers(taken), fn(started) { started.1 == 15_000 }))
 }
 
@@ -4977,7 +4985,11 @@ pub fn a_viewer_arriving_while_the_turret_is_opened_is_told_the_opening_with_the
 fn beast_holding(
   held held: crowd_control_state.CrowdControlState,
   x x: Float,
-) -> #(State, ServiceStep(creature.Outgoing), ServiceStep(creature.Outgoing)) {
+) -> #(
+  State,
+  QuietServiceStep(creature.Outgoing),
+  QuietServiceStep(creature.Outgoing),
+) {
   let #(state, aggro) =
     tell(
       state: beast(viewers: [2]),
@@ -5231,7 +5243,7 @@ fn knockback_from(unit_at unit_at: start_place.Place) -> creature.Message {
 /// The beast chasing player 2, 30 off, for these viewers, and the step of the aggro.
 fn chasing(
   viewers viewers: List(Int),
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   tell(
     state: beast(viewers:),
     at_ms: 0,
@@ -5243,7 +5255,7 @@ fn chasing(
 /// and the timer of the flight's end, 375 ms on.
 fn thrown_chasing(
   viewers viewers: List(Int),
-) -> #(State, ServiceStep(creature.Outgoing), step.TimerId) {
+) -> #(State, QuietServiceStep(creature.Outgoing), step.TimerId) {
   let #(state, _) = chasing(viewers:)
   let #(state, thrown) = tell(state:, at_ms: 1000, message: knockback())
   #(state, thrown, timer_for(thrown, 375))
@@ -5925,7 +5937,7 @@ fn rootbrute(viewers viewers: List(Int)) -> State {
 /// and the step of the aggro, which starts the first attack tick at 1500 ms.
 fn roar_fought(
   viewers viewers: List(Int),
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   turn_fought(state: rootbrute(viewers:))
 }
 
@@ -5933,8 +5945,8 @@ fn roar_fought(
 /// timer of its first go, 2500 ms later.
 fn roar_opened(
   state state: State,
-  aggro aggro: ServiceStep(creature.Outgoing),
-) -> #(State, ServiceStep(creature.Outgoing), step.TimerId) {
+  aggro aggro: QuietServiceStep(creature.Outgoing),
+) -> #(State, QuietServiceStep(creature.Outgoing), step.TimerId) {
   let #(state, opened) =
     fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
   #(state, opened, timer_for(opened, 2500))
@@ -5945,7 +5957,7 @@ fn roar_opened(
 fn first_go_passed(
   state state: State,
   go go: step.TimerId,
-) -> #(State, ServiceStep(creature.Outgoing), step.TimerId) {
+) -> #(State, QuietServiceStep(creature.Outgoing), step.TimerId) {
   let #(state, passed) = fire(state:, at_ms: 4000, timer: go)
   #(state, passed, timer_for(passed, 500))
 }
@@ -5954,12 +5966,12 @@ fn first_go_passed(
 fn strike_go_reached(
   state state: State,
   strike strike: step.TimerId,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   fire(state:, at_ms: 4500, timer: strike)
 }
 
 fn casts_of(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
   number: Int,
 ) -> List(unit_news.News) {
   list.filter(news_to(taken, number), fn(news) {
@@ -6970,7 +6982,9 @@ fn striking_in_turn(
 
 /// Player 2 comes near 4 units ahead of the creature at 0 ms: the state and the step of the
 /// aggro, which starts the first attack tick at 1500 ms.
-fn turn_fought(state state: State) -> #(State, ServiceStep(creature.Outgoing)) {
+fn turn_fought(
+  state state: State,
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   tell(
     state:,
     at_ms: 0,
@@ -6984,7 +6998,7 @@ fn tick_strikes(
   state state: State,
   at_ms at_ms: Int,
   tick tick: step.TimerId,
-) -> #(State, ServiceStep(creature.Outgoing), Int) {
+) -> #(State, QuietServiceStep(creature.Outgoing), Int) {
   let #(state, taken) = fire(state:, at_ms:, timer: tick)
   let assert [CastStarted(start:)] = casts_of(taken, 2)
     as "the tick casts one attack at its viewer"
@@ -7208,7 +7222,7 @@ pub fn a_round_naming_an_alternates_spell_finds_its_attack_test() -> Nil {
 
 /// The faces the step sends viewer `number`, in order.
 fn faces_to(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
   number: Int,
 ) -> List(creature_turn.Face) {
   news_to(taken, number)
@@ -7237,7 +7251,7 @@ fn home() -> start_place.Place {
 
 /// The lines of the step that are the turn of the creature or a path, in order: what a client
 /// is told about where the creature faces and runs.
-fn turns_and_paths(taken: ServiceStep(creature.Outgoing)) -> List(String) {
+fn turns_and_paths(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
   list.filter(said(taken), fn(line) {
     string.starts_with(line, "turn(") || string.starts_with(line, "0x638")
   })
@@ -8049,7 +8063,7 @@ type Arrival {
   ArrivalCancelled
 }
 
-fn arrival_timers(taken: ServiceStep(creature.Outgoing)) -> List(Arrival) {
+fn arrival_timers(taken: QuietServiceStep(creature.Outgoing)) -> List(Arrival) {
   list.filter_map(support.service_timers(taken), fn(timer) {
     case timer {
       #(id, Some(after_ms)) if id == creature.chase_arrival_timer ->
@@ -8304,7 +8318,7 @@ fn turret_over(tables tables: store.Tables) -> State {
 /// charge and the timer of its end.
 fn turret_walked_round(
   state state: State,
-) -> #(State, ServiceStep(creature.Outgoing), step.TimerId) {
+) -> #(State, QuietServiceStep(creature.Outgoing), step.TimerId) {
   let #(state, aggro) =
     tell(
       state:,
@@ -8438,10 +8452,10 @@ fn struck_by_the_loaded_special(spell4_id spell4_id: Int) -> List(Int) {
 /// step of the strike go.
 fn through_the_gos(
   state state: State,
-  step taken: ServiceStep(creature.Outgoing),
+  step taken: QuietServiceStep(creature.Outgoing),
   gos gos: List(creature_combat.Go),
   passed_ms passed_ms: Int,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let assert [go, ..rest] = gos as "the cast has a strike go"
   let #(state, fired) =
     fire(
@@ -8585,7 +8599,7 @@ fn target_roar(
 fn target_cast_opened(
   special special: creature_combat.Special,
   others others: List(#(Int, Float, Float)),
-) -> #(State, ServiceStep(creature.Outgoing), step.TimerId) {
+) -> #(State, QuietServiceStep(creature.Outgoing), step.TimerId) {
   let #(state, aggro) =
     tell(
       state: rootbrute_with(special:, viewers: [
@@ -8606,7 +8620,7 @@ fn target_cast_opened(
 fn strike_go_of_the_cast(
   state state: State,
   go go: step.TimerId,
-) -> ServiceStep(creature.Outgoing) {
+) -> QuietServiceStep(creature.Outgoing) {
   let #(state, _, strike) = first_go_passed(state:, go:)
   let #(_, struck) = strike_go_reached(state:, strike:)
   struck
@@ -9001,14 +9015,14 @@ const ice_go_times_ms = [4100, 4500, 5000, 5300]
 /// ms: the state and the step of the aggro.
 fn ice_fought(
   viewers viewers: List(Int),
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   ice_fought_with(special: spawn_support.ice_breath(hold_ms: 500), viewers:)
 }
 
 fn ice_fought_with(
   special special: creature_combat.Special,
   viewers viewers: List(Int),
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   turn_fought(state: rootbrute_with(special:, viewers:))
 }
 
@@ -9016,17 +9030,17 @@ fn ice_fought_with(
 /// timer of its first go, 2,600 ms later.
 fn ice_opened(
   state state: State,
-  aggro aggro: ServiceStep(creature.Outgoing),
-) -> #(State, ServiceStep(creature.Outgoing), step.TimerId) {
+  aggro aggro: QuietServiceStep(creature.Outgoing),
+) -> #(State, QuietServiceStep(creature.Outgoing), step.TimerId) {
   opened_for(state:, aggro:, first_go_ms: 2600)
 }
 
 /// The same for a cast whose first go falls `first_go_ms` after its start.
 fn opened_for(
   state state: State,
-  aggro aggro: ServiceStep(creature.Outgoing),
+  aggro aggro: QuietServiceStep(creature.Outgoing),
   first_go_ms first_go_ms: Int,
-) -> #(State, ServiceStep(creature.Outgoing), step.TimerId) {
+) -> #(State, QuietServiceStep(creature.Outgoing), step.TimerId) {
   let #(state, opened) =
     fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
   #(state, opened, timer_for(opened, first_go_ms))
@@ -9038,8 +9052,8 @@ fn opened_for(
 type Ice {
   Ice(
     state: State,
-    opened: ServiceStep(creature.Outgoing),
-    went: ServiceStep(creature.Outgoing),
+    opened: QuietServiceStep(creature.Outgoing),
+    went: QuietServiceStep(creature.Outgoing),
     handled: List(step.TimerId),
     pending: Option(step.TimerId),
     deadlines: List(#(Int, step.TimerId)),
@@ -9051,7 +9065,7 @@ type Ice {
 /// inside both cones: every strike is out and none answered.
 fn ice_through(
   state state: State,
-  aggro aggro: ServiceStep(creature.Outgoing),
+  aggro aggro: QuietServiceStep(creature.Outgoing),
   through through: Int,
 ) -> Ice {
   let #(state, opened, first) = ice_opened(state:, aggro:)
@@ -9099,7 +9113,7 @@ fn ice_go(ice ice: Ice, phase phase: Int) -> Ice {
 
 /// The key of the strike the step tells player `number` to take.
 fn strike_key(
-  taken taken: ServiceStep(creature.Outgoing),
+  taken taken: QuietServiceStep(creature.Outgoing),
   number number: Int,
 ) -> Key {
   let assert Ok(#(_, Attacks(tell: Strike(key:, ..)))) =
@@ -9113,7 +9127,7 @@ fn ice_answered(
   ice ice: Ice,
   phase phase: Int,
   at_ms at_ms: Int,
-) -> #(Ice, ServiceStep(creature.Outgoing)) {
+) -> #(Ice, QuietServiceStep(creature.Outgoing)) {
   let assert Ok(key) = list.key_find(ice.keys, phase)
     as "that go struck player 2"
   let #(state, answered) = tell(state: ice.state, at_ms:, message: landed(key:))
@@ -9123,7 +9137,7 @@ fn ice_answered(
 /// The go and finish frames the step sends viewer `number`, in order: each 0x7f4 with its
 /// phase and the units it names, the 0x7fe and the 0x7f9.
 fn frames_of(
-  taken taken: ServiceStep(creature.Outgoing),
+  taken taken: QuietServiceStep(creature.Outgoing),
   number number: Int,
 ) -> List(String) {
   list.filter_map(news_to(taken, number), fn(news) {
@@ -9151,7 +9165,7 @@ fn frames_of(
 /// The timers the step cancels, each named by the go it belongs to: "cancels deadline N" (the
 /// strike deadline of go N) or "cancels the pending go" (the `CastEnds` of `ice`).
 fn cancels_named(
-  taken taken: ServiceStep(creature.Outgoing),
+  taken taken: QuietServiceStep(creature.Outgoing),
   ice ice: Ice,
 ) -> List(String) {
   list.map(timers_cancelled(taken), fn(timer) {
@@ -9169,7 +9183,7 @@ fn cancels_named(
 /// What the step does to the cast of `ice`: the timers it cancels (by go), the frames viewer
 /// `number` is sent and the timers it starts.
 fn observed(
-  taken taken: ServiceStep(creature.Outgoing),
+  taken taken: QuietServiceStep(creature.Outgoing),
   ice ice: Ice,
   number number: Int,
 ) -> List(String) {
@@ -9183,7 +9197,9 @@ fn observed(
 }
 
 /// The strikes the step tells players to take, each as the go and the player.
-fn strikes_of(taken taken: ServiceStep(creature.Outgoing)) -> List(String) {
+fn strikes_of(
+  taken taken: QuietServiceStep(creature.Outgoing),
+) -> List(String) {
   list.map(fights_told(taken), fn(told) {
     let assert Attacks(tell: Strike(key:, ..)) = told.1
       as "a creature's tell to a fighter is a strike"
@@ -9482,7 +9498,7 @@ pub fn a_hit_that_selects_nobody_is_an_empty_entry_and_the_cast_goes_on_test() -
 /// mirror place inside the -10 cone only.
 fn ice_with_players(
   special special: creature_combat.Special,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let #(state, aggro) = ice_fought_with(special:, viewers: [2, 5, 6])
   let state = with_player_at(state:, number: 5, x: -1.545, z: -4.755)
   let state = with_player_at(state:, number: 6, x: 1.545, z: -4.755)
@@ -9701,7 +9717,7 @@ fn broken_by(
   state state: State,
   interrupt interrupt: Break,
   at_ms at_ms: Int,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   case interrupt {
     Stun -> stunned_at(state:, at_ms:)
     Throw ->
@@ -9879,7 +9895,7 @@ pub fn a_state_between_hits_ends_the_rest_of_the_cast_and_closes_the_open_rounds
 fn guarded_turret_with(
   gos gos: List(creature_combat.Go),
   viewers viewers: List(Int),
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let spawn =
     spawn_support.sim_turret(number: 1, place: map_spawn_support.at(0.0))
   let kinds = spawn_support.guarded_turret_kinds()
@@ -10232,7 +10248,7 @@ const earthen_roar = 55_317
 /// The mark of each state the step's answers list, in order: the spell of the charge the state
 /// broke, or none.
 fn marks_of(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(Option(strike_tell.Interrupted)) {
   list.flat_map(answers_of(taken), fn(outcome) {
     case outcome {
@@ -10541,7 +10557,7 @@ fn armor_of_run(number: Int) -> creature_combat.InterruptArmor {
 }
 
 /// The ids of the casts the step tells viewer 2 are broken (0x7f9).
-fn broken_casts(taken: ServiceStep(creature.Outgoing)) -> List(Int) {
+fn broken_casts(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
   list.filter_map(news_to(taken, 2), fn(news) {
     case creature_news_support.name_of(news) {
       "0x7f9" -> {
@@ -10561,7 +10577,7 @@ fn broken_casts(taken: ServiceStep(creature.Outgoing)) -> List(Int) {
 fn unpaired_breaks(
   armor armor: creature_combat.InterruptArmor,
   ops ops: List(BreakOp),
-  marks_in marks_in: fn(ServiceStep(creature.Outgoing)) -> Int,
+  marks_in marks_in: fn(QuietServiceStep(creature.Outgoing)) -> Int,
 ) -> List(String) {
   let #(state, _) =
     turret_in(kinds: spawn_support.turret_kinds(), viewers: [2, 5, 8], armor:)
@@ -10642,12 +10658,12 @@ fn one_step(
   state state: State,
   at_ms at_ms: Int,
   message message: creature.Message,
-) -> #(State, List(ServiceStep(creature.Outgoing))) {
+) -> #(State, List(QuietServiceStep(creature.Outgoing))) {
   let #(state, taken) = tell(state:, at_ms:, message:)
   #(state, [taken])
 }
 
-fn marked_states(taken: ServiceStep(creature.Outgoing)) -> Int {
+fn marked_states(taken: QuietServiceStep(creature.Outgoing)) -> Int {
   list.length(list.filter(marks_of(taken), option.is_some))
 }
 

@@ -26,6 +26,7 @@ import simplifile
 const sources = [
   "genesis_prime/seed.gleam",
   "genesis_prime/step.gleam",
+  "genesis_prime/step/asking.gleam",
   "genesis_prime/step/runtime.gleam",
   "genesis_prime/step/timer.gleam",
   "genesis_prime/step/watch.gleam",

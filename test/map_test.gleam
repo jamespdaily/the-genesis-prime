@@ -30,9 +30,10 @@ import genesis_prime/map/message.{Join, Joined, Leave, Left} as map_message
 import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
 import genesis_prime/shared/player_unit
 import genesis_prime/step.{
-  type Event, type ServiceEvent, type ServiceStep, Asked, CallerId, Connection,
-  ConnectionId, Effects, LogError, OwnEffect, OwnEvent, Reply, StartServiceTimer,
-  Started, Stop, Stopping, Unwatch, Watch, WatchEnded, WatchId,
+  type Event, type QuietServiceStep, type ServiceEvent, Asked, CallerId,
+  Connection, ConnectionId, Effects, LogError, OwnEffect, OwnEvent, Reply,
+  StartServiceTimer, Started, Stop, Stopping, Unwatch, Watch, WatchEnded,
+  WatchId,
 }
 import genesis_prime/store.{type Character, Character}
 import genesis_prime/table/id.{ClassId, RaceId}
@@ -94,8 +95,8 @@ fn answer_of(
 
 fn feed(
   state: State,
-  event: Event(ServiceEvent(map_message.Message)),
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+  event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   map.step(state, support.input(event))
 }
 
@@ -106,7 +107,7 @@ fn join_as(
   connection connection: Int,
   caller caller: Int,
   character character: Character,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state,
     OwnEvent(Asked(
@@ -128,7 +129,7 @@ fn join(
   state state: State,
   connection connection: Int,
   caller caller: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   join_as(
     state:,
     connection:,
@@ -160,7 +161,7 @@ fn without_sends(
 }
 
 /// The unit id a join was answered with.
-fn unit_of(taken: ServiceStep(map_message.Outgoing), caller: Int) -> Int {
+fn unit_of(taken: QuietServiceStep(map_message.Outgoing), caller: Int) -> Int {
   let assert [#(CallerId(number), Joined(unit:, incarnation: given, ..))] =
     support.replies(taken)
     as "one reply answers the join"
@@ -403,7 +404,7 @@ fn leave(
   state state: State,
   connection connection: Int,
   caller caller: Int,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state,
     OwnEvent(Asked(

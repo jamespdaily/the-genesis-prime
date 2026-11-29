@@ -115,7 +115,7 @@ fn begin(fire_sweeps fire_sweeps: Bool) -> Play {
 /// player's watch and unit id are noted.
 fn settle(
   play play: Play,
-  taken taken: step.ServiceStep(map_message.Outgoing),
+  taken taken: step.QuietServiceStep(map_message.Outgoing),
   connection connection: Int,
   fire_sweeps fire_sweeps: Bool,
 ) -> Play {
@@ -174,7 +174,7 @@ fn settle(
 
 fn feed(
   play play: Play,
-  event event: step.Event(step.ServiceEvent(map_message.Message)),
+  event event: step.Event(step.ServiceEvent(map_message.Message, step.NoAnswer)),
   connection connection: Int,
   fire_sweeps fire_sweeps: Bool,
 ) -> Play {
