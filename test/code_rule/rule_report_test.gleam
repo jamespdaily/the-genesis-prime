@@ -156,3 +156,30 @@ pub fn a_rule_breach_appends_one_fire_line_and_a_pass_appends_none_test() -> Nil
   let _deleted = simplifile.delete(path)
   Nil
 }
+
+pub fn a_rule_of_rows_logs_the_row_that_fired_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  let path = fire_log_path()
+  assert rule_report.report_rows(
+      rule: "send_rule",
+      rows: [
+        #("audience", []),
+        #("move told", ["a breach"]),
+        #("creature sends", ["another"]),
+      ],
+      fire_log: Some(path),
+    )
+    == Failed(["a breach", "another"])
+  let fired =
+    list.map(fire_lines(path), fn(line) {
+      let assert [_time, name, kind, _commit] = string.split(line, " ")
+        as "the line is time, rule, kind, commit"
+      #(name, kind)
+    })
+  assert fired
+    == [#("send_rule/move_told", "fail"), #("send_rule/creature_sends", "fail")]
+    as "each row with a breach logs its own line, a row without none"
+  let _deleted = simplifile.delete(path)
+  Nil
+}

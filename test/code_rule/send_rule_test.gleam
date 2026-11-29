@@ -585,9 +585,11 @@ pub fn a_merged_rule_refuses_every_breach_its_old_rules_refused_test() -> Nil {
 pub fn no_file_breaks_a_row_of_the_send_rule_test() -> Nil {
   use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
-  rule_report.check_breaches(
+  rule_report.check_rows(
     rule: "send_rule",
-    breaches: list.flat_map(send_rule.rules(), send_rule.real_breaches),
+    rows: list.map(send_rule.rules(), fn(rule) {
+      #(send_rule.name(rule:), send_rule.real_breaches(rule:))
+    }),
   )
 }
 

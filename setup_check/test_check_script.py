@@ -1257,6 +1257,21 @@ class WarnOnlyPartsTest(PlantedCheckCase):
         self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("format", "warn")])
         self.assertEqual(self.fires()[0][3], self.git("rev-parse", "HEAD"))
 
+    def test_a_failed_build_logs_one_failure(self):
+        executable(self.root / "tools" / "gleam", GLEAM_STUB.replace("build) exit 0", "build) exit 1"))
+        done = self.run_check("fast")
+        self.assertNotEqual(done.returncode, 0, self.output(done))
+        self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("gleam_build", "fail")])
+
+    def test_a_fire_log_that_cannot_be_written_is_reported_and_the_verdict_stands(self):
+        (self.repository / "src" / "planted.gleam").write_text("// PLANTED_FORMAT_ERROR\n")
+        blocked = self.root / "a_file"
+        blocked.write_text("not a directory")
+        path = blocked / "rule_fires.log"
+        done = self.run_check("fast", GENESIS_RULE_FIRE_LOG=str(path))
+        self.assertEqual(done.returncode, 0, self.output(done))
+        self.assertIn("check WARNING: rule fire log not written: %s" % path, self.output(done))
+
     def test_a_run_with_no_breach_logs_nothing(self):
         done = self.run_check("fast")
         self.assertEqual(done.returncode, 0, self.output(done))

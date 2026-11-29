@@ -400,23 +400,27 @@ pub fn a_merged_rule_refuses_every_breach_its_old_rules_refused_test() -> Nil {
 pub fn no_test_makes_a_key_for_its_loads_without_owned_key_test() -> Nil {
   use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
-  rule_report.check_breaches(
-    rule: "table_load_rule",
-    breaches: table_load_rule.breaches(
-      rule: OwnedKeys,
-      files: repository.sources(under: ["test"]),
+  rule_report.check_rows(rule: "table_load_rule", rows: [
+    #(
+      "owned_keys",
+      table_load_rule.breaches(
+        rule: OwnedKeys,
+        files: repository.sources(under: ["test"]),
+      ),
     ),
-  )
+  ])
 }
 
 pub fn no_test_loads_the_clients_tables_outside_the_shared_load_test() -> Nil {
   use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
-  rule_report.check_breaches(
-    rule: "table_load_rule",
-    breaches: table_load_rule.breaches(
-      rule: SharedTables,
-      files: repository.sources(under: ["test"]),
+  rule_report.check_rows(rule: "table_load_rule", rows: [
+    #(
+      "shared_tables",
+      table_load_rule.breaches(
+        rule: SharedTables,
+        files: repository.sources(under: ["test"]),
+      ),
     ),
-  )
+  ])
 }

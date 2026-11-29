@@ -331,13 +331,15 @@ fn the_registry() -> SourceFile {
 pub fn every_src_module_that_declares_gaps_is_called_by_the_registry_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  rule_report.check_breaches(
-    rule: "gap_rule",
-    breaches: gap_rule.breaches(
-      rule: Registry(the_registry()),
-      files: repository.sources(under: ["src"]),
+  rule_report.check_rows(rule: "gap_rule", rows: [
+    #(
+      "registry",
+      gap_rule.breaches(
+        rule: Registry(the_registry()),
+        files: repository.sources(under: ["src"]),
+      ),
     ),
-  )
+  ])
 }
 
 pub fn the_registry_calls_the_gaps_of_every_generated_message_module_test() -> Nil {
@@ -354,23 +356,21 @@ pub fn the_registry_calls_the_gaps_of_every_generated_message_module_test() -> N
     })
   assert list.length(with_gaps) >= 10
     as "the real schema gives ten messages and records gaps"
-  rule_report.check_breaches(
-    rule: "gap_rule",
-    breaches: gap_rule.breaches(
-      rule: Registry(the_registry()),
-      files: with_gaps,
+  rule_report.check_rows(rule: "gap_rule", rows: [
+    #(
+      "registry",
+      gap_rule.breaches(rule: Registry(the_registry()), files: with_gaps),
     ),
-  )
+  ])
 }
 
 pub fn every_test_in_the_test_directory_that_reads_a_gap_registry_is_tagged_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
-  rule_report.check_breaches(
-    rule: "gap_rule",
-    breaches: gap_rule.breaches(
-      rule: TestTag,
-      files: repository.sources(["test"]),
+  rule_report.check_rows(rule: "gap_rule", rows: [
+    #(
+      "test_tag",
+      gap_rule.breaches(rule: TestTag, files: repository.sources(["test"])),
     ),
-  )
+  ])
 }

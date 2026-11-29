@@ -7,7 +7,8 @@
 # run's log as a line `rule fire: LINE`, else ~/.genesis-prime/rule_fires.log. Never a file of
 # the repository. Called by the code rules' report (test/code_rule/rule_report.gleam), by the
 # check script's parts that fail or warn on a rule, and by the hook that refuses a hand-back
-# with a process left running. Always exits 0: a log that cannot be written must not fail a check.
+# with a process left running. Always exits 0: a log that cannot be written must not fail a check,
+# but it prints `check WARNING: rule fire log not written: PATH` on stderr.
 rule=${1:?rule name} kind=${2:?warn or fail}
 case "$kind" in warn | fail) ;; *) echo "rule_fire.sh: the kind is warn or fail, not $kind" >&2; exit 2 ;; esac
 commit=$(git -C "${3:-.}" rev-parse HEAD 2>/dev/null || echo unknown)
@@ -20,6 +21,7 @@ elif [ -n "${GITHUB_ACTIONS:-}" ]; then
 else
   log=${GENESIS_HOME:-$HOME/.genesis-prime}/rule_fires.log
 fi
-mkdir -p "$(dirname "$log")" 2>/dev/null
-echo "$line" >>"$log" 2>/dev/null
+if ! { mkdir -p "$(dirname "$log")" && echo "$line" >>"$log"; } 2>/dev/null; then
+  echo "check WARNING: rule fire log not written: $log" >&2
+fi
 exit 0

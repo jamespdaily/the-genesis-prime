@@ -1279,6 +1279,7 @@ start_built_part() {
 built_chain() {
   local pids=() peak_pids=() part
   if ! step gleam-build gleam build --warnings-as-errors; then
+    fire gleam_build fail
     for part in $chain_parts; do
       skip "$part" "a part it needs failed: gleam-build"
     done

@@ -45,7 +45,7 @@ listing=$(ps -o pid=,etime=,command= -p "$(echo $pids | tr ' ' ,)" 2>/dev/null |
 # fire KIND: one line of the rule fire log (dev/rule_fire.sh, the writer the code rules and the
 # check script use), from the project's copy of the script; a log that cannot be written is no refusal.
 fire() {
-  "${CLAUDE_PROJECT_DIR:-$PWD}/dev/rule_fire.sh" leaves_nothing_running "$1" "$tree" >/dev/null 2>&1 || true
+  "${CLAUDE_PROJECT_DIR:-$PWD}/dev/rule_fire.sh" leaves_nothing_running "$1" "$tree" >/dev/null || true
 }
 
 if [ "$event" = PreToolUse ] && [ -e "$marker" ]; then
