@@ -485,7 +485,7 @@ fn beast_removed() -> step.Event(
 /// reaches the cast state, so whatever record `effects.world_left` returns is never read
 /// again (a move to another world builds a new cast state at the join). The same news while
 /// a save that goes on is out is the test
-/// `a_change_told_on_a_step_that_ends_in_an_ask_is_not_told_again_test`.
+/// `a_change_told_by_the_step_before_a_step_that_asks_is_told_once_test`.
 pub fn the_creature_is_told_after_each_input_that_changes_its_node_test() -> Nil {
   use <- owned_test.run(60_000)
   let fissure = fissure_pressed()
@@ -582,11 +582,12 @@ pub fn the_creature_is_told_after_each_input_that_changes_its_node_test() -> Nil
 }
 
 /// The Beast is told once that the node ended: the news that ended it arrived while the summon was
-/// out and is taken after its answer, then the save timer that fired, whose save asks. The news'
-/// step tells the Beast, and neither the step that asks nor the save's answer nor a later step
-/// that changes no node tells it again (`creature_view.compared` compares against what the
+/// out and is taken after its answer, then the save timer that fired, whose save asks. The two
+/// steps are joined, so the row shows the one tell, not which step made it; no step here both
+/// changes a node and asks. The news' tell, and neither the step that asks nor the save's answer
+/// nor a later step that changes no node, tells it again (`creature_view.compared` compares against what the
 /// creature was told).
-pub fn a_change_told_on_a_step_that_ends_in_an_ask_is_not_told_again_test() -> Nil {
+pub fn a_change_told_by_the_step_before_a_step_that_asks_is_told_once_test() -> Nil {
   use <- owned_test.run(60_000)
   let fissure = fissure_pressed()
   let ends =

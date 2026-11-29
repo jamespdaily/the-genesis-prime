@@ -53,6 +53,7 @@ import genesis_prime/message/quest_periodic_reset.{QuestPeriodicReset}
 import genesis_prime/message/quest_state.{QuestState}
 import genesis_prime/message/relayed_movement
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/shared/effect_kind
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/proc_event
 import genesis_prime/shared/spell_plan
@@ -209,6 +210,51 @@ pub fn a_kill_during_a_buy_counts_once_the_buy_is_answered_test() -> Nil {
     as "the buy's own frames, then the kill's: the experience, then objective 0 of quest 1857 at 1 of 1 and the quest Achieved"
   assert kill_sources(taken: answered) == [experience_support.creature_unit_id]
     as "one experience, for the unit that was killed"
+}
+
+pub fn a_heal_another_player_told_during_a_buy_is_applied_after_the_answer_to_the_life_the_strike_left_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use state <- with_the_beast_quest
+  // The creature's strike takes some health first, so the heal has something to restore.
+  let #(struck, _) =
+    connection_support.feed(
+      state: at_the_vendor(state:),
+      event: connection_support.a_beast_strike(connection_support.own_unit_id),
+    )
+  let #(bought, taken) =
+    connection_support.purchase_requested(
+      state: struck,
+      unique_id: 2,
+      quantity: 1,
+    )
+  let #(_, answered) =
+    connection_support.taken_after(
+      answered: connection_support.answer(
+        state: bought,
+        taken:,
+        outcome: buy_saved(),
+      ),
+      arrived: [
+        fn(state) {
+          connection_support.feed(
+            state:,
+            event: connection_support.for_unit(
+              address: connection_support.own_address(),
+              sent: connection_support.a_player_strike(
+                from: 3,
+                cast_id: 100,
+                outgoing: 1.0,
+                heals: [#(effect_kind.Health, 40)],
+              ),
+            ),
+          )
+        },
+      ],
+    )
+  assert connection_support.healths(taken: answered) != []
+    as "the heal told during the buy is applied once the buy is answered: the player's health is written"
+  assert list.length(connection_support.player_answers(answered)) == 1
+    as "and its caster is answered once"
 }
 
 pub fn a_creature_strike_during_a_turn_in_is_taken_after_the_answer_test() -> Nil {
@@ -917,7 +963,32 @@ pub fn go_to_another_world_enters_it_and_the_first_maps_watcher_sees_the_unit_le
     as "the second map holds the player under its new address: its leave logs no error"
 }
 
-pub fn a_departure_due_while_the_session_is_paused_starts_its_timer_again_and_leaves_after_the_claim_test() -> Nil {
+pub fn a_quest_completion_owed_while_the_session_is_paused_waits_for_the_claim_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 1857's kill makes it Achieved and the server completes it (the entry test
+  // `a_play_entry_with_an_achieved_quest_no_creature_receives_queues_its_completion_test`).
+  use state <- with_the_beast_quest
+  let kill =
+    kill_of(
+      unit_id: experience_support.creature_unit_id,
+      address: connection_support.own_address(),
+    )
+  let #(_, running) = connection_support.feed(state:, event: kill)
+  assert support.asked(running) != None
+    as "control: with no pause the kill's quest completion asks the store at once"
+  let #(paused, _) =
+    connection_support.feed(state:, event: WatchEnded(WatchId(1)))
+  let #(paused, killed) = connection_support.feed(state: paused, event: kill)
+  assert support.asked(killed) == None
+    as "a completion owed while the session is paused asks nothing: the player is held out of the world's asks until the claim"
+  let #(paused, claiming) =
+    connection_support.feed(paused, OwnEvent(TimerFired(TimerId(1))))
+  let #(_, resumed) = connection_support.claimed(state: paused, taken: claiming)
+  assert support.asked(resumed) != None
+    as "the claim answered, the owed completion asks the store"
+}
+
+pub fn a_departure_due_while_the_session_is_paused_starts_its_timer_again_and_asks_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
   // The player said yes at a departures terminal: its landing is kept and the departures timer
   // runs. Sessions ends (watch 1): the character is paused, and the departures timer is the

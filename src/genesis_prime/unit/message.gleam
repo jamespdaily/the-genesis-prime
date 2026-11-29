@@ -43,9 +43,9 @@ pub type Message {
   /// The unit `unit_id` an objective counted is taken out of sight for everyone for the release
   /// time (`objective.ReleaseUnit`): the unit tells its map, after the frames before it.
   Release(unit_id: Int)
-  /// The unit leaves its stay: its viewers, casts, strikes, resource and life timers and the
-  /// stay's timers end as today's `world_left` ends them (the chat groups are the character's),
-  /// then the character asks the map to take the player out. A camp writes no frame of its own
+  /// The unit leaves its stay: its viewers, casts, strikes, resource and life timers end (the
+  /// chat groups and the stay's four timers are the character's, `connection/leave`), then the
+  /// character asks the map to take the player out. A camp writes no frame of its own
   /// here: 0x0594 is the link's (`link_message.ToSelect`).
   Leave
   /// A line of local chat the character accepted: the unit tells its map, which relays it to
