@@ -297,6 +297,14 @@ fn in_bag_slots(bag_index: Int) -> Bool {
   bag_index >= first_bag_slot && bag_index <= last_bag_slot
 }
 
+/// The item held under `guid`, if any.
+pub fn held_with_guid(
+  items items: List(HeldItem),
+  guid guid: Int,
+) -> Option(HeldItem) {
+  list.find(items, fn(item) { item.item_guid == guid }) |> option.from_result
+}
+
 /// A 0x56A that refuses with the code, naming the item the player named.
 fn refused_with(
   item item: Result(HeldItem, Nil),
@@ -327,7 +335,8 @@ fn take_split(
   split split: item_split.ItemSplit,
 ) -> Result(Taken, Refusal) {
   let to = split.to
-  let source = list.find(items, fn(item) { item.item_guid == split.item_guid })
+  let source =
+    held_with_guid(items:, guid: split.item_guid) |> option.to_result(Nil)
   case source {
     Error(Nil) -> refused_with(item: source, code: params)
     Ok(item) ->
@@ -953,7 +962,8 @@ fn flag_frames(
     case move.flags_set {
       0 -> Error(Nil)
       _ ->
-        list.find(items, fn(item) { item.item_guid == move.item_guid })
+        held_with_guid(items:, guid: move.item_guid)
+        |> option.to_result(Nil)
         |> result.map(fn(item) {
           item_flags_changed_frame(
             guid: item.item_guid,

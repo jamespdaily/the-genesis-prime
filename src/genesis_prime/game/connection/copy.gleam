@@ -9,7 +9,9 @@
 //// Copy(revision, LevelChanged(level, gear, gear_revision, after_stat), before)
 ////   ─▶ `before` (0x1ac), 0x938 stat 10, `after_stat` (0x169, 0x111, 0x1a0), the news Level to
 ////      each viewer, then the gear's bases at the level: 0x93a and the news of the bases
-//// Copy(revision, ItemsChanged(items), before)  ─▶ `before` (the move's 0x569, a sale's frames)
+//// Copy(revision, ItemsChanged(items, answered), before)
+////   ─▶ `before` (the move's 0x569, a sale's frames), then the true frame of each correction
+////      (`item_charge.trued`) when the copy answered a spend the unit predicted otherwise
 //// Copy(revision, GearChanged(gear), before)
 ////   ─▶ the look 0x933 and its news, the properties 0x93a and theirs, a warning for each worn item
 ////      newly read as giving nothing, then the standing spells the worn items start or end
@@ -33,6 +35,7 @@ import genesis_prime/game/connection/properties as connection_properties
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/copies.{Applied, Stale}
 import genesis_prime/game/gear
+import genesis_prime/game/item_charge
 import genesis_prime/game/world_entry
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/copy.{
@@ -71,7 +74,7 @@ pub fn applied(
         <> int.to_string(revision)
         <> ": no sender gives a unit a copy that is not above it"
       }
-    Applied(copies:, change:) -> {
+    Applied(copies:, change:, corrections:) -> {
       let written = list.map(before, connection_state.to_client(session, _))
       let session =
         connection_state.with_entered(session:, change: fn(entered) {
@@ -95,7 +98,23 @@ pub fn applied(
         QuestsChanged(..) -> Ok(#(session, written))
         // The unit writes nothing for the items: `copies` holds them, and what it reads (the
         // item a press names, the checks of a prerequisite) is read from there.
-        ItemsChanged(..) -> Ok(#(session, written))
+        ItemsChanged(..) ->
+          Ok(#(
+            session,
+            list.append(
+              written,
+              list.map(
+                list.flat_map(corrections, fn(correction) {
+                  item_charge.trued(
+                    predicted: correction.predicted,
+                    held: correction.held,
+                    now_unix_ms: step.unix_milliseconds(now:),
+                  )
+                }),
+                connection_state.to_client(session, _),
+              ),
+            ),
+          ))
         GearChanged(gear:) -> geared(session:, now:, entered:, gear:, written:)
       }
     }

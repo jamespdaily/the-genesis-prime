@@ -393,3 +393,73 @@ pub fn with_a_heal_over_time(
     as "Spell4Effects 43805, the grenade's Activate row, is in the fixture"
   rows
 }
+
+/// The rows tests of a charged item load.
+pub fn charged_rows(
+  cast_time_ms cast_time_ms: Option(Int),
+  cooldown_ms cooldown_ms: Int,
+) -> fixture_tables.Rows {
+  let assert Ok(rows) =
+    fixture_tables.change(
+      rows: fixture_tables.rows(),
+      table: "Item2",
+      id: grenade,
+      with: [#("maxCharges", Integer(3))],
+    )
+    as "Item2 12444 is in the fixture"
+  let assert Ok(rows) =
+    fixture_tables.change(rows:, table: "Item2", id: 1039, with: [
+      #("maxCharges", Integer(1)),
+      #("itemSpecialId00", Integer(4363)),
+    ])
+    as "Item2 1039 is in the fixture"
+  let assert Ok(rows) =
+    fixture_tables.change(
+      rows:,
+      table: "Spell4",
+      id: grenade_spell,
+      with: list.flatten([
+        [#("spellCoolDown", Integer(cooldown_ms))],
+        case cast_time_ms {
+          Some(cast_time_ms) -> [#("castTime", Integer(cast_time_ms))]
+          None -> []
+        },
+      ]),
+    )
+    as "Spell4 26663 is in the fixture"
+  rows
+}
+
+/// The grenade with this many charges at {1, 0}.
+pub fn single(charges charges: Int) -> HeldItem {
+  held(
+    guid: 4_000_001,
+    item2: grenade,
+    location: 1,
+    bag_index: 0,
+    count: 1,
+    charges:,
+  )
+}
+
+/// A stack of this many of Item2 1039, each with one charge, at {1, 1}.
+pub fn stack(count count: Int) -> HeldItem {
+  held(
+    guid: 4_000_002,
+    item2: 1039,
+    location: 1,
+    bag_index: 1,
+    count:,
+    charges: 1,
+  )
+}
+
+/// The tables with the grenade holding at most 3 charges and Item2 1039 casting the grenade's
+/// spell with one (`charged_rows` with no cast time and no cooldown).
+pub fn with_charged_rows(body body: fn(table_store.Tables) -> a) -> a {
+  fixture_tables.on_rows(
+    rows: charged_rows(cast_time_ms: None, cooldown_ms: 0),
+    reaching: [],
+    body:,
+  )
+}

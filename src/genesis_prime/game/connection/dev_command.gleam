@@ -88,7 +88,7 @@ import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/state.{
   type Session, Buying, EnteringWorld, Granting, InWorld, LeavingMap, MovingItem,
-  NotPlaying, SavingPlace, Selling, SpendingCharge, Summoning, TurningIn,
+  NotPlaying, SavingPlace, Selling, Spending, Summoning, TurningIn,
 } as connection_state
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/deadline_timer
@@ -194,7 +194,7 @@ fn granting(
       |> client_connection.prepended(effects: written)
     Summoning(..)
     | MovingItem(..)
-    | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)
@@ -241,7 +241,7 @@ fn given(
       |> client_connection.prepended(effects: written)
     Summoning(..)
     | MovingItem(..)
-    | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)
@@ -423,7 +423,7 @@ fn went(
       }
     Summoning(..)
     | MovingItem(..)
-    | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)

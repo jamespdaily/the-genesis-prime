@@ -28,6 +28,7 @@ import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
 import genesis_prime/game/gear
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/inventory
+import genesis_prime/game/item_charge
 import genesis_prime/game/objective
 import genesis_prime/game/player_life
 import genesis_prime/game/quest_log
@@ -110,7 +111,7 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       after_stat: [],
     )
   let quests_change = copy.QuestsChanged(quests: no_quests())
-  let items_change = copy.ItemsChanged(items: [a_bag_item()])
+  let items_change = copy.ItemsChanged(items: [a_bag_item()], answered: 0)
   let gear_change = copy.GearChanged(gear: a_weapon_gear())
   // The held revisions of the five kinds, the copy's revision and change, then what the unit
   // holds after: Ok(copies) when applied, Error(held revision of the kind) when not.
@@ -242,12 +243,60 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       copies.take(copies: a_unit_holding(revisions:), revision:, change:)
     case then {
       Ok(copies) -> {
-        assert taken == Applied(copies:, change:) as name
+        assert taken == Applied(copies:, change:, corrections: []) as name
       }
       Error(at) -> {
         assert taken == Stale(held: at) as name
       }
     }
+  })
+}
+
+pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let spend =
+    copies.Unconfirmed(ref: 1, item_guid: 5, stack_limit: None, max_charges: 1)
+  let held =
+    Copies(
+      ..a_unit_holding(revisions: Revisions(
+        bars: 0,
+        level: 0,
+        quests: 0,
+        items: 0,
+        gear: 0,
+      )),
+      unconfirmed: [spend],
+    )
+  let amps = copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)])
+  // A copy of a kind that carries no items leaves the unspent list as it was and writes no
+  // true frame: its own frames tell the client (shape review L4).
+  let rows = [
+    #("bars", BarsChanged(bars: amps), Copies(..held, bars: amps)),
+    #("quests", copy.QuestsChanged(quests: no_quests()), held),
+    #(
+      "gear",
+      copy.GearChanged(gear: a_weapon_gear()),
+      Copies(..held, gear: a_weapon_gear()),
+    ),
+    #(
+      "level",
+      LevelChanged(
+        level: 4,
+        gear: a_weapon_gear(),
+        gear_revision: 7,
+        after_stat: [],
+      ),
+      Copies(..held, gear: a_weapon_gear()),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, change, expected) = row
+    let assert Applied(copies: taken, corrections: [], ..) =
+      copies.take(copies: held, revision: 7, change:)
+      as { name <> ": a copy of this kind is applied over unconfirmed spends" }
+    assert taken.unconfirmed == [spend]
+      as { name <> " keeps the unconfirmed spends" }
+    assert Copies(..taken, revisions: expected.revisions) == expected as name
   })
 }
 
@@ -259,6 +308,8 @@ fn a_unit_holding(revisions revisions: Revisions) -> Copies {
     items: [],
     gear: no_gear(),
     revisions:,
+    unconfirmed: [],
+    answered: 0,
   )
 }
 
@@ -608,15 +659,9 @@ fn a_character_of(
   let #(_, entered) = world_entry_support.entering(class_id:, level:)
   #(
     entered,
-    Rules(
+    world_entry_support.character_rules(
+      entered:,
       tables: character_tables.shared(),
-      numbers: spawn_support.numbers,
-      loadout: entered.loadout,
-      account_id: AccountId(7),
-      quests: world_entry_support.quest_rules(),
-      realm_name: "Test Realm",
-      connection: ConnectionId(1),
-      dev_commands: False,
     ),
   )
 }
@@ -892,19 +937,7 @@ fn a_player_in(
       quests:,
       now: world_entry_support.now(),
     )
-  #(
-    entered,
-    Rules(
-      tables:,
-      numbers: spawn_support.numbers,
-      loadout: entered.loadout,
-      account_id: AccountId(7),
-      quests: world_entry_support.quest_rules(),
-      realm_name: "Test Realm",
-      connection: ConnectionId(1),
-      dev_commands: False,
-    ),
-  )
+  #(entered, world_entry_support.character_rules(entered:, tables:))
 }
 
 fn the_unit_reports(
@@ -1272,6 +1305,13 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
       facts: facts_support.none(),
       seq: 5,
     )
+  let spending =
+    character_ask.Spending(
+      ref: 1,
+      item: held,
+      spend: item_charge.Gone,
+      facts: facts_support.none(),
+    )
   [
     #("a delete", moving),
     #("a move", a_move(inventory.Moved(moves: [], moved: []))),
@@ -1289,6 +1329,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
     #("a sale", selling),
     #("a sale of every junk stack", selling_junk),
     #("a currency set", granting),
+    #("a spend", spending),
   ]
 }
 
@@ -1522,6 +1563,15 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a currency set",
       store.CurrencySet(amount: 9),
     ),
+    // A spend's store failing ends the connection with the charge unspent and no copy
+    // (Design 4.6, the first failure row).
+    #(
+      "a spend",
+      ask("a spend"),
+      "the spend of a charge of the item 50",
+      "a spend",
+      store.ItemsSaved,
+    ),
   ]
   list.each(item_kinds, fn(entry) {
     let #(name, kind, what, asked, saved) = entry
@@ -1636,6 +1686,16 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
     #("UnitEnded", fn(from) { character_message.UnitEnded(from:) }),
     #("Applied", fn(from) {
       character_message.Applied(from:, kind: BarsKind, revision: 1)
+    }),
+    // The item the unit spends is none the character holds, so the attached unit's spend is
+    // answered with the true copy. Design 4.2a.
+    #("Spend", fn(from) {
+      character_message.Spend(
+        from:,
+        ref: 1,
+        item_guid: 50,
+        facts: facts_support.none(),
+      )
     }),
   ]
   list.each(kinds, fn(kind) {
@@ -1982,7 +2042,7 @@ fn items_during_an_ask() -> Nil {
   assert answered.items == kept && answered.asking == None
     as "the character holds the items without the one that ran out"
   let assert [
-    ToUnit(unit_message.Copy(change: copy.ItemsChanged(items: sent), ..)),
+    ToUnit(unit_message.Copy(change: copy.ItemsChanged(items: sent, ..), ..)),
     ToUnit(unit_message.Copy(change: copy.GearChanged(gear: geared), ..)),
     ..
   ] = outs

@@ -14,7 +14,7 @@
 ////   MovesItemExpiry     ─▶ the item expiry timer started or cancelled
 ////   Breaks              ─▶ the connection ends with the error line and nothing written to the client
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
-////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, Buying, Selling, Granting)
+////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, Buying, Selling, Granting, Spending)
 ////   SaveDone, Ends, StopsWaiting ─▶ what an ended ask leaves to its caller
 //// ```
 ////

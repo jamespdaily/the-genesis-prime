@@ -22,6 +22,8 @@
 ////   CurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
+////   Spend(from, ref, item, facts) ─▶ Ask(Spending); its answer, saved or refused:
+////        Copy(Items, answered: ref), the objectives, the timer (genesis_prime/game/item_charge)
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
@@ -30,7 +32,7 @@
 //// ```
 ////
 //// - **A message of the unit is taken only from the attached unit** (`State.unit`, Design 4.2a):
-////   `Event` and `Applied` from another address are dropped with a log line.
+////   `Event`, `Spend` and `Applied` from another address are dropped with a log line.
 //// - **The character decides and the unit applies.** The level, experience, bars, points spent,
 ////   items and what they give are the character's; the unit reads the level as its stat 10 and
 ////   the rest as copies (genesis_prime/game/copies).
@@ -60,6 +62,7 @@ import genesis_prime/game/gear
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
+import genesis_prime/game/item_charge
 import genesis_prime/game/item_expiry
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/movement
@@ -90,6 +93,7 @@ import genesis_prime/shared/copy.{
   BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
   QuestsChanged,
 }
+import genesis_prime/shared/item_property
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/prerequisite.{Factions}
@@ -113,6 +117,7 @@ import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 
@@ -216,8 +221,11 @@ pub fn step(
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
-    character_message.ItemsSpent(items:, frames:) ->
-      spent(state:, now:, items:, frames:)
+    character_message.Spend(from:, ref:, item_guid:, facts:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a spend")
+        True -> spend_taken(state:, rules:, ref:, item_guid:, facts:)
+      }
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
     character_message.HeldChanged(facts:) -> {
@@ -389,6 +397,17 @@ fn read(
       )
     character_ask.Granting(grant:) ->
       grant_answered(state:, rules:, grant:, answer: items_answer(answer:))
+    character_ask.Spending(ref:, item:, spend:, facts:) ->
+      spend_answered(
+        state:,
+        rules:,
+        now:,
+        ref:,
+        item:,
+        spend:,
+        facts:,
+        answer: items_answer(answer:),
+      )
     character_ask.SavingPlace(then:) ->
       case answer {
         store.ForMove(answer:) -> #(
@@ -2100,7 +2119,11 @@ fn items_copied(
   before before: List(Frame),
 ) -> #(State, List(Out), List(Wait)) {
   let #(state, out, wait) =
-    copy_sent(state:, change: ItemsChanged(items:), before:)
+    copy_sent(
+      state:,
+      change: ItemsChanged(items:, answered: state.spend_answered),
+      before:,
+    )
   #(state, [out], [wait])
 }
 
@@ -2126,21 +2149,174 @@ fn gear_copied(
   }
 }
 
-/// The items after a spend of a charge, which the connection still decides: the unit writes the
-/// frames of the spend first, and the timer follows the earliest moment of the items.
-fn spent(
+/// The unit's `Spend`: the character looks up the item it holds under `item_guid`, applies
+/// the spend rule to it (`item_charge.spend`) and asks the store (`Spending`). An item it no
+/// longer holds, or one the rule spends nothing from, is answered with the true copy at once
+/// (the unit writes the item's true frame): nothing is charged. A `ref` at or below
+/// `spend_answered` is a bug of the unit and ends the connection.
+fn spend_taken(
   state state: State,
-  now now: Now,
-  items items: List(HeldItem),
-  frames frames: List(Frame),
+  rules rules: Rules,
+  ref ref: Int,
+  item_guid item_guid: Int,
+  facts facts: shown.Facts,
 ) -> #(State, List(Out)) {
-  let held_before = state.items
-  let state = State(..state, items:)
-  let #(state, copied, _) = items_copied(state:, items:, before: frames)
-  #(
-    state,
-    list.append(copied, items_timer(before: held_before, after: items, now:)),
-  )
+  let held = inventory.held_with_guid(items: state.items, guid: item_guid)
+  case ref > state.spend_answered, held {
+    False, _ -> #(state, [
+      Breaks(
+        text: "the unit numbered a spend "
+        <> int.to_string(ref)
+        <> " at or below the last one answered, "
+        <> int.to_string(state.spend_answered),
+      ),
+    ])
+    True, None ->
+      spend_unwritten(
+        state:,
+        ref:,
+        why: "the character no longer holds the item "
+          <> int.to_string(item_guid)
+          <> ": its use is not charged",
+      )
+    True, Some(item) -> spend_asked(state:, rules:, ref:, item:, facts:)
+  }
+}
+
+/// The spend of the item the character holds: the store is asked, unless the row takes nothing.
+fn spend_asked(
+  state state: State,
+  rules rules: Rules,
+  ref ref: Int,
+  item item: HeldItem,
+  facts facts: shown.Facts,
+) -> #(State, List(Out)) {
+  let tables = rules.tables
+  let limits =
+    result.try(
+      item_property.stack_limit(tables:, item2_id: item.item2_id.value),
+      fn(stack_limit) {
+        result.map(
+          item_property.max_charges(tables:, item2_id: item.item2_id.value),
+          fn(max_charges) { #(stack_limit, max_charges) },
+        )
+      },
+    )
+  case limits {
+    Error(error) -> #(state, [
+      Breaks(
+        text: "the item row of the spend of the item "
+        <> int.to_string(item.item_guid)
+        <> " is missing: "
+        <> string.inspect(error),
+      ),
+    ])
+    Ok(#(stack_limit, max_charges)) -> {
+      let spend = item_charge.spend(item:, stack_limit:, max_charges:)
+      case
+        item_charge.request(
+          spend:,
+          item:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        )
+      {
+        Some(request) ->
+          asks_items(
+            state:,
+            request:,
+            kind: character_ask.Spending(ref:, item:, spend:, facts:),
+          )
+        None ->
+          spend_unwritten(
+            state:,
+            ref:,
+            why: "the item "
+              <> int.to_string(item.item_guid)
+              <> " spends nothing: its use is not charged",
+          )
+      }
+    }
+  }
+}
+
+/// A spend the character answers without a write: the items as they are, in a copy that names
+/// `ref`, and a warning with `why`.
+fn spend_unwritten(
+  state state: State,
+  ref ref: Int,
+  why why: String,
+) -> #(State, List(Out)) {
+  let state = State(..state, spend_answered: ref)
+  let #(state, copied, _) = items_copied(state:, items: state.items, before: [])
+  #(state, [Log(level: LogWarning, text: why), ..copied])
+}
+
+/// The store's answer to the spend of `ref`: `ItemsSaved` lowers or removes the item in the
+/// character's items; `ItemsNotSaved` and `SaveRefused` leave them and log. Each sets
+/// `spend_answered` to `ref` and sends the items copy that names it (no frame of its own), then
+/// what the held items now open for the objectives, the gear copy and the item expiry timer.
+/// An answer that is none of a spend's ends the connection; a store that failed never reaches
+/// here, the table ends the connection with reason 8 and the charge stays.
+fn spend_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  ref ref: Int,
+  item item: HeldItem,
+  spend spend: item_charge.Spend,
+  facts facts: shown.Facts,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let what =
+    "the spend of a charge of the item " <> int.to_string(item.item_guid)
+  let answered = fn(items, logs) {
+    items_left(
+      state:,
+      rules:,
+      now:,
+      facts:,
+      seq: None,
+      left: ItemsLeft(
+        logs:,
+        frames: [],
+        items:,
+        currencies: state.currencies,
+        buyback: state.buyback,
+        spend_answered: Some(ref),
+        timer: fn(held) { items_timer(before: state.items, after: held, now:) },
+      ),
+    )
+  }
+  case answer {
+    store.ItemsSaved ->
+      answered(item_charge.spent(items: state.items, item:, spend:).0, [])
+    store.ItemsNotSaved ->
+      answered(state.items, [
+        Log(
+          level: LogWarning,
+          text: what
+            <> ": a later login holds the character, or the item is not as the server holds it",
+        ),
+      ])
+    store.SaveRefused(constraint:) ->
+      answered(state.items, [
+        Log(
+          level: LogError,
+          text: what
+            <> ": the store refused the change by the constraint "
+            <> constraint,
+        ),
+      ])
+    store.ItemMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.CurrencySet(..) -> #(state, [
+      Ends(text: what <> ": the answer is none a spend asked for"),
+    ])
+  }
 }
 
 /// What a move, a buy or a sale left of the held items, in the order the client reads it: the
@@ -2162,9 +2338,12 @@ fn items_left(
       items: left.items,
       currencies: left.currencies,
       buyback: left.buyback,
+      spend_answered: option.unwrap(left.spend_answered, state.spend_answered),
     )
   let changed = left.items != held_before
-  let #(state, copied, copy_waits) = case changed {
+  let #(state, copied, copy_waits) = case
+    changed || left.spend_answered != None
+  {
     True -> items_copied(state:, items: left.items, before: left.frames)
     False -> #(state, [], [])
   }
@@ -2197,7 +2376,8 @@ fn items_left(
 
 /// What a store's answer left of the held items: their log lines and frames, the items, the
 /// currencies and the buyback list, and the moves of the item expiry timer for the items it
-/// leaves.
+/// leaves. `spend_answered` is the `ref` of the spend this answers: the unit is given a copy
+/// naming it even when no item changed.
 type ItemsLeft {
   ItemsLeft(
     logs: List(Out),
@@ -2205,6 +2385,7 @@ type ItemsLeft {
     items: List(HeldItem),
     currencies: currency.Currencies,
     buyback: Buyback,
+    spend_answered: Option(Int),
     timer: fn(List(HeldItem)) -> List(Out),
   )
 }
@@ -2267,6 +2448,7 @@ fn move_answered(
       items:,
       currencies: state.currencies,
       buyback: state.buyback,
+      spend_answered: None,
       timer:,
     ),
   )
@@ -2305,6 +2487,7 @@ fn buy_answered(
       items:,
       currencies:,
       buyback:,
+      spend_answered: None,
       timer: fn(held) { items_timer(before: held_before, after: held, now:) },
     ),
   )
@@ -2342,6 +2525,7 @@ fn sale_answered(
       items:,
       currencies:,
       buyback:,
+      spend_answered: None,
       timer: fn(held) { items_timer(before: held_before, after: held, now:) },
     ),
   )

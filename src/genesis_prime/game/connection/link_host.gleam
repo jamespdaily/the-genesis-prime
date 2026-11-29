@@ -139,7 +139,7 @@ fn to_character(
     | character_message.Expiring(..)
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
-    | character_message.ItemsSpent(..)
+    | character_message.Spend(..)
     | character_message.Timer(..)
     | character_message.Completing(..)
     | character_message.Drawn(..)

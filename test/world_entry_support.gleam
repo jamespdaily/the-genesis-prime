@@ -8,7 +8,9 @@ import class_resource_support
 import connection_rule_support
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
-import genesis_prime/game/character_rule.{type QuestRules, QuestRules}
+import genesis_prime/game/character_rule.{
+  type QuestRules, type Rules, QuestRules, Rules,
+}
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/objective
 import genesis_prime/game/start_place.{type Place}
@@ -61,6 +63,24 @@ pub fn alternate_bases(class_id class_id: Int, level level: Int) -> List(Int) {
 }
 
 /// What the quest rules read of the content load when it holds nothing.
+/// The character's rule for the player `entered` on `tables`: the account 7, the realm
+/// "Test Realm" and no development commands.
+pub fn character_rules(
+  entered entered: world_entry.Entered,
+  tables tables: table_store.Tables,
+) -> Rules {
+  Rules(
+    tables:,
+    numbers: spawn_support.numbers,
+    loadout: entered.loadout,
+    account_id: AccountId(7),
+    quests: quest_rules(),
+    realm_name: "Test Realm",
+    connection: ConnectionId(1),
+    dev_commands: False,
+  )
+}
+
 pub fn quest_rules() -> QuestRules {
   QuestRules(
     reused_unit_objectives: set.new(),

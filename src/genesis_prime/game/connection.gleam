@@ -55,7 +55,6 @@ import genesis_prime/game/connection/departures as connection_departures
 import genesis_prime/game/connection/dev_command as connection_dev_command
 import genesis_prime/game/connection/dropped as connection_dropped
 import genesis_prime/game/connection/effects as connection_effects
-import genesis_prime/game/connection/item_spend as connection_item_spend
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/level_up as connection_level_up
 import genesis_prime/game/connection/life as connection_life
@@ -65,7 +64,7 @@ import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{
   type Session, Busy, Buying, EnteringWorld, Granting, InWorld, LeavingMap,
   MovingItem, NoPlayer, NotPlaying, Present, SavingPlace, Selling, Session,
-  SpendingCharge, Summoning, TurningIn,
+  Spending, Summoning, TurningIn,
 } as connection_state
 import genesis_prime/game/connection/viewers as connection_viewers
 import genesis_prime/game/connection/visibility_check
@@ -351,7 +350,7 @@ fn asking(session: Session) -> Bool {
     EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
-    | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)
@@ -1011,18 +1010,9 @@ fn answered_by_status(
     | Buying(holder:, entered: _)
     | Selling(holder:, entered: _)
     | Granting(holder:, entered: _)
+    | Spending(holder:, entered: _)
     | TurningIn(holder:, entered: _) ->
       connection_character.ask_answered(session:, now:, holder:, outcome:)
-    SpendingCharge(holder:, entered:, spending:) ->
-      connection_item_spend.answered(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        spending:,
-        outcome:,
-        release: connection_casting.cast_effects,
-      )
     SavingPlace(holder:, entered:) ->
       connection_world.save_answered(
         session:,

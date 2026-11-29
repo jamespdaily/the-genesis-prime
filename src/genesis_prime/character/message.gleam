@@ -11,6 +11,7 @@
 //// ```
 //// unit ─ Event(from, facts, Killed | Counted | Advanced | Moved) ─▶ character
 //// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
+//// unit ─ Spend(from, ref, item_guid, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
 //// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
@@ -18,7 +19,6 @@
 //// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount) ─▶ character
 //// ```
 
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character_ask.{type AfterSave, type Outcome}
 import genesis_prime/game/chat
 import genesis_prime/game/experience.{type Credited}
@@ -34,7 +34,6 @@ import genesis_prime/shared/copy
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/step.{type LogLevel}
-import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{type Item2Id}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
@@ -76,14 +75,21 @@ pub type Message {
   )
   /// A development command's `!currency`: the currency `currency_type_id` set to `amount`.
   CurrencySet(currency_type_id: Int, amount: Int)
-  /// The player's items after a spend of a charge, which the connection still decides: the
-  /// character holds `items`, and the unit writes `frames` before it applies them.
-  ItemsSpent(items: List(HeldItem), frames: List(Frame))
+  /// The unit `from` used the item `item_guid` and has already shown the cast and the item's
+  /// new count (the prediction `ref` numbered, genesis_prime/game/copies), against the unit's
+  /// `facts`. The character spends the charge of the item it holds under that guid with the same rule
+  /// (`item_charge.spend`) and asks the store; whatever the answer, it gives the unit an items
+  /// copy that names `ref` answered. A spend of a unit that is not the attached one is dropped;
+  /// an item the character no longer holds, or a write the store refuses, is answered with the
+  /// true copy and charges nothing; a store that fails ends the connection with reason 8 and
+  /// leaves the charge. While another ask of the character is out the host holds the message
+  /// until its answer.
+  Spend(from: UnitAddress, ref: Int, item_guid: Int, facts: shown.Facts)
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)
-  /// What the player holds changed in a way the connection still decides (the spend of a
-  /// charge, a development command's quest): the character counts what that opens
+  /// What the player holds changed in a way the connection still decides (a development
+  /// command's quest): the character counts what that opens
   /// (`objective.settle`) against the unit's `facts`, and gives the unit the gear the worn
   /// items now give when that changed.
   HeldChanged(facts: shown.Facts)
