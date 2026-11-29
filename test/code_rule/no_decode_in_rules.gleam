@@ -14,7 +14,7 @@ import gleam/string
 
 /// The owners whose rule modules are checked: a part of the split of the
 /// connection's rule adds its owner when its modules decode no more.
-pub const enforced: List(Owner) = [routing.Link]
+pub const enforced: List(Owner) = [routing.Link, routing.Unit]
 
 /// The paths of the rule modules of an owner, which the rule reads: the
 /// features' rules and the connection's glue that carries them. The unit's and
@@ -29,7 +29,17 @@ pub fn modules(owner owner: Owner) -> List(String) {
         ],
         fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
       )
-    routing.Unit | routing.Character | routing.CharacterAfterUnit -> []
+    routing.Unit ->
+      list.map(
+        [
+          "movement", "camp", "dash", "cast", "cast/state", "cast/frame",
+          "player_life", "innate_choice", "connection/movement",
+          "connection/casting", "connection/dash", "connection/life",
+          "connection/world",
+        ],
+        fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
+      )
+    routing.Character | routing.CharacterAfterUnit -> []
   }
 }
 

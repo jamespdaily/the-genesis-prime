@@ -48,6 +48,7 @@ import gleam/dict
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
+import intent_support
 import owned_test
 import planted_table
 
@@ -300,8 +301,11 @@ fn held_press(
     cast.take(
       target_of: support.nothing_shown,
       cast: cast_state.new(),
-      message: cast_state.KeyHeld,
-      body: support.hold_body(bag_index: press_bag, target: 0, held: 1),
+      asked: intent_support.held(body: support.hold_body(
+        bag_index: press_bag,
+        target: 0,
+        held: 1,
+      )),
       caster:,
       plans:,
       now: support.at(ms: 1000),

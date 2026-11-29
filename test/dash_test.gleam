@@ -111,7 +111,7 @@ pub fn a_dash_press_direction_the_client_never_sends_is_refused_test() -> Nil {
       kind: dash.Press,
       life: player_life.Alive,
       resources: class_resource_support.resources_of(1),
-      body: <<direction>>,
+      direction:,
     )
     == Error(
       dash.UnknownDirection(Unwritten(
@@ -137,7 +137,7 @@ fn taken_by_both(
       level: 1,
     )
   let take = fn(kind) {
-    dash.take(dashes:, kind:, life:, resources:, body: <<2>>)
+    dash.take(dashes:, kind:, life:, resources:, direction: 2)
   }
   #(take(dash.Press), take(dash.Knockdown))
 }

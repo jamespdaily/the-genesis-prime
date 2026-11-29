@@ -38,6 +38,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/set
 import gleam/string
+import intent_support
 import owned_test
 import planted_table.{Integer}
 import quest_support
@@ -350,7 +351,7 @@ fn right_click(
   let assert Ok(taken) =
     cast.activate(
       cast: state,
-      body:,
+      press: intent_support.activation(body:),
       caster:,
       activations: activate.activations(tables:),
       target_of: fn(unit_id) {
@@ -409,7 +410,7 @@ fn button_pressed(
   let assert Ok(#(state, effects)) =
     cast.shortcut(
       cast: cast_state.new(),
-      body:,
+      press: intent_support.shortcut(body:),
       caster: holding(quests: []),
       shortcuts: shortcut_spell.shortcuts(tables:),
       held: set.from_list([spell4_id]),

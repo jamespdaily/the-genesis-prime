@@ -62,6 +62,7 @@ import gleam/pair
 import gleam/result
 import gleam/set
 import gleam/string
+import intent_support
 import map_support
 import owned_test
 import player_state_support
@@ -136,13 +137,12 @@ fn pressed_at_in(
   let assert Ok(taken) =
     cast.take(
       cast: state,
-      message: cast_state.Pressed,
-      body: support.press_body(
+      asked: intent_support.pressed(body: support.press_body(
         client_cast_id: 9,
         bag_index: bag,
         target:,
         press: 1,
-      ),
+      )),
       caster:,
       plans:,
       target_of: picture,

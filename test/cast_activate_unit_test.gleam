@@ -30,6 +30,7 @@ import genesis_prime/table/id.{Creature2Id}
 import gleam/dict
 import gleam/option.{None}
 import gleam/string
+import intent_support
 import owned_test
 import place_support
 import quest_support
@@ -97,17 +98,14 @@ fn used_by(
   let assert Ok(body) =
     client_activate_unit.encode(ClientActivateUnit(unit_id:))
     as "a unit id fits the message"
-  let assert Ok(effects) =
-    cast.activate_unit(
-      cast: cast_state.new(),
-      body:,
-      caster:,
-      activations: activate.activations(tables: fixture_tables.shared()),
-      unit_of: fn(unit) { dict.get(units, unit) },
-      caster_radius:,
-    )
-    as "a 0xb3 that fits the message is taken"
-  effects
+  cast.activate_unit(
+    cast: cast_state.new(),
+    used: intent_support.unit_activation(body:),
+    caster:,
+    activations: activate.activations(tables: fixture_tables.shared()),
+    unit_of: fn(unit) { dict.get(units, unit) },
+    caster_radius:,
+  )
 }
 
 fn used(

@@ -27,6 +27,7 @@ import genesis_prime/game/cast
 import genesis_prime/game/cast/heal as cast_heal
 import genesis_prime/game/cast/proc as cast_proc
 import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
 import genesis_prime/game/player_state.{type PlayerState, PlayerState}
 import genesis_prime/message/cast_result
@@ -57,6 +58,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import intent_support
 import map_support
 import owned_test
 import player_state_support
@@ -186,8 +188,12 @@ fn pressed(
     plans:,
     state:,
     caster:,
-    message: cast_state.Pressed,
-    body: support.press_body(client_cast_id: 9, bag_index:, target:, press: 1),
+    asked: intent_support.pressed(body: support.press_body(
+      client_cast_id: 9,
+      bag_index:,
+      target:,
+      press: 1,
+    )),
     at: ms,
   )
 }
@@ -197,15 +203,13 @@ fn taken(
   plans plans: Plans,
   state state: State,
   caster caster: Caster,
-  message message: cast_state.Message,
-  body body: BitArray,
+  asked asked: intent_unit.Cast,
   at ms: Int,
 ) -> #(State, List(Effect)) {
   let assert Ok(taken) =
     cast.take(
       cast: state,
-      message:,
-      body:,
+      asked:,
       caster:,
       plans:,
       target_of: picture,
@@ -229,8 +233,11 @@ fn key_at(
     plans:,
     state:,
     caster:,
-    message: cast_state.KeyHeld,
-    body: support.hold_body(bag_index:, target:, held:),
+    asked: intent_support.held(body: support.hold_body(
+      bag_index:,
+      target:,
+      held:,
+    )),
     at: ms,
   )
 }

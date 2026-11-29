@@ -78,7 +78,7 @@
 ////   the input wrote itself.
 
 import genesis_prime/client_connection.{type Request, Continue}
-import genesis_prime/connection/frame.{type Frame, Frame}
+import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/ability_book
 import genesis_prime/game/cast
 import genesis_prime/game/cast/creature_view
@@ -101,6 +101,7 @@ import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/gear
 import genesis_prime/game/heal_split
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
 import genesis_prime/game/item_use
@@ -126,7 +127,11 @@ import genesis_prime/game/target_group
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/bit_stream
+import genesis_prime/message/cast_activate.{type CastActivate}
+import genesis_prime/message/cast_objective_ability.{type CastObjectiveAbility}
+import genesis_prime/message/client_activate_unit.{type ClientActivateUnit}
 import genesis_prime/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/message/item_use as item_use_message
 import genesis_prime/message/unit_health.{UnitHealth}
 import genesis_prime/random
 import genesis_prime/shared/creature_path
@@ -172,15 +177,13 @@ pub fn cast_message(
   session session: Session,
   now now: Now,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
-  message message: cast_state.Message,
+  asked asked: intent_unit.Cast,
 ) -> client_connection.Handled(Session) {
   let WorldCast(caster:, target_of:, ..) = world_cast(session:, now:, entered:)
   case
     cast.take(
       cast: entered.cast,
-      message:,
-      body: inner.body,
+      asked:,
       caster:,
       plans: connection_state.held_plans_of(session:, entered:),
       target_of:,
@@ -205,14 +208,14 @@ pub fn activate_message(
   session session: Session,
   now now: Now,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
+  press press: CastActivate,
 ) -> client_connection.Handled(Session) {
   let WorldCast(caster:, caster_radius:, target_of:) =
     world_cast(session:, now:, entered:)
   case
     cast.activate(
       cast: entered.cast,
-      body: inner.body,
+      press:,
       caster:,
       activations: connection_state.activations_of(session:),
       target_of:,
@@ -242,7 +245,7 @@ pub fn item_use_message(
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
+  press press: item_use_message.ItemUse,
 ) -> client_connection.Handled(Session) {
   let tables = session.settings.tables
   let WorldCast(caster:, caster_radius:, target_of:) =
@@ -250,7 +253,7 @@ pub fn item_use_message(
   case
     cast.use_item(
       cast: entered.cast,
-      body: inner.body,
+      press:,
       caster:,
       held_at: fn(place) {
         inventory.held_at(items: entered.items, place:)
@@ -326,7 +329,7 @@ pub fn shortcut_message(
   session session: Session,
   now now: Now,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
+  press press: CastObjectiveAbility,
 ) -> client_connection.Handled(Session) {
   let tables = session.settings.tables
   let WorldCast(caster:, caster_radius:, target_of:) =
@@ -334,7 +337,7 @@ pub fn shortcut_message(
   case
     cast.shortcut(
       cast: entered.cast,
-      body: inner.body,
+      press:,
       caster:,
       shortcuts: connection_state.shortcut_spells_of(session:),
       held: set.map(entered.buttons, fn(button) { button.spell4_id.value }),
@@ -413,7 +416,7 @@ pub fn activate_unit_message(
   session session: Session,
   now now: Now,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
+  activation activation: ClientActivateUnit,
   use_targets use_targets: fn(target_group.Unit, Int, objective.SpawnedUnit) ->
     Bool,
 ) -> client_connection.Handled(Session) {
@@ -424,10 +427,10 @@ pub fn activate_unit_message(
   let assert Ok(caster_radius) =
     hit_radius.of_player(tables:, race_id: RaceId(caster.player.race_id))
     as "hit_radius.requirements fails the load when a playable race has no Race row"
-  case
+  let effects =
     cast.activate_unit(
       cast: entered.cast,
-      body: inner.body,
+      used: activation,
       caster:,
       activations: connection_state.activations_of(session:),
       unit_of: used_unit(
@@ -444,15 +447,7 @@ pub fn activate_unit_message(
       ),
       caster_radius:,
     )
-  {
-    Ok(effects) -> carry_cast(session:, now:, effects:)
-    Error(refusal) ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: cast_frame.describe(refusal),
-      )
-  }
+  carry_cast(session:, now:, effects:)
 }
 
 /// What the creature or object a 0xb3 names is to the player, from the units the client

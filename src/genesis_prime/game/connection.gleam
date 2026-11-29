@@ -84,10 +84,10 @@ import genesis_prime/game/connection/vendor_sale as connection_vendor_sale
 import genesis_prime/game/connection/viewers as connection_viewers
 import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/connection/world as connection_world
-import genesis_prime/game/dash
 import genesis_prime/game/departures
 import genesis_prime/game/hello_reply
 import genesis_prime/game/intent/link as intent_link
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_life
@@ -673,8 +673,8 @@ fn world_owned(
   {
     Ok(routing.Routed(owner: routing.Link, ..)) ->
       link_message(session:, now:, inner: whole)
-    Ok(routing.Routed(owner: routing.Unit, feature:, ..)) ->
-      world_unit_intent(session:, now:, holder:, entered:, whole:, feature:)
+    Ok(routing.Routed(owner: routing.Unit, ..)) ->
+      world_unit_message(session:, now:, holder:, entered:, whole:)
     Ok(routing.Routed(owner: routing.Character, feature:, ..))
     | Ok(routing.Routed(owner: routing.CharacterAfterUnit, feature:, ..)) ->
       world_character_intent(
@@ -689,17 +689,37 @@ fn world_owned(
   }
 }
 
-/// A message of the unit's own, taken from the unit's state.
-fn world_unit_intent(
+/// A message of the unit's own: its bytes are read into an intent
+/// (genesis_prime/game/intent/unit), and a body the client's reader would refuse
+/// ends the connection. The unit's rule takes it from the unit's state.
+fn world_unit_message(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
   whole whole: Frame,
-  feature feature: routing.Feature,
 ) -> client_connection.Handled(Session) {
-  case feature {
-    routing.Movement(message:) ->
+  case intent_unit.decode(message_id: whole.message_id, body: whole.body) {
+    Error(refusal) ->
+      connection_state.end_for(
+        session:,
+        now:,
+        text: intent_unit.describe(refusal:),
+      )
+    Ok(intent) -> world_unit_intent(session:, now:, holder:, entered:, intent:)
+  }
+}
+
+/// What the unit does with what the client asked of it.
+fn world_unit_intent(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  entered entered: world_entry.Entered,
+  intent intent: intent_unit.Intent,
+) -> client_connection.Handled(Session) {
+  case intent {
+    intent_unit.Moving(movement:) ->
       procs_after_movement(
         now:,
         from: entered.movement,
@@ -708,111 +728,55 @@ fn world_unit_intent(
           now:,
           holder:,
           entered:,
-          inner: whole,
-          message:,
+          movement:,
         ),
       )
-    routing.Camp(message:) ->
+    intent_unit.Camping(camp:) ->
       connection_world.camp_message(
         session:,
         now:,
         holder:,
         entered:,
-        inner: whole,
-        message:,
+        asked: camp,
       )
-    routing.Cast(message:) ->
-      connection_casting.cast_message(
-        session:,
-        now:,
-        entered:,
-        inner: whole,
-        message:,
-      )
-    routing.Activation ->
-      connection_casting.activate_message(
-        session:,
-        now:,
-        entered:,
-        inner: whole,
-      )
-    routing.Shortcut ->
-      connection_casting.shortcut_message(
-        session:,
-        now:,
-        entered:,
-        inner: whole,
-      )
-    routing.UnitActivation ->
+    intent_unit.Casting(cast:) ->
+      connection_casting.cast_message(session:, now:, entered:, asked: cast)
+    intent_unit.Activating(press:) ->
+      connection_casting.activate_message(session:, now:, entered:, press:)
+    intent_unit.ShortcutPressed(press:) ->
+      connection_casting.shortcut_message(session:, now:, entered:, press:)
+    intent_unit.UnitActivated(activation:) ->
       connection_casting.activate_unit_message(
         session:,
         now:,
         entered:,
-        inner: whole,
+        activation:,
         use_targets: objective.use_targets(
           log: entered.quests,
           tables: session.settings.tables,
           scripts: session.settings.script_rows,
         ),
       )
-    routing.ItemUse ->
+    intent_unit.ItemUsed(request:) ->
       connection_casting.item_use_message(
         session:,
         now:,
         holder:,
         entered:,
-        inner: whole,
+        press: request,
       )
-    routing.Life(message:) ->
+    intent_unit.ResurrectionChosen(choice:) ->
       connection_life.life_message(
         session:,
         now:,
         holder:,
         entered:,
-        inner: whole,
-        message:,
+        chosen: choice,
       )
-    routing.Innate(message:) ->
-      connection_world.innate_message(
-        session:,
-        now:,
-        entered:,
-        inner: whole,
-        message:,
-      )
-    routing.Dash ->
-      connection_dash.take_message(
-        session:,
-        kind: dash.Knockdown,
-        now:,
-        entered:,
-        inner: whole,
-      )
-    routing.DashPress ->
-      connection_dash.take_message(
-        session:,
-        kind: dash.Press,
-        now:,
-        entered:,
-        inner: whole,
-      )
-    routing.Chat(..)
-    | routing.LevelUp
-    | routing.LimitedActionSet
-    | routing.Interaction(..)
-    | routing.Quest(..)
-    | routing.QuestTurnIn
-    | routing.Inventory(..)
-    | routing.VendorPurchase
-    | routing.VendorBuyback
-    | routing.VendorSale
-    | routing.VendorSellJunk
-    | routing.Hello
-    | routing.CharacterSelect(..)
-    | routing.WorldEntry
-    | routing.WorldMessage
-    | routing.Dropped(..) ->
-      connection_state.misrouted(session:, now:, inner: whole)
+    intent_unit.InnateChosen(chosen:) ->
+      connection_world.innate_message(session:, now:, entered:, chosen:)
+    intent_unit.Dashing(kind:, direction:) ->
+      connection_dash.take_message(session:, kind:, now:, entered:, direction:)
   }
 }
 
@@ -908,15 +872,15 @@ fn world_character_intent(
         entered:,
         request: vendor_sale.SellJunk(body: whole.body),
       )
-    routing.Movement(..)
-    | routing.Camp(..)
-    | routing.Cast(..)
+    routing.Movement
+    | routing.Camp
+    | routing.Cast
     | routing.Activation
     | routing.Shortcut
     | routing.UnitActivation
     | routing.ItemUse
-    | routing.Life(..)
-    | routing.Innate(..)
+    | routing.Life
+    | routing.Innate
     | routing.Dash
     | routing.DashPress
     | routing.Hello

@@ -81,6 +81,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
+import intent_support
 import map_support
 import owned_test
 import place_support
@@ -3525,12 +3526,11 @@ pub fn a_hit_answered_after_the_client_ended_the_cast_still_fires_the_procs_the_
     cast.take(
       target_of: support.nothing_shown,
       cast: state,
-      message: cast_state.Cancelled,
-      body: support.cancel_body(
+      asked: intent_support.cancelled(body: support.cancel_body(
         cast_id:,
         reason: cast_result.SpellCancelled,
         bit: 1,
-      ),
+      )),
       caster:,
       plans:,
       now: support.at(ms: 1600),
@@ -3577,12 +3577,11 @@ fn pressed_then_cancelled(
     cast.take(
       target_of: support.nothing_shown,
       cast: state,
-      message: cast_state.Cancelled,
-      body: support.cancel_body(
+      asked: intent_support.cancelled(body: support.cancel_body(
         cast_id: support.pressed_id(effects: pressed),
         reason: cast_result.SpellCancelled,
         bit: 1,
-      ),
+      )),
       caster:,
       plans:,
       now: support.at(ms: ms + 100),
@@ -5302,12 +5301,11 @@ fn cancelled_fire_answered(lingering lingering: Bool) -> List(Int) {
     cast.take(
       target_of: support.nothing_shown,
       cast: state,
-      message: cast_state.Cancelled,
-      body: support.cancel_body(
+      asked: intent_support.cancelled(body: support.cancel_body(
         cast_id:,
         reason: cast_result.SpellCancelled,
         bit: 1,
-      ),
+      )),
       caster:,
       plans:,
       now: support.at(ms: 1600),
