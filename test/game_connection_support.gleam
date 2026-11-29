@@ -3843,7 +3843,10 @@ pub fn session_in(status status: state.Status) -> state.Session {
       now: step.Now(monotonic_ms: 0, filetime: 0),
     ),
     pending: <<>>,
-    linking: game_link.accepted(settings: state.link_settings(settings)).0,
+    linking: game_link.accepted(
+      settings: state.link_settings(settings),
+      connection: ConnectionId(1),
+    ).0,
     to_link: [],
     unrelayed_logged: set.new(),
     unhandled_channels_logged: set.new(),

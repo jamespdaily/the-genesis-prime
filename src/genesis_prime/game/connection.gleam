@@ -163,9 +163,10 @@ pub fn step(
       {
         Connect(connection:, peer:, seed:) -> {
           let #(linking, outs) =
-            game_link.accepted(settings: connection_state.link_settings(
-              settings,
-            ))
+            game_link.accepted(
+              settings: connection_state.link_settings(settings),
+              connection:,
+            )
           let session =
             Session(
               settings:,

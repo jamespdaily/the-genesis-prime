@@ -1,0 +1,1183 @@
+//// The link's rule (`genesis_prime/game/link`), run as the pure function it is: a stage
+//// and an input in, the new stage and the outputs out. Every row is `#(stage, input,
+//// stage after, outputs)` and one cell of the stage-by-input table. Expected values
+//// come from these places: the rule's doc comment, 0x036A reason 19 for a takeover and
+//// reason 8 for the server's own failure (0x1400168a0, opcode.0x36a), the claim's
+//// contract in `genesis_prime/account_session`, the routing table for what each stage
+//// takes (`genesis_prime/game/routing`), and the texts the connection already wrote
+//// before the rule moved (the guard tests `game_connection_*` run unchanged).
+
+import connection_rule_support as support
+import dropped_support
+import game_client
+import game_connection_support as connection_support
+import genesis_prime/account_session.{Claimed, TakenOver}
+import genesis_prime/character/message as character_message
+import genesis_prime/client_connection.{
+  AskHandOff, AskSessions, AskStore, FromHandOff, FromMap, FromSessions,
+  FromStore,
+}
+import genesis_prime/connection/cipher.{type Cipher}
+import genesis_prime/connection/encrypted_frame.{GameWrapper}
+import genesis_prime/connection/frame.{type Frame, Frame}
+import genesis_prime/game/character_select
+import genesis_prime/game/connection/state as connection_state
+import genesis_prime/game/hello_reply
+import genesis_prime/game/intent/link as intent_link
+import genesis_prime/game/link.{
+  type Input, type Out, type Stage, AskAnswered, AwaitingHelloReply,
+  CharacterSent, ClaimingSession, ClientSent, Do, InCharacterSelect, Log,
+  NotTaken, Playing, SessionsSent, TakingSessionKey, TimerDue, ToCharacter,
+  Unhandled, WaitingToClaim, WatchEnded,
+} as game_link
+import genesis_prime/game/routing
+import genesis_prime/hand_off.{type Holder, Holder, Kept}
+import genesis_prime/link/message as link_message
+import genesis_prime/login/guid
+import genesis_prime/map/message as map_message
+import genesis_prime/message/create_character
+import genesis_prime/message/delete_character.{DeleteCharacter}
+import genesis_prime/message/disconnect_reason.{
+  type DisconnectReason, AccountDisconnected, LostUserServer,
+}
+import genesis_prime/message/game_hello_reply
+import genesis_prime/message/play_character.{PlayCharacter}
+import genesis_prime/message/rename_character.{RenameCharacter}
+import genesis_prime/step.{
+  type LogLevel, ConnectionId, EndedBeforeAnswer, LogDebug, LogError, LogInfo,
+  LogWarning, NoAnswerInTime, NotRunning, OwnEffect, Sessions, StartTimer, Stop,
+  StoppedWaiting, TimerId, Watch, WatchId, Write,
+}
+import genesis_prime/store.{AccountId, Listed, Select, Unavailable}
+import gleam/bit_array
+import gleam/int
+import gleam/list
+import owned_test
+
+// ---- rows and what they share ----
+
+/// One cell: its name, the stage, the input, the stage after and the outputs.
+type Row {
+  Row(name: String, stage: Stage, input: Input, then: Stage, outs: List(Out))
+}
+
+fn settings() -> game_link.Settings {
+  connection_state.link_settings(connection_support.settings())
+}
+
+fn holder() -> Holder {
+  connection_support.holder()
+}
+
+/// The cipher a stage writes under: the base key's until the hello reply re-keys.
+fn cipher_of(stage: Stage) -> Cipher {
+  case stage {
+    AwaitingHelloReply -> connection_support.base()
+    TakingSessionKey(..)
+    | ClaimingSession(..)
+    | WaitingToClaim(..)
+    | InCharacterSelect(..)
+    | Playing(..) -> connection_support.keyed()
+  }
+}
+
+fn at(stage: Stage) -> game_link.State {
+  game_link.staged(
+    settings: settings(),
+    connection: ConnectionId(1),
+    cipher: cipher_of(stage),
+    stage:,
+  )
+}
+
+fn now() -> step.Now {
+  step.Now(monotonic_ms: support.now_ms, filetime: 0)
+}
+
+/// Runs each row: the stage after and the outputs are the row's.
+fn run(rows: List(Row)) -> Nil {
+  list.each(rows, fn(row) {
+    let #(state, outs) = game_link.step(at(row.stage), now(), row.input)
+    assert game_link.stage(state) == row.then
+      as { row.name <> ": the stage after" }
+    assert outs == row.outs as { row.name <> ": the outputs" }
+  })
+}
+
+fn stages_without_a_player() -> List(Stage) {
+  [
+    AwaitingHelloReply,
+    TakingSessionKey(AccountId(7)),
+    claiming(0),
+    waiting(0),
+    selecting(),
+  ]
+}
+
+fn claiming(retries: Int) -> Stage {
+  ClaimingSession(holder: holder(), retries:)
+}
+
+fn waiting(retries: Int) -> Stage {
+  WaitingToClaim(holder: holder(), retries:)
+}
+
+fn selecting() -> Stage {
+  InCharacterSelect(holder: holder(), select: character_select.new())
+}
+
+fn listing() -> Stage {
+  InCharacterSelect(
+    holder: holder(),
+    select: character_select.started(account_id: AccountId(7)).0,
+  )
+}
+
+fn name_of(stage: Stage) -> String {
+  case stage {
+    AwaitingHelloReply -> "awaiting the hello reply"
+    TakingSessionKey(..) -> "taking the session key"
+    ClaimingSession(..) -> "claiming"
+    WaitingToClaim(..) -> "waiting to claim"
+    InCharacterSelect(..) -> "in character select"
+    Playing(..) -> "playing"
+  }
+}
+
+// ---- what the rule writes ----
+
+fn wrote(frame: Frame, cipher: Cipher) -> Out {
+  Do(OwnEffect(Write(client_connection.wrapped(GameWrapper, frame, cipher))))
+}
+
+fn notice(reason: DisconnectReason, cipher: Cipher) -> Out {
+  wrote(game_link.notice_frame(reason:), cipher)
+}
+
+const stop = Do(Stop)
+
+fn line(level: LogLevel, text: String) -> Out {
+  Log(level:, text:)
+}
+
+/// The end of a connection told `reason` with a log line: the line, 0x036A, the stop.
+fn told(
+  stage stage: Stage,
+  reason reason: DisconnectReason,
+  level level: LogLevel,
+  text text: String,
+) -> List(Out) {
+  [line(level, text), notice(reason, cipher_of(stage)), stop]
+}
+
+/// The end of a connection that broke the protocol: an error line and the stop.
+fn ended_for(text: String) -> List(Out) {
+  [line(LogError, text), stop]
+}
+
+fn claim_ask() -> Out {
+  game_link.Ask(
+    AskSessions(account_session.Claim(
+      account: AccountId(7),
+      connection: ConnectionId(1),
+    )),
+  )
+}
+
+fn store_ask(request: store.SelectRequest) -> Out {
+  game_link.Ask(AskStore(Select(request)))
+}
+
+fn the_claim() -> List(Out) {
+  [Do(Watch(WatchId(1), Sessions)), claim_ask()]
+}
+
+fn the_claim_wait() -> List(Out) {
+  [
+    Do(step.Unwatch(WatchId(1))),
+    Do(OwnEffect(StartTimer(TimerId(1), 100))),
+  ]
+}
+
+// ---- what the client sends ----
+
+fn hello_frame() -> Frame {
+  Frame(game_hello_reply.message_id, connection_support.hello_reply_body())
+}
+
+fn hello_with(
+  change: fn(game_hello_reply.GameHelloReply) -> game_hello_reply.GameHelloReply,
+) -> Frame {
+  let assert Ok(body) =
+    game_hello_reply.encode(change(connection_support.reply()))
+    as "0x058F encodes"
+  Frame(game_hello_reply.message_id, body)
+}
+
+fn select_start_frame() -> Frame {
+  Frame(0x07E0, <<>>)
+}
+
+fn play_frame(character_id: Int) -> Frame {
+  let assert Ok(body) = play_character.encode(PlayCharacter(character_id:))
+    as "0x07DD encodes"
+  Frame(0x07DD, body)
+}
+
+fn delete_frame(character_id: Int) -> Frame {
+  let assert Ok(body) = delete_character.encode(DeleteCharacter(character_id:))
+    as "0x0352 encodes"
+  Frame(0x0352, body)
+}
+
+fn rename_frame(character_id: Int, name: String) -> Frame {
+  let assert Ok(body) =
+    rename_character.encode(RenameCharacter(character_id:, name:))
+    as "0x0786 encodes"
+  Frame(0x0786, body)
+}
+
+fn create_frame(name: String) -> Frame {
+  let assert Ok(body) =
+    create_character.encode(connection_support.a_create_request(name))
+    as "0x025B encodes"
+  let assert Ok(plain) = frame.encode(0x025B, body) as "0x025B frames"
+  Frame(0x025C, plain)
+}
+
+fn dropped_frame() -> Frame {
+  let assert Ok(dropped_support.Recorded(message_id:, body:, ..)) =
+    list.find(dropped_support.recorded(), fn(recorded) {
+      recorded.message_id == 0x0241
+    })
+    as "the recorded 0x0241"
+  Frame(message_id, body)
+}
+
+fn world_frame(kind kind: Int, message_id message_id: Int) -> Frame {
+  Frame(
+    0x038C,
+    game_client.world_body(kind:, message_id:, body: <<0x34, 0x12>>),
+  )
+}
+
+// ---- 1. the hello ----
+
+pub fn the_hello_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let assert Ok(key) = guid.from_wire(connection_support.session_key())
+  let asked_for_the_key =
+    game_link.Ask(AskHandOff(hand_off.Take(hand_off.SessionKey(key:))))
+  let first_is_not_the_hello = fn(frame: Frame) {
+    ended_for(
+      "the first message of a game connection is 0x058F, not "
+      <> frame.message_text(frame.message_id),
+    )
+  }
+  let wrong = fn(change) {
+    let assert Error(refusal) =
+      hello_reply.written(reply: change(connection_support.reply()))
+      as "the changed reply is refused"
+    ended_for(hello_reply.describe(refusal:))
+  }
+  let cut_body = {
+    let body = connection_support.hello_reply_body()
+    let assert Ok(shorter) =
+      bit_array.slice(body, 0, bit_array.byte_size(body) - 1)
+    shorter
+  }
+  let assert Error(undecoded) =
+    intent_link.decode(message_id: game_hello_reply.message_id, body: cut_body)
+    as "a body one byte short is refused"
+  let second = fn(stage: Stage) {
+    case stage {
+      InCharacterSelect(..) -> ended_for("0x058F was sent a second time")
+      TakingSessionKey(..) | ClaimingSession(..) ->
+        ended_for("a frame was taken while an ask was out")
+      WaitingToClaim(..) ->
+        ended_for("a frame was taken while the claim waited on its timer")
+      AwaitingHelloReply | Playing(..) -> []
+    }
+  }
+  let later = [
+    TakingSessionKey(AccountId(7)),
+    claiming(0),
+    waiting(0),
+    selecting(),
+  ]
+  run(
+    list.flatten([
+      [
+        Row(
+          "0x058F accepted: re-keyed and the hand-off asked for the key",
+          AwaitingHelloReply,
+          ClientSent(hello_frame()),
+          TakingSessionKey(AccountId(7)),
+          [asked_for_the_key],
+        ),
+        Row(
+          "a 64-bit value other than 0 is refused",
+          AwaitingHelloReply,
+          ClientSent(
+            hello_with(fn(reply) {
+              game_hello_reply.GameHelloReply(..reply, zero: 1)
+            }),
+          ),
+          AwaitingHelloReply,
+          wrong(fn(reply) { game_hello_reply.GameHelloReply(..reply, zero: 1) }),
+        ),
+        Row(
+          "a last value other than 3 is refused",
+          AwaitingHelloReply,
+          ClientSent(
+            hello_with(fn(reply) {
+              game_hello_reply.GameHelloReply(..reply, three: 4)
+            }),
+          ),
+          AwaitingHelloReply,
+          wrong(fn(reply) { game_hello_reply.GameHelloReply(..reply, three: 4) }),
+        ),
+        Row(
+          "a body the client's reader refuses",
+          AwaitingHelloReply,
+          ClientSent(Frame(game_hello_reply.message_id, cut_body)),
+          AwaitingHelloReply,
+          ended_for(intent_link.describe(refusal: undecoded)),
+        ),
+        Row(
+          "a first frame that is not 0x058F ends the connection",
+          AwaitingHelloReply,
+          ClientSent(select_start_frame()),
+          AwaitingHelloReply,
+          first_is_not_the_hello(select_start_frame()),
+        ),
+      ],
+      list.map(later, fn(stage) {
+        Row(
+          "a second 0x058F " <> name_of(stage),
+          stage,
+          ClientSent(hello_frame()),
+          stage,
+          second(stage),
+        )
+      }),
+    ]),
+  )
+  // The reply re-keys the link: its frames are written under the session key.
+  let #(state, _) =
+    game_link.step(at(AwaitingHelloReply), now(), ClientSent(hello_frame()))
+  assert game_link.cipher(state) == connection_support.keyed()
+}
+
+// ---- 2. the hand-off's answer ----
+
+pub fn the_hand_off_answer_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let stage = TakingSessionKey(AccountId(7))
+  let other = Holder(..holder(), account_id: AccountId(8))
+  let own = fn(who: String, outcome: step.Outcome(client_connection.Answer)) {
+    told(
+      stage: stage,
+      reason: LostUserServer,
+      level: LogWarning,
+      text: client_connection.without_answer(who:, outcome:),
+    )
+  }
+  let none_a_take_gets =
+    told(
+      stage: stage,
+      reason: LostUserServer,
+      level: LogError,
+      text: "the hand-off's answer is none a Take gets",
+    )
+  run([
+    Row(
+      "Taken for the account the reply named: the claim, with its watch",
+      stage,
+      AskAnswered(step.Answer(FromHandOff(hand_off.Taken(holder: holder())))),
+      claiming(0),
+      the_claim(),
+    ),
+    Row(
+      "Taken for another account ends the connection",
+      stage,
+      AskAnswered(step.Answer(FromHandOff(hand_off.Taken(holder: other)))),
+      stage,
+      ended_for(
+        "0x058F names account 7, but the session key was handed off for account 8",
+      ),
+    ),
+    Row(
+      "NoHolder is told reason 19",
+      stage,
+      AskAnswered(step.Answer(FromHandOff(hand_off.NoHolder))),
+      stage,
+      told(
+        stage: stage,
+        reason: AccountDisconnected,
+        level: LogWarning,
+        text: "the hand-off does not hold the session key",
+      ),
+    ),
+    Row(
+      "Kept",
+      stage,
+      AskAnswered(step.Answer(FromHandOff(Kept))),
+      stage,
+      none_a_take_gets,
+    ),
+    Row(
+      "AlreadyHeld",
+      stage,
+      AskAnswered(step.Answer(FromHandOff(hand_off.AlreadyHeld))),
+      stage,
+      none_a_take_gets,
+    ),
+    Row(
+      "a store answer",
+      stage,
+      AskAnswered(step.Answer(FromStore(Unavailable))),
+      stage,
+      none_a_take_gets,
+    ),
+    Row(
+      "a Sessions answer",
+      stage,
+      AskAnswered(step.Answer(FromSessions(Claimed))),
+      stage,
+      none_a_take_gets,
+    ),
+    Row(
+      "a map answer",
+      stage,
+      AskAnswered(step.Answer(FromMap(map_message.Retire))),
+      stage,
+      none_a_take_gets,
+    ),
+    Row(
+      "NotRunning",
+      stage,
+      AskAnswered(NotRunning),
+      stage,
+      own("the hand-off", NotRunning),
+    ),
+    Row(
+      "NoAnswerInTime",
+      stage,
+      AskAnswered(NoAnswerInTime),
+      stage,
+      own("the hand-off", NoAnswerInTime),
+    ),
+    Row(
+      "EndedBeforeAnswer",
+      stage,
+      AskAnswered(EndedBeforeAnswer),
+      stage,
+      own("the hand-off", EndedBeforeAnswer),
+    ),
+    Row(
+      "StoppedWaiting: the client is told the server failed, with no line",
+      stage,
+      AskAnswered(StoppedWaiting),
+      stage,
+      [notice(LostUserServer, cipher_of(stage)), stop],
+    ),
+  ])
+}
+
+// ---- 3. the claim's answer ----
+
+pub fn the_claim_answer_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let none_a_claim_gets =
+    told(
+      stage: claiming(0),
+      reason: LostUserServer,
+      level: LogError,
+      text: "Sessions' answer is none a claim gets",
+    )
+  let without = fn(outcome) {
+    told(
+      stage: claiming(0),
+      reason: LostUserServer,
+      level: LogWarning,
+      text: client_connection.without_answer(who: "Sessions", outcome:),
+    )
+  }
+  let retry_rows =
+    list.map([0, 1, 2, 3, 4], fn(retries) {
+      Row(
+        "NotRunning at retry " <> int.to_string(retries) <> " waits and retries",
+        claiming(retries),
+        AskAnswered(NotRunning),
+        waiting(retries + 1),
+        the_claim_wait(),
+      )
+    })
+  run(
+    list.flatten([
+      [
+        Row(
+          "Claimed puts the client in a new character select",
+          claiming(0),
+          AskAnswered(step.Answer(FromSessions(Claimed))),
+          selecting(),
+          [],
+        ),
+        Row(
+          "TakenOver ends the connection as a takeover does",
+          claiming(0),
+          AskAnswered(step.Answer(FromSessions(TakenOver))),
+          claiming(0),
+          told(
+            stage: claiming(0),
+            reason: AccountDisconnected,
+            level: LogInfo,
+            text: "a newer login of the account holds the session",
+          ),
+        ),
+      ],
+      retry_rows,
+      [
+        Row(
+          "NotRunning at the last retry tells the client the server failed",
+          claiming(5),
+          AskAnswered(NotRunning),
+          claiming(5),
+          told(
+            stage: claiming(5),
+            reason: LostUserServer,
+            level: LogWarning,
+            text: client_connection.without_answer(
+              who: "Sessions",
+              outcome: NotRunning,
+            ),
+          ),
+        ),
+        Row(
+          "NoAnswerInTime is the failure at once",
+          claiming(0),
+          AskAnswered(NoAnswerInTime),
+          claiming(0),
+          without(NoAnswerInTime),
+        ),
+        Row(
+          "EndedBeforeAnswer is the failure at once",
+          claiming(0),
+          AskAnswered(EndedBeforeAnswer),
+          claiming(0),
+          without(EndedBeforeAnswer),
+        ),
+        Row(
+          "StoppedWaiting ends with the notice and no line",
+          claiming(0),
+          AskAnswered(StoppedWaiting),
+          claiming(0),
+          [notice(LostUserServer, cipher_of(claiming(0))), stop],
+        ),
+        Row(
+          "a store answer",
+          claiming(0),
+          AskAnswered(step.Answer(FromStore(Unavailable))),
+          claiming(0),
+          none_a_claim_gets,
+        ),
+        Row(
+          "a hand-off answer",
+          claiming(0),
+          AskAnswered(step.Answer(FromHandOff(Kept))),
+          claiming(0),
+          none_a_claim_gets,
+        ),
+        Row(
+          "a map answer",
+          claiming(0),
+          AskAnswered(step.Answer(FromMap(map_message.Retire))),
+          claiming(0),
+          none_a_claim_gets,
+        ),
+      ],
+    ]),
+  )
+}
+
+// ---- 4. character select's answers ----
+
+pub fn the_select_answer_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let account = AccountId(7)
+  let waiting_on_list = character_select.started(account_id: account).0
+  let deleting =
+    character_select.delete_requested(
+      account_id: account,
+      request: DeleteCharacter(character_id: 5),
+    ).0
+  let renaming =
+    character_select.rename_requested(
+      account_id: account,
+      request: RenameCharacter(character_id: 6, name: "Neo"),
+    ).0
+  let in_select = fn(select) { InCharacterSelect(holder: holder(), select:) }
+  let taken = fn(
+    stage: Stage,
+    selected: Result(
+      #(character_select.State, List(character_select.Effect)),
+      Nil,
+    ),
+  ) -> #(Stage, List(Out)) {
+    case selected {
+      Ok(#(select, effects)) -> #(
+        in_select(select),
+        list.map(effects, select_out(_, stage)),
+      )
+      Error(Nil) -> #(
+        stage,
+        told(
+          stage: stage,
+          reason: LostUserServer,
+          level: LogError,
+          text: "the store's answer is none character select asked for",
+        ),
+      )
+    }
+  }
+  let listed = fn(select) {
+    character_select.listed(
+      select,
+      characters: [],
+      filetime: 0,
+      realm_id: 5,
+      max_characters: 9,
+      character_slots: 3,
+      tables: connection_support.settings().tables,
+    )
+  }
+  let rows = [
+    #(
+      "a list with the list asked for",
+      in_select(waiting_on_list),
+      store.ForSelect(Listed(characters: [])),
+      listed(waiting_on_list),
+    ),
+    #(
+      "a list with select not waiting",
+      selecting(),
+      store.ForSelect(Listed(characters: [])),
+      listed(character_select.new()),
+    ),
+    #(
+      "a delete answer with a delete asked for",
+      in_select(deleting),
+      store.ForSelect(store.Deleted(answer: store.CharacterDeleted)),
+      character_select.deleted(deleting, store.CharacterDeleted),
+    ),
+    #(
+      "a delete answer with select not waiting",
+      selecting(),
+      store.ForSelect(store.Deleted(answer: store.CharacterDeleted)),
+      character_select.deleted(character_select.new(), store.CharacterDeleted),
+    ),
+    #(
+      "a rename answer with a rename asked for",
+      in_select(renaming),
+      store.ForSelect(store.Renamed(answer: store.NewNameTaken)),
+      character_select.renamed(renaming, store.NewNameTaken),
+    ),
+    #(
+      "a create answer with a list asked for is the wrong kind",
+      in_select(waiting_on_list),
+      store.ForSelect(store.Created(answer: store.NameTaken)),
+      character_select.created(waiting_on_list, store.NameTaken),
+    ),
+    #(
+      "a world answer is none select asked for",
+      in_select(waiting_on_list),
+      store.ForWorld(store.NotTheAccounts),
+      Error(Nil),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, stage, answer, selected) = row
+    let #(then, outs) = taken(stage, selected)
+    run([
+      Row(name, stage, AskAnswered(step.Answer(FromStore(answer))), then, outs),
+    ])
+  })
+  let stage = in_select(waiting_on_list)
+  let none = fn(text, level) {
+    told(stage: stage, reason: LostUserServer, level: level, text: text)
+  }
+  run([
+    Row(
+      "the store unavailable",
+      stage,
+      AskAnswered(step.Answer(FromStore(Unavailable))),
+      stage,
+      none("the store is unavailable", LogWarning),
+    ),
+    Row(
+      "a hand-off answer",
+      stage,
+      AskAnswered(step.Answer(FromHandOff(Kept))),
+      stage,
+      none("the hand-off's answer is none a store ask gets", LogError),
+    ),
+    Row(
+      "a Sessions answer",
+      stage,
+      AskAnswered(step.Answer(FromSessions(Claimed))),
+      stage,
+      none("Sessions' answer is none a store ask gets", LogError),
+    ),
+    Row(
+      "a map answer",
+      stage,
+      AskAnswered(step.Answer(FromMap(map_message.Retire))),
+      stage,
+      none("a map's answer is none a store ask gets", LogError),
+    ),
+    Row(
+      "no answer in time",
+      stage,
+      AskAnswered(NoAnswerInTime),
+      stage,
+      none(
+        client_connection.without_answer(
+          who: "the store",
+          outcome: NoAnswerInTime,
+        ),
+        LogWarning,
+      ),
+    ),
+    Row("stopped waiting", stage, AskAnswered(StoppedWaiting), stage, [
+      notice(LostUserServer, cipher_of(stage)),
+      stop,
+    ]),
+  ])
+}
+
+/// What character select's effect is as the link's output: the writes under the link's
+/// cipher, a warning as a log line, the ask as the store's.
+fn select_out(effect: character_select.Effect, stage: Stage) -> Out {
+  case effect {
+    character_select.Send(frame:) -> wrote(frame, cipher_of(stage))
+    character_select.Warn(text:) -> line(LogWarning, text)
+    character_select.Ask(request:) -> store_ask(request)
+  }
+}
+
+// ---- 5. an answer where no ask is out ----
+
+pub fn an_answer_in_a_stage_with_no_ask_out_ends_the_connection_for_each_stage_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let answers = [
+    #(
+      "a hand-off answer",
+      step.Answer(FromHandOff(hand_off.Taken(holder: holder()))),
+    ),
+    #("a Sessions answer", step.Answer(FromSessions(Claimed))),
+    #("no answer in time", NoAnswerInTime),
+    #("stopped waiting", StoppedWaiting),
+  ]
+  run(
+    list.flat_map([AwaitingHelloReply, waiting(0)], fn(stage) {
+      list.map(answers, fn(answer) {
+        Row(
+          name_of(stage) <> ", " <> answer.0,
+          stage,
+          AskAnswered(answer.1),
+          stage,
+          ended_for("an answer came when no ask was out"),
+        )
+      })
+    }),
+  )
+}
+
+// ---- 6. the claim timer and the watch ----
+
+pub fn the_claim_timer_and_watch_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let bug_timer = ended_for("a timer the rule did not start fired")
+  let bug_watch = ended_for("a watch the rule did not open ended")
+  let timer_rows =
+    list.map(stages_without_a_player(), fn(stage) {
+      case stage {
+        WaitingToClaim(..) ->
+          Row(
+            "the claim timer when waiting claims again",
+            stage,
+            TimerDue(TimerId(1)),
+            claiming(0),
+            the_claim(),
+          )
+        AwaitingHelloReply
+        | TakingSessionKey(..)
+        | ClaimingSession(..)
+        | InCharacterSelect(..)
+        | Playing(..) ->
+          Row(
+            "the claim timer " <> name_of(stage) <> " is a bug",
+            stage,
+            TimerDue(TimerId(1)),
+            stage,
+            bug_timer,
+          )
+      }
+    })
+  let watch_rows =
+    list.map(stages_without_a_player(), fn(stage) {
+      case stage {
+        InCharacterSelect(..) ->
+          Row(
+            "the Sessions watch ends in select: wait and claim again",
+            stage,
+            WatchEnded(WatchId(1)),
+            waiting(0),
+            [Do(OwnEffect(StartTimer(TimerId(1), 100)))],
+          )
+        AwaitingHelloReply
+        | TakingSessionKey(..)
+        | ClaimingSession(..)
+        | WaitingToClaim(..)
+        | Playing(..) ->
+          Row(
+            "the Sessions watch ends " <> name_of(stage) <> " is a bug",
+            stage,
+            WatchEnded(WatchId(1)),
+            stage,
+            bug_watch,
+          )
+      }
+    })
+  run(
+    list.flatten([
+      timer_rows,
+      [
+        Row(
+          "a timer the rule did not start, when waiting",
+          waiting(0),
+          TimerDue(TimerId(99)),
+          waiting(0),
+          bug_timer,
+        ),
+        Row(
+          "a retry count is kept by the wait",
+          waiting(3),
+          TimerDue(TimerId(1)),
+          claiming(3),
+          the_claim(),
+        ),
+      ],
+      watch_rows,
+      [
+        Row(
+          "a watch id the link did not open, in select",
+          selecting(),
+          WatchEnded(WatchId(7)),
+          selecting(),
+          bug_watch,
+        ),
+        Row(
+          "the map's watch, in select",
+          selecting(),
+          WatchEnded(connection_state.map_watch),
+          selecting(),
+          bug_watch,
+        ),
+      ],
+    ]),
+  )
+}
+
+// ---- 7. what Sessions sends ----
+
+pub fn the_sessions_message_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let takeover_rows =
+    list.map(stages_without_a_player(), fn(stage) {
+      case stage {
+        AwaitingHelloReply | TakingSessionKey(..) ->
+          Row(
+            "TakenOver " <> name_of(stage) <> " is the bug end",
+            stage,
+            SessionsSent(TakenOver),
+            stage,
+            ended_for("Sessions sent a takeover before the claim"),
+          )
+        ClaimingSession(..)
+        | WaitingToClaim(..)
+        | InCharacterSelect(..)
+        | Playing(..) ->
+          Row(
+            "TakenOver " <> name_of(stage) <> " writes reason 19",
+            stage,
+            SessionsSent(TakenOver),
+            stage,
+            told(
+              stage: stage,
+              reason: AccountDisconnected,
+              level: LogInfo,
+              text: "a newer login of the account holds the session",
+            ),
+          )
+      }
+    })
+  let claimed_rows =
+    list.map(stages_without_a_player(), fn(stage) {
+      Row(
+        "Claimed as a message " <> name_of(stage),
+        stage,
+        SessionsSent(Claimed),
+        stage,
+        ended_for("Sessions sent an answer as a message"),
+      )
+    })
+  run(list.append(takeover_rows, claimed_rows))
+}
+
+// ---- 8. an end with no player ----
+
+pub fn an_end_with_no_player_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  run(
+    list.flat_map(stages_without_a_player(), fn(stage) {
+      [
+        Row(
+          name_of(stage) <> ", the peer closed",
+          stage,
+          game_link.Ending(game_link.PeerClosed),
+          stage,
+          [stop],
+        ),
+        Row(
+          name_of(stage) <> ", the socket failed",
+          stage,
+          game_link.Ending(game_link.SocketFailed("the socket failed (closed)")),
+          stage,
+          [line(LogWarning, "the socket failed (closed)"), stop],
+        ),
+        Row(
+          name_of(stage) <> ", the bytes are no frame",
+          stage,
+          game_link.Ending(game_link.Broken("the bytes are no frame")),
+          stage,
+          ended_for("the bytes are no frame"),
+        ),
+        Row(
+          name_of(stage) <> ", the server is stopping",
+          stage,
+          game_link.Ending(game_link.Stopping),
+          stage,
+          [notice(LostUserServer, cipher_of(stage)), stop],
+        ),
+      ]
+    }),
+  )
+}
+
+// ---- the frames of character select, the play request and the unhandled log ----
+
+pub fn the_frames_of_character_select_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let busy_ask = ended_for("a frame was taken while an ask was out")
+  let busy_wait =
+    ended_for("a frame was taken while the claim waited on its timer")
+  let at_select = fn(name, frame, then, outs) {
+    Row(name, selecting(), ClientSent(frame), then, outs)
+  }
+  let short_world_frame = Frame(0x038C, <<0x13:5>>)
+  let assert Error(short_world_refusal) =
+    intent_link.decode(message_id: 0x038C, body: <<0x13:5>>)
+    as "a body of one field is refused"
+  let list_asked = character_select.started(account_id: AccountId(7))
+  let creating =
+    character_select.create_requested(
+      account_id: AccountId(7),
+      request: connection_support.a_create_request("Neo"),
+      tables: connection_support.settings().tables,
+      character_slots: 3,
+      starting_credits: connection_support.settings().numbers.starting_credits,
+    )
+  let deleting =
+    character_select.delete_requested(
+      account_id: AccountId(7),
+      request: DeleteCharacter(character_id: 5),
+    )
+  let renaming =
+    character_select.rename_requested(
+      account_id: AccountId(7),
+      request: RenameCharacter(character_id: 6, name: "Neo"),
+    )
+  let select_of = fn(
+    step: #(character_select.State, List(character_select.Effect)),
+  ) {
+    #(
+      InCharacterSelect(holder: holder(), select: step.0),
+      list.map(step.1, select_out(_, selecting())),
+    )
+  }
+  run([
+    at_select(
+      "0x07E0 asks the store for the list",
+      select_start_frame(),
+      select_of(list_asked).0,
+      select_of(list_asked).1,
+    ),
+    at_select(
+      "0x025C asks the store to create, as character select decides",
+      create_frame("Neo"),
+      select_of(creating).0,
+      select_of(creating).1,
+    ),
+    at_select(
+      "0x0352 asks the store to delete",
+      delete_frame(5),
+      select_of(deleting).0,
+      select_of(deleting).1,
+    ),
+    at_select(
+      "0x0786 asks the store to rename",
+      rename_frame(6, "Neo"),
+      select_of(renaming).0,
+      select_of(renaming).1,
+    ),
+    at_select(
+      "a message with no row at select is logged as unhandled",
+      Frame(0x07CC, <<>>),
+      selecting(),
+      [Unhandled(0x07CC, LogWarning)],
+    ),
+    at_select(
+      "0x0241 is taken and dropped at select",
+      dropped_frame(),
+      selecting(),
+      [],
+    ),
+    at_select(
+      "0x038C at select with a kind the client never writes ends the connection",
+      world_frame(kind: 4, message_id: 0x082D),
+      selecting(),
+      {
+        let assert Error(unwritten) = routing.send_kind_written(send_kind: 4)
+        ended_for(client_connection.describe_unwritten(unwritten:))
+      },
+    ),
+    at_select(
+      "0x038C at select with a body the client's reader refuses ends the connection",
+      short_world_frame,
+      selecting(),
+      ended_for(intent_link.describe(refusal: short_world_refusal)),
+    ),
+    at_select(
+      "0x038C at select holding a message no feature takes is logged as unhandled",
+      world_frame(kind: 0x13, message_id: 0x082D),
+      selecting(),
+      [Unhandled(0x082D, LogWarning)],
+    ),
+    Row(
+      "0x07E0 while an ask is out",
+      claiming(0),
+      ClientSent(select_start_frame()),
+      claiming(0),
+      busy_ask,
+    ),
+    Row(
+      "0x07E0 while the claim waits",
+      waiting(0),
+      ClientSent(select_start_frame()),
+      waiting(0),
+      busy_wait,
+    ),
+    Row(
+      "0x07E0 while the list is asked for",
+      listing(),
+      ClientSent(select_start_frame()),
+      listing(),
+      ended_for("a frame was taken while an ask was out"),
+    ),
+  ])
+}
+
+// ---- the Playing stage: the hand-over and the return ----
+
+pub fn the_link_playing_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let frames = [Frame(0x0594, <<>>)]
+  let refused =
+    character_select.play_refused(account_id: AccountId(7), character_id: 42)
+  let after_refusal = InCharacterSelect(holder: holder(), select: refused.0)
+  let bug =
+    ended_for("the character sent a message while the link held no player")
+  let not_playing = [
+    AwaitingHelloReply,
+    TakingSessionKey(AccountId(7)),
+    claiming(0),
+    waiting(0),
+    selecting(),
+  ]
+  run(
+    list.flatten([
+      [
+        Row(
+          "0x07DD in select hands over to the character",
+          selecting(),
+          ClientSent(play_frame(42)),
+          Playing(holder()),
+          [ToCharacter(character_message.Start(holder(), PlayCharacter(42)))],
+        ),
+        Row(
+          "ToSelect at Playing writes the frames and starts a new select",
+          Playing(holder()),
+          CharacterSent(link_message.ToSelect(frames:)),
+          selecting(),
+          [wrote(Frame(0x0594, <<>>), cipher_of(Playing(holder())))],
+        ),
+        Row(
+          "Refused at Playing warns, writes 0x0162 and asks for the list again",
+          Playing(holder()),
+          CharacterSent(link_message.Refused(
+            character_id: 42,
+            warning: "refused",
+          )),
+          after_refusal,
+          [
+            line(LogWarning, "refused"),
+            ..list.map(refused.1, select_out(_, Playing(holder())))
+          ],
+        ),
+        Row(
+          "an unhandled id at Playing is a warning the first time",
+          Playing(holder()),
+          NotTaken(0x0123),
+          Playing(holder()),
+          [Unhandled(0x0123, LogWarning)],
+        ),
+      ],
+      list.map(not_playing, fn(stage) {
+        Row(
+          "ToSelect " <> name_of(stage) <> " is a bug end",
+          stage,
+          CharacterSent(link_message.ToSelect(frames:)),
+          stage,
+          bug,
+        )
+      }),
+      list.map(not_playing, fn(stage) {
+        Row(
+          "Refused " <> name_of(stage) <> " is a bug end",
+          stage,
+          CharacterSent(link_message.Refused(character_id: 42, warning: "w")),
+          stage,
+          bug,
+        )
+      }),
+    ]),
+  )
+  // A repeat of an id is a debug line.
+  let #(state, _) =
+    game_link.step(at(Playing(holder())), now(), NotTaken(0x0123))
+  let #(_, outs) = game_link.step(state, now(), NotTaken(0x0123))
+  assert outs == [Unhandled(0x0123, LogDebug)]
+    as "a repeat of an unhandled id is a debug line"
+}

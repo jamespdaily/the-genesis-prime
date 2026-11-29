@@ -37,8 +37,9 @@ import genesis_prime/message/disconnect_notice.{DisconnectNotice}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/message/game_hello_reply.{type GameHelloReply}
 import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type LogLevel, type Now, type Outcome,
-  type TimerId, type WatchId, OwnEffect, Stop, TimerId, WatchId, Write,
+  type ConnectionEffect, type ConnectionId, type Effect, type LogLevel, type Now,
+  type Outcome, type TimerId, type WatchId, OwnEffect, Stop, TimerId, WatchId,
+  Write,
 }
 import genesis_prime/store.{type AccountId}
 import genesis_prime/table/loader/store as table_store
@@ -106,6 +107,8 @@ pub type Stage {
 pub opaque type State {
   State(
     settings: Settings,
+    /// The id of the connection, which the claim on Sessions names.
+    connection: ConnectionId,
     stage: Stage,
     /// The cipher the connection's frames are read and written under: the base
     /// key's until 0x058F re-keys it.
@@ -167,11 +170,15 @@ pub type Out {
 
 /// A connection just accepted: the first state and the hello, in the game
 /// wrapper under the base key (genesis_prime/connection/hello).
-pub fn accepted(settings settings: Settings) -> #(State, List(Out)) {
+pub fn accepted(
+  settings settings: Settings,
+  connection connection: ConnectionId,
+) -> #(State, List(Out)) {
   let base = cipher.base()
   #(
     State(
       settings:,
+      connection:,
       stage: AwaitingHelloReply,
       cipher: base,
       unhandled_logged: set.new(),
@@ -314,6 +321,17 @@ fn misrouted_text(inner inner: Frame) -> String {
   "the routing table sent "
   <> frame.message_text(inner.message_id)
   <> " to a feature that does not take it here"
+}
+
+/// A link in `stage` under `cipher`, for a test that starts a table row at a stage
+/// without stepping the rule to it.
+pub fn staged(
+  settings settings: Settings,
+  connection connection: ConnectionId,
+  cipher cipher: Cipher,
+  stage stage: Stage,
+) -> State {
+  State(settings:, connection:, stage:, cipher:, unhandled_logged: set.new())
 }
 
 /// Whether the character holds the player, so the host takes the inputs of the
