@@ -429,3 +429,37 @@ pub fn charged_rows(
     as "Spell4 26663 is in the fixture"
   rows
 }
+
+/// The grenade with this many charges at {1, 0}.
+pub fn single(charges charges: Int) -> HeldItem {
+  held(
+    guid: 4_000_001,
+    item2: grenade,
+    location: 1,
+    bag_index: 0,
+    count: 1,
+    charges:,
+  )
+}
+
+/// A stack of this many of Item2 1039, each with one charge, at {1, 1}.
+pub fn stack(count count: Int) -> HeldItem {
+  held(
+    guid: 4_000_002,
+    item2: 1039,
+    location: 1,
+    bag_index: 1,
+    count:,
+    charges: 1,
+  )
+}
+
+/// The tables with the grenade holding at most 3 charges and Item2 1039 casting the grenade's
+/// spell with one (`charged_rows` with no cast time and no cooldown).
+pub fn with_charged_rows(body body: fn(table_store.Tables) -> a) -> a {
+  fixture_tables.on_rows(
+    rows: charged_rows(cast_time_ms: None, cooldown_ms: 0),
+    reaching: [],
+    body:,
+  )
+}

@@ -69,13 +69,7 @@ const single_place = ItemPlace(location: 1, bag_index: 0)
 
 const stack_place = ItemPlace(location: 1, bag_index: 1)
 
-/// The tables with the grenade holding at most 3 charges and Item2 1039 casting the
-/// grenade's spell with one.
-fn with_charged_rows(body: fn(table_store.Tables) -> a) -> a {
-  charged_rows(cast_time_ms: None, cooldown_ms: 0, body:)
-}
-
-/// `with_charged_rows` with Spell4 26663's spellCoolDown changed to `cooldown_ms` (0 lets a
+/// `support_items.with_charged_rows` with Spell4 26663's spellCoolDown changed to `cooldown_ms` (0 lets a
 /// second use at once through, a use inside the cooldown is refused 15) and its castTime
 /// to `cast_time_ms` when given, so its go waits for a timer.
 fn charged_rows(
@@ -87,30 +81,6 @@ fn charged_rows(
     rows: support_items.charged_rows(cast_time_ms:, cooldown_ms:),
     reaching: [],
     body:,
-  )
-}
-
-/// The grenade with this many charges at {1, 0}.
-fn single(charges charges: Int) -> HeldItem {
-  support_items.held(
-    guid: 4_000_001,
-    item2: support_items.grenade,
-    location: 1,
-    bag_index: 0,
-    count: 1,
-    charges:,
-  )
-}
-
-/// A stack of this many of the stack row, each with one charge, at {1, 1}.
-fn stack(count count: Int) -> HeldItem {
-  support_items.held(
-    guid: 4_000_002,
-    item2: the_stack_row,
-    location: 1,
-    bag_index: 1,
-    count:,
-    charges: 1,
   )
 }
 
@@ -224,17 +194,17 @@ type Spending {
 
 pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_when_the_store_agrees_test() -> Nil {
   use <- owned_test.run(10_000)
-  use tables <- with_charged_rows
+  use tables <- support_items.with_charged_rows
   list.each(
     [
       Spending(
-        items: [stack(count: 5)],
+        items: [support_items.stack(count: 5)],
         place: stack_place,
         asks: SpendItem(
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
-          item: stack(count: 5),
+          item: support_items.stack(count: 5),
           stack_count: 4,
           charges: 1,
         ),
@@ -242,13 +212,13 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
         why: "a stack of 5 is lowered to 4 by 0x17f with reason 1 (ConsumeCharge)",
       ),
       Spending(
-        items: [single(charges: 3)],
+        items: [support_items.single(charges: 3)],
         place: single_place,
         asks: SpendItem(
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
-          item: single(charges: 3),
+          item: support_items.single(charges: 3),
           stack_count: 1,
           charges: 2,
         ),
@@ -256,13 +226,13 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
         why: "an item of 3 charges holds 2: 0xca",
       ),
       Spending(
-        items: [single(charges: 1)],
+        items: [support_items.single(charges: 1)],
         place: single_place,
         asks: DeleteItem(
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
-          item: single(charges: 1),
+          item: support_items.single(charges: 1),
         ),
         told: Removed(guid: 4_000_001, reason: 1),
         why: "the last charge removes the item by 0x148 with reason 1",
@@ -296,8 +266,11 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
 
 pub fn a_press_resent_while_its_save_is_pending_is_dropped_after_the_answer_test() -> Nil {
   use <- owned_test.run(10_000)
-  use tables <- with_charged_rows
-  let state = support_items.seeing_a_shack(tables:, items: [single(charges: 3)])
+  use tables <- support_items.with_charged_rows
+  let state =
+    support_items.seeing_a_shack(tables:, items: [
+      support_items.single(charges: 3),
+    ])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 0)
   let #(state, held) =
@@ -317,7 +290,7 @@ pub fn a_press_resent_while_its_save_is_pending_is_dropped_after_the_answer_test
       account_id: AccountId(7),
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
-      item: single(charges: 2),
+      item: support_items.single(charges: 2),
       stack_count: 1,
       charges: 1,
     )
@@ -350,23 +323,23 @@ fn timed(item item: HeldItem, due_in_ms due_in_ms: Int) -> HeldItem {
 
 pub fn a_spend_moves_the_expiry_timer_only_when_it_removes_a_timed_item_test() -> Nil {
   use <- owned_test.run(10_000)
-  use tables <- with_charged_rows
+  use tables <- support_items.with_charged_rows
   // #(the items held, the place pressed, the moves of the expiry timer once the spend is saved, why)
   let cases = [
     #(
-      [timed(item: single(charges: 1), due_in_ms: 30_000)],
+      [timed(item: support_items.single(charges: 1), due_in_ms: 30_000)],
       single_place,
       [#("cancel", 0)],
       "the last charge removes the only timed item, so no moment is left and the timer is cancelled",
     ),
     #(
-      [timed(item: single(charges: 3), due_in_ms: 30_000)],
+      [timed(item: support_items.single(charges: 3), due_in_ms: 30_000)],
       single_place,
       [],
       "a charge lowered leaves the item and its moment: the timer stays",
     ),
     #(
-      [timed(item: stack(count: 5), due_in_ms: 30_000)],
+      [timed(item: support_items.stack(count: 5), due_in_ms: 30_000)],
       stack_place,
       [],
       "a stack lowered by one leaves the item and its moment: the timer stays",
@@ -383,13 +356,13 @@ pub fn a_spend_moves_the_expiry_timer_only_when_it_removes_a_timed_item_test() -
 
 pub fn an_expiry_firing_during_a_spend_is_held_until_the_answer_test() -> Nil {
   use <- owned_test.run(10_000)
-  use tables <- with_charged_rows
+  use tables <- support_items.with_charged_rows
   // These tests' system time stays 0 whatever the monotonic time is, so the stack of 5 is
   // due from the start; the timer fires while the grenade's spend is out.
   let state =
     support_items.seeing_a_shack(tables:, items: [
-      single(charges: 3),
-      timed(item: stack(count: 5), due_in_ms: 0),
+      support_items.single(charges: 3),
+      timed(item: support_items.stack(count: 5), due_in_ms: 0),
     ])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 29_000)
@@ -408,18 +381,18 @@ pub fn an_expiry_firing_during_a_spend_is_held_until_the_answer_test() -> Nil {
 
 pub fn a_refused_spend_leaves_the_cast_and_the_unit_writes_the_items_true_frame_test() -> Nil {
   use <- owned_test.run(10_000)
-  use tables <- with_charged_rows
+  use tables <- support_items.with_charged_rows
   // The last row is the delete of the last charge: it is fenced on the held charges too,
   // so a store that finds other charges changes nothing and answers ItemsNotSaved.
   list.each(
     [
       #(
-        single(charges: 3),
+        support_items.single(charges: 3),
         [0x017F, 0x00CA],
         "the true frame of an item both hold: its count and its charges, absolute",
       ),
       #(
-        single(charges: 1),
+        support_items.single(charges: 1),
         [0x0111],
         "the unit removed the item at the press, so the true frame adds it again",
       ),
@@ -452,7 +425,7 @@ pub fn a_refused_spend_leaves_the_cast_and_the_unit_writes_the_items_true_frame_
 
 pub fn a_store_that_cannot_answer_a_spend_ends_the_connection_test() -> Nil {
   use <- owned_test.run(10_000)
-  use tables <- with_charged_rows
+  use tables <- support_items.with_charged_rows
   list.each(
     [
       step.Answer(FromStore(store.Unavailable)),
@@ -462,7 +435,9 @@ pub fn a_store_that_cannot_answer_a_spend_ends_the_connection_test() -> Nil {
     ],
     fn(outcome) {
       let state =
-        support_items.seeing_a_shack(tables:, items: [single(charges: 3)])
+        support_items.seeing_a_shack(tables:, items: [
+          support_items.single(charges: 3),
+        ])
       let #(state, taken) =
         pressed(state:, client_cast_id: 9, place: single_place, at: 0)
       let #(state, answered) = answered_at(state:, taken:, outcome:, at: 0)
@@ -486,11 +461,11 @@ pub fn a_store_that_cannot_answer_a_spend_ends_the_connection_test() -> Nil {
 
 pub fn a_use_sent_while_the_spend_is_out_is_taken_after_its_answer_test() -> Nil {
   use <- owned_test.run(10_000)
-  use tables <- with_charged_rows
+  use tables <- support_items.with_charged_rows
   let state =
     support_items.seeing_a_shack(tables:, items: [
-      single(charges: 1),
-      stack(count: 5),
+      support_items.single(charges: 1),
+      support_items.stack(count: 5),
     ])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 0)
@@ -504,7 +479,7 @@ pub fn a_use_sent_while_the_spend_is_out_is_taken_after_its_answer_test() -> Nil
       account_id: AccountId(7),
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
-      item: stack(count: 5),
+      item: support_items.stack(count: 5),
       stack_count: 4,
       charges: 1,
     )
@@ -519,8 +494,11 @@ pub fn a_use_sent_while_the_spend_is_out_is_taken_after_its_answer_test() -> Nil
 
 pub fn a_map_message_and_a_timer_during_the_spend_are_taken_in_order_after_its_answer_test() -> Nil {
   use <- owned_test.run(10_000)
-  use tables <- with_charged_rows
-  let state = support_items.seeing_a_shack(tables:, items: [single(charges: 3)])
+  use tables <- support_items.with_charged_rows
+  let state =
+    support_items.seeing_a_shack(tables:, items: [
+      support_items.single(charges: 3),
+    ])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 0)
   // `state.holds_map_messages` and `state.holds_timer`: while the spend is out a message the
@@ -557,7 +535,10 @@ pub fn a_map_message_and_a_timer_during_the_spend_are_taken_in_order_after_its_a
 pub fn a_cast_started_at_the_press_keeps_its_cooldown_from_the_press_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- charged_rows(cast_time_ms: None, cooldown_ms: 2000, body: _)
-  let state = support_items.seeing_a_shack(tables:, items: [single(charges: 3)])
+  let state =
+    support_items.seeing_a_shack(tables:, items: [
+      support_items.single(charges: 3),
+    ])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 0)
   let #(state, _) = answered_at(state:, taken:, outcome: saved(), at: 400)
@@ -598,7 +579,9 @@ pub fn a_cast_decided_and_started_at_the_press_is_not_judged_again_when_its_targ
   use <- owned_test.run(10_000)
   use tables <- charged_rows(cast_time_ms: None, cooldown_ms: 2000, body: _)
   let fresh =
-    support_items.seeing_a_runner(tables:, items: [single(charges: 3)])
+    support_items.seeing_a_runner(tables:, items: [
+      support_items.single(charges: 3),
+    ])
   let #(_, late) =
     pressed(state: fresh, client_cast_id: 9, place: single_place, at: 400)
   assert refusal_of(taken: late) == #(9, support_items.grenade_spell, 105)
@@ -623,7 +606,10 @@ pub fn a_cast_decided_and_started_at_the_press_is_not_judged_again_when_its_targ
 pub fn a_cast_with_a_cast_time_starts_its_timers_at_the_press_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- charged_rows(cast_time_ms: Some(1000), cooldown_ms: 0)
-  let state = support_items.seeing_a_shack(tables:, items: [single(charges: 3)])
+  let state =
+    support_items.seeing_a_shack(tables:, items: [
+      support_items.single(charges: 3),
+    ])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 0)
   assert list.length(connection_support.cast_timers(steps: [taken], ms: 0)) >= 1
@@ -675,7 +661,10 @@ fn fired_in_order(
 pub fn the_lasting_and_periodic_effects_of_a_cast_count_from_the_press_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- with_a_heal_over_time
-  let state = support_items.seeing_a_shack(tables:, items: [single(charges: 3)])
+  let state =
+    support_items.seeing_a_shack(tables:, items: [
+      support_items.single(charges: 3),
+    ])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 0)
   let #(state, _) = answered_at(state:, taken:, outcome: saved(), at: 400)
@@ -788,12 +777,16 @@ const use_frames = [0x07FD, 0x07F4, 0x07FE, 0x017F, 0x00CA, 0x0148]
 /// (`a_crash_after_the_spend_commits_resyncs_the_client_on_reload_test` for the commit).
 pub fn a_crash_before_the_spend_commits_leaves_no_effect_and_the_charge_test() -> Nil {
   use <- owned_test.run(10_000)
-  use tables <- with_charged_rows
+  use tables <- support_items.with_charged_rows
   list.each(
     [
-      #(single(charges: 3), single_place, "a lowered charge"),
-      #(single(charges: 1), single_place, "the last charge, a delete"),
-      #(stack(count: 5), stack_place, "a lowered stack"),
+      #(support_items.single(charges: 3), single_place, "a lowered charge"),
+      #(
+        support_items.single(charges: 1),
+        single_place,
+        "the last charge, a delete",
+      ),
+      #(support_items.stack(count: 5), stack_place, "a lowered stack"),
     ],
     fn(row) {
       let #(item, place, why) = row
@@ -824,7 +817,7 @@ type Committed {
 
 pub fn a_crash_after_the_spend_commits_resyncs_the_client_on_reload_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- with_charged_rows
+  use tables <- support_items.with_charged_rows
   list.each(
     [
       Committed(
@@ -929,7 +922,7 @@ fn the_client_holds_what_the_store_does(
 
 pub fn using_a_charged_item_until_it_runs_out_and_a_relog_keeping_the_count_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- with_charged_rows
+  use tables <- support_items.with_charged_rows
   let stored =
     stored_holding(items: [
       bag_item(item2: support_items.grenade, bag_index: 0, count: 1, charges: 3),

@@ -16,7 +16,6 @@
 //// connection test.
 
 import facts_support
-import fixture_tables
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/barrier
@@ -54,28 +53,6 @@ import world_entry_support
 const single_guid = 4_000_001
 
 const stack_guid = 4_000_002
-
-fn single(charges charges: Int) -> HeldItem {
-  support_items.held(
-    guid: single_guid,
-    item2: support_items.grenade,
-    location: 1,
-    bag_index: 0,
-    count: 1,
-    charges:,
-  )
-}
-
-fn stack(count count: Int) -> HeldItem {
-  support_items.held(
-    guid: stack_guid,
-    item2: 1039,
-    location: 1,
-    bag_index: 1,
-    count:,
-    charges: 1,
-  )
-}
 
 /// What the client shows of an item: its count and its charges.
 type Shown {
@@ -574,52 +551,44 @@ type Row {
   )
 }
 
-fn on_charged_rows(body body: fn(table_store.Tables) -> a) -> a {
-  fixture_tables.on_rows(
-    rows: support_items.charged_rows(cast_time_ms: None, cooldown_ms: 0),
-    reaching: [],
-    body:,
-  )
-}
-
 pub fn the_optimistic_item_spend_rows_test() -> Nil {
   use <- owned_test.run(10_000)
-  use tables <- on_charged_rows
+  use tables <- support_items.with_charged_rows
   let at_the_end = fn(scene: Scene) { drained(scene:) }
   let rows = [
     Row(
       why: "a stack of 5 used once: the press shows 4 by 0x17f at the press, the store saves 4, the copy that names the ref agrees: no true frame follows",
-      items: [stack(count: 5)],
+      items: [support_items.stack(count: 5)],
       steps: fn(scene) { the_press(scene:, guid: stack_guid) |> at_the_end },
       client: Some(Shown(count: 4, charges: 1)),
-      store: Some(stack(count: 4)),
+      store: Some(support_items.stack(count: 4)),
       guid: stack_guid,
     ),
     Row(
       why: "a store that refuses the write: the cast stood, the client was told 4, and the true copy makes the unit write the item's true frame (5) after its predicted one",
-      items: [stack(count: 5)],
+      items: [support_items.stack(count: 5)],
       steps: fn(scene) {
         let scene = the_press(scene:, guid: stack_guid) |> deliver_spend
         answer(scene:, how: Refuses) |> drained
       },
       client: Some(Shown(count: 5, charges: 1)),
-      store: Some(stack(count: 5)),
+      store: Some(support_items.stack(count: 5)),
       guid: stack_guid,
     ),
     Row(
       why: "the last charge, refused: the client was told 0x148 at the press, the true frame adds the item again (0x111) with its charge",
-      items: [single(charges: 1)],
+      items: [support_items.single(charges: 1)],
       steps: fn(scene) {
         let scene = the_press(scene:, guid: single_guid) |> deliver_spend
         answer(scene:, how: Refuses) |> drained
       },
       client: Some(Shown(count: 1, charges: 1)),
-      store: Some(single(charges: 1)),
+      store: Some(support_items.single(charges: 1)),
       guid: single_guid,
     ),
     Row(
       why: "an item that expired within one copy delivery of the press (the host cannot reach this until the processes split): the character holds none, writes nothing, the client ends with none and is told the removal once",
-      items: [stack(count: 5)],
+      items: [support_items.stack(count: 5)],
       steps: fn(scene) {
         let scene = the_press(scene:, guid: stack_guid)
         expire(scene:, guid: stack_guid) |> at_the_end
@@ -630,7 +599,7 @@ pub fn the_optimistic_item_spend_rows_test() -> Nil {
     ),
     Row(
       why: "a reward of 3 crosses the press of a stack of 5 and its spend (shape review B1, the host cannot reach this until the processes split): the copy of 8 is shown by the reward's own 0x17f, the spend applied again gives 7, which the true frame shows; the spend's copy then agrees. The client ends with 7",
-      items: [stack(count: 5)],
+      items: [support_items.stack(count: 5)],
       steps: fn(scene) {
         let scene = the_press(scene:, guid: stack_guid)
         // The reward reaches the character first (it holds 8), then the unit's Spend.
@@ -641,12 +610,12 @@ pub fn the_optimistic_item_spend_rows_test() -> Nil {
         at_the_end(scene)
       },
       client: Some(Shown(count: 7, charges: 1)),
-      store: Some(stack(count: 7)),
+      store: Some(support_items.stack(count: 7)),
       guid: stack_guid,
     ),
     Row(
       why: "two presses of a stack of 5 before the first answers, the first refused (the host cannot reach this until the processes split): the second is applied on the true count 5, so the client ends with 4 and the store with 4",
-      items: [stack(count: 5)],
+      items: [support_items.stack(count: 5)],
       steps: fn(scene) {
         let scene =
           the_press(scene:, guid: stack_guid) |> the_press(guid: stack_guid)
@@ -654,18 +623,18 @@ pub fn the_optimistic_item_spend_rows_test() -> Nil {
         drained(scene:)
       },
       client: Some(Shown(count: 4, charges: 1)),
-      store: Some(stack(count: 4)),
+      store: Some(support_items.stack(count: 4)),
       guid: stack_guid,
     ),
     Row(
       why: "a unit that died before the answer (the copy goes to a gone address): the character already has the spend and the store keeps it spent",
-      items: [stack(count: 5)],
+      items: [support_items.stack(count: 5)],
       steps: fn(scene) {
         let scene = the_press(scene:, guid: stack_guid)
         Scene(..scene, unit_gone: True) |> at_the_end
       },
       client: Some(Shown(count: 4, charges: 1)),
-      store: Some(stack(count: 4)),
+      store: Some(support_items.stack(count: 4)),
       guid: stack_guid,
     ),
   ]
@@ -679,11 +648,11 @@ pub fn the_optimistic_item_spend_rows_test() -> Nil {
       as row.why
   })
   // Rows that read more than the end.
-  let single_last = scene(tables:, items: [single(charges: 1)])
+  let single_last = scene(tables:, items: [support_items.single(charges: 1)])
   let pressed = the_press(scene: single_last, guid: single_guid)
   assert press(scene: pressed, guid: single_guid) == Error(Nil)
     as "a second press of the last charge before the write answers is refused at the press: the unit's own items no longer hold it (the host cannot reach this until the processes split)"
-  let stack_scene = scene(tables:, items: [stack(count: 5)])
+  let stack_scene = scene(tables:, items: [support_items.stack(count: 5)])
   let predicted = the_press(scene: stack_scene, guid: stack_guid)
   assert predicted.written == [0x017F]
     && predicted.to_character
@@ -775,7 +744,7 @@ fn ran(scene scene: Scene, step step: Step) -> Scene {
 
 pub fn the_units_items_equal_the_characters_after_every_spend_and_copy_is_answered_test() -> Nil {
   use <- owned_test.run(10_000)
-  use tables <- on_charged_rows
+  use tables <- support_items.with_charged_rows
   qcheck.run(
     qcheck.default_config() |> qcheck.with_test_count(100),
     qcheck.list_from(a_step()),
@@ -783,7 +752,10 @@ pub fn the_units_items_equal_the_characters_after_every_spend_and_copy_is_answer
       let end =
         list.fold(
           steps,
-          scene(tables:, items: [single(charges: 3), stack(count: 5)]),
+          scene(tables:, items: [
+            support_items.single(charges: 3),
+            support_items.stack(count: 5),
+          ]),
           fn(scene, step) {
             let scene = ran(scene:, step:)
             assert shows_every_spend_not_yet_answered(scene:)
