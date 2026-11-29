@@ -501,13 +501,11 @@ pub fn notice(
   to_client(session:, inner: game_link.notice_frame(reason:))
 }
 
-/// Where the connection stands when a message of the client's reaches it:
-/// what the message's feature needs of the status.
+/// Where the connection stands when a message of the client's reaches the player's
+/// rules: what the message's feature needs of the status.
 pub type Standing {
-  /// The hello is sent; 0x058F is awaited.
-  Greeting
-  /// The client is in character select, for `holder`'s account.
-  Selecting(holder: Holder)
+  /// The link holds the connection: no player is in the world.
+  NoPlayer
   /// The player is in the world.
   Present(holder: Holder, entered: world_entry.Entered)
   /// An ask is out or the claim waits, so no frame is taken: `text` is why
@@ -518,7 +516,7 @@ pub type Standing {
 pub fn standing(session: Session) -> Standing {
   case session.status {
     InWorld(holder:, entered:) -> Present(holder:, entered:)
-    NotPlaying -> link_standing(game_link.stage(session.linking))
+    NotPlaying -> NoPlayer
     EnteringWorld(..)
     | ClaimingAgain(..)
     | Summoning(..)
@@ -535,20 +533,6 @@ pub fn standing(session: Session) -> Standing {
   }
 }
 
-/// Where a connection with no player stands: the link's stage.
-fn link_standing(stage: game_link.Stage) -> Standing {
-  case stage {
-    game_link.AwaitingHelloReply -> Greeting
-    game_link.InCharacterSelect(holder:, ..) -> Selecting(holder:)
-    game_link.TakingSessionKey(..) | game_link.ClaimingSession(..) ->
-      Busy(text: "a frame was taken while an ask was out")
-    game_link.WaitingToClaim(..) ->
-      Busy(text: "a frame was taken while the claim waited on its timer")
-    game_link.Playing(..) ->
-      Busy(text: "the link is playing and the rest holds no player")
-  }
-}
-
 /// A message the table routes to a feature at a stage that feature cannot
 /// take it in: a bug of the table, so the connection ends.
 pub fn misrouted(
@@ -556,13 +540,7 @@ pub fn misrouted(
   now now: Now,
   inner inner: Frame,
 ) -> client_connection.Handled(Session) {
-  end_for(
-    session:,
-    now:,
-    text: "the routing table sent "
-      <> frame.message_text(inner.message_id)
-      <> " to a feature that does not take it here",
-  )
+  end_for(session:, now:, text: game_link.misrouted_text(inner:))
 }
 
 /// The units that see the player, each with what the player's copy holds of that

@@ -71,8 +71,8 @@ import genesis_prime/game/connection/quest_turn_in as connection_quest_turn_in
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{
   type Ending, type Session, Busy, Buying, ClaimingAgain, Ending, EnteringWorld,
-  Granting, Greeting, InWorld, LeavingMap, MovingItem, NotPlaying, Present,
-  SavingPlace, Selecting, Selling, Session, SpendingCharge, Summoning, TurningIn,
+  Granting, InWorld, LeavingMap, MovingItem, NoPlayer, NotPlaying, Present,
+  SavingPlace, Selling, Session, SpendingCharge, Summoning, TurningIn,
   WaitingToClaimAgain,
 } as connection_state
 import genesis_prime/game/connection/vendor_purchase as connection_vendor_purchase
@@ -104,6 +104,7 @@ import genesis_prime/step.{
   OwnEvent, Stopping, TimerFired, WatchEnded, Woken, Write,
 }
 import genesis_prime/world_map/unit_address.{type UnitAddress}
+import gleam/bool
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -375,7 +376,7 @@ fn input_settled(
   handled handled: client_connection.Handled(Session),
   now now: Now,
 ) -> client_connection.Handled(Session) {
-  connection_quest_turn_in.completing(
+  connection_link_host.agreed(handled: connection_quest_turn_in.completing(
     handled: visibility_check.rechecked(
       handled: connection_casting.creatures_told(
         handled: connection_casting.persisted(
@@ -385,7 +386,7 @@ fn input_settled(
       ),
     ),
     now:,
-  )
+  ))
 }
 
 /// Whether an ask is in flight, so the frames after the one that asked wait: the link's
@@ -425,7 +426,7 @@ fn flow(now: Now) -> client_connection.Flow(Session, Frame, FrameError, State) {
       )
     },
     refused: fn(session, error) {
-      connection_state.end_for(
+      broken(
         session:,
         now:,
         text: "the bytes are no frame: " <> frame.describe(error),
@@ -471,7 +472,7 @@ fn handle(
   {
     Settled(handled:) -> handled
     Inside(inner:) -> inner_message(session:, now:, inner:)
-    Broken(text:) -> connection_state.end_for(session:, now:, text: text)
+    Broken(text:) -> broken(session:, now:, text:)
   }
 }
 
@@ -496,7 +497,7 @@ fn inner_message(
       case connection_state.standing(session) {
         Present(..) -> routed(session:, now:, inner:)
         Busy(text:) -> connection_state.end_for(session:, now:, text:)
-        Greeting | Selecting(..) ->
+        NoPlayer ->
           connection_state.end_for(
             session:,
             now:,
@@ -624,27 +625,18 @@ fn world_carried(
   now now: Now,
   carried carried: world_message.WorldMessage,
 ) -> client_connection.Handled(Session) {
-  case
-    routing.send_kind_written(send_kind: carried.send_kind),
-    frame.parse(carried.inner_frame)
-  {
-    Error(unwritten), _ ->
+  case game_link.world_inner(carried:) {
+    Error(unopened) ->
       connection_state.end_for(
         session:,
         now:,
-        text: client_connection.describe_unwritten(unwritten:),
+        text: game_link.describe_unopened(unopened:),
       )
-    Ok(Nil), Error(error) ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: "0x038C holds no whole frame: " <> frame.describe(error),
-      )
-    Ok(Nil), Ok(whole) ->
+    Ok(whole) ->
       case connection_state.standing(session) {
         Present(holder:, entered:) ->
           world_owned(session:, now:, holder:, entered:, whole:)
-        Greeting | Selecting(..) | Busy(..) ->
+        NoPlayer | Busy(..) ->
           unhandled(session:, now:, message_id: whole.message_id)
       }
   }
@@ -1031,9 +1023,8 @@ fn take_held(
           )
         // The claim made again has not been answered: the player is not yet
         // back in the world, so the firing waits for the answer that brings it.
-        connection_state.Greeting
-        | connection_state.Selecting(..)
-        | connection_state.Busy(..) -> Continue(session, told)
+        connection_state.NoPlayer | connection_state.Busy(..) ->
+          Continue(session, told)
       }
     [], _ | _, None -> Continue(session, told)
   }
@@ -1061,12 +1052,22 @@ fn answered_by_status(
   now now: Now,
   outcome outcome: Outcome(Answer),
 ) -> client_connection.Handled(Session) {
-  case session.status {
-    NotPlaying ->
+  use <- bool.lazy_guard(
+    when: !game_link.playing(session.linking),
+    return: fn() {
       connection_link_host.taken(
         session:,
         now:,
         input: game_link.AskAnswered(outcome:),
+      )
+    },
+  )
+  case session.status {
+    NotPlaying ->
+      connection_state.end_for(
+        session:,
+        now:,
+        text: "the link is playing and the rest holds no player",
       )
     ClaimingAgain(holder:, entered:, retries:) ->
       connection_claim_again.claim_answered(
@@ -1418,6 +1419,24 @@ fn sessions_sent(
         session:,
         now:,
         input: game_link.SessionsSent(message:),
+      )
+  }
+}
+
+/// The client's bytes or wrapper are broken: with no player the link ends the connection,
+/// with one the rest does, after the save of the player's place.
+fn broken(
+  session session: Session,
+  now now: Now,
+  text text: String,
+) -> client_connection.Handled(Session) {
+  case game_link.playing(session.linking) {
+    True -> connection_state.end_for(session:, now:, text:)
+    False ->
+      connection_link_host.taken(
+        session:,
+        now:,
+        input: game_link.Ending(cause: game_link.Broken(text:)),
       )
   }
 }

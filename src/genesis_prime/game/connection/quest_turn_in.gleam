@@ -206,9 +206,7 @@ pub fn completing(
               )
             }
           }
-        connection_state.Greeting
-        | connection_state.Selecting(..)
-        | connection_state.Busy(..) -> handled
+        connection_state.NoPlayer | connection_state.Busy(..) -> handled
       }
     client_connection.Asking(..) | client_connection.Done(..) -> handled
   }

@@ -126,13 +126,6 @@ fn selecting() -> Stage {
   InCharacterSelect(holder: holder(), select: character_select.new())
 }
 
-fn listing() -> Stage {
-  InCharacterSelect(
-    holder: holder(),
-    select: character_select.started(account_id: AccountId(7)).0,
-  )
-}
-
 fn name_of(stage: Stage) -> String {
   case stage {
     AwaitingHelloReply -> "awaiting the hello reply"
@@ -1088,13 +1081,6 @@ pub fn the_frames_of_character_select_rows_test() -> Nil {
       ClientSent(select_start_frame()),
       waiting(0),
       busy_wait,
-    ),
-    Row(
-      "0x07E0 while the list is asked for",
-      listing(),
-      ClientSent(select_start_frame()),
-      listing(),
-      ended_for("a frame was taken while an ask was out"),
     ),
   ])
 }

@@ -10,7 +10,7 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Request, Asking, Continue, Done}
 import genesis_prime/game/connection/entry as connection_entry
-import genesis_prime/game/connection/state.{type Session, Session} as connection_state
+import genesis_prime/game/connection/state.{type Session, NotPlaying, Session} as connection_state
 import genesis_prime/game/link as game_link
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now, Stop}
 import gleam/list
@@ -53,13 +53,17 @@ pub fn carried_out(
         ),
         ..written
       ])
-    [game_link.Ask(request:), ..] ->
-      connection_state.ask(
-        session:,
-        now:,
-        request:,
-        before: list.reverse(written),
-      )
+    [game_link.Ask(request:), ..rest] ->
+      case rest {
+        [] ->
+          connection_state.ask(
+            session:,
+            now:,
+            request:,
+            before: list.reverse(written),
+          )
+        [_, ..] -> panic as "the link decided outputs after its ask"
+      }
     [game_link.ToCharacter(message:), ..rest] ->
       case to_character(session:, now:, message:) {
         Continue(session, effects) ->
@@ -70,9 +74,18 @@ pub fn carried_out(
             written: list.append(list.reverse(effects), written),
           )
         Asking(session, effects, ask) ->
-          Asking(session, list.append(list.reverse(written), effects), ask)
+          case rest {
+            [] ->
+              Asking(session, list.append(list.reverse(written), effects), ask)
+            [_, ..] ->
+              panic as "the link decided outputs after a message that asks"
+          }
         Done(session, effects) ->
-          Done(session, list.append(list.reverse(written), effects))
+          case rest {
+            [] -> Done(session, list.append(list.reverse(written), effects))
+            [_, ..] ->
+              panic as "the link decided outputs after a message that ends"
+          }
       }
   }
 }
@@ -121,7 +134,28 @@ pub fn delivered(
           |> delivered(now:)
           |> prepended(effects:)
       }
-    Asking(..) | Done(..) -> handled
+    Asking(session, ..) | Done(session, ..) ->
+      case session.to_link {
+        [] -> handled
+        [_, ..] ->
+          panic as "the rest sent the link a message in a step that asks or ends"
+      }
+  }
+}
+
+/// Crashes when the link's stage and the rest's status disagree: the link is `Playing`
+/// exactly when the rest is not `NotPlaying`, so an input is never routed by one key to
+/// the wrong side. Checked at the end of every input.
+pub fn agreed(
+  handled handled: client_connection.Handled(Session),
+) -> client_connection.Handled(Session) {
+  let session = case handled {
+    Continue(session, ..) | Asking(session, ..) | Done(session, ..) -> session
+  }
+  case game_link.playing(session.linking) == { session.status != NotPlaying } {
+    True -> handled
+    False ->
+      panic as "the link's stage and the rest's status disagree about the player"
   }
 }
 
