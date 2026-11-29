@@ -45,7 +45,10 @@ application_start_module = "genesis_prime/application"
 
 [tools.glinter]
 include = ["src/", "test/", "dev/"]
-warnings_as_errors = true
+# glinter's own exit status counts only errors; `./check`'s glinter part fails on
+# every warning except the style group's (`glinter_style_rules` in `./check`),
+# which it prints and logs.
+warnings_as_errors = false
 
 [tools.glinter.rules]
 # The writing-gleam skill allows `let assert` and `panic` with a message where

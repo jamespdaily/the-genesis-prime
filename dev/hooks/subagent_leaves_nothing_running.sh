@@ -13,7 +13,8 @@
 # Exit 2 with the processes on stderr refuses the stop or the hand-back: the agent goes on and
 # must wait for or end them. A second try lets it through with a warning naming them (for a
 # stop, `stop_hook_active`; for a hand-back, a marker file this hook leaves on its refusal), so
-# a process the agent cannot end never traps it. An agent with no such worktree (a reviewer, an
+# a process the agent cannot end never traps it. A refusal is a `fail` and a let-through a `warn`
+# in the rule fire log (dev/rule_fire.sh). An agent with no such worktree (a reviewer, an
 # investigator) passes. Anything it cannot read passes.
 input=$(cat)
 read -r agent_id active event < <(printf '%s' "$input" |
@@ -41,6 +42,12 @@ pids=$( { pgrep -f -- "$tree/"
 listing=$(ps -o pid=,etime=,command= -p "$(echo $pids | tr ' ' ,)" 2>/dev/null | cut -c1-160)
 [ -n "$listing" ] || { rm -f "$marker"; exit 0; }
 
+# fire KIND: one line of the rule fire log (dev/rule_fire.sh, the writer the code rules and the
+# check script use), from the project's copy of the script; a log that cannot be written is no refusal.
+fire() {
+  "${CLAUDE_PROJECT_DIR:-$PWD}/dev/rule_fire.sh" leaves_nothing_running "$1" "$tree" >/dev/null 2>&1 || true
+}
+
 if [ "$event" = PreToolUse ] && [ -e "$marker" ]; then
   active=true
   rm -f "$marker"
@@ -49,9 +56,11 @@ elif [ "$event" = PreToolUse ]; then
 fi
 
 if [ "$active" = true ]; then
+  fire warn
   printf '{"systemMessage": %s}\n' "$(printf 'Subagent %s ended with processes still running from %s:\n%s' "$agent_id" "$tree" "$listing" |
     python3 -I -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"
   exit 0
 fi
+fire fail
 printf 'Processes you started still run from your worktree %s. Wait for each to end, or end it if it is yours and no longer needed, then hand back:\n%s\n' "$tree" "$listing" >&2
 exit 2

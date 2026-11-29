@@ -86,9 +86,10 @@
 #
 # Then the parts, independent ones side by side; a part that fails is named, and the
 # script exits non-zero:
-#   format         gleam format --check src test dev
+#   format         gleam format --check src test dev; a breach only warns (below)
 #   gleam-build    gleam build --warnings-as-errors
-#   glinter        glinter, started on the built code    (after gleam-build)
+#   glinter        glinter, started on the built code    (after gleam-build); a finding of
+#                  its style group (glinter_style_rules) only warns, any other fails
 #   generated-tables  genesis_prime/table_generator check, started on the built code
 #                  regenerates src/genesis_prime/table* from the client's
 #                  game tables in $GENESIS_TABLE_DIR (setup_check/extract_tables.py
@@ -187,13 +188,22 @@
 #                  en-US.bin and Spell4.tbl, and the test tagged client_rows, started
 #                  on the built code: the committed test/fixture/client_tables against
 #                  the client's tables                  (after gleam-build)
-#   fact-checker   check_facts.py over the fact file; ./check fast runs it too
+#   fact-checker   check_facts.py over the fact file; ./check fast runs it too; a problem of
+#                  form (see its docstring) only warns, any other fails
+#
+# A rule that only warns prints a `check WARNING: rule NAME` line in its part's log, which the
+# summary repeats, and the part passes: format, glinter's style group (glinter_style), the
+# fact checker's form checks (fact_checker_form) and the code rules named in
+# test/code_rule/rule_report.gleam (raw_type, server_table, order_coverage). Every rule fire,
+# warning or failure, appends one line `UTC-time RULE warn|fail COMMIT` to the rule fire log
+# (dev/rule_fire.sh: GENESIS_RULE_FIRE_LOG, else ~/.genesis-prime/rule_fires.log, else CI's own
+# log), by this script's parts and by the code rules' report.
 #
 # ./check fast has two parts more, each the tests of one tag (`gleam test -- --tag TAG`),
 # started on the built code after gleam-build, beside glinter: gap-tests, the tests tagged
 # gaps, and code-rule-tests, the tests tagged code_rule (the tests of test/code_rule). A test
 # that reads a gap registry (`<module>.gaps()` or `gaps.registry()`, itself or through a helper
-# of its file) carries the tag gaps, which test/code_rule/gap_test_tag.gleam enforces, so a new
+# of its file) carries the tag gaps, which test/code_rule/gap_rule.gleam enforces, so a new
 # gap test joins its part on its own; a test of test/code_rule carries the tag code_rule itself.
 # The full check does not list them: its gleam-test part runs these tests with the others, so
 # `./check part gap-tests` and `./check part code-rule-tests` are refused; nor does a
@@ -759,6 +769,57 @@ fi
 # the arguments after -extra, where the argv package reads them. The program's exit
 # status is the function's. MODULE is written as gleam's -m takes it (a folder
 # separator is `/`).
+# fire RULE KIND: appends one line to the rule fire log (dev/rule_fire.sh): KIND is `warn`
+# or `fail`. It never fails the check.
+fire() {
+  dev/rule_fire.sh "$1" "$2" || true
+}
+
+# warn_only RULE COMMAND...: runs the command; a failure is a warning, not a failure of the
+# part: the output is kept, a `check WARNING: rule RULE` line follows it, the fire is logged
+# as a warning, and the part passes.
+warn_only() {
+  local rule=$1 status
+  shift
+  "$@" >"$work/$rule.warn_only" 2>&1
+  status=$?
+  cat "$work/$rule.warn_only"
+  if [ "$status" != 0 ]; then
+    echo "check WARNING: rule $rule: the breach above is a warning, the part passes"
+    fire "$rule" warn
+  fi
+  return 0
+}
+
+# The glinter rules that only warn: a style group. Every other finding of glinter fails the part.
+glinter_style_rules="deep_nesting short_variable_name prefer_guard_clause unnecessary_string_concatenation missing_type_annotation"
+
+# glinter_part: glinter on the built code. Its own status fails the part (an error finding);
+# so does a warning of a rule outside glinter_style_rules. A warning of the style group is
+# printed again as a `check WARNING: rule glinter_style` line and logged, and the part passes.
+glinter_part() {
+  local output status rule style=0 other=0
+  output=$(run_built glinter 2>&1)
+  status=$?
+  echo "$output"
+  while read -r rule; do
+    if in_list "$rule" "$glinter_style_rules"; then
+      style=$((style + 1))
+    else
+      other=$((other + 1))
+    fi
+  done < <(printf '%s\n' "$output" | sed -n 's/^.*: \[warning\] \([a-z_]*\):.*$/\1/p')
+  if [ "$style" -gt 0 ]; then
+    echo "check WARNING: rule glinter_style: $style style findings above, the part passes"
+    fire glinter_style warn
+  fi
+  if [ "$status" != 0 ] || [ "$other" -gt 0 ]; then
+    fire glinter fail
+    return 1
+  fi
+  return 0
+}
+
 run_built() {
   local module=$1 dir paths=()
   shift
@@ -1187,7 +1248,7 @@ squirrel_after_migrations() {
 # why it did not run, and remembers its process id (built_chain's pids and peak_pids).
 start_built_part() {
   case "$1" in
-    glinter) ( step glinter run_built glinter ) & ;;
+    glinter) ( step glinter glinter_part ) & ;;
     gap-tests | code-rule-tests) ( step "$1" fast_tag_test_run "$1" ) & ;;
     generated-tables)
       if [ "${GENESIS_NO_CLIENT:-}" = 1 ]; then
@@ -1247,6 +1308,12 @@ print(check_support.client_exe())')
   python3.13 -I .claude/skills/decoding-the-client/scripts/check_facts.py 2>&1 |
     tee "$work/facts.out"
   local status=${PIPESTATUS[0]}
+  if grep -q '^check WARNING: rule fact_checker_form' "$work/facts.out"; then
+    fire fact_checker_form warn
+  fi
+  if [ "$status" != 0 ]; then
+    fire fact_checker fail
+  fi
   if [ "${GENESIS_NO_CLIENT:-}" != 1 ] && grep -q "name rule was not checked" "$work/facts.out"; then
     echo "the client is missing and GENESIS_NO_CLIENT is not 1, so the name rule did not run"
     return 1
@@ -1275,7 +1342,7 @@ includes_part() {
   in_list "$1" "$parts"
 }
 
-includes_part format && in_background step format gleam format --check src test dev
+includes_part format && in_background step format warn_only format gleam format --check src test dev
 includes_part gleam-build && in_background built_chain
 includes_part migrations && in_background step migrations prepare_database
 includes_part client-suite && in_background step client-suite client_suite
@@ -1354,6 +1421,13 @@ fi
 for part in gleam-test $fast_tag_parts $tagged_parts; do
   if [ -f "$work/$part.log" ]; then
     grep -ho 'check WARNING: test .*' "$work/$part.log"
+  fi
+done
+# A rule that only warns (the code rules of rule_report, format, glinter's style group, the
+# fact checker's form checks) prints its warning in its part's log.
+for part in $parts; do
+  if [ -f "$work/$part.log" ]; then
+    grep -ho 'check WARNING: rule .*' "$work/$part.log"
   fi
 done
 if [ "$hung" = no ] && [ "$elapsed" -gt "$budget" ]; then

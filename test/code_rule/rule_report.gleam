@@ -38,8 +38,8 @@ pub fn breach_lines(breaches: List(Breach)) -> List(String) {
   })
 }
 
-/// Decides, prints a `check WARNING: rule NAME: ...` line for each breach of a
-/// warn-only rule and appends one line to the fire log for a rule with any
+/// Decides, words a `check WARNING: rule NAME: ...` line for each breach of a
+/// warn-only rule (`check` prints them) and appends one line to the fire log for a rule with any
 /// breach. `fire_log` names the file; none leaves it to `dev/rule_fire.sh`.
 pub fn report(
   rule rule: String,
@@ -55,7 +55,6 @@ pub fn report(
             list.map(breaches, fn(breach) {
               "check WARNING: rule " <> rule <> ": " <> breach
             })
-          list.each(lines, io.println)
           fire(rule:, kind: "warn", fire_log:)
           Warned(lines)
         }
@@ -71,7 +70,8 @@ pub fn report(
 /// listing every line.
 pub fn check(rule rule: String, breaches breaches: List(String)) -> Nil {
   case report(rule:, breaches:, fire_log: None) {
-    Passed | Warned(_) -> Nil
+    Passed -> Nil
+    Warned(lines) -> list.each(lines, io.println)
     Failed(lines) -> panic as { rule <> " broke:\n" <> string.join(lines, "\n") }
   }
 }

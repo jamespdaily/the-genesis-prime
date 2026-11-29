@@ -73,26 +73,40 @@ pub fn a_warn_only_rule_prints_its_breach_and_passes_test() -> Nil {
   list.each(rows, fn(row) {
     let #(rule, breaches) = row
     assert breaches != [] as { rule <> ": the planted case breaks the rule" }
-    let log = Some(fire_log_path())
-    assert rule_report.report(rule:, breaches:, fire_log: log)
+    let path = fire_log_path()
+    assert rule_report.report(rule:, breaches:, fire_log: Some(path))
       == Warned(
         list.map(breaches, fn(breach) {
           "check WARNING: rule " <> rule <> ": " <> breach
         }),
       )
       as { rule <> " warns with its name on each line" }
+    let _deleted = simplifile.delete(path)
   })
+  let path = fire_log_path()
   assert rule_report.report(
       rule: "atom",
       breaches: ["a breach"],
-      fire_log: Some(fire_log_path()),
+      fire_log: Some(path),
     )
     == Failed(["a breach"])
     as "a rule outside the warn-only table fails"
+  let _deleted = simplifile.delete(path)
+  Nil
 }
 
+@external(erlang, "os", "system_time")
+fn system_time_in_nanoseconds(unit: NanosecondUnit) -> Int
+
+type NanosecondUnit {
+  Nanosecond
+}
+
+/// A file of its own under `build/`, unique across the VMs of a run.
 fn fire_log_path() -> String {
   "build/rule_fire_"
+  <> int.to_string(system_time_in_nanoseconds(Nanosecond))
+  <> "_"
   <> int.to_string(recording_support.unique_number())
   <> ".log"
 }
