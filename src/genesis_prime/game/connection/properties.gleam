@@ -88,7 +88,7 @@ pub fn ended(
   now now: Now,
   source source: unit_properties.Source,
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.held_in_the_world(session.status) {
+  case connection_state.held_in_the_world(session) {
     None -> #(session, [])
     Some(#(_, entered)) -> {
       let #(properties, entries) =
@@ -144,7 +144,7 @@ fn changed(
   follow follow: fn(player_life.Life, unit_properties.Properties) ->
     #(player_life.Life, List(player_life.Effect)),
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.held_in_the_world(session.status) {
+  case connection_state.held_in_the_world(session) {
     None -> #(session, [])
     Some(#(_, entered)) -> {
       let #(properties, entries) = change(entered.properties)

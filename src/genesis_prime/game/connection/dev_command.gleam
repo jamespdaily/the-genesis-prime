@@ -88,9 +88,9 @@ import genesis_prime/game/connection/inventory as connection_inventory
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/state.{
-  type Session, Buying, ClaimingAgain, EnteringWorld, Granting, InWorld,
-  LeavingMap, MovingItem, NotPlaying, SavingPlace, Selling, Session,
-  SpendingCharge, Summoning, TurningIn, WaitingToClaimAgain,
+  type Session, Buying, EnteringWorld, Granting, InWorld, LeavingMap, MovingItem,
+  NotPlaying, SavingPlace, Selling, Session, SpendingCharge, Summoning,
+  TurningIn,
 } as connection_state
 import genesis_prime/game/connection/vendor_purchase as connection_vendor_purchase
 import genesis_prime/game/connection/world as connection_world
@@ -236,8 +236,6 @@ fn granting(
     | SavingPlace(..)
     | LeavingMap(..)
     | EnteringWorld(..)
-    | ClaimingAgain(..)
-    | WaitingToClaimAgain(..)
     | NotPlaying ->
       connection_state.end_for(
         session:,
@@ -283,8 +281,6 @@ fn given(
     | SavingPlace(..)
     | LeavingMap(..)
     | EnteringWorld(..)
-    | ClaimingAgain(..)
-    | WaitingToClaimAgain(..)
     | NotPlaying ->
       connection_state.end_for(
         session:,
@@ -585,8 +581,6 @@ fn went(
     | SavingPlace(..)
     | LeavingMap(..)
     | EnteringWorld(..)
-    | ClaimingAgain(..)
-    | WaitingToClaimAgain(..)
     | NotPlaying ->
       connection_state.end_for(
         session:,

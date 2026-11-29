@@ -84,7 +84,7 @@ pub fn life_changed(
   change change: fn(world_entry.Entered) ->
     #(player_life.Life, List(player_life.Effect)),
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.held_in_the_world(session.status) {
+  case connection_state.held_in_the_world(session) {
     None -> #(session, [])
     Some(#(_, entered)) -> {
       let #(life, effects) = change(entered)

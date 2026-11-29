@@ -793,7 +793,7 @@ pub fn strike_due(
   session session: Session,
   now now: Now,
 ) -> client_connection.Handled(Session) {
-  case connection_state.held_in_the_world(session.status) {
+  case connection_state.held_in_the_world(session) {
     None -> Continue(session, [])
     Some(#(_, entered)) -> {
       let #(updated, effects) = strike.timer_fired(strike: entered.strike, now:)
@@ -815,7 +815,7 @@ pub fn cast_due(
   now now: Now,
   timer timer: TimerId,
 ) -> client_connection.Handled(Session) {
-  case connection_state.held_in_the_world(session.status) {
+  case connection_state.held_in_the_world(session) {
     None -> Continue(session, [])
     Some(#(_, entered)) -> {
       let #(updated, effects) =
@@ -841,7 +841,7 @@ pub fn persisted(
 ) -> client_connection.Handled(Session) {
   case handled {
     Continue(session:, effects:) ->
-      case connection_state.held_in_the_world(session.status) {
+      case connection_state.held_in_the_world(session) {
         Some(#(_, entered)) ->
           case cast_persist.persists(cast: entered.cast) {
             False -> handled

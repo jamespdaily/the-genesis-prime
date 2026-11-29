@@ -98,7 +98,7 @@ fn changed(
   session session: Session,
   change change: fn(look.Look) -> #(look.Look, List(ItemVisual)),
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.held_in_the_world(session.status) {
+  case connection_state.held_in_the_world(session) {
     None -> #(session, [])
     Some(#(_, entered)) -> {
       let #(look, visuals) = change(entered.look)

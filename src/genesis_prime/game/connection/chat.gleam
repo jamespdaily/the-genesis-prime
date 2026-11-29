@@ -34,9 +34,9 @@ import genesis_prime/client_connection.{
 }
 import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{
-  type Session, Buying, ClaimingAgain, EnteringWorld, Granting, InWorld,
-  LeavingMap, MovingItem, NotPlaying, SavingPlace, Selling, Session,
-  SpendingCharge, Summoning, TurningIn, WaitingToClaimAgain,
+  type Session, Buying, EnteringWorld, Granting, InWorld, LeavingMap, MovingItem,
+  NotPlaying, SavingPlace, Selling, Session, SpendingCharge, Summoning,
+  TurningIn,
 } as connection_state
 import genesis_prime/game/dev_command
 import genesis_prime/game/world_entry
@@ -141,8 +141,6 @@ pub fn summoning(
     | SavingPlace(..)
     | LeavingMap(..)
     | EnteringWorld(..)
-    | ClaimingAgain(..)
-    | WaitingToClaimAgain(..)
     | NotPlaying ->
       connection_state.end_for(
         session:,
@@ -233,7 +231,7 @@ pub fn chat_sent(
   session session: Session,
   tell tell: chat_tell.Tell,
 ) -> client_connection.Handled(Session) {
-  case connection_state.held_in_the_world(session.status) {
+  case connection_state.held_in_the_world(session) {
     Some(#(_, entered)) -> {
       let #(updated, effects) = chat.told(chat: entered.chat, tell:)
       carry_chat(session: with_chat(session:, chat: updated), effects:)

@@ -3,6 +3,7 @@
 //// the asks, the notice and every ending, the save of the player's place, and
 //// the tells of news to the players who see the player.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{
   type Bucket, type Link, type Request, AskStore, Asking, Done,
 }
@@ -49,7 +50,7 @@ import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{
   type About, type ConnectionEffect, type Effect, type Now, type TimerId, About,
-  CancelTimer, LogWarning, OwnEffect, StartTimer, Stop, TimerId, WatchId, Write,
+  CancelTimer, LogWarning, OwnEffect, StartTimer, TimerId, WatchId, Write,
 }
 import genesis_prime/store
 import genesis_prime/table/loader/store as table_store
@@ -209,6 +210,7 @@ pub fn link_settings(settings settings: Settings) -> game_link.Settings {
     character_slots: settings.game.character_slots,
     tables: settings.tables,
     starting_credits: settings.numbers.starting_credits,
+    ask_deadline_ms: settings.ask_deadline_ms,
   )
 }
 
@@ -222,8 +224,8 @@ pub type Session {
     pending: BitArray,
     /// The link's rule state: its stage, the cipher the connection's frames are
     /// read and written under, and the unhandled-message log
-    /// (genesis_prime/game/link). It is `Playing` exactly when `status` is not
-    /// `NotPlaying`; the delivery of `Start` and of `ToSelect` and `Refused` is the
+    /// (genesis_prime/game/link). `game_link.playing` holds exactly when `status` is not
+    /// `NotPlaying`; the delivery of `Start`, `ToSelect`, `Refused` and `Ended` is the
     /// one place that changes both.
     linking: game_link.State,
     /// What the rest sent the link while its step ran, oldest first: the host
@@ -258,6 +260,11 @@ pub type Session {
     /// in this order, once the answer returns the connection there
     /// (genesis_prime/game/connection `unit_sent`, `timer_fired`).
     held: List(Held),
+    /// Whether the link paused the character (`Pause`) while it claims the account again
+    /// with the player in the world: the stay's timers are cancelled, and what other
+    /// processes send for the stay and the connection's other timers are held, until
+    /// `Resume`. Only a player in the world is paused.
+    paused: Bool,
     status: Status,
   )
 }
@@ -274,19 +281,6 @@ pub type Held {
 pub type Status {
   /// No player: the link holds the connection (`game_link.stage`).
   NotPlaying
-  /// The player is in the world and Sessions ended: the connection asks Sessions to
-  /// make it the account's session again, and its answer is awaited, with the
-  /// player kept in `entered`. `retries` is how many times Sessions was not
-  /// running for this claim.
-  ClaimingAgain(holder: Holder, entered: world_entry.Entered, retries: Int)
-  /// The player is in the world and the connection waits on the claim timer
-  /// before it asks Sessions again, with `entered` and `retries` as
-  /// `ClaimingAgain` holds them. No ask is out, so no answer is taken here.
-  WaitingToClaimAgain(
-    holder: Holder,
-    entered: world_entry.Entered,
-    retries: Int,
-  )
   /// The client asked to play a character, or its dead player chose the
   /// Holocrypt (`from`); world entry asks the store, then the map, or the map
   /// alone for the Holocrypt. A refusal hands the client back to a new character
@@ -437,6 +431,27 @@ const stay_timers = [
   item_expiry_timer,
 ]
 
+/// The player and its holder when the character is in the world, `None` for every other
+/// status: the one place the statuses are listed to pick out `InWorld`.
+pub fn in_the_world(
+  status status: Status,
+) -> Option(#(Holder, world_entry.Entered)) {
+  case status {
+    InWorld(holder:, entered:) -> Some(#(holder, entered))
+    NotPlaying
+    | EnteringWorld(..)
+    | Summoning(..)
+    | MovingItem(..)
+    | SpendingCharge(..)
+    | Buying(..)
+    | Granting(..)
+    | Selling(..)
+    | TurningIn(..)
+    | SavingPlace(..)
+    | LeavingMap(..) -> None
+  }
+}
+
 /// The effects that cancel each of the stay's timers.
 pub fn stay_timers_cancelled() -> List(Effect(ConnectionEffect(Request))) {
   list.map(stay_timers, fn(timer) { OwnEffect(CancelTimer(timer:)) })
@@ -492,15 +507,6 @@ pub fn told_effects(
   })
 }
 
-/// 0x036A with the reason, in the game wrapper under the cipher the
-/// connection holds, so the client leaves its prompt.
-pub fn notice(
-  session session: Session,
-  reason reason: DisconnectReason,
-) -> Effect(ConnectionEffect(Request)) {
-  to_client(session:, inner: game_link.notice_frame(reason:))
-}
-
 /// Where the connection stands when a message of the client's reaches the player's
 /// rules: what the message's feature needs of the status.
 pub type Standing {
@@ -515,10 +521,11 @@ pub type Standing {
 
 pub fn standing(session: Session) -> Standing {
   case session.status {
+    InWorld(..) if session.paused ->
+      Busy(text: "a frame was taken while the character was paused")
     InWorld(holder:, entered:) -> Present(holder:, entered:)
     NotPlaying -> NoPlayer
     EnteringWorld(..)
-    | ClaimingAgain(..)
     | Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
@@ -528,8 +535,6 @@ pub fn standing(session: Session) -> Standing {
     | TurningIn(..)
     | SavingPlace(..)
     | LeavingMap(..) -> Busy(text: "a frame was taken while an ask was out")
-    WaitingToClaimAgain(..) ->
-      Busy(text: "a frame was taken while the claim waited on its timer")
   }
 }
 
@@ -590,17 +595,19 @@ fn ask_within(
 }
 
 /// The player the client holds in this connection's world, with its account's
-/// holder, while it holds one: the player in the world, or its claim made again
-/// with the player in it, where a send is taken. A claim with its ask out, a save
-/// and a leave take no send.
+/// holder, while it holds one where a send is taken: the player in the world, also while
+/// the link waits on the claim timer with the character paused, since the client still holds
+/// the world. A claim with its ask out, a save and a leave take no send.
 pub fn held_in_the_world(
-  status: Status,
+  session: Session,
 ) -> Option(#(Holder, world_entry.Entered)) {
-  case status {
-    InWorld(holder:, entered:) | WaitingToClaimAgain(holder:, entered:, ..) ->
-      Some(#(holder, entered))
+  case session.status {
+    InWorld(holder:, entered:) ->
+      case game_link.claim_asked(session.linking) {
+        True -> None
+        False -> Some(#(holder, entered))
+      }
     NotPlaying
-    | ClaimingAgain(..)
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -614,14 +621,16 @@ pub fn held_in_the_world(
   }
 }
 
-/// Whether the status is one whose answer returns the connection to the world: a
+/// Whether the session is one whose answer returns the connection to the world: a
 /// summon, an item move, a purchase, a sale, a currency set, a quest turn-in, the
-/// periodic place save, or the claim made again with the player in the world. What other processes
-/// send for a stay meanwhile, and the connection's own timers that fire, are held, not
-/// dropped. A save before leaving or camping is not one: its stay ends, and the timers
-/// of the stay were cancelled with it. Nor is a claim made again from character select.
-pub fn holds_map_messages(status: Status) -> Bool {
-  case status {
+/// periodic place save, or the claim made again with the player in the world while its ask is
+/// out (`game_link.claim_asked`). What other processes send for a stay meanwhile, and the
+/// connection's own timers that fire, are held, not dropped. A save before leaving or
+/// camping is not one: its stay ends, and the timers of the stay were cancelled with it.
+/// Nor is a claim made again from character select, which holds no player.
+pub fn holds_map_messages(session: Session) -> Bool {
+  case session.status {
+    InWorld(..) -> session.paused && game_link.claim_asked(session.linking)
     Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
@@ -629,39 +638,31 @@ pub fn holds_map_messages(status: Status) -> Bool {
     | Granting(..)
     | Selling(..)
     | TurningIn(..)
-    | ClaimingAgain(..)
     | SavingPlace(then: Playing, ..) -> True
     SavingPlace(then: Leaving(..), ..)
     | SavingPlace(then: Camped, ..)
-    | InWorld(..)
-    | WaitingToClaimAgain(..)
     | NotPlaying
     | EnteringWorld(..)
     | LeavingMap(..) -> False
   }
 }
 
-/// Whether a firing of the connection's own `timer` is held in `status`, as a message
-/// for a stay is (`holds_map_messages`). The claim made again cancelled the save, quest
-/// reset, quest deadline and item expiry timers (`stay_timers`) and starts them again once
-/// answered, so a firing of one of them there is not held: it is a bug.
-pub fn holds_timer(status status: Status, timer timer: TimerId) -> Bool {
-  case status {
-    ClaimingAgain(..) -> !list.contains(stay_timers, timer)
-    Summoning(..)
-    | MovingItem(..)
-    | SpendingCharge(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | InWorld(..)
-    | WaitingToClaimAgain(..)
-    | NotPlaying
-    | EnteringWorld(..)
-    | LeavingMap(..) -> holds_map_messages(status)
-  }
+/// Whether a firing of the connection's own `timer` is held in `session`, as a message
+/// for a stay is (`holds_map_messages`). The pause cancelled the save, quest reset, quest
+/// deadline and item expiry timers (`stay_timers`) and `Resume` starts them again, so a
+/// firing of one of them while paused is not held: it is a bug (`stay_timer_fired_paused`).
+/// While the claim waits on its timer no timer is held.
+pub fn holds_timer(session session: Session, timer timer: TimerId) -> Bool {
+  holds_map_messages(session) && !stay_timer_fired_paused(session:, timer:)
+}
+
+/// Whether `timer` is one of the stay's timers firing while the character is paused: the
+/// pause cancelled them, so it never fires.
+pub fn stay_timer_fired_paused(
+  session session: Session,
+  timer timer: TimerId,
+) -> Bool {
+  session.paused && list.contains(stay_timers, timer)
 }
 
 /// Whether the status is one whose ask saves the player's place itself: a quest
@@ -679,8 +680,6 @@ pub fn saves_the_place(status: Status) -> Bool {
     | Granting(..)
     | Selling(..)
     | InWorld(..)
-    | WaitingToClaimAgain(..)
-    | ClaimingAgain(..)
     | NotPlaying
     | EnteringWorld(..)
     | LeavingMap(..) -> False
@@ -754,18 +753,16 @@ pub fn tells_the_creature(
 }
 
 /// The session with the player it holds in the world changed by `change`: the
-/// player in the world, or in the world and waiting to claim again, where a send
-/// is taken. A status that takes no send, since the shell takes none while an ask
-/// is out, or that holds no player in the world, is as it was.
+/// player in the world, where a send is taken. A status that takes no send, since the
+/// shell takes none while an ask is out, or that holds no player in the world, is as it
+/// was.
 pub fn with_entered(
   session session: Session,
   change change: fn(world_entry.Entered) -> world_entry.Entered,
 ) -> Session {
   case session.status {
-    InWorld(..) | WaitingToClaimAgain(..) ->
-      with_entered_in_any_status(session:, change:)
-    ClaimingAgain(..)
-    | NotPlaying
+    InWorld(..) -> with_entered_in_any_status(session:, change:)
+    NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -790,10 +787,6 @@ pub fn with_entered_in_any_status(
 ) -> Session {
   let status = case session.status {
     InWorld(holder:, entered:) -> InWorld(holder:, entered: change(entered))
-    WaitingToClaimAgain(holder:, entered:, retries:) ->
-      WaitingToClaimAgain(holder:, entered: change(entered), retries:)
-    ClaimingAgain(holder:, entered:, retries:) ->
-      ClaimingAgain(holder:, entered: change(entered), retries:)
     Summoning(holder:, entered:) -> Summoning(holder:, entered: change(entered))
     MovingItem(holder:, entered:, moving:) ->
       MovingItem(holder:, entered: change(entered), moving:)
@@ -855,32 +848,20 @@ pub fn saving(
   )
 }
 
-/// The connection ends after the save it waited for: the lines the answer made,
-/// then the notice when there is one, then the end.
+/// The connection ends after the save it waited for: the lines the answer made, then
+/// the character tells the link it is done (`Ended`), which writes the notice when there
+/// is one and stops. The host delivers it after the lines (`link_host.delivered`).
 pub fn left(
   session session: Session,
   lines lines: List(Effect(ConnectionEffect(Request))),
   notice told: Option(DisconnectReason),
 ) -> client_connection.Handled(Session) {
   Done(
-    session,
-    list.flatten([
-      lines,
-      case told {
-        Some(reason) -> [notice(session:, reason:)]
-        None -> []
-      },
-      [Stop],
-    ]),
-  )
-}
-
-/// What an end writes and logs, besides the save of the player's place: a log
-/// line and the notice 0x036A with a reason, each when there is one.
-pub type Ending {
-  Ending(
-    log: Option(#(step.LogLevel, String)),
-    notice: Option(DisconnectReason),
+    Session(
+      ..session,
+      to_link: list.append(session.to_link, [link_message.Ended(notice: told)]),
+    ),
+    lines,
   )
 }
 
@@ -895,7 +876,7 @@ pub type Ending {
 pub fn end_with(
   session session: Session,
   now now: Now,
-  ending ending: Ending,
+  ending ending: character_message.Ending,
   within_ms within_ms: Int,
 ) -> client_connection.Handled(Session) {
   let reason_line = case ending.log {
@@ -946,9 +927,7 @@ pub fn holds_a_player(
     | SpendingCharge(holder:, entered:, ..)
     | Buying(holder:, entered:, ..)
     | Granting(holder:, entered:, ..)
-    | Selling(holder:, entered:, ..)
-    | ClaimingAgain(holder:, entered:, ..)
-    | WaitingToClaimAgain(holder:, entered:, ..) -> Some(#(holder, entered))
+    | Selling(holder:, entered:, ..) -> Some(#(holder, entered))
     TurningIn(..)
     | SavingPlace(..)
     | LeavingMap(..)
@@ -969,7 +948,10 @@ pub fn told(
   end_with(
     session:,
     now:,
-    ending: Ending(log: Some(#(level, text)), notice: Some(reason)),
+    ending: character_message.Ending(
+      log: Some(#(level, text)),
+      notice: Some(reason),
+    ),
     within_ms: session.settings.ask_deadline_ms,
   )
 }
@@ -983,7 +965,7 @@ pub fn stopped(
   end_with(
     session:,
     now:,
-    ending: Ending(log: None, notice: Some(LostUserServer)),
+    ending: character_message.Ending(log: None, notice: Some(LostUserServer)),
     within_ms: session.settings.ask_deadline_ms,
   )
 }
@@ -998,7 +980,10 @@ pub fn end_for(
   end_with(
     session:,
     now:,
-    ending: Ending(log: Some(#(step.LogError, text)), notice: None),
+    ending: character_message.Ending(
+      log: Some(#(step.LogError, text)),
+      notice: None,
+    ),
     within_ms: session.settings.ask_deadline_ms,
   )
 }
@@ -1045,9 +1030,7 @@ pub fn entered_of(status: Status) -> Option(world_entry.Entered) {
     | Selling(entered:, ..)
     | TurningIn(entered:, ..)
     | SavingPlace(entered:, ..)
-    | LeavingMap(entered:, ..)
-    | ClaimingAgain(entered:, ..)
-    | WaitingToClaimAgain(entered:, ..) -> Some(entered)
+    | LeavingMap(entered:, ..) -> Some(entered)
     NotPlaying | EnteringWorld(..) -> None
   }
 }

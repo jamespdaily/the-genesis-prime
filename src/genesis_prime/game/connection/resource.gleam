@@ -45,7 +45,7 @@ fn stepped(
     #(class_resource.Resources, List(class_resource.Effect)),
   fired fired: Bool,
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.held_in_the_world(session.status) {
+  case connection_state.held_in_the_world(session) {
     None -> #(session, [])
     Some(#(_, entered)) -> {
       let #(resources, effects) = change(entered.resources)

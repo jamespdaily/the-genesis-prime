@@ -61,7 +61,6 @@ genesis_prime/game/connection host
 genesis_prime/game/connection/absorption unit
 genesis_prime/game/connection/casting unit
 genesis_prime/game/connection/chat character
-genesis_prime/game/connection/claim_again host
 genesis_prime/game/connection/dash unit
 genesis_prime/game/connection/departures unit
 genesis_prime/game/connection/dev_command character

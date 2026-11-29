@@ -56,9 +56,7 @@ fn checked(
 ) -> option.Option(
   #(Session, step.Effect(step.ConnectionEffect(client_connection.Request))),
 ) {
-  use #(_, entered) <- option.then(connection_state.held_in_the_world(
-    session.status,
-  ))
+  use #(_, entered) <- option.then(connection_state.held_in_the_world(session))
   let prerequisites =
     dict.get(session.settings.visibility, entered.map.world_id)
     |> result.unwrap([])
