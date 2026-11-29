@@ -25,6 +25,7 @@ import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
 import gleam/float
 import gleam/list
 import gleam/string
+import intent_support
 import owned_test
 import spell_tables
 
@@ -195,8 +196,7 @@ fn mind_burst_held_behind_the_go(
       cast.take(
         target_of: support.nothing_shown,
         cast: state,
-        message: cast_state.Pressed,
-        body:,
+        asked: intent_support.pressed(body:),
         caster:,
         plans: support.plans(),
         now: support.at(ms: at),

@@ -54,6 +54,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import intent_support
 import owned_test
 import place_support
 import planted_table
@@ -223,7 +224,7 @@ fn right_click_by(
     as "the message fits"
   cast.activate(
     cast: state,
-    body:,
+    press: intent_support.activation(body:),
     caster:,
     activations:,
     target_of: sees_only(target:),

@@ -67,7 +67,6 @@
 ////     tell's dropped send, as for `Moved`.
 
 import genesis_prime/client_connection.{type Request, Continue}
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast
 import genesis_prime/game/cast/proc as cast_proc
 import genesis_prime/game/cast/state as cast_state
@@ -82,6 +81,7 @@ import genesis_prime/game/player_life
 import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/shared/hit
 import genesis_prime/shared/proc_event
 import genesis_prime/shared/rating
@@ -163,24 +163,15 @@ pub fn regeneration_due(
 
 /// The player's 0x15a, taken from inside 0x038C in the world
 /// (genesis_prime/game/player_life): the life is kept and its effects carried
-/// out (`life_carried`); a body the client's reader refuses ends the connection,
-/// and any other refusal is a warning that changes nothing.
+/// out (`life_carried`); a refusal is a warning that changes nothing.
 pub fn life_message(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
-  message message: player_life.Message,
+  chosen chosen: ChooseResurrection,
 ) -> client_connection.Handled(Session) {
-  case
-    player_life.take(
-      life: entered.life,
-      message:,
-      body: inner.body,
-      unit_id: entered.unit_id,
-    )
-  {
+  case player_life.take(life: entered.life, chosen:, unit_id: entered.unit_id) {
     Ok(#(life, effects)) ->
       life_carried(
         session: connection_state.with_entered(session:, change: fn(entered) {
@@ -191,25 +182,13 @@ pub fn life_message(
         effects:,
       )
     Error(refusal) ->
-      case refusal {
-        player_life.NotDecoded(..) ->
-          connection_state.end_for(
-            session:,
-            now:,
-            text: player_life.describe(refusal:),
-          )
-        player_life.NotThePlayer(..)
-        | player_life.NotOffered(..)
-        | player_life.NotDead
-        | player_life.NonzeroValue(..) ->
-          Continue(session, [
-            connection_state.log(
-              session:,
-              level: LogWarning,
-              text: player_life.describe(refusal:),
-            ),
-          ])
-      }
+      Continue(session, [
+        connection_state.log(
+          session:,
+          level: LogWarning,
+          text: player_life.describe(refusal:),
+        ),
+      ])
   }
 }
 

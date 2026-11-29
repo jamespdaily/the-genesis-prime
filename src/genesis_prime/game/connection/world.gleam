@@ -60,7 +60,6 @@ import genesis_prime/client_connection.{
   type Answer, type Request, AskMapRun, Continue, Done, FromHandOff, FromMap,
   FromSessions, FromStore,
 }
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/camp
 import genesis_prime/game/character_select
 import genesis_prime/game/chat
@@ -81,6 +80,7 @@ import genesis_prime/game/connection/state.{
 } as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/inventory
 import genesis_prime/game/item_expiry
 import genesis_prime/game/movement
@@ -90,6 +90,7 @@ import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
+import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/shared/top_zone
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{
@@ -108,14 +109,12 @@ pub fn camp_message(
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
-  message message: camp.Message,
+  asked asked: intent_unit.Camp,
 ) -> client_connection.Handled(Session) {
   case
     camp.take(
       camp: entered.camp,
-      message:,
-      body: inner.body,
+      asked:,
       countdown_ms: session.settings.game.camp_countdown_ms,
     )
   {
@@ -144,16 +143,9 @@ pub fn innate_message(
   session session: Session,
   now now: Now,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
-  message message: innate_choice.Message,
+  chosen chosen: InnateIndexChosen,
 ) -> client_connection.Handled(Session) {
-  case
-    innate_choice.take(
-      innate: entered.loadout.innate,
-      message:,
-      body: inner.body,
-    )
-  {
+  case innate_choice.take(innate: entered.loadout.innate, chosen:) {
     Ok(effects) ->
       Continue(
         session,

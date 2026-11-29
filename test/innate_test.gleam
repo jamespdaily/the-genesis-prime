@@ -16,9 +16,8 @@
 ////   `opcode.0x16f` says it never sends the index it already holds.
 
 import client_tables
-import genesis_prime/client_connection.{Undecoded}
 import genesis_prime/game/innate_choice.{NotHeld}
-import genesis_prime/message/bit_stream
+import genesis_prime/message/innate_index_chosen.{InnateIndexChosen}
 import genesis_prime/shared/innate.{
   type Innate, Innate, InnateAlsoAnAbility, NoSpell, Passive, SlotZeroGated,
 }
@@ -253,9 +252,7 @@ fn chosen(
   innate innate: option.Option(Innate),
   index index: Int,
 ) -> Result(List(innate_choice.Effect), innate_choice.Refusal) {
-  innate_choice.take(innate:, message: innate_choice.IndexChosen, body: <<
-    index:size(8),
-  >>)
+  innate_choice.take(innate:, chosen: InnateIndexChosen(innate_index: index))
 }
 
 pub fn index_0_is_taken_with_nothing_written_and_a_debug_line_test() -> Nil {
@@ -282,24 +279,4 @@ pub fn a_player_with_no_innate_is_refused_every_index_test() -> Nil {
     assert chosen(innate: None, index:) == Error(NotHeld(index:, held: 0))
       as "0x1405e7490: the unlocked count is 0 with no innate, so every index is at or above it"
   })
-}
-
-pub fn a_0x16f_body_the_clients_reader_refuses_is_not_decoded_test() -> Nil {
-  use <- owned_test.run(5000)
-  assert innate_choice.take(
-      innate: Some(warrior()),
-      message: innate_choice.IndexChosen,
-      body: <<>>,
-    )
-    == Error(
-      innate_choice.NotDecoded(undecoded: Undecoded(
-        message_id: 0x016F,
-        error: bit_stream.EndOfData,
-      )),
-    )
-    as "opcode.0x16f: the body is one byte"
-  assert string.contains(
-    innate_choice.describe(refusal: NotHeld(index: 1, held: 1)),
-    "1",
-  )
 }

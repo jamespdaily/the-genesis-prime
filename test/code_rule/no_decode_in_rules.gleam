@@ -16,6 +16,7 @@ import gleam/string
 /// connection's rule adds its owner when its modules decode no more.
 pub const enforced: List(Owner) = [
   routing.Link,
+  routing.Unit,
   routing.Character,
   routing.CharacterAfterUnit,
 ]
@@ -53,7 +54,16 @@ pub fn modules(owner owner: Owner) -> List(String) {
         ],
         fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
       )
-    routing.Unit -> []
+    routing.Unit ->
+      list.map(
+        [
+          "movement", "camp", "dash", "cast", "cast/state", "cast/frame",
+          "player_life", "innate_choice", "connection/movement",
+          "connection/casting", "connection/dash", "connection/life",
+          "connection/world",
+        ],
+        fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
+      )
   }
 }
 

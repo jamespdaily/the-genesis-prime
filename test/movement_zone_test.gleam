@@ -12,26 +12,27 @@
 ////   reader would refuse is the refusal.
 
 import character_support
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement.{
-  type State, NotDecoded, Reported, ReportedByTerrainReady,
-  ReportedByZoneChanged,
+  type State, Reported, ReportedByTerrainReady, ReportedByZoneChanged,
 }
 import genesis_prime/game/start_place
 import genesis_prime/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import gleam/int
 import gleam/list
-import gleam/result
 import owned_test
 import place_support
 
 /// The state after the client's 0xF2 with this zone.
 fn terrain_ready(state state: State, zone zone: Int) -> State {
-  let assert Ok(body) =
-    terrain_loaded.encode(TerrainLoaded(world_zone_id: zone))
-    as "the zone is within 15 bits"
   let assert Ok(Reported(state:, world_zone_id:, by:)) =
-    movement.take(state:, message: movement.TerrainReady, body:)
+    movement.take(
+      state:,
+      movement: intent_unit.TerrainReady(loaded: TerrainLoaded(
+        world_zone_id: zone,
+      )),
+    )
     as "a 0xF2 of the client's own shape is accepted"
   assert world_zone_id == zone && by == ReportedByTerrainReady
     as "the report still says the zone the client gave"
@@ -40,14 +41,14 @@ fn terrain_ready(state state: State, zone zone: Int) -> State {
 
 /// The state after the client's 0x63A from `old` to `new`.
 fn zone_changed(state state: State, old old: Int, new new: Int) -> State {
-  let assert Ok(body) =
-    world_zone_changed.encode(WorldZoneChanged(
-      old_world_zone_id: old,
-      new_world_zone_id: new,
-    ))
-    as "the zones are within 15 bits"
   let assert Ok(Reported(state:, world_zone_id:, by:)) =
-    movement.take(state:, message: movement.ZoneChanged, body:)
+    movement.take(
+      state:,
+      movement: intent_unit.ZoneChanged(change: WorldZoneChanged(
+        old_world_zone_id: old,
+        new_world_zone_id: new,
+      )),
+    )
     as "a 0x63A of the client's own shape is accepted"
   assert world_zone_id == new
     && by == ReportedByZoneChanged(old_world_zone_id: old)
@@ -105,20 +106,5 @@ pub fn a_reported_zone_with_no_world_zone_row_is_kept_as_reported_test() -> Nil 
         <> ": 0x63A's new zone is kept as reported"
       }
   })
-  assert result.is_error(
-    movement.take(
-      state: character_support.entered(),
-      message: movement.TerrainReady,
-      body: <<>>,
-    ),
-  )
-    as "a 0xF2 body shorter than its 15 bits is the refusal that ends the connection"
-  let assert Error(NotDecoded(..)) =
-    movement.take(
-      state: character_support.entered(),
-      message: movement.ZoneChanged,
-      body: <<>>,
-    )
-    as "a 0x63A body shorter than its two 15 bits is the refusal that ends the connection"
   Nil
 }

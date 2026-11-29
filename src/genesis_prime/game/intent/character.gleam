@@ -10,9 +10,10 @@
 ////                                  or a message that is not the character's
 //// ```
 
-import genesis_prime/client_connection.{type Undecoded, Undecoded}
+import genesis_prime/client_connection.{type Undecoded}
 import genesis_prime/connection/frame
 import genesis_prime/game/chat
+import genesis_prime/game/intent/reader
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
 import genesis_prime/game/quest
@@ -23,6 +24,7 @@ import genesis_prime/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/message/vendor_purchase.{type VendorPurchase}
+import gleam/result
 
 /// A message the character takes, with what it says.
 pub type Intent {
@@ -63,13 +65,15 @@ pub fn decode(
   message_id message_id: Int,
   body body: BitArray,
 ) -> Result(Intent, Refusal) {
-  case client_message.decode(message_id:, body:) {
-    Error(client_message.UnknownMessage(message_id:)) ->
-      Error(NotTheCharacters(message_id:))
-    Error(client_message.Malformed(message_id:, error:)) ->
-      Error(NotDecoded(Undecoded(message_id:, error:)))
-    Ok(message) -> intent_of(message:)
-  }
+  use message <- result.try(
+    reader.read(
+      message_id:,
+      body:,
+      undecoded: NotDecoded,
+      unknown: fn(message_id) { NotTheCharacters(message_id:) },
+    ),
+  )
+  intent_of(message:)
 }
 
 /// The intent of a message that decoded, or the refusal when the character does not

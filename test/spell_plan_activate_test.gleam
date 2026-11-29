@@ -33,6 +33,7 @@ import gleam/list
 import gleam/option
 import gleam/set
 import gleam/string
+import intent_support
 import owned_test
 import place_support
 import planted_table.{Integer}
@@ -242,7 +243,7 @@ fn activated(
   let assert Ok(#(state, pressed)) =
     cast.activate(
       cast: cast_state.new(),
-      body:,
+      press: intent_support.activation(body:),
       caster:,
       activations:,
       target_of: fn(_) {
@@ -579,7 +580,7 @@ fn pressed_with(
   let assert Ok(#(_, effects)) =
     cast.activate(
       cast: cast_state.new(),
-      body:,
+      press: intent_support.activation(body:),
       caster: cast_state.Caster(..cast_support.caster(), place:),
       activations:,
       target_of: fn(_) {

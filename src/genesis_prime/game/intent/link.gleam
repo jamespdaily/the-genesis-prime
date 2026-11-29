@@ -10,9 +10,10 @@
 ////                                  that is not the link's
 //// ```
 
-import genesis_prime/client_connection.{type Undecoded, Undecoded}
+import genesis_prime/client_connection.{type Undecoded}
 import genesis_prime/connection/frame.{type FrameError}
 import genesis_prime/game/dropped
+import genesis_prime/game/intent/reader
 import genesis_prime/message/client_message
 import genesis_prime/message/create_character.{type CreateCharacter}
 import genesis_prime/message/create_character_carrier.{
@@ -65,13 +66,15 @@ pub fn decode(
   message_id message_id: Int,
   body body: BitArray,
 ) -> Result(Intent, Refusal) {
-  case client_message.decode(message_id:, body:) {
-    Error(client_message.UnknownMessage(message_id:)) ->
-      Error(NotTheLinks(message_id:))
-    Error(client_message.Malformed(message_id:, error:)) ->
-      Error(NotDecoded(Undecoded(message_id:, error:)))
-    Ok(message) -> intent_of(message:)
-  }
+  use message <- result.try(
+    reader.read(
+      message_id:,
+      body:,
+      undecoded: NotDecoded,
+      unknown: fn(message_id) { NotTheLinks(message_id:) },
+    ),
+  )
+  intent_of(message:)
 }
 
 /// The intent of a message that decoded, or the refusal when the link does not

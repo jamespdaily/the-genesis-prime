@@ -87,6 +87,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import intent_support
 import place_support
 import quest_support
 import spell_tables
@@ -975,8 +976,7 @@ pub fn key_raw_in(
     cast.take(
       target_of: nothing_shown,
       cast: state,
-      message: cast_state.KeyHeld,
-      body: hold_body(bag_index:, target: 0, held:),
+      asked: intent_support.held(body: hold_body(bag_index:, target: 0, held:)),
       caster: caster(),
       plans:,
       now: at(ms:),
@@ -1260,8 +1260,12 @@ pub fn pressed_counting(
     cast.take(
       target_of: creature_in_sight,
       cast: state,
-      message: cast_state.Pressed,
-      body: press_body(client_cast_id: 9, bag_index:, target:, press: 1),
+      asked: intent_support.pressed(body: press_body(
+        client_cast_id: 9,
+        bag_index:,
+        target:,
+        press: 1,
+      )),
       caster:,
       plans:,
       now: at(ms:),
@@ -1295,8 +1299,7 @@ pub fn cancelled_in(
   cast.take(
     target_of: nothing_shown,
     cast: state,
-    message: cast_state.Cancelled,
-    body: cancel_body(cast_id:, reason:, bit:),
+    asked: intent_support.cancelled(body: cancel_body(cast_id:, reason:, bit:)),
     caster: caster(),
     plans:,
     now: at(ms:),
@@ -3117,8 +3120,7 @@ pub fn interaction_answered(
   cast.take(
     target_of: nothing_shown,
     cast: state,
-    message: cast_state.Answered,
-    body:,
+    asked: intent_support.answered(body:),
     caster:,
     plans: plans(),
     now: at(ms:),

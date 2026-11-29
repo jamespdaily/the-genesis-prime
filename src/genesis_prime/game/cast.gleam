@@ -8,7 +8,7 @@
 ////
 //// ```
 //// client         connection (this rule)                         viewers' connections
-//// 0x9a press ──▶ decode; bag index ─▶ the ability's tree (genesis_prime/shared/spell_plan)
+//// 0x9a press ──▶ bag index ─▶ the ability's tree (genesis_prime/shared/spell_plan)
 ////                an open threshold of the ability ─▶ the stage its index names
 ////                a refusal of the client's own checks ──▶ 0x7fc {client id, Spell4 id, result}
 ////                the spell's cast conditions last (CasterCast 151, TargetCast 281)
@@ -39,7 +39,6 @@
 //// - The cancel is 0x801: the cast ends, its timers cancelled, 0x7fe to all (`opcode.0x801`).
 //// - A cast's news goes to the map once as `Broadcast`; a viewer writes a cast it knows.
 
-import genesis_prime/client_connection
 import genesis_prime/game/cast/control as cast_control
 import genesis_prime/game/cast/cost as cast_cost
 import genesis_prime/game/cast/frame as cast_frame
@@ -52,32 +51,32 @@ import genesis_prime/game/cast/state.{
   type Activating, type ActivationStart, type AdvanceWith, type Aimed,
   type AimedPress, type Applied, type Caster, type Effect, type Fact,
   type HeldProc, type Holder, type Interaction, type ItemAtPlace, type ItemPress,
-  type Lingering, type Listed, type Live, type Message, type Paid,
-  type PressRefusal, type PressTarget, type PressedFrom, type ProcHold,
-  type ProxyTickAsked, type Reached, type Refusal, type Resolution,
-  type Restricting, type Role, type Standing, type StandingKey, type State,
-  type Struck, type TargetVerdict, type TickAsked, type Used, type UsedUnit,
-  Accept, Activated, Activating, Activation, ActivationStart, Aimed, AimedPress,
-  AnswerSucceeded, Answered, AwaitingAnswer, Base, Broadcast, Cancelled,
-  CannotTell, CastClears, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
-  Child, CooldownEnds, CooldownKept, CooldownModifierEnds,
-  CooldownModifierStarts, Deflected, Described, Finish, ForcedMoveStart, Frames,
-  GateFails, Go, GoAsked, Healing, Held, HeldProc, Hit, Hold, HoldForCast,
-  Holding, Immune, Item, ItemAtPlace, ItemPress, KeyHeld, Lingering, Listed,
-  Live, Log, ModifierEnd, ModifierStart, NoClientCastId, NoInteraction,
-  NoInteractionWaits, NoItemSpell, NodesEnd, NotBuilt, NotDecoded,
-  NotSentByClient, OnCaster, OnPlayer, Passive, Plain, PlayerChangeEnd,
-  PressNotBuilt, PressRefused, Pressed, PressedAt, ProcDue, QuestAdvanceDue,
-  QuestAdvanced, QuestButton, Reached, Refuse, RepeatHeld, Resolution,
-  ResourceMoved, RestrictionEnd, Send, Shortcut, ShortcutCast, Stage, Standing,
-  StandingKey, StartChild, StartHeld, Started, StartedMoving, Starts, State,
-  StateEnd, StealthChanged, Strike, TargetModifierStart, Threshold, Tick,
-  UnbuiltItemSpell, UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell,
-  UnknownAnswer, UnknownCancel, UnreadItemPrerequisite, UnreadLinkPrerequisite,
-  UnreadPrerequisite, UnreadShortcutPick, UsedUnit, WindowEnd, WithCast,
-  WithNothing, WithUse, WrongAnswerSpell,
+  type Lingering, type Listed, type Live, type Paid, type PressRefusal,
+  type PressTarget, type PressedFrom, type ProcHold, type ProxyTickAsked,
+  type Reached, type Refusal, type Resolution, type Restricting, type Role,
+  type Standing, type StandingKey, type State, type Struck, type TargetVerdict,
+  type TickAsked, type Used, type UsedUnit, Accept, Activated, Activating,
+  Activation, ActivationStart, Aimed, AimedPress, AnswerSucceeded,
+  AwaitingAnswer, Base, Broadcast, CannotTell, CastClears, CasterChangeEnds,
+  CasterChangeStarts, ChargeLevel, Child, CooldownEnds, CooldownKept,
+  CooldownModifierEnds, CooldownModifierStarts, Deflected, Described, Finish,
+  ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing, Held, HeldProc, Hit,
+  Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace, ItemPress, Lingering,
+  Listed, Live, Log, ModifierEnd, ModifierStart, NoClientCastId, NoInteraction,
+  NoInteractionWaits, NoItemSpell, NodesEnd, NotBuilt, NotSentByClient, OnCaster,
+  OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused,
+  PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, Reached,
+  Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut,
+  ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld, Started,
+  StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
+  TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
+  UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
+  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
+  UnreadShortcutPick, UsedUnit, WindowEnd, WithCast, WithNothing, WithUse,
+  WrongAnswerSpell,
 } as cast_state
 import genesis_prime/game/cast/tick as cast_tick
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/item_use
 import genesis_prime/game/proc
 import genesis_prime/game/quest_advance
@@ -119,29 +118,30 @@ import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 
-/// The caster's 0x9a, 0x4DB or 0x801, decoded and decided: the new state and what
+/// The caster's 0x9a, 0x4DB, 0x801 or 0x805, decided: the new state and what
 /// the connection must do, or the refusal that ends the connection. `now` is the
 /// time of the input; the plans give each ability's tree, and `target_of` says what the
 /// unit a press names is to the caster's connection (its picture), which the spell's
 /// targeting kind judges (genesis_prime/game/cast/press `at_a_unit`).
 pub fn take(
   cast cast: State,
-  message message: Message,
-  body body: BitArray,
+  asked asked: intent_unit.Cast,
   caster caster: Caster,
   plans plans: Plans,
   target_of target_of: fn(Int) -> activate.Target,
   now now: Now,
 ) -> Result(#(State, List(Effect)), Refusal) {
   let now_ms = now.monotonic_ms
-  case message {
-    Pressed -> pressed(cast:, body:, caster:, plans:, target_of:, now:)
-    KeyHeld -> key_held(cast:, body:, caster:, plans:, target_of:, now:)
-    Cancelled ->
-      cancelled(cast:, body:, caster:, now:)
+  case asked {
+    intent_unit.Pressed(press:) ->
+      pressed(cast:, press:, caster:, plans:, target_of:, now:)
+    intent_unit.KeyHeld(hold:) ->
+      key_held(cast:, change: hold, caster:, plans:, target_of:, now:)
+    intent_unit.Cancelled(cancel:) ->
+      cancelled(cast:, cancel:, caster:, now:)
       |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })
-    Answered ->
-      answered(cast:, body:, caster:, now_ms:)
+    intent_unit.Answered(answer:) ->
+      answered(cast:, answer:, caster:, now_ms:)
       |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })
   }
   |> result.map(fn(taken) { continued(taken:, caster:, now_ms:) })
@@ -150,7 +150,7 @@ pub fn take(
   })
 }
 
-/// The caster's 0x97, the right-click of a unit, decoded and decided: the client's cast
+/// The caster's 0x97, the right-click of a unit, decided: the client's cast
 /// of the unit's activate spell (`opcode.0x97`). `target_of` says what the unit the
 /// message names is to the caster's connection (its picture), and `caster_radius` is the
 /// hit radius of the caster's own body, which the range check takes beside the target's.
@@ -159,7 +159,7 @@ pub fn take(
 /// cast does, for the activate cast time (`cast_press.activation_spell`), and its last go raises `Activated`.
 pub fn activate(
   cast cast: State,
-  body body: BitArray,
+  press press: cast_activate.CastActivate,
   caster caster: Caster,
   activations activations: activate.Activations,
   target_of target_of: fn(Int) -> activate.Target,
@@ -169,7 +169,7 @@ pub fn activate(
   let now_ms = now.monotonic_ms
   activation_pressed(
     cast:,
-    body:,
+    press:,
     caster:,
     activations:,
     target_of:,
@@ -183,7 +183,7 @@ pub fn activate(
 }
 
 /// The caster's 0x943, the use of an item the client sends from StartItemUseCast
-/// (`opcode.0x943`), decoded and decided: the client's cast of the item's spell at the unit
+/// (`opcode.0x943`), decided: the client's cast of the item's spell at the unit
 /// it names. `held_at` says which item the caster holds at a place, `check` is the client's
 /// own checks of the item (genesis_prime/game/item_use `check`, given the target's
 /// checklist index), `target_of` says what the unit the message names is to the caster's
@@ -202,7 +202,7 @@ pub fn activate(
 /// that time.
 pub fn use_item(
   cast cast: State,
-  body body: BitArray,
+  press press: item_use_message.ItemUse,
   caster caster: Caster,
   held_at held_at: fn(ItemPlace) -> Option(ItemAtPlace),
   check check: fn(
@@ -223,7 +223,7 @@ pub fn use_item(
   let now_ms = now.monotonic_ms
   item_used(
     cast:,
-    body:,
+    press:,
     caster:,
     held_at:,
     check:,
@@ -294,7 +294,7 @@ type ItemDecided {
 
 fn item_used(
   cast cast: State,
-  body body: BitArray,
+  press press: item_use_message.ItemUse,
   caster caster: Caster,
   held_at held_at: fn(ItemPlace) -> Option(ItemAtPlace),
   check check: fn(
@@ -312,11 +312,6 @@ fn item_used(
   caster_radius caster_radius: Float,
   now_ms now_ms: Int,
 ) -> Result(ItemDecided, Refusal) {
-  use press <- result.try(
-    item_use_message.decode(body)
-    |> client_connection.decoded(message_id: item_use_message.message_id)
-    |> result.map_error(NotDecoded),
-  )
   use <- bool.guard(
     when: press.client_cast_id == 0,
     return: Error(NoClientCastId),
@@ -705,7 +700,7 @@ fn item_cast_group(
 }
 
 /// The caster's 0x9d, the press of the button a type 11 objective gave it (`opcode.0x9d`),
-/// decoded and decided. A spell the caster holds no button for is refused with result 1
+/// decided. A spell the caster holds no button for is refused with result 1
 /// (`UnableToCreateSpell`), as the client refuses a press of a shortcut it does not hold
 /// (`0x14039b340`); one of the self-aimed spells the objectives name casts on the caster
 /// as any cast does, and its first go raises `ShortcutCast`. A spell that takes a unit
@@ -716,7 +711,7 @@ fn item_cast_group(
 /// creatures' activate picks, which a cast group reads.
 pub fn shortcut(
   cast cast: State,
-  body body: BitArray,
+  press press: cast_objective_ability.CastObjectiveAbility,
   caster caster: Caster,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
   held held: Set(Int),
@@ -729,7 +724,7 @@ pub fn shortcut(
   let now_ms = now.monotonic_ms
   shortcut_pressed(
     cast:,
-    body:,
+    press:,
     caster:,
     shortcuts:,
     held:,
@@ -747,7 +742,7 @@ pub fn shortcut(
 
 fn shortcut_pressed(
   cast cast: State,
-  body body: BitArray,
+  press press: cast_objective_ability.CastObjectiveAbility,
   caster caster: Caster,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
   held held: Set(Int),
@@ -757,11 +752,6 @@ fn shortcut_pressed(
   caster_radius caster_radius: Float,
   now_ms now_ms: Int,
 ) -> Result(#(State, List(Effect)), Refusal) {
-  use press <- result.try(
-    cast_objective_ability.decode(body)
-    |> client_connection.decoded(message_id: cast_objective_ability.message_id)
-    |> result.map_error(NotDecoded),
-  )
   use <- bool.guard(
     when: press.client_cast_id == 0,
     return: Error(NoClientCastId),
@@ -1055,17 +1045,12 @@ fn aimed_in_range(
 /// a spell and one the server cannot pick for are logged and change nothing.
 pub fn activate_unit(
   cast cast: State,
-  body body: BitArray,
+  used used: client_activate_unit.ClientActivateUnit,
   caster caster: Caster,
   activations activations: activate.Activations,
   unit_of unit_of: fn(Int) -> Result(UsedUnit, Nil),
   caster_radius caster_radius: Float,
-) -> Result(List(Effect), Refusal) {
-  use used <- result.map(
-    client_activate_unit.decode(body)
-    |> client_connection.decoded(message_id: client_activate_unit.message_id)
-    |> result.map_error(NotDecoded),
-  )
+) -> List(Effect) {
   let unit_id = used.unit_id
   let declined = fn(why) {
     [
@@ -1169,18 +1154,13 @@ pub fn activate_unit(
 
 fn activation_pressed(
   cast cast: State,
-  body body: BitArray,
+  press press: cast_activate.CastActivate,
   caster caster: Caster,
   activations activations: activate.Activations,
   target_of target_of: fn(Int) -> activate.Target,
   caster_radius caster_radius: Float,
   now_ms now_ms: Int,
 ) -> Result(#(State, List(Effect)), Refusal) {
-  use press <- result.try(
-    cast_activate.decode(body)
-    |> client_connection.decoded(message_id: cast_activate.message_id)
-    |> result.map_error(NotDecoded),
-  )
   use <- bool.guard(
     when: press.client_cast_id == 0,
     return: Error(NoClientCastId),
@@ -2254,17 +2234,12 @@ fn released(
 
 fn pressed(
   cast cast: State,
-  body body: BitArray,
+  press press: cast_ability.CastAbility,
   caster caster: Caster,
   plans plans: Plans,
   target_of target_of: fn(Int) -> activate.Target,
   now now: Now,
 ) -> Result(#(State, List(Effect)), Refusal) {
-  use press <- result.try(
-    cast_ability.decode(body)
-    |> client_connection.decoded(message_id: cast_ability.message_id)
-    |> result.map_error(NotDecoded),
-  )
   use <- bool.guard(
     when: press.client_cast_id == 0,
     return: Error(NoClientCastId),
@@ -2349,17 +2324,12 @@ fn pressed(
 /// (`cast.hold_stop`).
 fn key_held(
   cast cast: State,
-  body body: BitArray,
+  change change: ability_hold.AbilityHold,
   caster caster: Caster,
   plans plans: Plans,
   target_of target_of: fn(Int) -> activate.Target,
   now now: Now,
 ) -> Result(#(State, List(Effect)), Refusal) {
-  use change <- result.try(
-    ability_hold.decode(body)
-    |> client_connection.decoded(message_id: ability_hold.message_id)
-    |> result.map_error(NotDecoded),
-  )
   let now_ms = now.monotonic_ms
   Ok(
     case
@@ -2796,15 +2766,10 @@ fn refused_press(
 
 fn cancelled(
   cast cast: State,
-  body body: BitArray,
+  cancel cancel: CancelCast,
   caster caster: Caster,
   now now: Now,
 ) -> Result(#(State, List(Effect)), Refusal) {
-  use cancel <- result.try(
-    cancel_cast.decode(body)
-    |> client_connection.decoded(message_id: cancel_cast.message_id)
-    |> result.map_error(NotDecoded),
-  )
   let reason = cast_result.to_value(cancel.reason)
   use <- bool.guard(
     when: !{
@@ -2833,17 +2798,10 @@ fn cancelled(
 /// another spell or a result the client never sends is refused.
 fn answered(
   cast cast: State,
-  body body: BitArray,
+  answer answer: client_side_interaction_result.ClientSideInteractionResult,
   caster caster: Caster,
   now_ms now_ms: Int,
 ) -> Result(#(State, List(Effect)), Refusal) {
-  use answer <- result.try(
-    client_side_interaction_result.decode(body)
-    |> client_connection.decoded(
-      message_id: client_side_interaction_result.message_id,
-    )
-    |> result.map_error(NotDecoded),
-  )
   let cast_id = answer.cast_id
   use <- bool.guard(
     when: interaction_result.to_value(answer.result) > 3,

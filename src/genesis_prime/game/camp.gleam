@@ -47,23 +47,12 @@
 //// - **Nothing is stored.** A crash of the connection ends the camp with the
 ////   connection.
 
-import genesis_prime/client_connection
 import genesis_prime/connection/frame.{type Frame, Frame}
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/message/bit_stream
 import genesis_prime/message/camp_countdown.{CampCountdown}
-import genesis_prime/message/camp_finished
-import genesis_prime/message/camp_request
 import gleam/bool
 import gleam/result
-
-/// The camp messages of the player in the world, which the client sends inside
-/// 0x038C (genesis_prime/game/routing's table says which id is which).
-pub type Message {
-  /// 0x00BF, the request to start or cancel the camp.
-  CampAsked
-  /// 0x00C0, the camp is finished.
-  CampOver
-}
 
 /// What a camp message makes the game connection's rule carry out.
 pub type Effect {
@@ -97,8 +86,6 @@ pub type Decision {
 pub type Refusal {
   /// 0xC0 with no camp running (opcode.0xc0).
   FinishedWithNoCamp
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: client_connection.Undecoded)
 }
 
 /// No camp: the state of a player who has just entered the world.
@@ -130,35 +117,25 @@ pub fn finished(camp camp: Camp) -> Result(Decision, Refusal) {
 /// What one camp message does: 0xBF is what `requested` makes of it, answered
 /// with 0x92 for a start (`countdown_ms` is the setting's) and with nothing for
 /// a cancel, and 0xC0 is what `finished` makes of it, which leaves the world.
-/// A body the client's reader would refuse, or a 0xC0 with no camp, is the
-/// refusal that ends the connection.
+/// A 0xC0 with no camp is the refusal that ends the connection.
 pub fn take(
   camp camp: Camp,
-  message message: Message,
-  body body: BitArray,
+  asked asked: intent_unit.Camp,
   countdown_ms countdown_ms: Int,
 ) -> Result(#(Camp, List(Effect)), Refusal) {
-  case message {
-    CampAsked ->
-      camp_request.decode(body)
-      |> client_connection.decoded(message_id: camp_request.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(decoded) {
-        let #(running, decision) =
-          requested(camp:, start: decoded.start == 1, countdown_ms:)
-        case decision {
-          Answer(countdown_ms:) -> #(running, [
-            Write(frame: countdown_frame(countdown_ms)),
-          ])
-          Cancelled | Ignored -> #(running, [])
-          Finished -> panic as "the camp's rule answers a request with no finish"
-        }
-      })
-    CampOver ->
-      camp_finished.decode(body)
-      |> client_connection.decoded(message_id: camp_finished.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.try(fn(_message) { finished(camp:) })
+  case asked {
+    intent_unit.CampAsked(request:) -> {
+      let #(running, decision) =
+        requested(camp:, start: request.start == 1, countdown_ms:)
+      case decision {
+        Answer(countdown_ms:) ->
+          Ok(#(running, [Write(frame: countdown_frame(countdown_ms))]))
+        Cancelled | Ignored -> Ok(#(running, []))
+        Finished -> panic as "the camp's rule answers a request with no finish"
+      }
+    }
+    intent_unit.CampOver(..) ->
+      finished(camp:)
       |> result.map(fn(decision) {
         case decision {
           Finished -> #(camp, [LeaveWorld])
@@ -192,9 +169,6 @@ fn countdown_frame(countdown_ms: Int) -> Frame {
 
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
-  case refusal {
-    FinishedWithNoCamp ->
-      "0x00C0 holds a finished camp, but no camp is running: the client sends it only for a camp the server started"
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
-  }
+  let FinishedWithNoCamp = refusal
+  "0x00C0 holds a finished camp, but no camp is running: the client sends it only for a camp the server started"
 }
