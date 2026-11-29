@@ -1,7 +1,7 @@
 //// The player's buy from the open vendor, the client's 0x00BE, and buy back of an entry of
 //// their buyback list, the client's 0x00BB: features of the game connection's rule
 //// (genesis_prime/game/connection) taken from inside 0x038C with the player in the world.
-//// The sequence is genesis_prime/game/connection/vendor_purchase's.
+//// The sequence is genesis_prime/game/character_rule's.
 ////
 //// ```
 //// 0x00BE {unique id, quantity} ─▶ take(body, items, currencies, opened, ...)
@@ -56,7 +56,7 @@
 ////   "Bought <item>" (Vendor.lua OnItemAdded l.733, `ktVendorRespondEvent`).
 //// - **The buy back, 0x00BB {buyback id}**, is taken under the conditions of 0xBE
 ////   (`opcode.0xbb`), so checks 1 to 4, 7 and 8 and their codes are the buy's. The entry is
-////   one of the player's buyback list (`character.Buyback`), not of a vendor's stock: an id
+////   one of the player's buyback list (`buyback.Buyback`), not of a vendor's stock: an id
 ////   the list does not hold is 14 Vendor_UnknownItem, and the entry's Item2 is returned for
 ////   the amount the sale paid, in the currency it paid, at whichever vendor is open. The
 ////   answer is the buy's, with
@@ -81,7 +81,7 @@
 //// | the store changes nothing or refuses a place | 0x106 5, a warning, items and credits as before |
 //// | the connection ends while the store works | the store finishes or rolls back; the next login loads whichever |
 
-import genesis_prime/game/character.{type Buyback, Buyback}
+import genesis_prime/game/buyback.{type Buyback, Buyback}
 import genesis_prime/game/chat
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction

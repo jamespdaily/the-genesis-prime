@@ -11,10 +11,16 @@
 ////   play and are made into the unit at its start.
 //// - **`QuestsKind` carries the quest view and the spell buttons the client holds** (7a2): what
 ////   the unit reads of the log (`state.quests_of`, the departures a use opens) and the spells a
-////   press may cast for an open objective (`cast.shortcut`). 7b1 adds the items and the gear.
+////   press may cast for an open objective (`cast.shortcut`).
+//// - **`ItemsKind` carries the held items and `GearKind` what the worn items give**: the unit
+////   reads the items to find the item a press names and to check a prerequisite, and the gear
+////   for the weapon, the properties, the look and the standing spells. A level that changes
+////   what the worn items give is a `GearKind` copy after the `LevelKind` copy.
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/shared/quest_view.{type QuestView}
+import genesis_prime/shared/worn_gear.{type Gear}
+import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{type EldanAugmentationId, type Spell4BaseId}
 import gleam/set.{type Set}
 
@@ -23,6 +29,8 @@ pub type Kind {
   BarsKind
   LevelKind
   QuestsKind
+  ItemsKind
+  GearKind
 }
 
 /// What one copy holds.
@@ -31,16 +39,23 @@ pub type Change {
   BarsChanged(bars: Bars)
   /// The quest view and the buttons the unit reads, whole.
   QuestsChanged(quests: Quests)
-  /// The player reached `level`: the unit sets stat 10, its properties and the gear's bases at
-  /// it, writes 0x938, then `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and
-  /// the frames the kill that rose the level made for its objectives, which must follow 0x938:
-  /// part 0 row C; they come before the gear's 0x93a, an order the server chose: the client reads
-  /// none, since 0x93a only raises one throttled `PersonaUpdateCharacterStats` that no quest
-  /// listener hears, `0x1403da360`), tells its
-  /// viewers the news of the level, and then writes the gear's bases at the level (0x93a, and
-  /// the viewers' news of the bases): the order the experience wrote them in before the
-  /// copy. The gear it reads is `entered.character.gear` until 7b1 gives it a copy.
-  LevelChanged(level: Int, after_stat: List(Frame))
+  /// The items the player holds, whole.
+  ItemsChanged(items: List(HeldItem))
+  /// What the worn items give, whole: the unit writes the look and the properties that follow
+  /// it, then the standing spells.
+  GearChanged(gear: Gear)
+  /// The player reached `level`: the unit sets stat 10 and its properties, writes 0x938, then
+  /// `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and the frames the kill that
+  /// rose the level made for its objectives, which must follow 0x938: part 0 row C), tells its
+  /// viewers the news of the level, and then writes the bases of `gear` at the level (0x93a and
+  /// the viewers' news of them). The gear is what the worn items give at the level, held from
+  /// then at `gear_revision`; the unit writes none of its look or standing spells.
+  LevelChanged(
+    level: Int,
+    gear: Gear,
+    gear_revision: Int,
+    after_stat: List(Frame),
+  )
 }
 
 /// The tiers above 1 and the AMPs the player holds in the active set: what a press reads
@@ -64,7 +79,33 @@ pub type Quests {
 /// unit is made with the character's, so a copy sent to a unit that left leaves no barrier
 /// waiting on the next one.
 pub type Revisions {
-  Revisions(bars: Int, level: Int, quests: Int)
+  Revisions(bars: Int, level: Int, quests: Int, items: Int, gear: Int)
+}
+
+/// The revision held or sent of `kind`.
+pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
+  case kind {
+    BarsKind -> revisions.bars
+    LevelKind -> revisions.level
+    QuestsKind -> revisions.quests
+    ItemsKind -> revisions.items
+    GearKind -> revisions.gear
+  }
+}
+
+/// `revisions` with the revision of `kind` set.
+pub fn with_revision(
+  revisions revisions: Revisions,
+  kind kind: Kind,
+  revision revision: Int,
+) -> Revisions {
+  case kind {
+    BarsKind -> Revisions(..revisions, bars: revision)
+    LevelKind -> Revisions(..revisions, level: revision)
+    QuestsKind -> Revisions(..revisions, quests: revision)
+    ItemsKind -> Revisions(..revisions, items: revision)
+    GearKind -> Revisions(..revisions, gear: revision)
+  }
 }
 
 /// The kind a change is of.
@@ -73,5 +114,7 @@ pub fn kind_of(change change: Change) -> Kind {
     BarsChanged(..) -> BarsKind
     LevelChanged(..) -> LevelKind
     QuestsChanged(..) -> QuestsKind
+    ItemsChanged(..) -> ItemsKind
+    GearChanged(..) -> GearKind
   }
 }

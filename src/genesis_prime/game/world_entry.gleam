@@ -144,11 +144,10 @@ import genesis_prime/game/ability_book
 import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
 import genesis_prime/game/barrier.{type Barrier}
+import genesis_prime/game/buyback.{type Buyback, Buyback}
 import genesis_prime/game/camp
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/character.{
-  type Buyback, Buyback, Saves, State as CharacterState,
-}
+import genesis_prime/game/character.{Saves, State as CharacterState}
 import genesis_prime/game/character_state
 import genesis_prime/game/chat
 import genesis_prime/game/client_casts
@@ -1120,6 +1119,8 @@ pub fn joined(
               copies: copies.entering(
                 bars: limited_action_set.held_bars(saved: action_sets),
                 quests: character.quests_copy(quests:, buttons:),
+                items:,
+                gear: worn,
                 revisions: carried.sent,
               ),
               entered_at: place,
@@ -1784,7 +1785,13 @@ fn attachment(
     Some(#(left, kept)) -> #(left, kept)
     None -> #(
       address,
-      barrier.new(revisions: Revisions(bars: 0, level: 0, quests: 0)),
+      barrier.new(revisions: Revisions(
+        bars: 0,
+        level: 0,
+        quests: 0,
+        items: 0,
+        gear: 0,
+      )),
     )
   }
 }

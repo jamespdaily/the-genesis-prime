@@ -6,7 +6,7 @@ import character_tables
 import game_connection_support as connection_support
 import genesis_prime/client_connection.{type Answer, type Request, FromStore}
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character
+import genesis_prime/game/buyback
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/shown
@@ -248,13 +248,13 @@ pub fn frames(effects effects: List(Effect)) -> List(Frame) {
 pub fn buyback_listing(
   first_id first_id: Int,
   count count: Int,
-) -> character.Buyback {
-  character.Buyback(
+) -> buyback.Buyback {
+  buyback.Buyback(
     next_id: first_id + count,
     entries: list.map(
       number_support.counting(from: first_id, count:),
       fn(buyback_id) {
-        character.BuybackEntry(
+        buyback.BuybackEntry(
           buyback_id:,
           item2_id: id.Item2Id(14_838),
           quantity: 1,

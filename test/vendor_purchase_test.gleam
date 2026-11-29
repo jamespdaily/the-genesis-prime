@@ -36,7 +36,7 @@ import character_tables
 import facts_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/game/character.{type Buyback, Buyback, BuybackEntry}
+import genesis_prime/game/buyback.{type Buyback, Buyback, BuybackEntry}
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction.{Player}
 import genesis_prime/game/player_life.{type Life}

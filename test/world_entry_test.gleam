@@ -9,6 +9,7 @@
 ////   whose choice objectives are QuestObjective 21328 and 21329 of Quest2 10528.
 
 import character_tables
+import genesis_prime/game/buyback
 import genesis_prime/game/character
 import genesis_prime/game/currency
 import genesis_prime/game/player_life
@@ -158,8 +159,8 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
       now: world_entry_support.now(),
     )
   let sold =
-    character.Buyback(next_id: 4, entries: [
-      character.BuybackEntry(
+    buyback.Buyback(next_id: 4, entries: [
+      buyback.BuybackEntry(
         buyback_id: 3,
         item2_id: Item2Id(20_791),
         quantity: 2,

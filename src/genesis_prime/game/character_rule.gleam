@@ -1,6 +1,6 @@
 //// The character's rule (the Design of #1483, 4.2): a message in, the new state and what to
-//// carry out, in order. Part 7a1 decides experience, level and the bars; part 7a2 the quests,
-//// the objectives, the turn-in and the save; the later parts add the rest.
+//// carry out, in order: experience, level and bars, quests and objectives, the turn-in and the
+//// save, and the items, currencies, vendors and items that run out.
 ////
 //// ```
 //// step(State, Rules, Now, Message) ─▶ #(State, List(Out))
@@ -10,14 +10,18 @@
 ////        unchanged    ─▶ ToLink(Settled(seq, the answer's frames)) at once
 ////   Event(from, Killed(credit)), Credited(credited) ─▶ experience.credited, then
 ////        no rise ─▶ ToLink(Frames([0x1ac]))   (held while a Level is unapplied)
-////        a rise  ─▶ ToUnit(Copy(r+1, LevelChanged(level, after_stat), before: [0x1ac])), and
-////                   the character's own frames are held until `Applied`
+////        a rise  ─▶ ToUnit(Copy(r+1, LevelChanged(level, gear, after_stat), before: [0x1ac])),
+////                   and the character's own frames are held until `Applied`
 ////   Applied(from, kind, revision), Attached(address, revisions) ─▶ genesis_prime/game/barrier
 ////   Event(from, facts, Killed | Counted | Advanced | Moved), HeldChanged(facts)
 ////        ─▶ the experience (a kill), then objective.advance and objective.settle against `facts`:
-////           the progress and state frames, the button frames, the quest deadline's move,
+////           the progress, state and button frames, the quest deadline's move,
 ////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
+////   Forwarded(seq, Inventory | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
+////   CurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
+////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
+////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
@@ -27,9 +31,9 @@
 ////
 //// - **A message of the unit is taken only from the attached unit** (`State.unit`, Design 4.2a):
 ////   `Event` and `Applied` from another address are dropped with a log line.
-//// - **The character decides and the unit applies.** The level, the experience, the bars and
-////   the points spent are the character's; the unit reads the level as its stat 10 and the
-////   bars as a copy (genesis_prime/game/copies).
+//// - **The character decides and the unit applies.** The level, experience, bars, points spent,
+////   items and what they give are the character's; the unit reads the level as its stat 10 and
+////   the rest as copies (genesis_prime/game/copies).
 //// - **Every effect is an `Out` in the order made**; the host carries each out at once and
 ////   takes the unit's `Applied` before the next input.
 
@@ -39,19 +43,24 @@ import genesis_prime/game/ability_book
 import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
 import genesis_prime/game/barrier.{type Release, type Wait, Settled, Wait}
+import genesis_prime/game/buyback.{type Buyback}
 import genesis_prime/game/character.{type State, State}
 import genesis_prime/game/character_ask
 import genesis_prime/game/character_state
 import genesis_prime/game/chat
 import genesis_prime/game/connection/frames as connection_frames
+import genesis_prime/game/currency
 import genesis_prime/game/deadline_timer.{type DeadlineTimer}
 import genesis_prime/game/dev_command
+import genesis_prime/game/equip_requirement
 import genesis_prime/game/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
 import genesis_prime/game/gear
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/interaction
+import genesis_prime/game/inventory
+import genesis_prime/game/item_expiry
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/movement
 import genesis_prime/game/objective.{type ScriptRows}
@@ -60,20 +69,26 @@ import genesis_prime/game/quest
 import genesis_prime/game/quest_advance
 import genesis_prime/game/quest_log
 import genesis_prime/game/quest_turn_in
+import genesis_prime/game/reward_property
 import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/game/target_group
 import genesis_prime/game/tutorial.{type Chain}
 import genesis_prime/game/vendor.{type Vendors}
+import genesis_prime/game/vendor_purchase
+import genesis_prime/game/vendor_sale
 import genesis_prime/game/vendor_trade
 import genesis_prime/link/message as link_message
 import genesis_prime/message/action_set_save.{type ActionSetSave}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/quest_turn_in as quest_turn_in_message
+import genesis_prime/message/vendor_buyback
+import genesis_prime/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/shared/amp_spec
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/copy.{
-  BarsChanged, BarsKind, LevelChanged, LevelKind, QuestsChanged, QuestsKind,
+  BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
+  QuestsChanged,
 }
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/loadout.{type Loadout}
@@ -86,16 +101,20 @@ import genesis_prime/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
 }
-import genesis_prime/store.{type AccountId}
+import genesis_prime/store.{type AccountId, type HeldItem}
 import genesis_prime/table/creature2
+import genesis_prime/table/currency_type
+import genesis_prime/table/id.{type Item2Id, CurrencyTypeId}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/unit_address
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
+import gleam/string
 
 /// What the rule reads besides the state: the client's tables and the game numbers, and the
 /// loadout the character entered with (the bag slots the abilities of a level go into),
@@ -169,6 +188,12 @@ pub type Out {
   /// A development command line the tables allow, to be run by the host after what came
   /// before it; always the last out of its step.
   RunCommand(command: dev_command.Command)
+  /// Start or cancel the item expiry timer, for the earliest moment a held item runs out.
+  MovesItemExpiry(move: DeadlineTimer)
+  /// The connection ends with this error line and nothing written to the client: a message its
+  /// own code never sends, or the server's own state broken. The player's place is saved as in
+  /// the world. It ends the step.
+  Breaks(text: String)
 }
 
 /// One message in, the new state and what to carry out, in order.
@@ -186,11 +211,20 @@ pub fn step(
         False -> dropped(state:, what: "an event")
         True -> event_taken(state:, rules:, now:, facts:, event:)
       }
+    character_message.Expiring(facts:) -> expiring(state:, rules:, now:, facts:)
+    character_message.ItemsGiven(facts:, item2_id:, count:, logged_as:) ->
+      given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
+    character_message.CurrencySet(currency_type_id:, amount:) ->
+      currency_chosen(state:, rules:, currency_type_id:, amount:)
+    character_message.ItemsSpent(items:, frames:) ->
+      spent(state:, now:, items:, frames:)
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
     character_message.HeldChanged(facts:) -> {
       let #(state, told) = settled_by(state:, rules:, now:, facts:)
-      event_outs(state:, told:)
+      let #(state, outs) = event_outs(state:, told:)
+      let #(state, geared, _) = gear_copied(state:, rules:)
+      #(state, list.append(outs, geared))
     }
     character_message.Timer(timer:) -> timer_fired(state:, rules:, now:, timer:)
     character_message.Completing(facts:) ->
@@ -288,33 +322,107 @@ fn answered(
     None -> dropped(state:, what: "an answer with no ask out")
     Some(kind) -> {
       let state = State(..state, asking: None)
-      let next = character_ask.next(kind:, outcome:)
-      case next, kind {
-        character_ask.Read(answer: store.ForItems(answer:)),
-          character_ask.TurningIn(turn_in:, facts:, seq:)
-        ->
-          turn_in_answered(
-            state:,
-            rules:,
-            now:,
-            turn_in:,
-            facts:,
-            seq:,
-            answer:,
-          )
-        character_ask.Read(..), character_ask.TurningIn(..)
-        | character_ask.Read(..), character_ask.SavingPlace(..)
-        | character_ask.WarnsAndGoesOn(..), character_ask.TurningIn(..)
-        | character_ask.WarnsAndGoesOn(..), character_ask.SavingPlace(..)
-        | character_ask.Lost(..), character_ask.TurningIn(..)
-        | character_ask.Lost(..), character_ask.SavingPlace(..)
-        | character_ask.Stopped, character_ask.TurningIn(..)
-        | character_ask.Stopped, character_ask.SavingPlace(..)
-        | character_ask.NotAsked(..), character_ask.TurningIn(..)
-        | character_ask.NotAsked(..), character_ask.SavingPlace(..)
-        -> #(state, ended_without_reading(kind:, next:))
+      case character_ask.next(kind:, outcome:) {
+        character_ask.Read(answer:) ->
+          read(state:, rules:, now:, kind:, answer:)
+        character_ask.WarnsAndGoesOn(..) as next
+        | character_ask.Lost(..) as next
+        | character_ask.Stopped as next
+        | character_ask.NotAsked(..) as next -> #(
+          state,
+          ended_without_reading(kind:, next:),
+        )
       }
     }
+  }
+}
+
+/// The answer that is the ask's own, read by the rule of its kind. The table gave it only for an
+/// answer of the kind's own store request.
+fn read(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  kind kind: character_ask.Kind,
+  answer answer: store.Answer,
+) -> #(State, List(Out)) {
+  case kind {
+    character_ask.TurningIn(turn_in:, facts:, seq:) ->
+      turn_in_answered(
+        state:,
+        rules:,
+        now:,
+        turn_in:,
+        facts:,
+        seq:,
+        answer: items_answer(answer:),
+      )
+    character_ask.MovingItem(moving:, facts:, seq:) ->
+      move_answered(
+        state:,
+        rules:,
+        now:,
+        moving:,
+        facts:,
+        seq:,
+        answer: items_answer(answer:),
+      )
+    character_ask.Buying(purchase:, facts:, seq:) ->
+      buy_answered(
+        state:,
+        rules:,
+        now:,
+        purchase:,
+        facts:,
+        seq:,
+        answer: items_answer(answer:),
+      )
+    character_ask.Selling(sale:, facts:, seq:) ->
+      sale_answered(
+        state:,
+        rules:,
+        now:,
+        sale:,
+        facts:,
+        seq:,
+        answer: items_answer(answer:),
+      )
+    character_ask.Granting(grant:) ->
+      grant_answered(state:, rules:, grant:, answer: items_answer(answer:))
+    character_ask.SavingPlace(then:) ->
+      case answer {
+        store.ForMove(answer:) -> #(
+          state,
+          list.append(
+            list.map(movement.saved(answer:), fn(effect) {
+              case effect {
+                movement.Fault(text:) -> Log(level: LogError, text:)
+                movement.Note(text:) -> Log(level: LogInfo, text:)
+              }
+            }),
+            [SaveDone(then:)],
+          ),
+        )
+        store.ForItems(..)
+        | store.ForLogin(..)
+        | store.ForSelect(..)
+        | store.ForWorld(..)
+        | store.Unavailable ->
+          panic as "the table reads only a save's answer for a save"
+      }
+  }
+}
+
+/// The store's answer of the items, which the table read for a kind that asks for them.
+fn items_answer(answer answer: store.Answer) -> store.ItemsAnswer {
+  case answer {
+    store.ForItems(answer:) -> answer
+    store.ForMove(..)
+    | store.ForLogin(..)
+    | store.ForSelect(..)
+    | store.ForWorld(..)
+    | store.Unavailable ->
+      panic as "the table reads only an answer of the items for a kind that asks for them"
   }
 }
 
@@ -323,49 +431,39 @@ fn ended_without_reading(
   kind kind: character_ask.Kind,
   next next: character_ask.Next,
 ) -> List(Out) {
-  case next, kind {
-    character_ask.Stopped, character_ask.TurningIn(..) -> [StopsWaiting]
-    character_ask.Stopped, character_ask.SavingPlace(then:) ->
-      case then {
-        // The stop that follows saves; the player goes on in the world until it comes.
-        character_ask.Playing -> [WaitsForTheStop]
-        character_ask.Camped -> [StopsWaiting]
-        character_ask.Leaving(..) -> [SaveDone(then:)]
-      }
-    character_ask.Lost(text:), character_ask.TurningIn(..) -> [Ends(text:)]
-    character_ask.Lost(text:), character_ask.SavingPlace(..) -> [Ends(text:)]
-    character_ask.WarnsAndGoesOn(level:, text:),
-      character_ask.SavingPlace(then:)
-    -> [
-      Log(level:, text:),
-      SaveDone(then:),
-    ]
-    character_ask.NotAsked(text:), character_ask.SavingPlace(then:) ->
-      case then {
-        character_ask.Leaving(..) -> [
-          Log(level: LogError, text:),
-          SaveDone(then:),
-        ]
-        character_ask.Playing | character_ask.Camped -> [Ends(text:)]
-      }
-    character_ask.NotAsked(text:), character_ask.TurningIn(..) -> [Ends(text:)]
-    character_ask.WarnsAndGoesOn(..), character_ask.TurningIn(..) ->
-      panic as "a turn-in with no answer is lost, not gone on from"
-    character_ask.Read(answer: store.ForMove(answer:)),
-      character_ask.SavingPlace(then:)
-    ->
-      list.append(
-        list.map(movement.saved(answer:), fn(effect) {
-          case effect {
-            movement.Fault(text:) -> Log(level: LogError, text:)
-            movement.Note(text:) -> Log(level: LogInfo, text:)
+  case next {
+    character_ask.Stopped ->
+      case character_ask.saved_then(kind:) {
+        Some(then) ->
+          case then {
+            // The stop that follows saves; the player goes on in the world until it comes.
+            character_ask.Playing -> [WaitsForTheStop]
+            character_ask.Camped -> [StopsWaiting]
+            character_ask.Leaving(..) -> [SaveDone(then:)]
           }
-        }),
-        [SaveDone(then:)],
-      )
-    character_ask.Read(..), character_ask.TurningIn(..)
-    | character_ask.Read(..), character_ask.SavingPlace(..)
-    -> panic as "the table reads only an answer of the ask's own kind"
+        None -> [StopsWaiting]
+      }
+    character_ask.Lost(text:) -> [Ends(text:)]
+    character_ask.NotAsked(text:) ->
+      case character_ask.saved_then(kind:) {
+        Some(then) ->
+          case then {
+            character_ask.Leaving(..) -> [
+              Log(level: LogError, text:),
+              SaveDone(then:),
+            ]
+            character_ask.Playing | character_ask.Camped -> [Ends(text:)]
+          }
+        None -> [Ends(text:)]
+      }
+    character_ask.WarnsAndGoesOn(level:, text:) ->
+      case character_ask.saved_then(kind:) {
+        Some(then) -> [Log(level:, text:), SaveDone(then:)]
+        None ->
+          panic as "only a save goes on with a warning when it has no answer"
+      }
+    character_ask.Read(..) ->
+      panic as "an answer for the ask's own rule is read, not ended without"
   }
 }
 
@@ -476,12 +574,15 @@ fn forwarded(
       quest_asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.QuestTurnedIn(turn_in:) ->
       turn_in_asked(state:, rules:, now:, seq:, facts:, message: turn_in)
-    intent_character.Chat(..)
-    | intent_character.Inventory(..)
-    | intent_character.Purchase(..)
-    | intent_character.BuyBack(..)
-    | intent_character.Sale(..) ->
-      panic as "only the ability builder's save and the quest features are forwarded to the character"
+    intent_character.Inventory(asked:) ->
+      moved(state:, rules:, seq:, facts:, asked:)
+    intent_character.Purchase(buy:) ->
+      bought(state:, rules:, now:, seq:, facts:, buy:)
+    intent_character.BuyBack(back:) ->
+      bought_back(state:, rules:, now:, seq:, facts:, back:)
+    intent_character.Sale(asked:) -> sold(state:, rules:, seq:, facts:, asked:)
+    intent_character.Chat(..) ->
+      panic as "the chat is the character's own and is not forwarded by the unit"
   }
 }
 
@@ -546,28 +647,18 @@ fn bars_saved(
       #(State(..state, barrier:), list.append(logs, released(release:)))
     }
     True -> {
-      let #(barrier, revision) =
-        barrier.sent(barrier: state.barrier, kind: BarsKind)
+      let #(state, out, wait) =
+        copy_sent(state:, change: BarsChanged(bars:), before: answer)
       let #(barrier, release) =
         barrier.intent_decided(
-          barrier:,
+          barrier: state.barrier,
           seq:,
-          waits: [Wait(kind: BarsKind, revision:, before: answer)],
+          waits: [wait],
           frames: [],
         )
       #(
         State(..state, barrier:),
-        list.flatten([
-          logs,
-          [
-            ToUnit(unit_message.Copy(
-              revision:,
-              change: BarsChanged(bars:),
-              before: answer,
-            )),
-          ],
-          released(release:),
-        ]),
+        list.flatten([logs, [out], released(release:)]),
       )
     }
   }
@@ -634,13 +725,17 @@ fn gained(
         )
       let worn =
         gear.of_items(tables:, items: state.items, level: progress.level)
-      let #(barrier, revision) =
+      let #(counted, revision) =
         barrier.sent(barrier: state.barrier, kind: LevelKind)
-      #(State(..state, gear: worn, barrier:), [
+      let #(counted, gear_revision) =
+        barrier.sent(barrier: counted, kind: GearKind)
+      #(State(..state, gear: worn, barrier: counted), [
         ToUnit(unit_message.Copy(
           revision:,
           change: LevelChanged(
             level: progress.level,
+            gear: worn,
+            gear_revision:,
             after_stat: list.append(after_stat, extra.frames),
           ),
           before: gains,
@@ -697,6 +792,22 @@ fn writing(
   }
 }
 
+/// The next revision of the kind of `change` counted, and the copy of it for the unit with the
+/// frames `before` for it to write first, with the wait an intent has on it.
+fn copy_sent(
+  state state: State,
+  change change: copy.Change,
+  before before: List(Frame),
+) -> #(State, Out, Wait) {
+  let kind = copy.kind_of(change:)
+  let #(counted, revision) = barrier.sent(barrier: state.barrier, kind:)
+  #(
+    State(..state, barrier: counted),
+    ToUnit(unit_message.Copy(revision:, change:, before:)),
+    Wait(kind:, revision:, before:),
+  )
+}
+
 /// The moves of the deadline timer, the copy of the quests the unit reads when what it reads
 /// changed (with the wait an intent has on it), and the units to take out of sight: the outs
 /// that follow the frames.
@@ -710,21 +821,9 @@ fn tail_outs(
   let #(state, copied, waits) = case current != state.sent_quests {
     False -> #(state, [], [])
     True -> {
-      let #(barrier, revision) =
-        barrier.sent(barrier: state.barrier, kind: QuestsKind)
-      #(
-        State(..state, barrier:, sent_quests: current),
-        [
-          ToUnit(
-            unit_message.Copy(
-              revision:,
-              change: QuestsChanged(quests: current),
-              before: [],
-            ),
-          ),
-        ],
-        [Wait(kind: QuestsKind, revision:, before: [])],
-      )
+      let #(state, out, wait) =
+        copy_sent(state:, change: QuestsChanged(quests: current), before: [])
+      #(State(..state, sent_quests: current), [out], [wait])
     }
   }
   let released =
@@ -744,17 +843,24 @@ fn event_outs(state state: State, told told: Told) -> #(State, List(Out)) {
 
 /// A client intent decided: `before` are its log lines, `frames` the frames it writes after the
 /// unit's burst, and `told` what its log changes made, whose tail goes out first; the intent
-/// is settled when the unit applied each copy it sent.
+/// is settled when the unit applied each copy it sent: the copies `copied` before it and those
+/// its log changes made.
 fn intent_settled(
   state state: State,
   seq seq: Int,
   before before: List(Out),
   frames frames: List(Frame),
   told told: Told,
+  copied copied: List(Wait),
 ) -> #(State, List(Out)) {
   let #(state, tail, waits) = tail_outs(state:, told:)
   let #(barrier, release) =
-    barrier.intent_decided(barrier: state.barrier, seq:, waits:, frames:)
+    barrier.intent_decided(
+      barrier: state.barrier,
+      seq:,
+      waits: list.append(copied, waits),
+      frames:,
+    )
   #(State(..state, barrier:), list.flatten([before, tail, released(release:)]))
 }
 
@@ -1131,7 +1237,7 @@ fn talked(
         )
       }
     })
-  intent_settled(state:, seq:, before: logs, frames:, told:)
+  intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
 }
 
 /// One of the six quest messages: the log it leaves, the 0x35C that tells the client, and then
@@ -1188,6 +1294,7 @@ fn quest_asked(
     before: logs,
     frames: list.append(frames, settled.frames),
     told: then_told(first:, second: Told(..settled, frames: [])),
+    copied: [],
   )
 }
 
@@ -1231,7 +1338,14 @@ fn turn_in_asked(
     quest_turn_in.Refused(effects:, logged:) -> {
       let #(logs, frames) = trade_effects(effects:)
       let state = State(..state, logged:)
-      intent_settled(state:, seq:, before: logs, frames:, told: quiet)
+      intent_settled(
+        state:,
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
     }
     quest_turn_in.Asks(turn_in:, effects:, logged:) ->
       start_turn_in(
@@ -1315,18 +1429,30 @@ fn start_turn_in(
   let #(logs, frames) = trade_effects(effects:)
   let #(state, written) = writing(state:, frames:)
   let count = quest_turn_in.entropy_needed(turn_in:, tables: rules.tables)
-  let #(state, next) = case count > 0 {
-    True -> #(
-      State(
-        ..state,
-        rolling: Some(character.Rolling(turn_in:, facts:, seq:, count:)),
-      ),
-      [Draw(count:)],
+  let #(state, next) =
+    draws_or(
+      state:,
+      count:,
+      waiting: character.WaitingTurnIn(turn_in:, facts:, seq:),
+      otherwise: fn(state) {
+        ask_turn_in(state:, rules:, now:, turn_in:, facts:, seq:, entropy: <<>>)
+      },
     )
-    False ->
-      ask_turn_in(state:, rules:, now:, turn_in:, facts:, seq:, entropy: <<>>)
-  }
   #(state, list.flatten([logs, written, next]))
+}
+
+/// The host is asked for the `count` values of its stream that `waiting` needs; with none needed
+/// `otherwise` goes on at once.
+fn draws_or(
+  state state: State,
+  count count: Int,
+  waiting waiting: character.Waiting,
+  otherwise otherwise: fn(State) -> #(State, List(Out)),
+) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(when: count <= 0, return: fn() { otherwise(state) })
+  #(State(..state, rolling: Some(character.Rolling(count:, waiting:))), [
+    Draw(count:),
+  ])
 }
 
 /// The host drew the entropy the turn-in being rolled needs: the store is asked.
@@ -1340,12 +1466,27 @@ fn drawn(
     None -> #(state, [
       Log(level: LogDebug, text: "entropy was drawn for no turn-in"),
     ])
-    Some(character.Rolling(turn_in:, facts:, seq:, ..)) ->
+    Some(character.Rolling(
+      waiting: character.WaitingTurnIn(turn_in:, facts:, seq:),
+      ..,
+    )) ->
       ask_turn_in(
         state: State(..state, rolling: None),
         rules:,
         now:,
         turn_in:,
+        facts:,
+        seq:,
+        entropy:,
+      )
+    Some(character.Rolling(
+      waiting: character.WaitingPurchase(purchase:, facts:, seq:),
+      ..,
+    )) ->
+      ask_purchase(
+        state: State(..state, rolling: None),
+        rules:,
+        purchase:,
         facts:,
         seq:,
         entropy:,
@@ -1433,15 +1574,28 @@ fn turn_in_answered(
   {
     quest_turn_in.NotSaved(effects:) -> {
       let #(logs, frames) = trade_effects(effects:)
-      settled_or_written(state:, seq:, before: logs, frames:, told: quiet)
+      settled_or_written(
+        state:,
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
     }
     quest_turn_in.Saved(items:, currencies:, rewards:, then:) -> {
       let before = state.quests
+      let held_before = state.items
       let state = State(..state, items:, currencies:, quests: turn_in.log)
+      let #(state, items_out, items_wait) = case items != held_before {
+        True -> items_copied(state:, items:, before: [])
+        False -> #(state, [], [])
+      }
       let #(reward_logs, reward_frames) = trade_effects(effects: rewards)
       let #(state, rewarded) = writing(state:, frames: reward_frames)
       let #(state, experienced) =
         gained(state:, rules:, credited: turn_in.credited, told: None)
+      let #(state, geared, gear_waits) = gear_copied(state:, rules:)
       let #(then_logs, then_frames) = trade_effects(effects: then)
       let #(state, after) = writing(state:, frames: then_frames)
       let #(state, next_frames) =
@@ -1465,17 +1619,21 @@ fn turn_in_answered(
             frames: [],
             moves: list.append(moves, settled.moves),
           ),
+          copied: list.append(items_wait, gear_waits),
         )
       #(
         state,
         list.flatten([
+          items_out,
           reward_logs,
           rewarded,
           experienced,
+          geared,
           then_logs,
           after,
           next,
           finished,
+          items_timer(before: held_before, after: items, now:),
         ]),
       )
     }
@@ -1520,14 +1678,763 @@ fn settled_or_written(
   before before: List(Out),
   frames frames: List(Frame),
   told told: Told,
+  copied copied: List(Wait),
 ) -> #(State, List(Out)) {
   case seq {
-    Some(seq) -> intent_settled(state:, seq:, before:, frames:, told:)
+    Some(seq) -> intent_settled(state:, seq:, before:, frames:, told:, copied:)
     None -> {
       let #(state, written) = writing(state:, frames:)
       let #(state, tail, _) = tail_outs(state:, told:)
       #(state, list.flatten([before, written, tail]))
     }
+  }
+}
+
+// ---- the held items: moves, buys, sales, a currency set, the items that run out ----
+
+/// The player the equip checks read: its faction and level, the facts the prerequisites read
+/// (race and class among them) at `place`, the items it holds and its ability book, and the
+/// class's item proficiencies.
+fn wearer_of(
+  state state: State,
+  rules rules: Rules,
+  place place: start_place.Place,
+) -> equip_requirement.Wearer {
+  let asker = asker_of(state:, rules:, place:)
+  equip_requirement.Wearer(
+    faction_id: state.loaded.faction_id,
+    level: state.loaded.level,
+    player: asker.player,
+    checker: asker.checker,
+    item_proficiencies: character_state.item_proficiencies(
+      tables: rules.tables,
+      class_id: state.loaded.class_id,
+    ),
+  )
+}
+
+/// The ask the character makes of the store for held items: nothing follows it.
+fn asks_items(
+  state state: State,
+  request request: store.Request,
+  kind kind: character_ask.Kind,
+) -> #(State, List(Out)) {
+  #(State(..state, asking: Some(kind)), [Ask(request:, kind:)])
+}
+
+/// The log lines and the frames of the inventory rule's effects, in order.
+fn inventory_effects(
+  effects effects: List(inventory.Effect),
+) -> #(List(Out), List(Frame)) {
+  trade_effects(
+    effects: list.map(effects, fn(effect) {
+      case effect {
+        inventory.Send(frame:) -> vendor_trade.Send(frame:)
+        inventory.Log(level:, text:) -> vendor_trade.Log(level:, text:)
+      }
+    }),
+  )
+}
+
+/// The client's 0x0182, 0x017D or 0x0149: a refusal is answered at once, an accepted change asks
+/// the store, and the intent stays unsettled until the answer.
+fn moved(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: shown.Facts,
+  asked asked: inventory.Asked,
+) -> #(State, List(Out)) {
+  let tables = rules.tables
+  case
+    inventory.take(
+      items: state.items,
+      life: facts.life,
+      tables:,
+      wearer: wearer_of(state:, rules:, place: facts.place),
+      // The value world entry sent in 0x92C.
+      bag_slots: reward_property.bag_slots(
+        tables:,
+        system: reward_property.hybrid_system,
+        tier: reward_property.signature_tier,
+      ),
+      asked:,
+    )
+  {
+    Ok(inventory.Refused(effects:)) -> {
+      let #(logs, frames) = inventory_effects(effects:)
+      intent_settled(
+        state:,
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    }
+    Ok(inventory.Asks(moving:)) ->
+      asks_items(
+        state:,
+        request: inventory.request(
+          moving:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.MovingItem(moving:, facts:, seq: Some(seq)),
+      )
+    Error(refusal) -> #(state, [Breaks(text: inventory.describe(refusal:))])
+  }
+}
+
+/// The client's 0x00BE.
+fn bought(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: shown.Facts,
+  buy buy: vendor_purchase_message.VendorPurchase,
+) -> #(State, List(Out)) {
+  purchase_decided(
+    state:,
+    rules:,
+    facts:,
+    seq: Some(seq),
+    before: [],
+    taken: vendor_purchase.take(
+      buy:,
+      items: state.items,
+      currencies: state.currencies,
+      opened: state.vendor,
+      life: facts.life,
+      player: standing_of(state:, place: facts.place),
+      facts:,
+      tables: rules.tables,
+      vendors: rules.quests.vendors,
+      now_unix_ms: step.unix_milliseconds(now:),
+      logged: state.logged,
+    ),
+  )
+}
+
+/// The client's 0x00BB.
+fn bought_back(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: shown.Facts,
+  back back: vendor_buyback.VendorBuyback,
+) -> #(State, List(Out)) {
+  purchase_decided(
+    state:,
+    rules:,
+    facts:,
+    seq: Some(seq),
+    before: [],
+    taken: vendor_purchase.take_back(
+      back:,
+      items: state.items,
+      currencies: state.currencies,
+      opened: state.vendor,
+      buyback: state.buyback,
+      life: facts.life,
+      player: standing_of(state:, place: facts.place),
+      facts:,
+      tables: rules.tables,
+      vendors: rules.quests.vendors,
+      now_unix_ms: step.unix_milliseconds(now:),
+      logged: state.logged,
+    ),
+  )
+}
+
+/// A development command's `!item`: the items are a purchase of no cost with no vendor; the
+/// command's info line is written when the store is asked, and a bag with no room is the
+/// rule's one system line with nothing asked.
+fn given(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: shown.Facts,
+  item2_id item2_id: Item2Id,
+  count count: Int,
+  logged_as logged_as: String,
+) -> #(State, List(Out)) {
+  let taken =
+    vendor_purchase.given(
+      item2_id:,
+      count:,
+      items: state.items,
+      currencies: state.currencies,
+      tables: rules.tables,
+      now_unix_ms: step.unix_milliseconds(now:),
+      logged: state.logged,
+    )
+  let before = case taken {
+    Ok(vendor_purchase.Asks(..)) -> [Log(level: LogInfo, text: logged_as)]
+    Ok(vendor_purchase.Refused(..)) | Error(vendor_trade.NoItemRow(..)) -> []
+  }
+  purchase_decided(state:, rules:, facts:, seq: None, before:, taken:)
+}
+
+/// What the rule made of a buy, a buy back or items a command gives, after the log lines
+/// `before`: a refusal is answered, an accepted one draws the entropy its made stacks roll from
+/// and asks the store, and a refusal that ends the connection ends it.
+fn purchase_decided(
+  state state: State,
+  rules rules: Rules,
+  facts facts: shown.Facts,
+  seq seq: Option(Int),
+  before before: List(Out),
+  taken taken: Result(vendor_purchase.Taken, vendor_trade.Refusal),
+) -> #(State, List(Out)) {
+  case taken {
+    Ok(vendor_purchase.Refused(effects:, logged:)) -> {
+      let #(logs, frames) = trade_effects(effects:)
+      let state = State(..state, logged:)
+      let #(state, outs) =
+        settled_or_written(
+          state:,
+          seq:,
+          before: logs,
+          frames:,
+          told: quiet,
+          copied: [],
+        )
+      #(state, list.append(before, outs))
+    }
+    Ok(vendor_purchase.Asks(purchase:, logged:)) -> {
+      let state = State(..state, logged:)
+      let #(state, next) =
+        draws_or(
+          state:,
+          count: vendor_purchase.entropy_needed(purchase:, tables: rules.tables),
+          waiting: character.WaitingPurchase(purchase:, facts:, seq:),
+          otherwise: fn(state) {
+            ask_purchase(state:, rules:, purchase:, facts:, seq:, entropy: <<>>)
+          },
+        )
+      #(state, list.append(before, next))
+    }
+    Error(refusal) -> #(
+      state,
+      list.append(before, [Breaks(text: vendor_trade.describe(refusal:))]),
+    )
+  }
+}
+
+/// The store is asked for the purchase, its made stacks rolled from `entropy`.
+fn ask_purchase(
+  state state: State,
+  rules rules: Rules,
+  purchase purchase: vendor_purchase.Purchase,
+  facts facts: shown.Facts,
+  seq seq: Option(Int),
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  let purchase =
+    vendor_purchase.rolled(purchase:, tables: rules.tables, entropy:)
+  asks_items(
+    state:,
+    request: vendor_purchase.request(
+      purchase:,
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+    ),
+    kind: character_ask.Buying(purchase:, facts:, seq:),
+  )
+}
+
+/// The client's 0x0166 or 0x0167.
+fn sold(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: shown.Facts,
+  asked asked: vendor_sale.Asked,
+) -> #(State, List(Out)) {
+  case
+    vendor_sale.take(
+      asked:,
+      items: state.items,
+      currencies: state.currencies,
+      opened: state.vendor,
+      life: facts.life,
+      player: standing_of(state:, place: facts.place),
+      facts:,
+      tables: rules.tables,
+      vendors: rules.quests.vendors,
+      logged: state.logged,
+    )
+  {
+    Ok(vendor_sale.Refused(effects:, logged:)) -> {
+      let #(logs, frames) = trade_effects(effects:)
+      intent_settled(
+        state: State(..state, logged:),
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    }
+    Ok(vendor_sale.Asks(sale:, logged:)) ->
+      asks_items(
+        state: State(..state, logged:),
+        request: vendor_sale.request(
+          sale:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.Selling(sale:, facts:, seq:),
+      )
+    Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
+  }
+}
+
+/// A development command's `!currency`: the info line, then the store is asked to set the
+/// total.
+fn currency_chosen(
+  state state: State,
+  rules rules: Rules,
+  currency_type_id currency_type_id: Int,
+  amount amount: Int,
+) -> #(State, List(Out)) {
+  let held = currency.held(currencies: state.currencies, currency_type_id:)
+  let kind =
+    character_ask.Granting(grant: dev_command.Grant(currency_type_id:, held:))
+  let #(state, asked) =
+    asks_items(
+      state:,
+      request: store.Items(store.SetCurrency(
+        account_id: rules.account_id,
+        character_id: state.character_id,
+        session_epoch: state.saves.session_epoch,
+        currency_type_id:,
+        held:,
+        after: amount,
+      )),
+      kind:,
+    )
+  #(state, [
+    Log(
+      level: LogInfo,
+      text: "dev command !currency "
+        <> int.to_string(currency_type_id)
+        <> " "
+        <> int.to_string(amount)
+        <> ": held "
+        <> int.to_string(held),
+    ),
+    ..asked
+  ])
+}
+
+/// The item expiry timer fired: the first held item whose moment has come is deleted as the
+/// player's own delete is, with the reason Expired. A firing before the earliest moment, or
+/// after the item left, only starts the timer again.
+fn expiring(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: shown.Facts,
+) -> #(State, List(Out)) {
+  case
+    item_expiry.due(
+      items: state.items,
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  {
+    [] -> #(state, items_restarted(items: state.items, now:))
+    [item, ..] -> {
+      let moving = inventory.expiring(items: state.items, item:)
+      asks_items(
+        state:,
+        request: inventory.request(
+          moving:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.MovingItem(moving:, facts:, seq: None),
+      )
+    }
+  }
+}
+
+/// The timer for the earliest moment of `items`, started again by a firing: the timer that fired
+/// is not running, but a change made while the firing was held may have started it, so the timer
+/// is cancelled first (starting a timer that runs ends the connection).
+fn items_restarted(items items: List(HeldItem), now now: Now) -> List(Out) {
+  [
+    MovesItemExpiry(move: deadline_timer.CancelDeadlineTimer),
+    ..items_timer(before: [], after: items, now:)
+  ]
+}
+
+/// The moves of the item expiry timer for the items going from `before` to `after`.
+fn items_timer(
+  before before: List(HeldItem),
+  after after: List(HeldItem),
+  now now: Now,
+) -> List(Out) {
+  list.map(
+    item_expiry.timer_moved(
+      before:,
+      after:,
+      now_unix_ms: step.unix_milliseconds(now:),
+    ),
+    fn(move) { MovesItemExpiry(move:) },
+  )
+}
+
+/// The unit is given the items the character holds, with the frames `before` for it to write
+/// first.
+fn items_copied(
+  state state: State,
+  items items: List(HeldItem),
+  before before: List(Frame),
+) -> #(State, List(Out), List(Wait)) {
+  let #(state, out, wait) =
+    copy_sent(state:, change: ItemsChanged(items:), before:)
+  #(state, [out], [wait])
+}
+
+/// The unit is given what the worn items give at the character's level when that is not what it
+/// was last given.
+fn gear_copied(
+  state state: State,
+  rules rules: Rules,
+) -> #(State, List(Out), List(Wait)) {
+  let worn =
+    gear.of_items(
+      tables: rules.tables,
+      items: state.items,
+      level: state.loaded.level,
+    )
+  case worn == state.gear {
+    True -> #(state, [], [])
+    False -> {
+      let #(state, out, wait) =
+        copy_sent(state:, change: GearChanged(gear: worn), before: [])
+      #(State(..state, gear: worn), [out], [wait])
+    }
+  }
+}
+
+/// The items after a spend of a charge, which the connection still decides: the unit writes the
+/// frames of the spend first, and the timer follows the earliest moment of the items.
+fn spent(
+  state state: State,
+  now now: Now,
+  items items: List(HeldItem),
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let state = State(..state, items:)
+  let #(state, copied, _) = items_copied(state:, items:, before: frames)
+  #(
+    state,
+    list.append(copied, items_timer(before: held_before, after: items, now:)),
+  )
+}
+
+/// What a move, a buy or a sale left of the held items, in the order the client reads it: the
+/// log lines, the unit is given the items with the answer's frames to write first, what the
+/// items now held open for the objectives, the gear the worn items give, and the timer. The
+/// client's intent that asked is settled when the unit applied each copy.
+fn items_left(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: shown.Facts,
+  seq seq: Option(Int),
+  left left: ItemsLeft,
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let state =
+    State(
+      ..state,
+      items: left.items,
+      currencies: left.currencies,
+      buyback: left.buyback,
+    )
+  let changed = left.items != held_before
+  let #(state, copied, copy_waits) = case changed {
+    True -> items_copied(state:, items: left.items, before: left.frames)
+    False -> #(state, [], [])
+  }
+  // A copy writes the frames of the answer; an answer that changed no item writes them itself.
+  let unwritten = case changed {
+    True -> []
+    False -> left.frames
+  }
+  let #(state, told) = settled_by(state:, rules:, now:, facts:)
+  let #(state, written) = writing(state:, frames: told.frames)
+  let #(state, tail, quest_waits) =
+    tail_outs(state:, told: Told(..told, frames: []))
+  let #(state, geared, gear_waits) = gear_copied(state:, rules:)
+  let timer = left.timer(state.items)
+  let #(state, own) = case seq {
+    Some(seq) -> {
+      let #(counted, release) =
+        barrier.intent_decided(
+          barrier: state.barrier,
+          seq:,
+          waits: list.flatten([copy_waits, quest_waits, gear_waits]),
+          frames: unwritten,
+        )
+      #(State(..state, barrier: counted), released(release:))
+    }
+    None -> writing(state:, frames: unwritten)
+  }
+  #(state, list.flatten([left.logs, copied, written, tail, geared, timer, own]))
+}
+
+/// What a store's answer left of the held items: their log lines and frames, the items, the
+/// currencies and the buyback list, and the moves of the item expiry timer for the items it
+/// leaves.
+type ItemsLeft {
+  ItemsLeft(
+    logs: List(Out),
+    frames: List(Frame),
+    items: List(HeldItem),
+    currencies: currency.Currencies,
+    buyback: Buyback,
+    timer: fn(List(HeldItem)) -> List(Out),
+  )
+}
+
+/// The store answered a move, a merge, a split or a delete. An item that ran out is deleted by
+/// the timer's own ask: the timer goes on to the next moment, or tries again later when the
+/// store did not delete the item.
+fn move_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  moving moving: inventory.Moving,
+  facts facts: shown.Facts,
+  seq seq: Option(Int),
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let #(items, effects) =
+    inventory.answered(
+      items: state.items,
+      moving:,
+      answer:,
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  let #(logs, frames) = inventory_effects(effects:)
+  let timer = case moving.change {
+    inventory.Deleted(by: inventory.RemovedByExpiry, ..) ->
+      case answer {
+        store.ItemsSaved -> fn(held) { items_restarted(items: held, now:) }
+        store.ItemsNotSaved
+        | store.SaveRefused(..)
+        | store.ItemMade(..)
+        | store.Bought(..)
+        | store.Sold(..)
+        | store.TurnedIn(..)
+        | store.CurrencySet(..) -> fn(_) {
+          [
+            MovesItemExpiry(move: deadline_timer.StartDeadlineTimer(
+              after_ms: movement.save_period_ms,
+            )),
+          ]
+        }
+      }
+    inventory.Moved(..)
+    | inventory.Merged(..)
+    | inventory.Split(..)
+    | inventory.Deleted(by: inventory.RemovedByPlayer, ..) -> fn(held) {
+      items_timer(before: held_before, after: held, now:)
+    }
+  }
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq:,
+    left: ItemsLeft(
+      logs:,
+      frames:,
+      items:,
+      currencies: state.currencies,
+      buyback: state.buyback,
+      timer:,
+    ),
+  )
+}
+
+/// The store answered a buy, a buy back or the items a command gave.
+fn buy_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  purchase purchase: vendor_purchase.Purchase,
+  facts facts: shown.Facts,
+  seq seq: Option(Int),
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let #(items, currencies, buyback, effects) =
+    vendor_purchase.answered(
+      purchase:,
+      items: state.items,
+      currencies: state.currencies,
+      buyback: state.buyback,
+      answer:,
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  let #(logs, frames) = trade_effects(effects:)
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq:,
+    left: ItemsLeft(
+      logs:,
+      frames:,
+      items:,
+      currencies:,
+      buyback:,
+      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+    ),
+  )
+}
+
+/// The store answered a sale.
+fn sale_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  sale sale: vendor_sale.Sale,
+  facts facts: shown.Facts,
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let #(items, currencies, buyback, effects) =
+    vendor_sale.answered(
+      sale:,
+      items: state.items,
+      currencies: state.currencies,
+      buyback: state.buyback,
+      answer:,
+    )
+  let #(logs, frames) = trade_effects(effects:)
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq: Some(seq),
+    left: ItemsLeft(
+      logs:,
+      frames:,
+      items:,
+      currencies:,
+      buyback:,
+      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+    ),
+  )
+}
+
+/// The store answered the currency total a development command set: the total the answer holds,
+/// the client's frames and one system line; or the failure logged and one system line with
+/// nothing changed. Any other answer is none a currency set asked for.
+fn grant_answered(
+  state state: State,
+  rules rules: Rules,
+  grant grant: dev_command.Grant,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let named = "!currency " <> int.to_string(grant.currency_type_id)
+  let not_set = fn(level, because) {
+    let #(state, written) =
+      writing(state:, frames: [
+        chat.system_line_frame(text: named <> " was not set"),
+      ])
+    #(state, [
+      Log(level:, text: "dev command " <> named <> " was not set: " <> because),
+      ..written
+    ])
+  }
+  case answer {
+    store.CurrencySet(amount:) -> {
+      let state =
+        State(
+          ..state,
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id: grant.currency_type_id,
+            total: amount,
+          ),
+        )
+      case
+        currency_type.get(
+          tables: rules.tables,
+          id: CurrencyTypeId(grant.currency_type_id),
+        )
+      {
+        // The command's check requires the type's CurrencyType row.
+        Error(Nil) -> #(state, [
+          Ends(
+            text: "dev command "
+            <> named
+            <> ": the CurrencyType row of the type is missing",
+          ),
+        ])
+        Ok(row) ->
+          writing(
+            state:,
+            frames: list.append(
+              currency.total_frames(
+                currency_type_id: grant.currency_type_id,
+                before: grant.held,
+                total: amount,
+              ),
+              [
+                chat.system_line_frame(
+                  text: string.lowercase(row.description)
+                  <> " "
+                  <> int.to_string(amount),
+                ),
+              ],
+            ),
+          )
+      }
+    }
+    store.ItemsNotSaved ->
+      not_set(
+        LogWarning,
+        "the character's total is not the one the connection held, or another login holds the character; nothing changed",
+      )
+    store.SaveRefused(constraint:) ->
+      not_set(
+        LogError,
+        "the store refused the change by the constraint "
+          <> constraint
+          <> "; nothing changed",
+      )
+    store.ItemsSaved
+    | store.ItemMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..) -> #(state, [
+      Ends(
+        text: "dev command !currency "
+        <> int.to_string(grant.currency_type_id)
+        <> ": the answer is none a currency set asked for",
+      ),
+    ])
   }
 }
 

@@ -26,7 +26,8 @@
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/shared/copy.{
-  type Kind, type Revisions, BarsKind, LevelKind, QuestsKind, Revisions,
+  type Kind, type Revisions, BarsKind, GearKind, ItemsKind, LevelKind,
+  QuestsKind,
 }
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -80,33 +81,13 @@ pub fn new(revisions revisions: Revisions) -> Barrier {
 /// The next revision of `kind`, which the copy the character is about to send carries. A
 /// `LevelKind` revision also holds the character's frames until the unit applies it.
 pub fn sent(barrier barrier: Barrier, kind kind: Kind) -> #(Barrier, Int) {
-  case kind {
-    BarsKind -> {
-      let revision = barrier.sent.bars + 1
-      #(
-        Barrier(..barrier, sent: Revisions(..barrier.sent, bars: revision)),
-        revision,
-      )
-    }
-    QuestsKind -> {
-      let revision = barrier.sent.quests + 1
-      #(
-        Barrier(..barrier, sent: Revisions(..barrier.sent, quests: revision)),
-        revision,
-      )
-    }
-    LevelKind -> {
-      let revision = barrier.sent.level + 1
-      #(
-        Barrier(
-          ..barrier,
-          sent: Revisions(..barrier.sent, level: revision),
-          level_wait: Some(revision),
-        ),
-        revision,
-      )
-    }
+  let revision = copy.revision_of(barrier.sent, kind) + 1
+  let sent = copy.with_revision(barrier.sent, kind, revision)
+  let level_wait = case kind {
+    LevelKind -> Some(revision)
+    BarsKind | QuestsKind | ItemsKind | GearKind -> barrier.level_wait
   }
+  #(Barrier(..barrier, sent:, level_wait:), revision)
 }
 
 /// The client intent `seq` is decided: `waits` are the copies it changed and `frames` are the

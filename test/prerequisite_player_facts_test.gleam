@@ -18,6 +18,7 @@
 import character_tables
 import genesis_prime/game/character
 import genesis_prime/game/connection/prerequisite_player
+import genesis_prime/game/copies
 import genesis_prime/game/movement
 import genesis_prime/game/world_entry
 import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
@@ -149,6 +150,7 @@ pub fn the_checker_comes_from_the_entered_player_test() -> Nil {
     world_entry.Entered(
       ..entered(),
       character: character.State(..entered().character, items: [held]),
+      copies: copies.Copies(..entered().copies, items: [held]),
       loadout: loadout.Loadout(
         ..entered().loadout,
         abilities: [Spell4BaseId(8740), Spell4BaseId(2823)],
@@ -158,7 +160,7 @@ pub fn the_checker_comes_from_the_entered_player_test() -> Nil {
     )
   let checker = prerequisite_player.checker_of(entered:)
   assert checker.items == [held]
-    as "the items the character holds, as the store saved them"
+    as "the items the unit reads, its copy of what the character holds"
   assert checker.book == [Spell4BaseId(8740), Spell4BaseId(2823)]
     as "the ability book is the abilities in bar order (0x1403bb170)"
   assert checker.world_difficulty == prerequisite.world_difficulty

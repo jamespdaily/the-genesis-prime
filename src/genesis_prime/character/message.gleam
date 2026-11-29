@@ -11,12 +11,14 @@
 //// ```
 //// unit ─ Event(from, facts, Killed | Counted | Advanced | Moved) ─▶ character
 //// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
-//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer) ─▶ character
+//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
 //// shell ─ Completing(facts), Drawn(entropy), Answered(outcome) ─▶ character
+//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount) ─▶ character
 //// ```
 
+import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character_ask.{type AfterSave, type Outcome}
 import genesis_prime/game/chat
 import genesis_prime/game/experience.{type Credited}
@@ -32,6 +34,8 @@ import genesis_prime/shared/copy
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/step.{type LogLevel}
+import genesis_prime/store.{type HeldItem}
+import genesis_prime/table/id.{type Item2Id}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
 
@@ -57,12 +61,31 @@ pub type Message {
   /// Something that happened to the player's unit, from the unit `from`, with the facts the
   /// unit read when it happened: what the event opens is counted against them.
   Event(from: UnitAddress, facts: shown.Facts, event: Event)
+  /// The item expiry timer fired: the first held item whose moment has come is deleted as the
+  /// player's own delete is, with the reason Expired, against the unit's `facts`; a firing before
+  /// any moment, or after the item left, only starts the timer again.
+  Expiring(facts: shown.Facts)
+  /// A development command's `!item`: `count` of `item2_id` put in the bag as a purchase of no
+  /// cost, against the unit's `facts`; `logged_as` is the command's info line, written when the
+  /// store is asked.
+  ItemsGiven(
+    facts: shown.Facts,
+    item2_id: Item2Id,
+    count: Int,
+    logged_as: String,
+  )
+  /// A development command's `!currency`: the currency `currency_type_id` set to `amount`.
+  CurrencySet(currency_type_id: Int, amount: Int)
+  /// The player's items after a spend of a charge, which the connection still decides: the
+  /// character holds `items`, and the unit writes `frames` before it applies them.
+  ItemsSpent(items: List(HeldItem), frames: List(Frame))
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)
-  /// What the player holds changed in a way the connection still decides (a pickup, a
-  /// purchase, a sale, a development command's item: until 7b1): the character counts what
-  /// that opens (`objective.settle`) against the unit's `facts`.
+  /// What the player holds changed in a way the connection still decides (the spend of a
+  /// charge, a development command's quest): the character counts what that opens
+  /// (`objective.settle`) against the unit's `facts`, and gives the unit the gear the worn
+  /// items now give when that changed.
   HeldChanged(facts: shown.Facts)
   /// A timer of the character fired.
   Timer(timer: Timer)

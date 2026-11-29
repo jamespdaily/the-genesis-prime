@@ -8,7 +8,7 @@
 //// use        ─▶ departures.landing on the unit's copy of the quests (before the count)
 ////               ─▶ Event(Counted(Used)) ─▶ then, with a landing: `Entered.departing` and the 0 ms timer
 //// cast, talk ─▶ Event(Counted) | Event(Advanced)
-//// held       ─▶ HeldChanged            (a pickup, a purchase, a sale: until 7b1)
+//// held       ─▶ HeldChanged            (the spend of a charge, a development command's quest)
 //// ```
 ////
 //// - **The facts an event carries** are the unit's life and place, and its units only when the
@@ -17,7 +17,7 @@
 ////   taken in `connection`); `Completing` is the one that asks, at the end of each input.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{type Request, Continue}
+import genesis_prime/client_connection.{type Handled, type Request}
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/departures
@@ -92,16 +92,20 @@ pub fn advanced(
   told(session:, now:, event: character_message.Advanced(advances:, with:))
 }
 
-/// The session and what is written after what the player holds changed (a pickup, a drop, a
-/// purchase, a sale) or a quest was taken: what that opens is counted.
+/// The session and what is written after what the player holds changed (the spend of a charge) or
+/// a quest was taken: what that opens is counted. `Error` is the connection's end when that
+/// changed the gear to one the unit cannot work out.
 pub fn settled(
   session session: Session,
   now now: Now,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> Result(
+  #(Session, List(Effect(ConnectionEffect(Request)))),
+  Handled(Session),
+) {
   case connection_state.entered_of(session.status) {
-    None -> #(session, [])
+    None -> Ok(#(session, []))
     Some(entered) ->
-      handled(handled: connection_character.taken(
+      connection_character.written_or_ended(handled: connection_character.taken(
         session:,
         now:,
         message: character_message.HeldChanged(
@@ -120,7 +124,7 @@ fn told(
   case connection_state.entered_of(session.status) {
     None -> #(session, [])
     Some(entered) ->
-      handled(handled: connection_character.taken(
+      connection_character.written(handled: connection_character.taken(
         session:,
         now:,
         message: character_message.Event(
@@ -129,15 +133,5 @@ fn told(
           event:,
         ),
       ))
-  }
-}
-
-fn handled(
-  handled handled: client_connection.Handled(Session),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case handled {
-    Continue(session, effects) -> #(session, effects)
-    client_connection.Asking(..) | client_connection.Done(..) ->
-      panic as "an event of the unit asked or ended the connection: only the end of an input asks"
   }
 }

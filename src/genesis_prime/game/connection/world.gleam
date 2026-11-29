@@ -67,11 +67,10 @@ import genesis_prime/game/character_ask.{Camped, Leaving, Playing}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/effects.{
-  type Decided, Chats, StartsQuestResetTimer, StartsSaveTimer, ToClient,
+  type Decided, Chats, StartsSaveTimer, ToClient,
 } as connection_effects
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/frames as connection_frames
-import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/state.{
   type AfterLeave, type EntryFrom, type Session, Buying, EnteringWorld,
   FromCharacterSelect, FromInWorld, Granting, InWorld, JoinAt, LeavingMap,
@@ -81,7 +80,6 @@ import genesis_prime/game/connection/state.{
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/inventory
 import genesis_prime/game/item_expiry
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
@@ -225,30 +223,43 @@ pub fn save_due(
   }
 }
 
-/// What the quest log says about the reset time at `now`: the entered player
-/// that remembers the time a reset sent, and the effects, which are the 0x362 when
-/// a reset passed since the client was last told and the reset timer started for
-/// the next one.
-fn reset_effects(
-  session session: Session,
-  entered entered: world_entry.Entered,
+/// What the quest log says about the reset time, decided by the character as its reset timer's
+/// firing is: the effects `handled` carried come first, then the 0x362 when a reset passed since
+/// the client was last told and the reset timer started for the next one. A step that asks or
+/// ends the connection has nothing after it.
+fn reset_decided(
+  handled handled: client_connection.Handled(Session),
   now now: Now,
-) -> #(world_entry.Entered, List(Decided)) {
-  case
-    quest_log.reset_due(
-      log: entered.character.quests,
-      numbers: session.settings.numbers,
-      now:,
-    )
-  {
-    quest_log.NotYet(after_ms:) -> #(entered, [StartsQuestResetTimer(after_ms:)])
-    quest_log.Reset(log:, frame:, after_ms:) -> #(
-      world_entry.Entered(
-        ..entered,
-        character: character.State(..entered.character, quests: log),
-      ),
-      [ToClient(frame:), StartsQuestResetTimer(after_ms:)],
-    )
+) -> client_connection.Handled(Session) {
+  case handled {
+    Continue(session, effects) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(
+          timer: character_message.QuestResetTimer,
+        ),
+      )
+      |> client_connection.prepended(effects:)
+    client_connection.Asking(..) | client_connection.Done(..) -> handled
+  }
+}
+
+/// The effects `decided` carried out after what `handled` wrote.
+fn then_carried(
+  handled handled: client_connection.Handled(Session),
+  now now: Now,
+  decided decided: List(Decided),
+) -> client_connection.Handled(Session) {
+  case handled {
+    Continue(session, effects) ->
+      connection_effects.carry_out(
+        session:,
+        now:,
+        effects: decided,
+        written: list.reverse(effects),
+      )
+    client_connection.Asking(..) | client_connection.Done(..) -> handled
   }
 }
 
@@ -297,6 +308,29 @@ pub fn quest_deadline_due(
   }
 }
 
+/// The effects that start the quest deadline timer for the earliest time limit of the log and the
+/// item expiry timer for the earliest moment a held item runs out, when no timer runs: at entry
+/// and when the claim is made again.
+fn stay_timers_started(
+  entered entered: world_entry.Entered,
+  now now: Now,
+) -> List(Decided) {
+  list.append(
+    list.map(
+      deadline_timer.moved(
+        before: option.None,
+        after: quest_log.next_deadline(log: entered.character.quests),
+        now_ms: now.monotonic_ms,
+      ),
+      connection_effects.MovesDeadlineTimer(
+        connection_state.quest_deadline_timer,
+        _,
+      ),
+    ),
+    item_expiry_started(entered:, now:),
+  )
+}
+
 /// The effects that start the item expiry timer for the earliest moment a held item runs out,
 /// when no timer runs: at entry and when the claim is made again.
 fn item_expiry_started(
@@ -323,33 +357,15 @@ pub fn item_expiry_due(
   now now: Now,
 ) -> client_connection.Handled(Session) {
   case connection_state.in_the_world(session.status) {
-    option.Some(#(holder, entered)) ->
-      case
-        item_expiry.due(
-          items: entered.character.items,
-          now_unix_ms: step.unix_milliseconds(now:),
-        )
-      {
-        [] ->
-          connection_item_expiry.restarted(handled: Continue(session, []), now:)
-        [item, ..] -> {
-          let moving = inventory.expiring(items: entered.character.items, item:)
-          connection_state.ask(
-            session: Session(
-              ..session,
-              status: MovingItem(holder:, entered:, moving:),
-            ),
-            now:,
-            request: client_connection.AskStore(inventory.request(
-              moving:,
-              account_id: holder.account_id,
-              character_id: entered.character.character_id,
-              session_epoch: entered.character.saves.session_epoch,
-            )),
-            before: [],
-          )
-        }
-      }
+    option.Some(#(_, entered)) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Expiring(facts: connection_state.facts_of(
+          entered:,
+          now:,
+        )),
+      )
     option.None -> outside_the_world(session:, now:)
   }
 }
@@ -448,7 +464,6 @@ fn resumed(
   holder holder: Holder,
   entered entered: world_entry.Entered,
 ) -> client_connection.Handled(Session) {
-  let #(entered, reset) = reset_effects(session:, entered:, now:)
   connection_effects.carry_out(
     session: Session(
       ..session,
@@ -456,24 +471,11 @@ fn resumed(
       status: InWorld(holder:, entered:),
     ),
     now:,
-    effects: list.flatten([
-      [StartsSaveTimer],
-      reset,
-      list.map(
-        deadline_timer.moved(
-          before: option.None,
-          after: quest_log.next_deadline(log: entered.character.quests),
-          now_ms: now.monotonic_ms,
-        ),
-        connection_effects.MovesDeadlineTimer(
-          connection_state.quest_deadline_timer,
-          _,
-        ),
-      ),
-      item_expiry_started(entered:, now:),
-    ]),
+    effects: [StartsSaveTimer],
     written: [],
   )
+  |> reset_decided(now:)
+  |> then_carried(now:, decided: stay_timers_started(entered:, now:))
 }
 
 /// The store's answer to the save of the player's place: the character takes it by its ask
@@ -862,18 +864,14 @@ fn in_the_world(
       world_zone_id: start_place.world_zone_id(movement.place(entered.movement)),
       top_zones: top_zone.top_zones(session.settings.tables),
     )
-  // A play entry has just told the client the latest reset, so nothing is due; a
-  // rejoin after the Holocrypt holds the log it left with, and a reset that passed
-  // during the transfer is sent now (the reset timer was cancelled on the way out).
-  let #(entered, reset) =
-    reset_effects(
-      session:,
-      entered: world_entry.Entered(
-        ..entered,
-        character: character.State(..entered.character, chat: updated),
-      ),
-      now:,
+  let entered =
+    world_entry.Entered(
+      ..entered,
+      character: character.State(..entered.character, chat: updated),
     )
+  // A play entry has just told the client the latest reset, so nothing is due; a rejoin after
+  // the Holocrypt holds the log it left with, and a reset that passed during the transfer is
+  // sent now (the reset timer was cancelled on the way out).
   attached(
     handled: connection_effects.carry_out(
       session: Session(..session, status: InWorld(holder:, entered:)),
@@ -886,22 +884,11 @@ fn in_the_world(
           option.None -> []
         },
         [StartsSaveTimer],
-        reset,
-        list.map(
-          deadline_timer.moved(
-            before: option.None,
-            after: quest_log.next_deadline(log: entered.character.quests),
-            now_ms: now.monotonic_ms,
-          ),
-          connection_effects.MovesDeadlineTimer(
-            connection_state.quest_deadline_timer,
-            _,
-          ),
-        ),
-        item_expiry_started(entered:, now:),
       ]),
       written: [],
-    ),
+    )
+      |> reset_decided(now:)
+      |> then_carried(now:, decided: stay_timers_started(entered:, now:)),
     now:,
     entered:,
   )

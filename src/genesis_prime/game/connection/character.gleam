@@ -11,8 +11,10 @@
 ////                          `Applied` is the next message, taken before the rest of the outs
 ////   ToUnit(ReportNow)   ─▶ the unit's report (genesis_prime/game/connection/report) ─▶ `Reported`
 ////   ToUnit(Release)     ─▶ the unit tells its map the unit used is out of sight
+////   MovesItemExpiry     ─▶ the item expiry timer started or cancelled
+////   Breaks              ─▶ the connection ends with the error line and nothing written to the client
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
-////   Ask(request, kind)  ─▶ the connection waits for the answer (status TurningIn, SavingPlace)
+////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, Buying, Selling, Granting)
 ////   SaveDone, Ends, StopsWaiting ─▶ what an ended ask leaves to its caller
 //// ```
 ////
@@ -499,6 +501,29 @@ fn carried_out(
           )),
         ]),
       )
+    [character_rule.MovesItemExpiry(move:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          connection_state.deadline_timer_move(
+            connection_state.item_expiry_timer,
+            move,
+          ),
+        ]),
+      )
+    [character_rule.Breaks(text:), ..rest] ->
+      case rest {
+        [_, ..] ->
+          panic as "the character decided outputs after it broke the connection"
+        [] ->
+          connection_chat.Taken(
+            connection_state.end_for(session:, now:, text:)
+            |> client_connection.prepended(effects: written),
+          )
+      }
     [MovesQuestDeadline(move:), ..rest] ->
       carried_out(
         session:,
@@ -573,11 +598,16 @@ fn copied(
     )
   {
     Error(error) ->
-      connection_chat.Taken(connection_state.end_for(
-        session: original,
-        now:,
-        text: gear.describe(error:),
-      ))
+      connection_chat.Taken(
+        connection_state.told(
+          session: Session(..session, status: original.status),
+          now:,
+          reason: LostUserServer,
+          level: step.LogError,
+          text: gear.describe(error:),
+        )
+        |> client_connection.prepended(effects: written),
+      )
     Ok(#(session, effects)) ->
       case
         stepped(
@@ -638,11 +668,45 @@ pub fn delivered(
   }
 }
 
-/// The store's answer to the turn-in the client asked or the server completed: the character
-/// takes it by its ask table (a store that could not answer ends the connection with reason 8,
-/// and the turn-in saves nothing more), and the player is in the world again with what the
-/// answer left.
-pub fn turned_in(
+/// The effects of a step of the character that only writes, or the step that asked or ended the
+/// connection instead (a gear copy the unit cannot work out ends it with reason 8). For a caller
+/// that returns `Handled`: it puts the effects it wrote before in front of the `Error`.
+pub fn written_or_ended(
+  handled handled: Handled(Session),
+) -> Result(
+  #(
+    Session,
+    List(step.Effect(step.ConnectionEffect(client_connection.Request))),
+  ),
+  Handled(Session),
+) {
+  case handled {
+    Continue(session, effects) -> Ok(#(session, effects))
+    client_connection.Asking(..) | Done(..) -> Error(handled)
+  }
+}
+
+/// The effects of a step of the character that only writes: a step that asks or ends the
+/// connection is a bug where the caller takes an event of the unit, which cannot end the
+/// connection.
+pub fn written(
+  handled handled: Handled(Session),
+) -> #(
+  Session,
+  List(step.Effect(step.ConnectionEffect(client_connection.Request))),
+) {
+  case handled {
+    Continue(session, effects) -> #(session, effects)
+    client_connection.Asking(..) | Done(..) ->
+      panic as "a step of the character that takes an event of the unit asked or ended the connection: only the end of an input asks"
+  }
+}
+
+/// The store's answer to the ask of the character that left the player in the world waiting (a
+/// turn-in, an item move, a buy, a sale, a currency set): the character takes it by its ask
+/// table (a store that could not answer ends the connection with reason 8), and the player is in
+/// the world again with what the answer left.
+pub fn ask_answered(
   session session: Session,
   now now: Now,
   holder holder: Holder,
@@ -659,8 +723,7 @@ pub fn turned_in(
             ),
             effects,
           )
-        None ->
-          panic as "the player is in the world while its turn-in is answered"
+        None -> panic as "the player is in the world while its ask is answered"
       }
     client_connection.Asking(..) as ended | Done(..) as ended -> ended
   }

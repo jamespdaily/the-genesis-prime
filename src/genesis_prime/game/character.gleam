@@ -17,6 +17,7 @@
 ////   taken for a newer save's.
 
 import genesis_prime/game/barrier.{type Barrier}
+import genesis_prime/game/buyback.{type Buyback}
 import genesis_prime/game/character_ask
 import genesis_prime/game/chat
 import genesis_prime/game/currency.{type Currencies}
@@ -28,13 +29,13 @@ import genesis_prime/game/quest_turn_in
 import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor
+import genesis_prime/game/vendor_purchase
 import genesis_prime/shared/copy
 import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/store.{
   type AccountId, type ActionSets, type Character, type CharacterId,
   type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
 }
-import genesis_prime/table/id.{type Item2Id}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
@@ -101,13 +102,25 @@ pub type Pulling {
   Pulling(request: Int, then: character_ask.AfterSave)
 }
 
-/// A turn-in waiting for the entropy its rewards need.
+/// What waits for the entropy its rewards need, and how many values of the host's stream it
+/// asked for (`Draw`).
 pub type Rolling {
-  Rolling(
+  Rolling(count: Int, waiting: Waiting)
+}
+
+/// The decision that waits for entropy: a turn-in, or a purchase whose made stacks roll their
+/// random stats. `seq` is the client's intent that asked it, none for one the server made (a
+/// completed quest, a development command's gift).
+pub type Waiting {
+  WaitingTurnIn(
     turn_in: quest_turn_in.TurnIn,
     facts: shown.Facts,
     seq: Option(Int),
-    count: Int,
+  )
+  WaitingPurchase(
+    purchase: vendor_purchase.Purchase,
+    facts: shown.Facts,
+    seq: Option(Int),
   )
 }
 
@@ -120,29 +133,6 @@ pub fn quests_copy(
   copy.Quests(
     view: quest_log.view(log: quests),
     held_buttons: set.map(buttons, fn(button) { button.spell4_id.value }),
-  )
-}
-
-/// What a character has sold to vendors since it entered, newest last: the id the
-/// next sale gets, which the client names an entry by, and each entry.
-pub type Buyback {
-  Buyback(next_id: Int, entries: List(BuybackEntry))
-}
-
-/// One sale on the buyback list: the id the client names it by, the Item2 sold,
-/// how many were sold, the words the sold stack held (the entry carries the random-stat word
-/// to the client, and a buy back gives the item all of them again: the countdown of a timed
-/// item does not stop while it is on the list) and what the vendor paid for them all:
-/// `amount` of the currency `currency_type_id` (a CurrencyType row's id), before the
-/// currency's cap.
-pub type BuybackEntry {
-  BuybackEntry(
-    buyback_id: Int,
-    item2_id: Item2Id,
-    quantity: Int,
-    words: store.ItemWords,
-    currency_type_id: Int,
-    amount: Int,
   )
 }
 

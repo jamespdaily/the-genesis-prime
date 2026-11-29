@@ -3853,7 +3853,6 @@ pub fn session_in(status status: state.Status) -> state.Session {
     unrelayed_logged: set.new(),
     unhandled_channels_logged: set.new(),
     unknown_zones_logged: set.new(),
-    interaction_logged: set.new(),
     next_whisper: 1,
     move_seq: 0,
     report_seq: 0,

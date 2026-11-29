@@ -7,7 +7,7 @@
 //// ```
 //// the cast rule's CasterChangeStarts(Look) ─▶ look.start ─┐
 //// the cast rule's CasterChangeEnds              ─▶ look.end   ─┤ visuals whose display changed
-//// a worn item moves (genesis_prime/game/connection/inventory) ─▶ look.rebased ─┤
+//// a worn item moves (the unit's gear copy, genesis_prime/game/connection/copy) ─▶ look.rebased ─┤
 ////                                                          ├─▶ 0x933 {owner, visuals} to the player's client
 ////                                                          └─▶ LookChanged(visuals) to each viewer
 //// ```

@@ -55,8 +55,6 @@ import genesis_prime/game/connection/departures as connection_departures
 import genesis_prime/game/connection/dev_command as connection_dev_command
 import genesis_prime/game/connection/dropped as connection_dropped
 import genesis_prime/game/connection/effects as connection_effects
-import genesis_prime/game/connection/inventory as connection_inventory
-import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/item_spend as connection_item_spend
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/level_up as connection_level_up
@@ -69,8 +67,6 @@ import genesis_prime/game/connection/state.{
   MovingItem, NoPlayer, NotPlaying, Present, SavingPlace, Selling, Session,
   SpendingCharge, Summoning, TurningIn,
 } as connection_state
-import genesis_prime/game/connection/vendor_purchase as connection_vendor_purchase
-import genesis_prime/game/connection/vendor_sale as connection_vendor_sale
 import genesis_prime/game/connection/viewers as connection_viewers
 import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/connection/world as connection_world
@@ -178,7 +174,6 @@ pub fn step(
               unrelayed_logged: set.new(),
               unhandled_channels_logged: set.new(),
               unknown_zones_logged: set.new(),
-              interaction_logged: set.new(),
               next_whisper: 1,
               move_seq: 0,
               report_seq: 0,
@@ -614,7 +609,7 @@ fn world_owned(
       world_unit_message(session:, now:, holder:, entered:, whole:)
     Ok(routing.Routed(owner: routing.Character, ..))
     | Ok(routing.Routed(owner: routing.CharacterAfterUnit, ..)) ->
-      world_character_intent(session:, now:, holder:, entered:, whole:)
+      world_character_intent(session:, now:, entered:, whole:)
     Error(Nil) -> unhandled(session:, now:, message_id: whole.message_id)
   }
 }
@@ -752,7 +747,6 @@ fn zone_followed(
 fn world_character_intent(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
   entered entered: world_entry.Entered,
   whole whole: Frame,
 ) -> client_connection.Handled(Session) {
@@ -769,7 +763,7 @@ fn world_character_intent(
       // Every character rule is given the units, the player's life and its place as
       // they stand now, never an empty stand-in.
       let facts = connection_state.facts_of(entered:, now:)
-      character_intent(session:, now:, holder:, entered:, facts:, intent:)
+      character_intent(session:, now:, facts:, intent:)
     }
   }
 }
@@ -778,8 +772,6 @@ fn world_character_intent(
 fn character_intent(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
   facts facts: shown.Facts,
   intent intent: intent_character.Intent,
 ) -> client_connection.Handled(Session) {
@@ -800,41 +792,14 @@ fn character_intent(
         now:,
         input: game_link.IntentTaken(intent:),
       )
-    intent_character.Inventory(asked:) ->
-      connection_inventory.item_message(
+    intent_character.Inventory(..)
+    | intent_character.Purchase(..)
+    | intent_character.BuyBack(..)
+    | intent_character.Sale(..) ->
+      connection_link_host.taken(
         session:,
         now:,
-        holder:,
-        entered:,
-        facts:,
-        asked:,
-      )
-    intent_character.Purchase(buy:) ->
-      connection_vendor_purchase.purchase_message(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        facts:,
-        buy:,
-      )
-    intent_character.BuyBack(back:) ->
-      connection_vendor_purchase.buy_back_message(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        facts:,
-        back:,
-      )
-    intent_character.Sale(asked:) ->
-      connection_vendor_sale.sale_message(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        facts:,
-        asked:,
+        input: game_link.IntentTaken(intent:),
       )
   }
 }
@@ -1042,16 +1007,12 @@ fn answered_by_status(
         entered:,
         outcome:,
       )
-    MovingItem(holder:, entered:, moving:) ->
-      connection_inventory.move_answered(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        moving:,
-        outcome:,
-        standing: connection_casting.standing_changed,
-      )
+    MovingItem(holder:, entered: _)
+    | Buying(holder:, entered: _)
+    | Selling(holder:, entered: _)
+    | Granting(holder:, entered: _)
+    | TurningIn(holder:, entered: _) ->
+      connection_character.ask_answered(session:, now:, holder:, outcome:)
     SpendingCharge(holder:, entered:, spending:) ->
       connection_item_spend.answered(
         session:,
@@ -1061,46 +1022,6 @@ fn answered_by_status(
         spending:,
         outcome:,
         release: connection_casting.cast_effects,
-        standing: connection_casting.standing_changed,
-      )
-    Buying(holder:, entered:, purchase:) ->
-      connection_vendor_purchase.buy_answered(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        purchase:,
-        outcome:,
-      )
-    Granting(holder:, entered:, grant:) ->
-      connection_dev_command.granted(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        grant:,
-        outcome:,
-      )
-    TurningIn(holder:, entered:) ->
-      connection_item_expiry.rearmed(
-        handled: connection_character.turned_in(
-          session:,
-          now:,
-          holder:,
-          outcome:,
-        ),
-        before: entered.character.items,
-        now:,
-      )
-    Selling(holder:, entered:, sale:) ->
-      connection_vendor_sale.sale_answered(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        sale:,
-        outcome:,
-        standing: connection_casting.standing_changed,
       )
     SavingPlace(holder:, entered:) ->
       connection_world.save_answered(

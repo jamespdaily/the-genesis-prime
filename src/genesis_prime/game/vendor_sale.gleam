@@ -1,7 +1,7 @@
 //// The player's sale to the open vendor: the client's 0x0166 (one stack, or part of one)
 //// and 0x0167 (all junk), a feature of the game connection's rule
 //// (genesis_prime/game/connection) taken from inside 0x038C with the player in the world.
-//// The sequence is genesis_prime/game/connection/vendor_sale's.
+//// The sequence is genesis_prime/game/character_rule's.
 ////
 //// ```
 //// 0x166 {place, quantity} | 0x167 {} ─▶ take(request, items, currencies, opened, ...)
@@ -11,7 +11,7 @@
 ////                       Sold(amount, words): items, the currency paid and buyback list updated; a 0xBD per dropped entry the client holds, 0x919, 0xDD, then per stack 0x148 / 0x17F and 0xBA
 ////                       ItemsNotSaved:   Warning, 0x106 5, nothing changed
 ////                       SaveRefused(c):  Error naming c, 0x106 5, nothing changed
-//// the connection then ─▶ inventory.regeared: a changed worn set sends 0x933, LookChanged and 0x93a
+//// the character then ─▶ the unit's gear copy: a changed worn set sends 0x933, LookChanged and 0x93a
 //// ```
 ////
 //// - **The price** is what the client's window shows (`opcode.0x166`, `0x14041bcc0.formula`):
@@ -67,7 +67,7 @@
 ////   (Vendor), which makes the client show "Sold <item>" (`lua.Vendor.respond_alerts`), and
 ////   a 0xBA that adds the entry to the buyback list (`opcode.0xba.price`), naming the
 ////   currency, the entry's id `buyback.next_id` and up. A worn item sold changes the worn
-////   set, which the connection's `inventory.regeared` sends on.
+////   set, which the unit's copy of the gear sends on (genesis_prime/game/connection/copy).
 //// - **The list** is `Entered.buyback`, oldest first, each entry with the id it was added
 ////   with: a buy back (genesis_prime/game/vendor_purchase) takes one off, a vendor window
 ////   opening sends the whole of it (0xBC), and the Holocrypt's join keeps it
@@ -91,7 +91,7 @@
 
 import genesis_prime/connection/encrypted_frame
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character.{
+import genesis_prime/game/buyback.{
   type Buyback, type BuybackEntry, Buyback, BuybackEntry,
 }
 import genesis_prime/game/currency.{type Currencies}
