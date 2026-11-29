@@ -7,10 +7,22 @@
 //// The unit's messages carry the unit's address, and the character takes one only from the
 //// unit it is attached to (4.2a). The character has no address of its own until part 8, so
 //// no message to the unit names it.
+////
+//// ```
+//// unit ─ Event(from, facts, Killed | Counted | Advanced | Moved) ─▶ character
+//// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
+//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer) ─▶ character
+//// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
+//// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
+//// shell ─ Completing(facts), Drawn(entropy), Answered(outcome) ─▶ character
+//// ```
 
+import genesis_prime/game/character_ask.{type AfterSave, type Outcome}
 import genesis_prime/game/chat
 import genesis_prime/game/experience.{type Credited}
 import genesis_prime/game/intent/character as intent_character
+import genesis_prime/game/objective
+import genesis_prime/game/quest_advance.{type Advance}
 import genesis_prime/game/shown
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
@@ -18,6 +30,7 @@ import genesis_prime/message/play_character.{type PlayCharacter}
 import genesis_prime/shared/chat_tell.{type Tell}
 import genesis_prime/shared/copy
 import genesis_prime/shared/kill_credit.{type Credit}
+import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/step.{type LogLevel}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
@@ -41,16 +54,47 @@ pub type Message {
   /// `Settled` that names `seq`. Only the intents of the features the character owns
   /// outright (7a1: the ability builder's save) come this way.
   Forwarded(seq: Int, intent: intent_character.Intent, facts: shown.Facts)
-  /// Something that happened to the player's unit, from the unit `from`.
-  Event(from: UnitAddress, event: Event)
+  /// Something that happened to the player's unit, from the unit `from`, with the facts the
+  /// unit read when it happened: what the event opens is counted against them.
+  Event(from: UnitAddress, facts: shown.Facts, event: Event)
   /// A gain of experience from a source the connection still decides (a development
-  /// command, a turn-in until 7a2): the character takes it as it takes a kill's.
+  /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)
+  /// What the player holds changed in a way the connection still decides (a pickup, a
+  /// purchase, a sale, a development command's item: until 7b1): the character counts what
+  /// that opens (`objective.settle`) against the unit's `facts`.
+  HeldChanged(facts: shown.Facts)
+  /// A timer of the character fired.
+  Timer(timer: Timer)
+  /// The end of one input of the connection, which the host sends where
+  /// `quest_turn_in.completing` runs today: the next quest the server owes the player
+  /// completed is taken and asked for. At part 8 the character's own loop makes it after each
+  /// message.
+  Completing(facts: shown.Facts)
+  /// The host drew `entropy` for the turn-in the character asked it to roll (`Draw`).
+  Drawn(entropy: BitArray)
+  /// The ask the character made ended with `outcome` (genesis_prime/game/character_ask).
+  Answered(outcome: Outcome)
+  /// The unit `from` answers `ReportNow(request)` with its place and health.
+  Reported(from: UnitAddress, request: Int, report: Report)
+  /// The report period passed with no answer to `ReportNow(request)`.
+  ReportLate(request: Int)
+  /// The unit `from` camped: its last report. The character saves it and goes on with the
+  /// camp.
+  Camped(from: UnitAddress, report: Report)
+  /// The unit `from` saw its map end: its last report.
+  MapEnded(from: UnitAddress, report: Report)
+  /// The unit `from` ended with no camp and no map end.
+  UnitEnded(from: UnitAddress)
+  /// The connection asks the character to save the player's place now, then `then`: an end,
+  /// the quest deadline's botch, the unit's camp.
+  Save(then: AfterSave)
   /// The unit `from` applied the copy of `kind` at `revision`.
   Applied(from: UnitAddress, kind: copy.Kind, revision: Int)
   /// The map made the unit `address` the player's, made with the character's revisions: a
-  /// copy sent to the unit before it leaves no barrier waiting.
-  Attached(address: UnitAddress, revisions: copy.Revisions)
+  /// copy sent to the unit before it leaves no barrier waiting. `report` is the place it entered
+  /// at and its health, the first report the character holds of it.
+  Attached(address: UnitAddress, revisions: copy.Revisions, report: Report)
   /// The client's chat line (0x01C3) or whisper (0x01D4), read: the character answers it,
   /// tells it and joins no other process's work to it.
   Chatted(asked: chat.Asked)
@@ -62,8 +106,17 @@ pub type Message {
 
 /// What the unit tells the character happened, in the order the unit made it.
 pub type Event {
-  /// A creature the player's blow killed gave `credit` (a kill's experience).
+  /// A creature the player's blow killed gave `credit` (a kill's experience, and the
+  /// objectives that count it).
   Killed(credit: Credit)
+  /// The player's use of a creature or object, or a cast at a unit, as the unit judged it from
+  /// its picture (`objective.Event`): counted for the objectives that name it.
+  Counted(event: objective.Event)
+  /// A cast's QuestAdvanceObjective rows, `with` the event of the cast's own use or cast.
+  Advanced(advances: List(Advance), with: Option(objective.Event))
+  /// The player's position changed, or its zone or terrain was reported: what the place opens
+  /// (a marker, a visit, a place-counted checklist) is counted.
+  Moved
   /// The client reported the WorldZone the player stands in (0x00F2 after the first, or
   /// 0x063A): the zone channel follows it.
   ZoneChanged(world_zone_id: Int)
@@ -71,6 +124,16 @@ pub type Event {
   /// `world_zone_id`: the zone channel follows it, and the first report of the stay writes
   /// the zone channel's 0x01BC again.
   TerrainReady(world_zone_id: Int)
+}
+
+/// The timers the character owns.
+pub type Timer {
+  /// Every `movement.save_period_ms`: the place is saved.
+  SaveTimer
+  /// The next daily quest reset.
+  QuestResetTimer
+  /// The earliest running quest's time limit.
+  QuestDeadlineTimer
 }
 
 /// What an end writes and logs, besides the save of the player's place: a log

@@ -51,6 +51,7 @@ genesis_prime/game/cast/proc unit
 genesis_prime/game/cast/state unit
 genesis_prime/game/cast/tick unit
 genesis_prime/game/character character
+genesis_prime/game/character_ask character
 genesis_prime/game/character_creation character
 genesis_prime/game/character_name character
 genesis_prime/game/character_rule character
@@ -74,7 +75,6 @@ genesis_prime/game/connection/effects host
 genesis_prime/game/connection/entry host
 genesis_prime/game/connection/frames link
 genesis_prime/game/connection/healing unit
-genesis_prime/game/connection/interaction character
 genesis_prime/game/connection/inventory character
 genesis_prime/game/connection/item_expiry character
 genesis_prime/game/connection/item_spend character
@@ -89,8 +89,7 @@ genesis_prime/game/connection/objective character
 genesis_prime/game/connection/prerequisite_player unit
 genesis_prime/game/connection/projector unit
 genesis_prime/game/connection/properties unit
-genesis_prime/game/connection/quest character
-genesis_prime/game/connection/quest_turn_in character
+genesis_prime/game/connection/report unit
 genesis_prime/game/connection/resource unit
 genesis_prime/game/connection/state host
 genesis_prime/game/connection/vendor_purchase character
@@ -264,6 +263,7 @@ genesis_prime/shared/unit_casts shared
 genesis_prime/shared/unit_fields shared
 genesis_prime/shared/unit_news shared
 genesis_prime/shared/unit_properties shared
+genesis_prime/shared/unit_report shared
 genesis_prime/shared/unit_state shared
 genesis_prime/shared/worn_visual shared
 genesis_prime/sitting root

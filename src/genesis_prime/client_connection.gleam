@@ -673,6 +673,20 @@ pub type Handled(session) {
   Done(session: session, effects: List(Effect(ConnectionEffect(Request))))
 }
 
+/// The handled step with the effects `before` it written first.
+pub fn prepended(
+  handled handled: Handled(session),
+  effects before: List(Effect(ConnectionEffect(Request))),
+) -> Handled(session) {
+  case handled {
+    Continue(session, effects) ->
+      Continue(session, list.append(before, effects))
+    Asking(session, effects, ask) ->
+      Asking(session, list.append(before, effects), ask)
+    Done(session, effects) -> Done(session, list.append(before, effects))
+  }
+}
+
 /// How a rule takes what the client sent: the callbacks `drive` and `settle`
 /// run it with, which a rule makes for each input from the time of the
 /// input. `item` is one request or frame the bytes hold and `error` what the

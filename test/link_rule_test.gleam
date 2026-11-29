@@ -1294,6 +1294,43 @@ pub fn the_link_playing_rows_test() -> Nil {
     as "frames of the character with no intent behind them are written"
 }
 
+// ---- an end drops the intent the link waits on (part 7a2, review H1) ----
+
+pub fn an_end_drops_the_intent_the_link_waits_on_for_each_end_kind_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let intent =
+    intent_character.ActionSetSaved(
+      save: character_intent_support.action_set_save(body: limited.body(
+        ids: limited.ids_a,
+        set: 0,
+      )),
+    )
+  // A client's turn-in is unsettled while the store works; any end of the connection (a
+  // store failure or no answer: reason 8; a takeover: 19; a peer's close or a stop: no
+  // notice) writes its notice and stops, and the intent is not waited for any more, so the
+  // step that ends is not one that ends with an intent unsettled.
+  let notices = [
+    #("a store failure or no answer", Some(LostUserServer)),
+    #("a takeover", Some(AccountDisconnected)),
+    #("a peer's close or the server's stop", None),
+  ]
+  list.each(notices, fn(row) {
+    let #(name, notice) = row
+    let #(unsettled, _) =
+      game_link.step(at(Playing(holder())), now(), IntentTaken(intent:))
+    assert game_link.unsettled(unsettled) as name
+    let #(ended, outs) =
+      game_link.step(
+        unsettled,
+        now(),
+        CharacterSent(link_message.Ended(notice:)),
+      )
+    assert !game_link.unsettled(ended)
+      as { name <> ": the end clears the intent" }
+    assert list.contains(outs, Do(Stop)) as { name <> ": the connection stops" }
+  })
+}
+
 // ---- 6b: the stages with a player ----
 
 /// The stages in which the character holds the player: the play itself and the claim made

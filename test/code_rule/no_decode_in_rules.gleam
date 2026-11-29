@@ -37,10 +37,7 @@ pub fn modules(owner owner: Owner) -> List(String) {
       )
     routing.Character ->
       list.map(
-        [
-          "chat", "quest", "connection/chat", "connection/dev_command",
-          "connection/quest",
-        ],
+        ["chat", "quest", "connection/chat", "connection/dev_command"],
         fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
       )
     routing.CharacterAfterUnit ->
@@ -48,7 +45,6 @@ pub fn modules(owner owner: Owner) -> List(String) {
         [
           "interaction", "quest_turn_in", "vendor_purchase", "vendor_sale",
           "vendor_trade", "inventory", "limited_action_set",
-          "connection/interaction", "connection/quest_turn_in",
           "connection/vendor_purchase", "connection/vendor_sale",
           "connection/vendor_trade", "connection/inventory", "character_rule",
         ],

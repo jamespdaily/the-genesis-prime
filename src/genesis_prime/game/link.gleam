@@ -1087,8 +1087,10 @@ fn character_ended(
     | InCharacterSelect(..)
     | Ending(..) -> state.stage
   }
+  // The end of the connection is not waited on any intent: the character that ended did not
+  // settle the one a store failure, a takeover or a stop cut short.
   #(
-    State(..state, stage:),
+    State(..state, stage:, intents: Intents(..state.intents, unsettled: None)),
     list.append(
       case notice {
         Some(reason) -> [write(state:, frame: notice_frame(reason:))]

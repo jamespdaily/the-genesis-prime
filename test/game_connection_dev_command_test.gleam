@@ -912,6 +912,42 @@ type Crossing {
   )
 }
 
+pub fn a_kill_after_a_go_to_another_world_still_gives_experience_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The character is attached to the unit of the stay it joined; the kill credit comes from the
+  // creature of the new stay to the new unit's address (`Attached` is what tells it). Without
+  // that, every kill after a map change would give nothing and no other test would fail
+  // (review of 7a1, L1).
+  let state = commanded_in_world_22(viewers: [2, 3])
+  let #(state, leaving) = dev_support.said(state:, text: "!go 8300")
+  let #(state, joining) = dev_support.left_the_map(state:, leaving:)
+  let #(_, answer) =
+    support.mapped(
+      map_state: support.map_of_world_with_four_players(
+        map: MapId(world_id: 870, instance: 0),
+        run: 5,
+      ),
+      taken: joining,
+    )
+  let assert map_message.Joined(address:, ..) = answer
+    as "the map answers the join with the new unit's address"
+  let #(state, _) =
+    support.answer(
+      state:,
+      taken: joining,
+      outcome: step.Answer(client_connection.FromMap(answer)),
+    )
+  let #(_, killed) =
+    experience_support.credited_in(
+      state:,
+      address:,
+      creature_id: 73_464,
+      level: 1,
+    )
+  assert list.length(experience_support.gains(taken: killed)) == 1
+    as "opcode.0x1ac: the kill of the new stay's unit gives its experience once"
+}
+
 pub fn a_go_to_another_world_leaves_the_map_then_joins_the_new_one_at_the_place_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(

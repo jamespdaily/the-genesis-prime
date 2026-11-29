@@ -6,6 +6,8 @@
 //// ```
 //// link ─ Client(seq, intent) ─▶ unit ─ Forwarded(seq, intent, facts) ─▶ character
 //// character ─ Copy(revision, change, before) ─▶ unit ─ Applied(from, kind, revision) ─▶ character
+//// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
+//// character ─ Release(unit_id) ─▶ unit ─ tells its map
 //// ```
 ////
 //// - **A copy is the character's value of something the unit reads** (genesis_prime/shared/copy).
@@ -34,6 +36,12 @@ pub type Message {
   /// The character's copy of one kind: applied only when `revision` is above the held one of
   /// that kind, after `before`, the character's frames that go first.
   Copy(revision: Int, change: Change, before: List(Frame))
+  /// Report the place and health now: the character saves the player and numbered the save
+  /// `request` (genesis_prime/character/message `Reported`).
+  ReportNow(request: Int)
+  /// The unit `unit_id` an objective counted is taken out of sight for everyone for the release
+  /// time (`objective.ReleaseUnit`): the unit tells its map, after the frames before it.
+  Release(unit_id: Int)
   /// A line of local chat the character accepted: the unit tells its map, which relays it to
   /// each player that sees the unit (genesis_prime/shared/chat_tell `Said`).
   Say(said: Said)

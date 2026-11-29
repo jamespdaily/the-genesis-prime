@@ -72,13 +72,23 @@ pub fn carried_out(
       case rest {
         [] ->
           // The unit takes the intent, the character decides it, the unit applies each copy it
-          // changed and the link takes the character's `Settled`, all before the step ends:
-          // the next frame is released within this step.
+          // changed and the link takes the character's `Settled`, all before the step ends: the
+          // next frame is released within this step, unless the character asks the store (a
+          // turn-in), when the intent stays unsettled until the answer. The step ends as any
+          // other does, so an intent left unsettled with no ask out is a crash.
           case connection_character.client(session:, now:, message:) {
             Continue(session, effects) ->
-              Continue(session, list.append(list.reverse(written), effects))
-            Asking(..) | Done(..) ->
-              panic as "the character asked or ended the connection on a client intent"
+              finished(
+                session:,
+                written: list.reverse(list.append(
+                  list.reverse(written),
+                  effects,
+                )),
+              )
+            Asking(session, effects, ask) ->
+              Asking(session, list.append(list.reverse(written), effects), ask)
+            Done(session, effects) ->
+              Done(session, list.append(list.reverse(written), effects))
           }
         [_, ..] ->
           panic as "the link decided outputs after a message for the unit"
@@ -125,6 +135,17 @@ fn to_character(
     character_message.Forwarded(..)
     | character_message.Event(..)
     | character_message.Credited(..)
+    | character_message.HeldChanged(..)
+    | character_message.Timer(..)
+    | character_message.Completing(..)
+    | character_message.Drawn(..)
+    | character_message.Answered(..)
+    | character_message.Reported(..)
+    | character_message.ReportLate(..)
+    | character_message.Camped(..)
+    | character_message.MapEnded(..)
+    | character_message.UnitEnded(..)
+    | character_message.Save(..)
     | character_message.Applied(..)
     | character_message.Attached(..)
     | character_message.Chatted(..)
@@ -167,7 +188,7 @@ pub fn delivered(
             input: game_link.CharacterSent(message:),
           )
           |> delivered(now:)
-          |> prepended(effects:)
+          |> client_connection.prepended(effects:)
       }
     Done(session, effects) ->
       case session.to_link {
@@ -178,7 +199,7 @@ pub fn delivered(
             now:,
             input: game_link.CharacterSent(message:),
           )
-          |> prepended(effects:)
+          |> client_connection.prepended(effects:)
         [_, ..] -> panic as "the rest sent the link a message besides its end"
       }
     Asking(session, ..) ->
@@ -203,19 +224,5 @@ pub fn agreed(
     True -> handled
     False ->
       panic as "the link's stage and the rest's status disagree about the player"
-  }
-}
-
-/// The handled step with the effects `before` it written first.
-fn prepended(
-  handled handled: client_connection.Handled(Session),
-  effects before: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
-  case handled {
-    Continue(session, effects) ->
-      Continue(session, list.append(before, effects))
-    Asking(session, effects, ask) ->
-      Asking(session, list.append(before, effects), ask)
-    Done(session, effects) -> Done(session, list.append(before, effects))
   }
 }

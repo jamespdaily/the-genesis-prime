@@ -55,17 +55,14 @@ import genesis_prime/game/connection/departures as connection_departures
 import genesis_prime/game/connection/dev_command as connection_dev_command
 import genesis_prime/game/connection/dropped as connection_dropped
 import genesis_prime/game/connection/effects as connection_effects
-import genesis_prime/game/connection/interaction as connection_interaction
 import genesis_prime/game/connection/inventory as connection_inventory
+import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/item_spend as connection_item_spend
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/level_up as connection_level_up
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/link_host as connection_link_host
 import genesis_prime/game/connection/movement as connection_movement
-import genesis_prime/game/connection/objective as connection_objective
-import genesis_prime/game/connection/quest as connection_quest
-import genesis_prime/game/connection/quest_turn_in as connection_quest_turn_in
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{
   type Session, Busy, Buying, EnteringWorld, Granting, InWorld, LeavingMap,
@@ -177,12 +174,15 @@ pub fn step(
               pending: <<>>,
               linking:,
               to_link: [],
+              to_character: [],
               unrelayed_logged: set.new(),
               unhandled_channels_logged: set.new(),
               unknown_zones_logged: set.new(),
               interaction_logged: set.new(),
               next_whisper: 1,
               move_seq: 0,
+              report_seq: 0,
+              standing: connection_casting.standing_changed,
               held: [],
               paused: False,
               status: NotPlaying,
@@ -323,8 +323,8 @@ fn settled(
   )
 }
 
-/// What every input of a player decided, finished in one order: what the rest sent the link
-/// delivered, the casts whose
+/// What every input of a player decided, finished in one order: what the unit left for the
+/// character taken (`Session.to_character`), what the rest sent the link delivered, the casts whose
 /// persistence stopped holding ended, each creature told what the player's casts now hold
 /// on it, the sight rechecked and the turn-in completed. The two that follow change no cast
 /// state, so nothing after the tell changes a node.
@@ -332,11 +332,14 @@ fn input_settled(
   handled handled: client_connection.Handled(Session),
   now now: Now,
 ) -> client_connection.Handled(Session) {
-  connection_link_host.agreed(handled: connection_quest_turn_in.completing(
+  connection_link_host.agreed(handled: connection_character.completing(
     handled: visibility_check.rechecked(
       handled: connection_casting.creatures_told(
         handled: connection_casting.persisted(
-          handled: connection_link_host.delivered(handled:, now:),
+          handled: connection_link_host.delivered(
+            handled: connection_character.delivered(handled:, now:),
+            now:,
+          ),
           now:,
         ),
       ),
@@ -543,18 +546,20 @@ fn unhandled(
 
 /// What the player's movement message gave, with the procs the movement raised fired
 /// (`connection_casting.moved`, from the movement before the message) when the
-/// connection goes on; a message that asks or ends the connection fires none.
+/// connection goes on; a message that asks or ends the connection fires none. What the move
+/// left for the character is taken first, so the objective frames (0x361) come before the procs'.
 fn procs_after_movement(
   now now: Now,
   from from: movement.State,
   handled handled: client_connection.Handled(Session),
 ) -> client_connection.Handled(Session) {
-  case handled {
+  let taken = connection_character.delivered(handled:, now:)
+  case taken {
     Continue(session, written) -> {
       let #(session, fired) = connection_casting.moved(session:, now:, from:)
       Continue(session, list.append(written, fired))
     }
-    client_connection.Asking(..) | client_connection.Done(..) -> handled
+    client_connection.Asking(..) | client_connection.Done(..) -> taken
   }
 }
 
@@ -727,7 +732,11 @@ fn zone_followed(
     connection_character.taken(
       session:,
       now:,
-      message: character_message.Event(from: entered.address, event:),
+      message: character_message.Event(
+        from: entered.address,
+        facts: connection_state.event_facts_of(session:, entered:, now:),
+        event:,
+      ),
     )
   {
     Continue(session, written) -> #(session, written)
@@ -759,13 +768,7 @@ fn world_character_intent(
     Ok(intent) -> {
       // Every character rule is given the units, the player's life and its place as
       // they stand now, never an empty stand-in.
-      let facts =
-        shown.facts(
-          picture: entered.shown,
-          life: entered.life,
-          place: movement.place(state: entered.movement),
-          now_ms: now.monotonic_ms,
-        )
+      let facts = connection_state.facts_of(entered:, now:)
       character_intent(session:, now:, holder:, entered:, facts:, intent:)
     }
   }
@@ -789,24 +792,13 @@ fn character_intent(
         now:,
         input: game_link.IntentTaken(intent:),
       )
-    intent_character.Interaction(asked:) ->
-      connection_interaction.interaction_message(
+    intent_character.Interaction(..)
+    | intent_character.Quest(..)
+    | intent_character.QuestTurnedIn(..) ->
+      connection_link_host.taken(
         session:,
         now:,
-        entered:,
-        facts:,
-        asked:,
-      )
-    intent_character.Quest(asked:) ->
-      connection_quest.quest_message(session:, now:, entered:, facts:, asked:)
-    intent_character.QuestTurnedIn(turn_in:) ->
-      connection_quest_turn_in.turn_in_message(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        facts:,
-        turn_in:,
+        input: game_link.IntentTaken(intent:),
       )
     intent_character.Inventory(asked:) ->
       connection_inventory.item_message(
@@ -958,7 +950,7 @@ fn take_held(
   case session.held, connection_state.held_in_the_world(session) {
     [connection_state.HeldSend(address:, sent:), ..rest], Some(_) ->
       take_next(
-        handled: connection_quest_turn_in.completing(
+        handled: connection_character.completing(
           handled: unit_sent(
             session: Session(..session, held: rest),
             now:,
@@ -974,7 +966,7 @@ fn take_held(
       case connection_state.standing(session) {
         connection_state.Present(..) ->
           take_next(
-            handled: connection_quest_turn_in.completing(
+            handled: connection_character.completing(
               handled: timer_due(
                 session: Session(..session, held: rest),
                 now:,
@@ -1089,14 +1081,16 @@ fn answered_by_status(
         grant:,
         outcome:,
       )
-    TurningIn(holder:, entered:, turn_in:) ->
-      connection_quest_turn_in.turn_in_answered(
-        session:,
+    TurningIn(holder:, entered:) ->
+      connection_item_expiry.rearmed(
+        handled: connection_character.turned_in(
+          session:,
+          now:,
+          holder:,
+          outcome:,
+        ),
+        before: entered.character.items,
         now:,
-        holder:,
-        entered:,
-        turn_in:,
-        outcome:,
       )
     Selling(holder:, entered:, sale:) ->
       connection_vendor_sale.sale_answered(
@@ -1108,13 +1102,12 @@ fn answered_by_status(
         outcome:,
         standing: connection_casting.standing_changed,
       )
-    SavingPlace(holder:, entered:, then:) ->
+    SavingPlace(holder:, entered:) ->
       connection_world.save_answered(
         session:,
         now:,
         holder:,
         entered:,
-        then:,
         outcome:,
       )
     LeavingMap(holder:, entered:, then:) ->
@@ -1190,26 +1183,17 @@ fn unit_sent(
               )
           }
         client_connection.SentByKill(credit:) ->
-          case
-            connection_character.taken(
-              session:,
-              now:,
-              message: character_message.Event(
-                from: entered.address,
-                event: character_message.Killed(credit:),
-              ),
-            )
-          {
-            // The experience first, then the kill's objectives; a connection
-            // the experience ended counts nothing.
-            Continue(session, told) -> {
-              let #(session, counted) =
-                connection_objective.killed(session:, now:, credit:)
-              Continue(session, list.append(told, counted))
-            }
-            client_connection.Asking(..) as ended
-            | client_connection.Done(..) as ended -> ended
-          }
+          // The experience first, then the kill's objectives, in the character's one step; a
+          // connection the experience ended counts nothing.
+          connection_character.taken(
+            session:,
+            now:,
+            message: character_message.Event(
+              from: entered.address,
+              facts: connection_state.event_facts_of(session:, entered:, now:),
+              event: character_message.Killed(credit:),
+            ),
+          )
       }
     Some(_) | None ->
       case connection_state.holds_map_messages(session) {

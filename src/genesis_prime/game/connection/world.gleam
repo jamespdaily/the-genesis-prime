@@ -63,20 +63,20 @@ import genesis_prime/client_connection.{
 }
 import genesis_prime/game/camp
 import genesis_prime/game/character
+import genesis_prime/game/character_ask.{Camped, Leaving, Playing}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/effects.{
-  type Decided, Chats, SavesPlace, StartsQuestResetTimer, StartsSaveTimer,
-  ToClient,
+  type Decided, Chats, StartsQuestResetTimer, StartsSaveTimer, ToClient,
 } as connection_effects
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/state.{
-  type AfterLeave, type AfterSave, type EntryFrom, type Session, Buying, Camped,
-  EnteringWorld, FromCharacterSelect, FromInWorld, Granting, InWorld, JoinAt,
-  Leaving, LeavingMap, MovingItem, NotPlaying, Playing, SavingPlace, Selling,
-  Session, SpendingCharge, Summoning, ToCharacterSelect, TurningIn,
+  type AfterLeave, type EntryFrom, type Session, Buying, EnteringWorld,
+  FromCharacterSelect, FromInWorld, Granting, InWorld, JoinAt, LeavingMap,
+  MovingItem, NotPlaying, SavingPlace, Selling, Session, SpendingCharge,
+  Summoning, ToCharacterSelect, TurningIn,
 } as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
@@ -84,6 +84,7 @@ import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/inventory
 import genesis_prime/game/item_expiry
 import genesis_prime/game/movement
+import genesis_prime/game/player_life
 import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
@@ -94,9 +95,10 @@ import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/shared/top_zone
 import genesis_prime/shared/unit_properties
+import genesis_prime/shared/unit_report
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome, type WatchId,
-  LogInfo, LogWarning, Unwatch,
+  LogWarning, Unwatch,
 }
 import genesis_prime/store
 import gleam/list
@@ -175,9 +177,17 @@ fn outside_the_world(
   now now: Now,
 ) -> client_connection.Handled(Session) {
   case session.status {
-    SavingPlace(then: Leaving(..), ..)
-    | SavingPlace(then: Camped, ..)
-    | LeavingMap(..) -> Continue(session, [])
+    SavingPlace(entered:, ..) ->
+      case connection_state.after_save(entered:) {
+        Leaving(..) | Camped -> Continue(session, [])
+        Playing ->
+          connection_state.end_for(
+            session:,
+            now:,
+            text: "a timer the rule did not start fired",
+          )
+      }
+    LeavingMap(..) -> Continue(session, [])
     InWorld(..)
     | NotPlaying
     | EnteringWorld(..)
@@ -187,8 +197,7 @@ fn outside_the_world(
     | Buying(..)
     | Granting(..)
     | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(then: Playing, ..) ->
+    | TurningIn(..) ->
       connection_state.end_for(
         session:,
         now:,
@@ -206,15 +215,11 @@ pub fn save_due(
   now now: Now,
 ) -> client_connection.Handled(Session) {
   case connection_state.in_the_world(session.status) {
-    option.Some(#(holder, entered)) ->
-      connection_state.saving(
+    option.Some(_) ->
+      connection_character.taken(
         session:,
         now:,
-        holder:,
-        entered:,
-        then: Playing,
-        before: [connection_effects.start_save_timer()],
-        within_ms: session.settings.ask_deadline_ms,
+        message: character_message.Timer(timer: character_message.SaveTimer),
       )
     option.None -> outside_the_world(session:, now:)
   }
@@ -257,15 +262,14 @@ pub fn quest_reset_due(
   now now: Now,
 ) -> client_connection.Handled(Session) {
   case connection_state.in_the_world(session.status) {
-    option.Some(#(holder, entered)) -> {
-      let #(entered, decided) = reset_effects(session:, entered:, now:)
-      connection_effects.carry_out(
-        session: Session(..session, status: InWorld(holder:, entered:)),
+    option.Some(_) ->
+      connection_character.taken(
+        session:,
         now:,
-        effects: decided,
-        written: [],
+        message: character_message.Timer(
+          timer: character_message.QuestResetTimer,
+        ),
       )
-    }
     option.None -> outside_the_world(session:, now:)
   }
 }
@@ -281,51 +285,14 @@ pub fn quest_deadline_due(
   now now: Now,
 ) -> client_connection.Handled(Session) {
   case connection_state.in_the_world(session.status) {
-    option.Some(#(holder, entered)) -> {
-      let #(log, botched) =
-        quest_log.expire(
-          log: entered.character.quests,
-          now_ms: now.monotonic_ms,
-        )
-      connection_effects.carry_out(
-        session: Session(
-          ..session,
-          status: InWorld(
-            holder:,
-            entered: world_entry.Entered(
-              ..entered,
-              character: character.State(..entered.character, quests: log),
-            ),
-          ),
-        ),
+    option.Some(_) ->
+      connection_character.taken(
+        session:,
         now:,
-        effects: list.flatten([
-          list.map(botched, fn(quest_id) {
-            ToClient(frame: quest_log.quest_state_frame(
-              quest_id:,
-              state: 4,
-              objective_id: 0,
-            ))
-          }),
-          list.map(
-            deadline_timer.moved(
-              before: option.None,
-              after: quest_log.next_deadline(log:),
-              now_ms: now.monotonic_ms,
-            ),
-            connection_effects.MovesDeadlineTimer(
-              connection_state.quest_deadline_timer,
-              _,
-            ),
-          ),
-          case botched {
-            [] -> []
-            [_, ..] -> [SavesPlace]
-          },
-        ]),
-        written: [],
+        message: character_message.Timer(
+          timer: character_message.QuestDeadlineTimer,
+        ),
       )
-    }
     option.None -> outside_the_world(session:, now:)
   }
 }
@@ -509,109 +476,50 @@ fn resumed(
   )
 }
 
-/// The store's answer to the save of the player's place: what it says is
-/// logged, and then the player goes on playing or the connection ends, as
-/// `then` says. A save that gets no answer is a warning, as for any store ask.
-/// The status of a connection that ends stays `SavingPlace`, so an input after
-/// its notice, a failed write among them, never saves a second time.
+/// The store's answer to the save of the player's place: the character takes it by its ask
+/// table (genesis_prime/game/character_ask: what the answer says is logged, a save that gets no
+/// answer is a warning), and then the player goes on playing or the connection ends, as the
+/// ask's `then` says. The status of a connection that ends stays `SavingPlace`, so an input
+/// after its notice, a failed write among them, never saves a second time.
 pub fn save_answered(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  then then: AfterSave,
   outcome outcome: Outcome(Answer),
 ) -> client_connection.Handled(Session) {
-  let lines = case outcome {
-    step.Answer(FromStore(store.ForMove(answer))) ->
-      Ok(list.map(movement.saved(answer), movement_line(session, _)))
-    step.Answer(FromStore(store.Unavailable)) ->
-      Ok([
-        connection_state.log(
-          session:,
-          level: LogWarning,
-          text: "the place was not saved: the store is unavailable",
-        ),
-      ])
-    step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
-      Ok([
-        connection_state.log(
-          session:,
-          level: LogWarning,
-          text: "the place was not saved: "
-            <> client_connection.without_answer(who: "the store", outcome:),
-        ),
-      ])
-    step.StoppedWaiting -> Ok([])
-    step.Answer(FromStore(store.ForLogin(..)))
-    | step.Answer(FromStore(store.ForSelect(..)))
-    | step.Answer(FromStore(store.ForWorld(..)))
-    | step.Answer(FromStore(store.ForItems(..)))
-    | step.Answer(FromHandOff(..))
-    | step.Answer(FromSessions(..))
-    | step.Answer(FromMap(..)) -> Error(Nil)
-  }
-  case then, lines {
-    Playing, Ok(lines) ->
-      case outcome {
-        step.StoppedWaiting ->
-          Done(Session(..session, status: InWorld(holder:, entered:)), [])
-        step.Answer(..)
-        | step.NotRunning
-        | step.NoAnswerInTime
-        | step.EndedBeforeAnswer ->
+  let then = connection_state.after_save(entered:)
+  case connection_character.answered(session:, now:, outcome:) {
+    Continue(session, lines) ->
+      case then {
+        Playing ->
           Continue(
-            Session(..session, status: InWorld(holder:, entered:)),
+            Session(
+              ..session,
+              status: InWorld(holder:, entered: in_world_of(session:)),
+            ),
             lines,
           )
-      }
-    Playing, Error(Nil) ->
-      connection_state.told(
-        session:,
-        now:,
-        reason: LostUserServer,
-        level: step.LogError,
-        text: "the answer is none a save of the player's place asked for",
-      )
-    Leaving(notice:), Ok(lines) ->
-      connection_state.left(session:, lines:, notice:)
-    Leaving(notice:), Error(Nil) ->
-      connection_state.left(
-        session:,
-        lines: [
-          connection_state.log(
-            session:,
-            level: step.LogError,
-            text: "the answer is none a save of the player's place asked for",
-          ),
-        ],
-        notice:,
-      )
-    Camped, Ok(lines) ->
-      case outcome {
-        step.StoppedWaiting -> connection_state.stopped(session, now)
-        step.Answer(..)
-        | step.NotRunning
-        | step.NoAnswerInTime
-        | step.EndedBeforeAnswer ->
+        Leaving(notice:) -> connection_state.left(session:, lines:, notice:)
+        Camped ->
           leaving_the_map(
             session:,
             now:,
             holder:,
-            entered:,
+            entered: in_world_of(session:),
             before: lines,
             then: ToCharacterSelect,
           )
       }
-    Camped, Error(Nil) ->
-      connection_state.told(
-        session:,
-        now:,
-        reason: LostUserServer,
-        level: step.LogError,
-        text: "the answer is none a save of the player's place asked for",
-      )
+    client_connection.Asking(..) as ended | Done(..) as ended -> ended
   }
+}
+
+/// The player the session holds after the character took the answer to its ask.
+fn in_world_of(session session: Session) -> world_entry.Entered {
+  let assert option.Some(entered) = connection_state.entered_of(session.status)
+    as "the player is in the world while its save is answered"
+  entered
 }
 
 /// The camp's save is answered, or the player moves to another place
@@ -761,20 +669,6 @@ fn joining_at(
     effects:,
     written: [Unwatch(watch: connection_state.map_watch)],
   )
-}
-
-/// A line the movement's answer to the save gives, as a log line of the
-/// connection.
-fn movement_line(
-  session: Session,
-  effect: movement.Effect,
-) -> Effect(ConnectionEffect(Request)) {
-  case effect {
-    movement.Fault(text:) ->
-      connection_state.log(session:, level: step.LogError, text:)
-    movement.Note(text:) ->
-      connection_state.log(session:, level: LogInfo, text:)
-  }
 }
 
 /// The answer to world entry's ask, which is the store's or the map's: the
@@ -1030,6 +924,11 @@ fn attached(
           message: character_message.Attached(
             address: entered.address,
             revisions: entered.character.barrier.sent,
+            report: unit_report.Report(
+              revision: 0,
+              place: movement.place(state: entered.movement),
+              health: option.Some(player_life.saved_health(life: entered.life)),
+            ),
           ),
         )
       {

@@ -26,7 +26,7 @@
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/shared/copy.{
-  type Kind, type Revisions, BarsKind, LevelKind, Revisions,
+  type Kind, type Revisions, BarsKind, LevelKind, QuestsKind, Revisions,
 }
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -85,6 +85,13 @@ pub fn sent(barrier barrier: Barrier, kind kind: Kind) -> #(Barrier, Int) {
       let revision = barrier.sent.bars + 1
       #(
         Barrier(..barrier, sent: Revisions(..barrier.sent, bars: revision)),
+        revision,
+      )
+    }
+    QuestsKind -> {
+      let revision = barrier.sent.quests + 1
+      #(
+        Barrier(..barrier, sent: Revisions(..barrier.sent, quests: revision)),
         revision,
       )
     }
