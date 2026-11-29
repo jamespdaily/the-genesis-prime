@@ -24,7 +24,9 @@ import genesis_prime/client_connection.{Unwritten}
 import genesis_prime/game/dropped.{
   EventNamesAnotherCharacter, EventTextTooLong, NotWritten,
 }
+import genesis_prime/game/intent
 import genesis_prime/game/intent/link
+import genesis_prime/message/client_option
 import genesis_prime/message/statistic_event.{StatisticEvent}
 import genesis_prime/table/game_formula
 import genesis_prime/table/loader/store as table_store
@@ -34,23 +36,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import owned_test
 import planted_table
-
-/// The id of each message and the one the rule names it by.
-const messages = [
-  #(0x023C, dropped.WatchdogReport),
-  #(0x0240, dropped.FrameTimeReport),
-  #(0x023F, dropped.NetworkReport),
-  #(0x023E, dropped.GraphicsReport),
-  #(0x023D, dropped.StatisticEvent),
-  #(0x0241, dropped.PreGameActivity),
-  #(0x012B, dropped.ClientOption),
-  #(0x0180, dropped.ScanbotRequest),
-  #(0x03ED, dropped.OwnAuctionsRequest),
-  #(0x03EC, dropped.OwnCommodityOrdersRequest),
-  #(0x0269, dropped.CreddExchangeRequest),
-  #(0x018F, dropped.TradeCancel),
-  #(0x0570, dropped.InputKeySetRequest),
-]
 
 /// A 0x023D body: the 50 bytes before the text, from the recorded body of the
 /// event with an empty text (its 6 bits, 10-bit event id and six 64-bit values),
@@ -78,11 +63,11 @@ fn statistic_event_with_text(units units: Int) -> BitArray {
 const recorded_character_id = 13
 
 fn take(
-  message message: dropped.Message,
+  message_id message_id: Int,
   body body: BitArray,
 ) -> Result(Nil, dropped.Refusal) {
   take_with(
-    message:,
+    message_id:,
     body:,
     tables: fixture_tables.shared(),
     character_id: Some(recorded_character_id),
@@ -92,15 +77,12 @@ fn take(
 /// The body read into its report by the link's intent module, and the report
 /// taken for these tables and this character.
 fn take_with(
-  message message: dropped.Message,
+  message_id message_id: Int,
   body body: BitArray,
   tables tables: table_store.Tables,
   character_id character_id: Option(Int),
 ) -> Result(Nil, dropped.Refusal) {
-  let assert Ok(#(message_id, _)) =
-    list.find(messages, fn(entry) { entry.1 == message })
-    as "the message has a row here"
-  let assert Ok(link.Dropped(report:)) = link.decode(message_id:, body:)
+  let assert Ok(link.Dropped(report:)) = intent.for_link(message_id:, body:)
     as "the body is one the client's reader takes"
   dropped.take(report:, tables:, character_id:)
 }
@@ -144,18 +126,18 @@ pub fn a_statistic_event_naming_another_character_is_refused_test() -> Nil {
     )
     as "opcode.0x23d: in 2026-11-05-main the event names the character its connection played"
   assert take(
-      message: dropped.StatisticEvent,
+      message_id: statistic_event.message_id,
       body: statistic_event_of(character_id: 13),
     )
     == Ok(Nil)
   assert take(
-      message: dropped.StatisticEvent,
+      message_id: statistic_event.message_id,
       body: statistic_event_of(character_id: 14),
     )
     == Error(EventNamesAnotherCharacter(named: 14, own: Some(13)))
     as "opcode.0x23d: the client names its own character, so another one is refused"
   assert take_with(
-      message: dropped.StatisticEvent,
+      message_id: statistic_event.message_id,
       body: statistic_event_of(character_id: 13),
       tables: fixture_tables.shared(),
       character_id: None,
@@ -168,9 +150,7 @@ pub fn values_the_client_would_not_send_are_refused_test() -> Nil {
   use <- owned_test.run(10_000)
   // Every body the client was seen to send is taken, whichever message it is.
   list.each(dropped_support.recorded(), fn(recorded) {
-    let assert Ok(#(_, message)) =
-      list.find(messages, fn(entry) { entry.0 == recorded.message_id })
-    assert take(message:, body: recorded.body) == Ok(Nil)
+    assert take(message_id: recorded.message_id, body: recorded.body) == Ok(Nil)
       as {
         recorded.what
         <> " ("
@@ -183,13 +163,13 @@ pub fn values_the_client_would_not_send_are_refused_test() -> Nil {
     == dropped_support.empty_text_event()
     as "the body built here with no text is the recorded body of the event with none"
   assert take(
-      message: dropped.StatisticEvent,
+      message_id: statistic_event.message_id,
       body: statistic_event_with_text(units: 128),
     )
     == Ok(Nil)
     as "opcode.0x23d: 128 units is the limit the client's row 2375 holds, so it sends it"
   assert take(
-      message: dropped.StatisticEvent,
+      message_id: statistic_event.message_id,
       body: statistic_event_with_text(units: 129),
     )
     == Error(EventTextTooLong(units: 129, limit: 128))
@@ -201,14 +181,14 @@ pub fn values_the_client_would_not_send_are_refused_test() -> Nil {
     with: [#("dataint02", planted_table.Integer(5))],
     body: fn(tables) {
       assert take_with(
-          message: dropped.StatisticEvent,
+          message_id: statistic_event.message_id,
           body: statistic_event_with_text(units: 5),
           tables:,
           character_id: Some(recorded_character_id),
         )
         == Ok(Nil)
       assert take_with(
-          message: dropped.StatisticEvent,
+          message_id: statistic_event.message_id,
           body: statistic_event_with_text(units: 6),
           tables:,
           character_id: Some(recorded_character_id),
@@ -245,10 +225,19 @@ pub fn values_the_client_would_not_send_are_refused_test() -> Nil {
     == []
     as "the client's GameFormula holds row 2375"
   // 0x012B: the types and values a sender writes.
-  assert take(message: dropped.ClientOption, body: <<2, 0, 0, 0, 0, 0, 0, 0>>)
+  assert take(message_id: client_option.message_id, body: <<
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+    >>)
     == Error(option_not_written(field: "the option type", value: 2))
     as "opcode.0x12b: the senders write type 0 or 1"
-  assert take(message: dropped.ClientOption, body: <<
+  assert take(message_id: client_option.message_id, body: <<
       0xFF,
       0xFF,
       0xFF,
@@ -259,22 +248,76 @@ pub fn values_the_client_would_not_send_are_refused_test() -> Nil {
       0,
     >>)
     == Error(option_not_written(field: "the option type", value: 0xFFFFFFFF))
-  assert take(message: dropped.ClientOption, body: <<1, 0, 0, 0, 2, 0, 0, 0>>)
+  assert take(message_id: client_option.message_id, body: <<
+      1,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+    >>)
     == Error(option_not_written(field: "type 1's value", value: 2))
     as "opcode.0x12b: type 1 is the bool of SetSharedChallengePreference"
-  assert take(message: dropped.ClientOption, body: <<1, 0, 0, 0, 1, 0, 0, 0>>)
+  assert take(message_id: client_option.message_id, body: <<
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+    >>)
     == Ok(Nil)
     as "the bool true"
-  assert take(message: dropped.ClientOption, body: <<0, 0, 0, 0, 0, 0, 0, 0>>)
+  assert take(message_id: client_option.message_id, body: <<
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+    >>)
     == Error(option_not_written(field: "type 0's input flags", value: 0))
     as "opcode.0x12b: type 0 always has the input flag 1 set"
-  assert take(message: dropped.ClientOption, body: <<0, 0, 0, 0, 2, 0, 0, 0>>)
+  assert take(message_id: client_option.message_id, body: <<
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+    >>)
     == Error(option_not_written(field: "type 0's input flags", value: 2))
     as "flag 2 alone leaves flag 1 clear"
-  assert take(message: dropped.ClientOption, body: <<0, 0, 0, 0, 0x11, 0, 0, 0>>)
+  assert take(message_id: client_option.message_id, body: <<
+      0,
+      0,
+      0,
+      0,
+      0x11,
+      0,
+      0,
+      0,
+    >>)
     == Error(option_not_written(field: "type 0's input flags", value: 0x11))
     as "a bit above 8 has no flag"
-  assert take(message: dropped.ClientOption, body: <<0, 0, 0, 0, 0x0F, 0, 0, 0>>)
+  assert take(message_id: client_option.message_id, body: <<
+      0,
+      0,
+      0,
+      0,
+      0x0F,
+      0,
+      0,
+      0,
+    >>)
     == Ok(Nil)
     as "flags 1, 2, 4 and 8 together are the largest the senders write"
 }
@@ -313,7 +356,7 @@ pub fn statistic_event_values_the_client_never_writes_are_refused_test() -> Nil 
   list.each(rows, fn(row) {
     let #(change, refusal, why) = row
     assert take(
-        message: dropped.StatisticEvent,
+        message_id: statistic_event.message_id,
         body: dropped_support.statistic_event_changed(change),
       )
       == Error(refusal)
@@ -324,7 +367,7 @@ pub fn statistic_event_values_the_client_never_writes_are_refused_test() -> Nil 
     [499, 502, 503, 504, 505, 506, 507, 508, 509, 510, 512, 513],
     fn(id) {
       assert take(
-          message: dropped.StatisticEvent,
+          message_id: statistic_event.message_id,
           body: dropped_support.statistic_event_changed(fn(event) {
             StatisticEvent(..event, event_id: id)
           }),

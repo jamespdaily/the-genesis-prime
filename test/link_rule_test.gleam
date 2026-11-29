@@ -23,7 +23,8 @@ import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/character_select
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/hello_reply
-import genesis_prime/game/intent/link as intent_link
+import genesis_prime/game/intent
+import genesis_prime/game/intent/reader as intent_reader
 import genesis_prime/game/link.{
   type Input, type Out, type Stage, AskAnswered, AwaitingHelloReply,
   CharacterSent, ClaimingSession, ClientSent, Do, InCharacterSelect, Log,
@@ -280,7 +281,7 @@ pub fn the_hello_rows_test() -> Nil {
     shorter
   }
   let assert Error(undecoded) =
-    intent_link.decode(message_id: game_hello_reply.message_id, body: cut_body)
+    intent.for_link(message_id: game_hello_reply.message_id, body: cut_body)
     as "a body one byte short is refused"
   let second = fn(stage: Stage) {
     case stage {
@@ -335,7 +336,7 @@ pub fn the_hello_rows_test() -> Nil {
           AwaitingHelloReply,
           ClientSent(Frame(game_hello_reply.message_id, cut_body)),
           AwaitingHelloReply,
-          ended_for(intent_link.describe(refusal: undecoded)),
+          ended_for(intent_reader.describe(refusal: undecoded)),
         ),
         Row(
           "a first frame that is not 0x058F ends the connection",
@@ -981,7 +982,7 @@ pub fn the_frames_of_character_select_rows_test() -> Nil {
   }
   let short_world_frame = Frame(0x038C, <<0x13:5>>)
   let assert Error(short_world_refusal) =
-    intent_link.decode(message_id: 0x038C, body: <<0x13:5>>)
+    intent.for_link(message_id: 0x038C, body: <<0x13:5>>)
     as "a body of one field is refused"
   let list_asked = character_select.started(account_id: AccountId(7))
   let creating =
@@ -1060,7 +1061,7 @@ pub fn the_frames_of_character_select_rows_test() -> Nil {
       "0x038C at select with a body the client's reader refuses ends the connection",
       short_world_frame,
       selecting(),
-      ended_for(intent_link.describe(refusal: short_world_refusal)),
+      ended_for(intent_reader.describe(refusal: short_world_refusal)),
     ),
     at_select(
       "0x038C at select holding a message no feature takes is logged as unhandled",

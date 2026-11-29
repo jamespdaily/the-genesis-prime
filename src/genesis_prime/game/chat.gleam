@@ -72,15 +72,6 @@ import gleam/list
 import gleam/result
 import gleam/string
 
-/// The chat messages of the player in the world, which the client sends inside
-/// 0x038C (genesis_prime/game/routing's table says which id is which).
-pub type Message {
-  /// 0x01C3, a line on a channel the client holds.
-  LineSent
-  /// 0x01D4, a whisper by name.
-  WhisperSent
-}
-
 /// A chat message of the client, read.
 pub type Asked {
   /// 0x01C3, with the line the client sent.

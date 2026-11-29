@@ -87,19 +87,6 @@ const just_now_days = -0.000001
 /// lua.CharacterSelection.OnLoadFromCharacter).
 const base_character_slots_entitlement_id = 12
 
-/// The client's messages character select takes, in the client's wrapper
-/// (genesis_prime/game/routing's table says which id is which).
-pub type Message {
-  /// 0x07E0: the client starts character select and asks for its list.
-  Started
-  /// 0x025C, which carries a 0x025B create request.
-  CreateAsked
-  /// 0x0352, the request to delete a character.
-  DeleteAsked
-  /// 0x0786, the request to rename a character.
-  RenameAsked
-}
-
 /// What a character select asks or sends; the game connection's rule turns
 /// each into its own effect.
 pub type Effect {

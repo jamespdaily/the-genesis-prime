@@ -31,7 +31,9 @@ import genesis_prime/connection/hello
 import genesis_prime/game/character_select
 import genesis_prime/game/dropped
 import genesis_prime/game/hello_reply
+import genesis_prime/game/intent
 import genesis_prime/game/intent/link as intent_link
+import genesis_prime/game/intent/reader as intent_reader
 import genesis_prime/game/routing
 import genesis_prime/hand_off.{type Holder, SessionKey, Take}
 import genesis_prime/link/message as link_message
@@ -268,8 +270,9 @@ fn selected(
     )
   {
     Ok(routing.Routed(owner: routing.Link, ..)) ->
-      case intent_link.decode(message_id: inner.message_id, body: inner.body) {
-        Error(refusal) -> end_for(state:, text: intent_link.describe(refusal:))
+      case intent.for_link(message_id: inner.message_id, body: inner.body) {
+        Error(refusal) ->
+          end_for(state:, text: intent_reader.describe(refusal:))
         Ok(intent) -> select_intent(state:, holder:, intent:)
       }
     Ok(routing.Routed(..)) -> end_for(state:, text: misrouted_text(inner:))
@@ -791,7 +794,7 @@ fn hello_awaited(
     )
   {
     Ok(routing.Routed(owner: routing.Link, ..)) ->
-      case intent_link.decode(message_id: inner.message_id, body: inner.body) {
+      case intent.for_link(message_id: inner.message_id, body: inner.body) {
         Ok(intent_link.HelloReplied(reply:)) -> hello_replied(state:, reply:)
         Ok(intent_link.WorldCarried(..))
         | Ok(intent_link.CharacterListAsked)
@@ -801,7 +804,8 @@ fn hello_awaited(
         | Ok(intent_link.PlayAsked(..))
         | Ok(intent_link.Dropped(..)) ->
           end_for(state:, text: misrouted_text(inner:))
-        Error(refusal) -> end_for(state:, text: intent_link.describe(refusal:))
+        Error(refusal) ->
+          end_for(state:, text: intent_reader.describe(refusal:))
       }
     Ok(routing.Routed(..)) -> end_for(state:, text: misrouted_text(inner:))
     Error(Nil) ->

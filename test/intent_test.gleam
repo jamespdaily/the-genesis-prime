@@ -19,6 +19,7 @@
 
 import dropped_support
 import genesis_prime/game/dropped
+import genesis_prime/game/intent
 import genesis_prime/game/intent/link
 import genesis_prime/game/routing.{InsideWorldMessage, OnItsOwn}
 import genesis_prime/message/create_character.{CreateCharacter}
@@ -272,25 +273,24 @@ fn rows() -> List(Row) {
   ]
 }
 
-fn cut_decode(row: Row) -> Result(link.Intent, link.Refusal) {
-  link.decode(
-    message_id: row.message_id,
-    body: intent_support.cut_short(row.body),
-  )
-}
-
 pub fn every_row_of_the_routing_table_the_link_owns_decodes_to_its_intent_or_is_refused_by_its_own_id_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each(rows(), fn(row) {
     let named = "0x" <> int.to_base16(row.message_id) <> ": " <> row.why
-    let assert Ok(intent) =
-      link.decode(message_id: row.message_id, body: row.body)
+    let assert Ok(taken) =
+      intent.for_link(message_id: row.message_id, body: row.body)
       as { named <> " decodes" }
-    assert row.expected(intent) as { named <> " is the row's intent" }
+    assert row.expected(taken) as { named <> " is the row's intent" }
     case row.cut {
       NothingToCut -> Nil
       Refused -> {
-        assert refused_as_undecoded(cut_decode(row), row.message_id)
+        assert intent_support.refused_as_undecoded(
+          outcome: intent.for_link(
+            message_id: row.message_id,
+            body: intent_support.cut_short(row.body),
+          ),
+          message_id: row.message_id,
+        )
           as { named <> " cut short is refused under its own id" }
       }
     }
@@ -310,17 +310,4 @@ pub fn every_row_of_the_routing_table_the_link_owns_decodes_to_its_intent_or_is_
   assert owned
     == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
     as "the link's rows of the routing table are the rows of this test"
-  assert link.decode(message_id: 0x0167, body: <<>>)
-    == Error(link.NotTheLinks(message_id: 0x0167))
-    as "0x0167, the sale of junk, has an empty body and is the character's, not the link's"
-}
-
-fn refused_as_undecoded(
-  outcome: Result(link.Intent, link.Refusal),
-  message_id: Int,
-) -> Bool {
-  case outcome {
-    Error(link.NotDecoded(undecoded)) -> undecoded.message_id == message_id
-    _ -> False
-  }
 }
