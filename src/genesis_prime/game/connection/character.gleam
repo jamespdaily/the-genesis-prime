@@ -52,7 +52,6 @@ import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/world_entry
-import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/shared/chat_tell
@@ -817,33 +816,6 @@ pub fn written(
     Continue(session, effects) -> #(session, effects)
     client_connection.Asking(..) | Done(..) ->
       panic as "a step of the character that takes an event of the unit asked or ended the connection: only the end of an input asks"
-  }
-}
-
-/// The store's answer to the ask of the character that left the player in the world waiting (a
-/// turn-in, an item move, a buy, a sale, a currency set): the character takes it by its ask
-/// table (a store that could not answer ends the connection with reason 8), and the player is in
-/// the world again with what the answer left.
-pub fn ask_answered(
-  session session: Session,
-  now now: Now,
-  holder holder: Holder,
-  outcome outcome: step.Outcome(client_connection.Answer),
-) -> Handled(Session) {
-  case answered(session:, now:, outcome:) {
-    Continue(session, effects) ->
-      case connection_state.entered_of(session.status) {
-        Some(entered) ->
-          Continue(
-            Session(
-              ..session,
-              status: connection_state.InWorld(holder:, entered:),
-            ),
-            effects,
-          )
-        None -> panic as "the player is in the world while its ask is answered"
-      }
-    client_connection.Asking(..) as ended | Done(..) as ended -> ended
   }
 }
 

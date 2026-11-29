@@ -2682,12 +2682,13 @@ fn line_of(channel_type: chat_channel.ChannelType, channel_id: Int) -> Line {
 fn said_by_the_player(
   channel_type: chat_channel.ChannelType,
   channel_id: Int,
+  text: String,
 ) -> character_message.Message {
   let assert Ok(body) =
     send_chat_line.encode(SendChatLine(
       channel_type: chat_channel.id(channel_type),
       channel_id:,
-      text: bit_stream.utf16_units("Hello"),
+      text: bit_stream.utf16_units(text),
       formats: [],
       chat_message_id: 1,
     ))
@@ -2780,14 +2781,14 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
   let rows = [
     #(
       "the player's say: the character answers 0x1c2 and gives the unit the line for its map",
-      said_by_the_player(chat_channel.Say, 0),
+      said_by_the_player(chat_channel.Say, 0, "Hello"),
       Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], said: [
         Said(speaker: speaker(), line: line_of(chat_channel.Say, 0)),
       ]),
     ),
     #(
       "the player's zone line: 0x1c2 and a tell to the zone channel of its run and top zone",
-      said_by_the_player(chat_channel.Zone, 1),
+      said_by_the_player(chat_channel.Zone, 1, "Hello"),
       Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], chatted: [
         chat.Tell(
           to: the_zone_channel(),
@@ -3160,23 +3161,6 @@ pub fn the_leave_and_join_rows_test() -> Nil {
 
 // ---- development commands ----
 
-/// A development line of Say, as the client sends it.
-fn a_line_of_say(text text: String) -> character_message.Message {
-  let assert Ok(body) =
-    send_chat_line.encode(SendChatLine(
-      channel_type: chat_channel.id(chat_channel.Say),
-      channel_id: 0,
-      text: bit_stream.utf16_units(text),
-      formats: [],
-      chat_message_id: 1,
-    ))
-    as "the line fits its fields"
-  character_message.Chatted(asked: character_intent_support.chat(
-    message_id: send_chat_line.message_id,
-    body:,
-  ))
-}
-
 pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = a_player_with(quests: [])
@@ -3199,7 +3183,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
   let rows = [
     #(
       "!summon asks the map through the character",
-      a_line_of_say(text: "!summon 73464"),
+      said_by_the_player(chat_channel.Say, 0, "!summon 73464"),
       "asks summon",
     ),
     #(
