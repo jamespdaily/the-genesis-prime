@@ -49,7 +49,6 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/chat as connection_chat
-import genesis_prime/game/connection/claim_again as connection_claim_again
 import genesis_prime/game/connection/dash as connection_dash
 import genesis_prime/game/connection/departures as connection_departures
 import genesis_prime/game/connection/dev_command as connection_dev_command
@@ -70,10 +69,9 @@ import genesis_prime/game/connection/quest as connection_quest
 import genesis_prime/game/connection/quest_turn_in as connection_quest_turn_in
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{
-  type Ending, type Session, Busy, Buying, ClaimingAgain, Ending, EnteringWorld,
-  Granting, InWorld, LeavingMap, MovingItem, NoPlayer, NotPlaying, Present,
-  SavingPlace, Selling, Session, SpendingCharge, Summoning, TurningIn,
-  WaitingToClaimAgain,
+  type Session, Busy, Buying, EnteringWorld, Granting, InWorld, LeavingMap,
+  MovingItem, NoPlayer, NotPlaying, Present, SavingPlace, Selling, Session,
+  SpendingCharge, Summoning, TurningIn,
 } as connection_state
 import genesis_prime/game/connection/vendor_purchase as connection_vendor_purchase
 import genesis_prime/game/connection/vendor_sale as connection_vendor_sale
@@ -96,19 +94,17 @@ import genesis_prime/game/strike
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/create_character
-import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/world_message
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{
   type ConnectionEffect, type ConnectionEvent, type ConnectionInput,
   type ConnectionRule, type ConnectionStep, type Effect, type Event, type Now,
-  type Outcome, type TimerId, type WatchId, Effects, LogWarning, OwnEffect,
-  OwnEvent, Stopping, TimerFired, WatchEnded, Woken, Write,
+  type Outcome, type TimerId, type WatchId, Effects, OwnEffect, OwnEvent,
+  Stopping, TimerFired, WatchEnded, Woken, Write,
 }
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/dict
-import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -190,6 +186,7 @@ pub fn step(
               next_whisper: 1,
               move_seq: 0,
               held: [],
+              paused: False,
               status: NotPlaying,
             )
           settled(
@@ -232,81 +229,40 @@ fn connected(
     OwnEvent(step.PeerClosed)
     | OwnEvent(step.ReadFailed(failure: step.Closed))
     | OwnEvent(step.WriteFailed(failure: step.Closed)) ->
-      leaves_or_hears(
-        session:,
-        now:,
-        event:,
-        cause: game_link.PeerClosed,
-        ending: Ending(log: None, notice: None),
-        within_ms: session.settings.ask_deadline_ms,
-      )
+      ended(session:, now:, cause: game_link.PeerClosed)
     OwnEvent(step.ReadFailed(failure:))
     | OwnEvent(step.WriteFailed(failure:)) ->
-      leaves_or_hears(
+      ended(
         session:,
         now:,
-        event:,
         cause: game_link.SocketFailed(
           text: client_connection.socket_failed_text(failure),
         ),
-        ending: Ending(
-          log: Some(#(LogWarning, client_connection.socket_failed_text(failure))),
-          notice: None,
-        ),
-        within_ms: session.settings.ask_deadline_ms,
       )
     Stopping(deadline_ms:) ->
-      leaves_or_hears(
-        session:,
-        now:,
-        event:,
-        cause: game_link.Stopping,
-        ending: Ending(log: None, notice: Some(LostUserServer)),
-        within_ms: int.min(
-          session.settings.ask_deadline_ms,
-          deadline_ms - now.monotonic_ms,
-        ),
-      )
+      ended(session:, now:, cause: game_link.Stopping(deadline_ms:))
     OwnEvent(step.Accepted(..))
     | OwnEvent(step.Read(..))
     | OwnEvent(step.Answered(..)) -> heard(session:, now:, event:)
   }
 }
 
-/// An input that ends the connection. With a player in the world the end is `ending`,
-/// after the save of the player's place within `within_ms`. With no player the link rule
-/// ends it for `cause`. Where the character holds a player that holds no place to save
-/// (a wait that saves nothing), it is the same input every client connection rule takes
-/// (`heard`). The game rule takes these inputs itself, before `client_connection.hear`,
-/// which ends the connection at once for every rule.
-fn leaves_or_hears(
+/// An input that ends the connection: the link decides how (genesis_prime/game/link). With a
+/// player in the world it tells the character to stop, which saves the player's place
+/// within the time the cause leaves; with none it ends the connection itself.
+fn ended(
   session session: Session,
   now now: Now,
-  event event: Event(ConnectionEvent(Message, Answer)),
   cause cause: game_link.Cause,
-  ending ending: Ending,
-  within_ms within_ms: Int,
 ) -> #(State, ConnectionStep(Request)) {
-  case connection_state.holds_a_player(session.status) {
-    Some(_) ->
-      settled(
-        handled: connection_state.end_with(session:, now:, ending:, within_ms:),
-        now:,
-      )
-    None ->
-      case game_link.playing(session.linking) {
-        True -> heard(session:, now:, event:)
-        False ->
-          settled(
-            handled: connection_link_host.taken(
-              session:,
-              now:,
-              input: game_link.Ending(cause:),
-            ),
-            now:,
-          )
-      }
-  }
+  settled(
+    handled: connection_link_host.taken(
+      session:,
+      now:,
+      input: game_link.EndsFor(cause:),
+    ),
+    now:,
+  )
 }
 
 /// An input the client's side or an ask's outcome gives, sorted by what every
@@ -320,7 +276,7 @@ fn heard(
     client_connection.hear(
       event,
       about: connection_state.about_of(session),
-      stopping: fn() { server_stopping(session) },
+      stopping: fn() { [] },
     )
   {
     Bytes(bytes:) ->
@@ -396,9 +352,7 @@ fn input_settled(
 fn asking(session: Session) -> Bool {
   game_link.asking(session.linking)
   || case session.status {
-    ClaimingAgain(..)
-    | WaitingToClaimAgain(..)
-    | EnteringWorld(..)
+    EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
@@ -447,15 +401,6 @@ fn flow(now: Now) -> client_connection.Flow(Session, Frame, FrameError, State) {
   )
 }
 
-/// What a connection writes before it ends when the server stops: the notice
-/// that the server failed, so the client leaves its prompt. A stop is no
-/// failure, so no log line comes with it.
-fn server_stopping(
-  session: Session,
-) -> List(Effect(ConnectionEffect(Request))) {
-  [connection_state.notice(session:, reason: LostUserServer)]
-}
-
 /// What one whole frame does: the network layer's messages first, then the
 /// message in the client's wrapper.
 fn handle(
@@ -488,7 +433,7 @@ fn inner_message(
   now now: Now,
   inner inner: Frame,
 ) -> client_connection.Handled(Session) {
-  case game_link.playing(session.linking) {
+  case game_link.character_in_charge(session.linking) {
     False ->
       connection_link_host.taken(
         session:,
@@ -985,7 +930,7 @@ fn take_held(
   now now: Now,
   told told: List(Effect(ConnectionEffect(Request))),
 ) -> client_connection.Handled(Session) {
-  case session.held, connection_state.held_in_the_world(session.status) {
+  case session.held, connection_state.held_in_the_world(session) {
     [connection_state.HeldSend(address:, sent:), ..rest], Some(_) ->
       take_next(
         handled: connection_quest_turn_in.completing(
@@ -1041,6 +986,18 @@ fn take_next(
   }
 }
 
+fn link_answered(
+  session session: Session,
+  now now: Now,
+  outcome outcome: Outcome(Answer),
+) -> client_connection.Handled(Session) {
+  connection_link_host.taken(
+    session:,
+    now:,
+    input: game_link.AskAnswered(outcome:),
+  )
+}
+
 fn answered_by_status(
   session session: Session,
   now now: Now,
@@ -1048,13 +1005,7 @@ fn answered_by_status(
 ) -> client_connection.Handled(Session) {
   use <- bool.lazy_guard(
     when: !game_link.playing(session.linking),
-    return: fn() {
-      connection_link_host.taken(
-        session:,
-        now:,
-        input: game_link.AskAnswered(outcome:),
-      )
-    },
+    return: fn() { link_answered(session:, now:, outcome:) },
   )
   case session.status {
     NotPlaying ->
@@ -1062,15 +1013,6 @@ fn answered_by_status(
         session:,
         now:,
         text: "the link is playing and the rest holds no player",
-      )
-    ClaimingAgain(holder:, entered:, retries:) ->
-      connection_claim_again.claim_answered(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        retries:,
-        outcome:,
       )
     EnteringWorld(holder:, entry:, from:) ->
       connection_world.entry_answered(
@@ -1165,12 +1107,9 @@ fn answered_by_status(
         then:,
         outcome:,
       )
-    WaitingToClaimAgain(..) | InWorld(..) ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: "an answer came when no ask was out",
-      )
+    // The rest asks only from a status that waits for the answer and `InWorld` waits for
+    // none, so an answer there is the link's: the claim made again with the player paused.
+    InWorld(..) -> link_answered(session:, now:, outcome:)
   }
 }
 
@@ -1190,7 +1129,7 @@ fn unit_sent(
   address address: UnitAddress,
   sent sent: client_connection.StaySent,
 ) -> client_connection.Handled(Session) {
-  case connection_state.held_in_the_world(session.status) {
+  case connection_state.held_in_the_world(session) {
     Some(#(holder, entered)) if entered.address == address ->
       case sent {
         client_connection.SentByMap(notice:) ->
@@ -1242,7 +1181,7 @@ fn unit_sent(
           }
       }
     Some(_) | None ->
-      case connection_state.holds_map_messages(session.status) {
+      case connection_state.holds_map_messages(session) {
         True ->
           Continue(
             Session(
@@ -1272,7 +1211,31 @@ fn timer_fired(
   now now: Now,
   timer timer: TimerId,
 ) -> client_connection.Handled(Session) {
-  case connection_state.holds_timer(status: session.status, timer:) {
+  case timer == game_link.claim_timer {
+    True -> claim_wait_over(session:, now:, timer:)
+    False -> timer_fired_in_the_stay(session:, now:, timer:)
+  }
+}
+
+/// One of the connection's own timers fired that is not the claim's: held or taken, as
+/// the status says (`holds_timer`). A stay timer that fires while the character is paused
+/// is a bug: the pause cancelled it.
+fn timer_fired_in_the_stay(
+  session session: Session,
+  now now: Now,
+  timer timer: TimerId,
+) -> client_connection.Handled(Session) {
+  use <- bool.lazy_guard(
+    when: connection_state.stay_timer_fired_paused(session:, timer:),
+    return: fn() {
+      connection_state.end_for(
+        session:,
+        now:,
+        text: "a stay timer fired while the character was paused, which cancelled it",
+      )
+    },
+  )
+  case connection_state.holds_timer(session:, timer:) {
     False -> timer_due(session:, now:, timer:)
     True ->
       case
@@ -1346,91 +1309,74 @@ fn other_timer_fired(
   }
 }
 
-/// The claim timer fired: with the player in the world the claim again's
-/// (`connection/claim_again`), with none the link rule's. A timer the rule did not start
-/// is a bug in either.
+/// The claim timer fired: the link claims again. A timer the rule did not start, or one that
+/// fires when the link is not waiting on it, is a bug.
 fn claim_wait_over(
   session session: Session,
   now now: Now,
   timer timer: TimerId,
 ) -> client_connection.Handled(Session) {
-  case game_link.playing(session.linking) {
-    True -> connection_claim_again.claim_wait_over(session:, now:, timer:)
-    False ->
-      connection_link_host.taken(
-        session:,
-        now:,
-        input: game_link.TimerDue(timer:),
-      )
-  }
+  connection_link_host.taken(session:, now:, input: game_link.TimerDue(timer:))
 }
 
-/// The end of a watch the rule opened. Sessions' (`sessions_watch`): the
-/// connection waits on the claim timer, then claims its account again from
-/// where it is, in character select or in the world. The player's map
-/// (`map_watch`): the player is gone from the world, so the client is told the
-/// server failed (0x036A reason 8) and the connection ends. A watch this rule
-/// did not open, or one that ends where the connection holds none, is a bug.
+/// The end of a watch the rule opened. Sessions' (`sessions_watch`): the link waits on the
+/// claim timer, then claims the account again from where it is, in character select or in
+/// the world, with the character paused. The player's chat service's: the chat's own. The
+/// player's map (`map_watch`): the player is gone from the world, so the client is told the
+/// server failed (0x036A reason 8) and the connection ends. A watch this rule did not open,
+/// or one that ends where the connection holds none, is a bug.
 fn watch_ended(
   session session: Session,
   now now: Now,
   watch watch: WatchId,
 ) -> client_connection.Handled(Session) {
-  case connection_state.held_in_the_world(session.status) {
-    Some(#(_, entered)) ->
+  case
+    game_link.playing(session.linking) && watch != game_link.sessions_watch,
+    session.status
+  {
+    True, InWorld(entered:, ..) ->
       case chat.watch_ended(chat: entered.chat, watch:) {
         Ok(#(updated, effects)) ->
           connection_chat.carry_chat(
             session: connection_chat.with_chat(session:, chat: updated),
             effects:,
           )
-        Error(Nil) -> connection_claim_again.watch_ended(session:, now:, watch:)
+        Error(Nil) -> connection_world.map_watch_ended(session:, now:, watch:)
       }
-    None ->
-      case game_link.playing(session.linking) {
-        True -> connection_claim_again.watch_ended(session:, now:, watch:)
-        False ->
-          connection_link_host.taken(
-            session:,
-            now:,
-            input: game_link.WatchEnded(watch:),
-          )
-      }
+    True, _ -> connection_world.map_watch_ended(session:, now:, watch:)
+    False, _ ->
+      connection_link_host.taken(
+        session:,
+        now:,
+        input: game_link.WatchEnded(watch:),
+      )
   }
 }
 
-/// What Sessions sent the connection: with a player in the world the claim again's
-/// (`connection/claim_again`), with none the link rule's.
+/// What Sessions sent the connection: the link's, whether or not the character holds the
+/// player.
 fn sessions_sent(
   session session: Session,
   now now: Now,
   message message: account_session.Outgoing,
 ) -> client_connection.Handled(Session) {
-  case game_link.playing(session.linking) {
-    True -> connection_claim_again.sessions_sent(session:, now:, message:)
-    False ->
-      connection_link_host.taken(
-        session:,
-        now:,
-        input: game_link.SessionsSent(message:),
-      )
-  }
+  connection_link_host.taken(
+    session:,
+    now:,
+    input: game_link.SessionsSent(message:),
+  )
 }
 
-/// The client's bytes or wrapper are broken: with no player the link ends the connection,
-/// with one the rest does, after the save of the player's place.
+/// The client's bytes or wrapper are broken: the link ends the connection, after the save
+/// of the player's place when the character holds one.
 fn broken(
   session session: Session,
   now now: Now,
   text text: String,
 ) -> client_connection.Handled(Session) {
-  case game_link.playing(session.linking) {
-    True -> connection_state.end_for(session:, now:, text:)
-    False ->
-      connection_link_host.taken(
-        session:,
-        now:,
-        input: game_link.Ending(cause: game_link.Broken(text:)),
-      )
-  }
+  connection_link_host.taken(
+    session:,
+    now:,
+    input: game_link.EndsFor(cause: game_link.Broken(text:)),
+  )
 }

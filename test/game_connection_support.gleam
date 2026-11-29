@@ -3855,6 +3855,7 @@ pub fn session_in(status status: state.Status) -> state.Session {
     next_whisper: 1,
     move_seq: 0,
     held: [],
+    paused: False,
     status:,
   )
 }

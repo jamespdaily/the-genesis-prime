@@ -4,6 +4,8 @@
 //// nested call: a message the link makes for the character (`Start`) is taken at once, with
 //// the link's effects before it, and a message the rest makes for the link
 //// (`Session.to_link`) is taken at once, after that step's effects and before the next input.
+//// The messages are `Start`, `Stop`, `Pause` and `Resume`, and `ToSelect`, `Refused` and
+//// `Ended`.
 //// Delivery is in the order made. Each real process that replaces a nested call replaces
 //// its delivery here.
 
@@ -11,7 +13,9 @@ import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Request, Asking, Continue, Done}
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/state.{type Session, NotPlaying, Session} as connection_state
+import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/link as game_link
+import genesis_prime/link/message as link_message
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now, Stop}
 import gleam/list
 
@@ -96,8 +100,14 @@ fn to_character(
   now now: Now,
   message message: character_message.Message,
 ) -> client_connection.Handled(Session) {
-  let character_message.Start(holder:, request:) = message
-  connection_entry.started(session:, now:, holder:, request:)
+  case message {
+    character_message.Start(holder:, request:) ->
+      connection_entry.started(session:, now:, holder:, request:)
+    character_message.Stop(ending:, within_ms:) ->
+      connection_state.end_with(session:, now:, ending:, within_ms:)
+    character_message.Pause -> connection_world.paused(session:, now:)
+    character_message.Resume -> connection_world.claimed_again(session:, now:)
+  }
 }
 
 /// The step's end when no ask ends it: the connection ends with a `Stop`, waits for an
@@ -115,8 +125,8 @@ fn finished(
 }
 
 /// What the rest sent the link during its step, taken now: each message of
-/// `Session.to_link`, oldest first, after the step's own effects. A step that asks or
-/// ends the connection sent none.
+/// `Session.to_link`, oldest first, after the step's own effects. A step that asks sent
+/// none, and one that ends the connection sent only `Ended`.
 pub fn delivered(
   handled handled: client_connection.Handled(Session),
   now now: Now,
@@ -134,11 +144,23 @@ pub fn delivered(
           |> delivered(now:)
           |> prepended(effects:)
       }
-    Asking(session, ..) | Done(session, ..) ->
+    Done(session, effects) ->
+      case session.to_link {
+        [] -> handled
+        [link_message.Ended(..) as message] ->
+          taken(
+            session: Session(..session, to_link: []),
+            now:,
+            input: game_link.CharacterSent(message:),
+          )
+          |> prepended(effects:)
+        [_, ..] -> panic as "the rest sent the link a message besides its end"
+      }
+    Asking(session, ..) ->
       case session.to_link {
         [] -> handled
         [_, ..] ->
-          panic as "the rest sent the link a message in a step that asks or ends"
+          panic as "the rest sent the link a message in a step that asks"
       }
   }
 }

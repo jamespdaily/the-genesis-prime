@@ -1,10 +1,11 @@
 //// What the link takes from the character: its inbox (the Design of #1483, 4.2).
 //// While the character is part of the connection's own process, the host
 //// delivers each message at once, in the order the character's step made it,
-//// before the next input is taken. The constructors are those the host uses;
-//// `Ended(notice)` and the rest follow with the ending with a player.
+//// before the next input is taken. The constructors are those the host uses.
 
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/message/disconnect_reason.{type DisconnectReason}
+import gleam/option.{type Option}
 
 /// A message the character sends the link.
 pub type Message {
@@ -15,4 +16,7 @@ pub type Message {
   /// World entry refused the play of the character `character_id`: the link
   /// logs `warning`, writes 0x0162 and asks the store for the list again.
   Refused(character_id: Int, warning: String)
+  /// The connection is over for the character: the link writes `notice` when there is
+  /// one and stops.
+  Ended(notice: Option(DisconnectReason))
 }

@@ -71,10 +71,9 @@ import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/state.{
   type AfterLeave, type AfterSave, type EntryFrom, type Session, Buying, Camped,
-  ClaimingAgain, EnteringWorld, FromCharacterSelect, FromInWorld, Granting,
-  InWorld, JoinAt, Leaving, LeavingMap, MovingItem, NotPlaying, Playing,
-  SavingPlace, Selling, Session, SpendingCharge, Summoning, ToCharacterSelect,
-  TurningIn, WaitingToClaimAgain,
+  EnteringWorld, FromCharacterSelect, FromInWorld, Granting, InWorld, JoinAt,
+  Leaving, LeavingMap, MovingItem, NotPlaying, Playing, SavingPlace, Selling,
+  Session, SpendingCharge, Summoning, ToCharacterSelect, TurningIn,
 } as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
@@ -93,8 +92,8 @@ import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/shared/top_zone
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type Now, type Outcome, LogInfo,
-  LogWarning, Unwatch,
+  type ConnectionEffect, type Effect, type Now, type Outcome, type WatchId,
+  LogInfo, LogWarning, Unwatch,
 }
 import genesis_prime/store
 import gleam/list
@@ -177,8 +176,6 @@ fn outside_the_world(
     | SavingPlace(then: Camped, ..)
     | LeavingMap(..) -> Continue(session, [])
     InWorld(..)
-    | WaitingToClaimAgain(..)
-    | ClaimingAgain(..)
     | NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
@@ -216,9 +213,7 @@ pub fn save_due(
         before: [connection_effects.start_save_timer()],
         within_ms: session.settings.ask_deadline_ms,
       )
-    WaitingToClaimAgain(..)
-    | ClaimingAgain(..)
-    | NotPlaying
+    NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -275,9 +270,7 @@ pub fn quest_reset_due(
         written: [],
       )
     }
-    WaitingToClaimAgain(..)
-    | ClaimingAgain(..)
-    | NotPlaying
+    NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -341,9 +334,7 @@ pub fn quest_deadline_due(
         written: [],
       )
     }
-    WaitingToClaimAgain(..)
-    | ClaimingAgain(..)
-    | NotPlaying
+    NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -410,9 +401,7 @@ pub fn item_expiry_due(
           )
         }
       }
-    WaitingToClaimAgain(..)
-    | ClaimingAgain(..)
-    | NotPlaying
+    NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -426,12 +415,84 @@ pub fn item_expiry_due(
   }
 }
 
-/// The connection claimed its account again after Sessions went away, and the player
-/// is in the world as it was: the timers cancelled when the wait began start again, the
+/// The link paused the character because Sessions went away: the player's save, quest
+/// reset, quest deadline and item expiry timers are cancelled, and what other processes
+/// send for the stay and the connection's other timers are held until `Resume`. Only a
+/// player in the world is paused: a character in an ask, which the shell takes no watch
+/// end in, is a bug; one that holds no player has nothing to pause.
+pub fn paused(
+  session _session: Session,
+  now _now: Now,
+) -> client_connection.Handled(Session) {
+  panic as "the character's pause is not built yet (part 6b)"
+}
+
+/// The end of the map's watch: the player is gone from the world, so the client is told
+/// the server failed (0x036A reason 8) after the save, and the connection ends. A watch
+/// the rule did not open, or one that ends where the connection holds no player in the
+/// world, is a bug.
+pub fn map_watch_ended(
+  session session: Session,
+  now now: Now,
+  watch watch: WatchId,
+) -> client_connection.Handled(Session) {
+  case session.status, watch {
+    InWorld(..), id if id == connection_state.map_watch ->
+      connection_state.told(
+        session:,
+        now:,
+        reason: LostUserServer,
+        level: step.LogWarning,
+        text: "the map the player is in ended",
+      )
+    InWorld(..), _
+    | NotPlaying, _
+    | EnteringWorld(..), _
+    | Summoning(..), _
+    | MovingItem(..), _
+    | SpendingCharge(..), _
+    | Buying(..), _
+    | Granting(..), _
+    | Selling(..), _
+    | TurningIn(..), _
+    | SavingPlace(..), _
+    | LeavingMap(..), _
+    ->
+      connection_state.end_for(
+        session:,
+        now:,
+        text: "a watch the rule did not open ended",
+      )
+  }
+}
+
+/// The link claimed the account again after Sessions went away (`Resume`), and the player
+/// is in the world as it was: the timers cancelled by the pause start again, the
 /// save timer, the quest reset timer, which also sends the 0x362 of a reset that passed
 /// during the wait, and the quest deadline timer, which for a quest whose time ran out
-/// meanwhile fires at once.
+/// meanwhile fires at once. A character that holds no player has nothing to resume.
 pub fn claimed_again(
+  session session: Session,
+  now now: Now,
+) -> client_connection.Handled(Session) {
+  case session.status {
+    InWorld(holder:, entered:) -> resumed(session:, now:, holder:, entered:)
+    NotPlaying
+    | EnteringWorld(..)
+    | Summoning(..)
+    | MovingItem(..)
+    | SpendingCharge(..)
+    | Buying(..)
+    | Granting(..)
+    | Selling(..)
+    | TurningIn(..)
+    | SavingPlace(..)
+    | LeavingMap(..) ->
+      panic as "the character's resume is not built yet (part 6b)"
+  }
+}
+
+fn resumed(
   session session: Session,
   now now: Now,
   holder holder: Holder,
@@ -439,7 +500,11 @@ pub fn claimed_again(
 ) -> client_connection.Handled(Session) {
   let #(entered, reset) = reset_effects(session:, entered:, now:)
   connection_effects.carry_out(
-    session: Session(..session, status: InWorld(holder:, entered:)),
+    session: Session(
+      ..session,
+      paused: False,
+      status: InWorld(holder:, entered:),
+    ),
     now:,
     effects: list.flatten([
       [StartsSaveTimer],

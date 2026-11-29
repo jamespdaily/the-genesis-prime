@@ -7,10 +7,9 @@ import cast_support
 import game_connection_support as support
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/state.{
-  type Status, Buying, Camped, ClaimingAgain, EnteringWorld, FromCharacterSelect,
-  Granting, InWorld, Leaving, LeavingMap, MovingItem, NotPlaying, Playing,
-  SavingPlace, Selling, SpendingCharge, Summoning, ToCharacterSelect, TurningIn,
-  WaitingToClaimAgain,
+  type Status, Buying, Camped, EnteringWorld, FromCharacterSelect, Granting,
+  InWorld, Leaving, LeavingMap, MovingItem, NotPlaying, Playing, SavingPlace,
+  Selling, SpendingCharge, Summoning, ToCharacterSelect, TurningIn,
 } as connection_state
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience
@@ -72,8 +71,7 @@ fn forgetting(entered: world_entry.Entered) -> world_entry.Entered {
 }
 
 /// A row of the table: a status, whether it holds the player in the world, and whether a
-/// write by `with_entered` reaches it (`InWorld` and the claim that waits on its timer with
-/// the player in the world: the statuses that take a send).
+/// write by `with_entered` reaches it (`InWorld`: the status that takes a send).
 type Row {
   Row(name: String, status: Status, holds_player: Bool, takes_a_send: Bool)
 }
@@ -89,18 +87,6 @@ fn rows(entered entered: world_entry.Entered) -> List(Row) {
     )
   [
     Row("the link holds the connection", NotPlaying, False, False),
-    Row(
-      "a claim again, to the world",
-      ClaimingAgain(holder:, entered:, retries: 1),
-      True,
-      False,
-    ),
-    Row(
-      "a claim again, to the world, waits on its timer",
-      WaitingToClaimAgain(holder:, entered:, retries: 1),
-      True,
-      True,
-    ),
     Row(
       "the world entry asks the store",
       EnteringWorld(holder:, entry: entering, from: FromCharacterSelect),

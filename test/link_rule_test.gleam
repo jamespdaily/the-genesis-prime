@@ -27,9 +27,10 @@ import genesis_prime/game/intent
 import genesis_prime/game/intent/reader as intent_reader
 import genesis_prime/game/link.{
   type Input, type Out, type Stage, AskAnswered, AwaitingHelloReply,
-  CharacterSent, ClaimingSession, ClientSent, Do, InCharacterSelect, Log,
-  NotTaken, Playing, SessionsSent, TakingSessionKey, TimerDue, ToCharacter,
-  Unhandled, WaitingToClaim, WatchEnded,
+  CharacterSent, ClaimingSession, ClientSent, Do, Ending, EndsFor,
+  InCharacterSelect, Log, NotTaken, Playing, ResumePlaying, ResumeRefused,
+  ResumeSelect, SessionsSent, TakingSessionKey, TimerDue, ToCharacter, Unhandled,
+  WaitingToClaim, WatchEnded,
 } as game_link
 import genesis_prime/game/routing
 import genesis_prime/hand_off.{type Holder, Holder, Kept}
@@ -53,6 +54,9 @@ import genesis_prime/store.{AccountId, Listed, Select, Unavailable}
 import gleam/bit_array
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/string
+import order_explorer
 import owned_test
 
 // ---- rows and what they share ----
@@ -78,7 +82,8 @@ fn cipher_of(stage: Stage) -> Cipher {
     | ClaimingSession(..)
     | WaitingToClaim(..)
     | InCharacterSelect(..)
-    | Playing(..) -> connection_support.keyed()
+    | Playing(..)
+    | Ending(..) -> connection_support.keyed()
   }
 }
 
@@ -116,11 +121,20 @@ fn stages_without_a_player() -> List(Stage) {
 }
 
 fn claiming(retries: Int) -> Stage {
-  ClaimingSession(holder: holder(), retries:)
+  ClaimingSession(holder: holder(), retries:, resume: ResumeSelect)
 }
 
 fn waiting(retries: Int) -> Stage {
-  WaitingToClaim(holder: holder(), retries:)
+  WaitingToClaim(holder: holder(), retries:, resume: ResumeSelect)
+}
+
+/// The claim made again with the player in the world: the character is paused meanwhile.
+fn claiming_playing(retries: Int) -> Stage {
+  ClaimingSession(holder: holder(), retries:, resume: ResumePlaying)
+}
+
+fn waiting_playing(retries: Int) -> Stage {
+  WaitingToClaim(holder: holder(), retries:, resume: ResumePlaying)
 }
 
 fn selecting() -> Stage {
@@ -131,10 +145,14 @@ fn name_of(stage: Stage) -> String {
   case stage {
     AwaitingHelloReply -> "awaiting the hello reply"
     TakingSessionKey(..) -> "taking the session key"
+    ClaimingSession(resume: ResumePlaying, ..) -> "claiming with a player"
+    WaitingToClaim(resume: ResumePlaying, ..) ->
+      "waiting to claim with a player"
     ClaimingSession(..) -> "claiming"
     WaitingToClaim(..) -> "waiting to claim"
     InCharacterSelect(..) -> "in character select"
     Playing(..) -> "playing"
+    Ending(..) -> "ending"
   }
 }
 
@@ -290,7 +308,7 @@ pub fn the_hello_rows_test() -> Nil {
         ended_for("a frame was taken while an ask was out")
       WaitingToClaim(..) ->
         ended_for("a frame was taken while the claim waited on its timer")
-      AwaitingHelloReply | Playing(..) -> []
+      AwaitingHelloReply | Playing(..) | Ending(..) -> []
     }
   }
   let later = [
@@ -337,6 +355,25 @@ pub fn the_hello_rows_test() -> Nil {
           ClientSent(Frame(game_hello_reply.message_id, cut_body)),
           AwaitingHelloReply,
           ended_for(intent_reader.describe(refusal: undecoded)),
+        ),
+        Row(
+          // The client's key is ((fold(bytes) + base_key) * 0xAA7F8EA9) mod 2^64 with an
+          // odd multiplier (vector.0x14003827c.session_fold, genesis_prime/connection/
+          // cipher), so it is 0 for these bytes, where fold(bytes) is -base_key. The
+          // client refuses a zero key, so the link ends the connection.
+          "a session key that makes the key 0 is refused",
+          AwaitingHelloReply,
+          ClientSent(
+            hello_with(fn(reply) {
+              game_hello_reply.GameHelloReply(..reply, session_key: <<
+                0x877b84887f7a7d86877f7d877e7d8784:128,
+              >>)
+            }),
+          ),
+          AwaitingHelloReply,
+          ended_for(
+            "the session key makes no cipher: the key is 0, which the client refuses",
+          ),
         ),
         Row(
           "a first frame that is not 0x058F ends the connection",
@@ -809,7 +846,8 @@ pub fn the_claim_timer_and_watch_rows_test() -> Nil {
         | TakingSessionKey(..)
         | ClaimingSession(..)
         | InCharacterSelect(..)
-        | Playing(..) ->
+        | Playing(..)
+        | Ending(..) ->
           Row(
             "the claim timer " <> name_of(stage) <> " is a bug",
             stage,
@@ -834,7 +872,8 @@ pub fn the_claim_timer_and_watch_rows_test() -> Nil {
         | TakingSessionKey(..)
         | ClaimingSession(..)
         | WaitingToClaim(..)
-        | Playing(..) ->
+        | Playing(..)
+        | Ending(..) ->
           Row(
             "the Sessions watch ends " <> name_of(stage) <> " is a bug",
             stage,
@@ -902,7 +941,8 @@ pub fn the_sessions_message_rows_test() -> Nil {
         ClaimingSession(..)
         | WaitingToClaim(..)
         | InCharacterSelect(..)
-        | Playing(..) ->
+        | Playing(..)
+        | Ending(..) ->
           Row(
             "TakenOver " <> name_of(stage) <> " writes reason 19",
             stage,
@@ -940,28 +980,28 @@ pub fn an_end_with_no_player_rows_test() -> Nil {
         Row(
           name_of(stage) <> ", the peer closed",
           stage,
-          game_link.Ending(game_link.PeerClosed),
+          EndsFor(game_link.PeerClosed),
           stage,
           [stop],
         ),
         Row(
           name_of(stage) <> ", the socket failed",
           stage,
-          game_link.Ending(game_link.SocketFailed("the socket failed (closed)")),
+          EndsFor(game_link.SocketFailed("the socket failed (closed)")),
           stage,
           [line(LogWarning, "the socket failed (closed)"), stop],
         ),
         Row(
           name_of(stage) <> ", the bytes are no frame",
           stage,
-          game_link.Ending(game_link.Broken("the bytes are no frame")),
+          EndsFor(game_link.Broken("the bytes are no frame")),
           stage,
           ended_for("the bytes are no frame"),
         ),
         Row(
           name_of(stage) <> ", the server is stopping",
           stage,
-          game_link.Ending(game_link.Stopping),
+          EndsFor(game_link.Stopping(deadline_ms: support.now_ms + 60_000)),
           stage,
           [notice(LostUserServer, cipher_of(stage)), stop],
         ),
@@ -1167,4 +1207,977 @@ pub fn the_link_playing_rows_test() -> Nil {
   let #(_, outs) = game_link.step(state, now(), NotTaken(0x0123))
   assert outs == [Unhandled(0x0123, LogDebug)]
     as "a repeat of an unhandled id is a debug line"
+}
+
+// ---- 6b: the stages with a player ----
+
+/// The stages in which the character holds the player: the play itself and the claim made
+/// again with the player in the world, whose character is paused meanwhile.
+fn stages_with_a_player() -> List(Stage) {
+  [Playing(holder()), claiming_playing(0), waiting_playing(0)]
+}
+
+/// How long the character has to save the place when the connection ends: the settings'
+/// ask deadline, which the old rule gave every end but the server's stop.
+fn ask_ms() -> Int {
+  connection_support.settings().ask_deadline_ms
+}
+
+/// The link's message to the character that the connection ends, with what the end
+/// writes and logs and the time the character has to save the player's place.
+fn stop_with(
+  log log: Option(#(LogLevel, String)),
+  notice notice: Option(DisconnectReason),
+  within_ms within_ms: Int,
+) -> Out {
+  ToCharacter(character_message.Stop(
+    ending: character_message.Ending(log:, notice:),
+    within_ms:,
+  ))
+}
+
+/// The end of a connection that broke the protocol, with the player in the world: the
+/// character is told to stop, with the error line and no notice.
+fn stop_for(text: String) -> List(Out) {
+  [stop_with(log: Some(#(LogError, text)), notice: None, within_ms: ask_ms())]
+}
+
+/// The end of a connection told `reason` with a log line, with the player in the world.
+fn stop_told(
+  reason reason: DisconnectReason,
+  level level: LogLevel,
+  text text: String,
+) -> List(Out) {
+  [
+    stop_with(
+      log: Some(#(level, text)),
+      notice: Some(reason),
+      within_ms: ask_ms(),
+    ),
+  ]
+}
+
+fn ending_of(stage: Stage) -> Stage {
+  case stage {
+    Playing(holder:)
+    | ClaimingSession(holder:, ..)
+    | WaitingToClaim(holder:, ..)
+    | Ending(holder:)
+    | InCharacterSelect(holder:, ..) -> Ending(holder:)
+    AwaitingHelloReply | TakingSessionKey(..) -> stage
+  }
+}
+
+pub fn the_play_request_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let busy_ask = "a frame was taken while an ask was out"
+  let busy_wait = "a frame was taken while the claim waited on its timer"
+  let frame = play_frame(42)
+  run([
+    Row(
+      "0x07DD in select hands over to the character and the link is Playing",
+      selecting(),
+      ClientSent(frame),
+      Playing(holder()),
+      [ToCharacter(character_message.Start(holder(), PlayCharacter(42)))],
+    ),
+    Row(
+      "0x07DD before the hello reply is not the first message of a game connection",
+      AwaitingHelloReply,
+      ClientSent(frame),
+      AwaitingHelloReply,
+      ended_for(
+        "the first message of a game connection is 0x058F, not "
+        <> frame.message_text(0x07DD),
+      ),
+    ),
+    Row(
+      "0x07DD while the hand-off is asked",
+      TakingSessionKey(AccountId(7)),
+      ClientSent(frame),
+      TakingSessionKey(AccountId(7)),
+      ended_for(busy_ask),
+    ),
+    Row(
+      "0x07DD while the claim is out",
+      claiming(0),
+      ClientSent(frame),
+      claiming(0),
+      ended_for(busy_ask),
+    ),
+    Row(
+      "0x07DD while the claim waits",
+      waiting(0),
+      ClientSent(frame),
+      waiting(0),
+      ended_for(busy_wait),
+    ),
+    Row(
+      "0x07DD while the character plays is the host's, so a bug here: the character is told to stop",
+      Playing(holder()),
+      ClientSent(frame),
+      Ending(holder()),
+      stop_for("the link took an input at a stage that does not take it"),
+    ),
+    Row(
+      "0x07DD while the claim is out with the player in the world: the character is told to stop",
+      claiming_playing(0),
+      ClientSent(frame),
+      Ending(holder()),
+      stop_for(busy_ask),
+    ),
+    Row(
+      "0x07DD while the claim waits with the player in the world: the character is told to stop",
+      waiting_playing(0),
+      ClientSent(frame),
+      Ending(holder()),
+      stop_for(busy_wait),
+    ),
+    Row(
+      "0x07DD while the character is ending the connection",
+      Ending(holder()),
+      ClientSent(frame),
+      Ending(holder()),
+      ended_for(busy_ask),
+    ),
+  ])
+}
+
+pub fn the_end_with_a_player_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let far = support.now_ms + 60_000
+  let causes = [
+    #(
+      "the peer closed",
+      game_link.PeerClosed,
+      stop_with(log: None, notice: None, within_ms: ask_ms()),
+    ),
+    #(
+      "the socket failed",
+      game_link.SocketFailed("the socket failed (closed)"),
+      stop_with(
+        log: Some(#(LogWarning, "the socket failed (closed)")),
+        notice: None,
+        within_ms: ask_ms(),
+      ),
+    ),
+    #(
+      "the bytes are no frame",
+      game_link.Broken("the bytes are no frame"),
+      stop_with(
+        log: Some(#(LogError, "the bytes are no frame")),
+        notice: None,
+        within_ms: ask_ms(),
+      ),
+    ),
+    #(
+      "the server is stopping",
+      game_link.Stopping(deadline_ms: far),
+      stop_with(log: None, notice: Some(LostUserServer), within_ms: ask_ms()),
+    ),
+  ]
+  run(
+    list.flat_map(stages_with_a_player(), fn(stage) {
+      list.map(causes, fn(cause) {
+        Row(
+          name_of(stage) <> ", " <> cause.0,
+          stage,
+          EndsFor(cause.1),
+          ending_of(stage),
+          [cause.2],
+        )
+      })
+    }),
+  )
+  // The character is told, so nothing is written to the client by the link.
+  assert list.all(
+    list.flat_map(stages_with_a_player(), fn(stage) {
+      list.flat_map(causes, fn(cause) {
+        game_link.step(at(stage), now(), EndsFor(cause.1)).1
+      })
+    }),
+    fn(out) {
+      case out {
+        Do(..) | Log(..) -> False
+        ToCharacter(..) | Unhandled(..) | game_link.Ask(..) -> True
+      }
+    },
+  )
+    as "the link writes and logs nothing itself while the character holds the player"
+  // Where the character is already ending the connection, the save is out: a cause ends
+  // the connection at once.
+  let ending = Ending(holder())
+  run([
+    Row(
+      "ending, the peer closed",
+      ending,
+      EndsFor(game_link.PeerClosed),
+      ending,
+      [stop],
+    ),
+    Row(
+      "ending, the socket failed",
+      ending,
+      EndsFor(game_link.SocketFailed("the socket failed (closed)")),
+      ending,
+      [line(LogWarning, "the socket failed (closed)"), stop],
+    ),
+    Row(
+      "ending, the server is stopping",
+      ending,
+      EndsFor(game_link.Stopping(deadline_ms: far)),
+      ending,
+      [notice(LostUserServer, cipher_of(ending)), stop],
+    ),
+    Row(
+      "ending, the bytes are no frame",
+      ending,
+      EndsFor(game_link.Broken("the bytes are no frame")),
+      ending,
+      ended_for("the bytes are no frame"),
+    ),
+  ])
+}
+
+pub fn the_stop_budget_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let stopping = fn(name, deadline_ms, within_ms) {
+    Row(
+      name,
+      Playing(holder()),
+      EndsFor(game_link.Stopping(deadline_ms:)),
+      Ending(holder()),
+      [stop_with(log: None, notice: Some(LostUserServer), within_ms:)],
+    )
+  }
+  let at_ms = support.now_ms
+  run([
+    stopping("a deadline beyond the ask deadline", at_ms + 60_000, ask_ms()),
+    stopping("a deadline at the ask deadline", at_ms + ask_ms(), ask_ms()),
+    stopping("a deadline within the ask deadline", at_ms + 1500, 1500),
+    stopping("a deadline exactly now leaves no time", at_ms, 0),
+    stopping("a deadline past leaves less than no time", at_ms - 100, -100),
+    Row(
+      "the budget is the same with the claim made again",
+      claiming_playing(0),
+      EndsFor(game_link.Stopping(deadline_ms: at_ms + 1500)),
+      Ending(holder()),
+      [stop_with(log: None, notice: Some(LostUserServer), within_ms: 1500)],
+    ),
+  ])
+}
+
+pub fn a_link_that_has_told_the_character_to_stop_takes_no_client_frame_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let ending = Ending(holder())
+  // The host takes no frame while the link asks (client_connection.drive), so the frames
+  // that arrive wait, as they do while the save of the place is out.
+  assert game_link.asking(at(ending))
+    as "an ending link counts as asking, so the client's frames wait"
+  assert !game_link.asking(at(Playing(holder())))
+    as "a playing link does not: the host takes the frames"
+  run(
+    list.map(
+      [
+        #("0x07E0", select_start_frame()),
+        #("0x07DD", play_frame(42)),
+        #("0x038C", world_frame(kind: 0x13, message_id: 0x082D)),
+        #("0x058F", hello_frame()),
+      ],
+      fn(frame) {
+        Row(
+          "a frame " <> frame.0 <> " while ending ends the connection",
+          ending,
+          ClientSent(frame.1),
+          ending,
+          ended_for("a frame was taken while an ask was out"),
+        )
+      },
+    ),
+  )
+}
+
+pub fn the_ended_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let told_19 = Some(AccountDisconnected)
+  let ended_rows =
+    list.flat_map(
+      [
+        Playing(holder()),
+        claiming_playing(0),
+        waiting_playing(0),
+        Ending(holder()),
+      ],
+      fn(stage) {
+        [
+          Row(
+            "Ended with a notice writes it and stops, " <> name_of(stage),
+            stage,
+            CharacterSent(link_message.Ended(notice: told_19)),
+            Ending(holder()),
+            [notice(AccountDisconnected, cipher_of(stage)), stop],
+          ),
+          Row(
+            "Ended with no notice stops, " <> name_of(stage),
+            stage,
+            CharacterSent(link_message.Ended(notice: None)),
+            Ending(holder()),
+            [stop],
+          ),
+        ]
+      },
+    )
+  // A character that holds no player ends the connection too, when it takes a stray timer
+  // for a bug: the link ends it as at any stage.
+  let stray_rows =
+    list.map(stages_without_a_player(), fn(stage) {
+      Row(
+        "Ended while the link holds no player, " <> name_of(stage),
+        stage,
+        CharacterSent(link_message.Ended(notice: None)),
+        stage,
+        [stop],
+      )
+    })
+  run(list.append(ended_rows, stray_rows))
+}
+
+pub fn the_sessions_rows_while_playing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let taken_over =
+    stop_told(
+      reason: AccountDisconnected,
+      level: LogInfo,
+      text: "a newer login of the account holds the session",
+    )
+  let without = fn(outcome) {
+    stop_told(
+      reason: LostUserServer,
+      level: LogWarning,
+      text: client_connection.without_answer(who: "Sessions", outcome:),
+    )
+  }
+  let retry_rows =
+    list.map([0, 1, 2, 3, 4], fn(retries) {
+      Row(
+        "NotRunning at retry "
+          <> int.to_string(retries)
+          <> " waits and retries with the character paused",
+        claiming_playing(retries),
+        AskAnswered(NotRunning),
+        waiting_playing(retries + 1),
+        the_claim_wait(),
+      )
+    })
+  run(
+    list.flatten([
+      [
+        Row(
+          "the Sessions watch ends while playing: pause, wait and claim again",
+          Playing(holder()),
+          WatchEnded(WatchId(1)),
+          waiting_playing(0),
+          [
+            ToCharacter(character_message.Pause),
+            Do(OwnEffect(StartTimer(TimerId(1), 100))),
+          ],
+        ),
+        Row(
+          "the claim timer claims again, still for the player",
+          waiting_playing(2),
+          TimerDue(TimerId(1)),
+          claiming_playing(2),
+          the_claim(),
+        ),
+        Row(
+          "Claimed resumes the character",
+          claiming_playing(0),
+          AskAnswered(step.Answer(FromSessions(Claimed))),
+          Playing(holder()),
+          [ToCharacter(character_message.Resume)],
+        ),
+        Row(
+          "TakenOver while playing stops the character with reason 19",
+          Playing(holder()),
+          SessionsSent(TakenOver),
+          Ending(holder()),
+          taken_over,
+        ),
+        Row(
+          "TakenOver while the claim is out stops the character with reason 19",
+          claiming_playing(0),
+          SessionsSent(TakenOver),
+          Ending(holder()),
+          taken_over,
+        ),
+        Row(
+          "TakenOver while the claim waits stops the character with reason 19",
+          waiting_playing(0),
+          SessionsSent(TakenOver),
+          Ending(holder()),
+          taken_over,
+        ),
+        Row(
+          "the claim answered TakenOver stops the character with reason 19",
+          claiming_playing(0),
+          AskAnswered(step.Answer(FromSessions(TakenOver))),
+          Ending(holder()),
+          taken_over,
+        ),
+        Row(
+          "Claimed as a message while playing is the bug end, with the character told",
+          Playing(holder()),
+          SessionsSent(Claimed),
+          Ending(holder()),
+          stop_for("Sessions sent an answer as a message"),
+        ),
+      ],
+      retry_rows,
+      [
+        Row(
+          "NotRunning at the last retry tells the client the server failed",
+          claiming_playing(5),
+          AskAnswered(NotRunning),
+          Ending(holder()),
+          without(NotRunning),
+        ),
+        Row(
+          "NoAnswerInTime is the failure at once",
+          claiming_playing(0),
+          AskAnswered(NoAnswerInTime),
+          Ending(holder()),
+          without(NoAnswerInTime),
+        ),
+        Row(
+          "EndedBeforeAnswer is the failure at once",
+          claiming_playing(0),
+          AskAnswered(EndedBeforeAnswer),
+          Ending(holder()),
+          without(EndedBeforeAnswer),
+        ),
+        Row(
+          "a store answer is none a claim gets",
+          claiming_playing(0),
+          AskAnswered(step.Answer(FromStore(Unavailable))),
+          Ending(holder()),
+          stop_told(
+            reason: LostUserServer,
+            level: LogError,
+            text: "Sessions' answer is none a claim gets",
+          ),
+        ),
+        Row(
+          "StoppedWaiting leaves the stop to come as the next input, which saves the place",
+          claiming_playing(0),
+          AskAnswered(StoppedWaiting),
+          claiming_playing(0),
+          [],
+        ),
+        Row(
+          "the claim timer while the claim is out is a bug",
+          claiming_playing(0),
+          TimerDue(TimerId(1)),
+          Ending(holder()),
+          stop_for("a timer the rule did not start fired"),
+        ),
+        Row(
+          "an answer while the claim waits is a bug",
+          waiting_playing(0),
+          AskAnswered(NoAnswerInTime),
+          Ending(holder()),
+          stop_for("an answer came when no ask was out"),
+        ),
+        Row(
+          "the Sessions watch ending again while the claim waits is a bug",
+          waiting_playing(0),
+          WatchEnded(WatchId(1)),
+          Ending(holder()),
+          stop_for("a watch the rule did not open ended"),
+        ),
+        Row(
+          "the Sessions watch ending while the character ends the connection is dropped",
+          Ending(holder()),
+          WatchEnded(WatchId(1)),
+          Ending(holder()),
+          [],
+        ),
+        Row(
+          "TakenOver while the character ends the connection ends it at once",
+          Ending(holder()),
+          SessionsSent(TakenOver),
+          Ending(holder()),
+          told(
+            stage: Ending(holder()),
+            reason: AccountDisconnected,
+            level: LogInfo,
+            text: "a newer login of the account holds the session",
+          ),
+        ),
+      ],
+    ]),
+  )
+}
+
+pub fn the_character_messages_while_a_claim_or_an_end_is_pending_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let frames = [Frame(0x0594, <<>>)]
+  let refused =
+    character_select.play_refused(account_id: AccountId(7), character_id: 42)
+  let warning = "world entry refused the play of character 42"
+  let claim_with = fn(stage: Stage, resume) {
+    case stage {
+      ClaimingSession(holder:, retries:, ..) ->
+        ClaimingSession(holder:, retries:, resume:)
+      WaitingToClaim(holder:, retries:, ..) ->
+        WaitingToClaim(holder:, retries:, resume:)
+      Playing(..)
+      | Ending(..)
+      | InCharacterSelect(..)
+      | AwaitingHelloReply
+      | TakingSessionKey(..) -> stage
+    }
+  }
+  let kept_rows =
+    list.flat_map([claiming_playing(1), waiting_playing(1)], fn(stage) {
+      [
+        Row(
+          "ToSelect while a claim is pending is kept for its answer, "
+            <> name_of(stage),
+          stage,
+          CharacterSent(link_message.ToSelect(frames:)),
+          claim_with(stage, ResumeSelect),
+          [wrote(Frame(0x0594, <<>>), cipher_of(stage))],
+        ),
+        Row(
+          "Refused while a claim is pending is kept for its answer, "
+            <> name_of(stage),
+          stage,
+          CharacterSent(link_message.Refused(character_id: 42, warning:)),
+          claim_with(stage, ResumeRefused(character_id: 42)),
+          [line(LogWarning, warning)],
+        ),
+      ]
+    })
+  run(
+    list.flatten([
+      kept_rows,
+      [
+        Row(
+          "Claimed after a kept ToSelect starts a new select",
+          claim_with(claiming_playing(1), ResumeSelect),
+          AskAnswered(step.Answer(FromSessions(Claimed))),
+          selecting(),
+          [],
+        ),
+        Row(
+          "Claimed after a kept Refused writes 0x0162 and asks for the list again",
+          claim_with(claiming_playing(1), ResumeRefused(character_id: 42)),
+          AskAnswered(step.Answer(FromSessions(Claimed))),
+          InCharacterSelect(holder: holder(), select: refused.0),
+          list.map(refused.1, select_out(_, selecting())),
+        ),
+        Row(
+          "ToSelect while the connection ends is dropped: Ended follows",
+          Ending(holder()),
+          CharacterSent(link_message.ToSelect(frames:)),
+          Ending(holder()),
+          [],
+        ),
+        Row(
+          "Refused while the connection ends is dropped: Ended follows",
+          Ending(holder()),
+          CharacterSent(link_message.Refused(character_id: 42, warning:)),
+          Ending(holder()),
+          [],
+        ),
+      ],
+    ]),
+  )
+}
+
+// ---- 6b: every legal order of the link's inbox ----
+//
+// OTP orders the signals of one sender to one receiver and no others (order_explorer), so
+// the link's inbox from the character, from Sessions, from the shell and from its own
+// timer and asks is taken in every interleaving of those queues. The host's nested call
+// gives only one of them. The character is a stand-in that answers `Stop` with `Ended` and
+// the answer to each ask is the one a working Sessions or store gives.
+//
+// A client frame while the link is `Playing` is not here: the host takes it until the link
+// forwards frames to the character (part 8), so at that stage it is a bug row. Nor is
+// the end of the Sessions watch while character select waits on the store, taken before the
+// store's answer: that cell forgets the select, so the answer ends the connection, and the
+// rule does not decide it yet.
+
+type Sender {
+  BySessions
+  ByCharacter
+  ByShell
+  ByTimer
+  ByAnswer
+}
+
+type Mailed =
+  order_explorer.Mail(Nil, Sender, Input)
+
+type Scene {
+  Scene(
+    state: game_link.State,
+    mail: List(Mailed),
+    taken: List(order_explorer.Taken(Nil, Sender)),
+    outs: List(Out),
+    stopped: Bool,
+  )
+}
+
+fn mail(from from: Sender, name name: String, input input: Input) -> Mailed {
+  order_explorer.Mail(to: Nil, from:, input:, name:)
+}
+
+fn sender_name(sender: Sender) -> String {
+  case sender {
+    BySessions -> "sessions"
+    ByCharacter -> "character"
+    ByShell -> "shell"
+    ByTimer -> "timer"
+    ByAnswer -> "answer"
+  }
+}
+
+/// What the stand-ins send because of an output of the link.
+fn sent_for(out: Out) -> List(Mailed) {
+  case out {
+    ToCharacter(character_message.Stop(ending:, ..)) -> [
+      mail(
+        from: ByCharacter,
+        name: "Ended",
+        input: CharacterSent(link_message.Ended(notice: ending.notice)),
+      ),
+    ]
+    Do(OwnEffect(StartTimer(timer:, ..))) -> [
+      mail(from: ByTimer, name: "the claim timer", input: TimerDue(timer)),
+    ]
+    game_link.Ask(AskSessions(..)) -> [
+      mail(
+        from: ByAnswer,
+        name: "Claimed",
+        input: AskAnswered(step.Answer(FromSessions(Claimed))),
+      ),
+    ]
+    game_link.Ask(AskStore(..)) -> [
+      mail(
+        from: ByAnswer,
+        name: "the list",
+        input: AskAnswered(step.Answer(FromStore(store.ForSelect(Listed([]))))),
+      ),
+    ]
+    Do(..) | Log(..) | Unhandled(..) | ToCharacter(..) | game_link.Ask(_) -> []
+  }
+}
+
+fn scheduler() -> order_explorer.Scheduler(Scene, Nil, Sender, Input) {
+  order_explorer.Scheduler(
+    mail: fn(scene: Scene) {
+      case scene.stopped {
+        True -> []
+        False -> scene.mail
+      }
+    },
+    in_flight: fn(scene: Scene) {
+      case scene.stopped {
+        True -> []
+        False -> scene.mail
+      }
+    },
+    deliver: fn(scene: Scene, taken: Mailed) {
+      let #(state, outs) = game_link.step(scene.state, now(), taken.input)
+      Scene(
+        state:,
+        mail: list.append(
+          order_explorer.remove_first(mail: scene.mail, taken:),
+          list.flat_map(outs, sent_for),
+        ),
+        taken: list.append(scene.taken, [
+          order_explorer.Taken(by: Nil, from: taken.from, name: taken.name),
+        ]),
+        outs: list.append(scene.outs, outs),
+        stopped: list.contains(outs, stop),
+      )
+    },
+    taken: fn(scene: Scene) { scene.taken },
+    same_state: fn(first: Scene, second: Scene) {
+      game_link.stage(first.state) == game_link.stage(second.state)
+      && first.outs == second.outs
+      && first.stopped == second.stopped
+    },
+    queue_name: fn(_, sender) { sender_name(sender) },
+  )
+}
+
+/// What every order of a scene ends in: the link's end stage, and how many times it
+/// stopped, logged an error, wrote the notice of `reason` and wrote `frame`.
+type Ended {
+  Ended(
+    stage: Stage,
+    stops: Int,
+    errors: Int,
+    notices_19: Int,
+    frames_0594: Int,
+    frames_0162: Int,
+    lists_asked: Int,
+  )
+}
+
+/// The 0x0162 that tells the client a play was refused, as character select makes it.
+fn refusal_frame() -> Frame {
+  let assert [character_select.Send(frame:), ..] =
+    character_select.play_refused(account_id: AccountId(7), character_id: 42).1
+    as "a refused play starts with 0x0162"
+  frame
+}
+
+fn count(outs: List(Out), counted: fn(Out) -> Bool) -> Int {
+  list.count(outs, counted)
+}
+
+fn ended_in(scene: Scene) -> Ended {
+  let writes = fn(message_id) {
+    fn(out: Out) {
+      out == wrote(Frame(message_id, <<>>), connection_support.keyed())
+    }
+  }
+  Ended(
+    stage: game_link.stage(scene.state),
+    stops: count(scene.outs, fn(out) { out == stop }),
+    errors: count(scene.outs, fn(out) {
+      case out {
+        Log(level: LogError, ..) -> True
+        _ -> False
+      }
+    }),
+    notices_19: count(scene.outs, fn(out) {
+      out == notice(AccountDisconnected, connection_support.keyed())
+    }),
+    frames_0594: count(scene.outs, writes(0x0594)),
+    frames_0162: count(scene.outs, fn(out) {
+      out == wrote(refusal_frame(), connection_support.keyed())
+    }),
+    lists_asked: count(scene.outs, fn(out) {
+      case out {
+        game_link.Ask(AskStore(..)) -> True
+        _ -> False
+      }
+    }),
+  )
+}
+
+/// A scene at `stage` with the mail the senders have queued, in order.
+fn scene_at(stage: Stage, queued: List(Mailed)) -> Scene {
+  let state = at(stage)
+  let asked = case stage {
+    ClaimingSession(..) -> [
+      mail(
+        from: ByAnswer,
+        name: "Claimed",
+        input: AskAnswered(step.Answer(FromSessions(Claimed))),
+      ),
+    ]
+    _ -> []
+  }
+  Scene(
+    state:,
+    mail: list.append(queued, asked),
+    taken: [],
+    outs: [],
+    stopped: False,
+  )
+}
+
+pub fn the_links_inbox_in_every_legal_order_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let to_select =
+    mail(
+      from: ByCharacter,
+      name: "ToSelect",
+      input: CharacterSent(link_message.ToSelect(frames: [Frame(0x0594, <<>>)])),
+    )
+  let refused =
+    mail(
+      from: ByCharacter,
+      name: "Refused",
+      input: CharacterSent(link_message.Refused(
+        character_id: 42,
+        warning: "world entry refused the play of character 42",
+      )),
+    )
+  let ended_8 =
+    mail(
+      from: ByCharacter,
+      name: "Ended",
+      input: CharacterSent(link_message.Ended(notice: Some(LostUserServer))),
+    )
+  let ended_quiet =
+    mail(
+      from: ByCharacter,
+      name: "Ended",
+      input: CharacterSent(link_message.Ended(notice: None)),
+    )
+  let taken_over =
+    mail(from: BySessions, name: "TakenOver", input: SessionsSent(TakenOver))
+  let watch_ends =
+    mail(
+      from: BySessions,
+      name: "the watch ends",
+      input: WatchEnded(WatchId(1)),
+    )
+  let shell = fn(name, cause) {
+    mail(from: ByShell, name: name, input: EndsFor(cause))
+  }
+  let claim_timer =
+    mail(from: ByTimer, name: "the claim timer", input: TimerDue(TimerId(1)))
+  let in_select = fn(ended: Ended) {
+    case ended.stage {
+      InCharacterSelect(..) -> True
+      _ -> False
+    }
+  }
+  // One end: it stopped once, with no error, and the stage says nothing.
+  let one_stop = fn(ended: Ended) { ended.stops == 1 && ended.errors == 0 }
+  let rows = [
+    #(
+      "ToSelect against a takeover",
+      scene_at(Playing(holder()), [to_select, taken_over]),
+      one_stop,
+    ),
+    #(
+      "Refused against a takeover",
+      scene_at(Playing(holder()), [refused, taken_over]),
+      one_stop,
+    ),
+    #(
+      "ToSelect against the end of the Sessions watch",
+      scene_at(Playing(holder()), [to_select, watch_ends]),
+      fn(ended: Ended) {
+        in_select(ended)
+        && ended.stops == 0
+        && ended.errors == 0
+        && ended.frames_0594 == 1
+      },
+    ),
+    #(
+      "ToSelect against the peer closing",
+      scene_at(Playing(holder()), [
+        to_select,
+        shell("the peer closes", game_link.PeerClosed),
+      ]),
+      one_stop,
+    ),
+    #(
+      "ToSelect against a failed socket",
+      scene_at(Playing(holder()), [
+        to_select,
+        shell("the socket fails", game_link.SocketFailed("the socket failed")),
+      ]),
+      one_stop,
+    ),
+    #(
+      "Refused against the server stopping",
+      scene_at(Playing(holder()), [
+        refused,
+        shell(
+          "the server stops",
+          game_link.Stopping(deadline_ms: support.now_ms + 60_000),
+        ),
+      ]),
+      one_stop,
+    ),
+    #(
+      "the character's own end against a takeover",
+      scene_at(Playing(holder()), [ended_8, taken_over]),
+      fn(ended: Ended) { one_stop(ended) && ended.notices_19 <= 1 },
+    ),
+    #(
+      "the character's own end against the server stopping",
+      scene_at(Playing(holder()), [
+        ended_8,
+        shell(
+          "the server stops",
+          game_link.Stopping(deadline_ms: support.now_ms + 60_000),
+        ),
+      ]),
+      one_stop,
+    ),
+    #(
+      "ToSelect while the claim waits, against the claim timer",
+      scene_at(waiting_playing(0), [to_select, claim_timer]),
+      fn(ended: Ended) {
+        in_select(ended)
+        && ended.stops == 0
+        && ended.errors == 0
+        && ended.frames_0594 == 1
+      },
+    ),
+    #(
+      "Refused while the claim waits, against the claim timer",
+      scene_at(waiting_playing(0), [refused, claim_timer]),
+      fn(ended: Ended) {
+        in_select(ended)
+        && ended.errors == 0
+        && ended.lists_asked == 1
+        && ended.frames_0162 == 1
+      },
+    ),
+    #(
+      "the character's end while the claim waits, against the claim timer",
+      scene_at(waiting_playing(0), [ended_quiet, claim_timer]),
+      one_stop,
+    ),
+    #(
+      "ToSelect while the claim is out, against Sessions' answer",
+      scene_at(claiming_playing(0), [to_select]),
+      fn(ended: Ended) {
+        in_select(ended)
+        && ended.errors == 0
+        && ended.stops == 0
+        && ended.frames_0594 == 1
+      },
+    ),
+    #(
+      "Refused while the claim is out, against Sessions' answer",
+      scene_at(claiming_playing(0), [refused]),
+      fn(ended: Ended) {
+        in_select(ended)
+        && ended.errors == 0
+        && ended.lists_asked == 1
+        && ended.frames_0162 == 1
+      },
+    ),
+    #(
+      "the character's end while the claim is out, against Sessions' answer",
+      scene_at(claiming_playing(0), [ended_quiet]),
+      one_stop,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, scene, holds) = row
+    let ends = order_explorer.orders(scheduler: scheduler(), scene:)
+    assert ends != [] as { name <> ": the walk reaches an end" }
+    list.each(ends, fn(end) {
+      let ended = ended_in(end)
+      assert holds(ended)
+        as {
+          name
+          <> ": every order ends well, and this one did not: "
+          <> string.inspect(#(order_explorer.outcome(taken: end.taken), ended))
+        }
+    })
+  })
+  // The walk is not vacuous: the two queues of a row are taken in both orders.
+  let ends =
+    order_explorer.orders(
+      scheduler: scheduler(),
+      scene: scene_at(Playing(holder()), [to_select, taken_over]),
+    )
+  assert list.length(ends) >= 2
+    as "a ToSelect and a takeover are taken in more than one order"
 }

@@ -8,15 +8,20 @@
 ////        ClaimingSession ─Claimed─▶ InCharacterSelect ─0x07DD─▶ Playing (to the character)
 ////        ClaimingSession ─NotRunning─▶ WaitingToClaim ─claim timer─▶ ClaimingSession
 ////        Playing ─ToSelect, Refused─▶ InCharacterSelect
+////        Playing ─Sessions' watch ends─▶ WaitingToClaim (Pause) ─Claimed─▶ Playing (Resume)
+////        Playing ─a cause that ends the connection─▶ Ending (Stop) ─Ended─▶ the stop
 //// ```
 ////
 //// - The host (genesis_prime/game/connection) reads the bytes, charges the rate, numbers
 ////   each ask, writes each effect and delivers each `Out` in order; the rule decides.
 //// - The rule keeps its stage, the cipher and the ids already logged as unhandled.
-//// - `Playing` is the stage while the character holds the player: the host takes every
-////   input there but the character's `ToSelect` and `Refused` and `NotTaken`, so any
-////   other input is a bug.
-//// - A claim made again with the player in the world is the host's, with the player.
+//// - `Playing` is the stage while the character holds the player. The host takes the
+////   client's frames there (until the link forwards them, part 8) and the answers of the
+////   character's asks; every other input is the link's. The claim made again with the
+////   player in the world is the link's, with the character paused meanwhile
+////   (`ResumePlaying`).
+//// - A connection that ends while the character holds the player is told to stop (`Stop`,
+////   which saves the place) and answers `Ended`; with no player the link ends it itself.
 
 import genesis_prime/account_session
 import genesis_prime/character/message as character_message
@@ -75,7 +80,7 @@ pub const claim_timer = TimerId(1)
 
 /// What the client's account is told when a newer login holds the session, as the
 /// log line says.
-pub const taken_over_text = "a newer login of the account holds the session"
+const taken_over_text = "a newer login of the account holds the session"
 
 /// What the link is made with, built by the host from its settings.
 pub type Settings {
@@ -90,7 +95,21 @@ pub type Settings {
     tables: table_store.Tables,
     /// The credits a new character starts with.
     starting_credits: Int,
+    /// How long an ask may take: the time the character has to save the player's place
+    /// when the connection ends.
+    ask_deadline_ms: Int,
   )
+}
+
+/// What a claim on Sessions goes on to when Sessions answers `Claimed`.
+pub type Resume {
+  /// A new character select: the client was in select, or the play ended meanwhile.
+  ResumeSelect
+  /// The character holds the player, paused until the claim is answered.
+  ResumePlaying
+  /// The play was refused while the claim was out: a new character select that writes
+  /// 0x0162 and asks for the list again, as `Refused` does at `Playing`.
+  ResumeRefused(character_id: Int)
 }
 
 /// Where the link is: the stages of the Design's table 4.2 that have no player.
@@ -102,13 +121,16 @@ pub type Stage {
   TakingSessionKey(account_id: AccountId)
   /// Sessions is asked to make the connection the account's session, and its
   /// answer is awaited; `retries` counts how often Sessions was not running.
-  ClaimingSession(holder: Holder, retries: Int)
+  ClaimingSession(holder: Holder, retries: Int, resume: Resume)
   /// The link waits on the claim timer before it asks again. No ask is out.
-  WaitingToClaim(holder: Holder, retries: Int)
+  WaitingToClaim(holder: Holder, retries: Int, resume: Resume)
   /// The client is in character select, which holds its own state.
   InCharacterSelect(holder: Holder, select: character_select.State)
   /// The character holds the player of `holder`'s account.
   Playing(holder: Holder)
+  /// The character was told to stop and has not answered `Ended`: the connection takes no
+  /// client frame, and a cause that ends it now ends it at once.
+  Ending(holder: Holder)
 }
 
 /// The link's state: its settings, stage, cipher and the unhandled-message log.
@@ -133,8 +155,9 @@ pub type Cause {
   PeerClosed
   /// The socket failed: a warning with `text`, nothing written.
   SocketFailed(text: String)
-  /// The server is stopping: the client is told it failed, with no log line.
-  Stopping
+  /// The server is stopping, and the connection has until the monotonic time
+  /// `deadline_ms` to end: the client is told it failed, with no log line.
+  Stopping(deadline_ms: Int)
   /// The client broke the protocol, or sent bytes that are no frame: an error
   /// line with `text`, nothing written.
   Broken(text: String)
@@ -152,8 +175,8 @@ pub type Input {
   WatchEnded(watch: WatchId)
   /// A timer fired.
   TimerDue(timer: TimerId)
-  /// A cause that ends the connection with no player.
-  Ending(cause: Cause)
+  /// A cause that ends the connection.
+  EndsFor(cause: Cause)
   /// What the character sent.
   CharacterSent(message: link_message.Message)
   /// A whole message the host does not take at a stage the host holds, for the
@@ -205,10 +228,10 @@ pub fn accepted(
   )
 }
 
-/// One input in, the new state and what to carry out, in order. The host sends the
-/// stages with no player every input; at `Playing` it sends only the character's `ToSelect`
-/// and `Refused` and `NotTaken`, and any other input there is a bug of the host that ends
-/// the connection.
+/// One input in, the new state and what to carry out, in order. The host sends every
+/// input but the client's frames at `Playing`, which it takes itself until the link
+/// forwards them, and the answers of the character's asks at `Playing` and `Ending`: a
+/// frame there is a bug of the host that ends the connection.
 pub fn step(
   state state: State,
   now now: Now,
@@ -220,7 +243,7 @@ pub fn step(
     SessionsSent(message:) -> sessions_sent(state:, message:)
     WatchEnded(watch:) -> watch_ended(state:, watch:)
     TimerDue(timer:) -> timer_due(state:, timer:)
-    Ending(cause:) -> ending(state:, cause:)
+    EndsFor(cause:) -> ending(state:, now:, cause:)
     CharacterSent(message:) -> character_sent(state:, message:)
     NotTaken(message_id:) ->
       case state.stage {
@@ -229,7 +252,8 @@ pub fn step(
         | TakingSessionKey(..)
         | ClaimingSession(..)
         | WaitingToClaim(..)
-        | InCharacterSelect(..) -> end_for(state:, text: not_here_text)
+        | InCharacterSelect(..)
+        | Ending(..) -> end_for(state:, text: not_here_text)
       }
   }
 }
@@ -252,6 +276,8 @@ fn client_sent(state state: State, inner inner: Frame) -> #(State, List(Out)) {
       )
     InCharacterSelect(holder:, ..) -> selected(state:, holder:, inner:)
     Playing(..) -> end_for(state:, text: not_here_text)
+    Ending(..) ->
+      panic as "the link rule's frame while ending is not built yet (part 6b)"
   }
 }
 
@@ -435,19 +461,62 @@ fn told(
   level level: LogLevel,
   text text: String,
 ) -> #(State, List(Out)) {
-  #(state, [
-    Log(level:, text:),
-    write(state:, frame: notice_frame(reason:)),
-    Do(Stop),
-  ])
+  ended(
+    state:,
+    ending: character_message.Ending(
+      log: Some(#(level, text)),
+      notice: Some(reason),
+    ),
+    within_ms: state.settings.ask_deadline_ms,
+  )
 }
 
 /// The server is stopping while an ask is out: the client is told, with no log line.
 fn stopped(state state: State) -> #(State, List(Out)) {
-  #(state, [
-    write(state:, frame: notice_frame(reason: disconnect_reason.LostUserServer)),
-    Do(Stop),
-  ])
+  ended(
+    state:,
+    ending: character_message.Ending(
+      log: None,
+      notice: Some(disconnect_reason.LostUserServer),
+    ),
+    within_ms: state.settings.ask_deadline_ms,
+  )
+}
+
+/// The one end of the connection, for every cause. While the character holds the player
+/// the character is told to stop, with `within_ms` to save the player's place, and the
+/// link waits for its `Ended`. At any other stage, and at `Ending`, where the save is
+/// already out, the link ends the connection at once: the log line, the notice and the stop.
+fn ended(
+  state state: State,
+  ending ending: character_message.Ending,
+  within_ms _within_ms: Int,
+) -> #(State, List(Out)) {
+  case state.stage {
+    Playing(..)
+    | ClaimingSession(resume: ResumePlaying, ..)
+    | WaitingToClaim(resume: ResumePlaying, ..) ->
+      panic as "the link rule's end with a player is not built yet (part 6b)"
+    AwaitingHelloReply
+    | TakingSessionKey(..)
+    | ClaimingSession(..)
+    | WaitingToClaim(..)
+    | InCharacterSelect(..)
+    | Ending(..) -> #(
+      state,
+      list.flatten([
+        case ending.log {
+          Some(#(level, text)) -> [Log(level:, text:)]
+          None -> []
+        },
+        case ending.notice {
+          Some(reason) -> [write(state:, frame: notice_frame(reason:))]
+          None -> []
+        },
+        [Do(Stop)],
+      ]),
+    )
+  }
 }
 
 /// The answer to the ask in flight, by the stage that made it.
@@ -458,11 +527,11 @@ fn answered(
 ) -> #(State, List(Out)) {
   case state.stage {
     TakingSessionKey(account_id:) -> key_taken(state:, account_id:, outcome:)
-    ClaimingSession(holder:, retries:) ->
-      claim_answered(state:, holder:, retries:, outcome:)
+    ClaimingSession(holder:, retries:, resume:) ->
+      claim_answered(state:, holder:, retries:, resume:, outcome:)
     InCharacterSelect(holder:, select:) ->
       select_answered(state:, now:, holder:, select:, outcome:)
-    AwaitingHelloReply | WaitingToClaim(..) | Playing(..) ->
+    AwaitingHelloReply | WaitingToClaim(..) | Playing(..) | Ending(..) ->
       end_for(state:, text: "an answer came when no ask was out")
   }
 }
@@ -477,7 +546,7 @@ fn key_taken(
   case outcome {
     step.Answer(FromHandOff(hand_off.Taken(holder:))) ->
       case hello_reply.names_handed_off(named: account_id, holder:) {
-        Ok(Nil) -> claim(state:, holder:, retries: 0)
+        Ok(Nil) -> claim(state:, holder:, retries: 0, resume: ResumeSelect)
         Error(refusal) -> end_for(state:, text: hello_reply.describe(refusal:))
       }
     step.Answer(FromHandOff(hand_off.NoHolder)) ->
@@ -515,8 +584,9 @@ fn claim(
   state state: State,
   holder holder: Holder,
   retries retries: Int,
+  resume resume: Resume,
 ) -> #(State, List(Out)) {
-  #(State(..state, stage: ClaimingSession(holder:, retries:)), [
+  #(State(..state, stage: ClaimingSession(holder:, retries:, resume:)), [
     Do(Watch(watch: sessions_watch, target: step.Sessions)),
     Ask(
       request: AskSessions(account_session.Claim(
@@ -527,24 +597,21 @@ fn claim(
   ])
 }
 
-/// Sessions' answer to the claim: `Claimed` puts the client in a new character select.
-/// `TakenOver` means a newer login holds the slot: the connection ends as a takeover does.
-/// Sessions not running is waited out up to `claim_retries` times, with the watch dropped;
-/// any other failure of the ask tells the client the server failed, as the store's do.
+/// Sessions' answer to the claim: `Claimed` goes on as `resume` says: a new character
+/// select, or the character told to `Resume` where it was. `TakenOver` means a newer login
+/// holds the slot: the connection ends as a takeover does. Sessions not running is waited
+/// out up to `claim_retries` times, with the watch dropped; any other failure of the ask
+/// tells the client the server failed, as the store's do.
 fn claim_answered(
   state state: State,
   holder holder: Holder,
   retries retries: Int,
+  resume resume: Resume,
   outcome outcome: Outcome(Answer),
 ) -> #(State, List(Out)) {
   case outcome {
-    step.Answer(FromSessions(account_session.Claimed)) -> #(
-      State(
-        ..state,
-        stage: InCharacterSelect(holder:, select: character_select.new()),
-      ),
-      [],
-    )
+    step.Answer(FromSessions(account_session.Claimed)) ->
+      claimed(state:, holder:, resume:)
     step.Answer(FromSessions(account_session.TakenOver)) -> taken_over(state:)
     step.Answer(FromStore(..))
     | step.Answer(FromHandOff(..))
@@ -556,7 +623,10 @@ fn claim_answered(
         text: "Sessions' answer is none a claim gets",
       )
     step.NotRunning if retries < claim_retries -> #(
-      State(..state, stage: WaitingToClaim(holder:, retries: retries + 1)),
+      State(
+        ..state,
+        stage: WaitingToClaim(holder:, retries: retries + 1, resume:),
+      ),
       [Do(Unwatch(watch: sessions_watch)), claim_timer_started()],
     )
     step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
@@ -566,7 +636,30 @@ fn claim_answered(
         level: step.LogWarning,
         text: client_connection.without_answer(who: "Sessions", outcome:),
       )
+    // The stop that cut the claim short comes as the next input and ends the connection
+    // with the player's place saved, so the character is not told yet.
+    step.StoppedWaiting if resume == ResumePlaying ->
+      panic as "the link rule's claim with a player is not built yet (part 6b)"
     step.StoppedWaiting -> stopped(state:)
+  }
+}
+
+/// What the claim went on to once Sessions answered `Claimed`.
+fn claimed(
+  state state: State,
+  holder holder: Holder,
+  resume resume: Resume,
+) -> #(State, List(Out)) {
+  case resume {
+    ResumeSelect -> #(
+      State(
+        ..state,
+        stage: InCharacterSelect(holder:, select: character_select.new()),
+      ),
+      [],
+    )
+    ResumePlaying | ResumeRefused(..) ->
+      panic as "the link rule's claim with a player is not built yet (part 6b)"
   }
 }
 
@@ -660,8 +753,9 @@ fn select_taken(
 }
 
 /// What Sessions sent the connection: `TakenOver` tells the client its account was
-/// disconnected and ends the connection. `Claimed` is an answer, never sent, and is a bug,
-/// as is a takeover before the connection has claimed.
+/// disconnected and ends the connection, after the save of the player's place when the
+/// character holds one. `Claimed` is an answer, never sent, and is a bug, as is a takeover
+/// before the connection has claimed.
 fn sessions_sent(
   state state: State,
   message message: account_session.Outgoing,
@@ -670,34 +764,44 @@ fn sessions_sent(
     account_session.TakenOver, InCharacterSelect(..)
     | account_session.TakenOver, ClaimingSession(..)
     | account_session.TakenOver, WaitingToClaim(..)
+    | account_session.TakenOver, Playing(..)
+    | account_session.TakenOver, Ending(..)
     -> taken_over(state:)
     account_session.TakenOver, AwaitingHelloReply
     | account_session.TakenOver, TakingSessionKey(..)
     -> end_for(state:, text: "Sessions sent a takeover before the claim")
-    account_session.TakenOver, Playing(..) ->
-      end_for(state:, text: not_here_text)
     account_session.Claimed, _ ->
       end_for(state:, text: "Sessions sent an answer as a message")
   }
 }
 
 /// The end of a watch the link opened: Sessions' in character select starts the wait on
-/// the claim timer, then claims again. Any other is a watch the rule did not open.
+/// the claim timer, then claims again, and at `Playing` it first pauses the character. At
+/// `Ending` the connection is ending anyway, so it is dropped. Any other is a watch the
+/// rule did not open.
 fn watch_ended(
   state state: State,
   watch watch: WatchId,
 ) -> #(State, List(Out)) {
   case state.stage, watch {
     InCharacterSelect(holder:, ..), id if id == sessions_watch -> #(
-      State(..state, stage: WaitingToClaim(holder:, retries: 0)),
+      State(
+        ..state,
+        stage: WaitingToClaim(holder:, retries: 0, resume: ResumeSelect),
+      ),
       [claim_timer_started()],
     )
+    Playing(..), id if id == sessions_watch ->
+      panic as "the link rule's pause is not built yet (part 6b)"
+    Ending(..), id if id == sessions_watch ->
+      panic as "the link rule's ending is not built yet (part 6b)"
     InCharacterSelect(..), _
     | AwaitingHelloReply, _
     | TakingSessionKey(..), _
     | ClaimingSession(..), _
     | WaitingToClaim(..), _
     | Playing(..), _
+    | Ending(..), _
     -> end_for(state:, text: "a watch the rule did not open ended")
   }
 }
@@ -706,44 +810,65 @@ fn watch_ended(
 /// that fires when the link is not waiting on it, is a bug.
 fn timer_due(state state: State, timer timer: TimerId) -> #(State, List(Out)) {
   case state.stage {
-    WaitingToClaim(holder:, retries:) if timer == claim_timer ->
-      claim(state:, holder:, retries:)
+    WaitingToClaim(holder:, retries:, resume:) if timer == claim_timer ->
+      claim(state:, holder:, retries:, resume:)
     WaitingToClaim(..)
     | AwaitingHelloReply
     | TakingSessionKey(..)
     | ClaimingSession(..)
     | InCharacterSelect(..)
-    | Playing(..) ->
+    | Playing(..)
+    | Ending(..) ->
       end_for(state:, text: "a timer the rule did not start fired")
   }
 }
 
-/// A cause that ends the connection with no player.
-fn ending(state state: State, cause cause: Cause) -> #(State, List(Out)) {
-  case state.stage, cause {
-    Playing(..), _ -> end_for(state:, text: not_here_text)
-    AwaitingHelloReply, _
-    | TakingSessionKey(..), _
-    | ClaimingSession(..), _
-    | WaitingToClaim(..), _
-    | InCharacterSelect(..), _
-    ->
-      case cause {
-        PeerClosed -> #(state, [Do(Stop)])
-        SocketFailed(text:) -> #(state, [
-          Log(level: step.LogWarning, text:),
-          Do(Stop),
-        ])
-        Broken(text:) -> end_for(state:, text:)
-        Stopping -> stopped(state:)
-      }
+/// A cause that ends the connection. The peer closing ends it with nothing written, a
+/// failed socket with a warning, broken bytes with an error line, and the server stopping
+/// with the notice that it failed and no line, within the time left before its deadline.
+fn ending(
+  state state: State,
+  now now: Now,
+  cause cause: Cause,
+) -> #(State, List(Out)) {
+  let within_ms = state.settings.ask_deadline_ms
+  case cause {
+    PeerClosed ->
+      ended(
+        state:,
+        ending: character_message.Ending(log: None, notice: None),
+        within_ms:,
+      )
+    SocketFailed(text:) ->
+      ended(
+        state:,
+        ending: character_message.Ending(
+          log: Some(#(step.LogWarning, text)),
+          notice: None,
+        ),
+        within_ms:,
+      )
+    Broken(text:) -> end_for(state:, text:)
+    Stopping(deadline_ms:) ->
+      ended(
+        state:,
+        ending: character_message.Ending(
+          log: None,
+          notice: Some(disconnect_reason.LostUserServer),
+        ),
+        within_ms: int.min(within_ms, deadline_ms - now.monotonic_ms),
+      )
   }
 }
 
-/// What the character sent: the play is over and the client is in character select again
-/// (`ToSelect`, after the frames), or world entry refused it (`Refused`: a warning,
-/// 0x0162 and the list asked for again). The link holds no player at any other stage, so
-/// either there is a bug.
+/// What the character sent. `ToSelect`: the play is over and the client is in character
+/// select again, after the frames. `Refused`: world entry refused the play: a warning,
+/// 0x0162 and the list asked for again. `Ended`: the character is done, so the notice is
+/// written and the connection stops, at whatever stage: a character that holds no player
+/// ends the connection too, when it takes a stray timer for a bug. While a claim is out or waited on with the player in
+/// the world, a `ToSelect` or `Refused` is kept for the claim's answer (`Resume`); at
+/// `Ending` it is dropped, since the connection is ending and `Ended` follows. At any
+/// other stage the link holds no player, so a `ToSelect` or `Refused` is a bug.
 fn character_sent(
   state state: State,
   message message: link_message.Message,
@@ -754,7 +879,7 @@ fn character_sent(
         ..state,
         stage: InCharacterSelect(holder:, select: character_select.new()),
       ),
-      list.map(frames, fn(frame) { write(state:, frame:) }),
+      written(state:, frames:),
     )
     Playing(holder:), link_message.Refused(character_id:, warning:) -> {
       let #(select, effects) =
@@ -767,6 +892,12 @@ fn character_sent(
         ..list.map(effects, select_out(state:, effect: _))
       ])
     }
+    ClaimingSession(resume: ResumePlaying, ..), _
+    | WaitingToClaim(resume: ResumePlaying, ..), _
+    | Ending(..), _
+    | _, link_message.Ended(..)
+    ->
+      panic as "the link rule's messages while a claim or an end is pending is not built yet (part 6b)"
     AwaitingHelloReply, _
     | TakingSessionKey(..), _
     | ClaimingSession(..), _
@@ -778,6 +909,11 @@ fn character_sent(
         text: "the character sent a message while the link held no player",
       )
   }
+}
+
+/// The frames as writes under the link's cipher.
+fn written(state state: State, frames frames: List(Frame)) -> List(Out) {
+  list.map(frames, fn(frame) { write(state:, frame:) })
 }
 
 /// A message before the hello reply: the routing table gives the link 0x058F alone here
@@ -862,7 +998,14 @@ fn describe_key_error(error: cipher.KeyError) -> String {
 /// The client broke the protocol: an error log line and the end of the connection, with
 /// nothing written to a client that is no client.
 fn end_for(state state: State, text text: String) -> #(State, List(Out)) {
-  #(state, [Log(level: step.LogError, text:), Do(Stop)])
+  ended(
+    state:,
+    ending: character_message.Ending(
+      log: Some(#(step.LogError, text)),
+      notice: None,
+    ),
+    within_ms: state.settings.ask_deadline_ms,
+  )
 }
 
 /// The sentence for a message the routing table sent to a part that does not take it
@@ -884,11 +1027,24 @@ pub fn staged(
   State(settings:, connection:, stage:, cipher:, unhandled_logged: set.new())
 }
 
-/// Whether the character holds the player, so the host takes the inputs of the
-/// stages the rule has no part in.
+/// Whether the character holds the player: the stages the host's rest is not `NotPlaying`
+/// in. That includes the claim made again with the player in the world, which the link
+/// decides with the character paused.
 pub fn playing(state state: State) -> Bool {
   case state.stage {
-    Playing(..) -> True
+    Playing(..) | Ending(..) -> True
+    ClaimingSession(resume:, ..) | WaitingToClaim(resume:, ..) ->
+      resume == ResumePlaying
+    AwaitingHelloReply | TakingSessionKey(..) | InCharacterSelect(..) -> False
+  }
+}
+
+/// Whether the character is in charge of the connection: at `Playing` and at `Ending` the
+/// asks in flight and the client's frames are its own; at every other stage the link made
+/// the ask, if any, and takes the frame.
+pub fn character_in_charge(state state: State) -> Bool {
+  case state.stage {
+    Playing(..) | Ending(..) -> True
     AwaitingHelloReply
     | TakingSessionKey(..)
     | ClaimingSession(..)
@@ -913,7 +1069,8 @@ pub fn account_id(state state: State) -> Option(Int) {
     InCharacterSelect(holder:, ..)
     | ClaimingSession(holder:, ..)
     | WaitingToClaim(holder:, ..)
-    | Playing(holder:) -> {
+    | Playing(holder:)
+    | Ending(holder:) -> {
       let store.AccountId(id) = holder.account_id
       Some(id)
     }
@@ -921,11 +1078,12 @@ pub fn account_id(state state: State) -> Option(Int) {
   }
 }
 
-/// Whether an ask is out or the claim waits, so the client's next frame waits
-/// for the answer (character select says when its own is out).
+/// Whether an ask is out or the claim waits or the character is ending the connection, so
+/// the client's next frame waits (character select says when its own ask is out).
 pub fn asking(state state: State) -> Bool {
   case state.stage {
     TakingSessionKey(..) | ClaimingSession(..) | WaitingToClaim(..) -> True
+    Ending(..) -> False
     InCharacterSelect(select:, ..) -> character_select.waiting(select)
     AwaitingHelloReply | Playing(..) -> False
   }
