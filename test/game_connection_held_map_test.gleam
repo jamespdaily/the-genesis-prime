@@ -1491,3 +1491,29 @@ pub fn go_to_another_world_enters_it_and_the_first_maps_watcher_sees_the_unit_le
   assert logs == []
     as "the second map holds the player under its new address: its leave logs no error"
 }
+
+pub fn a_departure_due_while_the_session_is_paused_starts_its_timer_again_and_leaves_after_the_claim_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The player said yes at a departures terminal: its landing is kept and the departures timer
+  // runs. Sessions ends (watch 1): the character is paused, and the departures timer is the
+  // unit's, so the pause does not cancel it. Source: `connection/departures.gleam` `due`.
+  let state =
+    departures_support.seeing(
+      state: connection_support.entered_stocking_with_quests(
+        in_character_select: connection_support.in_select(),
+        credits: 100,
+        items: [],
+        quests: [departures_support.after_the_talk(quest_id: 10_528)],
+      ),
+      creature_id: 73_606,
+    )
+  let #(state, _) = departures_support.yes(state:, spell4_base_id: 20_650)
+  let #(state, _) =
+    connection_support.feed(state:, event: WatchEnded(WatchId(1)))
+  let #(_, fired) =
+    connection_support.fired_at(state:, timer: departures.timer, ms: 2000)
+  assert stays_open(taken: fired)
+    && support.asked(fired) == None
+    && starts_of(taken: fired, timer: departures.timer) == 1
+    as "a departure that fires while the session is paused waits and asks again: no leave begins and the connection goes on"
+}

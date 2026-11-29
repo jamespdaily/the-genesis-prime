@@ -150,6 +150,9 @@ pub type Next {
   Read(answer: store.Answer)
   /// The map's answer, which the rule of the kind reads (`Summoning`, `LeavingMap`, `Joining`).
   ReadMap(answer: map_message.Outgoing)
+  /// No map holds the player (the map was not running, or ended before it answered): the leave
+  /// is done, as if the map had said `Left`.
+  NoMapHolds
   /// A summon the map did not answer: one system line says why, and the player goes on.
   NotAnswered(text: String)
   /// There is no answer to read and the player goes on, with this line first; what follows the
@@ -201,6 +204,20 @@ pub fn end_saves(kind kind: Kind) -> Bool {
 
 /// What the ask `kind` does at `outcome`.
 pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
+  case kind {
+    Summoning(..) | LeavingMap(..) | Loading | Joining ->
+      panic as "not built: the table's rows of the asks of the map and of world entry"
+    TurningIn(..)
+    | SavingPlace(..)
+    | MovingItem(..)
+    | Buying(..)
+    | Selling(..)
+    | Granting(..)
+    | Spending(..) -> next_of_the_store(kind:, outcome:)
+  }
+}
+
+fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case outcome {
     StoppedWaiting -> Stopped
     Mapped(..) -> panic as "not built: a map's answer to an ask"

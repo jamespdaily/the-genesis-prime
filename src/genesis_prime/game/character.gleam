@@ -104,10 +104,17 @@ pub type State {
   )
 }
 
-/// A leave the map answered: the unit that is leaving, whose end is the next thing the
-/// character takes, and what follows it.
+/// A leave the character has asked the map for: the unit that is leaving, what follows it, and
+/// whether the map has answered (`left`) and the unit has ended (`ended`), which come in either
+/// order. Only when both have does the camp end or the join start. Every message of the
+/// leaving unit but its end is dropped meanwhile.
 pub type Leaving {
-  Leaving(unit: UnitAddress, then: character_ask.AfterLeave)
+  Leaving(
+    unit: UnitAddress,
+    then: character_ask.AfterLeave,
+    left: Bool,
+    ended: Bool,
+  )
 }
 
 /// A report the character asked the unit for (`ReportNow`): its number, which is the number the

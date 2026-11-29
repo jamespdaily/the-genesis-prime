@@ -401,8 +401,8 @@ fn carried_out(
       panic as "not built: the character's ask of the map, waited for in `Waiting`"
     [character_rule.Joins(..), ..] ->
       panic as "not built: the join that follows the old unit's end"
-    [character_rule.Unwatches, ..] ->
-      panic as "not built: the map watch dropped as the leave ends"
+    [character_rule.CancelsStayTimers, ..] ->
+      panic as "not built: the character's stay timers cancelled"
     [Draw(count:), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after its draw"

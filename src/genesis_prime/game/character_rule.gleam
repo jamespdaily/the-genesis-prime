@@ -189,9 +189,10 @@ pub type Out {
   /// world to take the player there (`world_entry.rejoining`: the unit's own movement is the
   /// host's until part 8) and waits for the answer in `Joining`. It ends the step.
   Joins(place: Place, health: Option(Int), told: Option(String))
-  /// The watch on the player's map is dropped: the player is in no map. The host carries it
-  /// out where `ToSelect` or `Joins` follows a leave.
-  Unwatches
+  /// The character's four timers (the save, the quest reset, the quest deadline and the item
+  /// expiry) are cancelled: the stay is ending (the Design of #1483, 4.2: they are the
+  /// character's, so the unit's `Leave` does not end them).
+  CancelsStayTimers
   /// Start the timer that saves the player's place.
   StartsSaveTimer
   /// Start the timer that fires at the next quest reset, in `after_ms`.
@@ -390,6 +391,8 @@ fn answered(
         character_ask.Read(answer:) ->
           read(state:, rules:, now:, kind:, answer:)
         character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
+        character_ask.NoMapHolds ->
+          panic as "not built: a leave the map holds no player for"
         character_ask.NotAnswered(text: _) ->
           panic as "not built: a summon the map did not answer"
         character_ask.WarnsAndGoesOn(..) as next
@@ -569,7 +572,9 @@ fn ended_without_reading(
         None ->
           panic as "only a save goes on with a warning when it has no answer"
       }
-    character_ask.Read(..) | character_ask.ReadMap(..) ->
+    character_ask.Read(..)
+    | character_ask.ReadMap(..)
+    | character_ask.NoMapHolds ->
       panic as "an answer for the ask's own rule is read, not ended without"
     character_ask.NotAnswered(..) ->
       panic as "a summon the map did not answer is read, not ended without"

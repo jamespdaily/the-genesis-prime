@@ -253,7 +253,7 @@ fn carried(scene scene: Scene, outs outs: List(Out)) -> Scene {
       | character_rule.MovesItemExpiry(..)
       | character_rule.AskMap(..)
       | character_rule.Joins(..)
-      | character_rule.Unwatches -> scene
+      | character_rule.CancelsStayTimers -> scene
     }
   })
 }
