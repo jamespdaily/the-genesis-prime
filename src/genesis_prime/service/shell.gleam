@@ -2,8 +2,8 @@
 //// rule with no socket: it turns everything that reaches the process into the
 //// rule's inputs, carries out the rule's effects in order and decides nothing.
 //// A named service registers its name; an unnamed one's subject is held by its
-//// starter (maps: genesis_prime/world_map/registry). Its `Call` and the ask path
-//// are in genesis_prime/service; the connection's shell: genesis_prime/connection/shell.
+//// starter (maps: genesis_prime/world_map/registry). Its `Call` is in genesis_prime/service,
+//// its ask path in genesis_prime/step/asking; connection shell: genesis_prime/connection/shell.
 ////
 //// One service, from start to end:
 ////
@@ -173,7 +173,9 @@ type Running(settings, state, request, message, answer, outgoing) {
     kept: Kept,
     stopping: Option(Int),
     /// Whether the `Started` step is being taken, in the actor's start-up: an ask it
-    /// ends in is kept in `deferred` for `Begin`, never made there.
+    /// ends in is kept in `deferred` for `Begin`, never made there. A flag beside
+    /// `deferred`, because `deferred` is set only by a step that ended in an ask and
+    /// a step that did not must be told apart from one taken after start-up.
     starting: Bool,
     deferred: Option(Deferred(request)),
   )

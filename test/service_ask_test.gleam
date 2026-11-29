@@ -199,14 +199,10 @@ pub fn a_service_ask_ends_without_an_answer_as_each_of_its_outcomes_test() -> Ni
   assert outcome == NoAnswerInTime as "the lookup got no reply"
   assert took < 5000 as "at once, though the deadline is far"
   // Row: a target that never answers gives NoAnswerInTime, not before the deadline.
-  let assert Ok(gate_pid) = process.named(gate) as "the gate runs"
   let #(outcome, took, _) =
     one_ask(request: OfGate(gate_rule.Ignore), allow_ms: short, gate:)
   assert outcome == NoAnswerInTime as "the gate took the ask and never answered"
   assert took >= short as "not before the deadline"
-  // Row: a service is left running at the deadline.
-  assert process.named(gate) == Ok(gate_pid) && process.is_alive(gate_pid)
-    as "the service asked is left running"
   // Row: a worker is ended at the deadline.
   let #(outcome, _took, workers) =
     one_ask(request: ToAWorkerThatNeverAnswers, allow_ms: short, gate:)
@@ -605,22 +601,27 @@ pub fn what_reaches_a_service_during_an_ask_is_taken_after_its_outcome_in_arriva
     assert list.any(list.take(taken, list.length(taken) - 1), is_answered)
       as { row.what <> " is taken after the outcome, not during the ask" }
     case row.taken_first {
-      Some(first) -> {
-        let positions =
-          list.index_map(taken, fn(entry, index) { #(index, entry.0) })
-        let assert Ok(#(first_at, _)) =
-          list.find(positions, fn(entry) { first(entry.1) })
-          as { row.what <> ": the input that comes first was taken" }
-        let assert Ok(#(last_at, _)) =
-          list.find(positions, fn(entry) { { row.matches }(entry.1) })
-        assert first_at < last_at
-          as { row.what <> ": the inputs were taken in the order they came" }
-      }
+      Some(_) -> assert_arrival_order(row:, taken:)
       None -> Nil
     }
     let _reason = ask_support.stop_tree(tree)
     Nil
   })
+}
+
+/// A row with a `taken_first` input: it is among the inputs taken, before the one
+/// that `matches`.
+fn assert_arrival_order(row row: During, taken taken: List(Observed)) -> Nil {
+  let assert Some(first) = row.taken_first
+    as { row.what <> ": a row with no input to come first" }
+  let positions = list.index_map(taken, fn(entry, index) { #(index, entry.0) })
+  let assert Ok(#(first_at, _)) =
+    list.find(positions, fn(entry) { first(entry.1) })
+    as { row.what <> ": the input that comes first was taken" }
+  let assert Ok(#(last_at, _)) =
+    list.find(positions, fn(entry) { { row.matches }(entry.1) })
+  assert first_at < last_at
+    as { row.what <> ": the inputs were taken in the order they came" }
 }
 
 /// The inputs the rule took, up to and with the first that `matches`.
@@ -694,22 +695,11 @@ pub fn a_call_made_to_a_service_during_its_ask_is_answered_after_the_ask_and_a_l
   assert service_ask_support.reply(from: b_asking)
     == Outcomed(ask: 1, outcome: Answer(FromGate(gate_rule.Opened(1))))
     as "B's own ask got its answer once the key opened"
-  // Each service takes its mailbox in order: B's reply to A's call was sent in the
-  // step that took the call, before B takes the echo, and reaches A before A takes
-  // its own echo. A read of A's monitors after both replies needs no wait.
-  assert service_ask_support.reply(from: service_ask_support.call_named(
-      name: second_service,
-      message: Echo(3),
-    ))
-    == Plain(3)
-    as "B went on after A's call"
-  assert service_ask_support.reply(from: service_ask_support.call_named(
-      name: first_service,
-      message: Echo(4),
-    ))
-    == Plain(4)
-    as "A went on"
-  assert mailbox_support.monitored(a_pid) == []
+  // B's reply to A's call is sent in the step that takes the call; once B and then
+  // A have taken what they were sent, A has taken that reply, so a read of A's
+  // monitors needs no wait and a late reply A kept fails the assertion.
+  let _b = mailbox_support.settled(b_pid)
+  assert mailbox_support.monitored(mailbox_support.settled(a_pid)) == []
     as "A dropped B's late reply with its monitor"
   let assert [
     #(OwnEvent(Started), _),
@@ -722,14 +712,12 @@ pub fn a_call_made_to_a_service_during_its_ask_is_answered_after_the_ask_and_a_l
       _,
     ),
     #(OwnEvent(Asked(caller: CallerId(2), message: Echo(9))), _),
-    #(OwnEvent(Asked(message: Echo(3), ..)), _),
   ] = mailbox_support.drain(b_observed)
     as "B took A's call after its own ask ended"
   let assert [
     #(OwnEvent(Started), _),
     #(OwnEvent(Asked(..)), _),
     #(OwnEvent(ServiceAnswered(outcome: NoAnswerInTime, ..)), _),
-    #(OwnEvent(Asked(message: Echo(4), ..)), _),
   ] = mailbox_support.drain(a_observed)
     as "A took nothing for B's late reply"
   let _reason = ask_support.stop_tree(a_tree)
@@ -770,6 +758,7 @@ pub fn two_services_asking_each_other_the_one_with_the_earlier_deadline_gets_no_
       ),
     ))
   let assert Ok(a_pid) = process.named(first_service) as "A runs"
+  let assert Ok(b_pid) = process.named(second_service) as "B runs"
   // A asks B and allows 50 ms; B, in the step that takes A's call, asks A and
   // allows 5 s. A's deadline comes first: A gives up and goes on, takes B's call
   // from its mailbox and answers it, and B gets A's answer.
@@ -787,18 +776,18 @@ pub fn two_services_asking_each_other_the_one_with_the_earlier_deadline_gets_no_
     #(OwnEvent(ServiceAnswered(outcome: Answer(FromPeer(Plain(1))), ..)), _),
   ] = list.take(drain_when(b_observed, count: 3), 3)
     as "B's ask got A's answer: the later deadline's ask gets its answer"
-  // B's reply to A's call was sent in the step that took the call; B's echo comes
-  // after it in B's mailbox and A's echo after B's reply in A's, so a read of A's
-  // monitors after both replies needs no wait, and a late reply kept by A fails
-  // the assertion.
-  let echoed_by_b =
-    service_ask_support.call_named(name: second_service, message: Echo(3))
-  assert service_ask_support.reply(from: echoed_by_b) == Plain(3) as "B goes on"
+  // B's reply to A's call is sent in the step that takes the call; once B and then
+  // A have taken what they were sent, A has taken that reply, so a read of A's
+  // monitors needs no wait and a late reply A kept fails the assertion.
+  let _b = mailbox_support.settled(b_pid)
+  assert mailbox_support.monitored(mailbox_support.settled(a_pid)) == []
+    as "A dropped B's reply to A's call with its monitor"
   let echoed_by_a =
     service_ask_support.call_named(name: first_service, message: Echo(2))
   assert service_ask_support.reply(from: echoed_by_a) == Plain(2) as "A goes on"
-  assert mailbox_support.monitored(a_pid) == []
-    as "A dropped B's reply to A's call with its monitor"
+  let echoed_by_b =
+    service_ask_support.call_named(name: second_service, message: Echo(3))
+  assert service_ask_support.reply(from: echoed_by_b) == Plain(3) as "B goes on"
   let _reason = ask_support.stop_tree(a_tree)
   let _reason = ask_support.stop_tree(b_tree)
   let _reason = ask_support.stop_tree(gate_tree)

@@ -41,8 +41,8 @@ pub type Setup {
   )
 }
 
-/// A setup on a driven clock of its own, whose node clock is the real one, that reaches nothing, no ask at its start and
-/// a shutdown time of a second.
+/// A setup on a driven clock of its own, whose node clock is the real one, that
+/// reaches nothing, no ask at its start and a shutdown time of a second.
 pub fn setup(
   directory directory: fn(Request, Int, fn(Answer) -> Nil) -> Result(Sent, Nil),
   observed observed: Subject(Observed),
@@ -191,7 +191,7 @@ pub fn directory(
   }
 }
 
-/// A directory used with a driven clock `time` so that a test can read the node's
+/// A setup used with a driven clock `time` so that a test can read the node's
 /// time against it.
 pub fn driven(setup setup: Setup, time time: driven_time.Time) -> Setup {
   Setup(..setup, time: driven_time.service_time(time))

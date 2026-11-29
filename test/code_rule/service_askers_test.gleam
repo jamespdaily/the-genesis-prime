@@ -11,6 +11,7 @@
 
 import code_rule/planted
 import code_rule/source.{type SourceFile}
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/string
@@ -46,37 +47,32 @@ fn call_text_loop(
   }
 }
 
+/// Whether the call's text names `directory: service.no_asks,`.
+fn has_no_asks(call call: String) -> Bool {
+  string.contains(call_text(rest: call), "directory: service.no_asks,")
+}
+
+fn lines_in(text text: String) -> Int {
+  list.length(string.split(text, "\n"))
+}
+
 /// The lines where the file builds `service_shell.Settings(` without
 /// `directory: service.no_asks,`, when the file is not an asker.
 fn asking_settings(file file: SourceFile) -> List(Int) {
-  case list.contains(askers, file.path) {
-    True -> []
-    False -> {
-      let marker = "service_shell.Settings("
-      case string.split(file.text, marker) {
-        [] -> []
-        [first, ..calls] ->
-          list.fold(
-            calls,
-            #(string.split(first, "\n") |> list.length, []),
-            fn(seen, call) {
-              let #(line, found) = seen
-              let found = case
-                string.contains(
-                  call_text(rest: call),
-                  "directory: service.no_asks,",
-                )
-              {
-                True -> found
-                False -> [line, ..found]
-              }
-              #(line + list.length(string.split(call, "\n")) - 1, found)
-            },
-          )
-          |> fn(seen) { list.reverse(seen.1) }
+  use <- bool.guard(when: list.contains(askers, file.path), return: [])
+  let assert [first, ..calls] =
+    string.split(file.text, "service_shell.Settings(")
+    as "a split gives at least one part"
+  let #(_line, found) =
+    list.fold(calls, #(lines_in(text: first), []), fn(seen, call) {
+      let #(line, found) = seen
+      let found = case has_no_asks(call:) {
+        True -> found
+        False -> [line, ..found]
       }
-    }
-  }
+      #(line + lines_in(text: call) - 1, found)
+    })
+  list.reverse(found)
 }
 
 pub fn only_the_services_named_as_askers_have_an_ask_type_test() -> Nil {

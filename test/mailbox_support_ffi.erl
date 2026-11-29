@@ -1,5 +1,5 @@
 -module(mailbox_support_ffi).
--export([taken_or_ended/1, queued/1, kept_off_heap/1, call_waiting_from/2, monitored/1, waiting/1, tagged/2, tagged_by_reference/1]).
+-export([taken_or_ended/1, queued/1, kept_off_heap/1, call_waiting_from/2, monitored/1, linked/1, waiting/1, tagged/2, tagged_by_reference/1]).
 
 %% Waits until Pid answers sys:suspend, which a process does after taking every
 %% message that was in its mailbox before the request, and then lets it go on
@@ -71,6 +71,10 @@ call_waiting_from(Pid, Caller) ->
 
 %% The processes a process holds a monitor on, one entry for each monitor.
 %% Monitors of ports and of names are left out.
+linked(Pid) ->
+    {links, Links} = process_info(Pid, links),
+    [Linked || Linked <- Links, is_pid(Linked)].
+
 monitored(Pid) ->
     {monitors, Monitors} = process_info(Pid, monitors),
     [Monitored || {process, Monitored} <- Monitors, is_pid(Monitored)].

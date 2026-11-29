@@ -11,6 +11,7 @@
 //// node's own time.
 
 import ask_support
+import event_wait
 import genesis_prime/step.{type Now, Ask, AskId, Now}
 import genesis_prime/step/asking
 import gleam/erlang/process
@@ -128,6 +129,11 @@ pub fn an_exit_of_a_process_that_is_not_the_parent_does_not_end_a_wait_test() ->
   let ended = process.monitor(worker)
   process.kill(worker)
   let _reason = ask_support.ended(watched: ended, what: "the worker to end")
+  // The worker's exit signal comes from another sender than the answer: the answer
+  // is sent once the waiter has taken that signal, which removes its link.
+  event_wait.until("the waiter took the worker's exit signal", fn() {
+    !list.contains(mailbox_support.linked(waiter), worker)
+  })
   process.send(answers, #(tag, "the answer"))
   assert from_waiter("the end of the first wait")
     == Ended(waited: "replied the answer")

@@ -63,7 +63,6 @@ import genesis_prime/wire_recording/recorder.{
   type WireRecorder, type WireWriter, type WriteError,
 }
 import gleam/bit_array
-
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process.{type Pid, type Selector, type Subject}
 import gleam/erlang/reference.{type Reference}

@@ -11,7 +11,7 @@
 ////   deadline_ms = real_deadline_ms(taken_ms, input's Now, ask)
 ////   start     ─▶ Decided(NotRunning)      directory said no process is there   at once
 ////             ─▶ Decided(NoAnswerInTime)  lookup got no reply by the deadline  at once
-////             ─▶ Waiting(tag, sent, pid)  the request was sent
+////             ─▶ Waiting(tag, target)    the request was sent
 ////   wait      ─▶ monitor pid, then a selective receive on the answers subject,
 ////                the monitor and the trapped exits, until deadline_ms:
 ////                Replied(answer)  the tag's answer         monitor dropped
@@ -174,6 +174,8 @@ pub fn wait(
     DeadlinePassed -> {
       case target {
         Worker(pid:) -> service.end_worker(service.ToWorker(pid:))
+        // A service shell drops an exit signal that is not its parent's
+        // (genesis_prime/service/shell), so ending it would do nothing.
         Service(..) -> Nil
       }
       keep(kept:, tag:, monitor:)
