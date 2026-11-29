@@ -1037,6 +1037,23 @@ pub fn about_of(session: Session) -> About {
 }
 
 /// The player in the world, while the connection holds one.
+/// The holder the connection plays for, in each status that holds a player in the world.
+pub fn holder_of(status: Status) -> Option(Holder) {
+  case status {
+    InWorld(holder:, ..)
+    | Summoning(holder:, ..)
+    | MovingItem(holder:, ..)
+    | SpendingCharge(holder:, ..)
+    | Buying(holder:, ..)
+    | Granting(holder:, ..)
+    | Selling(holder:, ..)
+    | TurningIn(holder:, ..)
+    | SavingPlace(holder:, ..)
+    | LeavingMap(holder:, ..) -> Some(holder)
+    NotPlaying | EnteringWorld(..) -> None
+  }
+}
+
 pub fn entered_of(status: Status) -> Option(world_entry.Entered) {
   case status {
     InWorld(entered:, ..)

@@ -21,8 +21,8 @@ import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Handled, Continue}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character_rule.{
-  Ask, Draw, Log, MovesQuestDeadline, QuestRules, Rules, StartsQuestResetTimer,
-  StartsSaveTimer, ToLink, ToUnit, Trade,
+  Ask, Draw, Log, MovesQuestDeadline, QuestRules, Rules, SaveDone,
+  StartsQuestResetTimer, StartsSaveTimer, ToLink, ToUnit, Trade,
 }
 import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/connection/report as connection_report
@@ -82,9 +82,11 @@ pub fn taken(
   now now: Now,
   message message: character_message.Message,
 ) -> Handled(Session) {
-  case connection_state.entered_of(session.status) {
-    None -> Continue(session, [])
-    Some(entered) -> {
+  case
+    connection_state.entered_of(session.status),
+    connection_state.holder_of(session.status)
+  {
+    Some(entered), Some(holder) -> {
       let #(state, outs) =
         character_rule.step(
           state: entered.character,
@@ -92,6 +94,7 @@ pub fn taken(
             tables: session.settings.tables,
             numbers: session.settings.numbers,
             loadout: entered.loadout,
+            account_id: holder.account_id,
             quests: QuestRules(
               reused_unit_objectives: session.settings.reused_unit_objectives,
               held_objectives: session.settings.held_objectives,
@@ -114,6 +117,7 @@ pub fn taken(
         written: [],
       )
     }
+    Some(_), None | None, Some(_) | None, None -> Continue(session, [])
   }
 }
 
@@ -207,6 +211,7 @@ fn carried_out(
     [ToUnit(unit_message.Release(..)), ..]
     | [Trade(..), ..]
     | [Draw(..), ..]
+    | [SaveDone(..), ..]
     | [Ask(..), ..]
     | [StartsSaveTimer, ..]
     | [StartsQuestResetTimer(..), ..]

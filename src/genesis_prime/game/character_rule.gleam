@@ -62,7 +62,7 @@ import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
 import genesis_prime/step.{type LogLevel, type Now, LogDebug}
-import genesis_prime/store
+import genesis_prime/store.{type AccountId}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
 import genesis_prime/world_map/game_number.{type GameNumbers}
@@ -78,6 +78,7 @@ pub type Rules {
     tables: table_store.Tables,
     numbers: GameNumbers,
     loadout: Loadout,
+    account_id: AccountId,
     quests: QuestRules,
   )
 }
@@ -113,6 +114,10 @@ pub type Out {
   /// The character's ask: the host waits for its answer and the character's next message is
   /// `Answered`. It ends the step: nothing follows it.
   Ask(request: store.Request, kind: character_ask.Kind)
+  /// The save ended, with an answer or without one, and what follows it goes on
+  /// (genesis_prime/game/character_ask `AfterSave`): the host carries on with the player, the
+  /// leave or the camp. It ends the step.
+  SaveDone(then: character_ask.AfterSave)
   /// Start the timer that saves the player's place.
   StartsSaveTimer
   /// Start the timer that fires at the next quest reset, in `after_ms`.

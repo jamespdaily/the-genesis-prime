@@ -12,6 +12,7 @@ import genesis_prime/game/inventory
 import genesis_prime/game/quest
 import genesis_prime/game/vendor_sale
 import genesis_prime/message/action_set_save.{type ActionSetSave}
+import genesis_prime/message/quest_abandon
 import genesis_prime/message/quest_turn_in.{type QuestTurnIn} as quest_turn_in_message
 import genesis_prime/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/message/vendor_purchase.{type VendorPurchase} as vendor_purchase_message
@@ -107,4 +108,24 @@ pub fn buy_back(body body: BitArray) -> VendorBuyback {
     decoded(message_id: vendor_buyback.message_id, body:)
     as "a buy back is a buy back intent"
   back
+}
+
+/// The abandon of quest `quest_id`, as the client's 0x035A.
+pub fn quest_abandon_of(quest_id quest_id: Int) -> character.Intent {
+  let assert Ok(body) =
+    quest_abandon.encode(quest_abandon.QuestAbandon(quest_id:))
+    as "a quest id of 15 bits fits"
+  decoded(message_id: quest_abandon.message_id, body:)
+}
+
+/// The turn-in of quest `quest_id` with no reward choice, as the client's 0x035D.
+pub fn turn_in_of(quest_id quest_id: Int) -> character.Intent {
+  let assert Ok(body) =
+    quest_turn_in_message.encode(quest_turn_in_message.QuestTurnIn(
+      quest_id:,
+      reward_id: 0,
+      by_communicator: 0,
+    ))
+    as "a quest and a reward fit the message"
+  decoded(message_id: 0x035D, body:)
 }
