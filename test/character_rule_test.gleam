@@ -5,6 +5,7 @@
 //// (`game_wire_ability_test`: a rise from 3 to 4 gives a Medic 0x111 and 0x1a0; the rise to 10
 //// gives 0x169) and the rows each table names, never from the rule under test.
 
+import cast_support
 import character_intent_support
 import character_tables
 import facts_support
@@ -403,10 +404,6 @@ fn is_log(out: Out) -> Bool {
   }
 }
 
-fn ids(frames: List(Frame)) -> List(Int) {
-  list.map(frames, fn(frame) { frame.message_id })
-}
-
 /// What a `Level` copy carries, as the frame ids and the level: the character's frames before
 /// the unit's 0x938 and after it.
 fn level_copy(out: Out) -> #(Int, Int, List(Int), List(Int)) {
@@ -416,7 +413,12 @@ fn level_copy(out: Out) -> #(Int, Int, List(Int), List(Int)) {
     before:,
   )) = out
     as "a level copy"
-  #(revision, level, ids(before), ids(after_stat))
+  #(
+    revision,
+    level,
+    cast_support.ids(frames: before),
+    cast_support.ids(frames: after_stat),
+  )
 }
 
 pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test() -> Nil {
@@ -437,7 +439,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
     )
   let assert [ToLink(link_message.Frames(frames))] = outs
     as "a gain with no rise is the character's frame alone, and no copy"
-  assert ids(frames) == [0x01AC]
+  assert cast_support.ids(frames: frames) == [0x01AC]
   assert state.experience == 3000 as "the experience is the character's"
   // A rise from 3 to 4 gives a Medic Fissure: 0x1ac first (before the unit's 0x938), then the
   // ability and its book entry after it (the wire test's order: 0x1ac, 0x938, 0x111, 0x1a0).
@@ -527,7 +529,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
     )
   let assert [ToLink(link_message.Frames(killed))] = outs
     as "a kill of the attached unit gives 0x1ac"
-  assert ids(killed) == [0x01AC]
+  assert cast_support.ids(frames: killed) == [0x01AC]
   let #(unchanged, outs) =
     character_rule.step(
       state: entered.character,
@@ -569,7 +571,8 @@ pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_do
       EldanAugmentationId(259),
     ]
     as "the AMPs, ascending (the existing builder test)"
-  assert ids(before) == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
+  assert cast_support.ids(frames: before)
+    == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
     as "the answer is in the copy, before the unit's standing spells (the existing builder test's order)"
   // The same save again changes no bars: the answer settles the intent at once.
   let #(_, outs) =
@@ -584,5 +587,6 @@ pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_do
     )
   let assert [ToLink(link_message.Settled(seq: 2, frames:))] = outs
     as "no copy: Settled at once, with the answer"
-  assert ids(frames) == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
+  assert cast_support.ids(frames: frames)
+    == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
 }
