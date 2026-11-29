@@ -37,6 +37,7 @@ import genesis_prime/game/quest.{
 }
 import genesis_prime/game/quest_log
 import genesis_prime/game/shown.{type Picture}
+import genesis_prime/message/quest_accept
 import genesis_prime/message/quest_retry.{QuestRetry}
 import genesis_prime/shared/creature_combat.{Hostile}
 import genesis_prime/shared/prerequisite.{Factions, Player}
@@ -144,7 +145,7 @@ pub fn accept_answers_accepted_and_adds_a_tracked_entry_test() -> Nil {
     ])
   let taken =
     took(
-      message: quest.Accept,
+      message_id: quest_accept.message_id,
       body: quest_request_support.accept_body(
         location: 1,
         bag_index: 0,
@@ -211,7 +212,7 @@ pub fn accept_takes_a_quest_held_in_the_side_list_test() -> Nil {
       )
     let taken =
       took(
-        message: quest.Accept,
+        message_id: quest_accept.message_id,
         body: quest_request_support.accept_body(
           location: 1,
           bag_index: 0,
@@ -1038,7 +1039,9 @@ pub fn accept_from_an_item_needs_the_item_that_starts_the_quest_test() -> Nil {
   use <- owned_test.run(10_000)
   let body =
     quest_request_support.accept_body(location: 1, bag_index: 0, quest_id: 2417)
-  let started = fn(asker) { took(message: quest.Accept, body:, asker:) }
+  let started = fn(asker) {
+    took(message_id: quest_accept.message_id, body:, asker:)
+  }
   let sent = [quest.SendState(quest_id: 2417, state: 1, objective_id: 0)]
   assert started(
       quest_support.with_items(quest_request_support.asker(log: []), items: [
@@ -1090,7 +1093,12 @@ pub fn accept_from_the_dialog_needs_a_giver_in_reach_or_a_mentioned_call_test() 
       quest_support.completed(quest_id: 10_520, at: 1000),
     ])
   let from = fn(picture, quest_id, asker) {
-    took_in(message: quest.Accept, body: dialog(quest_id), asker:, picture:)
+    took_in(
+      message_id: quest_accept.message_id,
+      body: dialog(quest_id),
+      asker:,
+      picture:,
+    )
   }
   let sent = [quest.SendState(quest_id: 10_528, state: 1, objective_id: 0)]
   // Reach is 6.0 and a request may add 3.0 (`opcode.0x7ea`), measured edge to edge.
@@ -1153,7 +1161,7 @@ pub fn a_quest_is_accepted_from_a_simple_giver_in_reach_test() -> Nil {
     )
   let from = fn(gap, hostile_to) {
     took_in(
-      message: quest.Accept,
+      message_id: quest_accept.message_id,
       body: dialog,
       asker: quest_request_support.asker(log: []),
       picture: simple_unit_support.picture(
@@ -1182,7 +1190,7 @@ pub fn retry_takes_only_a_botched_quest_test() -> Nil {
   let retry = fn(log) {
     quest.take(
       asked: character_intent_support.quest(
-        message: quest.Retry,
+        message_id: quest_retry.message_id,
         body: retry_body(quest_id: 2417),
       ),
       asker: quest_support.with_items(quest_request_support.asker(log:), items: [
@@ -1258,7 +1266,7 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
     let taken =
       quest.take(
         asked: character_intent_support.quest(
-          message: quest.Retry,
+          message_id: quest_retry.message_id,
           body: retry_body(quest_id: 2417),
         ),
         asker: quest_support.with_items(
@@ -1351,7 +1359,7 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
   let first =
     quest.take(
       asked: character_intent_support.quest(
-        message: quest.Accept,
+        message_id: quest_accept.message_id,
         body: unknown,
       ),
       asker: unchanged,
@@ -1368,7 +1376,7 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
   let second =
     quest.take(
       asked: character_intent_support.quest(
-        message: quest.Accept,
+        message_id: quest_accept.message_id,
         body: unknown,
       ),
       asker: unchanged,
@@ -1383,7 +1391,7 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
   let other =
     quest.take(
       asked: character_intent_support.quest(
-        message: quest.Retry,
+        message_id: quest_retry.message_id,
         body: retry_body(quest_id: 1806),
       ),
       asker: unchanged,
@@ -1405,7 +1413,7 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
   let accepted_botched =
     quest.take(
       asked: character_intent_support.quest(
-        message: quest.Accept,
+        message_id: quest_accept.message_id,
         body: quest_request_support.accept_body(
           location: 1,
           bag_index: 0,
@@ -1433,21 +1441,21 @@ fn retry_body(quest_id quest_id: Int) -> BitArray {
 }
 
 fn took(
-  message message: quest.Message,
+  message_id message_id: Int,
   body body: BitArray,
   asker asker: Asker,
 ) -> Taken {
-  took_in(message:, body:, asker:, picture: dict.new())
+  took_in(message_id:, body:, asker:, picture: dict.new())
 }
 
 fn took_in(
-  message message: quest.Message,
+  message_id message_id: Int,
   body body: BitArray,
   asker asker: Asker,
   picture picture: Picture,
 ) -> Taken {
   quest.take(
-    asked: character_intent_support.quest(message: message, body: body),
+    asked: character_intent_support.quest(message_id:, body:),
     asker: asker,
     standing: quest_request_support.standing(),
     facts: shown.facts(picture:, now_ms: 0),

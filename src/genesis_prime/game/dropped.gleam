@@ -65,37 +65,6 @@ import gleam/result
 /// sends (`FUN_140200220(0x947)`, `opcode.0x23d`).
 const event_text_formula = 2375
 
-/// The report or request the client sent, which the connection takes from
-/// inside 0x038C or, for 0x241, on its own.
-pub type Message {
-  /// 0x023C, the client's watchdog report.
-  WatchdogReport
-  /// 0x0240, the client's frame time report.
-  FrameTimeReport
-  /// 0x023F, the client's network report.
-  NetworkReport
-  /// 0x023E, the client's graphics report.
-  GraphicsReport
-  /// 0x023D, the client's statistics event.
-  StatisticEvent
-  /// 0x0241, the client's activity signal before the world.
-  PreGameActivity
-  /// 0x012B, a client option.
-  ClientOption
-  /// 0x0180, the Scientist's scanbot request.
-  ScanbotRequest
-  /// 0x03ED, the request for the player's own auctions.
-  OwnAuctionsRequest
-  /// 0x03EC, the request for the player's own commodity orders.
-  OwnCommodityOrdersRequest
-  /// 0x0269, the request for the CREDD exchange price.
-  CreddExchangeRequest
-  /// 0x018F, the cancel of a trade.
-  TradeCancel
-  /// 0x0570, the request for an input key set.
-  InputKeySetRequest
-}
-
 /// A report or request the client sent, as its reader decoded it.
 pub type Report {
   Watchdog(report: watchdog_report.WatchdogReport)

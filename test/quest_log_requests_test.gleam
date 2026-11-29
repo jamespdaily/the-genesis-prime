@@ -46,6 +46,7 @@ import genesis_prime/game/quest_log
 import genesis_prime/game/shown
 import genesis_prime/message/interaction_request.{InteractionRequest}
 import genesis_prime/message/quest_abandon.{QuestAbandon}
+import genesis_prime/message/quest_accept
 import genesis_prime/message/quest_ignore.{QuestIgnore}
 import genesis_prime/message/quest_mention.{QuestMention}
 import genesis_prime/message/quest_track.{QuestTrack}
@@ -86,12 +87,12 @@ fn item(location location: Int) -> HeldItem {
 
 /// The request's answer and log for a body, over no picture.
 fn took(
-  message message: quest.Message,
+  message_id message_id: Int,
   body body: BitArray,
   asker asker: Asker,
 ) -> Taken {
   quest.take(
-    asked: character_intent_support.quest(message:, body:),
+    asked: character_intent_support.quest(message_id:, body:),
     asker: asker,
     standing: quest_request_support.standing(),
     facts: dict.new(),
@@ -281,7 +282,11 @@ pub fn abandon_follows_the_client_rule_test() -> Nil {
   use #(what, quest_id, rows, allowed) <- list.each(cases)
   let held = quest_request_support.asker(log: rows)
   let taken =
-    took(message: quest.Abandon, body: abandon_body(quest_id:), asker: held)
+    took(
+      message_id: quest_abandon.message_id,
+      body: abandon_body(quest_id:),
+      asker: held,
+    )
   case allowed {
     True -> {
       assert taken.effects == [SendState(quest_id:, state: 6, objective_id: 0)]
@@ -320,7 +325,7 @@ pub fn abandon_keeps_the_quest_abandoned_and_acceptable_test() -> Nil {
     as "0x140552490: a quest in the active list is already held, code 2"
   let abandoned =
     took(
-      message: quest.Abandon,
+      message_id: quest_abandon.message_id,
       body: abandon_body(quest_id: 2417),
       asker: held,
     )
@@ -335,7 +340,7 @@ pub fn abandon_keeps_the_quest_abandoned_and_acceptable_test() -> Nil {
     as "0x140552490: a quest held in the side list in any state passes check 2"
   let accepted_again =
     took(
-      message: quest.Accept,
+      message_id: quest_accept.message_id,
       body: quest_request_support.accept_body(
         location: 1,
         bag_index: 0,
@@ -377,7 +382,7 @@ pub fn mention_stores_mentioned_for_both_bits_test() -> Nil {
   use #(what, bit, rows, after) <- list.each(taken)
   let result =
     took(
-      message: quest.Mention,
+      message_id: quest_mention.message_id,
       body: mention_body(quest_id: 1872, mentioned: bit),
       asker: quest_request_support.asker(log: rows),
     )
@@ -403,7 +408,7 @@ pub fn mention_stores_mentioned_for_both_bits_test() -> Nil {
   let held = quest_request_support.asker(log: rows)
   let result =
     took(
-      message: quest.Mention,
+      message_id: quest_mention.message_id,
       body: mention_body(quest_id: 1872, mentioned: bit),
       asker: held,
     )
@@ -425,7 +430,7 @@ pub fn withdrawal_is_taken_only_for_a_quest_with_the_communicator_flag_test() ->
     quest_request_support.asker(log: [quest_support.known(1806, state)])
   let result =
     took(
-      message: quest.Mention,
+      message_id: quest_mention.message_id,
       body: mention_body(quest_id: 1806, mentioned: 0),
       asker: held,
     )
@@ -482,7 +487,7 @@ pub fn track_sets_the_tracked_flag_without_an_answer_test() -> Nil {
   use #(what, bit, row, after) <- list.each(cases)
   let result =
     took(
-      message: quest.Track,
+      message_id: quest_track.message_id,
       body: track_body(quest_id: 1806, tracked: bit),
       asker: quest_request_support.asker(log: [row]),
     )
@@ -499,7 +504,7 @@ pub fn track_sets_the_tracked_flag_without_an_answer_test() -> Nil {
   let held = quest_request_support.asker(log: rows)
   assert_declined(
     taken: took(
-      message: quest.Track,
+      message_id: quest_track.message_id,
       body: track_body(quest_id: 1806, tracked: 1),
       asker: held,
     ),
@@ -520,7 +525,7 @@ pub fn ignore_answers_ignored_and_stop_ignoring_answers_mentioned_test() -> Nil 
   use #(what, bit, row, state) <- list.each(answered)
   let result =
     took(
-      message: quest.Ignore,
+      message_id: quest_ignore.message_id,
       body: ignore_body(quest_id: 1806, ignored: bit),
       asker: quest_request_support.asker(log: [row]),
     )
@@ -549,7 +554,7 @@ pub fn ignore_answers_ignored_and_stop_ignoring_answers_mentioned_test() -> Nil 
   let held = quest_request_support.asker(log: rows)
   assert_declined(
     taken: took(
-      message: quest.Ignore,
+      message_id: quest_ignore.message_id,
       body: ignore_body(quest_id: 1806, ignored: bit),
       asker: held,
     ),
@@ -580,7 +585,7 @@ fn talked_to_walker_again(
     as "a unit id and a 7-bit kind fit the message"
   interaction.take(
     asked: character_intent_support.interaction(
-      message: interaction.Requested,
+      message_id: interaction_request.message_id,
       body: body,
     ),
     player: quest_request_support.standing(),
