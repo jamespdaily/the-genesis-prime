@@ -32,6 +32,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -54,7 +55,12 @@ if [ "$1" = -C ]; then shift 2; fi
 command=$1
 shift
 """ + NEXT_LINE + """case "$command" in
-  fetch|reset|clean) ;;
+  fetch|clean) ;;
+  reset)
+    if [ -d "$PLANT_DIR/prs" ]; then
+      branch=${!#}; branch=${branch#origin/}
+      awk -v b="$branch" '$1 == b { print $2 }' "$PLANT_DIR"/prs/* > "$PLANT_DIR/head"
+    fi ;;
   worktree)
     case "$1" in
       prune) ;;
@@ -90,12 +96,21 @@ exit "${PLANT_CHECK_STATUS:-0}"
 
 GH_STUB = """#!/bin/bash
 echo "gh $*" >> "$PLANT_DIR/calls"
+number=$3
+planted="$PLANT_DIR/prs/$number"
 case "$1 $2" in
   "pr view")
     case "$*" in
-      *baseRefName*) echo "OPEN main $PLANT_BRANCH $(cat "$PLANT_DIR/head")" ;;
+      *baseRefName*)
+        if [ -f "$planted" ]; then
+          read -r branch head draft < "$planted"
+          echo "OPEN main $branch $head $draft"
+        else
+          echo "OPEN main $PLANT_BRANCH $(cat "$PLANT_DIR/head")"
+        fi ;;
       *) cat "$PLANT_DIR/head" ;;
     esac ;;
+  "pr ready") read -r branch head draft < "$planted"; echo "$branch $head false" > "$planted" ;;
   "pr merge") ;;
   *) echo "planted gh: unexpected $*" >&2; exit 9 ;;
 esac
@@ -253,13 +268,6 @@ class MergeWhenGreenTest(unittest.TestCase):
         self.assertFalse(any(c.startswith("gh pr merge") for c in done.calls), done.calls)
         self.assert_worktree_kept_and_reset(done)
 
-    def test_a_run_while_another_holds_the_merge_worktree_stops_before_touching_it(self):
-        done = self.merge(["yes"], existing=True, lock_pid=os.getpid())
-        self.assertEqual(done.returncode, 1)
-        self.assertIn(f"pid {os.getpid()}", done.stderr)
-        self.assertEqual(steps(done.calls), [])
-        self.assertTrue((done.root / "merge-worktree.lock").is_symlink(), "the other run's lock was removed")
-
     def test_a_lock_left_by_a_run_that_is_gone_is_taken_over(self):
         gone = subprocess.Popen(["true"])
         gone.wait()
@@ -267,6 +275,145 @@ class MergeWhenGreenTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(steps(done.calls), ["reset", "wait", "merge"])
         self.assert_worktree_kept_and_reset(done)
+
+
+QUEUE_WAIT_STUB = """#!/bin/bash
+echo "pr_wait $*" >> "$PLANT_DIR/calls"
+number=$1
+mkdir "$PLANT_DIR/waiting" 2>/dev/null || echo "overlap at $number" >> "$PLANT_DIR/overlaps"
+while [ "$PLANT_HOLD_PR" = "$number" ] && [ -e "$PLANT_DIR/hold" ]; do sleep 0.05; done
+sleep 0.1
+rmdir "$PLANT_DIR/waiting" 2>/dev/null
+status_name=PLANT_WAIT_STATUS_$number
+stderr_name=PLANT_WAIT_STDERR_$number
+[ -n "${!stderr_name}" ] && echo "${!stderr_name}" >&2
+exit "${!status_name:-0}"
+"""
+
+# gh for the test of the wait for checks that have not started: `pr checks` answers from
+# PLANT_DIR/checks, one JSON list per line; pr_wait.sh is the real one.
+CHECKS_GH_STUB = GH_STUB.replace(
+    '  "pr ready")',
+    '''  "pr checks") next_line checks checks_asked ;;
+  "pr ready")''',
+).replace('number=$3', NEXT_LINE + 'number=$3', 1)
+
+
+@unittest.skipUnless(RUNNABLE, "merge_when_green.sh needs bash and git")
+class MergeWhenGreenQueueTest(unittest.TestCase):
+    """A list of pull requests, each planted with its branch and head in PLANT_DIR/prs/N."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix="genesis-merge-when-green-queue-")
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        self.state, self.caller = self.root / "state", self.root / "caller"
+        (self.state / "prs").mkdir(parents=True)
+        self.caller.mkdir()
+        (self.state / "ancestry").write_text("yes\n")
+        (self.state / "head").write_text(FIRST_HEAD + "\n")
+        executable(self.root / "bin" / "git", GIT_STUB)
+        executable(self.root / "bin" / "gh", GH_STUB)
+        self.dev = self.root / "repository" / "dev"
+        executable(self.dev / "pr_wait.sh", QUEUE_WAIT_STUB)
+        shutil.copyfile(SCRIPT, self.dev / "merge_when_green.sh")
+        self.environment = {
+            "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "PLANT_DIR": str(self.state),
+            "MERGE_WHEN_GREEN_POLL_SECONDS": "0",
+            "MERGE_WHEN_GREEN_WORKTREE": str(self.root / "merge-worktree"), "TMPDIR": str(self.root),
+        }
+
+    def plant(self, *numbers: int, draft: tuple[int, ...] = ()) -> None:
+        for number in numbers:
+            (self.state / "prs" / str(number)).write_text(
+                f"jimd/{number}-step head-of-{number} {'true' if number in draft else 'false'}\n"
+            )
+
+    def start(self, *numbers: int, **plant: str) -> subprocess.Popen:
+        return subprocess.Popen(
+            ["bash", str(self.dev / "merge_when_green.sh"), *map(str, numbers)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=self.caller,
+            env={**self.environment, **plant},
+        )
+
+    def run_list(self, *numbers: int, **plant: str) -> subprocess.CompletedProcess:
+        process = self.start(*numbers, **plant)
+        out, err = process.communicate(timeout=60)
+        return subprocess.CompletedProcess(process.args, process.returncode, out, err)
+
+    def calls(self) -> list[str]:
+        path = self.state / "calls"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def words(self) -> list[str]:
+        """The calls that matter, each as `wait N`, `merge N` or `ready N`."""
+        found = []
+        for call in self.calls():
+            match = re.match(r"^pr_wait (\d+)$|^gh pr (merge|ready) (\d+)", call)
+            if match:
+                found.append(f"wait {match.group(1)}" if match.group(1) else f"{match.group(2)} {match.group(3)}")
+        return found
+
+    def test_a_list_of_pull_requests_merges_in_the_order_given_one_at_a_time(self):
+        self.plant(1, 2, 3)
+        done = self.run_list(3, 1, 2)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.words(), ["wait 3", "merge 3", "wait 1", "merge 1", "wait 2", "merge 2"])
+        self.assertFalse((self.state / "overlaps").exists(), "two CI waits ran at once")
+
+    def test_the_list_stops_at_the_first_failure_and_names_it_leaving_the_rest(self):
+        self.plant(1, 2, 3)
+        done = self.run_list(
+            1, 2, 3, PLANT_WAIT_STATUS_2="1", PLANT_WAIT_STDERR_2="pr_wait: failing jobs: unit-tests",
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(self.words(), ["wait 1", "merge 1", "wait 2"])
+        self.assertRegex(done.stderr, r"pull request 2\b.*unit-tests")
+        self.assertFalse(any(re.search(r" 3\b", call) for call in self.calls()), self.calls())
+
+    def test_a_draft_pull_request_is_marked_ready_before_it_is_merged(self):
+        self.plant(1, 2, draft=(2,))
+        done = self.run_list(1, 2)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.words(), ["wait 1", "merge 1", "ready 2", "wait 2", "merge 2"])
+
+    def test_checks_that_have_not_started_are_waited_for_not_judged(self):
+        self.plant(1)
+        executable(self.root / "bin" / "gh", CHECKS_GH_STUB)
+        shutil.copyfile(SCRIPT.parent / "pr_wait.sh", self.dev / "pr_wait.sh")
+        shutil.copyfile(SCRIPT.parent / "pr_wait.py", self.dev / "pr_wait.py")
+        (self.state / "checks").write_text(
+            "[]\n[]\n"
+            '[{"name":"check","bucket":"pending"}]\n'
+            '[{"name":"unit-tests","bucket":"pass"},{"name":"check","bucket":"pass"}]\n'
+        )
+        done = self.run_list(1, PR_WAIT_POLL_SECONDS="0.05", PR_WAIT_NO_CHECK_SECONDS="30")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        calls = self.calls()
+        asked = [c for c in calls if c.startswith("gh pr checks 1")]
+        self.assertEqual(len(asked), 4, calls)
+        merge = "gh pr merge 1 --merge --match-head-commit head-of-1"
+        self.assertLess(len(calls) - 1 - calls[::-1].index(asked[-1]), calls.index(merge))
+
+    def test_a_second_run_waits_for_the_lock_and_then_runs(self):
+        self.plant(1, 2)
+        (self.state / "hold").touch()
+        first = self.start(1, PLANT_HOLD_PR="1")
+        for _ in range(100):
+            if "pr_wait 1" in self.calls():
+                break
+            time.sleep(0.1)
+        self.assertIn("pr_wait 1", self.calls(), "the first run never reached its wait")
+        second = self.start(2, MERGE_WHEN_GREEN_POLL_SECONDS="0.05")
+        time.sleep(1)
+        self.assertIsNone(second.poll(), "the second run ended while the first held the worktree")
+        self.assertFalse(any(re.search(r" 2\b", call) for call in self.calls()), self.calls())
+        (self.state / "hold").unlink()
+        first_out, first_err = first.communicate(timeout=60)
+        second_out, second_err = second.communicate(timeout=60)
+        self.assertEqual(first.returncode, 0, first_err)
+        self.assertEqual(second.returncode, 0, second_err)
+        self.assertEqual(self.words(), ["wait 1", "merge 1", "wait 2", "merge 2"])
 
 
 GIT_ENVIRONMENT = {
