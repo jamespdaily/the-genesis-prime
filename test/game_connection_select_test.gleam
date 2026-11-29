@@ -41,10 +41,10 @@ import genesis_prime/step.{
   NotRunning, StoppedWaiting,
 }
 import genesis_prime/store.{
-  AccountId, Character, CharacterCreated, CharacterDeleted, CharacterId,
-  CharacterLoaded, CharacterRenamed, Created, Deleted, ForSelect, ForWorld,
-  ListCharacters, Listed, LoadCharacter, LookEntry, NewCharacter, NewNameTaken,
-  NotTheAccounts, Renamed, Select, Unavailable, World,
+  AccountId, Character, CharacterCreated, CharacterDeleted, CharacterLoaded,
+  CharacterRenamed, Created, Deleted, ForSelect, ForWorld, ListCharacters,
+  Listed, LoadCharacter, LookEntry, NewCharacter, NewNameTaken, NotTheAccounts,
+  Renamed, Select, Unavailable, World,
 }
 import genesis_prime/table/id.{CharacterCustomizationLabelId, ClassId, RaceId}
 import gleam/list
@@ -110,7 +110,7 @@ pub fn message_0x025c_with_a_valid_0x025b_asks_the_store_to_make_the_character_a
       state:,
       taken:,
       outcome: step.Answer(
-        FromStore(ForSelect(Created(CharacterCreated(CharacterId(11))))),
+        FromStore(ForSelect(Created(CharacterCreated(store.character_id(11))))),
       ),
     )
   assert create_result_of(taken)
@@ -336,7 +336,7 @@ pub fn a_second_request_waits_for_the_create_answer_and_is_then_taken_test() -> 
       state:,
       taken:,
       outcome: step.Answer(
-        FromStore(ForSelect(Created(CharacterCreated(CharacterId(11))))),
+        FromStore(ForSelect(Created(CharacterCreated(store.character_id(11))))),
       ),
     )
   let assert [Frame(message_id: 0x00DC, ..)] =
@@ -346,7 +346,7 @@ pub fn a_second_request_waits_for_the_create_answer_and_is_then_taken_test() -> 
     == AskStore(
       World(LoadCharacter(
         AccountId(7),
-        CharacterId(11),
+        store.character_id(11),
         support.unix_ms_of_filetime(game_connection_support.filetime),
       )),
     )
@@ -396,7 +396,7 @@ pub fn message_0x0352_asks_the_store_to_delete_the_character_and_its_answer_is_0
     == AskStore(
       store.Select(store.DeleteCharacter(
         account_id: AccountId(7),
-        character_id: CharacterId(11),
+        character_id: store.character_id(11),
       )),
     )
     as "opcode.0x352: the character's id, and the holder's account, which scopes the delete"
@@ -426,7 +426,7 @@ pub fn message_0x0786_asks_the_store_to_rename_the_character_and_its_answer_is_0
     == AskStore(
       store.Select(store.RenameCharacter(
         account_id: AccountId(7),
-        character_id: CharacterId(11),
+        character_id: store.character_id(11),
         name: "Ab Cd",
       )),
     )

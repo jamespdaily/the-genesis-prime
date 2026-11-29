@@ -58,7 +58,7 @@ import genesis_prime/message/item_removed.{ItemRemoved}
 import genesis_prime/message/items_swapped.{ItemsSwapped}
 import genesis_prime/step
 import genesis_prime/store.{
-  type HeldItem, AccountId, CharacterId, HeldItem, ItemMade, ItemMove, ItemPlace,
+  type HeldItem, AccountId, HeldItem, ItemMade, ItemMove, ItemPlace,
   ItemsNotSaved, ItemsSaved, MergeItems, MoveItems, SaveRefused, SplitItem,
 }
 import genesis_prime/table/id.{Item2Id, Spell4BaseId}
@@ -232,12 +232,12 @@ pub fn a_move_to_an_empty_slot_is_saved_then_answered_with_its_new_place_test() 
   assert inventory.request(
       moving:,
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
     == store.Items(MoveItems(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       moves: item_flags_support.moves_of(moving),
     ))
@@ -766,12 +766,12 @@ pub fn a_split_onto_an_empty_slot_is_saved_then_answered_with_the_new_stack_test
   assert inventory.request(
       moving:,
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
     == store.Items(SplitItem(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       source: stack,
       count: 3,
@@ -966,12 +966,12 @@ pub fn a_move_onto_a_stack_of_the_same_item_merges_it_whole_test() -> Nil {
   assert inventory.request(
       moving:,
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
     == store.Items(MergeItems(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       source:,
       target:,
@@ -1092,12 +1092,12 @@ pub fn a_delete_is_saved_then_answered_with_the_destroy_reason_test() -> Nil {
   assert inventory.request(
       moving:,
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
     == store.Items(store.DeleteItem(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       item: stack,
     ))
@@ -1661,12 +1661,12 @@ pub fn a_bag_worn_in_a_bag_slot_opens_its_slots_test() -> Nil {
   assert inventory.request(
       moving:,
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
     == store.Items(MoveItems(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       moves: item_flags_support.moves_of(moving),
     ))

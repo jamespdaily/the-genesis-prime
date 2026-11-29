@@ -15,7 +15,7 @@ import game_connection_support as connection_support
 import genesis_prime/client_connection.{AskStore}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/step
-import genesis_prime/store.{CharacterId, Move, SavePlace}
+import genesis_prime/store.{Move, SavePlace}
 import gleam/int
 import gleam/list
 import level_up_support
@@ -83,8 +83,10 @@ pub fn a_0x07a5_in_the_world_is_answered_with_the_cast_and_a_level_above_the_pla
         as why
       assert support.says(line, "0x07A5")
       assert support.writes(taken) == []
-      let assert AskStore(Move(SavePlace(character_id: CharacterId(42), ..))) =
+      let assert AskStore(Move(SavePlace(character_id:, ..))) =
         connection_support.ask_request(taken)
+        as "the place is saved as for any refused message, then the connection ends"
+      assert character_id == store.character_id(42)
         as "the place is saved as for any refused message, then the connection ends"
     },
   )

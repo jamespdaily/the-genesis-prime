@@ -26,7 +26,7 @@ import genesis_prime/game/connection as game_connection
 import genesis_prime/game/limited_action_set
 import genesis_prime/shared/strike_tell
 import genesis_prime/step.{OwnEvent, TimerFired, TimerId, WatchEnded, WatchId}
-import genesis_prime/store.{CharacterId, Move, SavePlace}
+import genesis_prime/store.{Move, SavePlace}
 import genesis_prime/table/id.{ClassId}
 import gleam/bit_array
 import gleam/list
@@ -316,8 +316,10 @@ pub fn a_0xb1_the_decoder_refuses_ends_the_connection_test() -> Nil {
         as why
       assert support.says(line, "0x00B1") as why
       assert frames == [] as why
-      let assert AskStore(Move(SavePlace(character_id: CharacterId(42), ..))) =
+      let assert AskStore(Move(SavePlace(character_id:, ..))) =
         connection_support.ask_request(taken)
+        as "the place is saved as for any refused message, then the connection ends"
+      assert character_id == store.character_id(42)
         as "the place is saved as for any refused message, then the connection ends"
     },
   )

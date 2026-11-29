@@ -834,7 +834,7 @@ fn sale_asked(
     store.Items(
       store.SellToVendor(
         account_id: store.AccountId(7),
-        character_id: store.CharacterId(42),
+        character_id: store.character_id(42),
         session_epoch: character_support.epoch(1),
         currency_type_id: 1,
         held: credits_held,
@@ -1122,7 +1122,7 @@ pub fn a_buy_back_through_the_connection_saves_the_shortened_list_test() -> Nil 
     == AskStore(
       store.Items(store.BuyFromVendor(
         account_id: store.AccountId(7),
-        character_id: store.CharacterId(42),
+        character_id: store.character_id(42),
         session_epoch: character_support.epoch(1),
         currency_type_id: 1,
         held: 102,

@@ -44,10 +44,10 @@ import genesis_prime/message/rename_character_result.{RenameCharacterResult}
 import genesis_prime/message/rename_result
 import genesis_prime/store.{
   type Character, AccountId, Character, CharacterCreated, CharacterDeleted,
-  CharacterId, CharacterRenamed, CreateCharacter as StoreCreate,
-  CreateForNoSuchAccount, DeleteCharacter as StoreDelete, ListCharacters,
-  LookEntry, NameBreaksRule, NameStands, NameTaken, NeedsRename, NewCharacter,
-  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchCharacter, NotRenamable,
+  CharacterRenamed, CreateCharacter as StoreCreate, CreateForNoSuchAccount,
+  DeleteCharacter as StoreDelete, ListCharacters, LookEntry, NameBreaksRule,
+  NameStands, NameTaken, NeedsRename, NewCharacter, NewNameBreaksRule,
+  NewNameTaken, NoFreeSlot, NoSuchCharacter, NotRenamable,
   RenameCharacter as StoreRename,
 }
 import genesis_prime/table/id.{
@@ -90,7 +90,7 @@ fn listed_with_slots(
 /// 1, sex 0 (a human male), class 1, faction 166, no look and no bones.
 fn stored(id id: Int, name name: String, level level: Int) -> Character {
   Character(
-    character_id: CharacterId(id),
+    character_id: store.character_id(id),
     name:,
     gender: 0,
     race_id: RaceId(1),
@@ -179,7 +179,7 @@ pub fn an_answer_that_comes_with_no_ask_of_its_kind_out_is_none_character_select
   let #(asking, _) = character_select.started(AccountId(7))
   assert character_select.created(
       asking,
-      CharacterCreated(character_id: CharacterId(1)),
+      CharacterCreated(character_id: store.character_id(1)),
     )
     == Error(Nil)
     as "a create's answer is none a list ask gets"
@@ -431,7 +431,9 @@ pub fn the_stores_answer_to_a_create_becomes_the_result_the_client_shows_test() 
     assert !character_select.waiting(state) as "the result is sent"
     create_result_of(effects)
   }
-  assert result_for(CharacterCreated(character_id: CharacterId(0x1_0000_0001)))
+  assert result_for(
+      CharacterCreated(character_id: store.character_id(0x1_0000_0001)),
+    )
     == CreateCharacterResult(
       character_id: 0x1_0000_0001,
       unread_2: 0,
@@ -538,7 +540,7 @@ pub fn the_clients_0x0352_asks_the_store_to_delete_the_character_of_the_account_
     == [
       Ask(request: StoreDelete(
         account_id: AccountId(7),
-        character_id: CharacterId(0x1_0000_0002),
+        character_id: store.character_id(0x1_0000_0002),
       )),
     ]
     as "opcode.0x352: the request names the character by its id; the store deletes it only if the account has it"
@@ -591,7 +593,7 @@ pub fn the_clients_0x0786_with_a_name_that_passes_rule_0_asks_the_store_to_renam
     == [
       Ask(request: StoreRename(
         account_id: AccountId(7),
-        character_id: CharacterId(5),
+        character_id: store.character_id(5),
         name: "Ab Cd",
       )),
     ]
@@ -606,7 +608,7 @@ pub fn a_name_that_breaks_rule_0_is_asked_of_the_store_whose_table_refuses_it_wi
     == [
       Ask(request: StoreRename(
         account_id: AccountId(7),
-        character_id: CharacterId(5),
+        character_id: store.character_id(5),
         name: "Abcd",
       )),
     ]

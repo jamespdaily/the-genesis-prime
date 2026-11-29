@@ -427,7 +427,7 @@ pub fn the_timer_asks_for_the_earliest_due_item_and_the_answer_removes_it_test()
   assert item_expiry_support.items_asked(taken: firing)
     == DeleteItem(
       account_id: store.AccountId(7),
-      character_id: store.CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: game_connection_support_epoch(),
       item: item_expiry_support.single_in_slot(
         guid: 102,

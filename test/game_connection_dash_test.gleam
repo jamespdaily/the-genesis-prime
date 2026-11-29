@@ -22,7 +22,7 @@ import genesis_prime/message/float32
 import genesis_prime/message/unit_float_stat_changed.{UnitFloatStatChanged}
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired}
-import genesis_prime/store.{CharacterId, Move, SavePlace}
+import genesis_prime/store.{Move, SavePlace}
 import gleam/list
 import owned_test
 import resource_frames_support
@@ -139,8 +139,10 @@ pub fn a_dash_direction_the_client_never_sends_ends_the_connection_test() -> Nil
       as "0x14039f590 maps only the directions 1 to 4, and RequestDash returns on 0"
     assert support.says(line, "0x015C")
     assert support.writes(taken) == []
-    let assert AskStore(Move(SavePlace(character_id: CharacterId(42), ..))) =
+    let assert AskStore(Move(SavePlace(character_id:, ..))) =
       connection_support.ask_request(taken)
+      as "the place is saved as for any refused message, then the connection ends"
+    assert character_id == store.character_id(42)
       as "the place is saved as for any refused message, then the connection ends"
   })
 }
@@ -257,8 +259,10 @@ pub fn a_dash_press_direction_the_client_never_sends_ends_the_connection_test() 
       as "0x14039ef50 gives no spell for any other direction, and 0x14039eff0 sends only after a spell is found"
     assert support.says(line, "0x00DE")
     assert support.writes(taken) == []
-    let assert AskStore(Move(SavePlace(character_id: CharacterId(42), ..))) =
+    let assert AskStore(Move(SavePlace(character_id:, ..))) =
       connection_support.ask_request(taken)
+      as "the place is saved as for any refused message, then the connection ends"
+    assert character_id == store.character_id(42)
       as "the place is saved as for any refused message, then the connection ends"
   })
 }

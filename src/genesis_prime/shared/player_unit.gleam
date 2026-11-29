@@ -67,7 +67,7 @@ import genesis_prime/shared/class_resource.{type Resource}
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties
-import genesis_prime/store.{type Character, CharacterId}
+import genesis_prime/store.{type Character}
 import genesis_prime/table/id.{type RaceId, type UnitProperty2Id}
 import gleam/int
 import gleam/list
@@ -160,7 +160,7 @@ pub fn create(
   realm_id realm_id: Int,
 ) -> UnitCreatePlayer {
   let PlayerUnit(character:, place:, unit_id:, body:, loadout: _) = unit
-  let CharacterId(character_id) = character.character_id
+  let character_id = store.character_id_number(character.character_id)
   UnitCreatePlayer(
     unit_id:,
     character_id:,

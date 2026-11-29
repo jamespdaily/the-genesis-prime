@@ -23,7 +23,7 @@ import genesis_prime/game/limited_action_set
 import genesis_prime/hand_off.{Taken}
 import genesis_prime/step.{LogError}
 import genesis_prime/store.{
-  Character, CharacterId, CharacterLoaded, ForSelect, ForWorld, Listed,
+  Character, CharacterLoaded, ForSelect, ForWorld, Listed,
 }
 import gleam/bit_array
 import gleam/list
@@ -45,7 +45,7 @@ fn in_world_of_the_recorded_sender() -> game_connection.State {
   connection_support.entered_as(
     Character(
       ..connection_support.world_character(),
-      character_id: CharacterId(13),
+      character_id: store.character_id(13),
     ),
   ).0
 }

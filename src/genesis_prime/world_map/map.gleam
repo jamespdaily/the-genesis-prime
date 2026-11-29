@@ -778,7 +778,7 @@ import genesis_prime/step.{
   StartCreature, StartServiceTimer, Started, Stop, Stopping, TimerId, Told, Unit,
   Unregister, Unwatch, Watch, WatchEnded, WatchId,
 }
-import genesis_prime/store.{type Character, CharacterId}
+import genesis_prime/store.{type Character}
 import genesis_prime/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/world_map/game_number.{type GameNumbers}
@@ -3643,7 +3643,7 @@ fn not_joined(
   character character: Character,
   reason reason: NotJoined,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let CharacterId(character_id) = character.character_id
+  let character_id = store.character_id_number(character.character_id)
   #(
     state,
     Effects([
