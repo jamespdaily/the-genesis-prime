@@ -115,24 +115,7 @@ pub fn battle_beast(number number: Int, x x: Float) -> Spawn {
 /// carries and whose `combat` is what `beast_combat` states by hand.
 pub fn loaded_beast() -> Spawn {
   database_support.once("spawn_support_loaded_beast", fn() {
-    let assert Ok(beast) =
-      spawn.summoned(
-        checks: summon_checks(),
-        summoned: Summoned(
-          id: SpawnId(-1),
-          creature_id: Creature2Id(73_464),
-          level: option.None,
-          place: place_support.at(
-            world_id: 3460,
-            world_zone_id: warfare_woods,
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-          ),
-        ),
-      )
-      as "the Virtual Battle Beast passes the summon checks over the client's committed rows"
-    beast
+    loaded(creature_id: 73_464, level: 1)
   })
 }
 
