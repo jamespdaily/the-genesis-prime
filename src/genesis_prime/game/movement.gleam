@@ -58,14 +58,10 @@
 ////   its last save, within `save_period_ms`.
 
 import genesis_prime/client_connection
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/start_place.{type Facing, type Place, Facing}
 import genesis_prime/gap
-import genesis_prime/message/bit_stream
-import genesis_prime/message/client_control_echoed
-import genesis_prime/message/fell_below_floor
 import genesis_prime/message/float32.{type Bits}
-import genesis_prime/message/impact_severity
-import genesis_prime/message/move_speed_setting
 import genesis_prime/message/movement_command.{type MovementCommand}
 import genesis_prime/message/movement_face_unit.{MovementFaceUnit}
 import genesis_prime/message/movement_kind_10.{MovementKind10}
@@ -79,10 +75,7 @@ import genesis_prime/message/movement_rotation.{MovementRotation}
 import genesis_prime/message/movement_state_flags.{MovementStateFlags}
 import genesis_prime/message/player_movement.{type PlayerMovement}
 import genesis_prime/message/relayed_movement.{type RelayedMovement}
-import genesis_prime/message/terrain_loaded
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/world_entry_options
-import genesis_prime/message/world_zone_changed
 import genesis_prime/store.{
   type AccountId, type ActionSets, type CharacterId, type MoveAnswer,
   type MoveRequest, type QuestRow, type SessionEpoch, ActionSetRefused,
@@ -95,28 +88,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option}
 import gleam/result
-
-/// The movement messages of the player in the world, which the client sends
-/// inside 0x038C (genesis_prime/game/routing's table says which id is which).
-pub type Message {
-  /// 0x0637, the player's movement commands.
-  PlayerMoved
-  /// 0x063A, the WorldZone id the player stands in changing.
-  ZoneChanged
-  /// 0x00D5, the client's world-entry options.
-  WorldEntryOptionsSent
-  /// 0x063B, the move speed setting.
-  SpeedChosen
-  /// 0x00F2, the terrain near the player ready, with the WorldZone id the player
-  /// stands in.
-  TerrainReady
-  /// 0x00FB, the impact severity of the player's movement.
-  ImpactSeverityReported
-  /// 0x00FC, a fall below the floor.
-  FellBelowFloor
-  /// 0x0635, the client's answer to a 0x636, carrying its value back.
-  ControlEchoed
-}
 
 /// What the store's answer to a save says, for the game connection's rule to
 /// write as a log line.
@@ -231,8 +202,6 @@ pub type Refusal {
   /// field names the kind (opcode.0x637.kinds_3_to_6, opcode.0x637.kinds_10_13,
   /// opcode.0x637.kind_18, opcode.0x637.kind_20, opcode.0x637.kind_25).
   NotWritten(unwritten: client_connection.Unwritten)
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: client_connection.Undecoded)
 }
 
 /// How long after the player enters the world, and after each save, the
@@ -470,106 +439,57 @@ fn relay(command: MovementCommand) -> Relay {
   }
 }
 
-/// What one movement message does to where the player stands: the body is
-/// decoded and 0x0637 and 0x063B are checked as `moved` and `speed_setting`
-/// say; 0x063A and 0x00F2 give the WorldZone id they report; the others are
-/// decoded and nothing more, since the server does nothing with their values:
-/// 0xD5 holds the client's world-entry options (input flags and combat log
-/// options), 0xFB an impact severity and 0xFC the fall below the floor. A body
-/// the client's reader would refuse, or a refused command, is the refusal that
-/// ends the connection.
+/// What one movement message does to where the player stands: 0x0637 and 0x063B are
+/// checked as `moved` and `speed_setting` say; 0x063A and 0x00F2 give the WorldZone id
+/// they report; the others are taken and nothing more, since the server does nothing
+/// with their values: 0xD5 holds the client's world-entry options (input flags and
+/// combat log options), 0xFB an impact severity and 0xFC the fall below the floor. A
+/// refused command is the refusal that ends the connection.
 pub fn take(
   state state: State,
-  message message: Message,
-  body body: BitArray,
+  movement movement: intent_unit.Movement,
 ) -> Result(Taken, Refusal) {
-  case message {
-    PlayerMoved ->
-      decoded_moves(body:)
-      |> result.try(fn(decoded) {
-        use state <- result.map(moved(state:, moves: moves(message: decoded)))
-        let #(commands, unrelayed) = relayed(commands: decoded.commands)
-        Relayed(state:, place: place(state:), commands:, unrelayed:)
-      })
-    SpeedChosen ->
-      move_speed_setting.decode(body)
-      |> undecoded(move_speed_setting.message_id)
-      |> result.try(fn(decoded) { speed_setting(setting: decoded.move_speed) })
+  case movement {
+    intent_unit.PlayerMoved(moves: decoded) -> {
+      use state <- result.map(moved(state:, moves: moves(message: decoded)))
+      let #(commands, unrelayed) = relayed(commands: decoded.commands)
+      Relayed(state:, place: place(state:), commands:, unrelayed:)
+    }
+    intent_unit.SpeedChosen(setting: decoded) ->
+      speed_setting(setting: decoded.move_speed)
       |> result.replace(Kept(state))
-    ZoneChanged ->
-      world_zone_changed.decode(body)
-      |> undecoded(world_zone_changed.message_id)
-      |> result.map(fn(decoded) {
-        Reported(
-          state: in_zone(state:, world_zone_id: decoded.new_world_zone_id),
-          world_zone_id: decoded.new_world_zone_id,
-          by: ReportedByZoneChanged(
-            old_world_zone_id: decoded.old_world_zone_id,
-          ),
-        )
-      })
-    WorldEntryOptionsSent ->
-      world_entry_options.decode(body)
-      |> undecoded(world_entry_options.message_id)
-      |> result.replace(Kept(state))
-    TerrainReady ->
-      terrain_loaded.decode(body)
-      |> undecoded(terrain_loaded.message_id)
-      |> result.map(fn(decoded) {
-        Reported(
-          state: in_zone(state:, world_zone_id: decoded.world_zone_id),
-          world_zone_id: decoded.world_zone_id,
-          by: ReportedByTerrainReady,
-        )
-      })
-    ImpactSeverityReported ->
-      impact_severity.decode(body)
-      |> undecoded(impact_severity.message_id)
-      |> result.replace(Kept(state))
-    FellBelowFloor ->
-      fell_below_floor.decode(body)
-      |> undecoded(fell_below_floor.message_id)
-      |> result.replace(Kept(state))
-    ControlEchoed ->
-      client_control_echoed.decode(body)
-      |> undecoded(client_control_echoed.message_id)
-      |> result.map(fn(decoded) {
-        Echoed(state:, echo_value: decoded.echo_value)
-      })
+    intent_unit.ZoneChanged(change: decoded) ->
+      Ok(Reported(
+        state: in_zone(state:, world_zone_id: decoded.new_world_zone_id),
+        world_zone_id: decoded.new_world_zone_id,
+        by: ReportedByZoneChanged(old_world_zone_id: decoded.old_world_zone_id),
+      ))
+    intent_unit.WorldEntryOptionsSent(..) -> Ok(Kept(state))
+    intent_unit.TerrainReady(loaded: decoded) ->
+      Ok(Reported(
+        state: in_zone(state:, world_zone_id: decoded.world_zone_id),
+        world_zone_id: decoded.world_zone_id,
+        by: ReportedByTerrainReady,
+      ))
+    intent_unit.ImpactSeverityReported(..) | intent_unit.FellBelowFloor(..) ->
+      Ok(Kept(state))
+    intent_unit.ControlEchoed(echoed: decoded) ->
+      Ok(Echoed(state:, echo_value: decoded.echo_value))
   }
 }
 
 /// A 0x637 that is dropped: a dead player's client, whose controlled unit is its
 /// ghost, or a client that has not yet taken the server's move of its player.
-/// It is decoded and checked as `take` checks the body's, from the body's footing
-/// `state`, so a body the client's reader would refuse, or a command its code never
-/// sends, is the refusal; else dropped. The client writes the ghost's moves as the
-/// body's and expects no answer (`ghost.movement`, `opcode.0x637`), and the body stays
-/// where it fell.
+/// It is checked as `take` checks the body's, from the body's footing `state`, so
+/// a command its code never sends is the refusal; else dropped. The client writes
+/// the ghost's moves as the body's and expects no answer (`ghost.movement`,
+/// `opcode.0x637`), and the body stays where it fell.
 pub fn dropped_moved(
   state state: State,
-  body body: BitArray,
+  moves decoded: PlayerMovement,
 ) -> Result(Nil, Refusal) {
-  use decoded <- result.try(decoded_moves(body:))
   moved(state:, moves: moves(message: decoded))
   |> result.replace(Nil)
-}
-
-/// A 0x637's body, decoded as the client's reader reads it, or the refusal.
-fn decoded_moves(
-  body body: BitArray,
-) -> Result(player_movement.PlayerMovement, Refusal) {
-  player_movement.decode(body)
-  |> undecoded(player_movement.message_id)
-}
-
-/// A decode that failed, as the refusal for the message it was read for.
-fn undecoded(
-  decoded: Result(message, bit_stream.DecodeError),
-  message_id: Int,
-) -> Result(message, Refusal) {
-  client_connection.decoded(decoded, message_id:)
-  |> result.map_error(NotDecoded)
 }
 
 /// What a 0x637 does to where the player stands, command by command in the
@@ -748,7 +668,6 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> int.to_string(kind)
       <> ", which the client never sends"
     NotWritten(unwritten:) -> client_connection.describe_unwritten(unwritten:)
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
   }
 }
 

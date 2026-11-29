@@ -38,6 +38,7 @@ import genesis_prime/table/id.{Spell4BaseId}
 import gleam/int
 import gleam/list
 import gleam/string
+import intent_support
 import owned_test
 import unitest
 
@@ -148,8 +149,11 @@ pub fn a_held_key_of_bag_index_3_holds_the_innate_as_any_key_test() -> Nil {
     cast.take(
       target_of: support.nothing_shown,
       cast: cast_state.new(),
-      message: cast_state.KeyHeld,
-      body: support.hold_body(bag_index: 3, target: 0, held: 1),
+      asked: intent_support.held(body: support.hold_body(
+        bag_index: 3,
+        target: 0,
+        held: 1,
+      )),
       caster:,
       plans: support.real_plans(),
       now: support.at(ms: 1000),

@@ -47,6 +47,7 @@ import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import intent_support
 import owned_test
 import prerequisite_support as prerequisites
 import unitest
@@ -469,8 +470,11 @@ pub fn a_held_key_whose_repeat_fails_the_condition_gets_0x7fc_with_client_id_0_a
       cast.take(
         target_of: support.nothing_shown,
         cast: state,
-        message: cast_state.KeyHeld,
-        body: support.hold_body(bag_index: gated_bag, target: 0, held:),
+        asked: intent_support.held(body: support.hold_body(
+          bag_index: gated_bag,
+          target: 0,
+          held:,
+        )),
         caster:,
         plans:,
         now: support.at(ms:),

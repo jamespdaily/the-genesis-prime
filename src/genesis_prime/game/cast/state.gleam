@@ -10,7 +10,6 @@
 ////   and charge level waiting, and owns the ids from there up (`owns`).
 ////
 
-import genesis_prime/client_connection
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/heal_split
 import genesis_prime/game/player_address.{type PlayerAddress}
@@ -62,20 +61,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
-
-/// The messages of a player's casts, which the client sends inside 0x038C
-/// (genesis_prime/game/routing says which id is which).
-pub type Message {
-  /// 0x009A, the press of an ability.
-  Pressed
-  /// 0x04DB, the key or button of an ability goes down or up under the client's
-  /// hold-to-continue-casting setting, which is on by default.
-  KeyHeld
-  /// 0x0801, the client ends one of its player's casts.
-  Cancelled
-  /// 0x0805, the client's answer to its client-side interaction of a cast.
-  Answered
-}
 
 /// The Vital id of Health and of Shield Capacity in `Caster.life_vitals`
 /// (`Prerequisite.prerequisiteTypeId.71`: Vital.tbl ids 1 and 3).
@@ -562,8 +547,6 @@ pub fn unit_end_told(on on: OnUnit) -> Effect {
 /// Why the client's message is refused: it ends the connection, because the
 /// client's own code never sends it.
 pub type Refusal {
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: client_connection.Undecoded)
   /// A 0x9a, 0x97 or 0x9d with the client's cast id 0, which its counter never gives
   /// (`opcode.0x9a`, `opcode.0x97`, `opcode.0x9d`).
   NoClientCastId

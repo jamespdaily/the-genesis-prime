@@ -1,0 +1,124 @@
+//// The unit's intents (`genesis_prime/game/intent/unit`) made from the body of the
+//// message they come from, for the tests that give a rule of the unit the
+//// message the client sent. The body is built as the connection's tests build
+//// it, and the link-level reader reads it as the connection does, so a test of a
+//// rule starts from the value the rule takes. A body the reader refuses is a
+//// fault of the test.
+
+import genesis_prime/game/dash.{type Kind}
+import genesis_prime/game/intent/unit.{type Cast, type Movement}
+import genesis_prime/message/ability_hold
+import genesis_prime/message/cancel_cast
+import genesis_prime/message/cast_ability
+import genesis_prime/message/cast_activate.{type CastActivate}
+import genesis_prime/message/cast_objective_ability.{type CastObjectiveAbility}
+import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
+import genesis_prime/message/client_activate_unit.{type ClientActivateUnit}
+import genesis_prime/message/client_side_interaction_result
+import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/message/item_use.{type ItemUse}
+import gleam/bit_array
+
+/// The body with its last byte cut off: the client's reader refuses it when the
+/// body ends inside a field.
+pub fn cut_short(body: BitArray) -> BitArray {
+  let assert Ok(shorter) =
+    bit_array.slice(body, 0, bit_array.byte_size(body) - 1)
+    as "a body with a byte to cut"
+  shorter
+}
+
+fn intent(message_id message_id: Int, body body: BitArray) -> unit.Intent {
+  let assert Ok(intent) = unit.decode(message_id:, body:)
+    as "the body the test built is one the client's reader reads"
+  intent
+}
+
+/// The movement message of this id with this body.
+pub fn movement(message_id message_id: Int, body body: BitArray) -> Movement {
+  let assert unit.Moving(movement:) = intent(message_id:, body:)
+    as "the id is one of the movement messages"
+  movement
+}
+
+/// The cast message of this id with this body.
+pub fn cast(message_id message_id: Int, body body: BitArray) -> Cast {
+  let assert unit.Casting(cast:) = intent(message_id:, body:)
+    as "the id is one of the cast messages"
+  cast
+}
+
+/// A 0x9a with this body.
+pub fn pressed(body body: BitArray) -> Cast {
+  cast(message_id: cast_ability.message_id, body:)
+}
+
+/// A 0x4db with this body.
+pub fn held(body body: BitArray) -> Cast {
+  cast(message_id: ability_hold.message_id, body:)
+}
+
+/// A 0x801 with this body.
+pub fn cancelled(body body: BitArray) -> Cast {
+  cast(message_id: cancel_cast.message_id, body:)
+}
+
+/// A 0x805 with this body.
+pub fn answered(body body: BitArray) -> Cast {
+  cast(message_id: client_side_interaction_result.message_id, body:)
+}
+
+/// A 0x97 with this body.
+pub fn activation(body body: BitArray) -> CastActivate {
+  let assert unit.Activating(press:) =
+    intent(message_id: cast_activate.message_id, body:)
+    as "0x97 is the right-click of a unit"
+  press
+}
+
+/// A 0x9d with this body.
+pub fn shortcut(body body: BitArray) -> CastObjectiveAbility {
+  let assert unit.ShortcutPressed(press:) =
+    intent(message_id: cast_objective_ability.message_id, body:)
+    as "0x9d is the press of an objective's button"
+  press
+}
+
+/// A 0xb3 with this body.
+pub fn unit_activation(body body: BitArray) -> ClientActivateUnit {
+  let assert unit.UnitActivated(activation:) =
+    intent(message_id: client_activate_unit.message_id, body:)
+    as "0xb3 is the use of a unit"
+  activation
+}
+
+/// A 0x943 with this body.
+pub fn item_use(body body: BitArray) -> ItemUse {
+  let assert unit.ItemUsed(request:) =
+    intent(message_id: item_use.message_id, body:)
+    as "0x943 is the use of an item"
+  request
+}
+
+/// A 0x15a with this body.
+pub fn resurrection(body body: BitArray) -> ChooseResurrection {
+  let assert unit.ResurrectionChosen(choice:) =
+    intent(message_id: choose_resurrection.message_id, body:)
+    as "0x15a is the choice of a resurrection"
+  choice
+}
+
+/// A 0x16f with this body.
+pub fn innate(body body: BitArray) -> InnateIndexChosen {
+  let assert unit.InnateChosen(chosen:) =
+    intent(message_id: innate_index_chosen.message_id, body:)
+    as "0x16f is the choice of an innate"
+  chosen
+}
+
+/// The kind and direction of a dash message of this id with this body.
+pub fn dash(message_id message_id: Int, body body: BitArray) -> #(Kind, Int) {
+  let assert unit.Dashing(kind:, direction:) = intent(message_id:, body:)
+    as "the id is one of the dash messages"
+  #(kind, direction)
+}

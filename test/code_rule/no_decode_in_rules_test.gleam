@@ -101,6 +101,19 @@ pub fn a_rule_module_of_an_enforced_owner_decodes_no_client_message_test() -> Ni
       ),
       #(
         [
+          "import genesis_prime/message/camp_request",
+          "",
+          "pub fn take(body: BitArray) {",
+          "  camp_request.decode(body)",
+          "}",
+        ],
+        [Link, Unit],
+        Unit,
+        [4],
+        "a decode in the rule of the unit is a breach when the unit's switch is on",
+      ),
+      #(
+        [
           "import genesis_prime/message/play_character",
           "",
           "pub fn take(body: BitArray) {",
@@ -140,6 +153,8 @@ pub fn a_rule_module_of_an_enforced_owner_decodes_no_client_message_test() -> Ni
   // The rule modules of every owner whose switch is on.
   assert list.contains(no_decode_in_rules.enforced, Link)
     as "the link's switch is on"
+  assert list.contains(no_decode_in_rules.enforced, Unit)
+    as "the unit's switch is on"
   list.each(no_decode_in_rules.enforced, fn(owner) {
     let modules = no_decode_in_rules.modules(owner:)
     assert modules != [] as "an enforced owner has rule modules to read"

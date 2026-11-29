@@ -25,6 +25,7 @@ import genesis_prime/shared/spell_plan.{type Spell, Requirement, Spell}
 import gleam/int
 import gleam/list
 import gleam/option.{None}
+import intent_support
 import owned_test
 
 const mind_burst = 2
@@ -489,13 +490,12 @@ pub fn two_presses_accepted_in_one_step_cannot_spend_one_payment_test() -> Nil {
     support.with_spells(plans: support.plans(), spells: [quick_impale()])
   let caster =
     support.caster_holding(resources: support.holding(class_id: 5, value: 40.0))
-  let take = fn(state, message, body, at) {
+  let take = fn(state, asked, at) {
     let assert Ok(taken) =
       cast.take(
         target_of: support.nothing_shown,
         cast: state,
-        message:,
-        body:,
+        asked:,
         caster:,
         plans:,
         now: support.at(ms: at),
@@ -507,8 +507,12 @@ pub fn two_presses_accepted_in_one_step_cannot_spend_one_payment_test() -> Nil {
   let #(state, started) =
     take(
       cast_state.new(),
-      cast_state.Pressed,
-      support.press_body(client_cast_id: 8, bag_index: 0, target: 0, press: 1),
+      intent_support.pressed(body: support.press_body(
+        client_cast_id: 8,
+        bag_index: 0,
+        target: 0,
+        press: 1,
+      )),
       1000,
     )
   // Impale pressed with 450 ms of it left is held for the go that clears it, and
@@ -516,20 +520,22 @@ pub fn two_presses_accepted_in_one_step_cannot_spend_one_payment_test() -> Nil {
   let #(state, _) =
     take(
       state,
-      cast_state.Pressed,
-      support.press_body(
+      intent_support.pressed(body: support.press_body(
         client_cast_id: 9,
         bag_index: support.impale,
         target: 0,
         press: 1,
-      ),
+      )),
       1800,
     )
   let #(state, _) =
     take(
       state,
-      cast_state.KeyHeld,
-      support.hold_body(bag_index: support.impale, target: 0, held: 1),
+      intent_support.held(body: support.hold_body(
+        bag_index: support.impale,
+        target: 0,
+        held: 1,
+      )),
       1900,
     )
   let assert [#(go_timer, _), ..] = support.started_timers(effects: started)

@@ -24,13 +24,9 @@
 ////   the log (`an_unhandled_message_id_is_a_warning_the_first_time_on_a_connection_and_a_debug_line_after_test`).
 
 import genesis_prime/client_connection.{Unwritten}
-import genesis_prime/game/camp
-import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/character_select
 import genesis_prime/game/dropped
-import genesis_prime/game/innate_choice
 import genesis_prime/game/interaction
-import genesis_prime/game/movement
 import genesis_prime/game/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, Character, CharacterAfterUnit,
   InsideWorldMessage, LifeFact, Link, OnItsOwn, PictureFact, PlaceFact, Unit,
@@ -42,31 +38,30 @@ import owned_test
 const stages = [BeforeHelloReply, AtCharacterSelect, AtWorld]
 
 const movement_rows = [
-  #(0x0637, movement.PlayerMoved),
-  #(0x063A, movement.ZoneChanged),
-  #(0x00D5, movement.WorldEntryOptionsSent),
-  #(0x063B, movement.SpeedChosen),
-  #(0x00F2, movement.TerrainReady),
-  #(0x00FB, movement.ImpactSeverityReported),
-  #(0x00FC, movement.FellBelowFloor),
-  #(0x0635, movement.ControlEchoed),
+  #(0x0637, routing.Movement),
+  #(0x063A, routing.Movement),
+  #(0x00D5, routing.Movement),
+  #(0x063B, routing.Movement),
+  #(0x00F2, routing.Movement),
+  #(0x00FB, routing.Movement),
+  #(0x00FC, routing.Movement),
+  #(0x0635, routing.Movement),
 ]
 
-const camp_rows = [#(0x00BF, camp.CampAsked), #(0x00C0, camp.CampOver)]
+const camp_rows = [#(0x00BF, routing.Camp), #(0x00C0, routing.Camp)]
 
 const cast_rows = [
-  #(0x009A, cast_state.Pressed),
-  #(0x04DB, cast_state.KeyHeld),
-  #(0x0801, cast_state.Cancelled),
-  #(0x0805, cast_state.Answered),
+  #(0x009A, routing.Cast),
+  #(0x04DB, routing.Cast),
+  #(0x0801, routing.Cast),
+  #(0x0805, routing.Cast),
 ]
 
 pub fn movement_messages_are_rows_taken_inside_0x038c_with_the_player_in_the_world_test() -> Nil {
   use <- owned_test.run(5000)
   list.each(movement_rows, fn(row) {
-    let #(id, message) = row
-    assert routing.route(AtWorld, InsideWorldMessage, id)
-      == Ok(routing.Movement(message:))
+    let #(id, feature) = row
+    assert routing.route(AtWorld, InsideWorldMessage, id) == Ok(feature)
       as { "0x" <> int.to_base16(id) <> " is a movement row in the world" }
     assert routing.route(AtCharacterSelect, InsideWorldMessage, id)
       == Error(Nil)
@@ -79,9 +74,8 @@ pub fn movement_messages_are_rows_taken_inside_0x038c_with_the_player_in_the_wor
 pub fn camp_messages_are_rows_taken_inside_0x038c_with_the_player_in_the_world_test() -> Nil {
   use <- owned_test.run(5000)
   list.each(camp_rows, fn(row) {
-    let #(id, message) = row
-    assert routing.route(AtWorld, InsideWorldMessage, id)
-      == Ok(routing.Camp(message:))
+    let #(id, feature) = row
+    assert routing.route(AtWorld, InsideWorldMessage, id) == Ok(feature)
       as { "0x" <> int.to_base16(id) <> " is a camp row in the world" }
     assert routing.route(AtCharacterSelect, InsideWorldMessage, id)
       == Error(Nil)
@@ -138,9 +132,8 @@ pub fn every_message_id_is_in_one_row_test() -> Nil {
 pub fn the_press_the_hold_and_the_cancel_of_a_cast_are_rows_taken_inside_0x038c_with_the_player_in_the_world_test() -> Nil {
   use <- owned_test.run(5000)
   list.each(cast_rows, fn(row) {
-    let #(id, message) = row
-    assert routing.route(AtWorld, InsideWorldMessage, id)
-      == Ok(routing.Cast(message:))
+    let #(id, feature) = row
+    assert routing.route(AtWorld, InsideWorldMessage, id) == Ok(feature)
       as {
         "0x"
         <> int.to_base16(id)
@@ -211,7 +204,7 @@ pub fn the_action_set_save_is_a_row_taken_inside_0x038c_with_the_player_in_the_w
 pub fn the_innate_choice_is_a_row_taken_inside_0x038c_with_the_player_in_the_world_test() -> Nil {
   use <- owned_test.run(5000)
   assert routing.route(AtWorld, InsideWorldMessage, 0x016F)
-    == Ok(routing.Innate(message: innate_choice.IndexChosen))
+    == Ok(routing.Innate)
     as "0x016F is the innate row in the world (opcode.0x16f: the client sends it from inside 0x038C like every message of the world)"
   assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x016F)
     == Error(Nil)

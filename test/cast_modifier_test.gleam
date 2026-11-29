@@ -34,6 +34,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None}
+import intent_support
 import map_support
 import owned_test
 import player_state_support
@@ -592,13 +593,12 @@ fn pressed_at_a_player(at ms: Int) -> #(cast_state.State, List(Effect)) {
   let assert Ok(#(state, effects)) =
     cast.take(
       cast: cast_state.new(),
-      message: cast_state.Pressed,
-      body: support.press_body(
+      asked: intent_support.pressed(body: support.press_body(
         client_cast_id: 9,
         bag_index: bag_of_base_3,
         target: armor_ally,
         press: 1,
-      ),
+      )),
       caster:,
       plans: armor_plans(),
       target_of: fn(unit_id) {

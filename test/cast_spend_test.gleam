@@ -36,6 +36,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import intent_support
 import owned_test
 import planted_table.{Integer}
 import prerequisite_support
@@ -363,13 +364,12 @@ pub fn a_second_press_in_the_same_step_is_refused_51_after_a_spend_of_all_test()
   use <- owned_test.run(60_000)
   let plans = support.plans_with(spell: quick_mind_burst())
   let caster = caster_holding(points: 3)
-  let take = fn(state, message, body, at) {
+  let take = fn(state, asked, at) {
     let assert Ok(taken) =
       cast.take(
         target_of: support.nothing_shown,
         cast: state,
-        message:,
-        body:,
+        asked:,
         caster:,
         plans:,
         now: support.at(ms: at),
@@ -381,8 +381,12 @@ pub fn a_second_press_in_the_same_step_is_refused_51_after_a_spend_of_all_test()
   let #(state, started) =
     take(
       cast_state.new(),
-      cast_state.Pressed,
-      support.press_body(client_cast_id: 8, bag_index: 0, target: 0, press: 1),
+      intent_support.pressed(body: support.press_body(
+        client_cast_id: 8,
+        bag_index: 0,
+        target: 0,
+        press: 1,
+      )),
       1000,
     )
   // Mind Burst pressed with 450 ms of it left is held for the go that clears it, and
@@ -390,20 +394,22 @@ pub fn a_second_press_in_the_same_step_is_refused_51_after_a_spend_of_all_test()
   let #(state, _) =
     take(
       state,
-      cast_state.Pressed,
-      support.press_body(
+      intent_support.pressed(body: support.press_body(
         client_cast_id: 9,
         bag_index: mind_burst,
         target: 0,
         press: 1,
-      ),
+      )),
       1800,
     )
   let #(state, _) =
     take(
       state,
-      cast_state.KeyHeld,
-      support.hold_body(bag_index: mind_burst, target: 0, held: 1),
+      intent_support.held(body: support.hold_body(
+        bag_index: mind_burst,
+        target: 0,
+        held: 1,
+      )),
       1900,
     )
   let assert [#(go_timer, _), ..] = support.started_timers(effects: started)
@@ -440,8 +446,7 @@ pub fn a_held_press_chooses_by_the_points_held_when_it_starts_test() -> Nil {
       cast.take(
         target_of: support.nothing_shown,
         cast: state,
-        message: cast_state.Pressed,
-        body:,
+        asked: intent_support.pressed(body:),
         caster: pressing,
         plans:,
         now: support.at(ms: at),

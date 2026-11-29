@@ -22,20 +22,11 @@
 ////   the client allows.
 //// - **No state is kept**: the index cannot change while one slot is held.
 
-import genesis_prime/client_connection.{type Undecoded}
-import genesis_prime/message/innate_index_chosen
+import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/shared/innate.{type Innate}
 import genesis_prime/step.{type LogLevel, LogDebug}
 import gleam/int
 import gleam/option.{type Option, None, Some}
-import gleam/result
-
-/// The innate message of the player in the world, which the client sends inside
-/// 0x038C (genesis_prime/game/routing says which id is which).
-pub type Message {
-  /// 0x016F, the player switches to an innate.
-  IndexChosen
-}
 
 /// What the rule asks the connection to do.
 pub type Effect {
@@ -46,24 +37,17 @@ pub type Effect {
 /// Why the choice is refused: the client's own code never sends it. The connection
 /// ends.
 pub type Refusal {
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: Undecoded)
   /// An index at or above the slots the player holds.
   NotHeld(index: Int, held: Int)
 }
 
 /// What the client's 0x016F is answered with: a debug line for the one slot held, or the
-/// refusal for a body the client's reader refuses or an index it never sends.
+/// refusal for an index it never sends.
 pub fn take(
   innate innate: Option(Innate),
-  message message: Message,
-  body body: BitArray,
+  chosen chosen: InnateIndexChosen,
 ) -> Result(List(Effect), Refusal) {
-  let IndexChosen = message
-  innate_index_chosen.decode(body)
-  |> client_connection.decoded(message_id: innate_index_chosen.message_id)
-  |> result.map_error(NotDecoded)
-  |> result.try(fn(chosen) { chosen_index(innate:, index: chosen.innate_index) })
+  chosen_index(innate:, index: chosen.innate_index)
 }
 
 fn chosen_index(
@@ -90,13 +74,10 @@ fn chosen_index(
 
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
-  case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
-    NotHeld(index:, held:) ->
-      "0x016F names innate slot "
-      <> int.to_string(index)
-      <> ", but the player holds "
-      <> int.to_string(held)
-      <> ": the client refuses an index at or above the slots it has unlocked and sends nothing for it"
-  }
+  let NotHeld(index:, held:) = refusal
+  "0x016F names innate slot "
+  <> int.to_string(index)
+  <> ", but the player holds "
+  <> int.to_string(held)
+  <> ": the client refuses an index at or above the slots it has unlocked and sends nothing for it"
 }

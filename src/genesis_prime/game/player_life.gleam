@@ -229,10 +229,9 @@
 //// | a heal another player told reaches P during an ask (a save, a purchase, a turn-in) | held and applied when the ask returns, possibly after the caster's round closed | `map_messages_held_while_the_store_works_are_taken_in_arrival_order_test` |
 //// | a heal another player told is held when P's connection ends | dropped with the rest of what is held: no row is applied and no answer is told | `a_connection_that_ends_while_holding_map_messages_takes_none_test` |
 
-import genesis_prime/client_connection
 import genesis_prime/game/heal_split
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/message/choose_resurrection
+import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
@@ -253,7 +252,6 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/result
 import gleam/set.{type Set}
 
 /// A player's health and shield, each with its full value, the creatures that
@@ -310,13 +308,6 @@ pub type State {
   Dead
 }
 
-/// The messages of a player's death, which the client sends inside 0x038C
-/// (genesis_prime/game/routing says which id is which).
-pub type Message {
-  /// 0x015A, the player chose how to come back.
-  ResurrectionChosen
-}
-
 /// How the player comes back, from 0x15a's choice (`lua.GameLib.RezType`).
 pub type Choice {
   /// 1: where the body lies.
@@ -328,12 +319,10 @@ pub type Choice {
   OtherChoice(value: Int)
 }
 
-/// Why a 0x15a is refused. A body the client's reader would refuse ends the
-/// connection; any other refusal changes nothing: `Unit:Resurrect` sends any
+/// Why a 0x15a is refused. A refusal changes nothing: `Unit:Resurrect` sends any
 /// unit, choice and value a script gives it (`0x140659070`), so each is the
 /// client's own code, and the Death addon sends none of them.
 pub type Refusal {
-  NotDecoded(undecoded: client_connection.Undecoded)
   /// The unit is not the player's own: the ghost's, or any other.
   NotThePlayer(unit_id: Int)
   /// The choice is not one the last 0x1b3 offered.
@@ -858,22 +847,15 @@ fn died(life life: Life, place place: Place) -> #(Life, List(Effect)) {
   )
 }
 
-/// What the client's 0x15a does, decoded at the edge: a choice offered, for the
+/// What the client's 0x15a does: a choice offered, for the
 /// player's own unit `unit_id`, while dead and with 0 brings the player back at
 /// full health where its body lies, and for the Holocrypt asks the connection to
 /// move it. Anything else is refused and changes nothing.
 pub fn take(
   life life: Life,
-  message message: Message,
-  body body: BitArray,
+  chosen chosen: ChooseResurrection,
   unit_id unit_id: Int,
 ) -> Result(#(Life, List(Effect)), Refusal) {
-  let ResurrectionChosen = message
-  use chosen <- result.try(
-    choose_resurrection.decode(body)
-    |> client_connection.decoded(message_id: choose_resurrection.message_id)
-    |> result.map_error(NotDecoded),
-  )
   use <- bool.guard(when: life.state == Alive, return: Error(NotDead))
   use <- bool.guard(
     when: chosen.unit_id != unit_id,
@@ -1053,7 +1035,6 @@ pub fn state(life life: Life) -> State {
 /// A sentence that says why a 0x15a was refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
     NotThePlayer(unit_id:) ->
       "a 0x015A names unit "
       <> int.to_string(unit_id)

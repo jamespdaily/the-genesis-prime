@@ -56,6 +56,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set.{type Set}
 import gleam/string
+import intent_support
 import owned_test
 import place_support
 import planted_table.{Integer}
@@ -226,7 +227,11 @@ fn press_in(
   let picture = picture_of(scene:)
   cast.shortcut(
     cast: state,
-    body: press_body(client_cast_id:, spell4_id:, target:),
+    press: intent_support.shortcut(body: press_body(
+      client_cast_id:,
+      spell4_id:,
+      target:,
+    )),
     caster: support.caster(),
     shortcuts:,
     held:,

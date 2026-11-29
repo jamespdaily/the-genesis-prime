@@ -44,6 +44,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import intent_support
 import map_support
 import owned_test
 import player_state_support
@@ -877,13 +878,12 @@ fn live_go_at_the_ally(
   let assert Ok(#(state, raw)) =
     cast.take(
       cast: cast_state.new(),
-      message: cast_state.Pressed,
-      body: support.press_body(
+      asked: intent_support.pressed(body: support.press_body(
         client_cast_id: 9,
         bag_index: 8,
         target: ally,
         press: 1,
-      ),
+      )),
       caster:,
       plans: support.with_spells(plans: support.plans(), spells: [spell]),
       target_of: fn(unit_id) {

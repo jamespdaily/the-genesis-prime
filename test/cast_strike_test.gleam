@@ -32,6 +32,7 @@ import genesis_prime/table/id.{Spell4Id}
 import gleam/dict
 import gleam/list
 import gleam/option.{None}
+import intent_support
 import owned_test
 import place_support
 
@@ -207,12 +208,11 @@ pub fn another_casters_0x801_with_reason_6_ends_only_its_own_cast_and_the_first_
     cast.take(
       target_of: support.nothing_shown,
       cast: second_state,
-      message: cast_state.Cancelled,
-      body: support.cancel_body(
+      asked: intent_support.cancelled(body: support.cancel_body(
         cast_id: first_cast,
         reason: cast_result.SpellCancelled,
         bit: 1,
-      ),
+      )),
       caster: support.caster(),
       plans: support.plans(),
       now: support.at(ms: 2300),
@@ -296,12 +296,11 @@ pub fn a_0x801_while_a_round_is_open_leaves_the_close_with_nothing_to_write_test
     cast.take(
       target_of: support.nothing_shown,
       cast: state,
-      message: cast_state.Cancelled,
-      body: support.cancel_body(
+      asked: intent_support.cancelled(body: support.cancel_body(
         cast_id: first_cast,
         reason: cast_result.SpellCancelled,
         bit: 1,
-      ),
+      )),
       caster: support.caster(),
       plans: support.plans(),
       now: support.at(ms: 2300),

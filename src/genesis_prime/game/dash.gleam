@@ -4,12 +4,11 @@
 ////
 //// ```
 //// load: GameFormula 419 to 422 and 477 to 480 ─▶ Spell4 of each direction ─▶ its innate costs ─▶ Dashes
-//// 0x00DE or 0x015C {direction} ─▶ take(dashes, kind, life, resources, body)
+//// 0x00DE or 0x015C {direction} ─▶ take(dashes, kind, life, resources, direction)
 ////      alive, the cost held                ─▶ Pays(payments): the connection pays them (class_resource.pay),
 ////                                             0x935 of stat 9 to the player, nothing to viewers
 ////      dead, or the energy below the cost  ─▶ Dropped(reason): a log line, the true value sent again
 ////      a direction the client never sends  ─▶ a refusal that ends the connection
-////      a body the client's reader refuses  ─▶ a refusal that ends the connection
 //// ```
 ////
 //// - **The dash is the client's own movement.** It sets a local dash state and sends only
@@ -32,7 +31,7 @@
 ////   (type 2) has no reader in the client, and no event of the cast rule fires a dash's
 ////   procs (`gaps`).
 
-import genesis_prime/client_connection.{type Undecoded, type Unwritten}
+import genesis_prime/client_connection.{type Unwritten}
 import genesis_prime/game/cast/cost
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/player_life
@@ -105,8 +104,6 @@ pub type Dropped {
 
 /// Why a 0x015C is refused: the client's own code never sends it. The connection ends.
 pub type Refusal {
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: Undecoded)
   /// A direction the client never writes.
   UnknownDirection(unwritten: Unwritten)
 }
@@ -204,11 +201,8 @@ pub fn take(
   kind kind: Kind,
   life life: player_life.State,
   resources resources: Resources,
-  body body: BitArray,
+  direction direction: Int,
 ) -> Result(Taken, Refusal) {
-  use direction <- result.try(
-    direction_of(kind:, body:) |> result.map_error(NotDecoded),
-  )
   use costs <- result.try(
     costs_of(dashes:, kind:, direction:)
     |> result.replace_error(
@@ -240,23 +234,6 @@ fn message_id_of(kind kind: Kind) -> Int {
   }
 }
 
-/// The direction in the body of the message of this kind.
-fn direction_of(
-  kind kind: Kind,
-  body body: BitArray,
-) -> Result(Int, Undecoded) {
-  case kind {
-    Press ->
-      dash_press.decode(body)
-      |> client_connection.decoded(message_id: dash_press.message_id)
-      |> result.map(fn(asked) { asked.direction })
-    Knockdown ->
-      dash.decode(body)
-      |> client_connection.decoded(message_id: dash.message_id)
-      |> result.map(fn(asked) { asked.direction })
-  }
-}
-
 /// A sentence that says why a dash is dropped, for the log.
 pub fn describe_dropped(kind kind: Kind, reason reason: Dropped) -> String {
   let name = case kind {
@@ -282,11 +259,8 @@ pub fn describe_dropped(kind kind: Kind, reason reason: Dropped) -> String {
 
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
-  case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
-    UnknownDirection(unwritten:) ->
-      client_connection.describe_unwritten(unwritten:)
-  }
+  let UnknownDirection(unwritten:) = refusal
+  client_connection.describe_unwritten(unwritten:)
 }
 
 /// What the dash leaves undone, for the coverage measure.

@@ -43,6 +43,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/result
 import gleam/string
+import intent_support
 import owned_test
 import qcheck
 import world_entry_support
@@ -81,13 +82,12 @@ pub fn a_0x9a_with_client_cast_id_0_ends_the_connection_and_a_press_bit_of_0_is_
   assert cast.take(
       target_of: support.nothing_shown,
       cast: cast_state.new(),
-      message: cast_state.Pressed,
-      body: support.press_body(
+      asked: intent_support.pressed(body: support.press_body(
         client_cast_id: 0,
         bag_index: 3,
         target: 0,
         press: 1,
-      ),
+      )),
       caster: support.caster(),
       plans: support.plans(),
       now: support.at(ms: 1000),
@@ -98,13 +98,12 @@ pub fn a_0x9a_with_client_cast_id_0_ends_the_connection_and_a_press_bit_of_0_is_
     cast.take(
       target_of: support.nothing_shown,
       cast: cast_state.new(),
-      message: cast_state.Pressed,
-      body: support.press_body(
+      asked: intent_support.pressed(body: support.press_body(
         client_cast_id: 9,
         bag_index: 3,
         target: 0,
         press: 0,
-      ),
+      )),
       caster: support.caster(),
       plans: support.plans(),
       now: support.at(ms: 1000),
@@ -200,12 +199,11 @@ pub fn a_0x801_clears_the_current_cast_whatever_cast_it_names_test() -> Nil {
     cast.take(
       target_of: support.nothing_shown,
       cast: state,
-      message: cast_state.Cancelled,
-      body: support.cancel_body(
+      asked: intent_support.cancelled(body: support.cancel_body(
         cast_id: 2_147_483_648,
         reason: SpellCancelled,
         bit: 1,
-      ),
+      )),
       caster: support.caster(),
       plans: support.plans(),
       now: support.at(ms: 1100),
@@ -869,8 +867,11 @@ pub fn a_0x801_ends_that_cast_with_its_timers_cancelled_and_0x7fe_to_all_and_no_
     cast.take(
       target_of: support.nothing_shown,
       cast: state,
-      message: cast_state.Cancelled,
-      body: support.cancel_body(cast_id: id, reason:, bit:),
+      asked: intent_support.cancelled(body: support.cancel_body(
+        cast_id: id,
+        reason:,
+        bit:,
+      )),
       caster: support.caster(),
       plans: support.plans(),
       now: support.at(ms: 1500),
@@ -993,13 +994,12 @@ pub fn a_dead_casters_press_of_a_spell_that_cannot_be_cast_dead_is_refused_57_an
     cast.take(
       target_of: support.nothing_shown,
       cast: cast_state.new(),
-      message: cast_state.Pressed,
-      body: support.press_body(
+      asked: intent_support.pressed(body: support.press_body(
         client_cast_id: 9,
         bag_index: 0,
         target: 0,
         press: 1,
-      ),
+      )),
       caster: dead_caster(),
       plans: support.plans(),
       now: support.at(ms: 1000),

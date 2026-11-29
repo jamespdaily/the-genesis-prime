@@ -6,7 +6,6 @@
 //// told here.
 
 import genesis_prime/client_connection.{Continue}
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session} as connection_state
@@ -22,7 +21,7 @@ pub fn take_message(
   kind kind: dash.Kind,
   now now: Now,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
+  direction direction: Int,
 ) -> client_connection.Handled(Session) {
   case
     dash.take(
@@ -30,7 +29,7 @@ pub fn take_message(
       kind:,
       life: player_life.state(life: entered.life),
       resources: entered.resources,
-      body: inner.body,
+      direction:,
     )
   {
     Ok(dash.Pays(payments:)) -> {

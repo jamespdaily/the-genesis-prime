@@ -44,12 +44,12 @@ import genesis_prime/shared/unit_news.{CastStarted}
 import genesis_prime/step.{LogWarning}
 import genesis_prime/table/id.{Creature2Id, Faction2Id, Item2Id, UnitRaceId}
 import genesis_prime/table/loader/store as table_store
-import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import intent_support
 import item_charge_support
 import owned_test
 import place_support
@@ -157,7 +157,7 @@ fn used_with(
 ) -> Result(cast_state.Used, cast_state.Refusal) {
   cast.use_item(
     cast: state,
-    body:,
+    press: intent_support.item_use(body:),
     caster:,
     held_at: fn(place) {
       case place == the_item_place, held {
@@ -313,30 +313,6 @@ pub fn item_use_with_client_cast_id_0_ends_the_connection_test() -> Nil {
     )
     == Error(cast_state.NoClientCastId)
     as "the client's cast counter starts at 1, so a 0x943 of cast id 0 is not the client's"
-  Nil
-}
-
-pub fn item_use_the_reader_refuses_ends_the_connection_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let body =
-    the_body(
-      client_cast_id: clients_cast_id,
-      item: the_item_place,
-      target_unit_id: its_unit,
-    )
-  let assert Ok(short) = bit_array.slice(body, 0, bit_array.byte_size(body) - 1)
-    as "the body has a last byte to drop"
-  let assert Error(cast_state.NotDecoded(..)) =
-    use_with(
-      tables: tables(),
-      state: cast_state.new(),
-      caster: throwing(),
-      held: Some(grenade),
-      body: short,
-      target: shown(creature_id: a_slaver_shack, metres: 10.0),
-      at: 1000,
-    )
-    as "a body one byte short of the message's fixed size is one the client's reader refuses"
   Nil
 }
 

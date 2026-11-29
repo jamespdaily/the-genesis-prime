@@ -115,6 +115,7 @@ genesis_prime/game/hello_reply character
 genesis_prime/game/in_world_move unit
 genesis_prime/game/innate_choice unit
 genesis_prime/game/intent/link link
+genesis_prime/game/intent/unit unit
 genesis_prime/game/interaction character
 genesis_prime/game/inventory character
 genesis_prime/game/item_charge character

@@ -51,6 +51,7 @@ import gleam/float
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import intent_support
 import message_support
 import owned_test
 import player_life_support
@@ -568,8 +569,7 @@ fn chosen(
 ) -> Result(#(player_life.Life, List(player_life.Effect)), player_life.Refusal) {
   player_life.take(
     life:,
-    message: player_life.ResurrectionChosen,
-    body:,
+    chosen: intent_support.resurrection(body:),
     unit_id: player_life_support.own_unit,
   )
 }
@@ -719,8 +719,6 @@ pub fn a_choice_for_another_unit_one_not_offered_a_nonzero_value_or_one_while_al
     )
     == Error(player_life.NotDead)
     as "the living come back from nothing"
-  let assert Error(player_life.NotDecoded(..)) = chosen(dead, <<1, 2>>)
-    as "a body the client's reader would refuse"
   Nil
 }
 
@@ -939,8 +937,11 @@ pub fn a_player_that_entered_dead_refuses_a_strike_takes_no_threat_and_comes_bac
   let assert Ok(#(alive, came_back)) =
     player_life.take(
       life: dead,
-      message: player_life.ResurrectionChosen,
-      body: message_support.choice_body(unit_id: 5, choice: 1, value: 0),
+      chosen: intent_support.resurrection(body: message_support.choice_body(
+        unit_id: 5,
+        choice: 1,
+        value: 0,
+      )),
       unit_id: 5,
     )
     as "the choice the window offers is taken"
