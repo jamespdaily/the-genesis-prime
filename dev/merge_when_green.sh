@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Merges pull request P only after CI passed on its branch combined with the current main.
+# Merges the listed pull requests strictly in the order given, each only after CI passed on
+# its branch combined with the current main.
 #
-#   dev/merge_when_green.sh P
+#   dev/merge_when_green.sh P1 [P2 ...]
 #
 # GitHub's merge queue is offered only to organization-owned repositories, so this script
-# does its job one pull request at a time: run it for one pull request, and for the next
-# when it ends. (Two runs at once stay correct, because each rechecks main after its CI,
-# but each merge of one makes the other's CI stale and wastes a run.)
+# is the queue: one pull request at a time, the next only when the one before has merged. Each
+# merge makes the next one's CI stale, so the next merges main in and waits for CI again.
+# One pull request behaves as a list of one.
 #
 # It works in one merge worktree, $HOME/.genesis-prime/merge-worktree (or
 # MERGE_WHEN_GREEN_WORKTREE): made on first use, reused by every later run, and reset to
@@ -14,29 +15,35 @@
 # work (untracked files are removed; ignored ones stay) and its build/ stays warm. A fresh
 # worktree builds cold, and ./check fast (its fast budget, which includes the gap tests) is
 # stopped as hung at 3 times that.
-# One run at a time uses it: a second run stops at once, naming the first's pid. A run
-# changes no branch, file or worktree of the caller's, except that the fetch updates
+# One run at a time uses it: the lock is a symlink beside it to the holder's pid, and a second
+# run waits for it (one line on stderr naming the holder), checking the pid with kill -0 and
+# taking the lock over when its run is gone, then runs its own list. A run changes no branch, file or worktree of the caller's, except that the fetch updates
 # origin/main and origin/<branch> in the caller's repository and the merge worktree is
 # registered in its .git. Then, until it merges or stops:
 #
+# For each pull request in turn:
+#
+#   0. A draft is marked ready (`gh pr ready P`) first.
 #   1. origin/main is fetched. A branch that holds origin/main has had CI on exactly that
 #      combination (CI tests the head merged with main), so nothing is merged in; otherwise
 #      origin/main is merged into the worktree's copy of the branch, `./check fast` runs
 #      there (so the merge commit builds before it is pushed), and the merge is pushed to the branch.
-#   2. dev/pr_wait.sh P waits for the head's checks.
+#   2. dev/pr_wait.sh P waits for the head's checks: it waits while none exists or one is
+#      pending, and gives no verdict on an empty set.
 #   3. origin/main is fetched again. If the branch holds it, `gh pr merge P --merge
 #      --match-head-commit <head>` merges the pull request; if main moved while CI ran,
 #      back to 1, at most 3 merges of main in one run.
 #
-# It stops, with a line on stderr and exit 1, in one of two states.
+# It stops at the first pull request that fails, with a line on stderr that names the pull
+# request and the failing job or cause, and the pull requests after it are left unmerged (the
+# line lists them), and exit 1, in one of two states.
 #
 # Nothing of this run is pushed (the branch is as it was) when:
 #   - the pull request is not open on main, or origin/<branch> is not its head;
 #   - the merge of origin/main conflicts (the files are named; the merge is aborted);
 #   - `./check fast` fails after the merge of main;
 #   - the push is refused (the branch moved);
-#   - another run holds the merge worktree, the worktree path holds another repository's
-#     worktree, or a git call fails before the push.
+#   - the worktree path holds another repository's worktree, or a git call fails before the push.
 #
 # The merge of origin/main is already pushed, and stays on the branch, when, after a push:
 #   - a check fails (the failing jobs are named) or none appears, so a failure of CI on the
@@ -52,13 +59,18 @@
 # with a push.
 set -euo pipefail
 
+number=
+rest=
+
 die() {
-  echo "merge_when_green: $*" >&2
+  echo "merge_when_green: ${number:+pull request $number: }$*${rest:+; not merged: $rest}" >&2
   exit 1
 }
 
-[[ $# -eq 1 && $1 =~ ^[0-9]+$ ]] || { echo "usage: dev/merge_when_green.sh P" >&2; exit 2; }
-number=$1
+(($# >= 1)) || { echo "usage: dev/merge_when_green.sh P1 [P2 ...]" >&2; exit 2; }
+for argument; do
+  [[ $argument =~ ^[0-9]+$ ]] || { echo "usage: dev/merge_when_green.sh P1 [P2 ...]" >&2; exit 2; }
+done
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repository=$(cd "$here/.." && pwd)
 poll_seconds=${MERGE_WHEN_GREEN_POLL_SECONDS:-5}
@@ -67,25 +79,34 @@ lock="$work.lock"
 max_merges=3
 errors=
 
-view=$(gh pr view "$number" --json state,baseRefName,headRefName,headRefOid \
-  --jq '[.state, .baseRefName, .headRefName, .headRefOid] | join(" ")') \
-  || die "gh pr view $number failed"
-read -r state base branch head <<<"$view"
-[[ $state == OPEN && $base == main ]] \
-  || die "pull request $number is $state on $base, not open on main"
-
-# take_lock: makes the lock (a symlink to this run's pid, so its content appears with it); a
-# lock whose run is gone is taken over.
+# take_lock: makes the lock (a symlink to this run's pid, so its content appears with it),
+# waiting while another run's pid is alive; a lock whose run is gone is taken over.
 take_lock() {
-  local holder
+  local holder told=
   mkdir -p "$(dirname "$work")"
   until ln -s "$$" "$lock" 2>/dev/null; do
     holder=$(readlink "$lock" || true)
     if [[ -n $holder ]] && kill -0 "$holder" 2>/dev/null; then
-      die "another run (pid $holder) is using $work; run one at a time"
+      [[ $holder == "$told" ]] || echo "merge_when_green: waiting for another run (pid $holder) to leave $work" >&2
+      told=$holder
+      sleep "$poll_seconds"
+    else
+      rm -f "$lock"
     fi
-    rm -f "$lock"
   done
+}
+
+# open_pull_request: reads the pull request, and marks a draft ready.
+open_pull_request() {
+  local view state base draft=
+  view=$(gh pr view "$number" --json state,baseRefName,headRefName,headRefOid,isDraft \
+    --jq '[.state, .baseRefName, .headRefName, .headRefOid, .isDraft] | join(" ")') \
+    || die "gh pr view failed"
+  read -r state base branch head draft <<<"$view"
+  [[ $state == OPEN && $base == main ]] || die "it is $state on $base, not open on main"
+  if [[ $draft == true ]]; then
+    gh pr ready "$number" || die "gh pr ready failed"
+  fi
 }
 
 cleanup() {
@@ -124,11 +145,11 @@ merge_main_in() {
     || die "push of $branch was refused; it moved since this run started"
   pushed=$(git -C "$work" rev-parse HEAD)
   for _ in $(seq 20); do
-    seen=$(gh pr view "$number" --json headRefOid --jq .headRefOid) || die "gh pr view $number failed"
+    seen=$(gh pr view "$number" --json headRefOid --jq .headRefOid) || die "gh pr view failed"
     [[ $seen == "$pushed" ]] && return 0
     sleep "$poll_seconds"
   done
-  die "GitHub still shows head ${seen:0:9} on pull request $number, not the pushed ${pushed:0:9}"
+  die "GitHub still shows head ${seen:0:9}, not the pushed ${pushed:0:9}"
 }
 
 # wait_for_ci: waits for the head's checks; stops unless they all passed.
@@ -142,8 +163,8 @@ wait_for_ci() {
   errors=
   case $status in
     0) ;;
-    1) die "CI failed on pull request $number: ${failing:-no check passed}" ;;
-    *) die "dev/pr_wait.sh could not tell the state of pull request $number (exit $status)" ;;
+    1) die "CI failed: ${failing:-no check passed}" ;;
+    *) die "dev/pr_wait.sh could not tell the state of the checks (exit $status)" ;;
   esac
 }
 
@@ -166,28 +187,40 @@ prepare_worktree() {
   git -C "$work" clean -fdq || die "clean of $work failed"
 }
 
+# merge_one: the steps 0 to 3 for the pull request in $number.
+merge_one() {
+  local up_to_date merges=0
+  errors=
+  open_pull_request
+  fetch
+  prepare_worktree
+  [[ $(git -C "$work" rev-parse HEAD) == "$head" ]] \
+    || die "origin/$branch is not its head; fetch again and rerun"
+
+  if holds_main; then up_to_date=true; else up_to_date=false; fi
+  while true; do
+    if ! $up_to_date; then
+      ((merges < max_merges)) \
+        || die "origin/main moved again after $max_merges rounds of merge and CI; the merge of main is pushed to $branch, so pull it; rerun to go on"
+      merges=$((merges + 1))
+      merge_main_in
+    fi
+    wait_for_ci
+    fetch
+    holds_main && break
+    up_to_date=false
+  done
+
+  head=$(git -C "$work" rev-parse HEAD)
+  gh pr merge "$number" --merge --match-head-commit "$head" || die "gh pr merge failed"
+  echo "merge_when_green: pull request $number merged at head ${head:0:9}"
+}
+
 take_lock
 trap cleanup EXIT
-fetch
-prepare_worktree
-[[ $(git -C "$work" rev-parse HEAD) == "$head" ]] \
-  || die "origin/$branch is not the head of pull request $number; fetch again and rerun"
-
-if holds_main; then up_to_date=true; else up_to_date=false; fi
-merges=0
-while true; do
-  if ! $up_to_date; then
-    ((merges < max_merges)) \
-      || die "origin/main moved again after $max_merges rounds of merge and CI; the merge of main is pushed to $branch, so pull it; rerun to go on"
-    merges=$((merges + 1))
-    merge_main_in
-  fi
-  wait_for_ci
-  fetch
-  holds_main && break
-  up_to_date=false
+while (($# > 0)); do
+  number=$1
+  shift
+  rest="$*"
+  merge_one
 done
-
-head=$(git -C "$work" rev-parse HEAD)
-gh pr merge "$number" --merge --match-head-commit "$head" || die "gh pr merge $number failed"
-echo "merge_when_green: pull request $number merged at head ${head:0:9}"
