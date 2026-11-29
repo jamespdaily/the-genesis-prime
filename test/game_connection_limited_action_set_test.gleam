@@ -223,6 +223,45 @@ pub fn a_0xb1_with_tier_changes_is_answered_in_order_and_a_save_the_points_canno
     as "and its point is still spent"
 }
 
+/// Paralytic Surge's tiers 1 and 2 are Spell4 42352 and 51979
+/// (`table_rows -- Spell4 spell4BaseIdBaseSpell=26543`); the cast rule's plans for a press are
+/// `held_tier`'s, so the press after a saved tier 2 starts the tier 2 spell.
+pub fn a_press_after_saving_tier_2_of_paralytic_surge_starts_the_tier_2_spell_and_before_it_tier_1_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A Medic of level 10 has 1 point (XpPerLevel); tier 2 needs level 10 and costs 1.
+  let state =
+    connection_support.watched_by(in_world_as(class_id: 4, level: 10), [2])
+  let press = fn(state) {
+    let #(state, taken) =
+      connection_support.press_paralytic_surge(state:, client_cast_id: 1)
+    #(
+      state,
+      list.map(
+        connection_support.cast_starts(connection_support.news_broadcast(taken)),
+        fn(start) { start.spell4_id },
+      ),
+    )
+  }
+  let #(_, before) = press(state)
+  assert before == [42_352]
+    as "the player holds tier 1: the press starts tier 1's row"
+  let #(state, _, frames) =
+    sent(
+      state:,
+      body: limited.body_with(
+        ids: [38_201, 16_322, 26_543, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        set: 0,
+        tier_changes: [#(26_543, 2)],
+        amp_ids: [],
+      ),
+    )
+  assert limited.the_action_set(frames:).result == 1
+    as "the save of tier 2 is accepted"
+  let #(_, after) = press(state)
+  assert after == [51_979]
+    as "the press after buying tier 2 starts the held tier's row 51979, not tier 1's 42352"
+}
+
 pub fn a_refused_save_is_answered_with_the_held_bar_and_the_players_life_and_level_are_read_live_test() -> Nil {
   use <- owned_test.run(120_000)
   let state = in_world_at_level(level: 4)
