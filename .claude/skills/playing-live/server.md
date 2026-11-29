@@ -4,7 +4,7 @@ The play server runs as a Podman container on Jim's Mac, rebuilt from main by a 
 
 - `podman ps` shows `genesis-play` (the server) and `genesis-play-postgres` (the play database); `podman logs genesis-play` is the server's log.
 - `~/.genesis-prime/play-service.log` has one line per updater action: each build, migration and restart, and each commit it left alone and why.
-- Before a stop by hand, check no player is connected: `lsof -nP -iTCP:24000 -sTCP:ESTABLISHED`. Stop with `dev/play_service/stop.sh --hold` (the updater then leaves it alone); `dev/play_service/start.sh` starts it and releases the hold.
+- Before a stop by hand, check no player is connected: `lsof -nP -iTCP:24000 -sTCP:ESTABLISHED`. Stop with `dev/play_service/stop.sh --hold` (the updater then leaves it alone; the script's header says when it returns); `dev/play_service/start.sh` starts it and releases the hold.
 - A merge during a sitting restarts the server within minutes, players connected or not: hold it first or tell Jim; never promise the old build stays.
 - `scripts/session.sh` stops the container before its run and starts it after, also when the run fails; the updater does nothing while the live lock is held.
 

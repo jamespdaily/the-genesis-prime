@@ -5,7 +5,7 @@ Each script's header is its contract: what it runs on the PC, what it refuses, a
 ## What the scripts cannot enforce
 
 - For a click at a point the script does not name, or a named one that misses, read the point from a screenshot (`scripts/screenshot.sh`).
-- `scripts/client.sh rclick <x> <y> --pc-free` right-clicks a point, as `click` left-clicks it (the same checks and gate); a creature's right-click is its interact and a bag item's is its use. The named points are the login and character-creation screens only.
+- `scripts/client.sh rclick <x> <y> --pc-free` right-clicks a point, as `click` left-clicks it (the same checks and gate); a creature's right-click is its interact and a bag item's is its use. The named points (listed in `client.sh`'s header) are the character-select, creation and delete screens, the welcome window's close and the Holocrypt button; read any other point from a screenshot.
 - The client uploads its error reports to `crash.na.wildstar-online.com`, which still resolves; the PC's hosts file maps it to `0.0.0.0`. A new play PC needs the same line before its first session.
 - Save the `client.sh start` line, with the program's SHA-256, in the session folder.
 
@@ -20,6 +20,10 @@ Each script's header is its contract: what it runs on the PC, what it refuses, a
 7. When the report is wanted, enter the world from character select: `scripts/client.sh key enter` (a background key; it plays the first character in the list), or, for another character, the takeover click (`scripts/client.sh click enter-game --pc-free`). Wait about 15 s, then `scripts/report.sh collect <folder>`.
 8. `scripts/client-log.sh collect <folder>`.
 9. `scripts/client.sh stop`, then `scripts/report.sh remove`, then stop the server, then `dev/play_service/start.sh`.
+
+## A live test from a scenario
+
+`scripts/scenario.sh <file> <folder> --pc-free` runs a file of steps with the client started and the server recording; its header lists the steps, `scripts/scenario_item_and_camp.txt` is an example, and `--dry-run` shows what it would run. A wait reads the server's recording (`scripts/recording_wait.sh`), a chat line is one call (`scripts/client.sh chat`).
 
 ## A fight played by hand
 
