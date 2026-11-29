@@ -616,9 +616,18 @@ pub fn a_stalkers_second_tap_of_shred_strikes_the_beast_with_the_stages_proxy_on
       pong: 3,
       beast: beast_unit,
     )
-  assert own_go_targets(frames: second_tap, beast: beast_unit)
-    == [[], [beast_unit], [beast_unit], [beast_unit], [own]]
-    as "Spell4Thresholds 238: the second tap casts the stage 38766, which strikes nobody itself, and the stage's Proxy 39467 (Spell4Effects 83782), aimed at the area by Spell4Effects 86439 on Spell4 39467's area row 694, goes in three phases (SpellPhase 4032 to 4034), each naming the Beast; then the Stalker's passive 45057 starts 63366 (its row 159136, type 14, dataBits00 44), whose Spell4Effects 159134 (type 73) is aimed at the caster"
+  // A critical hit in either tap can kill the Beast before the stage's last phase, which
+  // then names nobody, and the passive's go can come before it: the gos are counted, and
+  // each phase that names the Beast is one of its health changes.
+  let second_targets = own_go_targets(frames: second_tap, beast: beast_unit)
+  let struck = list.length(game_client.health_in(frames: second_tap))
+  assert list.length(second_targets) == 5
+    && list.count(second_targets, fn(targets) { targets == [own] }) == 1
+    && list.count(second_targets, fn(targets) { targets == [beast_unit] })
+    == struck
+    && list.count(second_targets, fn(targets) { targets == [] }) == 4 - struck
+    && list.first(second_targets) == Ok([])
+    as "Spell4Thresholds 238: the second tap casts the stage 38766, which strikes nobody itself, and the stage's Proxy 39467 (Spell4Effects 83782), aimed at the area by Spell4Effects 86439 on Spell4 39467's area row 694, goes in three phases (SpellPhase 4032 to 4034), each naming the Beast while it lives (each with its health change) and nobody after; the Stalker's passive 45057 starts 63366 (its row 159136, type 14, dataBits00 44), whose Spell4Effects 159134 (type 73) is aimed at the caster"
   let assert Ok(after_first) = list.last(first_healths)
     as "the first tap's three hits"
   assert list.map(game_client.health_in(frames: second_tap), fn(health) {
