@@ -8,6 +8,7 @@
 
 import code_rule/migration_hash
 import code_rule/planted
+import code_rule/rule_report
 import code_rule/source
 import genesis_prime
 import genesis_prime/migration.{Migration}
@@ -86,5 +87,8 @@ pub fn every_migration_of_the_real_tree_has_its_recorded_hash_test() -> Nil {
   let migrations = genesis_prime.load_migrations()
   assert migrations != [] as "the migrations are found"
   let listed = migration_hash.parse_list(source.read(migration_hash.list_path))
-  assert migration_hash.breaches(migrations:, listed:) == []
+  rule_report.check_breaches(
+    rule: "migration_hash",
+    breaches: migration_hash.breaches(migrations:, listed:),
+  )
 }

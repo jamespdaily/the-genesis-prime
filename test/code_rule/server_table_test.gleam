@@ -11,6 +11,7 @@
 
 import code_rule/planted
 import code_rule/repository
+import code_rule/rule_report
 import code_rule/server_table
 import code_rule/source.{type SourceFile}
 import gleam/list
@@ -201,5 +202,8 @@ pub fn the_servers_table_list_is_the_tables_the_repository_reads_test() -> Nil {
   use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
   let files = repository.sources(under: ["src"])
-  assert server_table.breaches(files) == []
+  rule_report.check_breaches(
+    rule: "server_table",
+    breaches: server_table.breaches(files),
+  )
 }

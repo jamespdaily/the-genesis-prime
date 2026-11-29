@@ -10,6 +10,7 @@ import code_rule/order_coverage.{
 import code_rule/order_coverage_rows
 import code_rule/planted
 import code_rule/repository
+import code_rule/rule_report
 import code_rule/source.{type SourceFile}
 import gleam/list
 import owned_test
@@ -286,13 +287,14 @@ fn real_sources() -> List(SourceFile) {
 pub fn every_variant_of_the_told_kinds_has_exactly_one_valid_order_row_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  assert order_coverage.breaches(
+  rule_report.check(
+    rule: "order_coverage",
+    breaches: order_coverage.breaches(
       rows: order_coverage_rows.rows(),
       told: order_coverage_rows.told(),
       sources: real_sources(),
-    )
-    == []
-    as "each variant of the types the map and the processes tell each other is in one row, whose test exists, is public and names it, or whose reason is a sentence"
+    ),
+  )
 }
 
 pub fn each_input_family_of_the_relation_table_is_read_from_its_type_and_covered_test() -> Nil {
@@ -302,13 +304,14 @@ pub fn each_input_family_of_the_relation_table_is_read_from_its_type_and_covered
   let families = order_coverage_rows.families(sources:)
   assert list.all(families, fn(family) { family.1 != [] })
     as "each family is read from the source: a type that is no longer there, or an arm no longer found, would leave one with no member"
-  assert order_coverage.breaches_of(
+  rule_report.check(
+    rule: "order_coverage",
+    breaches: order_coverage.breaches_of(
       rows: order_coverage_rows.family_rows(),
       families:,
       sources:,
-    )
-    == []
-    as "each member of each family is in one row, whose test exists, is public and names it, or whose reason is a sentence"
+    ),
+  )
 }
 
 pub fn every_row_of_the_maps_failure_tables_names_a_test_or_why_it_cannot_happen_test() -> Nil {
@@ -317,8 +320,10 @@ pub fn every_row_of_the_maps_failure_tables_names_a_test_or_why_it_cannot_happen
   let sources = real_sources()
   let assert Ok(map_file) =
     list.find(sources, fn(file) { file.path == map_path })
-  assert order_coverage.failure_breaches(file: map_file, sources:) == []
-    as "each row of the map's failure tables names a public test that exists or says cannot happen with its reason"
+  rule_report.check(
+    rule: "order_coverage",
+    breaches: order_coverage.failure_breaches(file: map_file, sources:),
+  )
 }
 
 pub fn every_type_name_in_a_failure_row_is_a_type_or_variant_in_src_test() -> Nil {
@@ -327,6 +332,8 @@ pub fn every_type_name_in_a_failure_row_is_a_type_or_variant_in_src_test() -> Ni
   let sources = real_sources()
   let assert Ok(map_file) =
     list.find(sources, fn(file) { file.path == map_path })
-  assert order_coverage.unknown_names(file: map_file, sources:) == []
-    as "each CamelCase name in a backtick of a failure row is a type or a variant declared in src"
+  rule_report.check(
+    rule: "order_coverage",
+    breaches: order_coverage.unknown_names(file: map_file, sources:),
+  )
 }

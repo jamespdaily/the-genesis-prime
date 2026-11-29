@@ -12,9 +12,9 @@
 import code_rule/let_assert.{Listed}
 import code_rule/planted
 import code_rule/repository
+import code_rule/rule_report
 import code_rule/source.{type SourceFile}
 import code_rule/syntax
-import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/string
@@ -409,10 +409,5 @@ pub fn every_let_assert_of_src_and_dev_has_a_message_and_stays_within_its_ceilin
       listed: let_assert.parse_list(source.read(let_assert.list_path)),
       most_rows: let_assert.most_rows,
     )
-  assert breaches == []
-    as {
-      int.to_string(list.length(breaches))
-      <> " breaches, the first: "
-      <> string.inspect(list.first(breaches))
-    }
+  rule_report.check_breaches(rule: "let_assert", breaches:)
 }
