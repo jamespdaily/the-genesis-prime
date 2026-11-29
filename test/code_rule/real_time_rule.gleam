@@ -1,3 +1,9 @@
+//// The real-time rule: what a test may not do about time and order. Its first part is the
+//// real-clock scan; the table `Rule` holds the rows beside it: a probe of an eventual state
+//// outside `event_wait.until` (`EventualProbe`), a test body outside `owned_test.run`
+//// (`TestBody`) and a pong read outside the list (`PongBarrier`); each is described where
+//// its section starts.
+////
 //// The real-clock rule: a test file under `test/` names no source of real time
 //// and sets no short deadline in a setting a process runs by, unless it is on
 //// the exception list with its reason. A test on the real clock fails by the
@@ -88,12 +94,15 @@
 ////   to `process.call` or `actor.call`.
 
 import code_rule/erlang_calls
+import code_rule/list_file
+import code_rule/repository
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
 import glance
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/string
 
 /// A file the rule does not read, and why.
@@ -203,7 +212,7 @@ const erlang_timers = [
 
 /// Each source of real time and each short deadline a Gleam file names, at its
 /// line, in line order.
-pub fn breaches(file: SourceFile) -> List(Breach) {
+pub fn clock_breaches(file: SourceFile) -> List(Breach) {
   let module = syntax.parse(file)
   list.flatten([
     named_sources(module),
@@ -251,7 +260,7 @@ pub fn breaches_outside(
 ) -> List(Breach) {
   let found =
     list.append(
-      list.map(gleam_files, fn(file) { #(file.path, breaches(file)) }),
+      list.map(gleam_files, fn(file) { #(file.path, clock_breaches(file)) }),
       list.map(erlang_files, fn(file) { #(file.path, erlang_breaches(file)) }),
     )
   let listed_paths = list.map(listed, fn(exception) { exception.path })
@@ -613,4 +622,385 @@ pub fn genuine_real_time() -> List(Exception) {
 /// Every listed file.
 pub fn exceptions() -> List(Exception) {
   genuine_real_time()
+}
+
+// ── The rows of the real-time rule ──────────────────────────────────────────
+
+/// One row of the rule's table beside the real-clock scan above: what else a test may not
+/// do about time and order.
+pub type Rule {
+  /// A probe of an eventual state (a monitor, a queued message, a closed port) outside a
+  /// closure given to `event_wait.until`, which looks again until the state holds.
+  EventualProbe
+  /// A public test function that does not start with `use <- owned_test.run(`.
+  TestBody
+  /// A pong read (`game_client.read_until_pong`, `read_through_pong`) in a function not on
+  /// the list `listed`, a listed function that reads none, and a list that is not exactly
+  /// `most_rows` long, in order, once each.
+  PongBarrier(listed: List(Listed), most_rows: Int)
+}
+
+/// The rows the real tests are checked against: the pong list read from its file.
+pub fn rules() -> List(Rule) {
+  [
+    EventualProbe,
+    TestBody,
+    PongBarrier(listed: parse_list(text: source.read(list_path)), most_rows:),
+  ]
+}
+
+/// Every place the files break the row.
+pub fn breaches(
+  rule rule: Rule,
+  files files: List(SourceFile),
+) -> List(Breach) {
+  case rule {
+    EventualProbe -> list.flat_map(files, probe_breaches)
+    TestBody -> list.flat_map(files, test_body_breaches)
+    PongBarrier(listed:, most_rows:) ->
+      pong_breaches(files:, listed:, most_rows:)
+  }
+}
+
+/// The breaches of every row in the files of the test directory.
+pub fn real_breaches(rule rule: Rule) -> List(Breach) {
+  breaches(rule:, files: repository.sources(["test"]))
+}
+
+// ── The eventual probes ─────────────────────────────────────────────────────
+//
+// A test looks at an eventual state only inside `event_wait.until`: a monitor a process
+// sets, a message it takes from its mailbox, a port that closes becomes true some time
+// after the event the test last saw, so an assert on it at that moment passes or fails by
+// timing. Two probes are no breach outside a wait, since their state is not eventual: a
+// probe of the test's own mailbox (`process.self()`), and a probe of a process
+// `mailbox_support.settled` returned. A probe in a helper is a breach too: the helper
+// cannot tell whether its caller waits, so the helper takes the wait inside itself.
+
+/// The modules the probes belong to, and the probes of each.
+const probes = [
+  #("mailbox_support", [
+    "monitored", "queued", "tagged", "tagged_by_reference", "call_waiting_from",
+  ]),
+  #("login_client", ["refused"]),
+]
+
+/// Each call of a probe in the file that is outside every closure given to
+/// `event_wait.until`, at the line of the probe. A probe of `process.self()` or
+/// of a `mailbox_support.settled` process is left out.
+fn probe_breaches(file: SourceFile) -> List(Breach) {
+  let module = syntax.parse(file)
+  let calls = syntax.calls(module)
+  let waits = waiting_closures(module, calls)
+  let exempt = probes_of_settled_state(module, calls)
+  list.flat_map(probes, fn(probe) {
+    let #(from, named) = probe
+    syntax.references_to(module:, from: [from], named:)
+  })
+  |> list.map(syntax.location_of)
+  |> list.filter(fn(location) {
+    !list.any(waits, contains(_, location)) && !list.contains(exempt, location)
+  })
+  |> list.map(fn(location) {
+    Breach(
+      path: file.path,
+      line: syntax.line_of(file.text, location.start),
+      rule: "a probe of an eventual state outside a closure given to `event_wait.until`",
+    )
+  })
+  |> list.sort(fn(first, second) { int.compare(first.line, second.line) })
+}
+
+/// The span of each closure that is an argument of a call of `event_wait.until`.
+fn waiting_closures(
+  module: glance.Module,
+  calls: List(syntax.Call),
+) -> List(glance.Span) {
+  let until_locations =
+    syntax.references_to(module:, from: ["event_wait"], named: ["until"])
+    |> list.map(syntax.location_of)
+  list.flat_map(calls, fn(call) {
+    case list.contains(until_locations, call.function) {
+      True -> closures(call.arguments)
+      False -> []
+    }
+  })
+}
+
+/// Where the function of each call is written whose first argument is a call of
+/// `process.self` or of `mailbox_support.settled`.
+fn probes_of_settled_state(
+  module: glance.Module,
+  calls: List(syntax.Call),
+) -> List(glance.Span) {
+  let settled_locations =
+    list.append(
+      syntax.references_to(module:, from: ["mailbox_support"], named: [
+        "settled",
+      ]),
+      syntax.references_to(module:, from: ["gleam/erlang/process"], named: [
+        "self",
+      ]),
+    )
+    |> list.map(syntax.location_of)
+  list.filter_map(calls, fn(call) {
+    case call.arguments {
+      [first, ..] ->
+        case called_function(first) {
+          Some(function) ->
+            case list.contains(settled_locations, function) {
+              True -> Ok(call.function)
+              False -> Error(Nil)
+            }
+          None -> Error(Nil)
+        }
+      [] -> Error(Nil)
+    }
+  })
+}
+
+/// Where the function is written when the argument is a call.
+fn called_function(
+  argument: glance.Field(glance.Expression),
+) -> Option(glance.Span) {
+  case argument {
+    glance.LabelledField(item: glance.Call(function:, ..), ..)
+    | glance.UnlabelledField(glance.Call(function:, ..)) ->
+      Some(syntax.span_of(function))
+    glance.LabelledField(..)
+    | glance.UnlabelledField(..)
+    | glance.ShorthandField(..) -> None
+  }
+}
+
+fn closures(
+  arguments: List(glance.Field(glance.Expression)),
+) -> List(glance.Span) {
+  list.filter_map(arguments, fn(argument) {
+    case argument {
+      glance.LabelledField(item: glance.Fn(location:, ..), ..)
+      | glance.UnlabelledField(glance.Fn(location:, ..)) -> Ok(location)
+      glance.LabelledField(..)
+      | glance.UnlabelledField(..)
+      | glance.ShorthandField(..) -> Error(Nil)
+    }
+  })
+}
+
+fn contains(outer: glance.Span, inner: glance.Span) -> Bool {
+  outer.start <= inner.start && inner.end <= outer.end
+}
+
+// ── The test body ───────────────────────────────────────────────────────────
+
+/// Each public test function in the file whose body does not start inside the helper.
+fn test_body_breaches(file: SourceFile) -> List(Breach) {
+  syntax.parse(file).functions
+  |> list.sort(fn(first, second) {
+    int.compare(
+      first.definition.location.start,
+      second.definition.location.start,
+    )
+  })
+  |> list.filter(fn(definition) {
+    let function = definition.definition
+    function.publicity == glance.Public
+    && string.ends_with(function.name, "_test")
+    && !starts_inside_the_helper(function.body)
+  })
+  |> list.map(fn(definition) {
+    Breach(
+      path: file.path,
+      line: syntax.line_of(file.text, definition.definition.location.start),
+      rule: "a test body that does not start with `use <- owned_test.run(`",
+    )
+  })
+}
+
+fn starts_inside_the_helper(body: List(glance.Statement)) -> Bool {
+  case body {
+    [
+      glance.Use(
+        patterns: [],
+        function: glance.Call(
+          function: glance.FieldAccess(
+            container: glance.Variable(name: "owned_test", ..),
+            label: "run",
+            ..,
+          ),
+          ..,
+        ),
+        ..,
+      ),
+      ..
+    ] -> True
+    [glance.Use(..), ..]
+    | [glance.Assignment(..), ..]
+    | [glance.Assert(..), ..]
+    | [glance.Expression(_), ..]
+    | [] -> False
+  }
+}
+
+// ── The pong barrier ────────────────────────────────────────────────────────
+//
+// A pong proves only that the connection took what the test sent, not that another
+// process's news has arrived, and a test that treated it as proof failed at random when
+// that news took one more hop (`game_wire_support.read_settled` waits for it). The list
+// holds the functions not yet moved, and can only shrink: one `module function` row per
+// function that holds the read, sorted, once each; the row of a function that reads no
+// pong is a breach; `most_rows` is the list's length, exactly. The exempt:
+// `game_wire_support`'s `read_settled`, which is made of pongs, and the module
+// `game_wire_settled_test`, which shows what a pong read misses. A row for a helper that
+// tests call covers every test that calls it. `game_client.read_until`, which names its
+// frame, and the pongs the bots in `dev` read inside themselves are not read.
+
+/// A function on the list: its module (as `syntax.module_name` writes it), its name, and its
+/// row's line of the list file (from 1).
+pub type Listed {
+  Listed(module: String, function: String, line: Int)
+}
+
+/// The list of functions that may still read a pong.
+pub const list_path = "test/code_rule/pong_barriers.txt"
+
+/// The most rows the list may hold: its length now.
+pub const most_rows = 49
+
+/// The module the settled read is tried in, whose pongs show what a pong read misses.
+const primitive_module = "game_wire_settled_test"
+
+/// The one function of `game_wire_support` that is made of pongs.
+const primitive_function = #("game_wire_support", "read_settled")
+
+/// The functions of `game_client` that read to a pong.
+const pong_reads = ["read_until_pong", "read_through_pong"]
+
+/// The list as its file writes it: `module function` on each line.
+pub fn parse_list(text text: String) -> List(Listed) {
+  list_file.pairs(text:, what: "is not module and function")
+  |> list.map(fn(row) { Listed(module: row.0, function: row.1, line: row.2) })
+}
+
+/// One pong read: the module and function it is in, and where it is written.
+type Read {
+  Read(module: String, function: String, path: String, line: Int)
+}
+
+/// Each pong read in a test outside the list, each row of the list that
+/// no pong read answers, and the faults of the list itself.
+fn pong_breaches(
+  files files: List(SourceFile),
+  listed listed: List(Listed),
+  most_rows most_rows: Int,
+) -> List(Breach) {
+  let reads =
+    list.flat_map(files, reads_of)
+    |> list.filter(fn(read) {
+      #(read.module, read.function) != primitive_function
+    })
+  let unlisted =
+    list.filter(reads, fn(read) {
+      !list.any(listed, fn(row) {
+        row.module == read.module && row.function == read.function
+      })
+    })
+    |> list.map(fn(read) {
+      Breach(
+        path: read.path,
+        line: read.line,
+        rule: "a pong read in a test: read with `game_wire_support.read_settled`, which waits for the processes that read the clock, or `await_settled` for a named frame",
+      )
+    })
+  let stale =
+    list.filter(listed, fn(row) {
+      !list.any(reads, fn(read) {
+        row.module == read.module && row.function == read.function
+      })
+    })
+    |> list.map(fn(row) {
+      list_file.breach(
+        path: list_path,
+        line: row.line,
+        name: row.module <> " " <> row.function,
+        what: "reads no pong: take its row off the list",
+      )
+    })
+  list.flatten([unlisted, stale, list_breaches(listed:, most_rows:)])
+}
+
+/// Every pong read of the file when it is a test module, in the order written.
+fn reads_of(file: SourceFile) -> List(Read) {
+  let module_name = syntax.module_name(file.path)
+  let read_here =
+    string.starts_with(file.path, "test/") && module_name != primitive_module
+  case read_here {
+    False -> []
+    True -> {
+      let module = syntax.parse(file)
+      let functions = syntax.function_starts(module)
+      let starts =
+        syntax.references_to(module:, from: ["game_client"], named: pong_reads)
+        |> list.map(fn(reference) { syntax.location_of(reference).start })
+      list.map2(
+        starts,
+        syntax.lines_of(text: file.text, byte_offsets: starts),
+        fn(start, line) {
+          Read(
+            module: module_name,
+            function: syntax.enclosing(functions:, offset: start),
+            path: file.path,
+            line:,
+          )
+        },
+      )
+    }
+  }
+}
+
+/// A breach at the last row when the list holds more or fewer than `most_rows`, and one at
+/// each row that is not after the row before it.
+fn list_breaches(
+  listed listed: List(Listed),
+  most_rows most_rows: Int,
+) -> List(Breach) {
+  let too_many =
+    list_file.past_the_most(
+      rows: listed,
+      most_rows:,
+      path: list_path,
+      line: fn(row) { row.line },
+      name: fn(row) { row.module <> " " <> row.function },
+      what: "is past the "
+        <> int.to_string(most_rows)
+        <> " rows the list may hold: move the function onto the settled read instead of listing it",
+    )
+  let disordered =
+    list_file.disordered(
+      rows: listed,
+      compare: fn(first: Listed, second: Listed) {
+        string.compare(first.module, second.module)
+        |> order.break_tie(string.compare(first.function, second.function))
+      },
+      path: list_path,
+      line: fn(row) { row.line },
+      name: fn(row) { row.module <> " " <> row.function },
+      what: "is out of order or repeated: keep one row per function, sorted by module and then function",
+    )
+  let too_few =
+    list_file.under_the_most(
+      rows: listed,
+      most_rows:,
+      path: list_path,
+      line: fn(row) { row.line },
+      name: fn(row) { row.module <> " " <> row.function },
+      what: "is the last of "
+        <> int.to_string(list.length(listed))
+        <> " rows, under the "
+        <> int.to_string(most_rows)
+        <> " the list may hold: lower `most_rows` to "
+        <> int.to_string(list.length(listed))
+        <> ", so a gone row is no slack for a new function",
+    )
+  list.flatten([too_many, too_few, disordered])
 }

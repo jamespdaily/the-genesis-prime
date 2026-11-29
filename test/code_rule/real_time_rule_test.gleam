@@ -1,4 +1,4 @@
-//// The real-clock rule. Expected values are the rule of the writing-tests
+//// The real-time rule. Expected values are the rule of the writing-tests
 //// skill: a test never depends on the real clock (a process on the operating
 //// system's timers, a sleep, a wait bounded by a real time) and never runs under
 //// a production time limit shorter than its own deadline, 30 s
@@ -8,11 +8,13 @@
 //// none left is one. Every case is planted in a made-up file.
 
 import code_rule/planted
-import code_rule/real_clock.{Exception}
+import code_rule/real_time_rule.{Exception, Listed}
 import code_rule/repository
+import code_rule/rule_report
 import code_rule/source
 import code_rule/syntax
 import glance
+import gleam/int
 import gleam/list
 import gleam/string
 import owned_test
@@ -46,7 +48,7 @@ fn planted_lines(body: List(String)) -> List(String) {
 
 fn breach_lines(source_lines: List(String)) -> List(Int) {
   planted.file("test/planted_test.gleam", source_lines)
-  |> real_clock.breaches
+  |> real_time_rule.clock_breaches
   |> planted.lines
 }
 
@@ -257,7 +259,7 @@ pub fn a_helper_in_a_support_module_that_names_real_time_is_a_breach_test() -> N
       "  script.operating_system",
       "}",
     ])
-  let assert [breach] = real_clock.breaches(file)
+  let assert [breach] = real_time_rule.clock_breaches(file)
     as "expected exactly one breach"
   assert breach.path == "test/planted_support.gleam"
   assert breach.line == 4
@@ -407,8 +409,8 @@ pub fn a_new_test_that_reaches_real_time_through_login_support_servers_settings_
   // The repository's own files are absent here, so each listed path is also
   // reported as no file; only the planted file's breach is read.
   let found =
-    real_clock.breaches_outside(
-      listed: real_clock.exceptions(),
+    real_time_rule.breaches_outside(
+      listed: real_time_rule.exceptions(),
       gleam_files: [planted_test],
       erlang_files: [],
     )
@@ -425,8 +427,9 @@ pub fn each_entry_point_is_a_public_function_of_its_support_module_and_a_breach_
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let sources = repository.sources(["test"])
-  assert real_clock.entry_points() != [] as "the rule names its entry points"
-  list.each(real_clock.entry_points(), fn(entry) {
+  assert real_time_rule.entry_points() != []
+    as "the rule names its entry points"
+  list.each(real_time_rule.entry_points(), fn(entry) {
     let path = "test/" <> entry.module <> ".gleam"
     let assert Ok(file) = list.find(sources, fn(file) { file.path == path })
       as { path <> " is a support module under test/" }
@@ -445,7 +448,7 @@ pub fn each_entry_point_is_a_public_function_of_its_support_module_and_a_breach_
         "  " <> entry.module <> "." <> entry.function <> "()",
         "}",
       ])
-    assert planted.lines(real_clock.breaches(caller)) == [4]
+    assert planted.lines(real_time_rule.clock_breaches(caller)) == [4]
       as { entry.module <> "." <> entry.function <> " called is a breach" }
   })
 }
@@ -453,7 +456,7 @@ pub fn each_entry_point_is_a_public_function_of_its_support_module_and_a_breach_
 /// An Erlang file's breach lines.
 fn erlang_lines(source_lines: List(String)) -> List(Int) {
   planted.file("test/planted_ffi.erl", source_lines)
-  |> real_clock.erlang_breaches
+  |> real_time_rule.erlang_breaches
   |> planted.lines
 }
 
@@ -763,7 +766,7 @@ pub fn a_listed_file_is_no_breach_and_a_listed_file_with_none_left_is_a_breach_t
   list.each(rows, fn(row) {
     let #(listed_files, files, erlang_files, expected, reason) = row
     let found =
-      real_clock.breaches_outside(
+      real_time_rule.breaches_outside(
         listed: listed_files,
         gleam_files: files,
         erlang_files:,
@@ -788,10 +791,537 @@ pub fn the_repository_has_no_breach_test() -> Nil {
   use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
   let breaches =
-    real_clock.breaches_outside(
-      listed: real_clock.exceptions(),
+    real_time_rule.breaches_outside(
+      listed: real_time_rule.exceptions(),
       gleam_files: repository.sources(["test"]),
       erlang_files: repository.erlang_sources(["test"]),
     )
   assert breaches == []
+}
+
+// ── The rows of the real-time rule ──────────────────────────────────────────
+
+/// One planted case: the rule's row, the files read, the lines it reports and why.
+type Case {
+  Case(
+    rule: real_time_rule.Rule,
+    files: List(source.SourceFile),
+    expected: List(Int),
+    reason: String,
+  )
+}
+
+/// The planted test file of the probe cases: the imports, then the body's lines inside one
+/// function, so each case states only what differs. The first body line is line 7.
+fn probe_lines(body: List(String)) -> List(String) {
+  list.flatten([
+    [
+      "import event_wait",
+      "import login_client",
+      "import mailbox_support",
+      "import other",
+      "",
+      "pub fn planted() {",
+    ],
+    body,
+    ["}"],
+  ])
+}
+
+fn probe_case(
+  lines: List(String),
+  expected: List(Int),
+  reason: String,
+) -> Case {
+  Case(
+    real_time_rule.EventualProbe,
+    [planted.file("test/planted_test.gleam", lines)],
+    expected,
+    reason,
+  )
+}
+
+fn probe_body_case(
+  body: List(String),
+  expected: List(Int),
+  reason: String,
+) -> Case {
+  probe_case(probe_lines(body), expected, reason)
+}
+
+/// A planted test module `test/planted_test.gleam` whose one function `a_test` runs `body`
+/// (its first line is line 5), after the imports given.
+fn module_reading(
+  imports imports: List(String),
+  body body: List(String),
+) -> source.SourceFile {
+  planted.file(
+    "test/planted_test.gleam",
+    list.flatten([imports, [""], ["pub fn a_test() {"], body, ["}"]]),
+  )
+}
+
+const read = "  game_client.read_until_pong(game:, have:, number: 1)"
+
+fn pong_case(
+  file: source.SourceFile,
+  listed: List(real_time_rule.Listed),
+  most_rows: Int,
+  expected: List(Int),
+  reason: String,
+) -> Case {
+  Case(
+    real_time_rule.PongBarrier(listed:, most_rows:),
+    [file],
+    expected,
+    reason,
+  )
+}
+
+fn body_case(lines: List(String), expected: List(Int), reason: String) -> Case {
+  Case(
+    real_time_rule.TestBody,
+    [planted.file("test/planted_test.gleam", lines)],
+    expected,
+    reason,
+  )
+}
+
+fn time_cases() -> List(Case) {
+  let whole_server = ["import game_client", "import login_support"]
+  let reading =
+    module_reading(
+      imports: ["import game_client", "import login_support"],
+      body: [read],
+    )
+  let both =
+    planted.file("test/planted_test.gleam", [
+      "import game_client",
+      "import login_support",
+      "",
+      "pub fn a_test() {",
+      read,
+      "}",
+      "",
+      "pub fn b_test() {",
+      read,
+      "}",
+    ])
+  let silent =
+    module_reading(
+      imports: ["import game_client", "import login_support"],
+      body: ["  Nil"],
+    )
+  let row = fn(function, line) {
+    Listed(module: "planted_test", function:, line:)
+  }
+  [
+    probe_body_case(
+      [
+        "  event_wait.until(\"the monitor\", fn() {",
+        "    mailbox_support.monitored(pid) == []",
+        "  })",
+      ],
+      [],
+      "a probe in the closure of the wait",
+    ),
+    probe_body_case(
+      [
+        "  event_wait.until(\"the queue\", fn() {",
+        "    list.any(pids, fn(pid) { mailbox_support.queued(pid) == 0 })",
+        "  })",
+      ],
+      [],
+      "a probe in a closure inside the wait's closure",
+    ),
+    probe_body_case(
+      [
+        "  event_wait.until(\"the port\", fn() { login_client.refused(port) })",
+      ],
+      [],
+      "the refused-port probe in the closure of the wait",
+    ),
+    probe_case(
+      [
+        "import event_wait as waiting",
+        "import mailbox_support as mailbox",
+        "",
+        "pub fn planted() {",
+        "  waiting.until(\"x\", fn() { mailbox.queued(pid) == 0 })",
+        "}",
+      ],
+      [],
+      "both modules imported under an alias",
+    ),
+    probe_case(
+      [
+        "import event_wait.{until}",
+        "import mailbox_support.{queued}",
+        "",
+        "pub fn planted() {",
+        "  until(\"x\", fn() { queued(pid) == 0 })",
+        "}",
+      ],
+      [],
+      "both functions imported unqualified",
+    ),
+    probe_case(
+      [
+        "import gleam/erlang/process",
+        "import mailbox_support",
+        "",
+        "pub fn planted() {",
+        "  assert mailbox_support.queued(process.self()) == 0",
+        "}",
+      ],
+      [],
+      "a probe of the test's own mailbox",
+    ),
+    probe_case(
+      [
+        "import gleam/erlang/process as p",
+        "import mailbox_support as mailbox",
+        "",
+        "pub fn planted() {",
+        "  assert mailbox.tagged(pid: p.self(), tag: tag) == 0",
+        "}",
+      ],
+      [],
+      "a probe of the test's own mailbox, both modules under an alias",
+    ),
+    probe_case(
+      [
+        "import mailbox_support",
+        "",
+        "pub fn planted() {",
+        "  assert mailbox_support.monitored(mailbox_support.settled(pid)) == []",
+        "}",
+      ],
+      [],
+      "a probe of a process that has taken what it was sent",
+    ),
+    probe_case(
+      [
+        "import mailbox_support.{settled}",
+        "",
+        "pub fn planted() {",
+        "  assert mailbox_support.queued(pid: settled(pid)) == 0",
+        "}",
+      ],
+      [],
+      "a settled process given by label, `settled` imported unqualified",
+    ),
+    probe_body_case(
+      ["  assert mailbox_support.monitored(pid) == []"],
+      [7],
+      "monitored",
+    ),
+    probe_body_case(
+      ["  assert mailbox_support.queued(pid) == 0"],
+      [7],
+      "queued",
+    ),
+    probe_body_case(
+      ["  assert mailbox_support.tagged(pid, tag) == 0"],
+      [7],
+      "tagged",
+    ),
+    probe_body_case(
+      ["  assert mailbox_support.tagged_by_reference(pid) == 0"],
+      [7],
+      "tagged_by_reference",
+    ),
+    probe_body_case(
+      ["  assert mailbox_support.call_waiting_from(pid:, caller:)"],
+      [7],
+      "call_waiting_from",
+    ),
+    probe_body_case(["  assert login_client.refused(port)"], [7], "refused"),
+    probe_body_case(
+      [
+        "  list.each(pids, fn(pid) {",
+        "    assert mailbox_support.monitored(pid) == []",
+        "  })",
+      ],
+      [8],
+      "a closure given to another function",
+    ),
+    probe_body_case(
+      [
+        "  event_wait.until(\"x\", fn() { True })",
+        "  assert mailbox_support.tagged(pid, tag) == 0",
+      ],
+      [8],
+      "a probe after the wait has ended",
+    ),
+    probe_body_case(
+      [
+        "  let taken = mailbox_support.settled(pid)",
+        "  assert mailbox_support.queued(taken) == 0",
+      ],
+      [8],
+      "a settled pid held in a variable is not the settled form: the process may have been sent more since",
+    ),
+    probe_body_case(
+      [
+        "  let waiting = mailbox_support.call_waiting_from(pid:, caller:)",
+        "  mailbox_support.queued(pid) + mailbox_support.queued(caller)",
+      ],
+      [7, 8, 8],
+      "every probe, a line once for each",
+    ),
+    probe_case(
+      [
+        "import login_client",
+        "",
+        "fn gone(port) {",
+        "  login_client.refused(port)",
+        "}",
+      ],
+      [4],
+      "a probe in a helper is a breach since the caller waits for the helper, not the probe",
+    ),
+    probe_body_case(
+      ["  assert other.queued(pid) == 0"],
+      [],
+      "a module that is not the probe's",
+    ),
+    probe_body_case(
+      ["  assert queued(pid) == 0"],
+      [],
+      "a function of the file's own",
+    ),
+    probe_body_case(
+      ["  assert mailbox_support.drain(subject) == []"],
+      [],
+      "a function of the probe's module that is no probe",
+    ),
+    body_case(
+      [
+        "import owned_test", "", "pub fn short_test() {",
+        "  use <- owned_test.run(5000)", "  assert 1 == 1", "}", "",
+        "pub fn long_test() {", "  use <- owned_test.run(60_000)",
+        "  assert 1 == 1", "}",
+      ],
+      [],
+      "a test that starts inside the helper is not a breach",
+    ),
+    body_case(
+      [
+        "import owned_test", "", "pub fn bare_test() {", "  assert 1 == 1", "}",
+        "", "pub fn late_test() {", "  let value = 1",
+        "  use <- owned_test.run(5000)", "  assert value == 1", "}", "",
+        "pub fn other_helper_test() {", "  use <- other.run(5000)",
+        "  assert 1 == 1", "}", "", "pub fn conforming_test() {",
+        "  use <- owned_test.run(5000)", "  assert 1 == 1", "}",
+      ],
+      [3, 7, 13],
+      "a public test that does not start inside the helper is a breach at its line",
+    ),
+    body_case(
+      [
+        "fn private_test() {", "  assert 1 == 1", "}", "", "pub fn helper() {",
+        "  assert 1 == 1", "}", "", "pub fn test_prefix() {", "  assert 1 == 1",
+        "}", "", "pub fn main() {", "  Nil", "}",
+      ],
+      [],
+      "a private function and a public function that is not a test are ignored",
+    ),
+    pong_case(
+      module_reading(imports: whole_server, body: [read]),
+      [],
+      1,
+      [5],
+      "the qualified `game_client.read_until_pong` is a breach at its line",
+    ),
+    pong_case(
+      module_reading(imports: whole_server, body: [
+        "  game_client.read_through_pong(game:, have:, number: 1)",
+      ]),
+      [],
+      1,
+      [5],
+      "`read_through_pong` is a breach as well",
+    ),
+    pong_case(
+      module_reading(
+        imports: [
+          "import game_client.{read_until_pong}",
+          "import login_support",
+        ],
+        body: ["  read_until_pong(game:, have:, number: 1)"],
+      ),
+      [],
+      1,
+      [5],
+      "the unqualified imported form is a breach",
+    ),
+    pong_case(
+      module_reading(
+        imports: ["import game_client", "import game_wire_support"],
+        body: [read],
+      ),
+      [],
+      1,
+      [5],
+      "a module that imports `game_wire_support` is a whole-server module too",
+    ),
+    pong_case(
+      module_reading(imports: ["import game_client"], body: [read]),
+      [],
+      1,
+      [4],
+      "a module that imports neither `login_support` nor `game_wire_support` is read too",
+    ),
+    pong_case(
+      planted.file("test/x_support.gleam", [
+        "import game_client",
+        "",
+        "pub fn read_after(game game, have have) {",
+        read,
+        "}",
+      ]),
+      [],
+      1,
+      [4],
+      "a support module's helper that reads a pong is a breach as well",
+    ),
+    pong_case(
+      planted.file("test/game_wire_support.gleam", [
+        "import game_client",
+        "",
+        "pub fn read_settled() {",
+        read,
+        "}",
+        "",
+        "pub fn press_and_fire() {",
+        read,
+        "}",
+      ]),
+      [],
+      1,
+      [8],
+      "`game_wire_support`'s `read_settled` is made of pongs, but its other functions are not exempt",
+    ),
+    pong_case(
+      planted.file("test/game_wire_settled_test.gleam", [
+        "import game_client",
+        "import login_support",
+        "",
+        "pub fn a_test() {",
+        read,
+        "}",
+      ]),
+      [],
+      1,
+      [],
+      "the primitive's own tests read a pong, to show what it misses",
+    ),
+    pong_case(
+      module_reading(imports: whole_server, body: [read]),
+      [row("a_test", 1)],
+      1,
+      [],
+      "a function on the list may read a pong",
+    ),
+    pong_case(
+      module_reading(imports: whole_server, body: [
+        "  game_client.read_until(game:, have:, found: fn(_) { True })",
+      ]),
+      [],
+      1,
+      [],
+      "a read to a named frame is no pong read",
+    ),
+    pong_case(
+      both,
+      [row("a_test", 1), row("b_test", 2)],
+      1,
+      [2],
+      "a second row past the most of 1 is a breach at that row",
+    ),
+    pong_case(
+      both,
+      [row("a_test", 1), row("b_test", 2)],
+      3,
+      [2],
+      "fewer rows than the most is a breach at the last row, so a gone row is no slack",
+    ),
+    pong_case(
+      reading,
+      [row("a_test", 1), row("a_test", 2)],
+      2,
+      [2],
+      "a repeated row is a breach at the repeat",
+    ),
+    pong_case(
+      both,
+      [row("b_test", 1), row("a_test", 2)],
+      2,
+      [2],
+      "a row out of order is a breach at it",
+    ),
+    pong_case(
+      silent,
+      [row("a_test", 1)],
+      1,
+      [1],
+      "a row for a function that reads no pong is a stale row, a breach at its line",
+    ),
+    pong_case(
+      reading,
+      [Listed(module: "gone_test", function: "a_test", line: 1)],
+      1,
+      [1, 5],
+      "a row for a module that is gone is stale, and the read it never covered is a breach",
+    ),
+  ]
+}
+
+pub fn a_merged_rule_refuses_every_breach_its_old_rules_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  list.each(time_cases(), fn(row) {
+    let found = real_time_rule.breaches(rule: row.rule, files: row.files)
+    assert list.sort(planted.lines(found), int.compare) == row.expected
+      as row.reason
+    let paths = list.map(row.files, fn(file) { file.path })
+    assert list.all(found, fn(breach) {
+      list.contains(paths, breach.path)
+      || breach.path == real_time_rule.list_path
+    })
+      as {
+        row.reason
+        <> ": a breach of the list is at the list's path and the rest at the file's"
+      }
+  })
+}
+
+pub fn a_probe_breach_names_the_file_and_the_rule_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let file =
+    planted.file(
+      "test/planted_test.gleam",
+      probe_lines(["  assert mailbox_support.queued(pid) == 0"]),
+    )
+  let assert [breach] =
+    real_time_rule.breaches(rule: real_time_rule.EventualProbe, files: [file])
+    as "expected exactly one breach"
+  assert breach.path == "test/planted_test.gleam"
+  assert string.contains(breach.rule, "event_wait.until")
+}
+
+pub fn no_test_file_breaks_a_row_of_the_real_time_rule_test() -> Nil {
+  // Deadline: the bodies read the test directory once for the whole run, which the other
+  // rules share; the three rows took under 1 s together in three runs alone.
+  use <- owned_test.run(20_000)
+  use <- unitest.tag("code_rule")
+  rule_report.check_breaches(
+    rule: "real_time_rule",
+    breaches: list.flat_map(
+      real_time_rule.rules(),
+      real_time_rule.real_breaches,
+    ),
+  )
 }
