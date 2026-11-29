@@ -16,7 +16,7 @@ import game_connection_support as support
 import genesis_prime/client_connection
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/effects as connection_effects
+import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/state.{type Session, InWorld}
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
 import genesis_prime/game/world_entry
@@ -231,8 +231,8 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
         on_units: dict.from_list([#(source().cast_id, [held])]),
       ),
     )
-  let #(_, _, left) =
-    connection_effects.world_left(
+  let #(_, _, left_by_the_unit) =
+    connection_leave.left(
       session: support.session_in(status: InWorld(
         holder: support.holder(),
         entered: leaving,
@@ -240,6 +240,8 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
       now: Now(monotonic_ms: 0, filetime: 0),
       entered: leaving,
     )
+  // The character cancels its timers after the unit's leave (`character_rule` `left_behind`).
+  let left = list.append(left_by_the_unit, state.stay_timers_cancelled())
   let tell = told_to_the_ally(change: PlayerChangeEnds(from:, source: source()))
   let index_of = fn(
     wanted: fn(Effect(step.ConnectionEffect(client_connection.Request))) -> Bool,

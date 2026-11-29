@@ -23,6 +23,7 @@ import genesis_prime/game/ability_book
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting as connection_casting
+import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/state.{type Settings, Settings}
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/link as game_link
@@ -3857,6 +3858,7 @@ pub fn session_in(status status: state.Status) -> state.Session {
     move_seq: 0,
     report_seq: 0,
     standing: connection_casting.standing_changed,
+    unit_leaves: connection_leave.left,
     held: [],
     paused: False,
     status:,

@@ -684,24 +684,7 @@ fn a_pick_of_amps() -> intent_character.Intent {
 fn is_log(out: Out) -> Bool {
   case out {
     Log(..) -> True
-    ToLink(..)
-    | ToUnit(..)
-    | character_rule.Draw(..)
-    | character_rule.SaveDone(..)
-    | character_rule.Ends(..)
-    | character_rule.StopsWaiting
-    | character_rule.WaitsForTheStop
-    | character_rule.Ask(..)
-    | character_rule.StartsSaveTimer
-    | character_rule.StartsQuestResetTimer(..)
-    | character_rule.MovesQuestDeadline(..)
-    | character_rule.Chatted(..)
-    | character_rule.RunCommand(..)
-    | character_rule.MovesItemExpiry(..)
-    | character_rule.Breaks(..)
-    | character_rule.AskMap(..)
-    | character_rule.Joins(..)
-    | character_rule.CancelsStayTimers -> False
+    _ -> False
   }
 }
 
@@ -1738,7 +1721,7 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a leave with no answer in time ends the connection",
       leaving_map,
       character_ask.NoAnswerInTime,
-      character_ask.Lost(text: "the map gave no answer in time"),
+      character_ask.Unanswered(text: "the map gave no answer in time"),
     ),
     #(
       "a leave met by the server stopping",
@@ -1766,25 +1749,25 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a load with the store unavailable",
       character_ask.Loading,
       character_ask.Answered(answer: store.Unavailable),
-      character_ask.Lost(text: "the store is unavailable"),
+      character_ask.Unanswered(text: "the store is unavailable"),
     ),
     #(
       "a load with the store not running",
       character_ask.Loading,
       character_ask.NotRunning,
-      character_ask.Lost(text: "the store was not running"),
+      character_ask.Unanswered(text: "the store was not running"),
     ),
     #(
       "a load whose store ended before it answered",
       character_ask.Loading,
       character_ask.EndedBeforeAnswer,
-      character_ask.Lost(text: "the store ended before it answered"),
+      character_ask.Unanswered(text: "the store ended before it answered"),
     ),
     #(
       "a load with no answer in time",
       character_ask.Loading,
       character_ask.NoAnswerInTime,
-      character_ask.Lost(text: "the store gave no answer in time"),
+      character_ask.Unanswered(text: "the store gave no answer in time"),
     ),
     #(
       "a load answered by a process it did not ask",
@@ -1802,19 +1785,19 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a join with the map not running",
       character_ask.Joining,
       character_ask.NotRunning,
-      character_ask.Lost(text: "the map was not running"),
+      character_ask.Unanswered(text: "the map was not running"),
     ),
     #(
       "a join whose map ended before it answered",
       character_ask.Joining,
       character_ask.EndedBeforeAnswer,
-      character_ask.Lost(text: "the map ended before it answered"),
+      character_ask.Unanswered(text: "the map ended before it answered"),
     ),
     #(
       "a join with no answer in time",
       character_ask.Joining,
       character_ask.NoAnswerInTime,
-      character_ask.Lost(text: "the map gave no answer in time"),
+      character_ask.Unanswered(text: "the map gave no answer in time"),
     ),
     #(
       "a join answered by a process it did not ask",
@@ -2749,95 +2732,25 @@ fn seen(outs: List(Out)) -> Seen {
     frames: list.flat_map(outs, fn(out) {
       case out {
         ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
-        ToLink(..)
-        | ToUnit(..)
-        | character_rule.Log(..)
-        | character_rule.Draw(..)
-        | character_rule.SaveDone(..)
-        | character_rule.Ends(..)
-        | character_rule.StopsWaiting
-        | character_rule.WaitsForTheStop
-        | character_rule.Ask(..)
-        | character_rule.StartsSaveTimer
-        | character_rule.StartsQuestResetTimer(..)
-        | character_rule.MovesQuestDeadline(..)
-        | character_rule.Chatted(..)
-        | character_rule.RunCommand(..)
-        | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..)
-        | character_rule.AskMap(..)
-        | character_rule.Joins(..)
-        | character_rule.CancelsStayTimers -> []
+        _ -> []
       }
     }),
     said: list.filter_map(outs, fn(out) {
       case out {
         ToUnit(unit_message.Say(said:)) -> Ok(said)
-        ToLink(..)
-        | ToUnit(..)
-        | character_rule.Log(..)
-        | character_rule.Draw(..)
-        | character_rule.SaveDone(..)
-        | character_rule.Ends(..)
-        | character_rule.StopsWaiting
-        | character_rule.WaitsForTheStop
-        | character_rule.Ask(..)
-        | character_rule.StartsSaveTimer
-        | character_rule.StartsQuestResetTimer(..)
-        | character_rule.MovesQuestDeadline(..)
-        | character_rule.Chatted(..)
-        | character_rule.RunCommand(..)
-        | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..)
-        | character_rule.AskMap(..)
-        | character_rule.Joins(..)
-        | character_rule.CancelsStayTimers -> Error(Nil)
+        _ -> Error(Nil)
       }
     }),
     chatted: list.filter_map(outs, fn(out) {
       case out {
         character_rule.Chatted(effect:) -> Ok(effect)
-        ToLink(..)
-        | ToUnit(..)
-        | character_rule.Log(..)
-        | character_rule.Draw(..)
-        | character_rule.SaveDone(..)
-        | character_rule.Ends(..)
-        | character_rule.StopsWaiting
-        | character_rule.WaitsForTheStop
-        | character_rule.Ask(..)
-        | character_rule.StartsSaveTimer
-        | character_rule.StartsQuestResetTimer(..)
-        | character_rule.MovesQuestDeadline(..)
-        | character_rule.RunCommand(..)
-        | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..)
-        | character_rule.AskMap(..)
-        | character_rule.Joins(..)
-        | character_rule.CancelsStayTimers -> Error(Nil)
+        _ -> Error(Nil)
       }
     }),
     command: list.any(outs, fn(out) {
       case out {
         character_rule.RunCommand(..) -> True
-        ToLink(..)
-        | ToUnit(..)
-        | character_rule.Log(..)
-        | character_rule.Draw(..)
-        | character_rule.SaveDone(..)
-        | character_rule.Ends(..)
-        | character_rule.StopsWaiting
-        | character_rule.WaitsForTheStop
-        | character_rule.Ask(..)
-        | character_rule.StartsSaveTimer
-        | character_rule.StartsQuestResetTimer(..)
-        | character_rule.MovesQuestDeadline(..)
-        | character_rule.Chatted(..)
-        | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..)
-        | character_rule.AskMap(..)
-        | character_rule.Joins(..)
-        | character_rule.CancelsStayTimers -> False
+        _ -> False
       }
     }),
   )
@@ -3077,20 +2990,7 @@ fn leave_word(out: Out) -> String {
     Log(level: LogDebug, ..) -> "debug"
     Ask(..) -> "asks the store"
     SaveDone(..) -> "save done"
-    Log(..)
-    | ToLink(..)
-    | ToUnit(..)
-    | character_rule.Draw(..)
-    | character_rule.Ends(..)
-    | character_rule.StopsWaiting
-    | character_rule.WaitsForTheStop
-    | character_rule.StartsSaveTimer
-    | character_rule.StartsQuestResetTimer(..)
-    | character_rule.MovesQuestDeadline(..)
-    | character_rule.RunCommand(..)
-    | character_rule.MovesItemExpiry(..)
-    | character_rule.Breaks(..)
-    | character_rule.AskMap(..) -> "other"
+    _ -> "other"
   }
 }
 
@@ -3137,7 +3037,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
     steps(state:, rules:, messages: [
       character_message.Save(then: character_ask.Camped),
     ])
-  assert leave_words(started) == ["chat", "timers", "unit leaves", "report"]
+  assert leave_words(started) == ["chat", "unit leaves", "timers", "report"]
     as "a camp starts with the leave's clean-up, then pulls the report"
   let assert Some(character.Pulling(request:, ..)) = camping.pulling
   let #(saving, asked) =
@@ -3155,7 +3055,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
   // A map change by the Holocrypt, a departures terminal or a `!go`: no save.
   let #(moving, outs) = steps(state:, rules:, messages: [change])
   assert leave_words(outs)
-    == ["chat", "timers", "unit leaves", "asks the move's leave"]
+    == ["chat", "unit leaves", "timers", "asks the move's leave"]
     as "a map change leaves with no save"
   assert moving.leaving
     == Some(character.Leaving(unit:, then: join_at, left: False, ended: False))
@@ -3333,7 +3233,12 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
     let #(_, outs) = steps(state:, rules:, messages: [message])
     let words = leave_words(outs)
     assert list.last(words) == Ok(last) as name
-    assert !list.contains(words, "other")
+    assert !list.any(outs, fn(out) {
+      case out {
+        character_rule.RunCommand(..) -> True
+        _ -> False
+      }
+    })
       as { name <> ": nothing is handed back" }
   })
 }

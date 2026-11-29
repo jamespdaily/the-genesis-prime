@@ -20,13 +20,13 @@
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
 //// LeavingMap  Left, not running, ended ─▶ ReadMap(Left)   the unit's end is next (`character_rule`)
-////             no answer in time       ─▶ Lost    reason 8, nothing saved (the map drops the player
-////                                                by its watch on the connection)
+////             no answer in time       ─▶ Unanswered   reason 8 logged as a warning, nothing saved
+////                                                (the map drops the player by its watch)
 //// Loading     an answer of the store   ─▶ Read   (genesis_prime/game/world_entry)
 //// Joining     an answer of the map     ─▶ ReadMap (genesis_prime/game/world_entry)
 //// Loading, Joining
 ////             unavailable, not running, ended, no answer in time
-////                                     ─▶ Lost    reason 8, nothing saved (nothing is held)
+////                                     ─▶ Unanswered   reason 8 logged as a warning, nothing saved
 //// either      the server began stopping ─▶ Stopped
 ////             an answer none it asked   ─▶ NotAsked
 //// ```
@@ -162,6 +162,10 @@ pub type Next {
   /// the player's place, unless the ask's own request did (a turn-in's: a later save would carry
   /// the log from before it, and the store may be committing it).
   Lost(text: String)
+  /// A process the connection waits for did not answer (a leave, a load, a join): the connection
+  /// ends with reason 8, logged as a warning, since a process that is slow or gone is not by
+  /// itself a bug of the server. Nothing is saved: nothing is held, or the place was.
+  Unanswered(text: String)
   /// The server began stopping: the connection stops waiting.
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
@@ -206,7 +210,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
 pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case kind {
     Summoning(..) | LeavingMap(..) | Loading | Joining ->
-      panic as "not built: the table's rows of the asks of the map and of world entry"
+      next_of_the_map_or_entry(kind:, outcome:)
     TurningIn(..)
     | SavingPlace(..)
     | MovingItem(..)
@@ -220,7 +224,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
 fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case outcome {
     StoppedWaiting -> Stopped
-    Mapped(..) -> panic as "not built: a map's answer to an ask"
+    Mapped(..) -> not_asked(kind:)
     Answered(answer:) ->
       case answer {
         store.Unavailable ->
@@ -244,6 +248,105 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
       without_answer(kind:, why: "the store ended before it answered")
     NoAnswerInTime ->
       without_answer(kind:, why: "the store gave no answer in time")
+  }
+}
+
+/// What the asks of the map and of world entry do at `outcome`, as `summon_answered`,
+/// `leave_answered` and `entry_answered` did: a map that is not running or ended before it
+/// answered leaves a summon "not summoned" and a leave done, any other ask ends the connection,
+/// and an answer none the ask asked for is the server's bug.
+fn next_of_the_map_or_entry(kind kind: Kind, outcome outcome: Outcome) -> Next {
+  let who = case kind {
+    Loading -> "the store"
+    Summoning(..) | LeavingMap(..) | Joining -> "the map"
+    TurningIn(..)
+    | SavingPlace(..)
+    | MovingItem(..)
+    | Buying(..)
+    | Selling(..)
+    | Granting(..)
+    | Spending(..) -> "the store"
+  }
+  let absent = fn(why) {
+    case kind {
+      Summoning(..) -> NotAnswered(text: who <> " " <> why)
+      Loading | Joining | LeavingMap(..) -> Unanswered(text: who <> " " <> why)
+      TurningIn(..)
+      | SavingPlace(..)
+      | MovingItem(..)
+      | Buying(..)
+      | Selling(..)
+      | Granting(..)
+      | Spending(..) -> Lost(text: who <> " " <> why)
+    }
+  }
+  case outcome {
+    StoppedWaiting -> Stopped
+    NotRunning ->
+      case kind {
+        LeavingMap(..) -> NoMapHolds
+        Summoning(..) | Loading | Joining -> absent("was not running")
+        TurningIn(..)
+        | SavingPlace(..)
+        | MovingItem(..)
+        | Buying(..)
+        | Selling(..)
+        | Granting(..)
+        | Spending(..) -> absent("was not running")
+      }
+    EndedBeforeAnswer ->
+      case kind {
+        LeavingMap(..) -> NoMapHolds
+        Summoning(..) | Loading | Joining -> absent("ended before it answered")
+        TurningIn(..)
+        | SavingPlace(..)
+        | MovingItem(..)
+        | Buying(..)
+        | Selling(..)
+        | Granting(..)
+        | Spending(..) -> absent("ended before it answered")
+      }
+    NoAnswerInTime -> absent("gave no answer in time")
+    Misdirected -> not_asked(kind:)
+    Answered(answer:) ->
+      case kind, answer {
+        Loading, store.ForWorld(..) -> Read(answer:)
+        Loading, store.Unavailable | Joining, store.Unavailable ->
+          Unanswered(text: "the store is unavailable")
+        Summoning(..), _
+        | LeavingMap(..), _
+        | Loading, _
+        | Joining, _
+        | TurningIn(..), _
+        | SavingPlace(..), _
+        | MovingItem(..), _
+        | Buying(..), _
+        | Selling(..), _
+        | Granting(..), _
+        | Spending(..), _
+        -> not_asked(kind:)
+      }
+    Mapped(answer:) ->
+      case kind, answer {
+        Summoning(..), map_message.Summoned(..)
+        | Summoning(..), map_message.NotSummoned(..)
+        | LeavingMap(..), map_message.Left
+        | Joining, map_message.Joined(..)
+        | Joining, map_message.NotJoined(..)
+        -> ReadMap(answer:)
+        Summoning(..), _
+        | LeavingMap(..), _
+        | Loading, _
+        | Joining, _
+        | TurningIn(..), _
+        | SavingPlace(..), _
+        | MovingItem(..), _
+        | Buying(..), _
+        | Selling(..), _
+        | Granting(..), _
+        | Spending(..), _
+        -> not_asked(kind:)
+      }
   }
 }
 
@@ -296,10 +399,11 @@ fn not_asked(kind kind: Kind) -> Next {
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     Spending(..) -> asked_for(kind:, asked: "a spend")
-    Summoning(..) -> asked_for(kind:, asked: "a summon")
-    LeavingMap(..) -> asked_for(kind:, asked: "a leave")
-    Loading -> asked_for(kind:, asked: "a load")
-    Joining -> asked_for(kind:, asked: "a join")
+    Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
+    LeavingMap(..) ->
+      NotAsked(text: "the answer is none the leave of the map asked for")
+    Loading | Joining ->
+      NotAsked(text: "the answer is none world entry asked for")
   }
 }
 

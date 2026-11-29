@@ -56,6 +56,7 @@ import genesis_prime/game/connection/dev_command as connection_dev_command
 import genesis_prime/game/connection/dropped as connection_dropped
 import genesis_prime/game/connection/effects as connection_effects
 import genesis_prime/game/connection/landing as connection_landing
+import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/level_up as connection_level_up
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/link_host as connection_link_host
@@ -177,6 +178,7 @@ pub fn step(
               move_seq: 0,
               report_seq: 0,
               standing: connection_casting.standing_changed,
+              unit_leaves: connection_leave.left,
               held: [],
               paused: False,
               status: NotPlaying,
@@ -438,6 +440,12 @@ fn inner_message(
     True ->
       case connection_state.standing(session) {
         Present(..) -> routed(session:, now:, inner:)
+        connection_state.Paused(..) ->
+          connection_state.end_for(
+            session:,
+            now:,
+            text: "a frame was taken while the character was paused",
+          )
         Busy(text:) -> connection_state.end_for(session:, now:, text:)
         NoPlayer ->
           connection_state.end_for(
@@ -580,7 +588,7 @@ fn world_carried(
       case connection_state.standing(session) {
         Present(holder:, entered:) ->
           world_owned(session:, now:, holder:, entered:, whole:)
-        NoPlayer | Busy(..) ->
+        NoPlayer | Busy(..) | connection_state.Paused(..) ->
           unhandled(session:, now:, message_id: whole.message_id)
       }
   }
@@ -943,8 +951,9 @@ fn take_held(
           )
         // The claim made again has not been answered: the player is not yet
         // back in the world, so the firing waits for the answer that brings it.
-        connection_state.NoPlayer | connection_state.Busy(..) ->
-          Continue(session, told)
+        connection_state.NoPlayer
+        | connection_state.Busy(..)
+        | connection_state.Paused(..) -> Continue(session, told)
       }
     [], _ | _, None -> Continue(session, told)
   }
@@ -998,36 +1007,21 @@ fn answered_by_status(
         from:,
         outcome:,
       )
-    Summoning(holder:, entered:) ->
-      connection_chat.summon_answered(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        outcome:,
-      )
-    MovingItem(holder:, entered: _)
+    Summoning(holder:, entered: _)
+    | LeavingMap(holder:, entered: _, then: _)
+    | MovingItem(holder:, entered: _)
     | Buying(holder:, entered: _)
     | Selling(holder:, entered: _)
     | Granting(holder:, entered: _)
     | Spending(holder:, entered: _)
     | TurningIn(holder:, entered: _) ->
-      connection_character.ask_answered(session:, now:, holder:, outcome:)
+      connection_world.ask_answered(session:, now:, holder:, outcome:)
     SavingPlace(holder:, entered:) ->
       connection_world.save_answered(
         session:,
         now:,
         holder:,
         entered:,
-        outcome:,
-      )
-    LeavingMap(holder:, entered:, then:) ->
-      connection_world.leave_answered(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        then:,
         outcome:,
       )
     // The rest asks only from a status that waits for the answer and `InWorld` waits for

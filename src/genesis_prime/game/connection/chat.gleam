@@ -1,6 +1,6 @@
 //// The player's chat on the game connection (genesis_prime/game/connection):
-//// what the chat decided carried out, the relayed local line the unit writes, and
-//// the summon the connection asks the map for. The character decides the client's
+//// what the chat decided carried out and the relayed local line the unit writes. The character
+//// decides the client's
 //// chat messages and what other connections tell it (genesis_prime/game/character_rule,
 //// carried out by genesis_prime/game/connection/character).
 ////
@@ -17,36 +17,23 @@
 //// - **A development command** (genesis_prime/game/dev_command): a `!` line the
 ////   tables allow, with the setting on, is answered by the chat's 0x1c2 and
 ////   handed back as `Command` for genesis_prime/game/connection/dev_command to
-////   run. A `!summon` is run by `summoning`: the connection asks the player's
-////   map to start the creature and waits in `Summoning`; the answer is told to
-////   the player only when it is a refusal, as one System line.
-////
-//// ```
-//// InWorld ─ !summon id [level] ─▶ 0x1c2, AskMapRun(Summon) ─▶ Summoning ─ answer ─▶ InWorld
-////                                                               Summoned: nothing
-////                                                               otherwise: one System line
-//// ```
+////   run. A `!summon` is the character's own ask of the player's map
+////   (`character_rule`), whose refusal is written by `not_summoned_text`'s words.
 
 import genesis_prime/client_connection.{
-  type Answer, type Request, AskMapRun, Continue, FromMap, TellChat, TellSay,
+  type Request, Continue, TellChat, TellSay,
 }
 import genesis_prime/game/chat
-import genesis_prime/game/connection/state.{
-  type Session, Buying, EnteringWorld, Granting, InWorld, LeavingMap, MovingItem,
-  NotPlaying, SavingPlace, Selling, Session, Spending, Summoning, TurningIn,
-} as connection_state
+import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/dev_command
+import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
-import genesis_prime/hand_off.{type Holder}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/shared/chat_channel
 import genesis_prime/shared/chat_tell
 import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type Now, type Outcome, LogWarning,
-  OwnEffect, Unwatch, Watch,
+  type ConnectionEffect, type Effect, LogWarning, OwnEffect, Unwatch, Watch,
 }
-import genesis_prime/table/id.{type Creature2Id}
 import genesis_prime/world_map/spawn
 import gleam/int
 import gleam/list
@@ -68,112 +55,20 @@ pub type Taken {
     written: List(Effect(ConnectionEffect(Request))),
     command: dev_command.Command,
   )
-}
-
-/// The connection asks the run of its player's map to start the creature of a
-/// `!summon` line (`map_message.Summon`), after the effects `before`, with the settings'
-/// ask deadline, and waits in `Summoning`: the player stays in the world with the
-/// client's frames held, as in a save, and the shell takes no other input
-/// until the outcome. A status other than `InWorld` cannot have taken the line,
-/// so it is a bug that ends the connection.
-pub fn summoning(
-  session session: Session,
-  now now: Now,
-  creature2_id creature2_id: Creature2Id,
-  level level: Option(Int),
-  before before: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
-  case session.status {
-    InWorld(holder:, entered:) ->
-      connection_state.ask(
-        session: Session(..session, status: Summoning(holder:, entered:)),
-        now:,
-        request: AskMapRun(
-          map: entered.map,
-          incarnation: entered.incarnation,
-          message: map_message.Summon(
-            unit: entered.address,
-            creature_id: creature2_id,
-            level:,
-          ),
-        ),
-        before:,
-      )
-    Summoning(..)
-    | MovingItem(..)
-    | Spending(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..)
-    | EnteringWorld(..)
-    | NotPlaying ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: "a summon was asked while the player was not in the world",
-      )
-  }
-}
-
-/// The outcome of the summon ask. `Summoned` writes nothing: the creature sent
-/// its 0x262 as it started, and that waits in the mailbox for the status to
-/// return to `InWorld`. `NotSummoned` writes one system line naming the
-/// refusal (`spawn.describe_refusal`), or that the player is not in the map. A
-/// map that is not running, that ended before it answered or that gave no
-/// answer in time writes the system line "not summoned" and the connection goes
-/// on, since the map's own end ends the connection by its watch; the server
-/// stopping ends it as a stop does. An answer that is none a summon asks for
-/// ends the connection as a bug, as a save's does.
-pub fn summon_answered(
-  session session: Session,
-  now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
-  outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
-  let session = Session(..session, status: InWorld(holder:, entered:))
-  case outcome {
-    step.Answer(FromMap(map_message.Summoned(..))) -> Continue(session, [])
-    step.Answer(FromMap(map_message.NotSummoned(reason:))) ->
-      not_summoned(session:, because: not_summoned_text(reason:))
-    step.NotRunning | step.EndedBeforeAnswer | step.NoAnswerInTime ->
-      not_summoned(
-        session:,
-        because: client_connection.without_answer(who: "the map", outcome:),
-      )
-    step.StoppedWaiting -> connection_state.stopped(session, now)
-    step.Answer(FromMap(..))
-    | step.Answer(client_connection.FromStore(..))
-    | step.Answer(client_connection.FromHandOff(..))
-    | step.Answer(client_connection.FromSessions(..)) ->
-      connection_state.told(
-        session:,
-        now:,
-        reason: LostUserServer,
-        level: step.LogError,
-        text: "the answer is none a summon asked for",
-      )
-  }
-}
-
-/// The System line that tells the player no creature came, with why.
-fn not_summoned(
-  session session: Session,
-  because because: String,
-) -> client_connection.Handled(Session) {
-  Continue(session, [
-    connection_state.to_client(
-      session,
-      chat.system_line_frame(text: "not summoned: " <> because),
-    ),
-  ])
+  /// The old unit has ended after a map change's leave: the host joins the map of `place`'s
+  /// world with the effects `written` first. The character cannot do it itself: the join's
+  /// module imports the connection's effects, which import this one.
+  Rejoin(
+    session: Session,
+    written: List(Effect(ConnectionEffect(Request))),
+    place: start_place.Place,
+    health: Option(Int),
+    told: Option(String),
+  )
 }
 
 /// Why the map refused a summon, in words for the player.
-fn not_summoned_text(reason reason: map_message.NotSummoned) -> String {
+pub fn not_summoned_text(reason reason: map_message.NotSummoned) -> String {
   case reason {
     map_message.NoPlayerHere -> "the player is not in the map"
     map_message.CreatureRefused(refusal:) -> spawn.describe_refusal(refusal:)

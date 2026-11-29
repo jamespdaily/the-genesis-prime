@@ -78,6 +78,7 @@ genesis_prime/game/connection/frames link
 genesis_prime/game/connection/healing unit
 genesis_prime/game/connection/item_spend character
 genesis_prime/game/connection/landing unit
+genesis_prime/game/connection/leave unit
 genesis_prime/game/connection/level_up character
 genesis_prime/game/connection/life unit
 genesis_prime/game/connection/life_effect unit

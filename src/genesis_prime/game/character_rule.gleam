@@ -175,12 +175,16 @@ pub type Out {
   SaveDone(then: character_ask.AfterSave)
   /// The connection ends with reason 8 and this error line, and the ask's pending work is
   /// discarded: nothing more is saved. It ends the step.
-  Ends(text: String)
+  Ends(level: LogLevel, text: String)
   /// The server began stopping, so the connection stops waiting. It ends the step.
   StopsWaiting
   /// The server began stopping while the periodic save was out: the player goes on in the world
   /// and takes no more of this step, and the stop that follows saves. It ends the step.
   WaitsForTheStop
+  /// A `!summon` the map did not start: the host writes the one system line "not summoned:"
+  /// and the reason (the words of a map's refusal are the map's, which the rule cannot read).
+  /// A summon the map started writes nothing: the creature's own 0x262 is the answer.
+  NotSummoned(because: SummonRefusal)
   /// The character's ask of the player's map (`Summon`, `Leave`): the host sends it to the map
   /// and incarnation of the unit and waits for the answer, which is the next message
   /// (`Answered`). It ends the step.
@@ -214,8 +218,68 @@ pub type Out {
   Breaks(text: String)
 }
 
-/// One message in, the new state and what to carry out, in order.
+/// Why a `!summon` started no creature.
+pub type SummonRefusal {
+  /// The map refused it.
+  MapRefused(reason: map_message.NotSummoned)
+  /// The map gave no answer: `text` says why (it was not running, ended, or was too slow).
+  MapUnanswered(text: String)
+}
+
+/// One message in, the new state and what to carry out, in order. While a leave is out, every
+/// message of the leaving unit but its end is dropped: the map's answer and the unit's last
+/// messages come from two senders and in either order (the Design of #1483, 4.2a, R6).
 pub fn step(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  message message: character_message.Message,
+) -> #(State, List(Out)) {
+  case state.leaving, sent_by(message:) {
+    Some(character.Leaving(unit:, ..)), Some(from) if from == unit ->
+      dropped(state:, what: "a message of the leaving unit")
+    Some(_), _ | None, _ -> taken(state:, rules:, now:, message:)
+  }
+}
+
+/// The unit a message comes from, when it is one that names its sender and is not the unit's
+/// end.
+fn sent_by(
+  message message: character_message.Message,
+) -> Option(unit_address.UnitAddress) {
+  case message {
+    character_message.Event(from:, ..)
+    | character_message.Spend(from:, ..)
+    | character_message.Applied(from:, ..)
+    | character_message.Reported(from:, ..)
+    | character_message.Camped(from:, ..)
+    | character_message.MapEnded(from:, ..)
+    | character_message.MapChange(from:, ..) -> Some(from)
+    character_message.UnitEnded(..)
+    | character_message.Start(..)
+    | character_message.Stop(..)
+    | character_message.Pause
+    | character_message.Resume
+    | character_message.Forwarded(..)
+    | character_message.Expiring(..)
+    | character_message.ItemsGiven(..)
+    | character_message.CurrencySet(..)
+    | character_message.Credited(..)
+    | character_message.HeldChanged(..)
+    | character_message.Timer(..)
+    | character_message.Completing(..)
+    | character_message.Drawn(..)
+    | character_message.Answered(..)
+    | character_message.ReportLate(..)
+    | character_message.Save(..)
+    | character_message.Attached(..)
+    | character_message.Chatted(..)
+    | character_message.Told(..) -> None
+  }
+}
+
+/// One message in the new state and what to carry out, taken.
+fn taken(
   state state: State,
   rules rules: Rules,
   now now: Now,
@@ -280,7 +344,11 @@ pub fn step(
       )
     character_message.UnitEnded(from:) ->
       case state.leaving {
-        Some(leaving) if leaving.unit == from -> unit_gone(state:, leaving:)
+        Some(leaving) if leaving.unit == from ->
+          leave_progressed(
+            state:,
+            leaving: character.Leaving(..leaving, ended: True),
+          )
         Some(_) | None ->
           final(
             state:,
@@ -330,7 +398,7 @@ pub fn step(
     character_message.MapChange(from:, place:, health:, told:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a map change")
-        True -> map_change_taken(state:, rules:, place:, health:, told:)
+        True -> map_change_taken(state:, place:, health:, told:)
       }
     character_message.Start(..)
     | character_message.Stop(..)
@@ -346,22 +414,75 @@ pub fn step(
 /// place. A player already leaving, or one with an ask out, never reaches here: the unit's
 /// message waits for the answer (the shell's selective receive) and its leave has begun by then.
 fn map_change_taken(
-  state _state: State,
-  rules _rules: Rules,
-  place _place: Place,
-  health _health: Option(Int),
-  told _told: Option(String),
+  state state: State,
+  place place: Place,
+  health health: Option(Int),
+  told told: Option(String),
 ) -> #(State, List(Out)) {
-  panic as "not built: a map change's leave"
+  let #(state, left_behind) = left_behind(state:)
+  let #(state, asked) =
+    leave_asked(state:, then: character_ask.JoinAt(place:, health:, told:))
+  #(state, list.append(left_behind, asked))
+}
+
+/// What the character gives up as the stay ends, in the order main's `world_left` gave it: its
+/// chat groups, whispers and zone channel (`chat.left`), its four timers, and the unit's own
+/// leave (its viewers, casts, strikes and regeneration, the host's `ToUnit(Leave)`).
+fn left_behind(state state: State) -> #(State, List(Out)) {
+  let #(state, chat_outs) =
+    chat_decided(state:, chat: state.chat, effects: chat.left(state.chat))
+  #(
+    state,
+    list.append(chat_outs, [ToUnit(unit_message.Leave), CancelsStayTimers]),
+  )
+}
+
+/// The map is asked to take the player out, and the leave is held until its answer and the
+/// unit's end have both come.
+fn leave_asked(
+  state state: State,
+  then then: character_ask.AfterLeave,
+) -> #(State, List(Out)) {
+  let kind = character_ask.LeavingMap(then:)
+  #(
+    State(
+      ..state,
+      asking: Some(kind),
+      leaving: Some(character.Leaving(
+        unit: state.unit,
+        then:,
+        left: False,
+        ended: False,
+      )),
+    ),
+    [AskMap(message: map_message.Leave(unit: state.unit), kind:)],
+  )
 }
 
 /// The map answered the leave (`Left`, not running, or ended): the character holds the leave
 /// (`State.leaving`) until the old unit's end, which the host delivers next (`UnitEnded`).
-fn left_answered(
-  state _state: State,
-  then _then: character_ask.AfterLeave,
+fn left_answered(state state: State) -> #(State, List(Out)) {
+  case state.leaving {
+    Some(leaving) ->
+      leave_progressed(
+        state:,
+        leaving: character.Leaving(..leaving, left: True),
+      )
+    None -> #(state, [
+      Log(level: LogError, text: "the map answered a leave that was not asked"),
+    ])
+  }
+}
+
+/// A leave has had one more of its two answers: it goes on only when it has both.
+fn leave_progressed(
+  state state: State,
+  leaving leaving: character.Leaving,
 ) -> #(State, List(Out)) {
-  panic as "not built: the map's answer to a leave"
+  case leaving.left && leaving.ended {
+    True -> unit_gone(state: State(..state, leaving: None), then: leaving.then)
+    False -> #(State(..state, leaving: Some(leaving)), [])
+  }
 }
 
 /// The old unit ended after the map's `Left`: the camp ends with `ToSelect` and the map watch
@@ -369,10 +490,19 @@ fn left_answered(
 /// for the answer (the unit's end follows its last message, and the answer comes first); a unit
 /// that ends with no leave out is `final`'s unexpected end.
 fn unit_gone(
-  state _state: State,
-  leaving _leaving: character.Leaving,
+  state state: State,
+  then then: character_ask.AfterLeave,
 ) -> #(State, List(Out)) {
-  panic as "not built: the end of the unit that left"
+  case then {
+    character_ask.ToCharacterSelect -> #(state, [
+      ToLink(
+        link_message.ToSelect(frames: [connection_frames.leave_world_frame()]),
+      ),
+    ])
+    character_ask.JoinAt(place:, health:, told:) -> #(state, [
+      Joins(place:, health:, told:),
+    ])
+  }
 }
 
 /// The ask the character has out ended: the table says what next
@@ -391,17 +521,16 @@ fn answered(
         character_ask.Read(answer:) ->
           read(state:, rules:, now:, kind:, answer:)
         character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
-        character_ask.NoMapHolds ->
-          panic as "not built: a leave the map holds no player for"
-        character_ask.NotAnswered(text: _) ->
-          panic as "not built: a summon the map did not answer"
+        character_ask.NoMapHolds -> left_answered(state:)
+        character_ask.NotAnswered(text:) -> #(state, [
+          NotSummoned(because: MapUnanswered(text:)),
+        ])
         character_ask.WarnsAndGoesOn(..) as next
         | character_ask.Lost(..) as next
+        | character_ask.Unanswered(..) as next
         | character_ask.Stopped as next
-        | character_ask.NotAsked(..) as next -> #(
-          state,
-          ended_without_reading(kind:, next:),
-        )
+        | character_ask.NotAsked(..) as next ->
+          ended_without_reading(state:, kind:, next:)
       }
     }
   }
@@ -472,18 +601,17 @@ fn read(
       )
     character_ask.SavingPlace(then:) ->
       case answer {
-        store.ForMove(answer:) -> #(
-          state,
-          list.append(
-            list.map(movement.saved(answer:), fn(effect) {
+        store.ForMove(answer:) ->
+          after_save(
+            state:,
+            then:,
+            lines: list.map(movement.saved(answer:), fn(effect) {
               case effect {
                 movement.Fault(text:) -> Log(level: LogError, text:)
                 movement.Note(text:) -> Log(level: LogInfo, text:)
               }
             }),
-            [SaveDone(then:)],
-          ),
-        )
+          )
         store.ForItems(..)
         | store.ForLogin(..)
         | store.ForSelect(..)
@@ -505,12 +633,33 @@ fn read(
 fn read_map(
   state state: State,
   kind kind: character_ask.Kind,
-  answer _answer: map_message.Outgoing,
+  answer answer: map_message.Outgoing,
 ) -> #(State, List(Out)) {
   case kind {
-    character_ask.LeavingMap(then:) -> left_answered(state:, then:)
-    character_ask.Summoning(..) | character_ask.Joining ->
-      panic as "not built: the map's answer to a summon or a join"
+    character_ask.LeavingMap(..) -> left_answered(state:)
+    character_ask.Summoning(..) ->
+      case answer {
+        map_message.NotSummoned(reason:) -> #(state, [
+          NotSummoned(because: MapRefused(reason:)),
+        ])
+        map_message.Summoned(..) -> #(state, [])
+        map_message.Joined(..)
+        | map_message.NotJoined(..)
+        | map_message.Left
+        | map_message.Seen(..)
+        | map_message.Unseen(..)
+        | map_message.Relayed(..)
+        | map_message.Retire
+        | map_message.Approached(..)
+        | map_message.Withdrew(..)
+        | map_message.PlayerDied(..)
+        | map_message.CasterGone(..)
+        | map_message.ToldCreature(..)
+        | map_message.Noticed(..) ->
+          panic as "the table reads only a summon's own answers for a summon"
+      }
+    character_ask.Joining ->
+      panic as "world entry reads a join's answer, not the character"
     character_ask.TurningIn(..)
     | character_ask.SavingPlace(..)
     | character_ask.MovingItem(..)
@@ -536,8 +685,55 @@ fn items_answer(answer answer: store.Answer) -> store.ItemsAnswer {
   }
 }
 
+/// A save of the player's place is over, whatever its answer: `lines` are what the answer said,
+/// and what follows is `then`. A camp goes on to the map's leave (the unit's leave was given at
+/// the camp's start); every other save is the host's to go on from (`SaveDone`).
+fn after_save(
+  state state: State,
+  then then: character_ask.AfterSave,
+  lines lines: List(Out),
+) -> #(State, List(Out)) {
+  case then {
+    character_ask.Camped -> {
+      let #(state, asked) =
+        leave_asked(state:, then: character_ask.ToCharacterSelect)
+      #(state, list.append(lines, asked))
+    }
+    character_ask.Playing | character_ask.Leaving(..) -> #(
+      state,
+      list.append(lines, [SaveDone(then:)]),
+    )
+  }
+}
+
 /// What an ask that ended with no answer for its own rule to read leaves for the host.
 fn ended_without_reading(
+  state state: State,
+  kind kind: character_ask.Kind,
+  next next: character_ask.Next,
+) -> #(State, List(Out)) {
+  case next {
+    character_ask.WarnsAndGoesOn(level:, text:) ->
+      case character_ask.saved_then(kind:) {
+        Some(then) -> after_save(state:, then:, lines: [Log(level:, text:)])
+        None ->
+          panic as "only a save goes on with a warning when it has no answer"
+      }
+    character_ask.Stopped
+    | character_ask.Lost(..)
+    | character_ask.Unanswered(..)
+    | character_ask.NotAsked(..)
+    | character_ask.Read(..)
+    | character_ask.ReadMap(..)
+    | character_ask.NoMapHolds
+    | character_ask.NotAnswered(..) -> #(
+      state,
+      ended_without_a_save(kind:, next:),
+    )
+  }
+}
+
+fn ended_without_a_save(
   kind kind: character_ask.Kind,
   next next: character_ask.Next,
 ) -> List(Out) {
@@ -553,7 +749,8 @@ fn ended_without_reading(
           }
         None -> [StopsWaiting]
       }
-    character_ask.Lost(text:) -> [Ends(text:)]
+    character_ask.Lost(text:) -> [Ends(level: LogError, text:)]
+    character_ask.Unanswered(text:) -> [Ends(level: LogWarning, text:)]
     character_ask.NotAsked(text:) ->
       case character_ask.saved_then(kind:) {
         Some(then) ->
@@ -562,22 +759,18 @@ fn ended_without_reading(
               Log(level: LogError, text:),
               SaveDone(then:),
             ]
-            character_ask.Playing | character_ask.Camped -> [Ends(text:)]
+            character_ask.Playing | character_ask.Camped -> [
+              Ends(level: LogError, text:),
+            ]
           }
-        None -> [Ends(text:)]
+        None -> [Ends(level: LogError, text:)]
       }
-    character_ask.WarnsAndGoesOn(level:, text:) ->
-      case character_ask.saved_then(kind:) {
-        Some(then) -> [Log(level:, text:), SaveDone(then:)]
-        None ->
-          panic as "only a save goes on with a warning when it has no answer"
-      }
-    character_ask.Read(..)
+    character_ask.WarnsAndGoesOn(..)
+    | character_ask.Read(..)
     | character_ask.ReadMap(..)
-    | character_ask.NoMapHolds ->
-      panic as "an answer for the ask's own rule is read, not ended without"
-    character_ask.NotAnswered(..) ->
-      panic as "a summon the map did not answer is read, not ended without"
+    | character_ask.NoMapHolds
+    | character_ask.NotAnswered(..) ->
+      panic as "an answer for the ask's own rule is read, and a warning goes on with its save"
   }
 }
 
@@ -629,7 +822,26 @@ fn chat_decided(
         | chat.Unhandled(..) -> #(barrier, [Chatted(effect:), ..outs])
       }
     })
-  #(State(..state, barrier:), list.reverse(outs))
+  let state = State(..state, barrier:)
+  case outs {
+    [RunCommand(command: dev_command.Summon(creature2_id:, level:)), ..before] -> {
+      let kind = character_ask.Summoning(creature2_id:, level:)
+      #(
+        State(..state, asking: Some(kind)),
+        list.append(list.reverse(before), [
+          AskMap(
+            message: map_message.Summon(
+              unit: state.unit,
+              creature_id: creature2_id,
+              level:,
+            ),
+            kind:,
+          ),
+        ]),
+      )
+    }
+    _ -> #(state, list.reverse(outs))
+  }
 }
 
 /// What the connection does with a tell when it holds no player in the world: a whisper is
@@ -2409,7 +2621,10 @@ fn spend_answered(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.CurrencySet(..) -> #(state, [
-      Ends(text: what <> ": the answer is none a spend asked for"),
+      Ends(
+        level: LogError,
+        text: what <> ": the answer is none a spend asked for",
+      ),
     ])
   }
 }
@@ -2666,9 +2881,10 @@ fn grant_answered(
         // The command's check requires the type's CurrencyType row.
         Error(Nil) -> #(state, [
           Ends(
+            level: LogError,
             text: "dev command "
-            <> named
-            <> ": the CurrencyType row of the type is missing",
+              <> named
+              <> ": the CurrencyType row of the type is missing",
           ),
         ])
         Ok(row) ->
@@ -2709,9 +2925,10 @@ fn grant_answered(
     | store.Sold(..)
     | store.TurnedIn(..) -> #(state, [
       Ends(
+        level: LogError,
         text: "dev command !currency "
-        <> int.to_string(grant.currency_type_id)
-        <> ": the answer is none a currency set asked for",
+          <> int.to_string(grant.currency_type_id)
+          <> ": the answer is none a currency set asked for",
       ),
     ])
   }
@@ -2787,9 +3004,16 @@ fn pull(
   then then: character_ask.AfterSave,
 ) -> #(State, List(Out)) {
   let request = state.saves.save_sequence + 1
-  #(State(..state, pulling: Some(character.Pulling(request:, then:))), [
-    ToUnit(unit_message.ReportNow(request:)),
-  ])
+  // A camp gives up the stay before it saves, as main's `LeavesWorld` did: the report is the
+  // unit's after its casts ended, and a stop or a lost save still leaves the creatures told.
+  let #(state, before) = case then {
+    character_ask.Camped -> left_behind(state:)
+    character_ask.Playing | character_ask.Leaving(..) -> #(state, [])
+  }
+  #(
+    State(..state, pulling: Some(character.Pulling(request:, then:))),
+    list.append(before, [ToUnit(unit_message.ReportNow(request:))]),
+  )
 }
 
 /// The unit's answer to the pull: taken only from the attached unit, for the request waited for
@@ -2920,14 +3144,14 @@ fn saved_or_skipped(
           text: warning <> ": the last report held is saved",
         ),
       ])
-    None -> #(state, [
-      Log(
-        level: LogWarning,
-        text: warning
-          <> ": the unit gave no report, so the place was not saved and the last save stands",
-      ),
-      SaveDone(then:),
-    ])
+    None ->
+      after_save(state:, then:, lines: [
+        Log(
+          level: LogWarning,
+          text: warning
+            <> ": the unit gave no report, so the place was not saved and the last save stands",
+        ),
+      ])
   }
 }
 

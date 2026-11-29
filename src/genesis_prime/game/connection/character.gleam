@@ -15,6 +15,12 @@
 ////   Breaks              ─▶ the connection ends with the error line and nothing written to the client
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
 ////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, Buying, Selling, Granting, Spending)
+////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
+////   ToUnit(Leave)       ─▶ the unit's casts and strikes leave (`Session.unit_leaves`) and the
+////                          watch on the map is dropped
+////   CancelsStayTimers   ─▶ the character's four timers cancelled
+////   Joins(place, ..)    ─▶ handed back (`connection_chat.Rejoin`) for the world module to join
+////   NotSummoned         ─▶ one system line "not summoned: ..."
 ////   SaveDone, Ends, StopsWaiting ─▶ what an ended ask leaves to its caller
 //// ```
 ////
@@ -47,6 +53,7 @@ import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/copy
@@ -178,6 +185,8 @@ fn finished(taken: connection_chat.Taken) -> Handled(Session) {
     connection_chat.Taken(handled:) -> handled
     connection_chat.Command(..) ->
       panic as "only the client's chat line can be a command"
+    connection_chat.Rejoin(..) ->
+      panic as "only the end of a leaving unit can start a join"
   }
 }
 
@@ -223,12 +232,51 @@ fn stepped(
   }
 }
 
+/// A message for the character, stepped on the player the session holds, for a caller that
+/// handles a join (`Rejoin`) itself.
+pub fn step_message(
+  session session: Session,
+  now now: Now,
+  message message: character_message.Message,
+) -> connection_chat.Taken {
+  stepped(session:, original: session, now:, message:)
+}
+
 /// The ask the character had out ended with `outcome`.
 pub fn answered(
   session session: Session,
   now now: Now,
   outcome outcome: step.Outcome(client_connection.Answer),
 ) -> Handled(Session) {
+  finished(answered_step(session:, now:, outcome:))
+}
+
+/// How an ask ended, as the character's ask table reads it.
+pub fn ask_outcome(
+  outcome outcome: step.Outcome(client_connection.Answer),
+) -> character_ask.Outcome {
+  case outcome {
+    step.Answer(client_connection.FromStore(answer)) ->
+      character_ask.Answered(answer:)
+    step.Answer(client_connection.FromMap(answer)) ->
+      character_ask.Mapped(answer:)
+    step.Answer(client_connection.FromHandOff(..))
+    | step.Answer(client_connection.FromSessions(..)) ->
+      character_ask.Misdirected
+    step.NotRunning -> character_ask.NotRunning
+    step.NoAnswerInTime -> character_ask.NoAnswerInTime
+    step.EndedBeforeAnswer -> character_ask.EndedBeforeAnswer
+    step.StoppedWaiting -> character_ask.StoppedWaiting
+  }
+}
+
+/// The ask the character had out ended with `outcome`, for a caller that handles a join
+/// itself.
+pub fn answered_step(
+  session session: Session,
+  now now: Now,
+  outcome outcome: step.Outcome(client_connection.Answer),
+) -> connection_chat.Taken {
   // The player is in the world while the character takes the answer, so what the answer changes
   // reaches the session (`with_entered` leaves an ask's status as it is); an end of the
   // connection keeps the status of the ask, which saves nothing more.
@@ -240,22 +288,12 @@ pub fn answered(
       Session(..session, status: connection_state.InWorld(holder:, entered:))
     _, _ -> session
   }
-  finished(stepped(
+  stepped(
     session: in_world,
     original: session,
     now:,
-    message: character_message.Answered(outcome: case outcome {
-      step.Answer(client_connection.FromStore(answer)) ->
-        character_ask.Answered(answer:)
-      step.Answer(client_connection.FromHandOff(..))
-      | step.Answer(client_connection.FromSessions(..))
-      | step.Answer(client_connection.FromMap(..)) -> character_ask.Misdirected
-      step.NotRunning -> character_ask.NotRunning
-      step.NoAnswerInTime -> character_ask.NoAnswerInTime
-      step.EndedBeforeAnswer -> character_ask.EndedBeforeAnswer
-      step.StoppedWaiting -> character_ask.StoppedWaiting
-    }),
-  ))
+    message: character_message.Answered(outcome: ask_outcome(outcome:)),
+  )
 }
 
 fn carried_out(
@@ -300,6 +338,15 @@ fn carried_out(
       // message in the order made: its writes stay in order with the unit's and the host's.
       let #(linking, linked) =
         game_link.step(session.linking, now, game_link.CharacterSent(message:))
+      // A new character select holds no player: the character's end is the host's too.
+      let session = case message {
+        link_message.ToSelect(..) ->
+          Session(..session, status: connection_state.NotPlaying, paused: False)
+        link_message.Frames(..)
+        | link_message.Settled(..)
+        | link_message.Refused(..)
+        | link_message.Ended(..) -> session
+      }
       let effects =
         list.map(linked, fn(out) {
           case out {
@@ -395,14 +442,75 @@ fn carried_out(
     }
     [ToUnit(unit_message.Client(..)), ..] ->
       panic as "the character does not send the unit a client intent"
-    [ToUnit(unit_message.Leave), ..] ->
-      panic as "not built: the unit's leave (today's `connection_effects.world_left` less the chat groups)"
-    [character_rule.AskMap(..), ..] ->
-      panic as "not built: the character's ask of the map, waited for in `Waiting`"
-    [character_rule.Joins(..), ..] ->
-      panic as "not built: the join that follows the old unit's end"
-    [character_rule.CancelsStayTimers, ..] ->
-      panic as "not built: the character's stay timers cancelled"
+    [ToUnit(unit_message.Leave), ..rest] ->
+      case connection_state.entered_of(session.status) {
+        None -> panic as "the unit leaves with the player in the world"
+        Some(entered) -> {
+          let #(session, entered, left) =
+            session.unit_leaves(session, now, entered)
+          carried_out(
+            session: connection_state.with_entered(session:, change: fn(_) {
+              entered
+            }),
+            original:,
+            now:,
+            outs: rest,
+            written: list.append(written, left),
+          )
+        }
+      }
+    [character_rule.CancelsStayTimers, ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, connection_state.stay_timers_cancelled()),
+      )
+    [character_rule.NotSummoned(because:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          connection_state.to_client(
+            session,
+            chat.system_line_frame(
+              text: "not summoned: "
+              <> case because {
+                character_rule.MapRefused(reason:) ->
+                  connection_chat.not_summoned_text(reason:)
+                character_rule.MapUnanswered(text:) -> text
+              },
+            ),
+          ),
+        ]),
+      )
+    [character_rule.AskMap(message:, kind:), ..rest] ->
+      case rest, connection_state.holder_of(session.status) {
+        [_, ..], _ -> panic as "the character decided outputs after its ask"
+        [], None -> panic as "the character asks the map with the player held"
+        [], Some(holder) ->
+          case connection_state.entered_of(session.status) {
+            None -> panic as "the character asks the map with the player held"
+            Some(entered) ->
+              connection_chat.Taken(connection_state.asking_map(
+                session:,
+                now:,
+                holder:,
+                entered:,
+                message:,
+                kind:,
+                before: written,
+              ))
+          }
+      }
+    [character_rule.Joins(place:, health:, told:), ..rest] ->
+      case rest {
+        [_, ..] -> panic as "the character decided outputs after its join"
+        [] -> connection_chat.Rejoin(session:, written:, place:, health:, told:)
+      }
     [Draw(count:), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after its draw"
@@ -449,7 +557,7 @@ fn carried_out(
         [_, ..] -> panic as "the character decided outputs after its save ended"
         [] -> connection_chat.Taken(Continue(session, written))
       }
-    [Ends(text:), ..rest] ->
+    [Ends(level:, text:), ..rest] ->
       case rest {
         [_, ..] ->
           panic as "the character decided outputs after it ended the connection"
@@ -459,7 +567,7 @@ fn carried_out(
               session: Session(..session, status: original.status),
               now:,
               reason: LostUserServer,
-              level: step.LogError,
+              level:,
               text:,
             )
             |> client_connection.prepended(effects: written),
@@ -640,7 +748,8 @@ fn copied(
           )
         connection_chat.Taken(client_connection.Asking(..))
         | connection_chat.Taken(client_connection.Done(..))
-        | connection_chat.Command(..) ->
+        | connection_chat.Command(..)
+        | connection_chat.Rejoin(..) ->
           panic as "the character asked, ended the connection or ran a command on an Applied"
       }
   }
@@ -762,7 +871,9 @@ pub fn completing(
               )
               |> client_connection.prepended(effects:)
           }
-        connection_state.NoPlayer | connection_state.Busy(..) -> handled
+        connection_state.NoPlayer
+        | connection_state.Busy(..)
+        | connection_state.Paused(..) -> handled
       }
     client_connection.Asking(..) | Done(..) -> handled
   }

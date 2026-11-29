@@ -120,6 +120,8 @@ pub fn chat_message(
     connection_chat.Taken(handled:) -> handled
     connection_chat.Command(session:, written:, command:) ->
       run(session:, now:, facts:, written:, command:)
+    connection_chat.Rejoin(..) ->
+      panic as "a chat line is taken by the character, which joins no map for it"
   }
 }
 
@@ -133,14 +135,8 @@ fn run(
   command command: dev_command.Command,
 ) -> client_connection.Handled(Session) {
   case command {
-    dev_command.Summon(creature2_id:, level:) ->
-      connection_chat.summoning(
-        session:,
-        now:,
-        creature2_id:,
-        level:,
-        before: written,
-      )
+    dev_command.Summon(..) ->
+      panic as "the character asks the map for a `!summon` itself and hands none back"
     dev_command.RaiseToLevel(level:) ->
       raised(
         session:,

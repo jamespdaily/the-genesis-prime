@@ -312,6 +312,11 @@ pub type Session {
     /// changes them calls it, and the cast module is above the modules that copy.
     standing: fn(Session, Now) ->
       #(Session, List(Effect(ConnectionEffect(Request)))),
+    /// The unit's leave (genesis_prime/game/connection/leave `left`), which the character's
+    /// `ToUnit(Leave)` carries out: the leave's module imports the cast module, which imports the
+    /// character's host.
+    unit_leaves: fn(Session, Now, world_entry.Entered) ->
+      #(Session, world_entry.Entered, List(Effect(ConnectionEffect(Request)))),
     /// The number of the last report the player's unit gave the character
     /// (genesis_prime/shared/unit_report): it counts for the connection's life, through a camp
     /// and the next entry, so a report of an earlier stay is never above a newer one.
@@ -534,15 +539,17 @@ pub type Standing {
   NoPlayer
   /// The player is in the world.
   Present(holder: Holder, entered: world_entry.Entered)
-  /// An ask is out or the claim waits, so no frame is taken: `text` is why
-  /// that frame ends the connection.
+  /// The player is in the world and Sessions ended: the link waits on the claim timer with the
+  /// character paused (`Session.paused`). A frame ends the connection; a departures timer starts
+  /// again and the server's quest completion waits, so neither asks while the claim is out.
+  Paused(holder: Holder, entered: world_entry.Entered)
+  /// An ask is out, so no frame is taken: `text` is why that frame ends the connection.
   Busy(text: String)
 }
 
 pub fn standing(session: Session) -> Standing {
   case session.status {
-    InWorld(..) if session.paused ->
-      Busy(text: "a frame was taken while the character was paused")
+    InWorld(holder:, entered:) if session.paused -> Paused(holder:, entered:)
     InWorld(holder:, entered:) -> Present(holder:, entered:)
     NotPlaying -> NoPlayer
     EnteringWorld(..)
@@ -903,6 +910,44 @@ pub fn asking_character(
     request: AskStore(request),
     before:,
     within_ms:,
+  )
+}
+
+/// The connection waits for the map's answer to the character's ask (`Summon`, `Leave`), after
+/// the effects `before`: the status says which ask is out, and the ask itself is in
+/// `entered.character.asking`.
+pub fn asking_map(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  entered entered: world_entry.Entered,
+  message message: map_message.Message,
+  kind kind: character_ask.Kind,
+  before before: List(Effect(ConnectionEffect(Request))),
+) -> client_connection.Handled(Session) {
+  let status = case kind {
+    character_ask.Summoning(..) -> Summoning(holder:, entered:)
+    character_ask.LeavingMap(then:) -> LeavingMap(holder:, entered:, then:)
+    character_ask.TurningIn(..)
+    | character_ask.SavingPlace(..)
+    | character_ask.MovingItem(..)
+    | character_ask.Buying(..)
+    | character_ask.Selling(..)
+    | character_ask.Granting(..)
+    | character_ask.Spending(..)
+    | character_ask.Loading
+    | character_ask.Joining ->
+      panic as "the character asks the map only a summon or a leave"
+  }
+  ask(
+    session: Session(..session, status:),
+    now:,
+    request: client_connection.AskMapRun(
+      map: entered.map,
+      incarnation: entered.incarnation,
+      message:,
+    ),
+    before:,
   )
 }
 
