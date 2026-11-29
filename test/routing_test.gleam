@@ -23,9 +23,11 @@
 ////   skill ("Nothing is dropped silently") and the game connection's tests of
 ////   the log (`an_unhandled_message_id_is_a_warning_the_first_time_on_a_connection_and_a_debug_line_after_test`).
 
+import client_message_test
 import genesis_prime/client_connection.{Unwritten}
 import genesis_prime/game/character_select
 import genesis_prime/game/dropped
+import genesis_prime/game/intent/reader
 import genesis_prime/game/interaction
 import genesis_prime/game/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, Character, CharacterAfterUnit,
@@ -432,7 +434,7 @@ const owners = [
   #(InsideWorldMessage, 0x00B1, CharacterAfterUnit, [LifeFact]),
 ]
 
-pub fn each_row_names_its_owner_and_the_unit_facts_it_reads_test() -> Nil {
+pub fn routing_rows_name_their_owner_test() -> Nil {
   use <- owned_test.run(5000)
   list.each(owners, fn(row) {
     let #(arrival, message_id, owner, reads) = row
@@ -441,6 +443,20 @@ pub fn each_row_names_its_owner_and_the_unit_facts_it_reads_test() -> Nil {
       as { named <> " has a row" }
     assert routed.owner == owner as { named <> " is taken by its owner" }
     assert routed.reads == reads as { named <> " reads these unit facts" }
+    // The row's owner is the one the intent modules' shared list gives the
+    // message: the character's two kinds are one owner there.
+    let assert Ok(#(_, message)) =
+      list.find(client_message_test.client_samples(), fn(sample) {
+        sample.0 == message_id
+      })
+      as { named <> " is a message the client sends" }
+    assert reader.owner_of(message)
+      == case owner {
+        Link -> reader.Link
+        Unit -> reader.Unit
+        Character | CharacterAfterUnit -> reader.Character
+      }
+      as { named <> " has the same owner in the shared list" }
   })
   // The rows here are the table's rows, no more and no fewer.
   let listed =
