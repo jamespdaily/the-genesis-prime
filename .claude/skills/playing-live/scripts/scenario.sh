@@ -21,7 +21,7 @@
 #                        or 9 characters (create-none, create-one, create-nine), up to and including
 #                        the wait for the world; its page flow is read from the part 7 sitting's
 #                        screenshots, so a change of the client's screens shows here first
-#   enter <n>            the n-th character of the list, Enter Game, wait for the world
+#   enter <n> <count>    the n-th of <count> characters, Enter Game, wait for the world
 #   give <item2_id> [count]   chat `!item <id> <count>`, wait for the answer "gave"
 #   use                  the X key (scan 0x2D, the item slot); the bag is I (0x17)
 #   go <args>            chat `!go <args>`, wait for the answer "moved to world"; a refusal is
@@ -29,7 +29,7 @@
 #   summon <args>        chat `!summon <args>`; the answer is for the file to wait on
 #   camp                 chat `/camp`, wait for character select (the client's ExitWindow slash
 #                        command; the countdown is 10 s)
-#   delete <n> <name>    the n-th character: click it, Delete, type the name, confirm
+#   delete <n> <count> <name>   the n-th of <count> characters: click it, Delete, type the name, confirm
 #   expect-item <item2_id> <stack> <name>   the play database holds that stack of the item for the
 #                        character
 #   expect-world <world_id> <name>          the character's saved world
@@ -73,6 +73,12 @@ client() {
     echo "scenario: client.sh $* failed; the run ends here" >&2
     exit 1
   fi
+}
+
+# Lets the client draw a screen it changes without telling the server (the creation pages, a
+# selected character, a dialog), where no recording event can be waited on.
+page_settle() {
+  if [ -n "$dry" ]; then echo "    (settle 2 s)"; else sleep 2; fi
 }
 
 # Runs one psql query against the play database with the variables given as -v arguments (read from standard input,
@@ -128,11 +134,17 @@ run_step() {
         9) client click create-nine ;;
         *) echo "scenario: create knows the rows under 0, 1 and 9 characters" >&2; return 1 ;;
       esac
-      client click veteran
-      client click human
-      client click warrior
-      client click soldier
+      # Each page of the creation screens is a choice and then Next; the client draws the next page
+      # after a moment and sends nothing the recording shows, so a page has a fixed settle time
+      # (the part 7 sitting waited 3 s; 2 s is the guess here). Customize is passed with Next alone.
+      page_settle
+      for choice in veteran human warrior soldier; do
+        client click "$choice"
+        client click next
+        page_settle
+      done
       client click next
+      page_settle
       client click first-name
       client type "${words[1]}"
       client click last-name
@@ -140,8 +152,9 @@ run_step() {
       client click enter-game
       client wait world 90 ;;
     enter)
-      [ ${#words[@]} -eq 1 ] || { echo "scenario: enter takes the list position" >&2; return 1; }
-      client click "row-${words[0]}"
+      [ ${#words[@]} -eq 2 ] || { echo "scenario: enter takes <n> <count>, the list position and the list's length" >&2; return 1; }
+      client click "row-${words[0]}/${words[1]}"
+      page_settle
       client click enter-game
       client wait world 90 ;;
     give)
@@ -157,11 +170,13 @@ run_step() {
       client chat "/camp"
       client wait select 60 ;;
     delete)
-      [ ${#words[@]} -ge 2 ] || { echo "scenario: delete takes <n> <name>" >&2; return 1; }
-      client click "row-${words[0]}"
-      client click delete
+      [ ${#words[@]} -ge 3 ] || { echo "scenario: delete takes <n> <count> <name>" >&2; return 1; }
+      client click "row-${words[0]}/${words[1]}"
+      page_settle
+      client click "delete-${words[1]}"
+      page_settle
       client click delete-name
-      client type "${rest#* }"
+      client type "${rest#* * }"
       client click delete-confirm ;;
     expect-item)
       acted=
@@ -188,7 +203,9 @@ run_step() {
 
 started=$SECONDS
 number=0
-while IFS= read -r line || [ -n "$line" ]; do
+# The file is read on its own descriptor: client.sh and screenshot.sh run ssh, which reads standard
+# input and would take the rest of the file (the first live run stopped after step 1).
+while IFS= read -r line <&3 || [ -n "$line" ]; do
   line=${line%$'\r'}
   case "$line" in ''|'#'*) continue ;; esac
   number=$((number + 1))
@@ -211,5 +228,5 @@ while IFS= read -r line || [ -n "$line" ]; do
     "$here/screenshot.sh" "$folder/$(printf '%02d' "$number")-${step}${label:+-${label:0:24}}.jpg" > /dev/null
   fi
   echo "    $((SECONDS - begin)) s"
-done < "$file"
+done 3< "$file"
 echo "scenario: $number steps in $((SECONDS - started)) s"

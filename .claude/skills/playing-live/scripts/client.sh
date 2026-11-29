@@ -28,9 +28,9 @@
 #   client.sh click <target> --pc-free  the same at a named point of the 3840x2160 client: enter-game,
 #                                    create-none and create-one (the create row with no or one
 #                                    character), create-nine (the create row under nine characters),
-#                                    row-<n> (the n-th character of the list, 1 to 14), next, novice,
+#                                    row-<n>/<count> (the n-th of <count> characters, 1 to 14), next, novice,
 #                                    veteran, human, warrior, soldier, randomize, first-name,
-#                                    last-name, welcome-close, holocrypt, delete, delete-name,
+#                                    last-name, welcome-close, holocrypt, delete-<count>, delete-name,
 #                                    delete-confirm
 #   client.sh rclick <x> <y> --pc-free  and
 #   client.sh rclick <target> --pc-free  the same as click, with the right button: a creature's
@@ -142,12 +142,18 @@ case "$command" in
       create-nine) point='312 1514' ;;
       welcome-close) point='2695 509' ;;
       holocrypt) point='1776 336' ;;
-      delete) point='94 1680' ;;
+      delete-[1-9]|delete-1[0-4])
+        # The Delete button under a list of <count> characters: y 1622 under 9 and 1680 under 10
+        # (the part 7 sitting's screenshots), so 58 px lower for each character more.
+        point="94 $((1622 + 58 * (${2#delete-} - 9)))" ;;
       delete-name) point='1915 1948' ;;
       delete-confirm) point='1915 2016' ;;
-      row-[1-9]|row-1[0-4])
-        # Rows are 112 px apart; the first is at y 506, which puts the tenth at the create row's 1514.
-        point="312 $((506 + 112 * (${2#row-} - 1)))" ;;
+      row-[1-9]/[1-9]|row-[1-9]/1[0-4]|row-1[0-4]/1[0-4])
+        # row-<n>/<count>: the n-th of <count> characters. The list is centred, so its first row
+        # is half a row (56 px) higher for each character more: y 494 under 9 and 439 under 10
+        # (the part 7 sitting's screenshots); rows are 112 px apart.
+        n=${2#row-}; count=${n#*/}; n=${n%/*}
+        point="312 $((494 - 56 * (count - 9) + 112 * (n - 1)))" ;;
       *) point= ;;
     esac
     if [ -n "$point" ]; then

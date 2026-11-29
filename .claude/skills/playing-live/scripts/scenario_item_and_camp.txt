@@ -7,12 +7,12 @@ give 14838 3
 use
 camp
 expect-item 14838 2 Testa Sevenpart
-enter 10
+enter 10 10
 expect-item 14838 2 Testa Sevenpart
-go 8300
+go 51 693 3653 -1045 -4084
 go 426 651 4060 -736 -5470
 summon 75048 2
 camp
 expect-world 426 Testa Sevenpart
-delete 10 Testa Sevenpart
+delete 10 10 Testa Sevenpart
 expect-deleted Testa Sevenpart
