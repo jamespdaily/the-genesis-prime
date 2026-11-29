@@ -5,7 +5,7 @@
 //// ```
 ////
 //// - The registry calls `gaps()` of every module that declares it, in the order of the
-////   list below; `test/code_rule/gap_registry` fails a module that declares `gaps` and is
+////   list below; `test/code_rule/gap_rule` fails a module that declares `gaps` and is
 ////   not called here.
 //// - The section holds the entries no other section of the measure prints: the engine
 ////   checklists, the later abilities, the press report, the items' uses and the left-out
