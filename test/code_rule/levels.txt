@@ -239,6 +239,7 @@ genesis_prime/shared/loadout shared
 genesis_prime/shared/look shared
 genesis_prime/shared/objective_link shared
 genesis_prime/shared/player_change shared
+genesis_prime/shared/player_faction shared
 genesis_prime/shared/player_life shared
 genesis_prime/shared/player_unit shared
 genesis_prime/shared/prerequisite shared

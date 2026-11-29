@@ -19,6 +19,7 @@ import genesis_prime/game/quest_turn_in.{type Taken}
 import genesis_prime/game/shown
 import genesis_prime/game/vendor_trade.{type Effect}
 import genesis_prime/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
+import genesis_prime/shared/player_faction
 import genesis_prime/shared/player_life.{type Life}
 import genesis_prime/shared/prerequisite.{type Factions, Factions}
 import genesis_prime/store.{type HeldItem, type QuestRow}
@@ -135,7 +136,7 @@ pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
     asker: asker(scene:),
     standing: interaction.Player(
       race_id: RaceId(3),
-      faction: shown.Exile,
+      faction: player_faction.Exile,
       place: connection_support.entry_place(),
     ),
     facts: facts_support.at(picture: scene.picture, now_ms: 0),

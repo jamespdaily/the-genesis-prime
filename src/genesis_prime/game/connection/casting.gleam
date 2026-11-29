@@ -136,6 +136,7 @@ import genesis_prime/random
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/player_change
+import genesis_prime/shared/player_faction
 import genesis_prime/shared/player_life
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/rating
@@ -382,7 +383,8 @@ fn world_cast(
   let assert Ok(caster_radius) =
     hit_radius.of_player(tables:, race_id: RaceId(caster.player.race_id))
     as "hit_radius.requirements fails the load when a playable race has no Race row"
-  let assert Ok(faction) = shown.faction_of(entered.unit.tail.faction_id)
+  let assert Ok(faction) =
+    player_faction.faction_of(entered.unit.tail.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
   WorldCast(
     caster:,
@@ -1993,7 +1995,8 @@ fn attacker_of(
   entered entered: world_entry.Entered,
 ) -> strike.Attacker {
   let place = movement.place(entered.movement)
-  let assert Ok(faction) = shown.faction_of(entered.unit.tail.faction_id)
+  let assert Ok(faction) =
+    player_faction.faction_of(entered.unit.tail.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
   strike.Attacker(
     unit_id: entered.unit_id,

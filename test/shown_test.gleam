@@ -14,9 +14,7 @@ import facts_support
 import fixture_tables
 import genesis_prime/game/held_state
 import genesis_prime/game/player_state.{type PlayerState, PlayerState}
-import genesis_prime/game/shown.{
-  Dominion, Exile, ShownCreature, ShownObject, ShownPlayer,
-}
+import genesis_prime/game/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/game/start_place
 import genesis_prime/game/target_group
 import genesis_prime/message/crowd_control_state
@@ -27,6 +25,7 @@ import genesis_prime/shared/creature_combat.{
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_turn
 import genesis_prime/shared/faction_level
+import genesis_prime/shared/player_faction.{Dominion, Exile}
 import genesis_prime/shared/unit_facts
 import genesis_prime/table/id.{Creature2Id, Spell4BaseId}
 import genesis_prime/table/spell4_base

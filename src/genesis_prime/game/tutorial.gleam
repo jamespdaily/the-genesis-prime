@@ -25,7 +25,7 @@
 ////   none for 0x35c state 1; the connection then settles the log as for an accept, so an
 ////   objective the player already meets counts.
 //// - **The chain's faction** is the Quest2 row's questPlayerFactionEnum: 0 Exile only, 1
-////   Dominion only. A character of neither faction crashes (`shown.faction_of`).
+////   Dominion only. A character of neither faction crashes (`player_faction.faction_of`).
 ////
 //// What happens at each failure point:
 ////
@@ -44,8 +44,8 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/game/communicator
 import genesis_prime/game/quest_log.{type QuestLog}
-import genesis_prime/game/shown
 import genesis_prime/shared/creature_quest
+import genesis_prime/shared/player_faction
 import genesis_prime/shared/quest_row
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Quest2Id}
@@ -301,11 +301,11 @@ pub fn grant(
   tables tables: table_store.Tables,
   now_ms now_ms: Int,
 ) -> Option(Granted) {
-  let assert Ok(faction) = shown.faction_of(faction_id:)
+  let assert Ok(faction) = player_faction.faction_of(faction_id:)
     as "a character is an Exile or a Dominion"
   let faction_enum = case faction {
-    shown.Exile -> 0
-    shown.Dominion -> 1
+    player_faction.Exile -> 0
+    player_faction.Dominion -> 1
   }
   case due(chain:, log:, faction_enum:) {
     None -> None

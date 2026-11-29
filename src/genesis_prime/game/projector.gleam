@@ -41,10 +41,10 @@
 
 import genesis_prime/content/refusal
 import genesis_prime/game/objective_kind
-import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/tutorial
 import genesis_prime/shared/activate.{type Link, OpenLink}
+import genesis_prime/shared/player_faction
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/top_zone
 import genesis_prime/table/creature2
@@ -300,11 +300,11 @@ pub fn landing(
   faction_id faction_id: Int,
   link link: Link,
 ) -> Result(Place, Refusal) {
-  let assert Ok(faction) = shown.faction_of(faction_id:)
+  let assert Ok(faction) = player_faction.faction_of(faction_id:)
     as "a character is an Exile or a Dominion"
   let faction_enum = case faction {
-    shown.Exile -> 0
-    shown.Dominion -> 1
+    player_faction.Exile -> 0
+    player_faction.Dominion -> 1
   }
   use place <- result.try(
     dict.get(landings.by_projector, #(creature_id.value, faction_enum))

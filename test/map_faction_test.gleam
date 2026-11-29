@@ -1,13 +1,13 @@
 //// The map's check of a player's faction (`genesis_prime/world_map/map`
-//// `hostile_to_player_faction`) answers as `shown.faction_of` did for every Faction2
+//// `hostile_to_player_faction`) answers as `player_faction.faction_of` did for every Faction2
 //// row of the client's tables: Dominion is 166 and Exile 167 (`faction_level.dominion_faction`,
 //// `faction_level.exile_faction`, `world_data.creature_disposition`), and a faction of neither
 //// is no player faction, so no creature is hostile to it.
 
 import client_tables
-import genesis_prime/game/shown
 import genesis_prime/shared/creature_combat.{Hostile}
 import genesis_prime/shared/faction_level
+import genesis_prime/shared/player_faction
 import genesis_prime/table/faction2
 import genesis_prime/world_map/map
 import gleam/int
@@ -41,9 +41,9 @@ pub fn the_map_checks_a_faction_as_shown_did_for_every_faction_id_of_the_tables_
   ]
   list.each(ids, fn(faction_id) {
     list.each(hostilities, fn(hostile_to) {
-      let expected = case shown.faction_of(faction_id:) {
-        Ok(shown.Exile) -> hostile_to.exile
-        Ok(shown.Dominion) -> hostile_to.dominion
+      let expected = case player_faction.faction_of(faction_id:) {
+        Ok(player_faction.Exile) -> hostile_to.exile
+        Ok(player_faction.Dominion) -> hostile_to.dominion
         Error(Nil) -> False
       }
       assert map.hostile_to_player_faction(hostile_to:, faction_id:) == expected

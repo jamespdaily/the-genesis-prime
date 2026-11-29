@@ -63,7 +63,6 @@
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
-import genesis_prime/game/shown.{type PlayerFaction}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group.{type Unit, Unit}
 import genesis_prime/game/vendor.{type Vendor, type Vendors}
@@ -74,6 +73,7 @@ import genesis_prime/shared/area
 import genesis_prime/shared/creature_combat.{type Hostile}
 import genesis_prime/shared/creature_quest
 import genesis_prime/shared/hit_radius
+import genesis_prime/shared/player_faction.{type PlayerFaction}
 import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type LogLevel, LogDebug, LogWarning}
 import genesis_prime/table/creature2.{type Creature2}
@@ -383,8 +383,8 @@ pub fn hostile_to_player(
   hostile_to hostile_to: Hostile,
 ) -> Bool {
   case player.faction {
-    shown.Exile -> hostile_to.exile
-    shown.Dominion -> hostile_to.dominion
+    player_faction.Exile -> hostile_to.exile
+    player_faction.Dominion -> hostile_to.dominion
   }
 }
 

@@ -71,7 +71,6 @@ import genesis_prime/game/quest_advance
 import genesis_prime/game/quest_log
 import genesis_prime/game/quest_turn_in
 import genesis_prime/game/reward_property
-import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group
 import genesis_prime/game/tutorial.{type Chain}
@@ -96,6 +95,7 @@ import genesis_prime/shared/gear
 import genesis_prime/shared/item_property
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/loadout.{type Loadout}
+import genesis_prime/shared/player_faction
 import genesis_prime/shared/player_life
 import genesis_prime/shared/prerequisite.{Factions}
 import genesis_prime/shared/spell_plan
@@ -1533,7 +1533,8 @@ fn standing_of(
   state state: State,
   place place: start_place.Place,
 ) -> interaction.Player {
-  let assert Ok(faction) = shown.faction_of(faction_id: state.loaded.faction_id)
+  let assert Ok(faction) =
+    player_faction.faction_of(faction_id: state.loaded.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
   interaction.Player(race_id: state.loaded.race_id, faction:, place:)
 }

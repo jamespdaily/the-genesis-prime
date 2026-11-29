@@ -61,6 +61,7 @@ import genesis_prime/shared/creature_combat.{type Attackable, type Hostile}
 import genesis_prime/shared/creature_path.{type Path}
 import genesis_prime/shared/creature_turn.{type Face}
 import genesis_prime/shared/faction_level
+import genesis_prime/shared/player_faction.{type PlayerFaction, Dominion, Exile}
 import genesis_prime/shared/player_life.{type Life}
 import genesis_prime/shared/prerequisite.{
   type FirstUnit, NonPlayer, OtherPlayer, TheChecker,
@@ -77,13 +78,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-
-/// The player faction of a caster, which picks the faction a creature may be
-/// attacked by.
-pub type PlayerFaction {
-  Exile
-  Dominion
-}
 
 /// A unit the client shows.
 pub type Shown {
@@ -286,19 +280,6 @@ pub fn facts(
     life:,
     place:,
   )
-}
-
-/// The faction of a character, by its Faction2 id (Dominion 166, Exile 167), or
-/// `Error(Nil)` for any other.
-pub fn faction_of(faction_id faction_id: Int) -> Result(PlayerFaction, Nil) {
-  case
-    faction_id == faction_level.exile_faction,
-    faction_id == faction_level.dominion_faction
-  {
-    True, _ -> Ok(Exile)
-    _, True -> Ok(Dominion)
-    False, False -> Error(Nil)
-  }
 }
 
 /// The alive foes of a player of `faction` in the picture, as candidates for an
