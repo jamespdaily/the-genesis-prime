@@ -597,7 +597,7 @@ fn paths_breaking(rule: Rule) -> List(String) {
 pub fn the_places_the_rows_allow_exist_test() -> Nil {
   use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
-  let mover = game_directory <> "/connection/movement.gleam"
+  let mover = game_directory <> "/connection/unit_host.gleam"
   assert paths_breaking(MoveTold) == [mover]
     as "the mover is the one file that builds a move's request"
   assert paths_breaking(ConnectionMoves) == [mover]
@@ -624,8 +624,11 @@ pub fn the_places_the_rows_allow_exist_test() -> Nil {
     fn(place) { list.contains(touching, place) },
   )
     as "every function the owner's-copy row names touches the copy: none of its lists is stale"
-  assert string.contains(source.read(mover), "sorted_viewers")
-    as "the mover reads the copy through sorted_viewers"
+  assert string.contains(
+    source.read(game_directory <> "/connection/movement.gleam"),
+    "sorted_viewers",
+  )
+    as "the move's sender reads the copy through sorted_viewers"
 }
 
 pub fn a_move_is_no_relayed_payload_test() -> Nil {

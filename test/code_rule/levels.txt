@@ -93,6 +93,7 @@ genesis_prime/game/connection/properties unit
 genesis_prime/game/connection/report unit
 genesis_prime/game/connection/resource unit
 genesis_prime/game/connection/state host
+genesis_prime/game/connection/unit_host host
 genesis_prime/game/connection/viewers unit
 genesis_prime/game/connection/visibility_check unit
 genesis_prime/game/connection/world host

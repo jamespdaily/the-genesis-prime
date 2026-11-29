@@ -190,6 +190,7 @@ import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/state.{type Session} as connection_state
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/held_changes
 import genesis_prime/game/move_stamp
 import genesis_prime/game/movement
@@ -350,7 +351,9 @@ pub fn map_sent(
       let #(session, released, _) =
         connection_life.carried(session:, now:, effects: by_life)
       let #(session, held_ended) =
-        connection_landing.caster_removed(session:, now:, unit_id:)
+        unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+          connection_landing.caster_removed(entered:, rules:, now:, unit_id:)
+        })
       Continue(
         session,
         list.flatten([
@@ -1180,7 +1183,9 @@ fn unit_departed(
       fn(so_far, by) {
         let #(session, ended) = so_far
         let #(session, more) =
-          connection_landing.caster_unseen(session:, now:, by:)
+          unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+            connection_landing.caster_unseen(entered:, rules:, now:, by:)
+          })
         #(session, list.append(ended, more))
       },
     )
@@ -1199,10 +1204,12 @@ fn viewer_unseen(
   by by: UnitAddress,
 ) -> exchange.Handled(Session) {
   let #(session, ended) =
-    connection_landing.caster_unseen(
+    unit_host.stepped(
       session: viewers_changed(session:, change: dict.delete(_, by)),
       now:,
-      by:,
+      leaf: fn(entered, rules) {
+        connection_landing.caster_unseen(entered:, rules:, now:, by:)
+      },
     )
   Continue(session, ended)
 }

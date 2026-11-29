@@ -16,6 +16,7 @@ import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session}
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/player_life
 import genesis_prime/game/strike
 import genesis_prime/link/exchange.{type Request}
@@ -49,7 +50,12 @@ pub fn left(
         now:,
         effects: strike.left(strike: entered.strike).1,
       ).1,
-      connection_resource.left(session:, entered:),
+      unit_host.written(
+        session:,
+        now:,
+        unit: entered,
+        outs: connection_resource.left(entered:),
+      ).1,
       list.map(player_life.left(life: entered.life), fn(timer) {
         OwnEffect(CancelTimer(timer:))
       }),

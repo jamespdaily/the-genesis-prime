@@ -24,7 +24,7 @@ pub fn take_message(
   case
     level_up.take(
       fanfares: connection_state.level_ups_of(session:),
-      player_level: connection_state.level_of(entered:),
+      player_level: unit_state.level_of(entered:),
       asked:,
     )
   {

@@ -1,7 +1,7 @@
 //// The player's look on the game connection (genesis_prime/game/connection): its rule
 //// (genesis_prime/shared/look) is kept in the player's `unit/state.State` beside its properties,
-//// and this module turns what the cast rule decides into the rule's inputs and carries
-//// out the slots that changed. No new process: the connection that owns the player
+//// and this module turns what the cast rule decides into the rule's inputs and the slots
+//// that changed into the unit's outs. No new process: the connection that owns the player
 //// speaks for its unit to each viewer, as it does for stealth and properties.
 ////
 //// ```
@@ -36,8 +36,8 @@
 ////   needs no 0x933.
 //// - **A change that moves nothing is not told:** a disguise that shows what the slot
 ////   shows, a source already held, and an end of a source that is not held.
-//// - **A player not held in the world** (a save, a leave) takes no change: its look goes
-////   with its `unit/state.State`.
+//// - **A player not held in the world** (a save, a leave) takes no change: the host runs the
+////   rule on the unit it holds (genesis_prime/game/connection/unit_host `stepped`).
 //// - **Death:** the cast rule's `died` ends the modifiers of its casts (`CasterChangeEnds`),
 ////   so the look ends in the death's step and the restore 0x933 goes to the player and
 ////   its viewers in the order the cast rule gives the ends.
@@ -54,82 +54,69 @@
 ////   after it.
 
 import genesis_prime/game/connection/frames as connection_frames
-import genesis_prime/game/connection/state.{type Session} as connection_state
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/item_visual.{type ItemVisual}
 import genesis_prime/shared/look
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
-import genesis_prime/step.{type ConnectionEffect, type Effect}
+import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
-import gleam/option.{None, Some}
+import genesis_prime/unit/tell as unit_tell
 
 /// A disguise of the player's own spell starts (genesis_prime/game/cast
 /// `CasterChangeStarts` with a `Look` change).
 pub fn started(
-  session session: Session,
+  entered entered: unit_state.State,
   source source: unit_properties.Source,
   disguise disguise: look.Disguise,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  changed(session:, change: look.start(look: _, source:, disguise:))
+) -> #(unit_state.State, List(Out)) {
+  changed(entered:, change: look.start(look: _, source:, disguise:))
 }
 
 /// A disguise of the player's own spell ends (genesis_prime/game/cast `CasterChangeEnds`),
 /// or is told ended for a source the look does not hold, which changes nothing.
 pub fn ended(
-  session session: Session,
+  entered entered: unit_state.State,
   source source: unit_properties.Source,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  changed(session:, change: look.end(look: _, source:))
+) -> #(unit_state.State, List(Out)) {
+  changed(entered:, change: look.end(look: _, source:))
 }
 
 /// The player's worn items changed (an equip, an unequip, a swap or a delete): its look's
 /// base is now `base`, the item visuals of its 0x262.
 pub fn rebased(
-  session session: Session,
+  entered entered: unit_state.State,
   base base: List(ItemVisual),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  changed(session:, change: look.rebased(look: _, base:))
+) -> #(unit_state.State, List(Out)) {
+  changed(entered:, change: look.rebased(look: _, base:))
 }
 
-/// The session with the look changed by `change`, and for the visuals it reports: the
-/// look held and everything told. The player's `unit/state.State` is updated once.
+/// The unit with the look changed by `change`, and for the visuals it reports: the look held
+/// and everything told.
 fn changed(
-  session session: Session,
+  entered entered: unit_state.State,
   change change: fn(look.Look) -> #(look.Look, List(ItemVisual)),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.held_in_the_world(session) {
-    None -> #(session, [])
-    Some(#(_, entered)) -> {
-      let #(look, visuals) = change(entered.look)
-      let updated = unit_state.State(..entered, look:)
-      let session =
-        connection_state.with_entered(session:, change: fn(_) { updated })
-      case visuals {
-        [] -> #(session, [])
-        [_, ..] -> #(session, told(session:, entered: updated, visuals:))
-      }
-    }
+) -> #(unit_state.State, List(Out)) {
+  let #(look, visuals) = change(entered.look)
+  let updated = unit_state.State(..entered, look:)
+  case visuals {
+    [] -> #(updated, [])
+    [_, ..] -> #(updated, told(entered: updated, visuals:))
   }
 }
 
 /// 0x933 to the player's client and `LookChanged` to the map, the same visuals.
 fn told(
-  session session: Session,
   entered entered: unit_state.State,
   visuals visuals: List(ItemVisual),
-) -> List(Effect(ConnectionEffect(Request))) {
+) -> List(Out) {
   [
-    connection_state.to_client(
-      session,
-      connection_frames.item_visuals_frame(
-        unit_id: entered.unit_id,
-        item_visuals: visuals,
-      ),
-    ),
-    connection_state.broadcast(
+    out.Write(connection_frames.item_visuals_frame(
+      unit_id: entered.unit_id,
+      item_visuals: visuals,
+    )),
+    out.TellMap(unit_tell.broadcast(
       entered:,
       news: unit_news.LookChanged(item_visuals: visuals),
-    ),
+    )),
   ]
 }

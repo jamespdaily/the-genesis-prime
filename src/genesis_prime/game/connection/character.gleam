@@ -47,6 +47,7 @@ import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/connection/report as connection_report
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
@@ -58,6 +59,7 @@ import genesis_prime/shared/copy
 import genesis_prime/shared/gear
 import genesis_prime/step.{type Now, type WatchId, OwnEffect, StartTimer}
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
@@ -90,7 +92,7 @@ fn forwarded(
     message: character_message.Forwarded(
       seq:,
       intent:,
-      facts: connection_state.facts_of(entered:, now:),
+      facts: unit_state.facts_of(entered:, now:),
     ),
   )
 }
@@ -375,16 +377,21 @@ fn carried_out(
         None ->
           panic as "a report is asked of the unit of the player in the world"
         Some(entered) -> {
-          let #(entered, reported) = connection_report.taken(entered:, request:)
+          let #(entered, answered) =
+            connection_report.pulled(entered:, request:)
           let session =
             connection_state.with_entered(session:, change: fn(_) { entered })
-          after_nested(
-            nested: taken(session:, now:, message: reported),
-            original:,
-            now:,
-            rest:,
-            written:,
-          )
+          case answered {
+            [unit_out.ToCharacter(message: reported)] ->
+              after_nested(
+                nested: taken(session:, now:, message: reported),
+                original:,
+                now:,
+                rest:,
+                written:,
+              )
+            [] | [_, ..] -> panic as "the unit answers a pull with one report"
+          }
         }
       }
     [ToUnit(unit_message.Release(unit_id:, ..)), ..rest] ->
@@ -702,9 +709,9 @@ fn copied(
 ) -> connection_chat.Taken {
   case
     connection_copy.applied(
-      session:,
-      now:,
       entered:,
+      rules: unit_host.rules(session:),
+      now:,
       revision:,
       change:,
       before:,
@@ -721,7 +728,8 @@ fn copied(
         )
         |> client_connection.prepended(effects: written),
       )
-    Ok(#(session, effects)) ->
+    Ok(copied) -> {
+      let #(session, effects) = copy_carried(session:, now:, copied:)
       case
         stepped(
           session:,
@@ -748,6 +756,25 @@ fn copied(
         | connection_chat.Rejoin(..) ->
           panic as "the character asked, ended the connection or ran a command on an Applied"
       }
+    }
+  }
+}
+
+/// The session with the unit a copy left, and what the copy did carried out in order, then the
+/// standing spells the copy's change starts and ends (`Session.standing`).
+fn copy_carried(
+  session session: Session,
+  now now: Now,
+  copied copied: connection_copy.Copied,
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  let #(session, effects) =
+    unit_host.kept(session:, now:, unit: copied.state, outs: copied.outs)
+  case copied.standing {
+    True -> {
+      let #(session, standing) = session.standing(session, now)
+      #(session, list.append(effects, standing))
+    }
+    False -> #(session, effects)
   }
 }
 
@@ -829,7 +856,7 @@ pub fn completing(
                 session:,
                 now:,
                 message: character_message.Completing(
-                  facts: connection_state.facts_of(entered:, now:),
+                  facts: unit_state.facts_of(entered:, now:),
                 ),
               )
               |> client_connection.prepended(effects:)

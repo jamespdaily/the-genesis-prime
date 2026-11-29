@@ -17,22 +17,23 @@
 //// - **A player not held in the world** (a save, a leave) takes no heal.
 
 import genesis_prime/game/connection/life_effect
-import genesis_prime/game/connection/state.{type Session}
 import genesis_prime/game/player_life
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/effect_kind
-import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
+import genesis_prime/step.{type Now}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/state as unit_state
 
 /// The player's `vital` heals by `amount` (genesis_prime/game/cast `Heal`): the life is
 /// kept and what it decided is written to the player's client and told to its viewers.
-/// With no player in the world it is dropped.
 pub fn healed(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   vital vital: effect_kind.Vital,
   amount amount: Int,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  life_effect.life_changed(session:, now:, change: fn(entered) {
+) -> #(unit_state.State, List(Out)) {
+  life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
     player_life.healed(
       life: entered.life,
       vital:,

@@ -12,7 +12,7 @@
 //// ```
 ////
 //// - **The facts an event carries** are the unit's life and place, and its units only when the
-////   player's quests count them (`connection_state.event_facts_of`).
+////   player's quests count them (`unit_state.event_facts_of`).
 //// - **An event never asks or ends the connection**: only a kill's level can (and the kill is
 ////   taken in `connection`); `Completing` is the one that asks, at the end of each input.
 
@@ -108,9 +108,11 @@ pub fn settled(
       connection_character.written_or_ended(handled: connection_character.taken(
         session:,
         now:,
-        message: character_message.HeldChanged(
-          facts: connection_state.event_facts_of(session:, entered:, now:),
-        ),
+        message: character_message.HeldChanged(facts: unit_state.event_facts_of(
+          entered:,
+          tables: session.settings.tables,
+          now:,
+        )),
       ))
   }
 }
@@ -129,7 +131,11 @@ fn told(
         now:,
         message: character_message.Event(
           from: entered.address,
-          facts: connection_state.event_facts_of(session:, entered:, now:),
+          facts: unit_state.event_facts_of(
+            entered:,
+            tables: session.settings.tables,
+            now:,
+          ),
           event:,
         ),
       ))

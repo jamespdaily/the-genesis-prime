@@ -354,7 +354,7 @@ pub fn item_expiry_due(
       connection_character.taken(
         session:,
         now:,
-        message: character_message.Expiring(facts: connection_state.facts_of(
+        message: character_message.Expiring(facts: unit_state.facts_of(
           entered:,
           now:,
         )),
