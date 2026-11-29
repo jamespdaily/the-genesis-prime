@@ -34,7 +34,6 @@ import genesis_prime/message/create_character_result
 import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/message/unit_create_creature
 import genesis_prime/message/unit_create_player
-import genesis_prime/message/unit_create_static
 import genesis_prime/message/unit_destroyed
 import genesis_prime/readiness
 import genesis_prime/server
@@ -182,19 +181,6 @@ pub fn in_select(
     game_account_id: support.jim().game_account_id,
     key: support.guid_of(1),
   )
-}
-
-/// The slot and display of each worn visual a 0x262 carries: the item visuals
-/// of the armor slots, which are below the body's (slots 24 to 39).
-pub fn worn_in(
-  player player: unit_create_player.UnitCreatePlayer,
-) -> List(#(Int, Int)) {
-  list.filter(player.tail.item_visuals, fn(visual) { visual.slot < 24 })
-  |> list.map(fn(visual) {
-    assert visual.item_color_set_id == 0 && visual.dye == 0
-      as "opcode.0x262.worn_visuals: colour set 0 and dye 0"
-    #(visual.slot, visual.display_id)
-  })
 }
 
 /// Sends 0x07DD for the character.
@@ -927,26 +913,6 @@ pub fn location_4_items(frames frames: List(Frame)) -> List(#(Int, Int)) {
   })
 }
 
-/// The static objects the 0x262 among the frames create, as the client reads them, in
-/// the order sent.
-pub fn static_objects_created_in(
-  frames frames: List(Frame),
-) -> List(unit_create_static.UnitCreateStatic) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x0262 ->
-        case game_client.created_unit(body: frame.body) {
-          Ok(game_client.ObjectCreated(..)) ->
-            unit_create_static.decode(frame.body) |> result.replace_error(Nil)
-          Ok(game_client.PlayerCreated(..))
-          | Ok(game_client.CreatureCreated(..))
-          | Error(Nil) -> Error(Nil)
-        }
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// Where a Beast stands in World 1387, zone 1100, at `x` and `z`: the world and
 /// zone a new test character stands in, at 1.5, 2.5, 3.5, facing -z.
 pub fn beast_place(x x: Float, z z: Float) -> Place {
@@ -1288,63 +1254,12 @@ pub fn on_rows_without_paralytic_surges_recharge(
   fixture_tables.changes(edits: [without_paralytic_surges_recharge], body:)
 }
 
-/// A world with one Beast 3 m ahead of the place a new test character stands at.
-pub fn world_with_a_beast_ahead(
-  tables tables: table_store.Tables,
-  time time: driven_time.Time,
-) -> login_support.Started {
-  world_with_beasts(places: [beast_place(x: 1.5, z: 0.5)], tables:, time:)
-}
-
-/// Plays a new player of the class, at level 1, into the world and reads until the
-/// 0x262 of each of the Beasts has arrived.
-pub fn enters_and_sees_the_beasts(
-  started started: login_support.Started,
-  number number: Int,
-  character_name character_name: String,
-  class_id class_id: Int,
-  beasts beasts: Int,
-) -> #(game_client.Game, List(Frame), BitArray) {
-  let #(game, character) =
-    new_player_at_level(started:, number:, character_name:, class_id:, level: 1)
-  send_play(game:, character_id: character)
-  let #(frames, have) =
-    game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.length(game_client.creatures_created_in(frames:)) >= beasts
-    })
-  #(game, frames, have)
-}
-
-/// The health of each 0x937 among the frames for the unit, in order.
-pub fn beast_health_in(
-  frames frames: List(Frame),
-  beast beast: Int,
-) -> List(Int) {
-  list.filter_map(game_client.health_in(frames:), fn(health) {
-    case health.0 == beast {
-      True -> Ok(health.1)
-      False -> Error(Nil)
-    }
-  })
-}
-
 /// Whether the frames hold the 0x7fe of the cast.
 pub fn finishes(frames frames: List(Frame), cast_id cast_id: Int) -> Bool {
   list.contains(
     game_client.casts_in(frames:),
     game_client.CastFinished(cast_id:),
   )
-}
-
-/// The place among the frames of the first one `found` holds for, or -1.
-pub fn index_where(
-  frames frames: List(Frame),
-  found found: fn(Frame) -> Bool,
-) -> Int {
-  list.index_map(frames, fn(frame, index) { #(frame, index) })
-  |> list.find(fn(entry) { found(entry.0) })
-  |> result.map(fn(entry) { entry.1 })
-  |> result.unwrap(-1)
 }
 
 /// Whether the frames hold the finish of a cast (0x7fe).

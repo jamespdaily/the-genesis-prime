@@ -1,6 +1,6 @@
 dev/bot_frames 1
 dev/frame_reader 2
-dev/game_client 75
+dev/game_client 74
 dev/genesis_prime/add_account 1
 dev/genesis_prime/dashboard 2
 dev/genesis_prime/dashboard/container_follow 1
