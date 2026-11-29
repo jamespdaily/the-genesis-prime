@@ -46,75 +46,124 @@ fn planted_lines(body: List(String)) -> List(String) {
   ])
 }
 
-fn breach_lines(source_lines: List(String)) -> List(Int) {
-  planted.file("test/planted_test.gleam", source_lines)
-  |> real_time_rule.clock_breaches
-  |> planted.lines
+fn real_clock() -> real_time_rule.Rule {
+  real_time_rule.RealClock(exceptions: [])
+}
+
+/// A case of the real-clock row over one planted file.
+fn clock_case(
+  lines: List(String),
+  expected: List(Int),
+  reason: String,
+) -> Case {
+  Case(
+    rule: real_clock(),
+    files: [planted.file("test/planted_test.gleam", lines)],
+    expected: Lines(expected),
+    reason:,
+  )
 }
 
 /// Each row: the body's lines (the first is line 15), the breach lines, and why.
-fn check_rows(rows: List(#(List(String), List(Int), String))) -> Nil {
-  list.each(rows, fn(row) {
+fn clock_rows(rows: List(#(List(String), List(Int), String))) -> List(Case) {
+  list.map(rows, fn(row) {
     let #(body, lines, reason) = row
-    assert breach_lines(planted_lines(body)) == lines as reason
+    clock_case(planted_lines(body), lines, reason)
   })
 }
 
-pub fn a_reference_to_the_operating_system_script_in_a_test_file_is_a_breach_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
-  check_rows([
-    #(["  let scripts = script.operating_system"], [15], "the script"),
-    #(
-      [
-        "  script.operating_system_timer(subject:, timer:, reference:, after_ms:)",
-      ],
-      [15],
-      "the script's timer",
-    ),
-    #(["  service_shell.real_time()"], [15], "the service shells' real time"),
-    #(
-      ["  process.send_after(subject, 100, Nil)"],
-      [15],
-      "a timer on the operating system's scheduler",
-    ),
-    #(["  let arm = subscribers.send_after"], [15], "the dashboard's real arm"),
-    #(["  socket_read.Within(100)"], [15], "a read bounded by a real time"),
-    #(
-      ["  let scripts = script.operating_system", "  service_shell.real_time()"],
-      [15, 16],
-      "each reference, at its own line",
-    ),
-    #(
-      [
-        "  list.map(rows, fn(row) {",
-        "    server.Served(..row, scripts: script.operating_system)",
-        "  })",
-      ],
-      [16],
-      "a reference inside a closure",
-    ),
-    #(
-      ["  assert other.operating_system() == Nil"],
-      [],
-      "a function of the same name in another module",
-    ),
-    #(
-      ["  script.issued(seed: 1)"],
-      [],
-      "another function of the script's module",
-    ),
-    #(
-      ["  assert operating_system() == Nil"],
-      [],
-      "a function of the file's own",
-    ),
-    #(
-      ["  other.send_after(subject, 100)"],
-      [],
-      "send_after of a module that is not the operating system's",
-    ),
-  ])
+/// Each row: the whole file's lines, the breach lines, and why.
+fn clock_files(rows: List(#(List(String), List(Int), String))) -> List(Case) {
+  list.map(rows, fn(row) {
+    let #(lines, expected, reason) = row
+    clock_case(lines, expected, reason)
+  })
+}
+
+/// Each row: the body's lines (the first is line 7), the breach lines, and why.
+fn support_rows(rows: List(#(List(String), List(Int), String))) -> List(Case) {
+  list.map(rows, fn(row) {
+    let #(body, lines, reason) = row
+    clock_case(support_caller(body), lines, reason)
+  })
+}
+
+/// Each row: an Erlang file's lines, the breach lines, and why.
+fn erlang_rows(rows: List(#(List(String), List(Int), String))) -> List(Case) {
+  list.map(rows, fn(row) {
+    let #(lines, expected, reason) = row
+    Case(
+      rule: real_clock(),
+      files: [planted.file("test/planted_ffi.erl", lines)],
+      expected: Lines(expected),
+      reason:,
+    )
+  })
+}
+
+fn a_reference_to_the_operating_system_script_in_a_test_file_is_a_breach_cases() -> List(
+  Case,
+) {
+  let rows =
+    clock_rows([
+      #(["  let scripts = script.operating_system"], [15], "the script"),
+      #(
+        [
+          "  script.operating_system_timer(subject:, timer:, reference:, after_ms:)",
+        ],
+        [15],
+        "the script's timer",
+      ),
+      #(["  service_shell.real_time()"], [15], "the service shells' real time"),
+      #(
+        ["  process.send_after(subject, 100, Nil)"],
+        [15],
+        "a timer on the operating system's scheduler",
+      ),
+      #(
+        ["  let arm = subscribers.send_after"],
+        [15],
+        "the dashboard's real arm",
+      ),
+      #(["  socket_read.Within(100)"], [15], "a read bounded by a real time"),
+      #(
+        [
+          "  let scripts = script.operating_system",
+          "  service_shell.real_time()",
+        ],
+        [15, 16],
+        "each reference, at its own line",
+      ),
+      #(
+        [
+          "  list.map(rows, fn(row) {",
+          "    server.Served(..row, scripts: script.operating_system)",
+          "  })",
+        ],
+        [16],
+        "a reference inside a closure",
+      ),
+      #(
+        ["  assert other.operating_system() == Nil"],
+        [],
+        "a function of the same name in another module",
+      ),
+      #(
+        ["  script.issued(seed: 1)"],
+        [],
+        "another function of the script's module",
+      ),
+      #(
+        ["  assert operating_system() == Nil"],
+        [],
+        "a function of the file's own",
+      ),
+      #(
+        ["  other.send_after(subject, 100)"],
+        [],
+        "send_after of a module that is not the operating system's",
+      ),
+    ])
   // Each row: the whole planted file's lines, the breach lines, and why.
   let files = [
     #(
@@ -166,25 +215,21 @@ pub fn a_reference_to_the_operating_system_script_in_a_test_file_is_a_breach_tes
       "a real start node",
     ),
   ]
-  list.each(files, fn(row) {
-    let #(lines, breaches, reason) = row
-    assert breach_lines(lines) == breaches as reason
-  })
+  list.append(rows, clock_files(files))
 }
 
-pub fn process_sleep_is_a_breach_and_sleep_forever_is_not_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
-  check_rows([
-    #(["  process.sleep(1)"], [15], "a sleep of 1 ms"),
-    #(["  process.sleep(wait_ms)"], [15], "a sleep of a variable time"),
-    #(
-      ["  process.spawn_unlinked(process.sleep_forever)"],
-      [],
-      "a process that sleeps for ever has no time to depend on",
-    ),
-    #(["  process.sleep_forever()"], [], "sleep_forever called"),
-  ])
+fn process_sleep_is_a_breach_and_sleep_forever_is_not_cases() -> List(Case) {
+  let rows =
+    clock_rows([
+      #(["  process.sleep(1)"], [15], "a sleep of 1 ms"),
+      #(["  process.sleep(wait_ms)"], [15], "a sleep of a variable time"),
+      #(
+        ["  process.spawn_unlinked(process.sleep_forever)"],
+        [],
+        "a process that sleeps for ever has no time to depend on",
+      ),
+      #(["  process.sleep_forever()"], [], "sleep_forever called"),
+    ])
   let imported = [
     "import gleam/erlang/process.{sleep}",
     "",
@@ -192,13 +237,15 @@ pub fn process_sleep_is_a_breach_and_sleep_forever_is_not_test() -> Nil {
     "  sleep(1)",
     "}",
   ]
-  assert breach_lines(imported) == [4] as "sleep imported unqualified"
+  list.append(rows, [
+    clock_case(imported, [4], "sleep imported unqualified"),
+  ])
 }
 
-pub fn a_receive_bounded_above_0_is_a_breach_and_one_bounded_at_0_is_not_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
-  check_rows([
+fn a_receive_bounded_above_0_is_a_breach_and_one_bounded_at_0_is_not_cases() -> List(
+  Case,
+) {
+  clock_rows([
     #(["  process.receive(subject, 100)"], [15], "receive, positional"),
     #(
       ["  process.receive(from: subject, within: 5000)"],
@@ -247,9 +294,7 @@ pub fn a_receive_bounded_above_0_is_a_breach_and_one_bounded_at_0_is_not_test() 
   ])
 }
 
-pub fn a_helper_in_a_support_module_that_names_real_time_is_a_breach_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
+fn a_helper_in_a_support_module_cases() -> List(Case) {
   // A support module holds no test, so the rule reads every file under `test/`.
   let file =
     planted.file("test/planted_support.gleam", [
@@ -259,11 +304,16 @@ pub fn a_helper_in_a_support_module_that_names_real_time_is_a_breach_test() -> N
       "  script.operating_system",
       "}",
     ])
-  let assert [breach] = real_time_rule.clock_breaches(file)
-    as "expected exactly one breach"
-  assert breach.path == "test/planted_support.gleam"
-  assert breach.line == 4
-  assert string.contains(breach.rule, "script.operating_system")
+  [
+    Case(
+      rule: real_clock(),
+      files: [file],
+      expected: Placed([
+        #("test/planted_support.gleam", 4, "script.operating_system"),
+      ]),
+      reason: "a helper in a support module that names real time",
+    ),
+  ]
 }
 
 /// A planted test file that imports the support modules, then the body inside
@@ -283,9 +333,9 @@ fn support_caller(body: List(String)) -> List(String) {
   ])
 }
 
-pub fn a_call_of_a_support_function_that_runs_the_real_clock_is_a_breach_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
+fn a_call_of_a_support_function_that_runs_the_real_clock_is_a_breach_cases() -> List(
+  Case,
+) {
   // Each row: the body's lines (the first is line 7), the breach lines, and why.
   let rows = [
     #(
@@ -358,10 +408,7 @@ pub fn a_call_of_a_support_function_that_runs_the_real_clock_is_a_breach_test() 
     #(["  world_support.stop(world:)"], [], "the stop of a world"),
     #(["  other.start()"], [], "start of another module"),
   ]
-  list.each(rows, fn(row) {
-    let #(body, lines, reason) = row
-    assert breach_lines(support_caller(body)) == lines as reason
-  })
+  let support = support_rows(rows)
   // Each row: the whole file's lines, the breach lines, and why.
   let files = [
     #(
@@ -387,15 +434,10 @@ pub fn a_call_of_a_support_function_that_runs_the_real_clock_is_a_breach_test() 
       "the function imported unqualified",
     ),
   ]
-  list.each(files, fn(row) {
-    let #(lines, expected, reason) = row
-    assert breach_lines(lines) == expected as reason
-  })
+  list.append(support, clock_files(files))
 }
 
-pub fn a_new_test_that_reaches_real_time_through_login_support_servers_settings_is_a_breach_outside_the_list_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
+fn a_new_test_through_login_support_cases() -> List(Case) {
   let planted_test =
     planted.file("test/planted_via_support_test.gleam", [
       "import login_support",
@@ -406,24 +448,23 @@ pub fn a_new_test_that_reaches_real_time_through_login_support_servers_settings_
       "  login_support.servers_settings()",
       "}",
     ])
-  // The repository's own files are absent here, so each listed path is also
-  // reported as no file; only the planted file's breach is read.
-  let found =
-    real_time_rule.breaches_outside(
-      listed: real_time_rule.exceptions(),
-      gleam_files: [planted_test],
-      erlang_files: [],
-    )
-    |> list.filter(fn(breach: source.Breach) {
-      breach.path == planted_test.path
-    })
-  let assert [breach] = found as "expected exactly one breach"
-  assert breach.path == "test/planted_via_support_test.gleam"
-  assert breach.line == 6
-  assert string.contains(breach.rule, "login_support.servers_settings")
+  [
+    Case(
+      rule: real_clock(),
+      files: [planted_test],
+      expected: Placed([
+        #(
+          "test/planted_via_support_test.gleam",
+          6,
+          "login_support.servers_settings",
+        ),
+      ]),
+      reason: "a new test that reaches real time through login_support is a breach, being on no list",
+    ),
+  ]
 }
 
-pub fn each_entry_point_is_a_public_function_of_its_support_module_and_a_breach_when_called_test() -> Nil {
+pub fn each_entry_point_is_a_public_function_of_its_support_module_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let sources = repository.sources(["test"])
@@ -440,29 +481,26 @@ pub fn each_entry_point_is_a_public_function_of_its_support_module_and_a_breach_
     })
       as { entry.module <> "." <> entry.function <> " is a public function" }
     assert entry.because != "" as "each entry says what makes it real time"
-    let caller =
-      planted.file("test/planted_test.gleam", [
+  })
+}
+
+fn entry_point_cases() -> List(Case) {
+  list.map(real_time_rule.entry_points(), fn(entry) {
+    clock_case(
+      [
         "import " <> entry.module,
         "",
         "pub fn planted() {",
         "  " <> entry.module <> "." <> entry.function <> "()",
         "}",
-      ])
-    assert planted.lines(real_time_rule.clock_breaches(caller)) == [4]
-      as { entry.module <> "." <> entry.function <> " called is a breach" }
+      ],
+      [4],
+      entry.module <> "." <> entry.function <> " called is a breach",
+    )
   })
 }
 
-/// An Erlang file's breach lines.
-fn erlang_lines(source_lines: List(String)) -> List(Int) {
-  planted.file("test/planted_ffi.erl", source_lines)
-  |> real_time_rule.erlang_breaches
-  |> planted.lines
-}
-
-pub fn a_send_after_in_a_test_erlang_file_is_a_breach_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
+fn a_send_after_in_a_test_erlang_file_is_a_breach_cases() -> List(Case) {
   // Each row: the file's lines, the breach lines, and why.
   let rows = [
     #(["f() ->", "    erlang:send_after(10, self(), tick)."], [2], "send_after"),
@@ -579,16 +617,13 @@ pub fn a_send_after_in_a_test_erlang_file_is_a_breach_test() -> Nil {
       "send_after of another module",
     ),
   ]
-  list.each(rows, fn(row) {
-    let #(lines, breaches, reason) = row
-    assert erlang_lines(lines) == breaches as reason
-  })
+  erlang_rows(rows)
 }
 
-pub fn a_send_deadline_below_the_tests_deadline_in_server_settings_is_a_breach_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
-  check_rows([
+fn a_send_deadline_below_the_tests_deadline_in_server_settings_is_a_breach_cases() -> List(
+  Case,
+) {
+  clock_rows([
     #(
       ["  server.Settings(send_deadline_ms: 300, other: 1)"],
       [15],
@@ -701,9 +736,7 @@ pub fn a_send_deadline_below_the_tests_deadline_in_server_settings_is_a_breach_t
   ])
 }
 
-pub fn a_listed_file_is_no_breach_and_a_listed_file_with_none_left_is_a_breach_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
+fn a_listed_file_cases() -> List(Case) {
   let sleeping =
     planted.file("test/sleeping_test.gleam", [
       "import gleam/erlang/process",
@@ -763,50 +796,32 @@ pub fn a_listed_file_is_no_breach_and_a_listed_file_with_none_left_is_a_breach_t
       "a listing covers its own file only",
     ),
   ]
-  list.each(rows, fn(row) {
+  list.map(rows, fn(row) {
     let #(listed_files, files, erlang_files, expected, reason) = row
-    let found =
-      real_time_rule.breaches_outside(
-        listed: listed_files,
-        gleam_files: files,
-        erlang_files:,
-      )
-      |> list.map(fn(breach: source.Breach) {
-        #(breach.path, breach.line, breach.rule)
-      })
-    assert list.length(found) == list.length(expected) as reason
-    list.each(list.zip(found, expected), fn(pair) {
-      let #(#(path, line, rule), #(want_path, want_line, want_rule)) = pair
-      assert path == want_path as reason
-      assert line == want_line as reason
-      assert string.contains(rule, want_rule) as reason
-    })
-  })
-}
-
-pub fn the_repository_has_no_breach_test() -> Nil {
-  // Deadline: the body parses the test directory once for the whole run; the
-  // whole file took 1 s in three runs alone, so 20 s is far more than 3 times
-  // that, for a run that waits on the parse other rules share.
-  use <- owned_test.run(20_000)
-  use <- unitest.tag("code_rule")
-  let breaches =
-    real_time_rule.breaches_outside(
-      listed: real_time_rule.exceptions(),
-      gleam_files: repository.sources(["test"]),
-      erlang_files: repository.erlang_sources(["test"]),
+    Case(
+      rule: real_time_rule.RealClock(exceptions: listed_files),
+      files: list.append(files, erlang_files),
+      expected: Placed(expected),
+      reason:,
     )
-  assert breaches == []
+  })
 }
 
 // ── The rows of the real-time rule ──────────────────────────────────────────
 
-/// One planted case: the rule's row, the files read, the lines it reports and why.
+/// What a row is expected to report: the lines, or each breach's path, line and a part of
+/// its text.
+type Expected {
+  Lines(List(Int))
+  Placed(List(#(String, Int, String)))
+}
+
+/// One planted case: the rule's row, the files read, what it reports and why.
 type Case {
   Case(
     rule: real_time_rule.Rule,
     files: List(source.SourceFile),
-    expected: List(Int),
+    expected: Expected,
     reason: String,
   )
 }
@@ -836,7 +851,7 @@ fn probe_case(
   Case(
     real_time_rule.EventualProbe,
     [planted.file("test/planted_test.gleam", lines)],
-    expected,
+    Lines(expected),
     reason,
   )
 }
@@ -873,7 +888,7 @@ fn pong_case(
   Case(
     real_time_rule.PongBarrier(listed:, most_rows:),
     [file],
-    expected,
+    Lines(expected),
     reason,
   )
 }
@@ -882,12 +897,46 @@ fn body_case(lines: List(String), expected: List(Int), reason: String) -> Case {
   Case(
     real_time_rule.TestBody,
     [planted.file("test/planted_test.gleam", lines)],
-    expected,
+    Lines(expected),
     reason,
   )
 }
 
+fn a_probe_breach_cases() -> List(Case) {
+  [
+    Case(
+      rule: real_time_rule.EventualProbe,
+      files: [
+        planted.file(
+          "test/planted_test.gleam",
+          probe_lines(["  assert mailbox_support.queued(pid) == 0"]),
+        ),
+      ],
+      expected: Placed([#("test/planted_test.gleam", 7, "event_wait.until")]),
+      reason: "a probe breach names the file and the rule",
+    ),
+  ]
+}
+
+/// Every case of the table: the real-clock scan's, then the other rows'.
 fn time_cases() -> List(Case) {
+  list.flatten([
+    a_reference_to_the_operating_system_script_in_a_test_file_is_a_breach_cases(),
+    process_sleep_is_a_breach_and_sleep_forever_is_not_cases(),
+    a_receive_bounded_above_0_is_a_breach_and_one_bounded_at_0_is_not_cases(),
+    a_helper_in_a_support_module_cases(),
+    a_call_of_a_support_function_that_runs_the_real_clock_is_a_breach_cases(),
+    a_new_test_through_login_support_cases(),
+    entry_point_cases(),
+    a_send_after_in_a_test_erlang_file_is_a_breach_cases(),
+    a_send_deadline_below_the_tests_deadline_in_server_settings_is_a_breach_cases(),
+    a_listed_file_cases(),
+    a_probe_breach_cases(),
+    row_cases(),
+  ])
+}
+
+fn row_cases() -> List(Case) {
   let whole_server = ["import game_client", "import login_support"]
   let reading =
     module_reading(
@@ -1283,45 +1332,42 @@ pub fn a_merged_rule_refuses_every_breach_its_old_rules_refused_test() -> Nil {
   use <- unitest.tag("code_rule")
   list.each(time_cases(), fn(row) {
     let found = real_time_rule.breaches(rule: row.rule, files: row.files)
-    assert list.sort(planted.lines(found), int.compare) == row.expected
-      as row.reason
-    let paths = list.map(row.files, fn(file) { file.path })
-    assert list.all(found, fn(breach) {
-      list.contains(paths, breach.path)
-      || breach.path == real_time_rule.list_path
-    })
-      as {
-        row.reason
-        <> ": a breach of the list is at the list's path and the rest at the file's"
+    case row.expected {
+      Lines(lines) -> {
+        assert list.sort(planted.lines(found), int.compare) == lines
+          as row.reason
+        let paths = list.map(row.files, fn(file) { file.path })
+        assert list.all(found, fn(breach) {
+          list.contains(paths, breach.path)
+          || breach.path == real_time_rule.list_path
+        })
+          as {
+            row.reason
+            <> ": a breach of the list is at the list's path and the rest at the file's"
+          }
       }
+      Placed(places) -> {
+        assert list.length(found) == list.length(places) as row.reason
+        list.each(list.zip(found, places), fn(pair) {
+          let #(breach, #(path, line, text)) = pair
+          assert breach.path == path as row.reason
+          assert breach.line == line as row.reason
+          assert string.contains(breach.rule, text) as row.reason
+        })
+      }
+    }
   })
-}
-
-pub fn a_probe_breach_names_the_file_and_the_rule_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
-  let file =
-    planted.file(
-      "test/planted_test.gleam",
-      probe_lines(["  assert mailbox_support.queued(pid) == 0"]),
-    )
-  let assert [breach] =
-    real_time_rule.breaches(rule: real_time_rule.EventualProbe, files: [file])
-    as "expected exactly one breach"
-  assert breach.path == "test/planted_test.gleam"
-  assert string.contains(breach.rule, "event_wait.until")
 }
 
 pub fn no_test_file_breaks_a_row_of_the_real_time_rule_test() -> Nil {
   // Deadline: the bodies read the test directory once for the whole run, which the other
-  // rules share; the three rows took under 1 s together in three runs alone.
+  // rules share; the four rows took under 2 s together in three runs alone.
   use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
-  rule_report.check_breaches(
+  rule_report.check_rows(
     rule: "real_time_rule",
-    breaches: list.flat_map(
-      real_time_rule.rules(),
-      real_time_rule.real_breaches,
-    ),
+    rows: list.map(real_time_rule.rules(), fn(rule) {
+      #(real_time_rule.name(rule:), real_time_rule.real_breaches(rule:))
+    }),
   )
 }

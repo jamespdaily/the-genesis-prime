@@ -1,8 +1,8 @@
-//// The real-time rule: what a test may not do about time and order. Its first part is the
-//// real-clock scan; the table `Rule` holds the rows beside it: a probe of an eventual state
-//// outside `event_wait.until` (`EventualProbe`), a test body outside `owned_test.run`
-//// (`TestBody`) and a pong read outside the list (`PongBarrier`); each is described where
-//// its section starts.
+//// The real-time rule: what a test may not do about time and order. Its one table is
+//// `Rule`: the real-clock scan (`RealClock`), a probe of an eventual state outside
+//// `event_wait.until` (`EventualProbe`), a test body outside `owned_test.run` (`TestBody`)
+//// and a pong read outside the list (`PongBarrier`); each is described where its section
+//// starts.
 ////
 //// The real-clock rule: a test file under `test/` names no source of real time
 //// and sets no short deadline in a setting a process runs by, unless it is on
@@ -626,9 +626,11 @@ pub fn exceptions() -> List(Exception) {
 
 // ── The rows of the real-time rule ──────────────────────────────────────────
 
-/// One row of the rule's table beside the real-clock scan above: what else a test may not
-/// do about time and order.
+/// One row of the rule's table: what a test may not do about time and order.
 pub type Rule {
+  /// The real-clock scan above over the Gleam and Erlang files, with the files it does not
+  /// read (`exceptions`).
+  RealClock(exceptions: List(Exception))
   /// A probe of an eventual state (a monitor, a queued message, a closed port) outside a
   /// closure given to `event_wait.until`, which looks again until the state holds.
   EventualProbe
@@ -643,18 +645,35 @@ pub type Rule {
 /// The rows the real tests are checked against: the pong list read from its file.
 pub fn rules() -> List(Rule) {
   [
+    RealClock(exceptions: exceptions()),
     EventualProbe,
     TestBody,
     PongBarrier(listed: parse_list(text: source.read(list_path)), most_rows:),
   ]
 }
 
-/// Every place the files break the row.
+/// The name a row's fire line carries.
+pub fn name(rule rule: Rule) -> String {
+  case rule {
+    RealClock(..) -> "real clock"
+    EventualProbe -> "eventual probe"
+    TestBody -> "test body"
+    PongBarrier(..) -> "pong barrier"
+  }
+}
+
+/// Every place the files break the row. The real-clock row reads the Gleam files and the
+/// Erlang files (`.erl`) given together.
 pub fn breaches(
   rule rule: Rule,
   files files: List(SourceFile),
 ) -> List(Breach) {
   case rule {
+    RealClock(exceptions:) -> {
+      let #(erlang_files, gleam_files) =
+        list.partition(files, fn(file) { string.ends_with(file.path, ".erl") })
+      breaches_outside(listed: exceptions, gleam_files:, erlang_files:)
+    }
     EventualProbe -> list.flat_map(files, probe_breaches)
     TestBody -> list.flat_map(files, test_body_breaches)
     PongBarrier(listed:, most_rows:) ->
@@ -662,9 +681,21 @@ pub fn breaches(
   }
 }
 
-/// The breaches of every row in the files of the test directory.
+/// The files of the test directory a row reads.
+pub fn real_files(rule rule: Rule) -> List(SourceFile) {
+  case rule {
+    RealClock(..) ->
+      list.append(
+        repository.sources(["test"]),
+        repository.erlang_sources(["test"]),
+      )
+    EventualProbe | TestBody | PongBarrier(..) -> repository.sources(["test"])
+  }
+}
+
+/// The breaches of a row in the files of the test directory.
 pub fn real_breaches(rule rule: Rule) -> List(Breach) {
-  breaches(rule:, files: repository.sources(["test"]))
+  breaches(rule:, files: real_files(rule:))
 }
 
 // ── The eventual probes ─────────────────────────────────────────────────────
