@@ -89,9 +89,14 @@ import genesis_prime/shared/area
 import genesis_prime/shared/creature_attack
 import genesis_prime/shared/creature_columns
 import genesis_prime/shared/creature_combat.{
-  type Attack, type Combat, Attackable, Combat, Hostile,
+  type Attack, type Combat, Attackable, Combat,
 }
 import genesis_prime/shared/creature_kind.{type Kind, type Kinds}
+import genesis_prime/shared/creature_quest
+import genesis_prime/shared/creature_spawn.{
+  type AttackEffect, type CombatContext, type CreatureValues, type Spawn,
+  AttackEffect, CombatContext, CreatureValues, Spawn,
+}
 import genesis_prime/shared/creature_unit_type.{
   type CreatureUnitType, NonPlayer, Turret,
 }
@@ -103,7 +108,7 @@ import genesis_prime/shared/hit_radius
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/rating.{type Formulas}
-import genesis_prime/shared/shield.{type Regeneration, Regeneration}
+import genesis_prime/shared/shield.{Regeneration}
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_effect
 import genesis_prime/shared/spell_plan.{type PlanError, type Spell}
@@ -190,98 +195,6 @@ pub type Row {
 /// (genesis_prime/world_map/objective_spawn).
 pub fn loaded_spawns(rows rows: List(Row)) -> LoadedSpawns {
   LoadedSpawns(ids: set.from_list(list.map(rows, fn(row) { row.id })))
-}
-
-/// One creature's place and values, as its 0x262 carries them, so the 0x262
-/// needs no table at run time.
-pub type Spawn {
-  Spawn(
-    /// The spawn table's id, the spawn's number for the run.
-    id: SpawnId,
-    /// The creature's Creature2 row.
-    creature_id: Creature2Id,
-    /// Where the creature stands and faces, in the row's world and area.
-    place: Place,
-    /// Stat 10: the row's recorded level, or the creature's `minLevel`.
-    level: Int,
-    /// Stat 0, and the creature's maximum health: the row's recorded health, or
-    /// else its Base Health at `level` (`base_health`). A creature stands, and
-    /// comes back, at full health.
-    health: Int,
-    /// Where `health` comes from, and so whether the 0x262 sends it as property 7.
-    health_source: HealthSource,
-    /// The faction the 0x262 sends (the row's `faction_id`).
-    faction_id: Int,
-    /// The base faction the 0x262 sends.
-    base_faction_id: Int,
-    /// The Creature2DisplayInfo the 0x262 sends.
-    display_info_id: Int,
-    /// The Creature2OutfitInfo the 0x262 sends, 0 for none.
-    outfit_info_id: Int,
-    /// What the creature brings to a fight.
-    combat: Combat,
-    /// The base of each UnitProperty2 id for the creature at `level`, which its
-    /// properties start from at each life (genesis_prime/shared/unit_properties
-    /// `of_creature`).
-    bases: List(#(UnitProperty2Id, Float)),
-    /// What working `combat` out again from changed properties needs besides them
-    /// (`values_of`).
-    context: CombatContext,
-    /// Whether the creature sells (`vendor` content table): its 0x262 carries the vendor
-    /// create flag, which shows the client its bag icon.
-    vendor: Bool,
-    /// The unit type the creature's 0x262 carries: a Turret row (type 13,
-    /// `world_data.entity_type`) with a creature_kind row of its own starts as a
-    /// creature that never moves.
-    unit_type: CreatureUnitType,
-    /// The row's `active_prop_id`: the 64-bit id of the map object the creature is
-    /// placed as part of, 0 for none. A creature placed with one never moves
-    /// (`creature_unit_type.can_move`).
-    world_object_id: Int,
-    /// The creature's `prerequisiteIdVisibility`, `None` for 0: the player sees the
-    /// creature only while this prerequisite does not fail for them
-    /// (genesis_prime/game/visibility).
-    visibility: Option(PrerequisiteId),
-    /// The unit's bit in the mask of each checklist objective that counts it, 0 to 31
-    /// (genesis_prime/world_map/checklist_index): the 0x262 sends it.
-    checklist_index: Int,
-  )
-}
-
-/// The loaded formulas and scaling inputs a creature's combat values are worked out
-/// with from its properties, so a change of a property needs no table at run time:
-/// the rating formulas, the creature damage scaling (GameFormula 712, `0x140565600`),
-/// each damage effect of its attack with its formula, and its display's
-/// Creature2DisplayInfo.runLand, and its Creature2 row's creature2DifficultyId, which a
-/// strike's gate of prerequisite type 179 compares.
-pub type CombatContext {
-  CombatContext(
-    formulas: Formulas,
-    scaling: damage.CreatureScaling,
-    attack: List(AttackEffect),
-    alternates: List(List(AttackEffect)),
-    specials: List(List(AttackEffect)),
-    run_land: Float,
-    difficulty_id: Int,
-  )
-}
-
-/// One damage effect of a creature's attack: its blow as the load worked it out, and
-/// the formula its damage comes from.
-pub type AttackEffect {
-  AttackEffect(blow: hit.Blow, formula: damage.Formula)
-}
-
-/// A creature's values that its properties set: what it brings to a fight, its maximum
-/// health, its maximum shield (property 41 cut to a whole number, 0 for a creature with none)
-/// and the numbers the shield refills by (176 to 178).
-pub type CreatureValues {
-  CreatureValues(
-    combat: Combat,
-    max_health: Int,
-    max_shield: Int,
-    regeneration: Regeneration,
-  )
 }
 
 /// The creature's combat values and maximum health from its current `properties`, by
@@ -618,17 +531,6 @@ type Catalog {
     kill_named: Set(Int),
   )
 }
-
-/// The Exile and Dominion player factions, children of faction 165
-/// (`0x140787760`).
-pub const exile_faction = 167
-
-pub const dominion_faction = 166
-
-/// The highest level the client calls Neutral; a level above it is Friendly
-/// (FactionDispositionFromLevel: 0 to 2 Hostile, 3 to 7 Neutral, 8 to 10
-/// Friendly, `world_data.creature_disposition`).
-const highest_neutral_level = 7
 
 /// The rows of the spawn table in, the selection out: every NonPlayer row and
 /// every static object row is checked (a row that fails is a refusal, and fails
@@ -1190,8 +1092,12 @@ pub fn faction_levels(
 ) -> #(Int, Int) {
   let levels = faction_level.build(tables:)
   #(
-    faction_level.level(levels:, from: exile_faction, to: faction),
-    faction_level.level(levels:, from: dominion_faction, to: faction),
+    faction_level.level(levels:, from: faction_level.exile_faction, to: faction),
+    faction_level.level(
+      levels:,
+      from: faction_level.dominion_faction,
+      to: faction,
+    ),
   )
 }
 
@@ -1296,14 +1202,21 @@ fn combat_of(
     Combat(
       hit_radius: hit_radius.of_creature(display:),
       attackable: Attackable(
-        exile: attackable_by(catalog:, player: exile_faction, unit: faction_id),
+        exile: attackable_by(
+          catalog:,
+          player: faction_level.exile_faction,
+          unit: faction_id,
+        ),
         dominion: attackable_by(
           catalog:,
-          player: dominion_faction,
+          player: faction_level.dominion_faction,
           unit: faction_id,
         ),
       ),
-      hostile_to: hostile_to_players(levels: catalog.factions, faction_id:),
+      hostile_to: faction_level.hostile_to_players(
+        levels: catalog.factions,
+        faction_id:,
+      ),
       fights: combatant.fights(
         kill_named: catalog.kill_named,
         has_attack_row:,
@@ -1821,17 +1734,6 @@ fn bases_of(
   })
 }
 
-/// Whether a unit of the faction is Friendly to the player's faction: its level is above
-/// `highest_neutral_level` (8 to 10, `0x140787830`), and a Friendly target is refused an
-/// attack (`0x1403ad540`).
-pub fn friendly_to(
-  levels levels: faction_level.Levels,
-  player player: Int,
-  unit unit: Int,
-) -> Bool {
-  faction_level.level(levels:, from: player, to: unit) > highest_neutral_level
-}
-
 /// Whether a player of the faction may attack a unit of the other: the unit is
 /// not Friendly to it (`0x1403ad540`: a Friendly target is refused, a Hostile or a
 /// Neutral one is not).
@@ -1840,23 +1742,7 @@ fn attackable_by(
   player player: Int,
   unit unit: Int,
 ) -> Bool {
-  !friendly_to(levels: catalog.factions, player:, unit:)
-}
-
-/// Which player factions a unit of the faction fights on sight: its level toward the
-/// player's faction is Hostile, 0 to 2 (`world_data.creature_disposition`).
-pub fn hostile_to_players(
-  levels levels: faction_level.Levels,
-  faction_id faction_id: Int,
-) -> creature_combat.Hostile {
-  Hostile(
-    exile: faction_level.hostile(levels:, from: exile_faction, to: faction_id),
-    dominion: faction_level.hostile(
-      levels:,
-      from: dominion_faction,
-      to: faction_id,
-    ),
-  )
+  !faction_level.friendly_to(levels: catalog.factions, player:, unit:)
 }
 
 /// The reason a row that passed the load checks does not start, or `Error(Nil)`
@@ -1873,9 +1759,17 @@ fn left_out_of(
 ) -> Result(LeftOut, Nil) {
   let row = checked.row
   case
-    attackable_by(catalog:, player: exile_faction, unit: row.faction_id)
-    || attackable_by(catalog:, player: dominion_faction, unit: row.faction_id),
-    list.any(quest_ids(checked.creature), fn(id) { id != 0 }),
+    attackable_by(
+      catalog:,
+      player: faction_level.exile_faction,
+      unit: row.faction_id,
+    )
+    || attackable_by(
+      catalog:,
+      player: faction_level.dominion_faction,
+      unit: row.faction_id,
+    ),
+    list.any(creature_quest.quest_ids(checked.creature), fn(id) { id != 0 }),
     has_service_link(checked.creature),
     checked.spawn.health == 0,
     objective_link.has_link(row: checked.creature)
@@ -1885,77 +1779,6 @@ fn left_out_of(
     _, _, _, True, _ -> Ok(Dead)
     _, _, _, False, _ -> Error(Nil)
   }
-}
-
-/// The quests the creature gives and receives, by quest id, in the order of its
-/// Creature2 columns questIdGiven00 to 24 and questIdReceive00 to 24; 0 is an empty
-/// column.
-pub fn quest_ids(row: Creature2) -> List(Int) {
-  list.append(given_quest_ids(row), received_quest_ids(row))
-}
-
-/// The quests the creature gives, by quest id, in the order of its Creature2
-/// columns questIdGiven00 to 24; 0 is an empty column.
-pub fn given_quest_ids(row: Creature2) -> List(Int) {
-  [
-    row.quest_id_given00,
-    row.quest_id_given01,
-    row.quest_id_given02,
-    row.quest_id_given03,
-    row.quest_id_given04,
-    row.quest_id_given05,
-    row.quest_id_given06,
-    row.quest_id_given07,
-    row.quest_id_given08,
-    row.quest_id_given09,
-    row.quest_id_given10,
-    row.quest_id_given11,
-    row.quest_id_given12,
-    row.quest_id_given13,
-    row.quest_id_given14,
-    row.quest_id_given15,
-    row.quest_id_given16,
-    row.quest_id_given17,
-    row.quest_id_given18,
-    row.quest_id_given19,
-    row.quest_id_given20,
-    row.quest_id_given21,
-    row.quest_id_given22,
-    row.quest_id_given23,
-    row.quest_id_given24,
-  ]
-}
-
-/// The quests the creature receives, by quest id, in the order of its Creature2
-/// columns questIdReceive00 to 24; 0 is an empty column.
-pub fn received_quest_ids(row: Creature2) -> List(Int) {
-  [
-    row.quest_id_receive00,
-    row.quest_id_receive01,
-    row.quest_id_receive02,
-    row.quest_id_receive03,
-    row.quest_id_receive04,
-    row.quest_id_receive05,
-    row.quest_id_receive06,
-    row.quest_id_receive07,
-    row.quest_id_receive08,
-    row.quest_id_receive09,
-    row.quest_id_receive10,
-    row.quest_id_receive11,
-    row.quest_id_receive12,
-    row.quest_id_receive13,
-    row.quest_id_receive14,
-    row.quest_id_receive15,
-    row.quest_id_receive16,
-    row.quest_id_receive17,
-    row.quest_id_receive18,
-    row.quest_id_receive19,
-    row.quest_id_receive20,
-    row.quest_id_receive21,
-    row.quest_id_receive22,
-    row.quest_id_receive23,
-    row.quest_id_receive24,
-  ]
 }
 
 /// Whether the creature trains a class or a tradeskill, is a tradeskill station,

@@ -20,12 +20,12 @@ import connection_rule_support as support
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_static.{type UnitCreateStatic}
+import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/step.{
   type QuietServiceStep, OwnEffect, OwnEvent, Reply, Started,
 }
 import genesis_prime/table/id.{type PrerequisiteId, Creature2Id, PrerequisiteId}
 import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/spawn.{type Spawn, Spawn}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/spawn_source
 import genesis_prime/world_map/static_object.{

@@ -20,6 +20,7 @@
 ////   `build` is the same walk's input for a reader that has the tables and no load
 ////   (genesis_prime/world_map/spawn).
 
+import genesis_prime/shared/creature_combat
 import genesis_prime/table/faction2
 import genesis_prime/table/faction2_relationship
 import genesis_prime/table/loader/store as table_store
@@ -153,4 +154,33 @@ pub fn disposition(
   to other: Int,
 ) -> Disposition {
   disposition_of_level(level: level(levels:, from: this, to: other))
+}
+
+/// The Exile and Dominion player factions, children of faction 165
+/// (`0x140787760`).
+pub const exile_faction = 167
+
+pub const dominion_faction = 166
+
+/// Whether a unit of the faction is Friendly to the player's faction: its level is 8 to 10
+/// (`0x140787830`), and a Friendly target is refused an
+/// attack (`0x1403ad540`).
+pub fn friendly_to(
+  levels levels: Levels,
+  player player: Int,
+  unit unit: Int,
+) -> Bool {
+  disposition(levels:, from: player, to: unit) == Friendly
+}
+
+/// Which player factions a unit of the faction fights on sight: its level toward the
+/// player's faction is Hostile, 0 to 2 (`world_data.creature_disposition`).
+pub fn hostile_to_players(
+  levels levels: Levels,
+  faction_id faction_id: Int,
+) -> creature_combat.Hostile {
+  creature_combat.Hostile(
+    exile: hostile(levels:, from: exile_faction, to: faction_id),
+    dominion: hostile(levels:, from: dominion_faction, to: faction_id),
+  )
 }

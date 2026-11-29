@@ -44,6 +44,7 @@ import genesis_prime/shared/area
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_kind.{type Kind, type Kinds, Kind}
 import genesis_prime/shared/creature_path.{Running, Timed}
+import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature_turn
 import genesis_prime/shared/creature_unit_type
 import genesis_prime/shared/crowd_control
@@ -71,7 +72,6 @@ import genesis_prime/world_map/creature.{type State, Settings}
 import genesis_prime/world_map/creature_fight
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/spawn.{type Spawn, Spawn}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/spawn_source
 import genesis_prime/world_map/unit_address.{type UnitAddress}

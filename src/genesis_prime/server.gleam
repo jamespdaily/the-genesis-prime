@@ -127,6 +127,7 @@ import genesis_prime/service.{
 }
 import genesis_prime/service/shell as service_shell
 import genesis_prime/shared/creature_kind
+import genesis_prime/shared/creature_spawn
 import genesis_prime/step.{type ConnectionRule, LogError}
 import genesis_prime/step/runtime
 import genesis_prime/step/watch
@@ -948,7 +949,7 @@ fn start_creature_process(
 fn spawn_of_start(
   world world: World,
   wanted wanted: step.CreatureStart,
-) -> Result(spawn.Spawn, Nil) {
+) -> Result(creature_spawn.Spawn, Nil) {
   case wanted.spawn {
     spawn_source.Stored(id:) ->
       content_spawn.world(world.spawns, wanted.map.world_id).by_id

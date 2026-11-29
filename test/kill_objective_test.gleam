@@ -396,14 +396,14 @@ fn friendly_to_both(tables tables: table_store.Tables, pane pane: Int) -> Bool {
   && list.all(creatures, fn(creature) {
     let assert Ok(row) = creature2.get(tables, Creature2Id(creature))
       as "the pane's creature is in the client's table"
-    spawn.friendly_to(
+    faction_level.friendly_to(
       levels:,
-      player: spawn.exile_faction,
+      player: faction_level.exile_faction,
       unit: row.faction_id,
     )
-    && spawn.friendly_to(
+    && faction_level.friendly_to(
       levels:,
-      player: spawn.dominion_faction,
+      player: faction_level.dominion_faction,
       unit: row.faction_id,
     )
   })

@@ -53,6 +53,7 @@ import genesis_prime/message/unit_threat.{UnitThreat}
 import genesis_prime/server
 import genesis_prime/shared/creature_kind.{Kind}
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/creature_spawn
 import genesis_prime/shared/creature_turn
 import genesis_prime/shared/loadout
 import genesis_prime/shared/strike_tell
@@ -71,7 +72,6 @@ import genesis_prime/table/spell4_effects
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id
 import genesis_prime/world_map/spawn_source
 import gleam/bit_array
@@ -1327,7 +1327,7 @@ fn a_beast_for_the_medic() -> #(
 /// started for connection 1, whose player is unit 5, at 1000 ms on the monotonic
 /// clock.
 fn a_beast_of(
-  spawn: spawn.Spawn,
+  spawn: creature_spawn.Spawn,
 ) -> #(creature.State, step.QuietServiceStep(creature.Outgoing)) {
   let state =
     creature.new(creature.Settings(
@@ -1940,7 +1940,7 @@ pub fn a_medic_and_a_beast_striking_each_other_at_one_instant_both_get_their_ans
 /// The Battle Beast with its blow raised to 2000: a planted creature, since the
 /// Beast's own 12 takes some 400 ticks to kill a level-1 player and the fight is
 /// about the death, not the number.
-fn a_lethal_beast() -> spawn.Spawn {
+fn a_lethal_beast() -> creature_spawn.Spawn {
   spawn_support.spawn_dealing(
     spawn: spawn_support.beast_at(number: 1, place: beast_spawn_place()),
     damage: 2000,
@@ -1952,7 +1952,7 @@ fn a_lethal_beast() -> spawn.Spawn {
 /// attack tick, and the frames the player's client was written.
 fn aggroed(
   player player: game_connection.State,
-  spawn spawn: spawn.Spawn,
+  spawn spawn: creature_spawn.Spawn,
 ) -> #(
   game_connection.State,
   creature.State,
@@ -2256,7 +2256,7 @@ fn fight_scene(
   tables tables: table_store.Tables,
   class_id class_id: Int,
   bases bases: List(Int),
-  beast_spawn beast_spawn: spawn.Spawn,
+  beast_spawn beast_spawn: creature_spawn.Spawn,
 ) -> #(game_connection.State, creature.State, List(Int)) {
   let #(player, _) =
     game_connection_support.entered_with(
@@ -2299,7 +2299,7 @@ fn electrocute_frames(tables tables: table_store.Tables) -> List(Frame) {
       tables:,
       class_id: 2,
       bases: [26_468, 25_473],
-      beast_spawn: spawn.Spawn(
+      beast_spawn: creature_spawn.Spawn(
         ..spawn_support.beast_at(number: 1, place: beast_spawn_place()),
         health: 5000,
       ),
@@ -2385,7 +2385,7 @@ fn discharge_frames(tables tables: table_store.Tables) -> List(Frame) {
       tables:,
       class_id: 4,
       bases: [38_201],
-      beast_spawn: spawn.Spawn(
+      beast_spawn: creature_spawn.Spawn(
         ..spawn_support.beast_without_deflect_at(
           number: 1,
           place: beast_spawn_place(),

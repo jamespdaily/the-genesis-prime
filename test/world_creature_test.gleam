@@ -37,6 +37,7 @@ import genesis_prime/message/spell_started
 import genesis_prime/message/start_movement
 import genesis_prime/message/unit_position_command
 import genesis_prime/service
+import genesis_prime/shared/creature_spawn
 import genesis_prime/shared/hit
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell.{Answered, Landed}
@@ -47,7 +48,6 @@ import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/registry.{type MapProcess}
-import genesis_prime/world_map/spawn
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
 import gleam/list
@@ -75,7 +75,7 @@ fn one_beast(time time: driven_time.Time, respawn_ms respawn_ms: Int) -> World {
 /// A world with the one spawn `spawn`.
 fn one_creature(
   time time: driven_time.Time,
-  spawn spawn: spawn.Spawn,
+  spawn spawn: creature_spawn.Spawn,
   respawn_ms respawn_ms: Int,
 ) -> World {
   world_support.start(
@@ -640,14 +640,14 @@ pub fn a_creature_that_crashes_with_a_despawn_pending_is_gone_and_returns_new_te
 // the driven clock.
 
 /// The Rootbrute Grimspore `creature_id` that casts Earthen Roar.
-fn roaring_rootbrute(creature_id creature_id: Int) -> spawn.Spawn {
+fn roaring_rootbrute(creature_id creature_id: Int) -> creature_spawn.Spawn {
   spawn_support.special_creature(number: 1, creature_id:, spell4_id: 55_317)
 }
 
 /// A world of the one creature `creature`, on `time`.
 fn roaring_world(
   time time: driven_time.Time,
-  creature creature: spawn.Spawn,
+  creature creature: creature_spawn.Spawn,
 ) -> World {
   world_support.start(
     time:,
@@ -856,7 +856,7 @@ fn rootbrute_fight(creature_id creature_id: Int) -> Roaring {
 
 /// A fight with `creature`, whose special's damage effect is the row `damage_effects_id`.
 fn fight_of(
-  creature creature: spawn.Spawn,
+  creature creature: creature_spawn.Spawn,
   damage_effects_id damage_effects_id: Int,
   x x: Float,
 ) -> Roaring {

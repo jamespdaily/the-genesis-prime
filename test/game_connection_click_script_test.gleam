@@ -28,7 +28,6 @@ import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/shared/faction_level
 import genesis_prime/step.{type ConnectionStep}
 import genesis_prime/store.{type QuestRow}
-import genesis_prime/world_map/spawn
 import gleam/int
 import gleam/list
 import gleam/set
@@ -114,7 +113,7 @@ fn right_click_bytes(unit_id unit_id: Int) -> BitArray {
 fn seeing_pyrius(state state: game_connection.State) -> game_connection.State {
   let tables = fixture_tables.shared()
   let hostile =
-    spawn.hostile_to_players(
+    faction_level.hostile_to_players(
       levels: faction_level.build(tables:),
       faction_id: 170,
     )

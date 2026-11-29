@@ -236,7 +236,6 @@ import genesis_prime/table/id.{Creature2DisplayInfoId, Creature2Id, RaceId}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id.{type SpawnId}
 import genesis_prime/world_map/static_object
 import genesis_prime/world_map/unit_address.{type UnitAddress}
@@ -1099,7 +1098,7 @@ fn object_shown(
     checklist_index: static_object.checklist_index(created:),
     place: start_place.moved(place: world_place, x:, y:, z:),
     hit_radius:,
-    hostile_to: spawn.hostile_to_players(
+    hostile_to: faction_level.hostile_to_players(
       levels: faction_level.of(tables:),
       faction_id:,
     ),

@@ -72,13 +72,13 @@ import genesis_prime/message/dialog_responses_shown.{type DialogResponsesShown}
 import genesis_prime/message/interaction_request.{type InteractionRequest}
 import genesis_prime/shared/area
 import genesis_prime/shared/creature_combat.{type Hostile}
+import genesis_prime/shared/creature_quest
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type LogLevel, LogDebug, LogWarning}
 import genesis_prime/table/creature2.{type Creature2}
 import genesis_prime/table/id.{type Creature2Id, type RaceId, Faction2Id}
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/spawn
 import gleam/bool
 import gleam/dict
 import gleam/float
@@ -358,7 +358,8 @@ fn talked_to(
     )
   let target = talk_targets(unit, checklist_index)
   use <- bool.guard(
-    when: !target && !list.any(spawn.quest_ids(row), fn(id) { id != 0 }),
+    when: !target
+      && !list.any(creature_quest.quest_ids(row), fn(id) { id != 0 }),
     return: Error(NoQuest(unit_id:, creature_id:)),
   )
   use <- bool.guard(

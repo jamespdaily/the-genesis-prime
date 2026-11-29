@@ -60,6 +60,7 @@ import genesis_prime/message/quest_ignore.{type QuestIgnore}
 import genesis_prime/message/quest_mention.{type QuestMention}
 import genesis_prime/message/quest_retry.{type QuestRetry}
 import genesis_prime/message/quest_track.{type QuestTrack}
+import genesis_prime/shared/creature_quest
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view.{type QuestView}
@@ -78,7 +79,6 @@ import genesis_prime/table/item2
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/periodic_quest_group
 import genesis_prime/table/quest2.{type Quest2}
-import genesis_prime/world_map/spawn
 import gleam/bool
 import gleam/dict
 import gleam/int
@@ -373,11 +373,12 @@ pub fn offers(
   creature creature: Creature2,
 ) -> interaction.Offer {
   let received =
-    list.map(named(ids: spawn.received_quest_ids(creature)), fn(quest_id) {
-      #(quest_id, receive_shown(tables:, asker:, quest_id:))
-    })
+    list.map(
+      named(ids: creature_quest.received_quest_ids(creature)),
+      fn(quest_id) { #(quest_id, receive_shown(tables:, asker:, quest_id:)) },
+    )
   let given =
-    list.map(named(ids: spawn.given_quest_ids(creature)), fn(quest_id) {
+    list.map(named(ids: creature_quest.given_quest_ids(creature)), fn(quest_id) {
       #(quest_id, give_shown(tables:, asker:, quest_id:))
     })
   let decided = list.append(received, given)
@@ -1281,7 +1282,7 @@ fn has_source(
   let dialog = fn() {
     in_reach(
       quest_id: quest.id,
-      quest_ids: spawn.given_quest_ids,
+      quest_ids: creature_quest.given_quest_ids,
       standing:,
       facts:,
       tables:,

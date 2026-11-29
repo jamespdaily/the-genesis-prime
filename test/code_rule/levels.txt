@@ -209,6 +209,8 @@ genesis_prime/shared/creature_combat shared
 genesis_prime/shared/creature_guard_spells shared
 genesis_prime/shared/creature_kind shared
 genesis_prime/shared/creature_path shared
+genesis_prime/shared/creature_quest shared
+genesis_prime/shared/creature_spawn shared
 genesis_prime/shared/creature_special shared
 genesis_prime/shared/creature_turn shared
 genesis_prime/shared/creature_unit_type shared

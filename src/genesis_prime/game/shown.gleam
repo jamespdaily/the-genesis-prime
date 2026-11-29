@@ -71,7 +71,6 @@ import genesis_prime/shared/unit_facts.{
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{type Creature2Id, Faction2Id}
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id.{type SpawnId}
 import gleam/dict.{type Dict}
 import gleam/int
@@ -292,7 +291,10 @@ pub fn facts(
 /// The faction of a character, by its Faction2 id (Dominion 166, Exile 167), or
 /// `Error(Nil)` for any other.
 pub fn faction_of(faction_id faction_id: Int) -> Result(PlayerFaction, Nil) {
-  case faction_id == spawn.exile_faction, faction_id == spawn.dominion_faction {
+  case
+    faction_id == faction_level.exile_faction,
+    faction_id == faction_level.dominion_faction
+  {
     True, _ -> Ok(Exile)
     _, True -> Ok(Dominion)
     False, False -> Error(Nil)

@@ -763,6 +763,8 @@ import genesis_prime/shared/appearance
 import genesis_prime/shared/chat_tell.{type Said as ChatSaid}
 import genesis_prime/shared/creature_combat.{type Hostile}
 import genesis_prime/shared/creature_kind.{type Kinds}
+import genesis_prime/shared/creature_spawn.{type Spawn}
+import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/player_unit.{type PlayerUnit}
@@ -785,7 +787,7 @@ import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/relay
-import genesis_prime/world_map/spawn.{type Spawn, type WorldSpawns}
+import genesis_prime/world_map/spawn.{type WorldSpawns}
 import genesis_prime/world_map/spawn_cell
 import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/world_map/spawn_source
@@ -1264,7 +1266,7 @@ fn summoned(
 fn standing_for_players(
   state state: State,
   spawn spawn: SpawnId,
-  run_spawn run_spawn: spawn.Spawn,
+  run_spawn run_spawn: creature_spawn.Spawn,
 ) -> State {
   let range = state.settings.numbers.aggro_range
   State(
@@ -3406,7 +3408,7 @@ fn rings_holding(state state: State, player player: Player) -> Set(SpawnId) {
   let place = player_unit.place(player.unit)
   let range = state.settings.numbers.aggro_range
   let faction_id = player_unit.faction_id(player.unit)
-  let holds = fn(found: spawn.Spawn) {
+  let holds = fn(found: creature_spawn.Spawn) {
     in_ring(spawn: found, place:, faction_id:, range:)
     && shown(visibility: found.visibility, hidden: player.hidden)
   }
@@ -3446,7 +3448,7 @@ fn noticeable_by_rings(player player: Player) -> Bool {
 /// spawn is hostile to the faction and the place is within `range` of the spawn's
 /// place, in three dimensions.
 fn in_ring(
-  spawn spawn: spawn.Spawn,
+  spawn spawn: creature_spawn.Spawn,
   place place: Place,
   faction_id faction_id: Int,
   range range: Float,
@@ -3457,13 +3459,16 @@ fn in_ring(
 }
 
 /// Whether a creature's `hostile_to` holds for a player of the faction: Exile's and
-/// Dominion's by their Faction2 ids (`spawn.exile_faction`, `spawn.dominion_faction`),
+/// Dominion's by their Faction2 ids (`faction_level.exile_faction`, `faction_level.dominion_faction`),
 /// and no other faction is a player's.
 pub fn hostile_to_player_faction(
   hostile_to hostile_to: Hostile,
   faction_id faction_id: Int,
 ) -> Bool {
-  case faction_id == spawn.exile_faction, faction_id == spawn.dominion_faction {
+  case
+    faction_id == faction_level.exile_faction,
+    faction_id == faction_level.dominion_faction
+  {
     True, _ -> hostile_to.exile
     _, True -> hostile_to.dominion
     False, False -> False
@@ -3472,7 +3477,10 @@ pub fn hostile_to_player_faction(
 
 /// Whether the spawn's creature fights a player of the faction on sight: it takes part in
 /// combat (`Combat.fights`) and its faction is Hostile to the player's.
-fn hostile(spawn spawn: spawn.Spawn, faction_id faction_id: Int) -> Bool {
+fn hostile(
+  spawn spawn: creature_spawn.Spawn,
+  faction_id faction_id: Int,
+) -> Bool {
   spawn.combat.fights
   && hostile_to_player_faction(hostile_to: spawn.combat.hostile_to, faction_id:)
 }

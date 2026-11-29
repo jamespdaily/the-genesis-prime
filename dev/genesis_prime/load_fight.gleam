@@ -138,6 +138,7 @@ import genesis_prime/service
 import genesis_prime/service/shell as service_shell
 import genesis_prime/shared/creature_kind.{Kind, Kinds}
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/creature_spawn.{type Spawn}
 import genesis_prime/shared/crowd_control
 import genesis_prime/shared/hit
 import genesis_prime/shared/hit_radius
@@ -152,7 +153,6 @@ import genesis_prime/table/id.{ClassId, Creature2Id, RaceId}
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/registry as world_map_registry
-import genesis_prime/world_map/spawn.{type Spawn}
 import genesis_prime/world_map/spawn_id.{type SpawnId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool

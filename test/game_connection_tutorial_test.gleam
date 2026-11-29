@@ -27,11 +27,11 @@ import genesis_prime/message/quest_log as quest_log_message
 import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
 import genesis_prime/message/quest_state.{type QuestState, QuestState}
 import genesis_prime/message/spell_cast_refused
+import genesis_prime/shared/faction_level
 import genesis_prime/step
 import genesis_prime/store.{type QuestRow, Character}
 import genesis_prime/table/loader/store as store_tables
 import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/spawn
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test
@@ -44,7 +44,7 @@ import tutorial_support
 fn exile() -> store.Character {
   Character(
     ..connection_support.world_character(),
-    faction_id: spawn.exile_faction,
+    faction_id: faction_level.exile_faction,
   )
 }
 

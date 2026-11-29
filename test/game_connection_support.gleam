@@ -87,8 +87,10 @@ import genesis_prime/message/vendor_sale.{VendorSale}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_kind.{Kind, Kinds}
+import genesis_prime/shared/creature_spawn
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/effect_kind
+import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit.{type Offence, Blow, Offence, Worked}
 import genesis_prime/shared/loadout
 import genesis_prime/shared/server_proxy
@@ -1016,7 +1018,10 @@ pub fn in_world_as_exile_holding(
   let #(state, taken) =
     joining_holding(
       in_character_select: in_select(),
-      character: Character(..world_character(), faction_id: spawn.exile_faction),
+      character: Character(
+        ..world_character(),
+        faction_id: faction_level.exile_faction,
+      ),
       saved_health: None,
       saved_experience: None,
       quests:,
@@ -1042,7 +1047,10 @@ pub fn in_world_stocking(vendors vendors: Vendors) -> game_connection.State {
     in_character_select: in_select_from(
       accepted(Settings(..settings(), vendors:)).0,
     ),
-    character: Character(..world_character(), faction_id: spawn.exile_faction),
+    character: Character(
+      ..world_character(),
+      faction_id: faction_level.exile_faction,
+    ),
   ).0
 }
 
@@ -1094,7 +1102,7 @@ pub fn entered_stocking_with_quests(
   quests quests: List(store.QuestRow),
 ) -> game_connection.State {
   let character =
-    Character(..world_character(), faction_id: spawn.exile_faction)
+    Character(..world_character(), faction_id: faction_level.exile_faction)
   let #(state, taken) = playing_from(in_character_select:, character_id: 42)
   let #(state, taken) =
     answer(
@@ -2522,7 +2530,7 @@ fn creature_of_beast_appears_listing(
   casts casts: List(UnitCreateCast),
 ) -> Event(ConnectionEvent(Message, Answer)) {
   beast_appearing(unit_id:, yaw:, casts:, as_spawn: fn(beast) {
-    spawn.Spawn(..beast, creature_id: Creature2Id(creature_id))
+    creature_spawn.Spawn(..beast, creature_id: Creature2Id(creature_id))
   })
 }
 
@@ -2532,7 +2540,7 @@ pub fn beast_appears_lying_dead(
   unit_id unit_id: Int,
 ) -> Event(ConnectionEvent(Message, Answer)) {
   beast_appearing(unit_id:, yaw: 0.0, casts: [], as_spawn: fn(beast) {
-    spawn.Spawn(
+    creature_spawn.Spawn(
       ..beast,
       combat: creature_combat.Combat(..beast.combat, area_pickable: False),
     )
@@ -2545,7 +2553,7 @@ pub fn beast_news(
   unit_id unit_id: Int,
   yaw yaw: Float,
   casts casts: List(UnitCreateCast),
-  as_spawn as_spawn: fn(spawn.Spawn) -> spawn.Spawn,
+  as_spawn as_spawn: fn(creature_spawn.Spawn) -> creature_spawn.Spawn,
 ) -> PeerNews {
   let place =
     start_place.turned(
@@ -2589,7 +2597,7 @@ fn beast_appearing(
   unit_id unit_id: Int,
   yaw yaw: Float,
   casts casts: List(UnitCreateCast),
-  as_spawn as_spawn: fn(spawn.Spawn) -> spawn.Spawn,
+  as_spawn as_spawn: fn(creature_spawn.Spawn) -> creature_spawn.Spawn,
 ) -> Event(ConnectionEvent(Message, Answer)) {
   sent_by_a_peer(beast_news(unit_id:, yaw:, casts:, as_spawn:))
 }
@@ -2610,7 +2618,7 @@ pub fn creature_appears(
 ) -> Event(ConnectionEvent(Message, Answer)) {
   let walker = spawn_support.dorian_walker(number: unit_id, place:)
   let target =
-    spawn.Spawn(
+    creature_spawn.Spawn(
       ..walker,
       creature_id: id.Creature2Id(creature_id),
       display_info_id:,

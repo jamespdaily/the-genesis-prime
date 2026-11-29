@@ -45,12 +45,12 @@ import genesis_prime/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/game/communicator
 import genesis_prime/game/quest_log.{type QuestLog}
 import genesis_prime/game/shown
+import genesis_prime/shared/creature_quest
 import genesis_prime/shared/quest_row
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Quest2Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/quest2
-import genesis_prime/world_map/spawn
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -132,9 +132,11 @@ fn givers_of(tables tables: table_store.Tables) -> Dict(Int, Int) {
   creature2.all(tables)
   |> list.sort(fn(a, b) { int.compare(b.id, a.id) })
   |> list.fold(dict.new(), fn(givers, creature) {
-    list.fold(spawn.given_quest_ids(creature), givers, fn(givers, quest_id) {
-      dict.insert(givers, quest_id, creature.id)
-    })
+    list.fold(
+      creature_quest.given_quest_ids(creature),
+      givers,
+      fn(givers, quest_id) { dict.insert(givers, quest_id, creature.id) },
+    )
   })
 }
 

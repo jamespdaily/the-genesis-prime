@@ -35,12 +35,12 @@ import genesis_prime/message/quest_objective_progress.{
   type QuestObjectiveProgress, QuestObjectiveProgress,
 }
 import genesis_prime/message/quest_state.{type QuestState, QuestState}
+import genesis_prime/shared/faction_level
 import genesis_prime/step
 import genesis_prime/store.{
   AccountId, Character, ListCharacters, SavePlace, Select,
 }
 import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/spawn
 import gleam/list
 import gleam/option.{Some}
 import owned_test
@@ -485,7 +485,7 @@ pub fn a_relog_after_the_move_enters_at_the_landing_test() -> Nil {
   let saved =
     Character(
       ..connection_support.world_character(),
-      faction_id: spawn.exile_faction,
+      faction_id: faction_level.exile_faction,
       place: Some(place),
     )
   let #(state, joining) =
@@ -599,7 +599,7 @@ pub fn a_relog_between_the_yes_and_the_move_enters_at_the_landing_test() -> Nil 
   let saved =
     Character(
       ..connection_support.world_character(),
-      faction_id: spawn.exile_faction,
+      faction_id: faction_level.exile_faction,
       place: Some(place),
     )
   let #(state, joining) =

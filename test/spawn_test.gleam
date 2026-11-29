@@ -36,6 +36,7 @@ import genesis_prime/game/vendor
 import genesis_prime/shared/area
 import genesis_prime/shared/creature_combat.{Attackable, Charged, Hostile}
 import genesis_prime/shared/creature_kind.{type Kinds, Kinds}
+import genesis_prime/shared/creature_spawn
 import genesis_prime/shared/creature_unit_type.{Turret}
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit.{Blow, Worked}
@@ -742,7 +743,7 @@ pub fn a_creature_with_no_faction_is_neutral_to_both_player_factions_test() -> N
   let tables = character_tables.content_tables()
   assert spawn.faction_levels(tables:, faction: 0) == #(5, 5)
     as "level 5 from the Exile faction 167 and from the Dominion faction 166"
-  assert spawn.hostile_to_players(
+  assert faction_level.hostile_to_players(
       levels: faction_level.build(tables:),
       faction_id: 0,
     )
@@ -1244,7 +1245,7 @@ pub fn a_soldier_mission_an_instance_portal_and_an_outfit_group_with_rows_are_lo
 //   with no rating (274's damage trace, `0x140453b60`).
 
 /// The Beast of spawn 1 as the content load over these tables selects it.
-fn attack_beast_over(tables tables: store.Tables) -> spawn.Spawn {
+fn attack_beast_over(tables tables: store.Tables) -> creature_spawn.Spawn {
   let selection = beast_selection_over(tables:)
   let assert [] = selection.refusals as "the Beast's row is taken"
   let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
@@ -1806,7 +1807,7 @@ pub fn captives_key_on_static_objects_too_and_leave_out_a_neighbour_a_type_12_ob
     )
   }
   let creature = fn(number, creature, place) {
-    spawn.Spawn(
+    creature_spawn.Spawn(
       ..spawn_support.battle_beast(number:, x: 0.0),
       creature_id: Creature2Id(creature),
       place:,
@@ -1866,7 +1867,7 @@ pub fn captives_key_on_static_objects_too_and_leave_out_a_neighbour_a_type_12_ob
 //   (TelegraphDamage 16212) under the area row 335, maxRange 30.0.
 
 /// The Beast of spawn 1 with these specials in its kind.
-fn special_beast(spell4_ids spell4_ids: List(Int)) -> spawn.Spawn {
+fn special_beast(spell4_ids spell4_ids: List(Int)) -> creature_spawn.Spawn {
   let selection =
     spawn.select(
       rows: [spawn_support.beast_row(number: 1)],
@@ -1883,7 +1884,9 @@ fn special_beast(spell4_ids spell4_ids: List(Int)) -> spawn.Spawn {
 }
 
 /// The one special the Beast carries: its charge and its cooldown.
-fn the_special_of(beast beast: spawn.Spawn) -> creature_combat.Special {
+fn the_special_of(
+  beast beast: creature_spawn.Spawn,
+) -> creature_combat.Special {
   let assert [special] = beast.combat.specials
     as "the kind lists one special and the spawn carries it"
   special
@@ -2260,7 +2263,7 @@ pub fn a_go_whose_damage_rows_all_fail_the_creatures_difficulty_strikes_no_one_t
 /// The properties of the spawn's creature with the multiplier of its Physical damage
 /// (UnitProperty2 141, DamageDealtMultiplier of damage type 1) doubled.
 fn doubling_physical_damage(
-  beast beast: spawn.Spawn,
+  beast beast: creature_spawn.Spawn,
 ) -> unit_properties.Properties {
   let properties =
     unit_properties.of_creature(bases: beast.bases, level: beast.level)
@@ -2320,7 +2323,7 @@ fn autos_selection(spell4_ids spell4_ids: List(Int)) -> spawn.Selection {
 }
 
 /// The Beast of spawn 1 with these auto-attacks in turn in its kind.
-fn autos_beast(spell4_ids spell4_ids: List(Int)) -> spawn.Spawn {
+fn autos_beast(spell4_ids spell4_ids: List(Int)) -> creature_spawn.Spawn {
   let selection = autos_selection(spell4_ids:)
   assert selection.refusals == [] as "the Beast's row is taken"
   let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
@@ -2411,7 +2414,9 @@ pub fn a_property_change_works_the_special_blow_out_again_test() -> Nil {
     as "the attack's 12 beside it"
   let values =
     spawn.values_of(spawn: beast, properties: doubling_physical_damage(beast:))
-  assert the_special_of(beast: spawn.Spawn(..beast, combat: values.combat)).attack.offence.blows
+  assert the_special_of(
+      beast: creature_spawn.Spawn(..beast, combat: values.combat),
+    ).attack.offence.blows
     == [blow(42)]
     as "the special's blow is worked out again from the doubled multiplier: 21 x 2"
   assert values.combat.attack.offence.blows
@@ -2426,7 +2431,7 @@ pub fn a_property_change_works_the_special_blow_out_again_test() -> Nil {
     ]
     as "and the attack's blow too: 12 x 2"
   let assert Charged(gos:, ..) =
-    the_special_of(beast: spawn.Spawn(..beast, combat: values.combat)).attack.cast
+    the_special_of(beast: creature_spawn.Spawn(..beast, combat: values.combat)).attack.cast
   assert list.length(gos) == 2 as "what no property sets stays the spawn's own"
 }
 
@@ -2851,7 +2856,9 @@ pub fn a_creature_that_never_fights_keeps_its_factions_hostility_and_who_may_att
 
 /// The creature's maximum shield and its shield numbers from its own properties, as its
 /// process holds them (`values_of` over `unit_properties.of_creature`).
-fn shield_values_of(spawn: spawn.Spawn) -> spawn.CreatureValues {
+fn shield_values_of(
+  spawn: creature_spawn.Spawn,
+) -> creature_spawn.CreatureValues {
   spawn.values_of(
     spawn:,
     properties: unit_properties.of_creature(

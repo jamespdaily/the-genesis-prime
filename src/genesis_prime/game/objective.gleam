@@ -53,6 +53,7 @@ import genesis_prime/game/target_group
 import genesis_prime/gap
 import genesis_prime/message/bit_stream
 import genesis_prime/message/quest_spell_shortcut.{QuestSpellShortcut}
+import genesis_prime/shared/creature_quest
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view.{type QuestView}
@@ -69,7 +70,6 @@ import genesis_prime/table/quest2
 import genesis_prime/table/spell4
 import genesis_prime/table/tradeskill_schematic2
 import genesis_prime/world_map/game_number.{type GameNumbers}
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id.{type SpawnId}
 import gleam/bool
 import gleam/int
@@ -406,7 +406,7 @@ pub fn advance(
 }
 
 /// Whether the creature gives or receives a quest none of whose objectives counts the use
-/// (Creature2 questIdGiven00 to 24 and questIdReceive00 to 24, `spawn.quest_ids`; `counts`
+/// (Creature2 questIdGiven00 to 24 and questIdReceive00 to 24, `creature_quest.quest_ids`; `counts`
 /// decides it for each objective, whatever the player's log holds). Such a creature is a
 /// person or a place the player returns to, and stays. A creature that gives or receives
 /// only quests whose objectives count it is those quests' own object, which a click starts
@@ -426,7 +426,7 @@ fn stays_for_another_quest(
 ) -> Bool {
   case creature2.get(tables, creature_id) {
     Ok(row) ->
-      list.any(spawn.quest_ids(row), fn(quest_id) {
+      list.any(creature_quest.quest_ids(row), fn(quest_id) {
         quest_id != 0
         && !quest_counts_the_use(tables:, event:, quest_id:, scripts:)
       })

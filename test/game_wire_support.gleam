@@ -38,6 +38,7 @@ import genesis_prime/message/unit_destroyed
 import genesis_prime/readiness
 import genesis_prime/server
 import genesis_prime/service
+import genesis_prime/shared/creature_spawn
 import genesis_prime/shared/unit_fields
 import genesis_prime/store.{type AccountId, AccountId}
 import genesis_prime/table/loader/store as table_store
@@ -927,7 +928,7 @@ pub fn beast_place(x x: Float, z z: Float) -> Place {
 pub fn supplier_ingavak(
   vendors vendors: vendor.Vendors,
   ahead ahead: Bool,
-) -> spawn.Spawn {
+) -> creature_spawn.Spawn {
   let selection =
     spawn.select(
       rows: [
@@ -952,7 +953,7 @@ pub fn supplier_ingavak(
   let assert Ok(selected) = dict.get(spawns.by_id, spawn_id.SpawnId(10_706))
     as "the row is selected"
   let gap = 3.0 +. 1.2 +. selected.combat.hit_radius
-  spawn.Spawn(
+  creature_spawn.Spawn(
     ..selected,
     place: beast_place(x: 1.5, z: case ahead {
       True -> 3.5 -. gap
@@ -1078,7 +1079,9 @@ pub fn world_with_a_dagun_on(
     None -> dagun
   }
   world_with_spawns_respawning(
-    spawns: [spawn.Spawn(..dagun, place: beast_place(x: 1.5, z: dagun_z))],
+    spawns: [
+      creature_spawn.Spawn(..dagun, place: beast_place(x: 1.5, z: dagun_z)),
+    ],
     respawn_ms: 60_000,
     tables:,
     time:,
@@ -1088,7 +1091,7 @@ pub fn world_with_a_dagun_on(
 /// A world 1387 with these spawns, which respawn after 1000 ms, on the tables given, its
 /// game connections and World taking their time and timers from `time`.
 pub fn world_with_spawns(
-  spawns spawns: List(spawn.Spawn),
+  spawns spawns: List(creature_spawn.Spawn),
   tables tables: table_store.Tables,
   time time: driven_time.Time,
 ) -> login_support.Started {
@@ -1097,7 +1100,7 @@ pub fn world_with_spawns(
 
 /// As `world_with_spawns`, the spawns respawning after `respawn_ms`.
 pub fn world_with_spawns_respawning(
-  spawns spawns: List(spawn.Spawn),
+  spawns spawns: List(creature_spawn.Spawn),
   respawn_ms respawn_ms: Int,
   tables tables: table_store.Tables,
   time time: driven_time.Time,

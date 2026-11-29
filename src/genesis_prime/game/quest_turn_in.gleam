@@ -35,7 +35,7 @@
 ////      flags bit 0): it is then taken as `quest.can_accept` takes an accept with the log-full
 ////      bit masked, and goes from no entry, or a Known one, straight to Completed
 ////   4. the receiver: a shown creature or static object alive, not Hostile to the player, within
-////      reach, whose Creature2 row receives the quest (`spawn.received_quest_ids`, through `quest.in_reach`);
+////      reach, whose Creature2 row receives the quest (`creature_quest.received_quest_ids`, through `quest.in_reach`);
 ////      with the by-communicator bit set, the communicator's check instead, and no creature is
 ////      needed (genesis_prime/game/communicator): the quest must be Achieved, with no
 ////      auto-complete, and the dialog the client opens must offer it, which is flags 0x10000 with a
@@ -98,6 +98,7 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor_trade.{type Effect, Log, Refuse, Send}
 import genesis_prime/gap
 import genesis_prime/message/quest_turn_in as quest_turn_in_message
+import genesis_prime/shared/creature_quest
 import genesis_prime/shared/item_property
 import genesis_prime/shared/player_life
 import genesis_prime/shared/quest_row
@@ -122,7 +123,6 @@ import genesis_prime/table/quest2.{type Quest2}
 import genesis_prime/table/quest2_difficulty
 import genesis_prime/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/table/xp_per_level
-import genesis_prime/world_map/spawn
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
@@ -445,7 +445,7 @@ fn checked(
     when: message.by_communicator == 0
       && !quest.in_reach(
       quest_id:,
-      quest_ids: spawn.received_quest_ids,
+      quest_ids: creature_quest.received_quest_ids,
       standing:,
       facts:,
       tables:,

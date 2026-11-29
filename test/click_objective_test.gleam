@@ -261,14 +261,14 @@ pub fn the_click_row_left_on_the_stand_in_has_a_pane_friendly_to_both_factions_t
     as "the creature is a root of the fixture"
   assert row.faction_id == 219
   let levels = faction_level.build(tables:)
-  assert spawn.friendly_to(
+  assert faction_level.friendly_to(
       levels:,
-      player: spawn.exile_faction,
+      player: faction_level.exile_faction,
       unit: row.faction_id,
     )
-    && spawn.friendly_to(
+    && faction_level.friendly_to(
       levels:,
-      player: spawn.dominion_faction,
+      player: faction_level.dominion_faction,
       unit: row.faction_id,
     )
     as "faction 219 is Friendly to both player factions"
