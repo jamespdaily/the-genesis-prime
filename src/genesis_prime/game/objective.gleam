@@ -39,7 +39,7 @@
 ////   server once it is Achieved: `CompleteByServer` follows the 0x35c that makes it
 ////   Achieved, and `server_completions` lists the quests a log already holds Achieved.
 
-import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/communicator
 import genesis_prime/game/departures
 import genesis_prime/game/objective_action
@@ -51,9 +51,11 @@ import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group
 import genesis_prime/gap
+import genesis_prime/message/bit_stream
+import genesis_prime/message/quest_spell_shortcut.{QuestSpellShortcut}
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/quest_row
-import genesis_prime/shared/quest_view
+import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{
@@ -123,6 +125,40 @@ pub type Button {
 pub type ButtonChange {
   Remove(button: Button)
   Add(button: Button)
+}
+
+/// 0x176 for a change to the buttons the client holds (`opcode.0x176`): the spell, kind 2
+/// (an objective), the objective's id, and 1 to add or 0 to remove.
+pub fn button_frame(change change: ButtonChange) -> Frame {
+  let #(button, add) = case change {
+    Add(button:) -> #(button, 1)
+    Remove(button:) -> #(button, 0)
+  }
+  let body =
+    bit_stream.must(
+      QuestSpellShortcut(
+        spell4_id: button.spell4_id.value,
+        kind: 2,
+        id: button.objective_id,
+        add:,
+      ),
+      quest_spell_shortcut.encode,
+    )
+  Frame(message_id: quest_spell_shortcut.message_id, body:)
+}
+
+/// Whether any quest of the view has an objective that counts the units a player stands among
+/// (a checklist of a target group): only then does counting what a place opens read the units
+/// the player's unit shows, so any other player never has them worked out.
+pub fn reads_units(
+  view view: QuestView,
+  tables tables: table_store.Tables,
+) -> Bool {
+  list.any(quest_view.active_ids(view:), fn(quest_id) {
+    list.any(quest_of(tables:, quest_id:).objectives, fn(objective) {
+      result.is_ok(objective_kind.used_checklist_group(objective.kind))
+    })
+  })
 }
 
 /// The buttons of the log's open cast objectives: each open objective of type 11 whose
@@ -828,6 +864,69 @@ pub fn settle(
   unix_ms unix_ms: Int,
   now_ms now_ms: Int,
 ) -> Advanced {
+  settle_with(
+    log:,
+    tables:,
+    items:,
+    zones:,
+    place:,
+    standing: fn() { shown.standing(tables:, picture: shown, now_ms:) },
+    numbers:,
+    arrival_objectives:,
+    scripts:,
+    held_objectives:,
+    unix_ms:,
+    now_ms:,
+  )
+}
+
+/// `settle` for the character, which reads the unit through the facts the unit gave it: the
+/// place is the facts' and so are the units that stand there.
+pub fn settle_on(
+  log log: QuestLog,
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+  zones zones: List(Int),
+  facts facts: shown.Facts,
+  numbers numbers: GameNumbers,
+  arrival_objectives arrival_objectives: Set(Int),
+  scripts scripts: ScriptRows,
+  held_objectives held_objectives: Set(Int),
+  unix_ms unix_ms: Int,
+  now_ms now_ms: Int,
+) -> Advanced {
+  settle_with(
+    log:,
+    tables:,
+    items:,
+    zones:,
+    place: facts.place,
+    standing: fn() { shown.standing_of(tables:, facts:) },
+    numbers:,
+    arrival_objectives:,
+    scripts:,
+    held_objectives:,
+    unix_ms:,
+    now_ms:,
+  )
+}
+
+/// The one settle: `standing` is read only when the player stands at a place a place-counted
+/// objective names, so a player elsewhere never has its units worked out.
+fn settle_with(
+  log log: QuestLog,
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+  zones zones: List(Int),
+  place place: Place,
+  standing standing: fn() -> List(shown.Standing),
+  numbers numbers: GameNumbers,
+  arrival_objectives arrival_objectives: Set(Int),
+  scripts scripts: ScriptRows,
+  held_objectives held_objectives: Set(Int),
+  unix_ms unix_ms: Int,
+  now_ms now_ms: Int,
+) -> Advanced {
   list.fold(
     quest_view.active_ids(view: quest_log.view(log: log)),
     Advanced(log:, effects: []),
@@ -859,7 +958,7 @@ pub fn settle(
           tables:,
           zones:,
           place:,
-          shown:,
+          standing:,
           numbers:,
           arrival_objectives:,
           scripts:,
@@ -899,7 +998,7 @@ fn opened(
   tables tables: table_store.Tables,
   zones zones: List(Int),
   place place: Place,
-  shown shown: shown.Picture,
+  standing standing: fn() -> List(shown.Standing),
   numbers numbers: GameNumbers,
   arrival_objectives arrival_objectives: Set(Int),
   scripts scripts: ScriptRows,
@@ -913,7 +1012,7 @@ fn opened(
       quest:,
       tables:,
       place:,
-      shown:,
+      standing:,
       arrival_objectives:,
       scripts:,
       held_objectives:,
@@ -936,7 +1035,7 @@ fn opened(
         tables:,
         zones:,
         place:,
-        shown:,
+        standing:,
         numbers:,
         arrival_objectives:,
         scripts:,
@@ -1255,7 +1354,7 @@ fn arrivals(
   quest quest: quest_row.Quest,
   tables tables: table_store.Tables,
   place place: Place,
-  shown shown: shown.Picture,
+  standing standing: fn() -> List(shown.Standing),
   arrival_objectives arrival_objectives: Set(Int),
   scripts scripts: ScriptRows,
   held_objectives held_objectives: Set(Int),
@@ -1329,8 +1428,7 @@ fn arrivals(
         tables:,
         objective_id: { open.1 }.objective_id,
         place:,
-        shown:,
-        now_ms:,
+        standing:,
       )
       |> list.fold(settling, fn(settling, bit) {
         mark(settling:, quest:, index: open.0, bit:, now_ms:)
@@ -1343,7 +1441,7 @@ fn arrivals(
         quest:,
         tables:,
         place:,
-        shown:,
+        standing:,
         arrival_objectives:,
         scripts:,
         held_objectives:,

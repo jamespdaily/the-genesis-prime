@@ -88,7 +88,13 @@ pub fn sent(barrier barrier: Barrier, kind kind: Kind) -> #(Barrier, Int) {
         revision,
       )
     }
-    QuestsKind -> panic as "part 7a2, phase 2"
+    QuestsKind -> {
+      let revision = barrier.sent.quests + 1
+      #(
+        Barrier(..barrier, sent: Revisions(..barrier.sent, quests: revision)),
+        revision,
+      )
+    }
     LevelKind -> {
       let revision = barrier.sent.level + 1
       #(

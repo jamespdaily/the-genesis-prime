@@ -47,7 +47,7 @@ pub fn checker_of(
       loadout: entered.loadout,
       level: connection_state.level_of(entered:),
     ),
-    world_difficulty: world_entry.world_difficulty,
+    world_difficulty: prerequisite.world_difficulty,
   )
 }
 

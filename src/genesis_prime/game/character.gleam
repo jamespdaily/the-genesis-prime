@@ -71,6 +71,9 @@ pub type State {
     /// What orders a client intent against the copies the unit applies
     /// (genesis_prime/game/barrier).
     barrier: Barrier,
+    /// The quest view and buttons the unit holds, as the character last sent them: a change
+    /// of what the character would send is a new `Copy(Quests)`.
+    sent_quests: copy.Quests,
     /// The newest report the attached unit gave, which a save falls back on when the unit's
     /// answer is late or the unit ended (the Design of #1483, 4.4); none until the unit
     /// reports, and none again when a new unit is attached.
@@ -85,6 +88,10 @@ pub type State {
     /// The turn-in the character asked the host to draw entropy for (`Draw`), with the facts it
     /// was taken against and the client's intent when a 0x035D asked it.
     rolling: Option(Rolling),
+    /// The reasons a request to talk to a unit or to accept or retry a quest was declined that
+    /// are already logged: the first of a reason is a warning, a repeat a debug line
+    /// (genesis_prime/game/interaction and genesis_prime/game/quest `Declined`).
+    logged: Set(String),
   )
 }
 

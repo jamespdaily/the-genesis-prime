@@ -22,7 +22,6 @@
 
 import genesis_prime/client_connection.{type Request}
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/properties as connection_properties
 import genesis_prime/game/connection/state.{type Session} as connection_state
@@ -75,7 +74,9 @@ pub fn applied(
           Ok(barred(session:, now:, entered:, bars:, written:))
         LevelChanged(level:, after_stat:) ->
           leveled(session:, now:, entered:, level:, after_stat:, written:)
-        QuestsChanged(..) -> panic as "part 7a2, phase 2"
+        // The unit writes nothing for the quests: `copies` holds them, and what it reads
+        // (the view, the buttons) is read from there.
+        QuestsChanged(..) -> Ok(#(session, written))
       }
     }
   }
@@ -94,7 +95,7 @@ fn barred(
     when: bars.held_amps == entered.copies.bars.held_amps,
     return: #(session, written),
   )
-  let #(session, standing) = connection_casting.standing_changed(session:, now:)
+  let #(session, standing) = session.standing(session, now)
   #(session, list.append(written, standing))
 }
 

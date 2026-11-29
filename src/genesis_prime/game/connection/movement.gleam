@@ -10,7 +10,6 @@
 import genesis_prime/client_connection.{type Request, Continue, TellMoved}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/chat as connection_chat
-import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/state.{type Session, InWorld, Session} as connection_state
 import genesis_prime/game/in_world_move
 import genesis_prime/game/intent/unit as intent_unit
@@ -135,7 +134,7 @@ fn body_moving(
             new_world_zone_id: world_zone_id,
           )
       }
-      let #(session, visited) = connection_objective.settled(session:, now:)
+      let session = connection_state.moved(session:, now:)
       Continue(
         session,
         list.flatten([
@@ -144,7 +143,6 @@ fn body_moving(
           list.map(welcome, fn(inner) {
             connection_state.to_client(session:, inner:)
           }),
-          visited,
         ]),
       )
     }
@@ -169,14 +167,14 @@ fn body_moving(
         )
       // A move that changed the position can reach a marker (the client sends nothing
       // for a place), so the objectives are settled against it.
-      let #(session, reached) = case
+      let session = case
         changed_position(
           from: movement.place(state: entered.movement),
           to: place,
         )
       {
-        True -> connection_objective.settled(session:, now:)
-        False -> #(session, [])
+        True -> connection_state.moved(session:, now:)
+        False -> session
       }
       Continue(
         session,
@@ -222,7 +220,6 @@ fn body_moving(
                 }),
               ])
           },
-          reached,
         ]),
       )
     }

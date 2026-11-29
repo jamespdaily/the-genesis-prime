@@ -34,7 +34,9 @@ pub type Change {
   /// The player reached `level`: the unit sets stat 10, its properties and the gear's bases at
   /// it, writes 0x938, then `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and
   /// the frames the kill that rose the level made for its objectives, which must follow 0x938:
-  /// part 0 row C), tells its
+  /// part 0 row C; they come before the gear's 0x93a, an order the server chose: the client reads
+  /// none, since 0x93a only raises one throttled `PersonaUpdateCharacterStats` that no quest
+  /// listener hears, `0x1403da360`), tells its
   /// viewers the news of the level, and then writes the gear's bases at the level (0x93a, and
   /// the viewers' news of the bases): the order the experience wrote them in before the
   /// copy. The gear it reads is `entered.character.gear` until 7b1 gives it a copy.

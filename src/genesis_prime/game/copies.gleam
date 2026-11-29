@@ -78,6 +78,18 @@ pub fn take(
           )
         False -> Stale(held: copies.revisions.level)
       }
-    QuestsChanged(..) -> panic as "part 7a2, phase 2"
+    QuestsChanged(quests:) ->
+      case revision > copies.revisions.quests {
+        True ->
+          Applied(
+            copies: Copies(
+              ..copies,
+              quests:,
+              revisions: Revisions(..copies.revisions, quests: revision),
+            ),
+            change:,
+          )
+        False -> Stale(held: copies.revisions.quests)
+      }
   }
 }

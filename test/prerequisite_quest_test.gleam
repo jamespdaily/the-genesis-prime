@@ -32,6 +32,7 @@ import fixture_tables
 import genesis_prime/game/cast/state.{type Caster, type Effect} as cast_state
 import genesis_prime/game/character
 import genesis_prime/game/connection/casting
+import genesis_prime/game/copies
 import genesis_prime/game/quest_log
 import genesis_prime/game/world_entry
 import genesis_prime/message/spell_started
@@ -744,6 +745,14 @@ pub fn a_cast_gate_reads_the_caster_quest_log_test() -> Nil {
       entered: world_entry.Entered(
         ..entered,
         character: character.State(..entered.character, quests: in_log),
+        // The unit reads the character's log through its copy (part 7a2).
+        copies: copies.Copies(
+          ..entered.copies,
+          quests: character.quests_copy(
+            quests: in_log,
+            buttons: entered.character.buttons,
+          ),
+        ),
       ),
     ).quests
     == quest_log.view(log: in_log)

@@ -913,7 +913,7 @@ type Crossing {
 }
 
 pub fn a_kill_after_a_go_to_another_world_still_gives_experience_test() -> Nil {
-  use <- owned_test.run(60_000)
+  use <- owned_test.run(10_000)
   // The character is attached to the unit of the stay it joined; the kill credit comes from the
   // creature of the new stay to the new unit's address (`Attached` is what tells it). Without
   // that, every kill after a map change would give nothing and no other test would fail

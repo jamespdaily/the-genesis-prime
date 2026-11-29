@@ -70,7 +70,7 @@ pub type Message {
   /// message.
   Completing(facts: shown.Facts)
   /// The host drew `entropy` for the turn-in the character asked it to roll (`Draw`).
-  Drawn(entropy: List(Int))
+  Drawn(entropy: BitArray)
   /// The ask the character made ended with `outcome` (genesis_prime/game/character_ask).
   Answered(outcome: Outcome)
   /// The unit `from` answers `ReportNow(request)` with its place and health.
@@ -90,8 +90,9 @@ pub type Message {
   /// The unit `from` applied the copy of `kind` at `revision`.
   Applied(from: UnitAddress, kind: copy.Kind, revision: Int)
   /// The map made the unit `address` the player's, made with the character's revisions: a
-  /// copy sent to the unit before it leaves no barrier waiting.
-  Attached(address: UnitAddress, revisions: copy.Revisions)
+  /// copy sent to the unit before it leaves no barrier waiting. `report` is the place it entered
+  /// at and its health, the first report the character holds of it.
+  Attached(address: UnitAddress, revisions: copy.Revisions, report: Report)
 }
 
 /// What the unit tells the character happened, in the order the unit made it.

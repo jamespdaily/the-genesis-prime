@@ -237,14 +237,13 @@ pub fn indexes_counted(
   tables tables: table_store.Tables,
   objective_id objective_id: Int,
   place place: Place,
-  shown shown: shown.Picture,
-  now_ms now_ms: Int,
+  standing standing: fn() -> List(shown.Standing),
 ) -> List(Int) {
   case quest_objective.get(tables:, id: QuestObjectiveId(objective_id)) {
     Ok(row) ->
       case is_place_counted(tables:, objective: row) {
         False -> []
-        True -> counted_under_places(tables:, row:, place:, shown:, now_ms:)
+        True -> counted_under_places(tables:, row:, place:, standing:)
       }
     Error(Nil) -> []
   }
@@ -256,15 +255,14 @@ fn counted_under_places(
   tables tables: table_store.Tables,
   row row: QuestObjective,
   place place: Place,
-  shown shown: shown.Picture,
-  now_ms now_ms: Int,
+  standing standing: fn() -> List(shown.Standing),
 ) -> List(Int) {
   let reached_places =
     places(tables:, objective: row)
     |> list.filter(fn(location) { reached(location:, place:) })
   use <- bool.guard(when: reached_places == [], return: [])
   let standing =
-    shown.standing(tables:, picture: shown, now_ms:)
+    standing()
     |> list.filter(fn(stand) {
       target_group.contains(tables:, group: row.data, unit: stand.unit)
     })

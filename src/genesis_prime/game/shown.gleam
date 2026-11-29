@@ -595,14 +595,51 @@ pub fn standing(
       ShownPlayer(..) -> Error(Nil)
     }
     use place <- result.map(place)
-    Standing(
-      unit:,
-      checklist_index:,
-      world_id: start_place.world_id(place),
-      x: start_place.x(place),
-      z: start_place.z(place),
-    )
+    standing_at(unit:, checklist_index:, place:)
   })
+}
+
+/// `standing` for the units of the facts, which hold where each stands already, in unit id
+/// order: the creatures and objects with a Creature2 row in the tables.
+pub fn standing_of(
+  tables tables: table_store.Tables,
+  facts facts: Facts,
+) -> List(Standing) {
+  dict.to_list(facts.units)
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  |> list.filter_map(fn(entry) {
+    case entry.1 {
+      Creature(talkable:) | Object(talkable:) ->
+        creature2.get(tables, talkable.creature_id)
+        |> result.map(fn(row) {
+          standing_at(
+            unit: Unit(
+              creature_id: talkable.creature_id,
+              faction_id: Faction2Id(talkable.faction_id),
+              unit_race_id: creature2.unit_race_id(row),
+            ),
+            checklist_index: talkable.checklist_index,
+            place: talkable.place,
+          )
+        })
+      AnotherPlayer -> Error(Nil)
+    }
+  })
+}
+
+/// A unit standing at `place`, as a place counts it.
+fn standing_at(
+  unit unit: Unit,
+  checklist_index checklist_index: Int,
+  place place: Place,
+) -> Standing {
+  Standing(
+    unit:,
+    checklist_index:,
+    world_id: start_place.world_id(place),
+    x: start_place.x(place),
+    z: start_place.z(place),
+  )
 }
 
 /// The checklist indexes the units' 0x262 carried, by unit id: the creatures and objects

@@ -6,6 +6,7 @@
 import cast_support
 import game_connection_support as support
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/character
 import genesis_prime/game/character_ask.{Camped, Leaving, Playing}
 import genesis_prime/game/connection/state.{
   type Status, Buying, EnteringWorld, FromCharacterSelect, Granting, InWorld,
@@ -13,10 +14,8 @@ import genesis_prime/game/connection/state.{
   Summoning, ToCharacterSelect, TurningIn,
 } as connection_state
 import genesis_prime/game/dev_command
-import genesis_prime/game/experience
 import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
-import genesis_prime/game/quest_turn_in
 import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/world_entry
@@ -30,7 +29,6 @@ import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test
-import quest_support
 import world_entry_support
 
 fn an_item() -> store.HeldItem {
@@ -195,41 +193,25 @@ fn rows(entered entered: world_entry.Entered) -> List(Row) {
       True,
       False,
     ),
-    Row(
-      "a quest is turned in",
-      TurningIn(
-        holder:,
-        entered:,
-        turn_in: quest_turn_in.TurnIn(
-          quest_id: 1,
-          log: quest_support.log_of(rows: []),
-          credited: experience.Credited(
-            progress: experience.Progress(experience: 0, level: 1),
-            effects: [],
-          ),
-          credits_held: 0,
-          credits_after: 0,
-          placed: [],
-        ),
-      ),
-      True,
-      False,
-    ),
+    Row("a quest is turned in", TurningIn(holder:, entered:), True, False),
     Row(
       "the place is saved and the player goes on playing",
-      SavingPlace(holder:, entered:, then: Playing),
+      SavingPlace(holder:, entered: saving(entered:, then: Playing)),
       True,
       False,
     ),
     Row(
       "the place is saved and the connection ends",
-      SavingPlace(holder:, entered:, then: Leaving(notice: None)),
+      SavingPlace(
+        holder:,
+        entered: saving(entered:, then: Leaving(notice: None)),
+      ),
       True,
       False,
     ),
     Row(
       "the place is saved and the player camps",
-      SavingPlace(holder:, entered:, then: Camped),
+      SavingPlace(holder:, entered: saving(entered:, then: Camped)),
       True,
       False,
     ),
@@ -240,6 +222,20 @@ fn rows(entered entered: world_entry.Entered) -> List(Row) {
       False,
     ),
   ]
+}
+
+/// The player with its character's save out, and `then` what follows it.
+fn saving(
+  entered entered: world_entry.Entered,
+  then then: character_ask.AfterSave,
+) -> world_entry.Entered {
+  world_entry.Entered(
+    ..entered,
+    character: character.State(
+      ..entered.character,
+      asking: Some(character_ask.SavingPlace(then:)),
+    ),
+  )
 }
 
 /// A write by `with_entered_in_any_status` keeps its record in the status of every

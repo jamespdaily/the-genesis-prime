@@ -23,6 +23,7 @@ import genesis_prime/game/copies.{Applied, Copies, Stale}
 import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/objective
+import genesis_prime/game/player_life
 import genesis_prime/game/quest_log
 import genesis_prime/game/quest_turn_in
 import genesis_prime/game/shown
@@ -31,7 +32,8 @@ import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason
 import genesis_prime/shared/copy.{
-  type Kind, BarsChanged, BarsKind, LevelChanged, LevelKind, Revisions,
+  type Kind, BarsChanged, BarsKind, LevelChanged, LevelKind, QuestsKind,
+  Revisions,
 }
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/unit_report
@@ -351,6 +353,11 @@ pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releas
       message: character_message.Attached(
         address: new,
         revisions: Revisions(bars: 1, level: 0, quests: 0),
+        report: the_unit_reports(
+          revision: 0,
+          at: entered.entered_at,
+          health: 100,
+        ),
       ),
     )
   let assert [ToLink(link_message.Frames(answer)), ToLink(settled)] = outs
@@ -473,9 +480,11 @@ fn is_log(out: Out) -> Bool {
     Log(..) -> True
     ToLink(..)
     | ToUnit(..)
-    | character_rule.Trade(..)
     | character_rule.Draw(..)
     | character_rule.SaveDone(..)
+    | character_rule.Ends(..)
+    | character_rule.StopsWaiting
+    | character_rule.WaitsForTheStop
     | character_rule.Ask(..)
     | character_rule.StartsSaveTimer
     | character_rule.StartsQuestResetTimer(..)
@@ -764,8 +773,6 @@ type Saves {
   )
   /// Dropped with one debug line: nothing is saved and nothing changes.
   Dropped
-  /// No save is made (no report is held), a warning says so, and `then` goes on.
-  Skipped(then: character_ask.AfterSave)
 }
 
 pub fn the_save_rows_test() -> Nil {
@@ -777,6 +784,12 @@ pub fn the_save_rows_test() -> Nil {
   let there = moved_to(place: here, x: 100.0)
   let elsewhere = moved_to(place: here, x: 200.0)
   let first = the_unit_reports(revision: 1, at: there, health: 90)
+  let entry =
+    unit_report.Report(
+      revision: 0,
+      place: here,
+      health: Some(player_life.saved_health(life: entered.life)),
+    )
   let pull = character_message.Timer(timer: character_message.SaveTimer)
   let reported = fn(from, request, report) {
     character_message.Reported(from:, request:, report:)
@@ -843,10 +856,10 @@ pub fn the_save_rows_test() -> Nil {
       SavesReport(2, first, character_ask.Playing, True),
     ),
     #(
-      "the deadline passed with no report ever held saves nothing and says so",
+      "the deadline passed before the unit ever reported saves the place it entered at",
       [pull],
       character_message.ReportLate(request: 1),
-      Skipped(character_ask.Playing),
+      SavesReport(1, entry, character_ask.Playing, True),
     ),
     #(
       "the deadline of another request is dropped",
@@ -873,10 +886,27 @@ pub fn the_save_rows_test() -> Nil {
       SavesReport(2, first, lost, True),
     ),
     #(
-      "the unit ended unexpectedly before any report: nothing is saved, reason 8",
+      "the unit ended unexpectedly before any report: the place it entered at is saved, reason 8",
       [],
       character_message.UnitEnded(from: unit),
-      Skipped(lost),
+      SavesReport(1, entry, lost, True),
+    ),
+    #(
+      "a new unit that ends before it reports: its entry place is the report held, and is saved",
+      [
+        character_message.Attached(
+          address: other,
+          revisions: Revisions(bars: 0, level: 0, quests: 0),
+          report: the_unit_reports(revision: 0, at: elsewhere, health: 70),
+        ),
+      ],
+      character_message.UnitEnded(from: other),
+      SavesReport(
+        1,
+        the_unit_reports(revision: 0, at: elsewhere, health: 70),
+        lost,
+        True,
+      ),
     ),
     #(
       "a final report from another unit is dropped",
@@ -894,12 +924,6 @@ pub fn the_save_rows_test() -> Nil {
         let assert [Log(level: LogDebug, ..)] = outs as name
         assert after.report == held.report && after.asking == held.asking
           as name
-      }
-      Skipped(then) -> {
-        let assert [Log(level: LogWarning, ..), SaveDone(then: done)] = outs
-          as name
-        assert done == then as name
-        assert after.pulling == None as name
       }
       SavesReport(sequence:, report:, then:, warned:) -> {
         let asked = case warned, outs {
@@ -940,6 +964,30 @@ pub fn the_save_rows_test() -> Nil {
   })
 }
 
+pub fn a_character_that_holds_no_report_saves_nothing_when_the_unit_is_late_or_ends_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let bare = character.State(..entered.character, report: None)
+  let lost =
+    character_ask.Leaving(notice: Some(disconnect_reason.LostUserServer))
+  let pull = character_message.Timer(timer: character_message.SaveTimer)
+  let #(_, outs) =
+    steps(state: bare, rules:, messages: [
+      pull,
+      character_message.ReportLate(request: 1),
+    ])
+  let assert [Log(level: LogWarning, ..), SaveDone(then: character_ask.Playing)] =
+    outs
+    as "a late unit that never reported: nothing is saved, a warning says so, the player goes on"
+  let #(after, outs) =
+    steps(state: bare, rules:, messages: [
+      character_message.UnitEnded(from: entered.address),
+    ])
+  let assert [Log(level: LogWarning, ..), SaveDone(then: done)] = outs
+    as "a unit that ended before any report: nothing is saved"
+  assert done == lost && after.pulling == None
+}
+
 // ---- the ask table ----
 
 pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
@@ -966,8 +1014,6 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
   let moves = fn(answer) {
     character_ask.Answered(answer: store.ForMove(answer:))
   }
-  let not_saved = "the turn-in of quest 10520 was not saved"
-  let _ = not_saved
   let lost = fn(why) {
     character_ask.Lost(text: "the turn-in of quest 10520: " <> why)
   }
@@ -1120,6 +1166,7 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
     character_message.Attached(
       address: new,
       revisions: Revisions(bars: 0, level: 0, quests: 0),
+      report: the_unit_reports(revision: 0, at: entered.entered_at, health: 100),
     )
   // Each kind of message of a unit, from `from`.
   let kinds = [
@@ -1130,7 +1177,7 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
         event: character_message.Killed(credit:),
       )
     }),
-    #("Counted", fn(from) {
+    #("Moved", fn(from) {
       character_message.Event(
         from:,
         facts: facts_support.none(),
@@ -1153,7 +1200,8 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
     // Order 1: the old unit's message arrives while it is attached: it is taken.
     let #(held, _) = steps(state: entered.character, rules:, messages: [pulled])
     let #(_, taken) = steps(state: held, rules:, messages: [message(old)])
-    assert !list.all(taken, is_log)
+    // An `Applied` that no wait is on, or a move with no quest open, changes nothing.
+    assert list.contains(["Applied", "Moved"], name) || !list.all(taken, is_log)
       as { name <> " from the attached unit is taken" }
     // Order 2: after `Attached` the old unit's message is dropped with one debug line.
     let #(moved, _) = steps(state: held, rules:, messages: [attached])
@@ -1175,19 +1223,26 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
 
 const the_scientist = 26_037
 
-const the_scientist_s_assistant = 26_042
-
-const a_beast = 73_464
-
 /// A player of level 3 who hunts for quest 5895 (kill the scientist, then his assistant),
 /// whose kill objective 8866 is in the kill table: an accepted log and the rule's content.
 fn a_hunter() -> #(world_entry.Entered, Rules) {
-  let #(entered, rules) =
-    a_player_with(quests: [
-      quest_support.accepted(quest_id: 5895, progress: [0, 0]),
-    ])
+  let rows = [quest_support.accepted(quest_id: 5895, progress: [0, 0])]
+  let #(entered, rules) = a_player_with(quests: rows)
+  // The entry's own settle, with no kill table, counts a type 5 objective as a stand-in, so the
+  // log is the saved rows as they are.
+  let assert Ok(log) = quest_log.from_rows(rows:, tables: rules.tables)
+    as "the saved row is a quest of the tables"
+  let held =
+    character.State(
+      ..entered.character,
+      quests: log,
+      sent_quests: character.quests_copy(
+        quests: log,
+        buttons: entered.character.buttons,
+      ),
+    )
   #(
-    entered,
+    world_entry.Entered(..entered, character: held),
     Rules(
       ..rules,
       quests: character_rule.QuestRules(
@@ -1215,17 +1270,6 @@ fn a_kill_of(
       level: 1,
     )),
   )
-}
-
-fn the_save_is_answered() -> List(character_message.Message) {
-  [
-    character_message.Timer(timer: character_message.SaveTimer),
-    character_message.Answered(
-      outcome: character_ask.Answered(answer: store.ForMove(
-        answer: store.PlaceSaved,
-      )),
-    ),
-  ]
 }
 
 /// The ids of the frames the outs write to the link, in order.
@@ -1275,8 +1319,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     steps(state: after_a_save, rules:, messages: [
       a_kill_of(creature: the_scientist, from: unit),
     ])
-  assert written_ids(outs:) == [0x01AC, 0x0361, 0x0361]
-    || written_ids(outs:) == [0x01AC, 0x0361]
+  assert written_ids(outs:) == [0x01AC, 0x0361]
     as "a kill taken after a save's answer gives its experience and its objective's progress"
   // 2. The save timer after the answer pulls a report numbered after the save just made.
   let #(pulling, outs) =
@@ -1310,6 +1353,66 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     }
   })
     as "the reset's timer is started again"
+  // The same four messages after a turn-in's answer. Source: Design 4.2, 4.9, R3.
+  let #(dorian, dorian_rules, facts) = a_player_at_dorian()
+  let #(turning, outs) =
+    steps(state: dorian.character, rules: dorian_rules, messages: [
+      character_message.Forwarded(
+        seq: 1,
+        intent: character_intent_support.turn_in_of(quest_id: 10_520),
+        facts:,
+      ),
+    ])
+  let #(turning, _) = case outs {
+    [character_rule.Draw(count:)] ->
+      steps(state: turning, rules: dorian_rules, messages: [
+        character_message.Drawn(entropy: zeros(count:)),
+      ])
+    _ -> #(turning, outs)
+  }
+  assert turning.asking != None as "the turn-in is out"
+  let #(after_a_turn_in, _) =
+    steps(state: turning, rules: dorian_rules, messages: [
+      character_message.Answered(
+        outcome: character_ask.Answered(answer: store.ForItems(
+          answer: store.ItemsNotSaved,
+        )),
+      ),
+    ])
+  assert after_a_turn_in.asking == None as "the answer ends the ask"
+  let #(_, outs) =
+    steps(state: after_a_turn_in, rules: dorian_rules, messages: [
+      a_kill_of(creature: 73_464, from: dorian.address),
+    ])
+  assert written_ids(outs:) == [0x01AC]
+    as "a kill after a turn-in's answer gives its experience"
+  let #(_, outs) =
+    steps(state: after_a_turn_in, rules: dorian_rules, messages: [
+      character_message.Timer(timer: character_message.SaveTimer),
+    ])
+  assert outs
+    == [
+      character_rule.StartsSaveTimer,
+      ToUnit(unit_message.ReportNow(request: 2)),
+    ]
+    as "the next save is numbered after the turn-in's"
+  let #(_, outs) =
+    steps(state: after_a_turn_in, rules: dorian_rules, messages: [
+      character_message.Timer(timer: character_message.QuestDeadlineTimer),
+    ])
+  assert written_ids(outs:) == [] && !list.any(outs, is_ask)
+    as "no deadline is due after a turn-in's answer"
+  let #(_, outs) =
+    steps(state: after_a_turn_in, rules: dorian_rules, messages: [
+      character_message.Timer(timer: character_message.QuestResetTimer),
+    ])
+  assert list.any(outs, fn(out) {
+    case out {
+      character_rule.StartsQuestResetTimer(..) -> True
+      _ -> False
+    }
+  })
+    as "the reset's timer is started again after a turn-in's answer"
   // Pairs that do not commute, each order with its own result. Source: Design 4.2, R3.
   let abandon = fn() {
     character_message.Forwarded(
@@ -1321,8 +1424,11 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   let kill = a_kill_of(creature: the_scientist, from: unit)
   let #(kill_first, outs) =
     steps(state: after_a_save, rules:, messages: [kill, abandon()])
-  assert list.contains(written_ids(outs:), 0x035C)
-    as "a kill and then an abandon: the abandon answers 0x35c"
+  assert list.contains(
+    settled_ids(state: kill_first, rules:, unit:, outs:),
+    0x035C,
+  )
+    as "a kill and then an abandon: the abandon answers 0x35c, when the unit applied the quests"
   let #(abandon_first, outs) =
     steps(state: after_a_save, rules:, messages: [abandon(), kill])
   assert written_ids(outs:) == [0x01AC]
@@ -1346,7 +1452,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   let #(asked, outs) = case outs {
     [character_rule.Draw(count:)] ->
       steps(state: asked, rules:, messages: [
-        character_message.Drawn(entropy: list.repeat(0, count)),
+        character_message.Drawn(entropy: zeros(count:)),
       ])
     _ -> #(asked, outs)
   }
@@ -1354,6 +1460,42 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     as "the server's completion asks the store, as a turn-in does"
   assert asked.completing == [] && option.is_some(asked.asking)
     as "the quest is taken off the list and the ask is held"
+}
+
+/// `count` bytes of entropy, all zero.
+fn zeros(count count: Int) -> BitArray {
+  list.fold(list.repeat(0, count), <<>>, fn(bytes, byte) {
+    <<bytes:bits, byte>>
+  })
+}
+
+/// The ids of the frames the client's intent is settled with once the unit applied each copy the
+/// outs sent: the `Applied` of each is taken, and the `Settled` it releases is read.
+fn settled_ids(
+  state state: character.State,
+  rules rules: Rules,
+  unit unit: unit_address.UnitAddress,
+  outs outs: List(Out),
+) -> List(Int) {
+  let applied =
+    list.filter_map(outs, fn(out) {
+      case out {
+        ToUnit(unit_message.Copy(revision:, change:, ..)) ->
+          Ok(character_message.Applied(
+            from: unit,
+            kind: copy.kind_of(change:),
+            revision:,
+          ))
+        _ -> Error(Nil)
+      }
+    })
+  let #(_, released) = steps(state:, rules:, messages: applied)
+  list.flat_map(released, fn(out) {
+    case out {
+      ToLink(link_message.Settled(frames:, ..)) -> cast_support.ids(frames:)
+      _ -> []
+    }
+  })
 }
 
 fn is_ask(out: Out) -> Bool {
@@ -1426,14 +1568,13 @@ pub fn a_fallback_save_never_writes_a_place_older_than_one_already_saved_test() 
         ],
       ),
     )
-  let #(state, outs) = case outs_draw(state) {
+  let #(state, _) = case outs_draw(state:) {
     Some(count) ->
       steps(state:, rules:, messages: [
-        character_message.Drawn(entropy: list.repeat(0, count)),
+        character_message.Drawn(entropy: zeros(count:)),
       ])
     None -> #(state, [])
   }
-  let _ = outs
   let #(state, _) =
     steps(state:, rules:, messages: [
       character_message.Answered(
@@ -1474,8 +1615,9 @@ fn outs_draw(state state: character.State) -> option.Option(Int) {
 
 // ---- a client's turn-in: the intent is settled by the answer, whatever it is ----
 
-pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
-  use <- owned_test.run(10_000)
+/// A player at Dorian Walker (Creature2 74812) holding quest 10520 Achieved, with his facts: the
+/// scene the turn-in tests share (`quest_turn_in_support`).
+fn a_player_at_dorian() -> #(world_entry.Entered, Rules, shown.Facts) {
   let tables = character_tables.shared()
   let character =
     store.Character(
@@ -1507,6 +1649,12 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
       ),
       now_ms: 0,
     )
+  #(entered, rules, facts)
+}
+
+pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules, facts) = a_player_at_dorian()
   let turn_in =
     character_message.Forwarded(
       seq: 1,
@@ -1519,7 +1667,7 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
     let #(state, outs) = case outs {
       [character_rule.Draw(count:)] ->
         steps(state:, rules:, messages: [
-          character_message.Drawn(entropy: list.repeat(0, count)),
+          character_message.Drawn(entropy: zeros(count:)),
         ])
       _ -> #(state, outs)
     }
@@ -1560,8 +1708,27 @@ pub fn a_turn_in_the_client_asked_is_settled_by_its_answer_test() -> Nil {
         ),
       ),
     ])
-  let assert Ok(ToLink(link_message.Settled(seq: 1, ..))) = list.last(outs)
-    as "the intent is settled last"
+  let assert Ok(ToUnit(unit_message.Copy(
+    revision:,
+    change: copy.QuestsChanged(..),
+    ..,
+  ))) = list.last(outs)
+    as "the completed quest changes the view the unit reads: the last out is that copy"
+  let #(_, outs) =
+    steps(state: done, rules:, messages: [
+      character_message.Applied(
+        from: entered.address,
+        kind: LevelKind,
+        revision: 1,
+      ),
+      character_message.Applied(
+        from: entered.address,
+        kind: QuestsKind,
+        revision:,
+      ),
+    ])
+  let assert [ToLink(link_message.Settled(seq: 1, ..))] = outs
+    as "the intent is settled when the unit applied the level and the quests"
   assert done.experience == 1055
     && quest_log.stored_state(log: done.quests, quest_id: 10_520) == 3
     as "quest 10520 gives 1055 experience and is Completed"

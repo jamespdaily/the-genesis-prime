@@ -183,7 +183,6 @@ import genesis_prime/message/movement_send_interval.{MovementSendInterval}
 import genesis_prime/message/play_character.{type PlayCharacter}
 import genesis_prime/message/player_entered_world.{PlayerEnteredWorld}
 import genesis_prime/message/player_path.{PlayerPath}
-import genesis_prime/message/quest_spell_shortcut.{QuestSpellShortcut}
 import genesis_prime/message/reward_properties
 import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/message/unit_is_player.{UnitIsPlayer}
@@ -199,6 +198,7 @@ import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell_tier
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties
+import genesis_prime/shared/unit_report
 import genesis_prime/step.{type ConnectionId, type Now}
 import genesis_prime/store.{type AccountId, type Character, type CharacterId}
 import genesis_prime/table/id.{
@@ -1106,10 +1106,16 @@ pub fn joined(
                 saves:,
                 unit: carried_unit,
                 barrier: carried,
-                report: None,
+                sent_quests: character.quests_copy(quests:, buttons:),
+                report: Some(unit_report.Report(
+                  revision: 0,
+                  place:,
+                  health: Some(player_life.saved_health(life:)),
+                )),
                 pulling: None,
                 asking: None,
                 rolling: None,
+                logged: set.new(),
               ),
               copies: copies.entering(
                 bars: limited_action_set.held_bars(saved: action_sets),
@@ -1401,7 +1407,7 @@ fn quest_log_sent(
           list.map(given, fn(frame) { Send(frame:) }),
           list.map(
             objective.button_changes(held: set.new(), now: buttons),
-            fn(change) { Send(frame: button_frame(change:)) },
+            fn(change) { Send(frame: objective.button_frame(change:)) },
           ),
         )
       ])
@@ -1414,31 +1420,11 @@ fn quest_log_sent(
         completing,
         list.map(
           objective.button_changes(held: set.new(), now: buttons),
-          fn(change) { Send(frame: button_frame(change:)) },
+          fn(change) { Send(frame: objective.button_frame(change:)) },
         ),
       )
     }
   }
-}
-
-/// 0x176 for a change to the buttons the client holds (`opcode.0x176`): the spell, kind 2
-/// (an objective), the objective's id, and 1 to add or 0 to remove.
-pub fn button_frame(change change: objective.ButtonChange) -> Frame {
-  let #(button, add) = case change {
-    objective.Add(button:) -> #(button, 1)
-    objective.Remove(button:) -> #(button, 0)
-  }
-  let body =
-    bit_stream.must(
-      QuestSpellShortcut(
-        spell4_id: button.spell4_id.value,
-        kind: 2,
-        id: button.objective_id,
-        add:,
-      ),
-      quest_spell_shortcut.encode,
-    )
-  Frame(message_id: quest_spell_shortcut.message_id, body:)
 }
 
 /// The system line a join from inside the world carries, and none for a play.
@@ -1648,17 +1634,13 @@ pub fn control_granted_frame(unit_id unit_id: Int) -> Frame {
   Frame(message_id: client_control_granted.message_id, body:)
 }
 
-/// The world difficulty the server tells every player and a type 143 condition reads: 0,
-/// Normal. The server holds one world difficulty for all.
-pub const world_difficulty = 0
-
 /// 0xF1 with the world difficulty, prime level 0, flags 0 and the client's own
 /// movement send interval (opcode.0xf1.fields).
 fn movement_interval() -> Effect {
   let body =
     bit_stream.must(
       MovementSendInterval(
-        world_difficulty:,
+        world_difficulty: prerequisite.world_difficulty,
         world_prime_level: 0,
         world_flags: 0,
         interval_milliseconds: movement_send_interval_ms,

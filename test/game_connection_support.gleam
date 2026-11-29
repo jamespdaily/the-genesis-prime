@@ -22,6 +22,7 @@ import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/ability_book
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
+import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/state.{type Settings, Settings}
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/link as game_link
@@ -3848,6 +3849,7 @@ pub fn session_in(status status: state.Status) -> state.Session {
       connection: ConnectionId(1),
     ).0,
     to_link: [],
+    to_character: [],
     unrelayed_logged: set.new(),
     unhandled_channels_logged: set.new(),
     unknown_zones_logged: set.new(),
@@ -3855,6 +3857,7 @@ pub fn session_in(status status: state.Status) -> state.Session {
     next_whisper: 1,
     move_seq: 0,
     report_seq: 0,
+    standing: connection_casting.standing_changed,
     held: [],
     paused: False,
     status:,

@@ -23,6 +23,7 @@ import genesis_prime/game/world_entry
 import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/shared/loadout
+import genesis_prime/shared/prerequisite
 import genesis_prime/shared/unit_fields
 import genesis_prime/store.{HeldItem}
 import genesis_prime/table/id.{Item2Id, Spell4BaseId}
@@ -160,6 +161,6 @@ pub fn the_checker_comes_from_the_entered_player_test() -> Nil {
     as "the items the character holds, as the store saved them"
   assert checker.book == [Spell4BaseId(8740), Spell4BaseId(2823)]
     as "the ability book is the abilities in bar order (0x1403bb170)"
-  assert checker.world_difficulty == world_entry.world_difficulty
+  assert checker.world_difficulty == prerequisite.world_difficulty
     as "the world difficulty is the one 0xF1 tells the client"
 }

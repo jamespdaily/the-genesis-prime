@@ -164,7 +164,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
 
 /// What the cast messages do, taken from inside 0x038C, in the world
 /// (genesis_prime/game/cast): the press is refused or accepted and its writes,
@@ -339,9 +338,7 @@ pub fn shortcut_message(
       press:,
       caster:,
       shortcuts: connection_state.shortcut_spells_of(session:),
-      held: set.map(entered.character.buttons, fn(button) {
-        button.spell4_id.value
-      }),
+      held: entered.copies.quests.held_buttons,
       activations: connection_state.activations_of(session:),
       target_of:,
       in_cast_group: fn(group, unit_id) {

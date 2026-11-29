@@ -39,7 +39,6 @@ genesis_prime/game/connection/frames item 0x638 that turns a creature standing a
 genesis_prime/game/connection/life module The player's life on the game connection (genesis_prime/game/connection): a 73
 genesis_prime/game/connection/look module The player's look on the game connection (genesis_prime/game/connection): its rule 61
 genesis_prime/game/connection/properties module The player's properties on the game connection (genesis_prime/game/connection): 52
-genesis_prime/game/connection/quest_turn_in module The player's turn-in of a quest on the game connection (genesis_prime/game/connection): the 43
 genesis_prime/game/connection/viewers item The unit of the player's own record as another player is created with it: at 14
 genesis_prime/game/connection/viewers item What the map sent to the player's unit (`unit_sent`): who sees its player 15
 genesis_prime/game/connection/viewers module Other players and creatures on the game connection 206

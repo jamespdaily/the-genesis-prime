@@ -382,6 +382,10 @@ pub fn player_of(
   )
 }
 
+/// The world difficulty the server tells every player (0xF1) and a type 143 condition reads: 0,
+/// Normal. The server holds one world difficulty for all.
+pub const world_difficulty = 0
+
 /// What the player whose client runs the check holds of its own, apart from the check's
 /// units: its items as the store saved them, its ability book (the abilities in bar
 /// order, then its innate) and the world difficulty the client was told.

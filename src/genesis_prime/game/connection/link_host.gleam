@@ -72,13 +72,23 @@ pub fn carried_out(
       case rest {
         [] ->
           // The unit takes the intent, the character decides it, the unit applies each copy it
-          // changed and the link takes the character's `Settled`, all before the step ends:
-          // the next frame is released within this step.
+          // changed and the link takes the character's `Settled`, all before the step ends: the
+          // next frame is released within this step, unless the character asks the store (a
+          // turn-in), when the intent stays unsettled until the answer. The step ends as any
+          // other does, so an intent left unsettled with no ask out is a crash.
           case connection_character.client(session:, now:, message:) {
             Continue(session, effects) ->
-              Continue(session, list.append(list.reverse(written), effects))
-            Asking(..) | Done(..) ->
-              panic as "the character asked or ended the connection on a client intent"
+              finished(
+                session:,
+                written: list.reverse(list.append(
+                  list.reverse(written),
+                  effects,
+                )),
+              )
+            Asking(session, effects, ask) ->
+              Asking(session, list.append(list.reverse(written), effects), ask)
+            Done(session, effects) ->
+              Done(session, list.append(list.reverse(written), effects))
           }
         [_, ..] ->
           panic as "the link decided outputs after a message for the unit"

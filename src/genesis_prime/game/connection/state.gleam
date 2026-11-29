@@ -10,24 +10,20 @@ import genesis_prime/client_connection.{
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
-import genesis_prime/game/character_ask.{
-  type AfterSave, Camped, Leaving, Playing,
-}
+import genesis_prime/game/character_ask.{type AfterSave, Playing}
+import genesis_prime/game/character_rule
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/dev_command
 import genesis_prime/game/held_tier
 import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
 import genesis_prime/game/level_up
-import genesis_prime/game/limited_action_set
 import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_address
 import genesis_prime/game/player_life
 import genesis_prime/game/projector
-import genesis_prime/game/quest_log
-import genesis_prime/game/quest_turn_in
 import genesis_prime/game/shortcut_spell
 import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
@@ -53,12 +49,14 @@ import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news
+import genesis_prime/shared/unit_report
 import genesis_prime/step.{
   type About, type ConnectionEffect, type Effect, type Now, type TimerId, About,
   CancelTimer, LogWarning, OwnEffect, StartTimer, TimerId, WatchId, Write,
 }
 import genesis_prime/store
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/message as unit_message
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
@@ -193,10 +191,53 @@ pub fn facts_of(
   )
 }
 
-/// The quest log of a player in the world as the read-only view the cast and unit rules
-/// read quests through (genesis_prime/shared/quest_view).
+/// The facts an event of the unit carries: its life and place, and its units only when the
+/// player's quests count them (`objective.reads_units`), so a position that changes eight times a
+/// second is not a copy of the whole picture each time.
+pub fn event_facts_of(
+  session session: Session,
+  entered entered: world_entry.Entered,
+  now now: Now,
+) -> shown.Facts {
+  case
+    objective.reads_units(
+      view: entered.copies.quests.view,
+      tables: session.settings.tables,
+    )
+  {
+    True -> facts_of(entered:, now:)
+    False ->
+      shown.Facts(
+        units: dict.new(),
+        life: entered.life,
+        place: movement.place(state: entered.movement),
+      )
+  }
+}
+
+/// The session with the unit's `Moved` event left for the character (`Session.to_character`): the
+/// player's position, zone or terrain changed, so a marker or a visit may be reached.
+pub fn moved(session session: Session, now now: Now) -> Session {
+  case entered_of(session.status) {
+    None -> session
+    Some(entered) ->
+      Session(
+        ..session,
+        to_character: list.append(session.to_character, [
+          character_message.Event(
+            from: entered.address,
+            facts: event_facts_of(session:, entered:, now:),
+            event: character_message.Moved,
+          ),
+        ]),
+      )
+  }
+}
+
+/// The quest view of a player in the world the cast and unit rules read quests through
+/// (genesis_prime/shared/quest_view): the unit's copy of the character's log.
 pub fn quests_of(entered entered: world_entry.Entered) -> QuestView {
-  quest_log.view(log: entered.character.quests)
+  entered.copies.quests.view
 }
 
 /// The activate spells' plans and prerequisites the cast rule reads
@@ -248,6 +289,11 @@ pub type Session {
     /// delivers each at once, after that step's effects and before the next input
     /// (`genesis_prime/game/connection/link_host`).
     to_link: List(link_message.Message),
+    /// What the unit told the character while the connection's step ran, oldest first: the host
+    /// takes each at once, after that step's effects (genesis_prime/game/connection/character
+    /// `delivered`). The unit's modules that the character's copies reach cannot call the
+    /// character, so they leave their event here.
+    to_character: List(character_message.Message),
     /// The kinds of movement command already named in a log line as not
     /// relayed to other players on this connection.
     unrelayed_logged: Set(Int),
@@ -270,6 +316,11 @@ pub type Session {
     /// creature never takes a move of an earlier stay for a newer one
     /// (genesis_prime/world_map/creature_fight).
     move_seq: Int,
+    /// Starts and ends the player's standing spells to what the held AMPs want
+    /// (genesis_prime/game/connection/casting `standing_changed`): the copy of the bars that
+    /// changes them calls it, and the cast module is above the modules that copy.
+    standing: fn(Session, Now) ->
+      #(Session, List(Effect(ConnectionEffect(Request)))),
     /// The number of the last report the player's unit gave the character
     /// (genesis_prime/shared/unit_report): it counts for the connection's life, through a camp
     /// and the next entry, so a report of an earlier stay is never above a newer one.
@@ -367,21 +418,17 @@ pub type Status {
     grant: dev_command.Grant,
   )
   /// The player is in the world and the store is asked to complete the quest the player's
-  /// 0x35D turned in and to give its rewards (`turn_in`, genesis_prime/game/quest_turn_in),
-  /// whose answer is awaited with the client's frames held. The store's request saves the
-  /// place with the turn-in, so a connection that ends in this status saves nothing more (a
-  /// later save would carry the quest log and experience from before the turn-in); the quest
-  /// log, items, credits and experience in `entered` are the ones before the turn-in, which
-  /// the answer replaces.
-  TurningIn(
-    holder: Holder,
-    entered: world_entry.Entered,
-    turn_in: quest_turn_in.TurnIn,
-  )
+  /// 0x35D turned in and to give its rewards (the character's ask, genesis_prime/game/
+  /// character_ask `TurningIn`, which `entered.character.asking` holds), whose answer is awaited
+  /// with the client's frames held. The store's request saves the place with the turn-in, so a
+  /// connection that ends in this status saves nothing more (a later save would carry the quest
+  /// log and experience from before the turn-in); the quest log, items, credits and experience
+  /// in `entered` are the ones before the turn-in, which the answer replaces.
+  TurningIn(holder: Holder, entered: world_entry.Entered)
   /// The store is asked to save where the player stands, and its answer is
-  /// awaited; `then` says what follows it. A connection in this status ends
-  /// without a second save: the save out is the one its end waits for.
-  SavingPlace(holder: Holder, entered: world_entry.Entered, then: AfterSave)
+  /// awaited; what follows it is in `entered.character.asking` (`after_save`). A connection
+  /// in this status ends without a second save: the save out is the one its end waits for.
+  SavingPlace(holder: Holder, entered: world_entry.Entered)
   /// The map's run is asked to take the player out (`world_map/map_message.Leave`), and its
   /// answer is awaited. A connection in this status ends without a save, and the map
   /// drops a player whose connection ends. The camp's place is saved before the ask;
@@ -644,13 +691,18 @@ pub fn holds_map_messages(session: Session) -> Bool {
     | Buying(..)
     | Granting(..)
     | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(then: Playing, ..) -> True
-    SavingPlace(then: Leaving(..), ..)
-    | SavingPlace(then: Camped, ..)
-    | NotPlaying
-    | EnteringWorld(..)
-    | LeavingMap(..) -> False
+    | TurningIn(..) -> True
+    SavingPlace(entered:, ..) -> after_save(entered:) == Playing
+    NotPlaying | EnteringWorld(..) | LeavingMap(..) -> False
+  }
+}
+
+/// What follows the player's place save that is out: the character's ask says.
+pub fn after_save(entered entered: world_entry.Entered) -> AfterSave {
+  case entered.character.asking {
+    Some(character_ask.SavingPlace(then:)) -> then
+    Some(character_ask.TurningIn(..)) | None ->
+      panic as "a connection saves the place only with the character's save out"
   }
 }
 
@@ -677,10 +729,9 @@ pub fn stay_timer_fired_paused(
 /// timer that fires during such a wait has nothing to add.
 pub fn saves_the_place(status: Status) -> Bool {
   case status {
-    TurningIn(..) | SavingPlace(then: Playing, ..) -> True
-    SavingPlace(then: Leaving(..), ..)
-    | SavingPlace(then: Camped, ..)
-    | Summoning(..)
+    TurningIn(..) -> True
+    SavingPlace(entered:, ..) -> after_save(entered:) == Playing
+    Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
     | Buying(..)
@@ -805,10 +856,9 @@ pub fn with_entered_in_any_status(
       Granting(holder:, entered: change(entered), grant:)
     Selling(holder:, entered:, sale:) ->
       Selling(holder:, entered: change(entered), sale:)
-    TurningIn(holder:, entered:, turn_in:) ->
-      TurningIn(holder:, entered: change(entered), turn_in:)
-    SavingPlace(holder:, entered:, then:) ->
-      SavingPlace(holder:, entered: change(entered), then:)
+    TurningIn(holder:, entered:) -> TurningIn(holder:, entered: change(entered))
+    SavingPlace(holder:, entered:) ->
+      SavingPlace(holder:, entered: change(entered))
     LeavingMap(holder:, entered:, then:) ->
       LeavingMap(holder:, entered: change(entered), then:)
     NotPlaying | EnteringWorld(..) -> session.status
@@ -816,9 +866,75 @@ pub fn with_entered_in_any_status(
   Session(..session, status:)
 }
 
-/// Asks the store to save where the player stands, after the effects `before`,
-/// with `within_ms` to be answered: the character numbers the save, and the
-/// connection waits in `SavingPlace` for the answer.
+/// The rule's reading of the content for the character of `entered` the connection plays for
+/// `holder`.
+pub fn character_rules(
+  session session: Session,
+  holder holder: Holder,
+  entered entered: world_entry.Entered,
+) -> character_rule.Rules {
+  character_rule.Rules(
+    tables: session.settings.tables,
+    numbers: session.settings.numbers,
+    loadout: entered.loadout,
+    account_id: holder.account_id,
+    quests: character_rule.QuestRules(
+      reused_unit_objectives: session.settings.reused_unit_objectives,
+      held_objectives: session.settings.held_objectives,
+      arrival_objectives: session.settings.arrival_objectives,
+      script_rows: session.settings.script_rows,
+      tutorial_chain: session.settings.tutorial_chain,
+      vendors: session.settings.vendors,
+    ),
+  )
+}
+
+/// The session with the unit's report counter raised, and the report of the unit of `entered`
+/// now: the place it stands at and the health a save keeps (the Design of #1483, 4.4).
+pub fn unit_report_of(
+  session session: Session,
+  entered entered: world_entry.Entered,
+) -> #(Session, unit_report.Report) {
+  let revision = session.report_seq + 1
+  #(
+    Session(..session, report_seq: revision),
+    unit_report.Report(
+      revision:,
+      place: movement.place(state: entered.movement),
+      health: Some(player_life.saved_health(life: entered.life)),
+    ),
+  )
+}
+
+/// The connection waits for the answer to the character's ask, with `within_ms` to be answered,
+/// after the effects `before`: the status says which ask is out, and the ask itself is in
+/// `entered.character.asking`.
+pub fn asking_character(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  entered entered: world_entry.Entered,
+  request request: store.Request,
+  kind kind: character_ask.Kind,
+  before before: List(Effect(ConnectionEffect(Request))),
+  within_ms within_ms: Int,
+) -> client_connection.Handled(Session) {
+  ask_within(
+    session: Session(..session, status: case kind {
+      character_ask.TurningIn(..) -> TurningIn(holder:, entered:)
+      character_ask.SavingPlace(..) -> SavingPlace(holder:, entered:)
+    }),
+    now:,
+    request: AskStore(request),
+    before:,
+    within_ms:,
+  )
+}
+
+/// Asks the store to save where the player stands, after the effects `before`, with
+/// `within_ms` to be answered: the character pulls the unit's report, numbers the save and asks,
+/// and the connection waits in `SavingPlace` for the answer. The unit is part of this process, so
+/// its report is taken before the next input.
 pub fn saving(
   session session: Session,
   now now: Now,
@@ -828,35 +944,37 @@ pub fn saving(
   before before: List(Effect(ConnectionEffect(Request))),
   within_ms within_ms: Int,
 ) -> client_connection.Handled(Session) {
-  let #(saves, request) =
-    character.save(
-      saves: entered.character.saves,
-      account_id: holder.account_id,
-      character_id: entered.character.character_id,
-      place: movement.place(state: entered.movement),
-      health: Some(player_life.saved_health(life: entered.life)),
-      experience: entered.character.experience,
-      level: entered.character.loaded.level,
-      quests: quest_log.rows(
-        log: entered.character.quests,
-        now_ms: now.monotonic_ms,
-      ),
-      action_sets: limited_action_set.rows(saved: entered.character.action_sets),
+  let rules = character_rules(session:, holder:, entered:)
+  let #(state, pulled) =
+    character_rule.step(
+      state: entered.character,
+      rules:,
+      now:,
+      message: character_message.Save(then:),
     )
-  ask_within(
-    session: Session(
-      ..session,
-      status: SavingPlace(
-        holder:,
-        entered: world_entry.Entered(
-          ..entered,
-          character: character.State(..entered.character, saves:),
-        ),
-        then:,
+  let assert [character_rule.ToUnit(unit_message.ReportNow(request:))] = pulled
+    as "a save pulls one report"
+  let #(session, report) = unit_report_of(session:, entered:)
+  let #(state, saved) =
+    character_rule.step(
+      state:,
+      rules:,
+      now:,
+      message: character_message.Reported(
+        from: entered.address,
+        request:,
+        report:,
       ),
-    ),
+    )
+  let assert [character_rule.Ask(request: asked, kind:)] = saved
+    as "the report that answers the pull is saved"
+  asking_character(
+    session:,
     now:,
-    request: AskStore(store.Move(request)),
+    holder:,
+    entered: world_entry.Entered(..entered, character: state),
+    request: asked,
+    kind:,
     before:,
     within_ms:,
   )
@@ -917,7 +1035,7 @@ pub fn end_with(
         now:,
         holder:,
         entered:,
-        then: Leaving(notice: ending.notice),
+        then: character_ask.Leaving(notice: ending.notice),
         before: reason_line,
         within_ms:,
       )

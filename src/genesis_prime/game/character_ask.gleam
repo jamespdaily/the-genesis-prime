@@ -23,7 +23,7 @@
 import genesis_prime/game/quest_turn_in.{type TurnIn}
 import genesis_prime/game/shown
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
-import genesis_prime/step.{type LogLevel}
+import genesis_prime/step.{type LogLevel, LogWarning}
 import genesis_prime/store
 import gleam/option.{type Option}
 
@@ -83,6 +83,69 @@ pub type Next {
 }
 
 /// What the ask `kind` does at `outcome`.
-pub fn next(kind _kind: Kind, outcome _outcome: Outcome) -> Next {
-  panic as "part 7a2, phase 2"
+pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
+  case outcome {
+    StoppedWaiting -> Stopped
+    Answered(answer:) ->
+      case kind, answer {
+        TurningIn(..), store.ForItems(..)
+        | SavingPlace(..), store.ForMove(..)
+        -> Read(answer:)
+        TurningIn(..), store.Unavailable ->
+          Lost(text: what(kind:) <> ": the store is unavailable")
+        SavingPlace(..), store.Unavailable ->
+          WarnsAndGoesOn(
+            level: LogWarning,
+            text: "the place was not saved: the store is unavailable",
+          )
+        TurningIn(..), store.ForLogin(..)
+        | TurningIn(..), store.ForSelect(..)
+        | TurningIn(..), store.ForWorld(..)
+        | TurningIn(..), store.ForMove(..)
+        | SavingPlace(..), store.ForLogin(..)
+        | SavingPlace(..), store.ForSelect(..)
+        | SavingPlace(..), store.ForWorld(..)
+        | SavingPlace(..), store.ForItems(..)
+        -> not_asked(kind:)
+      }
+    Misdirected -> not_asked(kind:)
+    NotRunning -> without_answer(kind:, why: "the store was not running")
+    EndedBeforeAnswer ->
+      without_answer(kind:, why: "the store ended before it answered")
+    NoAnswerInTime ->
+      without_answer(kind:, why: "the store gave no answer in time")
+  }
+}
+
+/// What a turn-in is called in a line: the turn-in of its quest.
+fn what(kind kind: Kind) -> String {
+  case kind {
+    TurningIn(turn_in:, ..) -> quest_turn_in.not_turned_in(turn_in:)
+    SavingPlace(..) -> "the save of the player's place"
+  }
+}
+
+/// An ask that ended with no answer: a turn-in is lost (the store may be committing it), and a
+/// save goes on with a warning.
+fn without_answer(kind kind: Kind, why why: String) -> Next {
+  case kind {
+    TurningIn(..) -> Lost(text: what(kind:) <> ": " <> why)
+    SavingPlace(..) ->
+      WarnsAndGoesOn(
+        level: LogWarning,
+        text: "the place was not saved: " <> why,
+      )
+  }
+}
+
+/// An answer none this kind of ask asked for.
+fn not_asked(kind kind: Kind) -> Next {
+  case kind {
+    TurningIn(..) ->
+      NotAsked(text: what(kind:) <> ": the answer is none a turn-in asked for")
+    SavingPlace(..) ->
+      NotAsked(
+        text: "the answer is none a save of the player's place asked for",
+      )
+  }
 }
