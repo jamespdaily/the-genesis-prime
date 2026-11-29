@@ -1,6 +1,6 @@
 //// The casts a player's client holds, or held and saw its caster finish, that the player's
 //// connection must end or must not start again, and who ends each: a pure record kept in
-//// `Entered`, one entry per cast id, so that a cast is in one state at a time.
+//// `unit/state.State`, one entry per cast id, so that a cast is in one state at a time.
 ////
 //// ```
 //// caster's create or 0x7ff      ─▶ written(cast, caster's unit)      the caster's frames end it

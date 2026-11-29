@@ -34,7 +34,6 @@ import genesis_prime/game/connection/properties as connection_properties
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/copies.{Applied, Stale}
 import genesis_prime/game/item_charge
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/copy.{
@@ -47,6 +46,7 @@ import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
+import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -57,7 +57,7 @@ import gleam/option.{Some}
 pub fn applied(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   revision revision: Int,
   change change: Change,
   before before: List(Frame),
@@ -78,7 +78,7 @@ pub fn applied(
       let written = list.map(before, connection_state.to_client(session, _))
       let session =
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(..entered, copies:)
+          unit_state.State(..entered, copies:)
         })
       case change {
         BarsChanged(bars:) ->
@@ -126,7 +126,7 @@ pub fn applied(
 fn barred(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   bars bars: Bars,
   written written: List(Effect(ConnectionEffect(Request))),
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
@@ -144,7 +144,7 @@ fn barred(
 fn leveled(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   level level: Int,
   gear worn: gear.Gear,
   after_stat after_stat: List(Frame),
@@ -166,7 +166,7 @@ fn leveled(
     Ok(bases) -> {
       let session =
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(
+          unit_state.State(
             ..entered,
             unit: player_unit.with_gear(
               record: player_unit.with_integer_stat(
@@ -217,7 +217,7 @@ fn leveled(
 fn geared(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   gear worn: gear.Gear,
   written written: List(Effect(ConnectionEffect(Request))),
 ) -> Result(
@@ -253,7 +253,7 @@ fn geared(
         )
       let session =
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(..entered, unit:)
+          unit_state.State(..entered, unit:)
         })
       let #(session, look_told) =
         connection_look.rebased(session:, base: unit.tail.item_visuals)

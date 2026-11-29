@@ -252,6 +252,12 @@ pub fn draw(link link: Link, count count: Int) -> #(Link, BitArray) {
   #(Link(..link, random:), bytes)
 }
 
+/// The seed of the stream for `label`, from the connection's seed, which draws nothing from the
+/// connection's own stream (genesis_prime/random `sub_seed`).
+pub fn sub_seed(link link: Link, label label: BitArray) -> BitArray {
+  random.sub_seed(link.random, label:)
+}
+
 /// The next ask of the connection: its id, the request and a deadline
 /// `deadline_ms` after the time of the input.
 pub fn ask(

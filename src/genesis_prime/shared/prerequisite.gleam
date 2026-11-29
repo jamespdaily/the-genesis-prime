@@ -47,10 +47,10 @@ import genesis_prime/shared/lasting
 import genesis_prime/shared/quest_row.{type Quest, type QuestRowError}
 import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/top_zone
-import genesis_prime/store.{type Character, type HeldItem}
+import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{
-  type PrerequisiteId, type Spell4BaseId, type Spell4Id, PrerequisiteId,
-  Spell4BaseId, Spell4Id,
+  type ClassId, type PrerequisiteId, type RaceId, type Spell4BaseId,
+  type Spell4Id, PrerequisiteId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/positional_requirement
@@ -366,17 +366,20 @@ pub type Player {
 /// parent to walk to, so it is the one zone the player is in.
 pub fn player_of(
   tables tables: table_store.Tables,
-  character character: Character,
+  race_id race_id: RaceId,
+  class_id class_id: ClassId,
+  path path: Int,
+  gender gender: Int,
   world_id world_id: Int,
   zone zone: Int,
   level level: Int,
 ) -> Player {
   Player(
-    race_id: character.race_id.value,
-    class_id: character.class_id.value,
+    race_id: race_id.value,
+    class_id: class_id.value,
     level:,
-    path: character.path,
-    gender: character.gender,
+    path:,
+    gender:,
     world_id:,
     zones: top_zone.chain_or_zone(tables:, world_zone_id: zone),
   )

@@ -9,16 +9,16 @@ import genesis_prime/game/cast
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/level_up
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{Continue}
 import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/step.{type Now, LogDebug}
+import genesis_prime/unit/state as unit_state
 
 /// What the 0x07A5 taken from inside 0x038C with the player in the world does.
 pub fn take_message(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   asked asked: ReplayLevelUp,
 ) -> exchange.Handled(Session) {
   case

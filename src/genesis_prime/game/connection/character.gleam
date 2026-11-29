@@ -50,7 +50,6 @@ import genesis_prime/game/connection/state.{type Session, Session} as connection
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Handled, Continue, Done, TellSay}
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
@@ -59,6 +58,7 @@ import genesis_prime/shared/copy
 import genesis_prime/shared/gear
 import genesis_prime/step.{type Now, type WatchId, OwnEffect, StartTimer}
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -67,18 +67,11 @@ import gleam/option.{None, Some}
 pub fn client(
   session session: Session,
   now now: Now,
-  message message: unit_message.Message,
+  message message: unit_message.LinkMessage,
 ) -> Handled(Session) {
   case message, connection_state.entered_of(session.status) {
     unit_message.Client(seq:, intent:), Some(entered) ->
       forwarded(session:, now:, entered:, seq:, intent:)
-    unit_message.Copy(..), _
-    | unit_message.ReportNow(..), _
-    | unit_message.Release(..), _
-    | unit_message.Leave, _
-    | unit_message.Say(..), _
-    ->
-      panic as "a copy, a report request, a release, a leave or a line come from the character, not the link"
     unit_message.Client(..), None ->
       panic as "the link forwarded an intent with no player in the world"
   }
@@ -87,7 +80,7 @@ pub fn client(
 fn forwarded(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   seq seq: Int,
   intent intent: intent_character.Intent,
 ) -> Handled(Session) {
@@ -130,10 +123,10 @@ pub fn whisper_watch_ended(
   now now: Now,
   watch watch: WatchId,
 ) -> Result(Handled(Session), Nil) {
-  case connection_state.entered_of(session.status) {
+  case connection_state.character_of(session.status) {
     None -> Error(Nil)
-    Some(entered) ->
-      case character_rule.watch_ended(state: entered.character, watch:) {
+    Some(character) ->
+      case character_rule.watch_ended(state: character, watch:) {
         Error(Nil) -> Error(Nil)
         Ok(#(state, outs)) ->
           Ok(
@@ -189,9 +182,7 @@ fn with_character(
   session session: Session,
   state state: character.State,
 ) -> Session {
-  connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.Entered(..entered, character: state)
-  })
+  connection_state.with_character(session:, change: fn(_) { state })
 }
 
 /// A message for the character, stepped on the player the session holds; `original` is the
@@ -203,14 +194,14 @@ fn stepped(
   message message: character_message.Message,
 ) -> connection_chat.Taken {
   case
-    connection_state.entered_of(session.status),
+    connection_state.character_of(session.status),
     connection_state.holder_of(session.status)
   {
-    Some(entered), Some(holder) -> {
+    Some(character), Some(holder) -> {
       let #(state, outs) =
         character_rule.step(
-          state: entered.character,
-          rules: connection_state.character_rules(session:, holder:, entered:),
+          state: character,
+          rules: connection_state.character_rules(session:, holder:, character:),
           now:,
           message:,
         )
@@ -273,12 +264,12 @@ pub fn answered_step(
   // reaches the session (`with_entered` leaves an ask's status as it is); an end of the
   // connection keeps the status of the ask, which saves nothing more.
   let in_world = case
-    connection_state.holder_of(session.status),
-    connection_state.entered_of(session.status)
+    option.then(connection_state.holder_of(session.status), fn(holder) {
+      connection_state.in_world(session.status, holder:)
+    })
   {
-    Some(holder), Some(entered) ->
-      Session(..session, status: connection_state.InWorld(holder:, entered:))
-    _, _ -> session
+    Some(status) -> Session(..session, status:)
+    None -> session
   }
   stepped(
     session: in_world,
@@ -331,7 +322,11 @@ fn carried_out(
       // A new character select holds no player: the character's end is the host's too.
       let session = case message {
         link_message.ToSelect(..) ->
-          Session(..session, status: connection_state.NotPlaying, paused: False)
+          Session(
+            ..carrying_the_unit(session:),
+            status: connection_state.NotPlaying,
+            paused: False,
+          )
         link_message.Frames(..)
         | link_message.Settled(..)
         | link_message.Refused(..)
@@ -358,7 +353,7 @@ fn carried_out(
         written: list.append(written, effects),
       )
     }
-    [ToUnit(unit_message.Copy(revision:, change:, before:)), ..rest] -> {
+    [ToUnit(unit_message.Copy(revision:, change:, before:, ..)), ..rest] -> {
       case connection_state.entered_of(session.status) {
         None -> panic as "a copy is sent to the unit of the player in the world"
         Some(entered) ->
@@ -375,13 +370,14 @@ fn carried_out(
           )
       }
     }
-    [ToUnit(unit_message.ReportNow(request:)), ..rest] ->
+    [ToUnit(unit_message.ReportNow(request:, ..)), ..rest] ->
       case connection_state.entered_of(session.status) {
         None ->
           panic as "a report is asked of the unit of the player in the world"
         Some(entered) -> {
-          let #(session, reported) =
-            connection_report.taken(session:, entered:, request:)
+          let #(entered, reported) = connection_report.taken(entered:, request:)
+          let session =
+            connection_state.with_entered(session:, change: fn(_) { entered })
           after_nested(
             nested: taken(session:, now:, message: reported),
             original:,
@@ -391,7 +387,7 @@ fn carried_out(
           )
         }
       }
-    [ToUnit(unit_message.Release(unit_id:)), ..rest] ->
+    [ToUnit(unit_message.Release(unit_id:, ..)), ..rest] ->
       case connection_state.entered_of(session.status) {
         None -> panic as "a unit is released for the player in the world"
         Some(entered) ->
@@ -408,7 +404,7 @@ fn carried_out(
             ]),
           )
       }
-    [ToUnit(unit_message.Say(said:)), ..rest] -> {
+    [ToUnit(unit_message.Say(said:, ..)), ..rest] -> {
       let told = case connection_state.entered_of(session.status) {
         Some(entered) ->
           connection_state.tells_the_map(
@@ -430,14 +426,22 @@ fn carried_out(
         written: list.append(written, [told]),
       )
     }
-    [ToUnit(unit_message.Client(..)), ..] ->
-      panic as "the character does not send the unit a client intent"
-    [ToUnit(unit_message.Leave), ..rest] ->
+    [ToUnit(unit_message.Leave(..)), ..rest] ->
       case connection_state.entered_of(session.status) {
         None -> panic as "the unit leaves with the player in the world"
         Some(entered) -> {
           let #(session, entered, left) =
             session.unit_leaves(session, now, entered)
+          // The character's chat numbers the connection's next whisper, so a reply to a
+          // whisper of this stay never meets a new one.
+          let session = case connection_state.character_of(session.status) {
+            Some(character) ->
+              Session(
+                ..session,
+                next_whisper: chat.next_whisper(chat: character.chat),
+              )
+            None -> session
+          }
           carried_out(
             session: connection_state.with_entered(session:, change: fn(_) {
               entered
@@ -482,17 +486,21 @@ fn carried_out(
         [_, ..], _ -> panic as "the character decided outputs after its ask"
         [], None -> panic as "the character asks the map with the player held"
         [], Some(holder) ->
-          case connection_state.entered_of(session.status) {
-            None -> panic as "the character asks the map with the player held"
-            Some(entered) ->
+          case
+            connection_state.character_of(session.status),
+            connection_state.entered_of(session.status)
+          {
+            Some(character), Some(entered) ->
               connection_chat.Taken(connection_state.asking_map(
                 session:,
                 now:,
                 holder:,
+                character:,
                 entered:,
                 message:,
                 before: written,
               ))
+            _, _ -> panic as "the character asks the map with the player held"
           }
       }
     [character_rule.Joins(place:, health:, told:), ..rest] ->
@@ -524,19 +532,23 @@ fn carried_out(
         [], None ->
           panic as "the character asks while the player is in the world"
         [], Some(holder) ->
-          case connection_state.entered_of(session.status) {
-            None ->
-              panic as "the character asks while the player is in the world"
-            Some(entered) ->
+          case
+            connection_state.character_of(session.status),
+            connection_state.entered_of(session.status)
+          {
+            Some(character), Some(entered) ->
               connection_chat.Taken(connection_state.asking_character(
                 session:,
                 now:,
                 holder:,
+                character:,
                 entered:,
                 request:,
                 before: written,
                 within_ms: session.settings.ask_deadline_ms,
               ))
+            _, _ ->
+              panic as "the character asks while the player is in the world"
           }
       }
     [SaveDone(..), ..rest] ->
@@ -681,7 +693,7 @@ fn copied(
   session session: Session,
   original original: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   revision revision: Int,
   change change: copy.Change,
   before before: List(Frame),
@@ -809,8 +821,8 @@ pub fn completing(
   case handled {
     Continue(session, effects) ->
       case connection_state.standing(session) {
-        connection_state.Present(entered:, ..) ->
-          case entered.character.completing {
+        connection_state.Present(character:, entered:, ..) ->
+          case character.completing {
             [] -> handled
             [_, ..] ->
               taken(
@@ -825,5 +837,14 @@ pub fn completing(
         connection_state.NoPlayer | connection_state.Paused(..) -> handled
       }
     exchange.Asking(..) | Done(..) -> handled
+  }
+}
+
+/// The session carrying the counters of the unit it holds, which leaves its stay with the
+/// character's end of the play.
+fn carrying_the_unit(session session: Session) -> Session {
+  case connection_state.entered_of(session.status) {
+    Some(unit) -> connection_state.carrying(session:, unit:)
+    None -> session
   }
 }

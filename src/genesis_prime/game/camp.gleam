@@ -41,7 +41,7 @@
 ////   cancel bit set, which the client always answers with a 0xBF 0
 ////   (lua.ExitWindow.OnPlayerCampCancel).
 //// - **The camp ends with the world.** It is kept in the player's world state
-////   (genesis_prime/game/world_entry `Entered`), so a camp that ends in
+////   (genesis_prime/unit/state `State`), so a camp that ends in
 ////   character select leaves no camp behind, and a play after it starts with
 ////   none, as the client's next world does (opcode.0x594.world_teardown).
 //// - **Nothing is stored.** A crash of the connection ends the camp with the

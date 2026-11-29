@@ -34,7 +34,6 @@ import genesis_prime/game/character
 import genesis_prime/game/connection/casting
 import genesis_prime/game/copies
 import genesis_prime/game/quest_log
-import genesis_prime/game/world_entry
 import genesis_prime/message/spell_started
 import genesis_prime/shared/prerequisite.{
   type Prerequisite, type Subject, type Verdict, Fails, NotRead, Passes, Subject,
@@ -47,6 +46,7 @@ import genesis_prime/shared/spell_plan.{
 import genesis_prime/shared/spend
 import genesis_prime/store.{type QuestRow}
 import genesis_prime/table/id.{PrerequisiteId, Spell4EffectsId}
+import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -735,30 +735,26 @@ pub fn a_cast_gate_reads_the_caster_quest_log_test() -> Nil {
       accepted(quest:, done_mask: 0, progress: [0, 0]),
     ])
   // The player's cast rule is given the entered log.
-  let #(_, entered) =
-    world_entry_support.entry(
+  let #(_, played, entered) =
+    world_entry_support.entry_played(
       tables: character_tables.shared(),
       character: character_support.character(number: 1),
     )
   assert casting.caster_of(
       tables: character_tables.shared(),
-      entered: world_entry.Entered(
+      entered: unit_state.State(
         ..entered,
-        character: character.State(..entered.character, quests: in_log),
         // The unit reads the character's log through its copy (part 7a2).
         copies: copies.Copies(
           ..entered.copies,
-          quests: character.quests_copy(
-            quests: in_log,
-            buttons: entered.character.buttons,
-          ),
+          quests: character.quests_copy(quests: in_log, buttons: played.buttons),
         ),
       ),
     ).quests
     == quest_log.view(log: in_log)
     as "the caster carries the quest log of the entered player"
   assert casting.caster_of(tables: character_tables.shared(), entered:).quests
-    == quest_log.view(log: entered.character.quests)
+    == quest_log.view(log: played.quests)
     as "and the log it holds when none was changed"
   // A caster-side gate.
   let accepted_caster =

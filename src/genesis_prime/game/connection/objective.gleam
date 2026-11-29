@@ -6,7 +6,7 @@
 ////
 //// ```
 //// use        ─▶ departures.landing on the unit's copy of the quests (before the count)
-////               ─▶ Event(Counted(Used)) ─▶ then, with a landing: `Entered.departing` and the 0 ms timer
+////               ─▶ Event(Counted(Used)) ─▶ then, with a landing: `State.departing` and the 0 ms timer
 //// cast, talk ─▶ Event(Counted) | Event(Advanced)
 //// held       ─▶ HeldChanged            (the spend of a charge, a development command's quest)
 //// ```
@@ -23,18 +23,18 @@ import genesis_prime/game/departures
 import genesis_prime/game/objective
 import genesis_prime/game/quest_advance
 import genesis_prime/game/target_group
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Handled, type Request}
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, OwnEffect, StartTimer,
 }
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
 /// The session and what is written after the player's yes finished a cast that used the unit
 /// `target`: the use, `event` of `objective.Used`, is counted, and when the unit is a departures
 /// terminal whose landing the player's log still opens (`departures.landing`, asked before the
-/// count, which can finish the quest), the landing is kept in `Entered.departing` and the 0 ms
+/// count, which can finish the quest), the landing is kept in `State.departing` and the 0 ms
 /// timer that starts the move is asked for (`connection/departures.due`). A use `by_item`
 /// counts for no objective that waits for the creature's own activate cast
 /// (`objective.Used`). A player not in the world counts nothing.
@@ -57,7 +57,7 @@ pub fn used(
   case landing {
     Ok(place) -> #(
       connection_state.with_entered(session:, change: fn(entered) {
-        world_entry.Entered(..entered, departing: Some(place))
+        unit_state.State(..entered, departing: Some(place))
       }),
       list.append(written, [
         OwnEffect(StartTimer(timer: departures.timer, after_ms: 0)),

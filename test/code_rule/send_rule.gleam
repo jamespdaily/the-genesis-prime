@@ -143,6 +143,8 @@ const game_directory = "src/genesis_prime/game"
 
 const shared_directory = "src/genesis_prime/shared"
 
+const unit_directory = "src/genesis_prime/unit"
+
 const world_map_directory = "src/genesis_prime/world_map"
 
 const map_message_directory = "src/genesis_prime/map"
@@ -170,8 +172,14 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
       SourceFile(path: relay_path, text: source.read(relay_path)),
     ]
     Audience -> repository.sources(under: ["src"])
-    ConnectionTells | CreatureTold | OwnerCopy ->
+    ConnectionTells | CreatureTold ->
       repository.sources(under: [game_directory, shared_directory])
+    OwnerCopy ->
+      repository.sources(under: [
+        game_directory,
+        shared_directory,
+        unit_directory,
+      ])
     ConnectionMoves ->
       repository.sources(under: [game_directory, shared_directory])
     CreatureSends | CreatureWatch -> syntax.creature_modules()
@@ -848,10 +856,10 @@ fn relay_breaches(
 // ── The owner's copy of its viewers ─────────────────────────────────────────
 
 /// The functions that write the copy: the one function of the viewers' module, and the
-/// entry, which starts it empty.
+/// unit's start, which starts it empty.
 pub const copy_writers = [
   #(viewers_module, "viewers_changed"),
-  #("src/genesis_prime/game/world_entry.gleam", "joined"),
+  #("src/genesis_prime/unit/state.gleam", "new"),
 ]
 
 /// The functions that call the writer: the two notices.
@@ -884,7 +892,7 @@ type Touched {
 fn sets_viewers(expression expression: glance.Expression) -> Bool {
   case expression {
     glance.RecordUpdate(constructor:, fields:, ..) ->
-      constructor == "Entered"
+      constructor == "State"
       && list.any(fields, fn(field) { field.label == "viewers" })
     glance.Call(function:, arguments:, ..) ->
       constructs_entered(function:)
@@ -902,8 +910,8 @@ fn sets_viewers(expression expression: glance.Expression) -> Bool {
 
 fn constructs_entered(function function: glance.Expression) -> Bool {
   case function {
-    glance.Variable(name: "Entered", ..) -> True
-    glance.FieldAccess(label: "Entered", ..) -> True
+    glance.Variable(name: "State", ..) -> True
+    glance.FieldAccess(label: "State", ..) -> True
     _ -> False
   }
 }

@@ -27,7 +27,6 @@ import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/player_address.{PlayerAddress}
 import genesis_prime/game/shown
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{
   type Answer, type Message, type Request, Continue,
 }
@@ -52,6 +51,7 @@ import genesis_prime/step.{
   OwnEvent,
 }
 import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/generation
 import gleam/dict
 import gleam/float
@@ -974,7 +974,8 @@ fn caster_holding_an_ally_proc(
     )
   connection_support.session_in(status: state.InWorld(
     holder: connection_support.holder(),
-    entered: world_entry.Entered(
+    character: world_entry_support.a_character(),
+    unit: unit_state.State(
       ..entered,
       cast:,
       viewers: dict.from_list([
@@ -1073,7 +1074,7 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
   list.each(rows, fn(row) {
     let #(reason, chance) = row
     let session = caster_holding_an_ally_proc(chance:, limit_count: 2)
-    let assert state.InWorld(entered:, ..) = session.status
+    let assert state.InWorld(unit: entered, ..) = session.status
     let assert Continue(session, _) =
       casting.ally_event_taken(
         session:,
@@ -1107,7 +1108,7 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
   })
   // A tell for an ally the caster holds no entry for draws nothing and fires nothing.
   let session = caster_holding_an_ally_proc(chance: 0.5, limit_count: 2)
-  let assert state.InWorld(entered:, ..) = session.status
+  let assert state.InWorld(unit: entered, ..) = session.status
   let assert Continue(after, effects) =
     casting.ally_event_taken(
       session:,

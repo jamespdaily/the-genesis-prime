@@ -65,6 +65,7 @@ import genesis_prime/step.{type Address, type ConnectionId, type WatchId}
 import genesis_prime/table/chat_channel.{type ChatChannel} as chat_channel_table
 import genesis_prime/table/id.{ChatChannelId}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/world_map/map_id.{type MapId}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -417,7 +418,11 @@ fn whisper_to_oneself(
   case sent.text {
     [] -> []
     [_, ..] -> [
-      Send(line_frame(chat:, speaker: chat.speaker, line:)),
+      Send(line_frame(
+        own_faction_id: chat.speaker.faction_id,
+        speaker: chat.speaker,
+        line:,
+      )),
       Send(accepted_as(
         name: chat.speaker.name,
         chat:,
@@ -848,7 +853,7 @@ fn accepted_as(
 /// design's fields, with bCrossFaction 1 when the factions differ
 /// (opcode.0x1c8, chat.cross_faction).
 fn line_frame(
-  chat chat: Chat,
+  own_faction_id own_faction_id: Int,
   speaker speaker: Speaker,
   line line: Line,
 ) -> Frame {
@@ -867,7 +872,7 @@ fn line_frame(
         presence_state: 0,
         text: line.text,
         formats: line.formats,
-        cross_faction: case speaker.faction_id == chat.speaker.faction_id {
+        cross_faction: case speaker.faction_id == own_faction_id {
           True -> 0
           False -> 1
         },
@@ -882,10 +887,15 @@ fn line_frame(
 
 /// What a line of local chat that the map relayed does here, while the player is in the
 /// world: written as 0x1c8 when it is for this player's run.
-pub fn said(chat chat: Chat, said said: Said) -> List(Effect) {
+pub fn said(
+  own_faction_id own_faction_id: Int,
+  map map: MapId,
+  incarnation incarnation: Int,
+  said said: Said,
+) -> List(Effect) {
   let chat_tell.Said(speaker:, line:) = said
-  case is_in_my_run(chat:, speaker:) {
-    True -> [Send(line_frame(chat:, speaker:, line:))]
+  case speaker.map == map && speaker.incarnation == incarnation {
+    True -> [Send(line_frame(own_faction_id:, speaker:, line:))]
     False -> []
   }
 }
@@ -903,7 +913,13 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
         && is_in_my_run(chat:, speaker:)
         && is_in_my_top_zone(chat:, top_zone_id:)
       {
-        True -> #(chat, [Send(line_frame(chat:, speaker:, line:))])
+        True -> #(chat, [
+          Send(line_frame(
+            own_faction_id: chat.speaker.faction_id,
+            speaker:,
+            line:,
+          )),
+        ])
         False -> #(chat, [])
       }
     chat_tell.Whisper(whisper:, speaker:, from:, line:) -> #(
@@ -911,7 +927,13 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
       list.append(
         case line.text {
           [] -> []
-          [_, ..] -> [Send(line_frame(chat:, speaker:, line:))]
+          [_, ..] -> [
+            Send(line_frame(
+              own_faction_id: chat.speaker.faction_id,
+              speaker:,
+              line:,
+            )),
+          ]
         },
         [
           Tell(

@@ -75,7 +75,7 @@ type Scene {
     /// The unit's messages for the character, oldest first.
     to_character: List(character_message.Message),
     /// The character's copies for the unit, oldest first.
-    to_unit: List(unit_message.Message),
+    to_unit: List(unit_message.CharacterMessage),
     /// The store request the character is waiting on.
     asked: Option(#(store.Request, character_ask.Kind)),
     logs: List(#(step.LogLevel, String)),
@@ -93,12 +93,12 @@ fn scene(
 ) -> Scene {
   let character =
     world_entry_support.character(class: 4, faction: 167, level: 3)
-  let #(_, entered) =
-    world_entry_support.entry_holding(tables:, character:, items:)
-  let character = State(..entered.character, items:)
+  let #(_, played, entered) =
+    world_entry_support.entry_holding_played(tables:, character:, items:)
+  let character = State(..played, items:)
   Scene(
     tables:,
-    rules: world_entry_support.character_rules(entered:, tables:),
+    rules: world_entry_support.character_rules(character: played, tables:),
     address: entered.address,
     unit: copies.Copies(..entered.copies, items:),
     character:,
@@ -397,6 +397,7 @@ fn changed_by_the_character(
     store: items,
     to_unit: list.append(scene.to_unit, [
       unit_message.Copy(
+        from: scene.character.address,
         revision:,
         change: ItemsChanged(items:, answered: scene.character.spend_answered),
         before:,
@@ -409,7 +410,7 @@ fn changed_by_the_character(
 fn deliver_copy(scene scene: Scene) -> Scene {
   case scene.to_unit {
     [] -> scene
-    [unit_message.Copy(revision:, change:, before:), ..rest] -> {
+    [unit_message.Copy(revision:, change:, before:, ..), ..rest] -> {
       let scene = Scene(..scene, to_unit: rest)
       case scene.unit_gone {
         True -> scene

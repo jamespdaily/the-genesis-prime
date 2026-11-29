@@ -217,7 +217,7 @@ pub type Out {
   /// A message for the character, delivered at once after the effects before it.
   ToCharacter(message: character_message.Message)
   /// A message for the unit, delivered at once after the effects before it.
-  ToUnit(message: unit_message.Message)
+  ToUnit(message: unit_message.LinkMessage)
 }
 
 /// A connection just accepted: the first state and the hello, in the game

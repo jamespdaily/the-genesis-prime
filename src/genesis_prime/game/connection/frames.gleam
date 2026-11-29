@@ -81,6 +81,7 @@ import genesis_prime/shared/unit_id_range
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type Now}
 import genesis_prime/table/id.{Item2Id}
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/static_object.{
   type Created, CreatedDoor, CreatedMailbox, CreatedPortal, CreatedWithChecklist,
@@ -131,7 +132,7 @@ pub fn combat_log_frame(unit_id unit_id: Int, died died: Bool) -> Frame {
 /// (`0x140096970`, `0x140096970.ghost_fields`, `opcode.0x262.ghost`,
 /// `unit.weapon_sheathed`).
 fn ghost_created_frame(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   place place: Place,
   now now: Now,
 ) -> Frame {
@@ -188,7 +189,7 @@ fn resurrection_window_frame(
 /// fall or a breath), and the death's: 0x88c, 0x247, the ghost's 0x262 at the
 /// body's place, 0x1b3, the ghost's 0x355 and 0x636 for the ghost or the body.
 pub fn own_unit_frame(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   now now: Now,
   written written: player_life.Written,
 ) -> Frame {
@@ -409,7 +410,7 @@ const stealthed_create_flag = 16
 /// disguise shows (`look.visuals`), and the create flag 16 while the player is stealthed,
 /// which a viewer that first sees the unit needs (`cast_state.stealthed`).
 pub fn appearance_at(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   place place: Place,
   now now: Now,
 ) -> UnitCreatePlayer {
@@ -496,7 +497,7 @@ fn moved_frame(
 /// pulled down by the lift (`unit.ground_lift.server_commands`). None for a creature
 /// that stands, a speed no half float holds, or a path of more points than a kind 4 holds.
 pub fn path_frame(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   path path: creature_path.Path,
   face face: Option(Face),
@@ -584,7 +585,7 @@ pub fn path_frame(
 /// puts a unit at a place in its 0x262 (`0x1400ad350` reads it). It ends with the stop with
 /// the ground bit 0x100 (`stopped`), which ends the walk animation of a unit that ran.
 pub fn placed_frame(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   place place: Place,
   at_ms at_ms: Int,
@@ -657,7 +658,7 @@ fn stopped(state_flags state_flags: Int) -> List(RelayedMovement) {
 /// down shows yaw 0, which is what the client's direction-to-angles gives there
 /// (`0x1401b3170`). No kind 2 or 3 is in the frame: the creature's position is left as it is.
 pub fn face_frame(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   standing_at standing_at: Place,
   face face: Face,

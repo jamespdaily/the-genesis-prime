@@ -54,6 +54,7 @@ import genesis_prime/shared/unit_fields
 import genesis_prime/store.{type Character, HeldItem}
 import genesis_prime/table/character_creation
 import genesis_prime/table/id.{ClassId, Item2Id, Spell4BaseId}
+import genesis_prime/unit/state as unit_state
 import gleam/float
 import gleam/int
 import gleam/list
@@ -95,7 +96,7 @@ fn classes() -> List(Class) {
 /// the player the connection keeps.
 fn entering(
   character character: Character,
-) -> #(List(Frame), world_entry.Entered) {
+) -> #(List(Frame), unit_state.State) {
   let #(effects, entered) =
     world_entry_support.entry(tables: character_tables.shared(), character:)
   #(world_entry_support.frames_of(effects:), entered)
@@ -302,14 +303,13 @@ pub fn one_0x19d_sets_action_set_0_with_the_three_abilities_in_bar_slots_0_to_2_
 
 pub fn a_rejoin_sends_the_bar_the_player_saved_in_the_compact_form_and_an_entry_with_none_sends_the_class_bar_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(_, entered) = world_entry_support.entering(class_id: 7, level: 4)
+  let #(_, played, entered) =
+    world_entry_support.entering_played(class_id: 7, level: 4)
   let shortcuts_of = fn(saved: limited_action_set.Saved) {
     let frames =
       world_entry_support.rejoining_from(
-        entered: world_entry.Entered(
-          ..entered,
-          character: character.State(..entered.character, action_sets: saved),
-        ),
+        character: character.State(..played, action_sets: saved),
+        entered:,
       )
     let assert Ok(set) =
       action_set.decode(
@@ -653,12 +653,11 @@ pub fn a_level_9_players_health_adds_the_armors_600_to_the_creature_level_rows_b
 
 pub fn the_player_the_connection_keeps_holds_its_loadout_and_the_gear_of_its_held_items_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(_, entered) =
-    entering(character: world_entry_support.character(
-      class: 2,
-      faction: 166,
-      level: 1,
-    ))
+  let #(_, played, entered) =
+    world_entry_support.entry_played(
+      tables: character_tables.shared(),
+      character: world_entry_support.character(class: 2, faction: 166, level: 1),
+    )
   assert entered.loadout.weapon == Item2Id(81_353)
     && entered.loadout.weapon_slot == 16
     && entered.loadout.abilities
@@ -666,14 +665,14 @@ pub fn the_player_the_connection_keeps_holds_its_loadout_and_the_gear_of_its_hel
     as "the typed loadout: CharacterCreation row 479's weapon in slot 16 and the Engineer's three Spell4Base ids"
   assert gear.max_health(
       tables: character_tables.shared(),
-      gear: entered.character.gear,
+      gear: played.gear,
       level: 1,
     )
     == Ok(736)
     as "player.level1_base_health: the maximum health the gear of the held items gives at level 1, as the 0x262 carries it"
-  assert entered.character.gear.properties.armor == 250.0
+  assert played.gear.properties.armor == 250.0
     as "the typed gear of the held items: the Engineer's heavy armor, 250"
-  assert entered.character.gear.weapon == Some(Item2Id(81_353))
+  assert played.gear.weapon == Some(Item2Id(81_353))
     as "the gear's weapon is the item held at location 0, index 16"
 }
 
@@ -749,8 +748,8 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
       ),
     ),
   ]
-  let #(effects, entered) =
-    world_entry_support.entry_holding(
+  let #(effects, played, _) =
+    world_entry_support.entry_holding_played(
       tables: character_tables.shared(),
       character:,
       items: saved,
@@ -779,7 +778,7 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
     as "one item added for each saved item and none more for the loadout's gear; the three abilities and the innate (location 4, opcode.0x111.ability_bag) follow as before"
   assert list.all(added, fn(added) { added.held_item.item.item_guid != 0 })
     as "opcode.0x111.equipped_set: a guid is never 0"
-  assert entered.character.items == saved
+  assert played.items == saved
     as "the player the connection keeps holds the items as they were saved"
   let ids = cast_support.ids(frames:)
   let #(before_tiers, from_tiers) =
@@ -787,11 +786,11 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
   assert list.count(before_tiers, fn(id) { id == 0x0111 }) == 7
     && !list.contains(from_tiers, 0x0111)
     as "every item added, the three saved and the four abilities, comes before the tiers (0x1a0) and the action set"
-  assert entered.character.gear.weapon == Some(Item2Id(81_353))
+  assert played.gear.weapon == Some(Item2Id(81_353))
     as "casting reads the weapon from the item held at location 0, index 16 (0x1403afb10)"
 
-  let #(effects, entered) =
-    world_entry_support.entry_holding(
+  let #(effects, played, _) =
+    world_entry_support.entry_holding_played(
       tables: character_tables.shared(),
       character: world_entry_support.character(class: 2, faction: 166, level: 1),
       items: [],
@@ -811,7 +810,7 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
     )
     == 2
     as "the tiers (0x1a0) and the action set (0x19d) go out as before"
-  assert entered.character.gear.weapon == None
+  assert played.gear.weapon == None
     as "a character that holds no weapon wields none (0x1403afb10: no item at location 0, index 16)"
 }
 
@@ -823,8 +822,8 @@ pub fn a_character_saved_without_its_weapon_enters_without_it_test() -> Nil {
     list.filter(world_entry_support.novice_items(character:), fn(item) {
       item.bag_index != 16
     })
-  let #(effects, entered) =
-    world_entry_support.entry_holding(
+  let #(effects, played, _) =
+    world_entry_support.entry_holding_played(
       tables: character_tables.shared(),
       character:,
       items: unarmed,
@@ -850,7 +849,7 @@ pub fn a_character_saved_without_its_weapon_enters_without_it_test() -> Nil {
     && property_value(properties: player.tail.properties, id: 42) == 250.0
     && property_value(properties: player.tail.properties, id: 41) == 450.0
     as "the weapon gives no Base Health, Armor or shield: 135.97 and 600 round to 736, the armor is 250 and the shield 450"
-  assert entered.character.gear.weapon == None
+  assert played.gear.weapon == None
     as "the player wields none: a spell that needs the weapon is refused"
 }
 
@@ -862,8 +861,8 @@ pub fn a_character_saved_without_its_shield_enters_with_no_stat_20_test() -> Nil
     list.filter(world_entry_support.novice_items(character:), fn(item) {
       item.bag_index != 15
     })
-  let #(effects, entered) =
-    world_entry_support.entry_holding(
+  let #(effects, played, _) =
+    world_entry_support.entry_holding_played(
       tables: character_tables.shared(),
       character:,
       items: unshielded,
@@ -872,8 +871,7 @@ pub fn a_character_saved_without_its_shield_enters_with_no_stat_20_test() -> Nil
   assert unit_fields.stat(tail: player.tail, stat_id: unit_fields.shield_stat)
     == Error(Nil)
     as "stat 20 is the shield (`opcode.0x938`) and is written only for a worn shield, so a unit with none holds no stat 20 and enters the same whatever it wore before"
-  assert gear.shield_capacity(gear: entered.character.gear) == None
-    as "no shield is worn"
+  assert gear.shield_capacity(gear: played.gear) == None as "no shield is worn"
 }
 
 pub fn a_join_whose_gear_has_no_base_health_row_at_the_level_ends_the_connection_naming_the_level_test() -> Nil {
@@ -907,8 +905,8 @@ pub fn a_connection_that_ends_after_the_save_enters_again_with_the_gear_of_the_s
         _ -> item
       }
     })
-  let #(effects, entered) =
-    world_entry_support.entry_holding(
+  let #(effects, played, _) =
+    world_entry_support.entry_holding_played(
       tables: character_tables.shared(),
       character:,
       items: saved,
@@ -921,7 +919,7 @@ pub fn a_connection_that_ends_after_the_save_enters_again_with_the_gear_of_the_s
     && property_value(properties: player.tail.properties, id: 42) == 187.5
     as "the chest's quarter of the 600 Base Health and of the 250 Armor is gone: 135.97 and 450 round to 586"
   assert stat(player:, id: 0) == 586 as "health at its new maximum"
-  assert entered.character.gear
+  assert played.gear
     == gear.of_items(tables: character_tables.shared(), level: 1, items: saved)
     as "the player the connection keeps holds the gear of the saved items"
 }

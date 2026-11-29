@@ -18,37 +18,149 @@
 ////   burst after them (the answer of the ability builder before the spells its AMPs start; the
 ////   gain 0x1ac before 0x938); any frame the character writes after the unit's burst rides in
 ////   `Settled` (genesis_prime/link/message).
-//// - **No message here names its sender yet.** The character has no address until part 8; the
-////   unit has the one character it was made with. `Applied` names the unit
+//// - **`UnitStart` names the character** the unit is for (`CharacterAddress`), the one it takes
+////   messages from, and each of the character's messages names it. `Applied` names the unit
 ////   (genesis_prime/character/message), which is the pair the stale-sender rows need.
+//// - **A message is typed by its sender**: `LinkMessage` is the link's, `CharacterMessage` the
+////   character's, and `Input` is everything the unit's rule takes, with what the map, the
+////   peers and the other players send (`Sent`), its timers and the two watches' ends. The
+////   character's outputs hold a `CharacterMessage`, so it cannot build a map notice.
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/intent/character as intent_character
+import genesis_prime/game/intent/unit as intent_unit
+import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{type StaySent}
+import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/chat_tell.{type Said}
-import genesis_prime/shared/copy.{type Change}
+import genesis_prime/shared/copy.{
+  type Bars, type Change, type Quests, type Revisions,
+}
+import genesis_prime/shared/gear.{type Gear}
+import genesis_prime/step.{type TimerId}
+import genesis_prime/store.{type HeldItem}
+import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
+import gleam/set.{type Set}
 
-/// A message the unit takes.
-pub type Message {
+/// What the link sends the unit.
+pub type LinkMessage {
   /// A client intent the character decides after the unit has read the facts it needs
   /// (`CharacterAfterUnit` in genesis_prime/game/routing): the link numbered it `seq` and
   /// holds the client's next frame until the character settles that number. The unit reads
   /// the facts at the moment it takes it and forwards it (`Forwarded`).
   Client(seq: Int, intent: intent_character.Intent)
+}
+
+/// What the character sends the unit, each naming the character (`from`): the unit takes it
+/// only from the character it is attached to (`unit/state.State.character`).
+pub type CharacterMessage {
   /// The character's copy of one kind: applied only when `revision` is above the held one of
   /// that kind, after `before`, the character's frames that go first.
-  Copy(revision: Int, change: Change, before: List(Frame))
+  Copy(
+    from: CharacterAddress,
+    revision: Int,
+    change: Change,
+    before: List(Frame),
+  )
   /// Report the place and health now: the character saves the player and numbered the save
   /// `request` (genesis_prime/character/message `Reported`).
-  ReportNow(request: Int)
+  ReportNow(from: CharacterAddress, request: Int)
   /// The unit `unit_id` an objective counted is taken out of sight for everyone for the release
   /// time (`objective.ReleaseUnit`): the unit tells its map, after the frames before it.
-  Release(unit_id: Int)
+  Release(from: CharacterAddress, unit_id: Int)
   /// The unit leaves its stay: its viewers, casts, strikes, resource and life timers end (the
   /// chat groups and the stay's four timers are the character's, `connection/leave`), then the
   /// character asks the map to take the player out. A camp writes no frame of its own
   /// here: 0x0594 is the link's (`link_message.ToSelect`).
-  Leave
+  Leave(from: CharacterAddress)
   /// A line of local chat the character accepted: the unit tells its map, which relays it to
   /// each player that sees the unit (genesis_prime/shared/chat_tell `Said`).
-  Say(said: Said)
+  Say(from: CharacterAddress, said: Said)
+}
+
+/// One input of the unit's rule, by what sent it. A `Sent` input names no sender: the registry
+/// delivers it to the unit of its address and the host drops one for an earlier stay.
+pub type Input {
+  FromLink(message: LinkMessage)
+  /// A message of the client the unit decides itself: movement, camp, the casts, the
+  /// activations, an item use, the choice at death, a replayed level, the innate and a dash
+  /// (`intent_unit.Intent`), which the host reads from the client's frame.
+  Intended(intent: intent_unit.Intent)
+  FromCharacter(message: CharacterMessage)
+  /// What the map or another unit sent it: the map's notices, the peers' news and moves, a
+  /// relayed line, a creature's fight and a strike's answer, another player's tell and a kill's
+  /// credit (`StaySent`).
+  Sent(sent: StaySent)
+  /// One of the unit's timers fired.
+  TimerFired(timer: Timer)
+  /// The watch on the unit's map ended: the map's run is over.
+  MapEnded
+  /// The watch on the unit's character ended.
+  CharacterEnded
+}
+
+/// A timer of the unit, by the family that owns its id (`cast_state.owns`, `strike.owns`,
+/// `class_resource.owns`, `player_life.owns`, `departures.owns`), decoded once where the timer
+/// is taken.
+pub type Timer {
+  CastTimer(timer: TimerId)
+  StrikeTimer
+  ResourceTimer(timer: TimerId)
+  RegenerationTimer(timer: TimerId)
+  DeparturesTimer
+}
+
+/// What the character is, as the unit's rules read it: its race, class and faction (the
+/// client's formulas, the prerequisites and the cast's targets read them), its gender and
+/// path (the prerequisites). It is the same for the unit's life.
+pub type Identity {
+  Identity(
+    race_id: RaceId,
+    class_id: ClassId,
+    faction_id: Int,
+    gender: Int,
+    path: Int,
+  )
+}
+
+/// Which way the player comes into a world: a play from character select, or a join from
+/// inside the world (the Holocrypt, a departures landing, a `!go`), which leaves the client's
+/// ghost moving until the join's 0xAD reaches it (`readiness`).
+pub type Arrival {
+  ArrivesFromPlay
+  ArrivesFromWorld
+}
+
+/// What the character gives the unit it asks the map to start. The map adds its own answer
+/// (the unit's record, the loadout, the address, the incarnation and the clock origin), and the
+/// life, properties, look, resources and movement come from the tables: the unit takes them as
+/// `unit/state.Derived` from the host, which works them out in `world_entry.joined`. The link's
+/// address is not here: a unit has one link for its life and no stale link can reach it.
+pub type UnitStart {
+  UnitStart(
+    /// The character the unit is for, and the only one it takes a message from.
+    character: CharacterAddress,
+    identity: Identity,
+    arrival: Arrival,
+    /// The place the unit enters at.
+    place: Place,
+    /// The visibility prerequisites of the world that fail for the character as it enters.
+    hidden: Set(PrerequisiteId),
+    /// The character's values the unit reads, at the revisions the character holds: a copy the
+    /// character sent an earlier unit leaves no barrier waiting. The unit starts with none
+    /// unconfirmed (genesis_prime/game/copies `entering`).
+    bars: Bars,
+    quests: Quests,
+    items: List(HeldItem),
+    gear: Gear,
+    revisions: Revisions,
+    /// The counters of the connection's life the unit goes on from: the move sequence
+    /// number, the number of its last report and the movement kinds already logged as not
+    /// relayed.
+    move_seq: Int,
+    report_seq: Int,
+    unrelayed_logged: Set(Int),
+    /// The seed of the unit's random stream (the Design of #1483, 6.5).
+    seed: BitArray,
+  )
 }

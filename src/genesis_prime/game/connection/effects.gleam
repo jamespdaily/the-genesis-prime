@@ -161,11 +161,12 @@ pub fn carry_out(
       ])
     [SavesPlace, ..] ->
       case connection_state.holds_a_player(session.status) {
-        Some(#(holder, entered)) ->
+        Some(#(holder, character, entered)) ->
           connection_state.saving(
             session:,
             now:,
             holder:,
+            character:,
             entered:,
             then: Playing,
             before: list.reverse(written),

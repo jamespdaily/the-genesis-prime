@@ -46,6 +46,7 @@ import genesis_prime/client_connection.{
 }
 import genesis_prime/connection/frame.{type Frame, type FrameError}
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/character
 import genesis_prime/game/character_ask
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/character as connection_character
@@ -80,8 +81,6 @@ import genesis_prime/game/objective
 import genesis_prime/game/player_life
 import genesis_prime/game/routing
 import genesis_prime/game/strike
-import genesis_prime/game/world_entry
-import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/exchange.{
   type Answer, type Message, type Request, Continue, ForUnit, SentByChat,
   SentBySessions,
@@ -96,6 +95,7 @@ import genesis_prime/step.{
   type Outcome, type TimerId, type WatchId, Effects, OwnEvent, Stopping,
   TimerFired, WatchEnded, Woken,
 }
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/list
@@ -173,12 +173,15 @@ pub fn step(
               linking:,
               to_link: [],
               to_character: [],
-              unrelayed_logged: set.new(),
               unhandled_channels_logged: set.new(),
               unknown_zones_logged: set.new(),
               next_whisper: 1,
-              move_seq: 0,
-              report_seq: 0,
+              carried: connection_state.Carried(
+                move_seq: 0,
+                report_seq: 0,
+                unrelayed_logged: set.new(),
+              ),
+              plays: 0,
               standing: connection_casting.standing_changed,
               unit_leaves: connection_leave.left,
               paused: False,
@@ -577,8 +580,8 @@ fn world_carried(
       )
     Ok(whole) ->
       case connection_state.standing(session) {
-        Present(holder:, entered:) ->
-          world_owned(session:, now:, holder:, entered:, whole:)
+        Present(character:, entered:, ..) ->
+          world_owned(session:, now:, character:, entered:, whole:)
         NoPlayer | connection_state.Paused(..) ->
           unhandled(session:, now:, message_id: whole.message_id)
       }
@@ -590,8 +593,8 @@ fn world_carried(
 fn world_owned(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  character character: character.State,
+  entered entered: unit_state.State,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
   case
@@ -604,7 +607,7 @@ fn world_owned(
     Ok(routing.Routed(owner: routing.Link, ..)) ->
       link_message(session:, now:, inner: whole)
     Ok(routing.Routed(owner: routing.Unit, ..)) ->
-      world_unit_message(session:, now:, holder:, entered:, whole:)
+      world_unit_message(session:, now:, character:, entered:, whole:)
     Ok(routing.Routed(owner: routing.Character, ..))
     | Ok(routing.Routed(owner: routing.CharacterAfterUnit, ..)) ->
       world_character_intent(session:, now:, entered:, whole:)
@@ -618,8 +621,8 @@ fn world_owned(
 fn world_unit_message(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  character character: character.State,
+  entered entered: unit_state.State,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
   case intent.for_unit(message_id: whole.message_id, body: whole.body) {
@@ -629,7 +632,8 @@ fn world_unit_message(
         now:,
         text: intent_reader.describe(refusal:),
       )
-    Ok(intent) -> world_unit_intent(session:, now:, holder:, entered:, intent:)
+    Ok(intent) ->
+      world_unit_intent(session:, now:, character:, entered:, intent:)
   }
 }
 
@@ -637,8 +641,8 @@ fn world_unit_message(
 fn world_unit_intent(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  character character: character.State,
+  entered entered: unit_state.State,
   intent intent: intent_unit.Intent,
 ) -> exchange.Handled(Session) {
   case intent {
@@ -649,20 +653,13 @@ fn world_unit_intent(
         handled: connection_movement.movement_message(
           session:,
           now:,
-          holder:,
           entered:,
           movement:,
           followed: zone_followed,
         ),
       )
     intent_unit.Camping(camp:) ->
-      connection_world.camp_message(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        asked: camp,
-      )
+      connection_world.camp_message(session:, now:, entered:, asked: camp)
     intent_unit.Casting(cast:) ->
       connection_casting.cast_message(session:, now:, entered:, asked: cast)
     intent_unit.Activating(press:) ->
@@ -676,7 +673,7 @@ fn world_unit_intent(
         entered:,
         activation:,
         use_targets: objective.use_targets(
-          log: entered.character.quests,
+          log: character.quests,
           tables: session.settings.tables,
           scripts: session.settings.script_rows,
         ),
@@ -685,18 +682,11 @@ fn world_unit_intent(
       connection_casting.item_use_message(
         session:,
         now:,
-        holder:,
         entered:,
         press: request,
       )
     intent_unit.ResurrectionChosen(choice:) ->
-      connection_life.life_message(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        chosen: choice,
-      )
+      connection_life.life_message(session:, now:, entered:, chosen: choice)
     intent_unit.LevelReplayed(asked:) ->
       connection_level_up.take_message(session:, now:, entered:, asked:)
     intent_unit.InnateChosen(chosen:) ->
@@ -711,7 +701,7 @@ fn world_unit_intent(
 fn zone_followed(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   world_zone_id world_zone_id: Int,
   by by: movement.ReportedBy,
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
@@ -745,7 +735,7 @@ fn zone_followed(
 fn world_character_intent(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
   case intent.for_character(message_id: whole.message_id, body: whole.body) {
@@ -858,14 +848,14 @@ fn answered(
         from:,
         outcome:,
       )
-    Waiting(holder:, on: Asked(entered:)) ->
-      case option.then(entered.character.asking, character_ask.saved_then) {
+    Waiting(holder:, on: Asked(character:, ..)) ->
+      case option.then(character.asking, character_ask.saved_then) {
         Some(_) ->
           connection_world.save_answered(
             session:,
             now:,
             holder:,
-            entered:,
+            character:,
             outcome:,
           )
         None -> connection_world.ask_answered(session:, now:, holder:, outcome:)
@@ -895,7 +885,7 @@ fn unit_sent(
   sent sent: exchange.StaySent,
 ) -> exchange.Handled(Session) {
   case connection_state.held_in_the_world(session) {
-    Some(#(holder, entered)) if entered.address == address ->
+    Some(#(_, entered)) if entered.address == address ->
       case sent {
         exchange.SentByMap(notice:) ->
           connection_viewers.map_sent(session:, now:, entered:, notice:)
@@ -906,7 +896,7 @@ fn unit_sent(
         exchange.SentByLine(said:) ->
           connection_chat.said_sent(session:, entered:, said:)
         exchange.SentByFoe(fight:) ->
-          connection_life.foe_taken(session:, now:, holder:, entered:, fight:)
+          connection_life.foe_taken(session:, now:, entered:, fight:)
         exchange.SentByTarget(answered:) ->
           connection_casting.target_taken(session:, now:, entered:, answered:)
         exchange.SentByPlayer(tell:) ->

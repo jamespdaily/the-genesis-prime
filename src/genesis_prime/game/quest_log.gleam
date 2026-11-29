@@ -2,7 +2,7 @@
 //// client is sent at every play entry (0x35F, opcode.0x35f) and the periodic reset
 //// it is sent when a daily or weekly reset passes during play (0x362,
 //// opcode.0x362). Like the player's life it is a feature of the game connection's
-//// rule (genesis_prime/game/connection): a pure value the rule keeps in `Entered`,
+//// rule (genesis_prime/game/connection): a pure value the rule keeps in `character.State`,
 //// saved with the place (`rows`, genesis_prime/game/movement `save`) and read from
 //// the store's rows at the load (`from_rows`).
 ////

@@ -8,7 +8,6 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/in_world_move
 import genesis_prime/game/movement
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/world_entry.{ClientLoading, ClientReady, Placed}
 import genesis_prime/message/client_control_granted
 import genesis_prime/message/client_control_withdrawn
 import genesis_prime/message/movement_rotation.{MovementRotation}
@@ -17,6 +16,8 @@ import genesis_prime/message/unit_movement
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/message/world_loading_screen_shown
 import genesis_prime/step.{Now}
+import genesis_prime/unit/readiness.{ClientLoading, ClientReady, Placed}
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import owned_test
 import place_support
@@ -34,7 +35,7 @@ fn warfare_woods() -> Place {
   )
 }
 
-fn entered() -> world_entry.Entered {
+fn entered() -> unit_state.State {
   let #(_, entered) =
     world_entry_support.entry(
       tables: character_tables.shared(),
@@ -44,7 +45,7 @@ fn entered() -> world_entry.Entered {
 }
 
 /// The move at 12 s on the connection's clock, with the echo 7.
-fn begun() -> #(world_entry.Entered, List(Frame)) {
+fn begun() -> #(unit_state.State, List(Frame)) {
   in_world_move.begin(
     entered: entered(),
     place: warfare_woods(),
@@ -126,7 +127,7 @@ pub fn a_placement_keeps_the_readiness_it_replaced_test() -> Nil {
   use <- owned_test.run(5000)
   let #(ready, _) =
     in_world_move.begin(
-      entered: world_entry.Entered(..entered(), readiness: ClientReady),
+      entered: unit_state.State(..entered(), readiness: ClientReady),
       place: warfare_woods(),
       echo_value: 7,
       now: Now(monotonic_ms: 12_000, filetime: world_entry_support.filetime),

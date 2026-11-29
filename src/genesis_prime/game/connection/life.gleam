@@ -21,7 +21,7 @@
 ////   connection writes the death's frames, ends the player's casts
 ////   (`cast.died`), and while the player is dead decodes and drops each 0x637, its
 ////   ghost's (`ghost.movement`), as it does after the Holocrypt's join until the
-////   stay's first 0xF2 (`world_entry.InWorldLoading`), checks its presses as the client checks a dead
+////   stay's first 0xF2 (`readiness.InWorldLoading`), checks its presses as the client checks a dead
 ////   caster (`caster_of`, `cast.dead_player`) and takes 0x15a from inside
 ////   0x038C. Wake Here writes the coming back where the body lies. The Holocrypt
 ////   writes the same, then leaves the map and joins again at the Holocrypt place
@@ -80,8 +80,6 @@ import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/resurrection
 import genesis_prime/game/start_place
-import genesis_prime/game/world_entry
-import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/shared/hit
@@ -92,6 +90,7 @@ import genesis_prime/shared/strike_tell
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type TimerId, LogWarning,
 }
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -101,8 +100,7 @@ import gleam/result
 pub fn foe_taken(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   fight fight: strike_tell.Fight,
 ) -> exchange.Handled(Session) {
   let #(session, life, effects) = case fight {
@@ -143,9 +141,9 @@ pub fn foe_taken(
   }
   let session =
     connection_state.with_entered(session:, change: fn(entered) {
-      world_entry.Entered(..entered, life:)
+      unit_state.State(..entered, life:)
     })
-  life_carried(session:, now:, holder:, effects:)
+  life_carried(session:, now:, effects:)
 }
 
 /// A regeneration timer of the player's life fired (genesis_prime/game/player_life):
@@ -169,8 +167,7 @@ pub fn regeneration_due(
 pub fn life_message(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   chosen chosen: ChooseResurrection,
 ) -> exchange.Handled(Session) {
   case
@@ -179,10 +176,9 @@ pub fn life_message(
     Ok(#(life, effects)) ->
       life_carried(
         session: connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(..entered, life:)
+          unit_state.State(..entered, life:)
         }),
         now:,
-        holder:,
         effects:,
       )
     Error(refusal) ->
@@ -206,19 +202,12 @@ pub fn life_message(
 fn life_carried(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
   effects effects: List(player_life.Effect),
 ) -> exchange.Handled(Session) {
   let #(session, written, to_the_holocrypt) = carried(session:, now:, effects:)
   case to_the_holocrypt, connection_state.entered_of(session.status) {
     True, Some(entered) ->
-      leaving_for_the_holocrypt(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        before: written,
-      )
+      leaving_for_the_holocrypt(session:, now:, entered:, before: written)
     True, None | False, _ -> Continue(session, written)
   }
 }
@@ -327,7 +316,7 @@ pub fn carried(
 fn blow_carried(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   striker striker: strike_tell.Striker,
   took took: player_life.Took,
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
@@ -390,7 +379,7 @@ fn blow_of(
 fn blow_without_facts(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   caster caster: cast_state.Caster,
   took took: player_life.Took,
   error error: spell_plan.PlanError,
@@ -445,22 +434,20 @@ fn cast_carried(
 fn leaving_for_the_holocrypt(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   before before: List(Effect(ConnectionEffect(Request))),
 ) -> exchange.Handled(Session) {
   let place =
     start_place.holocrypt(
       tables: session.settings.tables,
-      faction_id: entered.character.loaded.faction_id,
-      race_id: entered.character.loaded.race_id,
+      faction_id: entered.identity.faction_id,
+      race_id: entered.identity.race_id,
       world_id: start_place.world_id(movement.place(entered.movement)),
     )
     |> result.unwrap(entered.entered_at)
   connection_world.leaving_to(
     session:,
     now:,
-    holder:,
     entered:,
     place:,
     health: None,

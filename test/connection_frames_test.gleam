@@ -43,6 +43,7 @@ import genesis_prime/shared/look
 import genesis_prime/step.{Now}
 import genesis_prime/table/item_slot
 import genesis_prime/table/unit_property2
+import genesis_prime/unit/state as unit_state
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -54,7 +55,7 @@ import unitest
 import world_entry_support
 
 /// A player that entered a map whose clock started at 600 ms on the monotonic clock.
-fn entered() -> world_entry.Entered {
+fn entered() -> unit_state.State {
   world_entry_support.entered_after(clock_origin_ms: 600)
 }
 
@@ -635,7 +636,7 @@ pub fn a_ghost_wears_the_characters_own_bone_values_test() -> Nil {
   use <- owned_test.run(5000)
   let entered = entered()
   let entered =
-    world_entry.Entered(
+    unit_state.State(
       ..entered,
       unit: UnitCreatePlayer(..entered.unit, bone_values: [3, 7, 11]),
     )
@@ -764,7 +765,7 @@ pub fn a_player_unit_with_the_largest_name_bones_and_visuals_encodes_test() -> N
       tail: UnitCreateTail(..entered.unit.tail, item_visuals: visuals, casts:),
     )
   let entered =
-    world_entry.Entered(..entered, unit:, look: look.new(base: visuals))
+    unit_state.State(..entered, unit:, look: look.new(base: visuals))
   let Frame(body: ghost_body, ..) =
     frames.own_unit_frame(
       entered:,

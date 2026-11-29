@@ -3,7 +3,7 @@
 //// changed the quest log, a cast on the player or its faction, or the items the player
 //// holds (a type 13, 14 or 246 condition reads them), the hidden set is
 //// worked out again from the cast rule's subject (`cast_tick.subject_of`), and a set
-//// that differs from the one the entered player holds (`Entered.hidden`) is kept
+//// that differs from the one the entered player holds (`State.hidden`) is kept
 //// there and told to the map once (`TellVisibilityChanged`, the map's
 //// `VisibilityChanged`). A step that leaves the set as it was tells nothing. A move
 //// is checked as well as the steps that change the log, a cast or the faction: a
@@ -13,8 +13,8 @@
 ////
 //// ```
 //// a step's Handled(session) ─▶ rechecked ─▶ hidden(world's prerequisites, subject)
-////                                           same as Entered.hidden: the Handled as it was
-////                                           different: Entered.hidden kept,
+////                                           same as State.hidden: the Handled as it was
+////                                           different: State.hidden kept,
 ////                                                      Tell(map, TellVisibilityChanged(c, hidden))
 //// ```
 
@@ -22,9 +22,9 @@ import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/visibility
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{Continue, Done}
 import genesis_prime/step
+import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/dict
 import gleam/list
@@ -75,7 +75,7 @@ fn checked(
   use <- bool.guard(when: hidden == entered.hidden, return: None)
   Some(#(
     connection_state.with_entered(session:, change: fn(held) {
-      world_entry.Entered(..held, hidden:)
+      unit_state.State(..held, hidden:)
     }),
     connection_state.tells_the_map(
       entered:,
