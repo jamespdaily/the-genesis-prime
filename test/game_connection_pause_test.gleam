@@ -12,7 +12,8 @@ import game_connection_support
 import genesis_prime/client_connection.{Asking, Continue, Done}
 import genesis_prime/game/character_select
 import genesis_prime/game/connection/state.{
-  type Session, EnteringWorld, FromCharacterSelect, InWorld, NotPlaying, Session,
+  type Session, Entering, FromCharacterSelect, InWorld, NotPlaying, Session,
+  Waiting,
 } as connection_state
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/link.{ClaimingSession, Playing, WaitingToClaim} as game_link
@@ -74,10 +75,9 @@ fn entering() -> Session {
       request: PlayCharacter(character_id: 42),
       now_unix_ms: 0,
     )
-  game_connection_support.session_in(status: EnteringWorld(
+  game_connection_support.session_in(status: Waiting(
     holder: game_connection_support.holder(),
-    entry:,
-    from: FromCharacterSelect,
+    on: Entering(entry:, from: FromCharacterSelect),
   ))
 }
 

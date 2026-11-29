@@ -18,7 +18,7 @@
 //// - **A 0xC0 leaves the world in this order** (the character's rule, `character_rule` `pull`
 ////   and `after_save`): its chat groups left, its timers cancelled and its unit's casts and
 ////   strikes left (the 0x355 of its unit is sent to each viewer), the watch on the map dropped,
-////   the place saved (`SavingPlace` with `Camped`), the map's run asked to take the player out
+////   the place saved (the character's `SavingPlace` with `Camped`), the map's run asked to take the player out
 ////   (`LeavingMap`), and, once the old unit has ended (`ask_answered`),
 ////   0x0594 written with the bit set and reason 0 (opcode.0x594). The client
 ////   can pick a character only after 0x0594, so a play never meets a save still
@@ -47,7 +47,7 @@
 ////   takes no other input while it waits. The 60 s save leaves the player in the
 ////   world whatever the answer, a warning when there is none; an end writes its
 ////   notice and stops when the answer comes, whatever it is, so a store that does
-////   not answer cannot keep a connection open. Its status stays `SavingPlace`, so
+////   not answer cannot keep a connection open. Its status stays `Waiting`, so
 ////   no input after it, a failed write of the notice among them, saves a second
 ////   time. The server's stop gives the save the shorter of the settings' deadline
 ////   and the time its own deadline leaves, and asks nothing when none is left
@@ -74,9 +74,8 @@ import genesis_prime/game/connection/effects.{
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/state.{
-  type EntryFrom, type Session, Buying, EnteringWorld, FromCharacterSelect,
-  FromInWorld, Granting, InWorld, LeavingMap, MovingItem, NotPlaying,
-  SavingPlace, Selling, Session, Spending, Summoning, TurningIn,
+  type EntryFrom, type Session, Asked, Entering, FromCharacterSelect,
+  FromInWorld, InWorld, NotPlaying, Session, Waiting,
 } as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
@@ -175,27 +174,29 @@ fn outside_the_world(
   now now: Now,
 ) -> client_connection.Handled(Session) {
   case session.status {
-    SavingPlace(entered:, ..) ->
-      case connection_state.after_save(entered:) {
-        Leaving(..) | Camped -> Continue(session, [])
-        Playing ->
+    Waiting(on: Asked(entered:), ..) ->
+      case entered.character.asking {
+        option.Some(character_ask.SavingPlace(then: Leaving(..)))
+        | option.Some(character_ask.SavingPlace(then: Camped))
+        | option.Some(character_ask.LeavingMap(..)) -> Continue(session, [])
+        option.Some(character_ask.SavingPlace(then: Playing))
+        | option.Some(character_ask.TurningIn(..))
+        | option.Some(character_ask.MovingItem(..))
+        | option.Some(character_ask.Buying(..))
+        | option.Some(character_ask.Selling(..))
+        | option.Some(character_ask.Granting(..))
+        | option.Some(character_ask.Spending(..))
+        | option.Some(character_ask.Summoning(..))
+        | option.Some(character_ask.Loading)
+        | option.Some(character_ask.Joining)
+        | option.None ->
           connection_state.end_for(
             session:,
             now:,
             text: "a timer the rule did not start fired",
           )
       }
-    LeavingMap(..) -> Continue(session, [])
-    InWorld(..)
-    | NotPlaying
-    | EnteringWorld(..)
-    | Summoning(..)
-    | MovingItem(..)
-    | Spending(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..) ->
+    InWorld(..) | NotPlaying | Waiting(on: Entering(..), ..) ->
       connection_state.end_for(
         session:,
         now:,
@@ -414,19 +415,7 @@ pub fn map_watch_ended(
         level: step.LogWarning,
         text: "the map the player is in ended",
       )
-    InWorld(..), _
-    | NotPlaying, _
-    | EnteringWorld(..), _
-    | Summoning(..), _
-    | MovingItem(..), _
-    | Spending(..), _
-    | Buying(..), _
-    | Granting(..), _
-    | Selling(..), _
-    | TurningIn(..), _
-    | SavingPlace(..), _
-    | LeavingMap(..), _
-    ->
+    InWorld(..), _ | NotPlaying, _ | Waiting(..), _ ->
       connection_state.end_for(
         session:,
         now:,
@@ -481,7 +470,7 @@ fn resumed(
 /// The store's answer to the save of the player's place: the character takes it by its ask
 /// table (genesis_prime/game/character_ask: what the answer says is logged, a save that gets no
 /// answer is a warning), and then the player goes on playing or the connection ends, as the
-/// ask's `then` says. The status of a connection that ends stays `SavingPlace`, so an input
+/// ask's `then` says. The status of a connection that ends stays `Waiting`, so an input
 /// after its notice, a failed write among them, never saves a second time.
 pub fn save_answered(
   session session: Session,
@@ -625,7 +614,7 @@ fn unit_ended(
 /// The second step of a move inside the game (the Holocrypt, a departures terminal, a `!go`),
 /// after the old unit's end: the map of the place's world is asked to take the player at `place`
 /// for a new stay, with the earlier stay's movement and `health` as its saved health
-/// (`world_entry.rejoining`), in `EnteringWorld` from the world.
+/// (`world_entry.rejoining`), in `Waiting(Entering)` from the world.
 fn rejoin(
   session session: Session,
   now now: Now,

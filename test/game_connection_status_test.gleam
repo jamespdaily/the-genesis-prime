@@ -10,14 +10,15 @@ import genesis_prime/game/character_ask.{
   Camped, Leaving, Playing, ToCharacterSelect,
 }
 import genesis_prime/game/connection/state.{
-  type Status, Buying, EnteringWorld, FromCharacterSelect, Granting, InWorld,
-  LeavingMap, MovingItem, NotPlaying, SavingPlace, Selling, Spending, Summoning,
-  TurningIn,
+  type Status, Asked, Entering, FromCharacterSelect, InWorld, NotPlaying,
+  Waiting,
 } as connection_state
 import genesis_prime/game/world_entry
+import genesis_prime/hand_off
 import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/shared/unit_casts
 import genesis_prime/store.{AccountId}
+import genesis_prime/table/id.{Creature2Id}
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -69,58 +70,72 @@ fn rows(entered entered: world_entry.Entered) -> List(Row) {
     Row("the link holds the connection", NotPlaying, False, False),
     Row(
       "the world entry asks the store",
-      EnteringWorld(holder:, entry: entering, from: FromCharacterSelect),
+      Waiting(holder:, on: Entering(entry: entering, from: FromCharacterSelect)),
       False,
       False,
     ),
     Row("in the world", InWorld(holder:, entered:), True, True),
-    Row("a creature is summoned", Summoning(holder:, entered:), True, False),
-    Row("an item is moved", MovingItem(holder:, entered:), True, False),
-    Row("a charge is spent", Spending(holder:, entered:), True, False),
-    Row("an item is bought", Buying(holder:, entered:), True, False),
-    Row("a currency is granted", Granting(holder:, entered:), True, False),
-    Row("an item is sold", Selling(holder:, entered:), True, False),
-    Row("a quest is turned in", TurningIn(holder:, entered:), True, False),
+    Row(
+      "a creature is summoned",
+      asked(
+        holder:,
+        entered:,
+        kind: character_ask.Summoning(
+          creature2_id: Creature2Id(75_048),
+          level: None,
+        ),
+      ),
+      True,
+      False,
+    ),
     Row(
       "the place is saved and the player goes on playing",
-      SavingPlace(holder:, entered: saving(entered:, then: Playing)),
+      asked(holder:, entered:, kind: character_ask.SavingPlace(then: Playing)),
       True,
       False,
     ),
     Row(
       "the place is saved and the connection ends",
-      SavingPlace(
+      asked(
         holder:,
-        entered: saving(entered:, then: Leaving(notice: None)),
+        entered:,
+        kind: character_ask.SavingPlace(then: Leaving(notice: None)),
       ),
       True,
       False,
     ),
     Row(
       "the place is saved and the player camps",
-      SavingPlace(holder:, entered: saving(entered:, then: Camped)),
+      asked(holder:, entered:, kind: character_ask.SavingPlace(then: Camped)),
       True,
       False,
     ),
     Row(
       "the map is asked to take the player out",
-      LeavingMap(holder:, entered:, then: ToCharacterSelect),
+      asked(
+        holder:,
+        entered:,
+        kind: character_ask.LeavingMap(then: ToCharacterSelect),
+      ),
       True,
       False,
     ),
   ]
 }
 
-/// The player with its character's save out, and `then` what follows it.
-fn saving(
+/// The status of a connection whose character has the ask `kind` out.
+fn asked(
+  holder holder: hand_off.Holder,
   entered entered: world_entry.Entered,
-  then then: character_ask.AfterSave,
-) -> world_entry.Entered {
-  world_entry.Entered(
-    ..entered,
-    character: character.State(
-      ..entered.character,
-      asking: Some(character_ask.SavingPlace(then:)),
+  kind kind: character_ask.Kind,
+) -> Status {
+  Waiting(
+    holder:,
+    on: Asked(
+      entered: world_entry.Entered(
+        ..entered,
+        character: character.State(..entered.character, asking: Some(kind)),
+      ),
     ),
   )
 }

@@ -10,7 +10,7 @@
 ////     otherwise, in this order:
 ////       the inventory frame, cast.item_started at the press (adopted with the press id), its
 ////       effects, then Spend(unit, ref, guid, facts) taken by the character, which asks the
-////       store (the connection waits in `Spending`, other inputs held)
+////       store (the connection waits on it, other inputs held)
 //// ```
 ////
 //// - **The press is checked once, at the press, against the unit's own copy of the items**, and

@@ -47,6 +47,7 @@ import genesis_prime/client_connection.{
 }
 import genesis_prime/connection/frame.{type Frame, type FrameError}
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/character_ask
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
@@ -63,9 +64,8 @@ import genesis_prime/game/connection/link_host as connection_link_host
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{
-  type Session, Busy, Buying, EnteringWorld, Granting, InWorld, LeavingMap,
-  MovingItem, NoPlayer, NotPlaying, Present, SavingPlace, Selling, Session,
-  Spending, Summoning, TurningIn,
+  type Session, Asked, Busy, Entering, InWorld, NoPlayer, NotPlaying, Present,
+  Session, Waiting,
 } as connection_state
 import genesis_prime/game/connection/viewers as connection_viewers
 import genesis_prime/game/connection/visibility_check
@@ -349,16 +349,7 @@ fn input_settled(
 fn asking(session: Session) -> Bool {
   game_link.asking(session.linking)
   || case session.status {
-    EnteringWorld(..)
-    | Summoning(..)
-    | MovingItem(..)
-    | Spending(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..) -> True
+    Waiting(..) -> True
     InWorld(..) | NotPlaying -> False
   }
 }
@@ -998,7 +989,7 @@ fn answered_by_status(
         now:,
         text: "the link is playing and the rest holds no player",
       )
-    EnteringWorld(holder:, entry:, from:) ->
+    Waiting(holder:, on: Entering(entry:, from:)) ->
       connection_world.entry_answered(
         session:,
         now:,
@@ -1007,23 +998,18 @@ fn answered_by_status(
         from:,
         outcome:,
       )
-    Summoning(holder:, entered: _)
-    | LeavingMap(holder:, entered: _, then: _)
-    | MovingItem(holder:, entered: _)
-    | Buying(holder:, entered: _)
-    | Selling(holder:, entered: _)
-    | Granting(holder:, entered: _)
-    | Spending(holder:, entered: _)
-    | TurningIn(holder:, entered: _) ->
-      connection_world.ask_answered(session:, now:, holder:, outcome:)
-    SavingPlace(holder:, entered:) ->
-      connection_world.save_answered(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        outcome:,
-      )
+    Waiting(holder:, on: Asked(entered:)) ->
+      case option.then(entered.character.asking, character_ask.saved_then) {
+        Some(_) ->
+          connection_world.save_answered(
+            session:,
+            now:,
+            holder:,
+            entered:,
+            outcome:,
+          )
+        None -> connection_world.ask_answered(session:, now:, holder:, outcome:)
+      }
     // The rest asks only from a status that waits for the answer and `InWorld` waits for
     // none, so an answer there is the link's: the claim made again with the player paused.
     InWorld(..) ->

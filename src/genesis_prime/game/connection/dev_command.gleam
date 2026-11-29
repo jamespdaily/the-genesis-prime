@@ -46,11 +46,11 @@
 //// - **The client's wallet is set by 0x919**, with 0xdd for the gain when the total is
 ////   higher (`opcode.0x919`, `opcode.0xdd.with_0x919`).
 //// - **Lines read after an ask**: bytes, map messages and timers that arrive in
-////   `Granting` are held until the answer, as in `Buying`, so a second line reads the
+////   `Waiting` take no input until the answer, as in a buy, so a second line reads the
 ////   new total.
 //// - **An item is a purchase of no cost**: `GiveItem` asks the store the buy of a vendor
 ////   asks (genesis_prime/game/vendor_purchase `given`), the connection waits in
-////   `Buying`, and the answer is a purchase's with the Cheat reason and a system line in
+////   `Waiting`, and the answer is a purchase's with the Cheat reason and a system line in
 ////   place of the vendor's 0x106. A store that gives no answer ends the connection with
 ////   reason 8 and saves the place; the statement may have committed, so the next login
 ////   holds the items though the connection never did.
@@ -87,8 +87,7 @@ import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/state.{
-  type Session, Buying, EnteringWorld, Granting, InWorld, LeavingMap, MovingItem,
-  NotPlaying, SavingPlace, Selling, Spending, Summoning, TurningIn,
+  type Session, InWorld, NotPlaying, Waiting,
 } as connection_state
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/deadline_timer
@@ -168,7 +167,7 @@ fn run(
 
 /// A `!currency` line: the character logs it and asks the store to set the currency to
 /// `amount` while the player holds what the character holds, and the connection waits in
-/// `Granting`. A status other than `InWorld` cannot have taken the line, so it is a bug that
+/// `Waiting`. A status other than `InWorld` cannot have taken the line, so it is a bug that
 /// ends the connection.
 fn granting(
   session session: Session,
@@ -188,17 +187,7 @@ fn granting(
         ),
       )
       |> client_connection.prepended(effects: written)
-    Summoning(..)
-    | MovingItem(..)
-    | Spending(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..)
-    | EnteringWorld(..)
-    | NotPlaying ->
+    Waiting(..) | NotPlaying ->
       connection_state.end_for(
         session:,
         now:,
@@ -235,17 +224,7 @@ fn given(
         ),
       )
       |> client_connection.prepended(effects: written)
-    Summoning(..)
-    | MovingItem(..)
-    | Spending(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..)
-    | EnteringWorld(..)
-    | NotPlaying ->
+    Waiting(..) | NotPlaying ->
       connection_state.end_for(
         session:,
         now:,
@@ -417,17 +396,7 @@ fn went(
               }
           }
       }
-    Summoning(..)
-    | MovingItem(..)
-    | Spending(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..)
-    | EnteringWorld(..)
-    | NotPlaying ->
+    Waiting(..) | NotPlaying ->
       connection_state.end_for(
         session:,
         now:,

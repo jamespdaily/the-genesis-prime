@@ -486,7 +486,7 @@ fn carried_out(
           ),
         ]),
       )
-    [character_rule.AskMap(message:, kind:), ..rest] ->
+    [character_rule.AskMap(message:, ..), ..rest] ->
       case rest, connection_state.holder_of(session.status) {
         [_, ..], _ -> panic as "the character decided outputs after its ask"
         [], None -> panic as "the character asks the map with the player held"
@@ -500,7 +500,6 @@ fn carried_out(
                 holder:,
                 entered:,
                 message:,
-                kind:,
                 before: written,
               ))
           }
@@ -528,7 +527,7 @@ fn carried_out(
           )
         }
       }
-    [Ask(request:, kind:), ..rest] ->
+    [Ask(request:, ..), ..rest] ->
       case rest, connection_state.holder_of(session.status) {
         [_, ..], _ -> panic as "the character decided outputs after its ask"
         [], None ->
@@ -544,7 +543,6 @@ fn carried_out(
                 holder:,
                 entered:,
                 request:,
-                kind:,
                 before: written,
                 within_ms: session.settings.ask_deadline_ms,
               ))

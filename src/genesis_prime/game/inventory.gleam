@@ -6,7 +6,7 @@
 //// 0x182 {from, to}  ─▶ take(items, life, tables, wearer, message, body)
 //// 0x17D {guid, place, count}  ├─ refused ─▶ Refused([Send(0x56A guid, code)])   no ask
 //// 0x149 {place}               └─ accepted ─▶ Asks(moving) ─▶ request(moving, ..) to the store;
-////                                                            waits in MovingItem, frames held
+////                                                            waits, frames held
 //// the store's answer ─▶ answered(items, moving, answer)
 ////   ├─ ItemsSaved:     the change's replies, items updated
 ////   ├─ ItemMade(guid): a split's replies, the new stack held
