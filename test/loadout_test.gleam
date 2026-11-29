@@ -45,7 +45,7 @@
 ////   and the id in the reason.
 
 import fixture_tables
-import genesis_prime/game/gear
+import genesis_prime/shared/gear
 import genesis_prime/shared/item_property.{Shield}
 import genesis_prime/shared/loadout.{type Loadout, Equipped}
 import genesis_prime/shared/worn_visual

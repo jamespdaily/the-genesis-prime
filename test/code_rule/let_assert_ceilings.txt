@@ -58,7 +58,6 @@ genesis_prime/game/departures 3
 genesis_prime/game/dev_command 3
 genesis_prime/game/dropped 1
 genesis_prime/game/experience 8
-genesis_prime/game/gear 2
 genesis_prime/game/held_changes 1
 genesis_prime/game/interaction 2
 genesis_prime/game/item_use 1
@@ -66,7 +65,6 @@ genesis_prime/game/link 1
 genesis_prime/game/movement 2
 genesis_prime/game/objective 4
 genesis_prime/game/passed_in_value 2
-genesis_prime/game/player_life 1
 genesis_prime/game/projector 1
 genesis_prime/game/quest 1
 genesis_prime/game/quest_advance 1
@@ -97,7 +95,9 @@ genesis_prime/shared/creature_kind 1
 genesis_prime/shared/creature_path 2
 genesis_prime/shared/creature_special 1
 genesis_prime/shared/forced_move 1
+genesis_prime/shared/gear 2
 genesis_prime/shared/hit_radius 1
+genesis_prime/shared/player_life 1
 genesis_prime/shared/spell_plan 2
 genesis_prime/shared/spell_tier 1
 genesis_prime/shared/telegraph_window 2

@@ -3679,7 +3679,7 @@ pub fn died(
   all_ended(cast:, now:)
 }
 
-/// The caster left combat: the combat flag of its life (genesis_prime/game/player_life
+/// The caster left combat: the combat flag of its life (genesis_prime/shared/player_life
 /// `CombatLeft`) went off. The only effects are the casts of the procs held for it.
 pub fn combat_left(
   cast cast: State,
@@ -4108,7 +4108,7 @@ fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
   )
 }
 
-/// A creature's blow reached the caster, landed or deflected (genesis_prime/game/player_life
+/// A creature's blow reached the caster, landed or deflected (genesis_prime/shared/player_life
 /// `BlowTaken`). Each cast that holds a stealth source damage breaks loses its node on the
 /// caster when the blow lowered its absorbs, shield or health, as a type 80 removal takes it
 /// off, and the input ends with `StealthChanged` when the caster is no longer stealthed; a

@@ -8,8 +8,8 @@ import class_resource_support
 import fixture_tables
 import genesis_prime/client_connection.{Unwritten}
 import genesis_prime/game/dash
-import genesis_prime/game/player_life
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/player_life
 import genesis_prime/shared/spell_plan
 import genesis_prime/table/game_formula
 import genesis_prime/table/id.{GameFormulaId, Spell4Id}

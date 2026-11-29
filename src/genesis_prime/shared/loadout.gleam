@@ -41,10 +41,10 @@
 ////   (`opcode.0x19d`). A class whose innate has the base of one of its abilities fails
 ////   the load.
 //// - **The set's properties** add the items in bag index order, the order the worn gear adds them
-////   in (genesis_prime/game/gear): the 32-bit additions of the client's entry give other bits
+////   in (genesis_prime/shared/gear): the 32-bit additions of the client's entry give other bits
 ////   in another order (0x14040db30).
 //// - **The set's properties and visuals** are what a new character's Novice items give; the
-////   connection reads a player's gear from the items it holds (genesis_prime/game/gear),
+////   connection reads a player's gear from the items it holds (genesis_prime/shared/gear),
 ////   and the set is what character creation saves there.
 
 import genesis_prime/shared/innate.{type Innate}

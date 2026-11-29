@@ -195,7 +195,6 @@ import genesis_prime/game/held_changes
 import genesis_prime/game/move_stamp
 import genesis_prime/game/movement
 import genesis_prime/game/player_address
-import genesis_prime/game/player_life
 import genesis_prime/game/player_state.{type PlayerState, PlayerState}
 import genesis_prime/game/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/game/start_place.{type Place}
@@ -226,6 +225,7 @@ import genesis_prime/shared/class_resource
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit_radius
+import genesis_prime/shared/player_life
 import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news

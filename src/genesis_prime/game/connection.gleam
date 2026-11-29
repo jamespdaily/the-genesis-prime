@@ -78,15 +78,15 @@ import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/objective
-import genesis_prime/game/player_life
 import genesis_prime/game/routing
-import genesis_prime/game/shown
 import genesis_prime/game/strike
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/create_character
 import genesis_prime/message/world_message
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/player_life
+import genesis_prime/shared/unit_facts
 import genesis_prime/step.{
   type ConnectionEffect, type ConnectionEvent, type ConnectionInput,
   type ConnectionRule, type ConnectionStep, type Effect, type Event, type Now,
@@ -767,7 +767,7 @@ fn world_character_intent(
 fn character_intent(
   session session: Session,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   intent intent: intent_character.Intent,
 ) -> client_connection.Handled(Session) {
   case intent {

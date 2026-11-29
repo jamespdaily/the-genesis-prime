@@ -19,7 +19,6 @@ import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_address
-import genesis_prime/game/player_life
 import genesis_prime/game/projector
 import genesis_prime/game/shortcut_spell
 import genesis_prime/game/shown
@@ -36,11 +35,13 @@ import genesis_prime/message/disconnect_reason.{
 }
 import genesis_prime/shared/activate
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/player_life
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
+import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_report
@@ -101,7 +102,7 @@ pub type Settings {
     vendors: Vendors,
     /// The numbers the server chose, from the content load
     /// (genesis_prime/content/game_number), of which a player entering the world
-    /// reads its health regeneration (genesis_prime/game/player_life).
+    /// reads its health regeneration (genesis_prime/shared/player_life).
     numbers: GameNumbers,
     /// The loaded visibility prerequisites of each world, from the content load
     /// (genesis_prime/content/spawn `visibility`): the prerequisites the started
@@ -176,7 +177,7 @@ pub fn held_plans_of(
 pub fn facts_of(
   entered entered: world_entry.Entered,
   now now: Now,
-) -> shown.Facts {
+) -> unit_facts.Facts {
   shown.facts(
     picture: entered.shown,
     life: entered.life,
@@ -192,7 +193,7 @@ pub fn event_facts_of(
   session session: Session,
   entered entered: world_entry.Entered,
   now now: Now,
-) -> shown.Facts {
+) -> unit_facts.Facts {
   case
     objective.reads_units(
       view: entered.copies.quests.view,
@@ -201,7 +202,7 @@ pub fn event_facts_of(
   {
     True -> facts_of(entered:, now:)
     False ->
-      shown.Facts(
+      unit_facts.Facts(
         units: dict.new(),
         life: entered.life,
         place: movement.place(state: entered.movement),

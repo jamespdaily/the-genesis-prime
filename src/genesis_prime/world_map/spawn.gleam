@@ -87,6 +87,7 @@ import genesis_prime/message/damage_type
 import genesis_prime/message/float32
 import genesis_prime/shared/area
 import genesis_prime/shared/creature_attack
+import genesis_prime/shared/creature_columns
 import genesis_prime/shared/creature_combat.{
   type Attack, type Combat, Attackable, Combat, Hostile,
 }
@@ -140,7 +141,6 @@ import genesis_prime/table/world
 import genesis_prime/world_map/checklist_index
 import genesis_prime/world_map/combatant
 import genesis_prime/world_map/creation_type
-import genesis_prime/world_map/creature_columns
 import genesis_prime/world_map/creature_faction.{type Factions}
 import genesis_prime/world_map/spawn_cell.{type Cells}
 import genesis_prime/world_map/spawn_id.{

@@ -135,12 +135,12 @@
 //// | a 0x805 result 0 or 2 | 0x7f9 146, 0x7fe, the go's timer cancelled; no go and no `Activated` |
 //// | a 0x805 for a cast that is not live (the client's 0 as a finish closes its window) | nothing; a debug line |
 //// | a 0x805 for a live cast that waits for no answer, naming another spell, or with a result of 4 to 7 | the connection ends |
-//// | a go lists a heal while the caster's vital is full | the description carries the whole amount as its overheal; the vital writes nothing (genesis_prime/game/player_life) |
+//// | a go lists a heal while the caster's vital is full | the description carries the whole amount as its overheal; the vital writes nothing (genesis_prime/shared/player_life) |
 //// | a heal's timer fires after its cast's node was taken off, the caster died or its persistence ended | no timer: it was cancelled with the node; nothing lands |
 //// | a heal's start and its node's end fire in either order | the heal lands once, in the step of whichever is delivered first |
 //// | a go lists an absorb and its connection restarts before the start | no pool: the connection enters with none and the client is created again |
 //// | an absorb's start timer fires after its cast's node was taken off, the caster died or its persistence ended | no timer: it was cancelled with the node; nothing starts |
-//// | an absorb's end timer fires after the pool was used up, or the death dropped it | the end writes nothing (genesis_prime/game/player_life) |
+//// | an absorb's end timer fires after the pool was used up, or the death dropped it | the end writes nothing (genesis_prime/shared/player_life) |
 //// | a go of the cast arms its absorb while the earlier go's pool is held | the pool is refilled to the new amount, its end timer set again |
 //// | an absorb's end and a blow reach the connection in one millisecond | arrival order: the pool soaks and then ends, or ends first |
 //// | a go adds a Stealth source while the stack cap of its spell takes the first cast off | one source left, one 0x811, no `StealthChanged` |
@@ -559,7 +559,7 @@ fn taunts_landed(
 }
 
 /// A creature's blow on the holder, as the connection tells the cast rule (it maps
-/// genesis_prime/game/player_life's `Took`, which this module does not import). `striker`
+/// genesis_prime/shared/player_life's `Took`, which this module does not import). `striker`
 /// is the creature's unit and `spell` its attack spell.
 pub type BlowTaken {
   /// The blow landed. `lowered` says the absorbs, the shield or the health fell, `critical`

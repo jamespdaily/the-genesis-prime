@@ -28,7 +28,6 @@ import genesis_prime/game/experience.{type Credited}
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/objective
 import genesis_prime/game/quest_advance.{type Advance}
-import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
@@ -36,6 +35,7 @@ import genesis_prime/message/play_character.{type PlayCharacter}
 import genesis_prime/shared/chat_tell.{type Tell}
 import genesis_prime/shared/copy
 import genesis_prime/shared/kill_credit.{type Credit}
+import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/step.{type LogLevel}
 import genesis_prime/table/id.{type Item2Id}
@@ -60,19 +60,19 @@ pub type Message {
   /// unit's `Client`): the character decides it, and the link's next frame waits for the
   /// `Settled` that names `seq`. Only the intents of the features the character owns
   /// outright (7a1: the ability builder's save) come this way.
-  Forwarded(seq: Int, intent: intent_character.Intent, facts: shown.Facts)
+  Forwarded(seq: Int, intent: intent_character.Intent, facts: unit_facts.Facts)
   /// Something that happened to the player's unit, from the unit `from`, with the facts the
   /// unit read when it happened: what the event opens is counted against them.
-  Event(from: UnitAddress, facts: shown.Facts, event: Event)
+  Event(from: UnitAddress, facts: unit_facts.Facts, event: Event)
   /// The item expiry timer fired: the first held item whose moment has come is deleted as the
   /// player's own delete is, with the reason Expired, against the unit's `facts`; a firing before
   /// any moment, or after the item left, only starts the timer again.
-  Expiring(facts: shown.Facts)
+  Expiring(facts: unit_facts.Facts)
   /// A development command's `!item`: `count` of `item2_id` put in the bag as a purchase of no
   /// cost, against the unit's `facts`; `logged_as` is the command's info line, written when the
   /// store is asked.
   ItemsGiven(
-    facts: shown.Facts,
+    facts: unit_facts.Facts,
     item2_id: Item2Id,
     count: Int,
     logged_as: String,
@@ -88,7 +88,7 @@ pub type Message {
   /// true copy and charges nothing; a store that fails ends the connection with reason 8 and
   /// leaves the charge. While another ask of the character is out the message waits in the
   /// connection's mailbox until its answer.
-  Spend(from: UnitAddress, ref: Int, item_guid: Int, facts: shown.Facts)
+  Spend(from: UnitAddress, ref: Int, item_guid: Int, facts: unit_facts.Facts)
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)
@@ -96,20 +96,20 @@ pub type Message {
   /// command's quest): the character counts what that opens
   /// (`objective.settle`) against the unit's `facts`, and gives the unit the gear the worn
   /// items now give when that changed.
-  HeldChanged(facts: shown.Facts)
+  HeldChanged(facts: unit_facts.Facts)
   /// A development command's `!quest N done`: unless the log holds quest `quest_id` finished
   /// (a Completed entry of the current period) the entry is made Completed at now, the client is
   /// told state 3, the quest deadline timer moves with the log, what that opens is counted
   /// against the unit's `facts` as `HeldChanged` counts it, and one system line says so; a quest
   /// already done is answered with a line and nothing changes.
-  QuestDone(facts: shown.Facts, quest_id: Int)
+  QuestDone(facts: unit_facts.Facts, quest_id: Int)
   /// A timer of the character fired.
   Timer(timer: Timer)
   /// The end of one input of the connection, which the host sends where
   /// `quest_turn_in.completing` runs today: the next quest the server owes the player
   /// completed is taken and asked for. At part 8 the character's own loop makes it after each
   /// message.
-  Completing(facts: shown.Facts)
+  Completing(facts: unit_facts.Facts)
   /// The host drew `entropy` for the turn-in the character asked it to roll (`Draw`).
   Drawn(entropy: BitArray)
   /// The ask the character made ended with `outcome` (genesis_prime/game/character_ask).

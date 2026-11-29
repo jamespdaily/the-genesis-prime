@@ -154,7 +154,6 @@ import genesis_prime/game/cast/gate as cast_gate
 import genesis_prime/game/cast/state.{
   type GoAsked, type ProxyTickAsked, type Struck, type TickAsked,
 } as cast_state
-import genesis_prime/game/heal_split
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
 import genesis_prime/game/shown.{type Picture, type PlayerFaction}
 import genesis_prime/game/start_place
@@ -164,6 +163,7 @@ import genesis_prime/shared/crowd_control
 import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/forced_move
+import genesis_prime/shared/heal_split
 import genesis_prime/shared/hit
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/rating.{type Formulas}

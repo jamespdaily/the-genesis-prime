@@ -38,7 +38,6 @@ import genesis_prime/game/buyback.{Buyback, BuybackEntry}
 import genesis_prime/game/connection/frames
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction.{Player}
-import genesis_prime/game/player_life.{type Life}
 import genesis_prime/game/shown
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_sale.{type Taken, Asks, Refused, Sale, SoldItem}
@@ -54,6 +53,7 @@ import genesis_prime/message/item_removed.{ItemRemoved}
 import genesis_prime/message/vendor_sale as vendor_sale_message
 import genesis_prime/message/vendor_sell_junk
 import genesis_prime/shared/creature_combat.{type Hostile, Hostile}
+import genesis_prime/shared/player_life.{type Life}
 import genesis_prime/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/store.{type HeldItem, HeldItem}
 import genesis_prime/table/game_formula

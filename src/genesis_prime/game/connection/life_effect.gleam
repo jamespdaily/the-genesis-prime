@@ -1,6 +1,6 @@
 //// What a player's life decided, as the connection's effects: the messages to the
 //// player's own client, the news to the map, the answer told to the creature that
-//// struck it and the start of a fighter's stream (genesis_prime/game/player_life).
+//// struck it and the start of a fighter's stream (genesis_prime/shared/player_life).
 //// The life's fights and its death are carried out by genesis_prime/game/connection/life,
 //// a change of the player's properties by genesis_prime/game/connection/properties;
 //// both turn the life's effects into the connection's here.
@@ -10,10 +10,10 @@ import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/movement
-import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/hit_radius
+import genesis_prime/shared/player_life
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, CancelTimer, OwnEffect,
   StartTimer,

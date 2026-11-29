@@ -21,16 +21,16 @@ import genesis_prime/game/buyback.{type Buyback}
 import genesis_prime/game/character_ask
 import genesis_prime/game/chat
 import genesis_prime/game/currency.{type Currencies}
-import genesis_prime/game/gear.{type Gear}
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/objective
 import genesis_prime/game/quest_log.{type QuestLog}
 import genesis_prime/game/quest_turn_in
-import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_purchase
 import genesis_prime/shared/copy
+import genesis_prime/shared/gear.{type Gear}
+import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/store.{
   type AccountId, type ActionSets, type Character, type CharacterId,
@@ -135,12 +135,12 @@ pub type Rolling {
 pub type Waiting {
   WaitingTurnIn(
     turn_in: quest_turn_in.TurnIn,
-    facts: shown.Facts,
+    facts: unit_facts.Facts,
     seq: Option(Int),
   )
   WaitingPurchase(
     purchase: vendor_purchase.Purchase,
-    facts: shown.Facts,
+    facts: unit_facts.Facts,
     seq: Option(Int),
   )
 }

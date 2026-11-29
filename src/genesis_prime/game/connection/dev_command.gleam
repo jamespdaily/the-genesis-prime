@@ -91,11 +91,11 @@ import genesis_prime/game/connection/state.{
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{type Progress, Already, Lowering, Progress}
-import genesis_prime/game/player_life
-import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/shared/player_life
+import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import genesis_prime/table/id.{type Item2Id, CurrencyTypeId}
 import gleam/float

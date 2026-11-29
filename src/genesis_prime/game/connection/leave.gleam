@@ -18,9 +18,9 @@ import genesis_prime/game/chat
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session, Session}
-import genesis_prime/game/player_life
 import genesis_prime/game/strike
 import genesis_prime/game/world_entry
+import genesis_prime/shared/player_life
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, CancelTimer, OwnEffect,
 }

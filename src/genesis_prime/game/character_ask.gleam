@@ -41,12 +41,12 @@ import genesis_prime/game/dev_command
 import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
 import genesis_prime/game/quest_turn_in.{type TurnIn}
-import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_sale
 import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/shared/unit_facts
 import genesis_prime/step.{type LogLevel, LogWarning}
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{type Creature2Id}
@@ -83,22 +83,26 @@ pub type Kind {
   /// A turn-in the store is asked to save, made against `facts` (the place and life the ask
   /// carries, and what its answer counts), for the client's intent `seq` when a 0x035D asked it
   /// and for none when the server completes the quest.
-  TurningIn(turn_in: TurnIn, facts: shown.Facts, seq: Option(Int))
+  TurningIn(turn_in: TurnIn, facts: unit_facts.Facts, seq: Option(Int))
   /// The place saved, with a report the unit gave, and what follows the answer.
   SavingPlace(then: AfterSave)
   /// A change of the held items the store is asked to save (`moving`: a move, merge, split or
   /// delete), made against `facts`, for the client's intent `seq`, or for none when the item ran
   /// out.
-  MovingItem(moving: inventory.Moving, facts: shown.Facts, seq: Option(Int))
+  MovingItem(
+    moving: inventory.Moving,
+    facts: unit_facts.Facts,
+    seq: Option(Int),
+  )
   /// A buy or buy back the store is asked to save, for the client's intent `seq`, or for none
   /// when a development command gives the items.
   Buying(
     purchase: vendor_purchase.Purchase,
-    facts: shown.Facts,
+    facts: unit_facts.Facts,
     seq: Option(Int),
   )
   /// A sale the store is asked to save, for the client's intent `seq`.
-  Selling(sale: vendor_sale.Sale, facts: shown.Facts, seq: Int)
+  Selling(sale: vendor_sale.Sale, facts: unit_facts.Facts, seq: Int)
   /// The currency total a development command sets, which the store is asked to save.
   Granting(grant: dev_command.Grant)
   /// The spend of `item`, as the character holds it, which the unit predicted as `ref` and the
@@ -109,7 +113,7 @@ pub type Kind {
     ref: Int,
     item: HeldItem,
     spend: item_charge.Spend,
-    facts: shown.Facts,
+    facts: unit_facts.Facts,
   )
   /// The player's map is asked to start the creature of a `!summon` (`map_message.Summon`):
   /// the player stays in the world, and the answer is told as one system line.

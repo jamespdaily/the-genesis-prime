@@ -56,6 +56,7 @@ import genesis_prime/message/quest_spell_shortcut.{QuestSpellShortcut}
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view.{type QuestView}
+import genesis_prime/shared/unit_facts
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{
@@ -887,7 +888,7 @@ pub fn settle_on(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   zones zones: List(Int),
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   numbers numbers: GameNumbers,
   arrival_objectives arrival_objectives: Set(Int),
   scripts scripts: ScriptRows,

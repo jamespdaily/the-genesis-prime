@@ -6,7 +6,6 @@
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/buyback
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor.{type Vendor}
 import genesis_prime/game/vendor_sale
@@ -74,6 +73,7 @@ import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_turn.{type Face}
 import genesis_prime/shared/creature_unit_type.{type CreatureUnitType}
 import genesis_prime/shared/look
+import genesis_prime/shared/player_life
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties

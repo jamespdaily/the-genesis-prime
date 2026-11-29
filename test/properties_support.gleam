@@ -4,9 +4,9 @@
 
 import character_support
 import fixture_tables
-import genesis_prime/game/gear.{type Gear}
 import genesis_prime/message/float32
 import genesis_prime/message/unit_property.{UnitProperty}
+import genesis_prime/shared/gear.{type Gear}
 import genesis_prime/shared/item_property.{Shield}
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/player_unit

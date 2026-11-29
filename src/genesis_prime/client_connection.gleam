@@ -216,7 +216,7 @@ pub type StaySent {
   SentByLine(said: ChatSaid)
   /// What a creature that fights this connection's player sends it: that it
   /// threatens or releases the player, or its strike
-  /// (genesis_prime/game/player_life).
+  /// (genesis_prime/shared/player_life).
   SentByFoe(fight: Fight)
   /// What a creature this connection's player struck answers: the answer to a
   /// strike its caster told in this stay, which the strike rule takes into the

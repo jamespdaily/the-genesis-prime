@@ -14,7 +14,7 @@
 //// ```
 ////
 //// - A heal's answer goes before T's own news, as a creature's does (genesis_prime/game/strike).
-//// - A heal reads the healer's outgoing multiplier from the tell (genesis_prime/game/heal_split).
+//// - A heal reads the healer's outgoing multiplier from the tell (genesis_prime/shared/heal_split).
 //// - A start needs its caster among T's viewers with the tell's address, T alive; an end its holder.
 //// - A spell with propertyFlags 0x100 survives UnseenBy (fact `cast.target_node_end`).
 //// - With the caster's unit gone, T writes the cast's 0x7fe once its last source ends.
@@ -37,11 +37,11 @@ import genesis_prime/game/connection/properties as connection_properties
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/held_changes
 import genesis_prime/game/movement
-import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
 import genesis_prime/gap
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/player_change
+import genesis_prime/shared/player_life
 import genesis_prime/shared/proc_event
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news

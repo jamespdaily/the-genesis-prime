@@ -10,9 +10,9 @@ import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/dash
-import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/player_life
 import genesis_prime/step.{type Now, LogWarning}
 
 /// What the 0x015C or 0x00DE taken from inside 0x038C with the player in the world does.

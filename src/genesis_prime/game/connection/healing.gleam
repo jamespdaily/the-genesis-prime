@@ -13,14 +13,14 @@
 //// - **The amount is the cast rule's**, worked out at the go and shown in its 0x7f4;
 ////   the life raises the vital by it, capped at its maximum.
 //// - **A heal that moves nothing** (a full vital, a dead player) writes nothing
-////   (genesis_prime/game/player_life).
+////   (genesis_prime/shared/player_life).
 //// - **A player not held in the world** (a save, a leave) takes no heal.
 
 import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/state.{type Session}
-import genesis_prime/game/player_life
 import genesis_prime/shared/effect_kind
+import genesis_prime/shared/player_life
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 
 /// The player's `vital` heals by `amount` (genesis_prime/game/cast `Heal`): the life is

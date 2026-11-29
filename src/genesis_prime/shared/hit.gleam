@@ -1,7 +1,7 @@
 //// What a strike does to a unit's health and shield: the one rule of a hit. It
 //// runs in the process that owns the struck unit (a creature's,
 //// genesis_prime/world_map/creature_life, or a player's connection,
-//// genesis_prime/game/player_life), on the striker's offence and the rolls of the
+//// genesis_prime/shared/player_life), on the striker's offence and the rolls of the
 //// striker or, for a creature's strike, of the struck player, so the health, the
 //// shield, the overkill and the killed bit stay exact when two strikes cross.
 ////
@@ -66,7 +66,7 @@
 ////   and the damage taken together took off the blow is the description's absorbed
 ////   part, never below 0 (a multiplier above 1 adds to the health damage and
 ////   absorbs nothing).
-//// - **The absorbs** (genesis_prime/game/player_life keeps them in start order) take a
+//// - **The absorbs** (genesis_prime/shared/player_life keeps them in start order) take a
 ////   blow's damage after mitigation and before the shield: each pool whose damage-type
 ////   mask holds the blow's type (type t is held when bit 2^(t-1) of the mask is set,
 ////   `Spell4Effects.effectType.29`), oldest first, gives up to what it has left. The part
@@ -325,7 +325,7 @@ pub fn rolls_of(bytes bytes: BitArray) -> Result(Rolls, Nil) {
 
 /// The hit rule: what `offence` does to a unit with `target` vitals, `absorbs` and
 /// `defence`, on `rolls`. A health of 0 is a dead unit, which no strike reaches
-/// (genesis_prime/world_map/creature_life and genesis_prime/game/player_life refuse
+/// (genesis_prime/world_map/creature_life and genesis_prime/shared/player_life refuse
 /// it first). A unit that holds no pool passes `[]`.
 pub fn apply(
   target target: damage.Vitals,

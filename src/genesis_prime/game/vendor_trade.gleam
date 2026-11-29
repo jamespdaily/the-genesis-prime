@@ -9,9 +9,9 @@
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/interaction
-import genesis_prime/game/player_life
-import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor
+import genesis_prime/shared/player_life
+import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/table/id.{type Item2Id}
 import genesis_prime/table/loader/store as table_store

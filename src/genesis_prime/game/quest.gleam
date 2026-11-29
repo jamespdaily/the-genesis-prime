@@ -52,7 +52,6 @@
 import genesis_prime/game/equip_requirement
 import genesis_prime/game/interaction
 import genesis_prime/game/quest_log.{type QuestLog}
-import genesis_prime/game/shown.{type Facts}
 import genesis_prime/gap
 import genesis_prime/message/item_place
 import genesis_prime/message/quest_abandon.{type QuestAbandon}
@@ -64,6 +63,7 @@ import genesis_prime/message/quest_track.{type QuestTrack}
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view.{type QuestView}
+import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type LogLevel}
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/creature2.{type Creature2}
@@ -1335,9 +1335,9 @@ pub fn in_reach(
 ) -> Bool {
   list.any(dict.values(facts.units), fn(fact) {
     case fact {
-      shown.Creature(talkable:) | shown.Object(talkable:) ->
+      unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
         talkable_in_reach(talkable:, quest_id:, quest_ids:, standing:, tables:)
-      shown.AnotherPlayer -> False
+      unit_facts.AnotherPlayer -> False
     }
   })
 }
@@ -1345,15 +1345,15 @@ pub fn in_reach(
 /// Whether the unit, if alive, is not Hostile to the player and within reach and names the
 /// quest in `quest_ids`.
 fn talkable_in_reach(
-  talkable talkable: shown.Talkable,
+  talkable talkable: unit_facts.Talkable,
   quest_id quest_id: Int,
   quest_ids quest_ids: fn(Creature2) -> List(Int),
   standing standing: Standing,
   tables tables: table_store.Tables,
 ) -> Bool {
   case talkable {
-    shown.Talkable(alive: False, ..) -> False
-    shown.Talkable(
+    unit_facts.Talkable(alive: False, ..) -> False
+    unit_facts.Talkable(
       creature_id:,
       place:,
       hit_radius: unit_radius,

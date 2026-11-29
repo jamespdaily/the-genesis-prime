@@ -47,7 +47,6 @@ import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/connection/report as connection_report
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
-import genesis_prime/game/gear
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
@@ -56,6 +55,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/copy
+import genesis_prime/shared/gear
 import genesis_prime/step.{type Now, type WatchId, OwnEffect, StartTimer}
 import genesis_prime/unit/message as unit_message
 import gleam/list

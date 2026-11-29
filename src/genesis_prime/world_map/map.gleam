@@ -331,7 +331,7 @@
 ////   within the viewers, and a viewer sees the spawn). A player that wakes inside a ring is
 ////   told to its creatures as `Approached`, as a walk-in or a stealth exit is. A player
 ////   that joins dead (`Join` with `alive` False: its saved health is 0,
-////   genesis_prime/game/player_life `entering`) is in no ring until it wakes. The
+////   genesis_prime/shared/player_life `entering`) is in no ring until it wakes. The
 ////   Holocrypt sends `Leave`, then a `Join` with `alive` True, and no `LifeChanged`.
 //// - **A `LifeChanged` from a connection not in the map** changes nothing and is logged as
 ////   an error, as for a `Moved`; one of a value the map already holds sends nothing.

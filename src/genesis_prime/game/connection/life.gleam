@@ -3,7 +3,7 @@
 //// for the Holocrypt.
 ////
 //// - **A creature's fight** on the player is a feature of its own
-////   (genesis_prime/game/player_life), whose module holds the sequence: the
+////   (genesis_prime/shared/player_life), whose module holds the sequence: the
 ////   connection tells its map `Ready` at the stay's first 0xF2, numbers each accepted
 ////   0x637 with its move sequence number (for the connection's life, through a camp),
 ////   takes `SentByFoe` (a creature's threat, release or strike) and the map's `Gone`
@@ -77,12 +77,13 @@ import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/movement
-import genesis_prime/game/player_life
+import genesis_prime/game/resurrection
 import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/shared/hit
+import genesis_prime/shared/player_life
 import genesis_prime/shared/proc_event
 import genesis_prime/shared/rating
 import genesis_prime/shared/spell_plan
@@ -146,7 +147,7 @@ pub fn foe_taken(
   life_carried(session:, now:, holder:, effects:)
 }
 
-/// A regeneration timer of the player's life fired (genesis_prime/game/player_life):
+/// A regeneration timer of the player's life fired (genesis_prime/shared/player_life):
 /// the tick's news to the player and its viewers, and the next tick's timer. With no
 /// player the client holds in the world (a save or a leave is on) it is dropped.
 pub fn regeneration_due(
@@ -162,7 +163,7 @@ pub fn regeneration_due(
 }
 
 /// The player's 0x15a, taken from inside 0x038C in the world
-/// (genesis_prime/game/player_life): the life is kept and its effects carried
+/// (genesis_prime/shared/player_life): the life is kept and its effects carried
 /// out (`life_carried`); a refusal is a warning that changes nothing.
 pub fn life_message(
   session session: Session,
@@ -171,7 +172,9 @@ pub fn life_message(
   entered entered: world_entry.Entered,
   chosen chosen: ChooseResurrection,
 ) -> client_connection.Handled(Session) {
-  case player_life.take(life: entered.life, chosen:, unit_id: entered.unit_id) {
+  case
+    resurrection.take(life: entered.life, chosen:, unit_id: entered.unit_id)
+  {
     Ok(#(life, effects)) ->
       life_carried(
         session: connection_state.with_entered(session:, change: fn(entered) {
@@ -186,7 +189,7 @@ pub fn life_message(
         connection_state.log(
           session:,
           level: LogWarning,
-          text: player_life.describe(refusal:),
+          text: resurrection.describe(refusal:),
         ),
       ])
   }

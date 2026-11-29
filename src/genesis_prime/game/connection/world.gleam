@@ -82,7 +82,6 @@ import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/item_expiry
 import genesis_prime/game/movement
-import genesis_prime/game/player_life
 import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
@@ -90,6 +89,7 @@ import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/shared/player_life
 import genesis_prime/shared/top_zone
 import genesis_prime/shared/unit_properties
 import genesis_prime/shared/unit_report

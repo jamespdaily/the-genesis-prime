@@ -1,7 +1,7 @@
 //// What a heal of a player's vital comes to: the amount after the heal multipliers,
 //// the part the shield takes, the part the health takes and the part the vital had no
 //// room for. The go (genesis_prime/game/cast/heal `healed_on`) tells the client this amount and
-//// overheal, and the life (genesis_prime/game/player_life `healed`, `healed_by`) raises the
+//// overheal, and the life (genesis_prime/shared/player_life `healed`, `healed_by`) raises the
 //// vital by the same split, so what the client shows is what the health does.
 ////
 //// - The amount is the formula's value times HealingMultiplierOutgoing (162) and

@@ -53,7 +53,7 @@
 ////   the properties whose value changed, in property order, so a modifier that leaves the
 ////   value as it was reports nothing.
 //// - **A change of the worn items or of the level sets bases** (`rebased`): the gear's
-////   Base Health, ratings, armor and shield properties (genesis_prime/game/gear `bases`)
+////   Base Health, ratings, armor and shield properties (genesis_prime/shared/gear `bases`)
 ////   replace the held bases as 32-bit floats, a live modifier is applied to them again,
 ////   and the entries whose base or value moved are reported as a modifier's are.
 //// - **A modifier is read by a rule only for the properties the rules name.** The

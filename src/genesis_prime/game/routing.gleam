@@ -134,7 +134,7 @@ pub type Feature {
   /// The use of an item that casts a spell, 0x0943 (genesis_prime/game/cast `use_item`).
   ItemUse
   /// The player's choice of how to come back from death
-  /// (genesis_prime/game/player_life).
+  /// (genesis_prime/shared/player_life).
   Life
   /// The player's choice of an innate (genesis_prime/game/innate_choice).
   Innate
@@ -197,7 +197,7 @@ pub type Owner {
   /// The unit's rule, from the unit's own state.
   Unit
   /// The character's rule. The connection gives every character rule the facts of the unit
-  /// as they stand (`shown.Facts`: the units, the player's life and its place), so a row's
+  /// as they stand (`unit_facts.Facts`: the units, the player's life and its place), so a row's
   /// `reads` names what the rule may read and a code rule checks it (`code_rule/import_rule`, row `UnitFacts`).
   Character
   /// The character's rule for a message that reads the unit's facts: the unit takes it

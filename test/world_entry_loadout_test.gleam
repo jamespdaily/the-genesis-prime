@@ -35,7 +35,6 @@ import character_tables
 import client_tables
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
-import genesis_prime/game/gear
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/random_stat
 import genesis_prime/game/world_entry
@@ -47,6 +46,7 @@ import genesis_prime/message/float32
 import genesis_prime/message/item_added
 import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/message/unit_property.{type UnitProperty}
+import genesis_prime/shared/gear
 import genesis_prime/shared/item_property
 import genesis_prime/shared/item_stat_kind
 import genesis_prime/shared/loadout

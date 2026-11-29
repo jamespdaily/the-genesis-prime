@@ -49,7 +49,6 @@
 ////   which is part of its address (genesis_prime/step `Creature`).
 
 import genesis_prime/game/held_state.{type HeldState}
-import genesis_prime/game/player_life.{type Life}
 import genesis_prime/game/player_state.{type PlayerState, PlayerState}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group.{type Unit, Unit}
@@ -62,8 +61,12 @@ import genesis_prime/shared/creature_combat.{type Attackable, type Hostile}
 import genesis_prime/shared/creature_path.{type Path}
 import genesis_prime/shared/creature_turn.{type Face}
 import genesis_prime/shared/faction_level
+import genesis_prime/shared/player_life.{type Life}
 import genesis_prime/shared/prerequisite.{
   type FirstUnit, NonPlayer, OtherPlayer, TheChecker,
+}
+import genesis_prime/shared/unit_facts.{
+  type Fact, type Facts, AnotherPlayer, Creature, Facts, Object, Talkable,
 }
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{type Creature2Id, Faction2Id}
@@ -224,28 +227,6 @@ pub fn in_group(
   }
 }
 
-/// A unit a player may talk to, as the client's click reads it: what its 0x262 gave it
-/// and the body its reach and its disposition are judged on.
-pub type Talkable {
-  Talkable(
-    /// The Creature2 row of its 0x262.
-    creature_id: Creature2Id,
-    /// The Faction2 id its 0x262 gave it.
-    faction_id: Int,
-    /// The checklist index its 0x262 gave it.
-    checklist_index: Int,
-    /// Where the unit stands at the time asked.
-    place: Place,
-    /// Creature2DisplayInfo.hitRadius of its display.
-    hit_radius: Float,
-    /// False for a creature that died; a static object is never created dead, so an
-    /// object is always alive (`opcode.0x262.simple`).
-    alive: Bool,
-    /// Which player factions the unit is Hostile to.
-    hostile_to: Hostile,
-  )
-}
-
 /// The unit as a click on it reads it, at monotonic time `now_ms`; another player's
 /// unit is `AnotherPlayer`. A static object is alive and never in
 /// combat, which the client's click accepts (`0x14047a060`, `0x1403add00`): it checks
@@ -291,24 +272,6 @@ fn fact_of(shown shown: Shown, now_ms now_ms: Int) -> Fact {
         hostile_to:,
       ))
   }
-}
-
-/// What a unit is to the rules of the character, which talk to units and read nothing
-/// else of the picture.
-pub type Fact {
-  /// A shown creature, as a click on it reads it.
-  Creature(talkable: Talkable)
-  /// A shown static object, as a click on it reads it.
-  Object(talkable: Talkable)
-  /// Another player's unit: a unit that is no creature or object.
-  AnotherPlayer
-}
-
-/// What the rules of the character read of the unit, as it stands at one time: the
-/// units of its picture by unit id, and the player's own life and place (which holds the
-/// way it faces, `start_place.facing`).
-pub type Facts {
-  Facts(units: Dict(Int, Fact), life: Life, place: Place)
 }
 
 /// The facts of every unit of the picture at monotonic time `now_ms`, with the player's own

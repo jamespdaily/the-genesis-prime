@@ -229,13 +229,12 @@
 //// | a heal another player told reaches P during an ask (a save, a purchase, a turn-in) | waits in the connection's mailbox and is applied after the ask's answer, in arrival order, possibly after the caster's round closed | `a_heal_another_player_told_during_a_buy_is_applied_after_the_answer_to_the_life_the_strike_left_test` (the rule's side), `messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_arrival_order_test` (the shell's order) |
 //// | a heal another player told is waiting in the mailbox when P's connection ends | never taken: the process ends with the rest of its mailbox, no row is applied and no answer is told | `a_stop_during_an_ask_ends_the_wait_at_once_and_stopping_counts_from_the_stops_arrival_test` |
 
-import genesis_prime/game/heal_split
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/heal_parts
+import genesis_prime/shared/heal_split
 import genesis_prime/shared/hit.{type Defence, type Rolls}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/rating.{type Formulas}
@@ -306,31 +305,6 @@ type Clock {
 pub type State {
   Alive
   Dead
-}
-
-/// How the player comes back, from 0x15a's choice (`lua.GameLib.RezType`).
-pub type Choice {
-  /// 1: where the body lies.
-  WakeHere
-  /// 2: at the Holocrypt place.
-  Holocrypt
-  /// Any other value: 4 a caster's resurrection, 32 Exit Instance, or one no
-  /// button sends; none is offered.
-  OtherChoice(value: Int)
-}
-
-/// Why a 0x15a is refused. A refusal changes nothing: `Unit:Resurrect` sends any
-/// unit, choice and value a script gives it (`0x140659070`), so each is the
-/// client's own code, and the Death addon sends none of them.
-pub type Refusal {
-  /// The unit is not the player's own: the ghost's, or any other.
-  NotThePlayer(unit_id: Int)
-  /// The choice is not one the last 0x1b3 offered.
-  NotOffered(choice: Choice)
-  /// The player is alive.
-  NotDead
-  /// The third value is not 0, which the Death addon always sends.
-  NonzeroValue(value: Int)
 }
 
 /// What a blow did to the player.
@@ -847,51 +821,11 @@ fn died(life life: Life, place place: Place) -> #(Life, List(Effect)) {
   )
 }
 
-/// What the client's 0x15a does: a choice offered, for the
-/// player's own unit `unit_id`, while dead and with 0 brings the player back at
-/// full health where its body lies, and for the Holocrypt asks the connection to
-/// move it. Anything else is refused and changes nothing.
-pub fn take(
-  life life: Life,
-  chosen chosen: ChooseResurrection,
-  unit_id unit_id: Int,
-) -> Result(#(Life, List(Effect)), Refusal) {
-  use <- bool.guard(when: life.state == Alive, return: Error(NotDead))
-  use <- bool.guard(
-    when: chosen.unit_id != unit_id,
-    return: Error(NotThePlayer(unit_id: chosen.unit_id)),
-  )
-  use <- bool.guard(
-    when: chosen.caster_unit_id != 0,
-    return: Error(NonzeroValue(value: chosen.caster_unit_id)),
-  )
-  case choice(value: chosen.choice) {
-    WakeHere -> {
-      let #(life, effects) = came_back(life:)
-      Ok(#(life, list.append(effects, [TellMap(alive: True)])))
-    }
-    Holocrypt -> {
-      let #(life, effects) = came_back(life:)
-      Ok(#(life, list.append(effects, [GoToHolocrypt])))
-    }
-    OtherChoice(..) as other -> Error(NotOffered(choice: other))
-  }
-}
-
-/// The choice 0x15a's 7 bits name.
-fn choice(value value: Int) -> Choice {
-  case value {
-    1 -> WakeHere
-    2 -> Holocrypt
-    other -> OtherChoice(value: other)
-  }
-}
-
 /// The player comes back alive at full health and full shield (the server's
 /// choice, `death.server_choices`) where its body lies: the health and the shield
 /// to it and its viewers, 0x88c (P, 0) to both, 0x1b3 with dead 0, the ghost's
 /// 0x355, 0x636 for the body, and 0x247 type 23 to both.
-fn came_back(life life: Life) -> #(Life, List(Effect)) {
+pub fn came_back(life life: Life) -> #(Life, List(Effect)) {
   let health = life.max_health
   let shield = life.max_shield
   #(
@@ -1030,34 +964,6 @@ fn absorbs_changed(
 /// Whether the player is alive.
 pub fn state(life life: Life) -> State {
   life.state
-}
-
-/// A sentence that says why a 0x15a was refused, for the log.
-pub fn describe(refusal refusal: Refusal) -> String {
-  case refusal {
-    NotThePlayer(unit_id:) ->
-      "a 0x015A names unit "
-      <> int.to_string(unit_id)
-      <> ", which is not the player's own"
-    NotOffered(choice:) ->
-      "a 0x015A chooses "
-      <> int.to_string(choice_value(choice:))
-      <> ", which the window did not offer"
-    NotDead -> "a 0x015A came while the player is alive"
-    NonzeroValue(value:) ->
-      "a 0x015A carries the value "
-      <> int.to_string(value)
-      <> " where the Death addon sends 0"
-  }
-}
-
-/// The value 0x15a carries for a choice.
-fn choice_value(choice choice: Choice) -> Int {
-  case choice {
-    WakeHere -> 1
-    Holocrypt -> 2
-    OtherChoice(value:) -> value
-  }
 }
 
 /// The creature `unit_id` of life `creature_life` threatens the player: it joins
@@ -1252,7 +1158,7 @@ fn shield_gained(
 }
 
 /// A heal of the player's own `vital` by `amount` (genesis_prime/game/cast `Heal`), worked
-/// out by genesis_prime/game/heal_split `split` from the player's own `properties`, which
+/// out by genesis_prime/shared/heal_split `split` from the player's own `properties`, which
 /// is the one function the cast rule's go also tells the client its amount and overheal
 /// by: the amount times HealingMultiplierOutgoing (162) and HealingMultiplierIncoming
 /// (163), both the player's own because it heals only itself, and for a health heal the
