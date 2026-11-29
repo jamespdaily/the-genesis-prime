@@ -190,7 +190,7 @@ pub fn completing(
 ) -> client_connection.Handled(Session) {
   case handled {
     Continue(session:, effects:) ->
-      case connection_state.standing(session.status) {
+      case connection_state.standing(session) {
         connection_state.Present(holder:, entered:) ->
           case entered.completing {
             [] -> handled

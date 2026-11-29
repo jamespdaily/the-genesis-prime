@@ -489,16 +489,24 @@ pub fn unhandled(
   message_id message_id: Int,
   level level: step.LogLevel,
 ) -> Handled(session) {
-  Continue(session, [
-    Log(LogLine(
-      level:,
-      text: "unhandled "
-        <> server
-        <> " message "
-        <> frame.message_text(message_id:),
-      about: About(..about, message: Some(#("unhandled", message_id))),
-    )),
-  ])
+  Continue(session, [unhandled_line(about:, server:, message_id:, level:)])
+}
+
+/// The log line of a whole frame of a message the rule does not take.
+pub fn unhandled_line(
+  about about: About,
+  server server: String,
+  message_id message_id: Int,
+  level level: step.LogLevel,
+) -> Effect(ConnectionEffect(Request)) {
+  Log(LogLine(
+    level:,
+    text: "unhandled "
+      <> server
+      <> " message "
+      <> frame.message_text(message_id:),
+    about: About(..about, message: Some(#("unhandled", message_id))),
+  ))
 }
 
 /// The client broke the protocol: an error log line and the end of the

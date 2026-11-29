@@ -6,10 +6,8 @@
 import genesis_prime/client_connection.{
   type Bucket, type Link, type Request, AskStore, Asking, Done,
 }
-import genesis_prime/connection/cipher.{type Cipher}
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/character_select
+import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/dev_command
 import genesis_prime/game/held_tier
@@ -17,6 +15,7 @@ import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
 import genesis_prime/game/level_up
 import genesis_prime/game/limited_action_set
+import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_address
@@ -34,9 +33,8 @@ import genesis_prime/game/world_entry
 import genesis_prime/game/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/game_settings.{type GameSettings}
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/message as link_message
 import genesis_prime/map/message.{type Inbound} as map_message
-import genesis_prime/message/bit_stream
-import genesis_prime/message/disconnect_notice.{DisconnectNotice}
 import genesis_prime/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
@@ -203,6 +201,17 @@ pub fn level_ups_of(session session: Session) -> level_up.Fanfares {
   level_up.fanfares(tables: session.settings.tables)
 }
 
+/// What the link is made with, from the connection's settings.
+pub fn link_settings(settings settings: Settings) -> game_link.Settings {
+  game_link.Settings(
+    realm_id: settings.realm_id,
+    max_characters: settings.max_characters,
+    character_slots: settings.game.character_slots,
+    tables: settings.tables,
+    starting_credits: settings.numbers.starting_credits,
+  )
+}
+
 /// What an accepted connection keeps.
 pub type Session {
   Session(
@@ -211,12 +220,16 @@ pub type Session {
     /// Bytes of a frame not yet whole, and whole frames not yet taken while
     /// an ask is out.
     pending: BitArray,
-    /// The cipher the connection's frames are read and written under: the
-    /// base key's until 0x058F re-keys it.
-    cipher: Cipher,
-    /// The ids of the messages already logged as unhandled on this
-    /// connection: the first of an id is a warning, a repeat a debug line.
-    unhandled_logged: Set(Int),
+    /// The link's rule state: its stage, the cipher the connection's frames are
+    /// read and written under, and the unhandled-message log
+    /// (genesis_prime/game/link). It is `Playing` exactly when `status` is not
+    /// `NotPlaying`; the delivery of `Start` and of `ToSelect` and `Refused` is the
+    /// one place that changes both.
+    linking: game_link.State,
+    /// What the rest sent the link while its step ran, oldest first: the host
+    /// delivers each at once, after that step's effects and before the next input
+    /// (`genesis_prime/game/connection/link_host`).
+    to_link: List(link_message.Message),
     /// The kinds of movement command already named in a log line as not
     /// relayed to other players on this connection.
     unrelayed_logged: Set(Int),
@@ -257,27 +270,23 @@ pub type Held {
   HeldTimer(timer: TimerId)
 }
 
-/// The connection's one status.
+/// The rest's one status: what the connection holds of a player.
 pub type Status {
-  /// The hello is sent; waiting for 0x058F.
-  AwaitingHelloReply
-  /// The hand-off is asked to take the session key; `account_id` is the one
-  /// the client's reply named, checked against the holder the hand-off gives.
-  TakingSessionKey(account_id: store.AccountId)
-  /// Sessions is asked to make the connection the account's session, and its
-  /// answer is awaited. `resume` is where the client is after the answer: a
-  /// new character select for the first claim; a new one again, or its player
-  /// in the world, for a later one. `retries` is how many times Sessions was
-  /// not running for this claim.
-  ClaimingSession(holder: Holder, resume: Resume, retries: Int)
-  /// The connection waits on the claim timer before it asks Sessions again,
-  /// with `resume` and `retries` as `ClaimingSession` holds them. No ask is
-  /// out, so no answer is taken here.
-  WaitingToClaim(holder: Holder, resume: Resume, retries: Int)
-  /// The session key was held for `holder` and Sessions holds the account's
-  /// slot for this connection; the client is in character select, which holds
-  /// its own state, asks the store itself and says when its answer is awaited.
-  InCharacterSelect(holder: Holder, select: character_select.State)
+  /// No player: the link holds the connection (`game_link.stage`).
+  NotPlaying
+  /// The player is in the world and Sessions ended: the connection asks Sessions to
+  /// make it the account's session again, and its answer is awaited, with the
+  /// player kept in `entered`. `retries` is how many times Sessions was not
+  /// running for this claim.
+  ClaimingAgain(holder: Holder, entered: world_entry.Entered, retries: Int)
+  /// The player is in the world and the connection waits on the claim timer
+  /// before it asks Sessions again, with `entered` and `retries` as
+  /// `ClaimingAgain` holds them. No ask is out, so no answer is taken here.
+  WaitingToClaimAgain(
+    holder: Holder,
+    entered: world_entry.Entered,
+    retries: Int,
+  )
   /// The client asked to play a character, or its dead player chose the
   /// Holocrypt (`from`); world entry asks the store, then the map, or the map
   /// alone for the Holocrypt. A refusal hands the client back to a new character
@@ -400,14 +409,6 @@ pub type AfterSave {
   Camped
 }
 
-/// Where a claim made again after Sessions ended puts the client back. The
-/// shell takes the end of a watch only between steps, so no ask of character
-/// select is out then, and a character select resumes as a new one.
-pub type Resume {
-  ResumeSelect
-  ResumeWorld(entered: world_entry.Entered)
-}
-
 /// The watch on the player's map, open while the player is in the world.
 pub const map_watch = WatchId(2)
 
@@ -460,7 +461,11 @@ pub fn to_client(
   inner inner: Frame,
 ) -> Effect(ConnectionEffect(Request)) {
   OwnEffect(
-    Write(client_connection.wrapped(GameWrapper, inner, session.cipher)),
+    Write(client_connection.wrapped(
+      GameWrapper,
+      inner,
+      game_link.cipher(session.linking),
+    )),
   )
 }
 
@@ -493,9 +498,7 @@ pub fn notice(
   session session: Session,
   reason reason: DisconnectReason,
 ) -> Effect(ConnectionEffect(Request)) {
-  let body =
-    bit_stream.must(DisconnectNotice(reason:), disconnect_notice.encode)
-  to_client(session:, inner: Frame(disconnect_notice.message_id, body))
+  to_client(session:, inner: game_link.notice_frame(reason:))
 }
 
 /// Where the connection stands when a message of the client's reaches it:
@@ -512,14 +515,12 @@ pub type Standing {
   Busy(text: String)
 }
 
-pub fn standing(status: Status) -> Standing {
-  case status {
-    AwaitingHelloReply -> Greeting
-    InCharacterSelect(holder:, ..) -> Selecting(holder:)
+pub fn standing(session: Session) -> Standing {
+  case session.status {
     InWorld(holder:, entered:) -> Present(holder:, entered:)
-    TakingSessionKey(..)
-    | ClaimingSession(..)
-    | EnteringWorld(..)
+    NotPlaying -> link_standing(game_link.stage(session.linking))
+    EnteringWorld(..)
+    | ClaimingAgain(..)
     | Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
@@ -529,8 +530,22 @@ pub fn standing(status: Status) -> Standing {
     | TurningIn(..)
     | SavingPlace(..)
     | LeavingMap(..) -> Busy(text: "a frame was taken while an ask was out")
-    WaitingToClaim(..) ->
+    WaitingToClaimAgain(..) ->
       Busy(text: "a frame was taken while the claim waited on its timer")
+  }
+}
+
+/// Where a connection with no player stands: the link's stage.
+fn link_standing(stage: game_link.Stage) -> Standing {
+  case stage {
+    game_link.AwaitingHelloReply -> Greeting
+    game_link.InCharacterSelect(holder:, ..) -> Selecting(holder:)
+    game_link.TakingSessionKey(..) | game_link.ClaimingSession(..) ->
+      Busy(text: "a frame was taken while an ask was out")
+    game_link.WaitingToClaim(..) ->
+      Busy(text: "a frame was taken while the claim waited on its timer")
+    game_link.Playing(..) ->
+      Busy(text: "the link is playing and the rest holds no player")
   }
 }
 
@@ -604,12 +619,10 @@ pub fn held_in_the_world(
   status: Status,
 ) -> Option(#(Holder, world_entry.Entered)) {
   case status {
-    InWorld(holder:, entered:)
-    | WaitingToClaim(holder:, resume: ResumeWorld(entered:), ..) ->
+    InWorld(holder:, entered:) | WaitingToClaimAgain(holder:, entered:, ..) ->
       Some(#(holder, entered))
-    WaitingToClaim(resume: ResumeSelect, ..)
-    | ClaimingSession(..)
-    | InCharacterSelect(..)
+    NotPlaying
+    | ClaimingAgain(..)
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -619,9 +632,7 @@ pub fn held_in_the_world(
     | Selling(..)
     | TurningIn(..)
     | SavingPlace(..)
-    | LeavingMap(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> None
+    | LeavingMap(..) -> None
   }
 }
 
@@ -640,18 +651,15 @@ pub fn holds_map_messages(status: Status) -> Bool {
     | Granting(..)
     | Selling(..)
     | TurningIn(..)
-    | ClaimingSession(resume: ResumeWorld(..), ..)
+    | ClaimingAgain(..)
     | SavingPlace(then: Playing, ..) -> True
     SavingPlace(then: Leaving(..), ..)
     | SavingPlace(then: Camped, ..)
     | InWorld(..)
-    | WaitingToClaim(..)
-    | ClaimingSession(resume: ResumeSelect, ..)
-    | InCharacterSelect(..)
+    | WaitingToClaimAgain(..)
+    | NotPlaying
     | EnteringWorld(..)
-    | LeavingMap(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> False
+    | LeavingMap(..) -> False
   }
 }
 
@@ -661,10 +669,8 @@ pub fn holds_map_messages(status: Status) -> Bool {
 /// answered, so a firing of one of them there is not held: it is a bug.
 pub fn holds_timer(status status: Status, timer timer: TimerId) -> Bool {
   case status {
-    ClaimingSession(resume: ResumeWorld(..), ..) ->
-      !list.contains(stay_timers, timer)
-    ClaimingSession(resume: ResumeSelect, ..)
-    | Summoning(..)
+    ClaimingAgain(..) -> !list.contains(stay_timers, timer)
+    Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
     | Buying(..)
@@ -673,12 +679,10 @@ pub fn holds_timer(status status: Status, timer timer: TimerId) -> Bool {
     | TurningIn(..)
     | SavingPlace(..)
     | InWorld(..)
-    | WaitingToClaim(..)
-    | InCharacterSelect(..)
+    | WaitingToClaimAgain(..)
+    | NotPlaying
     | EnteringWorld(..)
-    | LeavingMap(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> holds_map_messages(status)
+    | LeavingMap(..) -> holds_map_messages(status)
   }
 }
 
@@ -697,13 +701,11 @@ pub fn saves_the_place(status: Status) -> Bool {
     | Granting(..)
     | Selling(..)
     | InWorld(..)
-    | WaitingToClaim(..)
-    | ClaimingSession(..)
-    | InCharacterSelect(..)
+    | WaitingToClaimAgain(..)
+    | ClaimingAgain(..)
+    | NotPlaying
     | EnteringWorld(..)
-    | LeavingMap(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> False
+    | LeavingMap(..) -> False
   }
 }
 
@@ -782,11 +784,10 @@ pub fn with_entered(
   change change: fn(world_entry.Entered) -> world_entry.Entered,
 ) -> Session {
   case session.status {
-    InWorld(..) | WaitingToClaim(resume: ResumeWorld(..), ..) ->
+    InWorld(..) | WaitingToClaimAgain(..) ->
       with_entered_in_any_status(session:, change:)
-    WaitingToClaim(resume: ResumeSelect, ..)
-    | ClaimingSession(..)
-    | InCharacterSelect(..)
+    ClaimingAgain(..)
+    | NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -796,9 +797,7 @@ pub fn with_entered(
     | Selling(..)
     | TurningIn(..)
     | SavingPlace(..)
-    | LeavingMap(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> session
+    | LeavingMap(..) -> session
   }
 }
 
@@ -813,18 +812,10 @@ pub fn with_entered_in_any_status(
 ) -> Session {
   let status = case session.status {
     InWorld(holder:, entered:) -> InWorld(holder:, entered: change(entered))
-    WaitingToClaim(holder:, resume: ResumeWorld(entered:), retries:) ->
-      WaitingToClaim(
-        holder:,
-        resume: ResumeWorld(entered: change(entered)),
-        retries:,
-      )
-    ClaimingSession(holder:, resume: ResumeWorld(entered:), retries:) ->
-      ClaimingSession(
-        holder:,
-        resume: ResumeWorld(entered: change(entered)),
-        retries:,
-      )
+    WaitingToClaimAgain(holder:, entered:, retries:) ->
+      WaitingToClaimAgain(holder:, entered: change(entered), retries:)
+    ClaimingAgain(holder:, entered:, retries:) ->
+      ClaimingAgain(holder:, entered: change(entered), retries:)
     Summoning(holder:, entered:) -> Summoning(holder:, entered: change(entered))
     MovingItem(holder:, entered:, moving:) ->
       MovingItem(holder:, entered: change(entered), moving:)
@@ -842,12 +833,7 @@ pub fn with_entered_in_any_status(
       SavingPlace(holder:, entered: change(entered), then:)
     LeavingMap(holder:, entered:, then:) ->
       LeavingMap(holder:, entered: change(entered), then:)
-    WaitingToClaim(resume: ResumeSelect, ..)
-    | ClaimingSession(resume: ResumeSelect, ..)
-    | InCharacterSelect(..)
-    | EnteringWorld(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> session.status
+    NotPlaying | EnteringWorld(..) -> session.status
   }
   Session(..session, status:)
 }
@@ -983,18 +969,13 @@ pub fn holds_a_player(
     | Buying(holder:, entered:, ..)
     | Granting(holder:, entered:, ..)
     | Selling(holder:, entered:, ..)
-    | ClaimingSession(holder:, resume: ResumeWorld(entered:), ..)
-    | WaitingToClaim(holder:, resume: ResumeWorld(entered:), ..) ->
-      Some(#(holder, entered))
+    | ClaimingAgain(holder:, entered:, ..)
+    | WaitingToClaimAgain(holder:, entered:, ..) -> Some(#(holder, entered))
     TurningIn(..)
     | SavingPlace(..)
     | LeavingMap(..)
-    | ClaimingSession(resume: ResumeSelect, ..)
-    | WaitingToClaim(resume: ResumeSelect, ..)
-    | InCharacterSelect(..)
-    | EnteringWorld(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> None
+    | NotPlaying
+    | EnteringWorld(..) -> None
   }
 }
 
@@ -1061,7 +1042,7 @@ pub fn about_of(session: Session) -> About {
   let about =
     client_connection.about(
       session.link,
-      account_id: account_id_of(session.status),
+      account_id: game_link.account_id(session.linking),
     )
   case entered_of(session.status) {
     Some(world_entry.Entered(character_id: id, map:, ..)) ->
@@ -1087,65 +1068,8 @@ pub fn entered_of(status: Status) -> Option(world_entry.Entered) {
     | TurningIn(entered:, ..)
     | SavingPlace(entered:, ..)
     | LeavingMap(entered:, ..)
-    | ClaimingSession(resume: ResumeWorld(entered:), ..)
-    | WaitingToClaim(resume: ResumeWorld(entered:), ..) -> Some(entered)
-    ClaimingSession(resume: ResumeSelect, ..)
-    | WaitingToClaim(resume: ResumeSelect, ..)
-    | InCharacterSelect(..)
-    | EnteringWorld(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> None
-  }
-}
-
-/// The id of the account the connection is for, once the hand-off has named
-/// the holder.
-fn account_id_of(status: Status) -> Option(Int) {
-  case status {
-    InCharacterSelect(
-      holder: hand_off.Holder(account_id: store.AccountId(id), ..),
-      ..,
-    )
-    | EnteringWorld(
-        holder: hand_off.Holder(account_id: store.AccountId(id), ..),
-        ..,
-      )
-    | InWorld(holder: hand_off.Holder(account_id: store.AccountId(id), ..), ..)
-    | Summoning(
-        holder: hand_off.Holder(account_id: store.AccountId(id), ..),
-        ..,
-      )
-    | MovingItem(
-        holder: hand_off.Holder(account_id: store.AccountId(id), ..),
-        ..,
-      )
-    | SpendingCharge(
-        holder: hand_off.Holder(account_id: store.AccountId(id), ..),
-        ..,
-      )
-    | Buying(holder: hand_off.Holder(account_id: store.AccountId(id), ..), ..)
-    | Granting(holder: hand_off.Holder(account_id: store.AccountId(id), ..), ..)
-    | Selling(holder: hand_off.Holder(account_id: store.AccountId(id), ..), ..)
-    | TurningIn(
-        holder: hand_off.Holder(account_id: store.AccountId(id), ..),
-        ..,
-      )
-    | SavingPlace(
-        holder: hand_off.Holder(account_id: store.AccountId(id), ..),
-        ..,
-      )
-    | LeavingMap(
-        holder: hand_off.Holder(account_id: store.AccountId(id), ..),
-        ..,
-      )
-    | ClaimingSession(
-        holder: hand_off.Holder(account_id: store.AccountId(id), ..),
-        ..,
-      )
-    | WaitingToClaim(
-        holder: hand_off.Holder(account_id: store.AccountId(id), ..),
-        ..,
-      ) -> Some(id)
-    AwaitingHelloReply | TakingSessionKey(..) -> None
+    | ClaimingAgain(entered:, ..)
+    | WaitingToClaimAgain(entered:, ..) -> Some(entered)
+    NotPlaying | EnteringWorld(..) -> None
   }
 }

@@ -30,7 +30,8 @@ pub fn modules(owner owner: Owner) -> List(String) {
       list.map(
         [
           "character_select", "dropped", "world_entry", "hello_reply",
-          "connection", "connection/select", "connection/dropped",
+          "connection", "link", "connection/link_host", "connection/entry",
+          "connection/dropped",
         ],
         fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
       )

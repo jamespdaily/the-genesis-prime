@@ -39,19 +39,17 @@
 //// - A frame the client's reader would refuse ends the connection.
 //// - 0x0241 and the dropped rows are taken with nothing sent or logged (opcode.0x241).
 
+import genesis_prime/account_session
 import genesis_prime/client_connection.{
-  type Answer, type Message, type Request, AskHandOff, Broken, Bytes, Connect,
-  Continue, ForUnit, Inside, Otherwise, SentByChat, SentBySessions, Settled,
+  type Answer, type Message, type Request, Broken, Bytes, Connect, Continue,
+  ForUnit, Inside, Otherwise, SentByChat, SentBySessions, Settled,
 }
-import genesis_prime/connection/cipher.{type Cipher}
-import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{type Frame, type FrameError}
-import genesis_prime/connection/hello
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/character_select
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/chat as connection_chat
+import genesis_prime/game/connection/claim_again as connection_claim_again
 import genesis_prime/game/connection/dash as connection_dash
 import genesis_prime/game/connection/departures as connection_departures
 import genesis_prime/game/connection/dev_command as connection_dev_command
@@ -65,19 +63,17 @@ import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/level_up as connection_level_up
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/limited_action_set as connection_limited_action_set
-import genesis_prime/game/connection/login as connection_login
+import genesis_prime/game/connection/link_host as connection_link_host
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/quest as connection_quest
 import genesis_prime/game/connection/quest_turn_in as connection_quest_turn_in
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/connection/select as connection_select
 import genesis_prime/game/connection/state.{
-  type Ending, type Session, type Status, AwaitingHelloReply, Busy, Buying,
-  ClaimingSession, Ending, EnteringWorld, Granting, Greeting, InCharacterSelect,
-  InWorld, LeavingMap, MovingItem, Present, SavingPlace, Selecting, Selling,
-  Session, SpendingCharge, Summoning, TakingSessionKey, TurningIn,
-  WaitingToClaim,
+  type Ending, type Session, Busy, Buying, ClaimingAgain, Ending, EnteringWorld,
+  Granting, Greeting, InWorld, LeavingMap, MovingItem, NotPlaying, Present,
+  SavingPlace, Selecting, Selling, Session, SpendingCharge, Summoning, TurningIn,
+  WaitingToClaimAgain,
 } as connection_state
 import genesis_prime/game/connection/vendor_purchase as connection_vendor_purchase
 import genesis_prime/game/connection/vendor_sale as connection_vendor_sale
@@ -85,10 +81,10 @@ import genesis_prime/game/connection/viewers as connection_viewers
 import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/departures
-import genesis_prime/game/hello_reply
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/link as intent_link
 import genesis_prime/game/intent/unit as intent_unit
+import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_life
@@ -96,26 +92,22 @@ import genesis_prime/game/routing
 import genesis_prime/game/shown
 import genesis_prime/game/strike
 import genesis_prime/game/world_entry
-import genesis_prime/hand_off.{type Holder, SessionKey, Take}
-import genesis_prime/login/guid
+import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/create_character
 import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/message/game_hello_reply.{type GameHelloReply}
 import genesis_prime/message/world_message
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{
   type ConnectionEffect, type ConnectionEvent, type ConnectionInput,
   type ConnectionRule, type ConnectionStep, type Effect, type Event, type Now,
-  type Outcome, type TimerId, type WatchId, Effects, LogDebug, LogWarning,
-  OwnEffect, OwnEvent, Stopping, TimerFired, WatchEnded, Woken, Write,
+  type Outcome, type TimerId, type WatchId, Effects, LogWarning, OwnEffect,
+  OwnEvent, Stopping, TimerFired, WatchEnded, Woken, Write,
 }
-import genesis_prime/store.{AccountId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/result
 import gleam/set
 
 /// The rule's name in a recording's header and in the server's tree.
@@ -142,10 +134,7 @@ pub opaque type State {
 /// must hold what a client sends at its rate through that
 /// (`genesis_prime/client_connection.bucket`).
 pub fn longest_wait_ms(ask_deadline_ms ask_deadline_ms: Int) -> Int {
-  2
-  * ask_deadline_ms
-  + connection_login.claim_wait_ms
-  * connection_login.claim_retries
+  2 * ask_deadline_ms + game_link.claim_wait_ms * game_link.claim_retries
 }
 
 /// The rule as its connection shell runs it.
@@ -172,30 +161,43 @@ pub fn step(
           []
         })
       {
-        Connect(connection:, peer:, seed:) -> #(
-          Connected(Session(
-            settings:,
-            link: client_connection.link(
-              connection:,
-              peer:,
-              seed:,
-              bucket: settings.rate,
+        Connect(connection:, peer:, seed:) -> {
+          let #(linking, outs) =
+            game_link.accepted(settings: connection_state.link_settings(
+              settings,
+            ))
+          let session =
+            Session(
+              settings:,
+              link: client_connection.link(
+                connection:,
+                peer:,
+                seed:,
+                bucket: settings.rate,
+                now: input.now,
+              ),
+              pending: <<>>,
+              linking:,
+              to_link: [],
+              unrelayed_logged: set.new(),
+              unhandled_channels_logged: set.new(),
+              unknown_zones_logged: set.new(),
+              interaction_logged: set.new(),
+              next_whisper: 1,
+              move_seq: 0,
+              held: [],
+              status: NotPlaying,
+            )
+          settled(
+            handled: connection_link_host.carried_out(
+              session:,
               now: input.now,
+              outs:,
+              written: [],
             ),
-            pending: <<>>,
-            cipher: cipher.base(),
-            unhandled_logged: set.new(),
-            unrelayed_logged: set.new(),
-            unhandled_channels_logged: set.new(),
-            unknown_zones_logged: set.new(),
-            interaction_logged: set.new(),
-            next_whisper: 1,
-            move_seq: 0,
-            held: [],
-            status: AwaitingHelloReply,
-          )),
-          Effects([OwnEffect(Write(hello_bytes(settings)))]),
-        )
+            now: input.now,
+          )
+        }
         Bytes(..) | client_connection.Outcome(..) -> #(
           state,
           client_connection.before_accepted(rule: "game"),
@@ -214,10 +216,7 @@ fn connected(
 ) -> #(State, ConnectionStep(Request)) {
   case event {
     OwnEvent(Woken(message: SentBySessions(message:))) ->
-      settled(
-        handled: connection_login.sessions_sent(session:, now:, message:),
-        now:,
-      )
+      settled(handled: sessions_sent(session:, now:, message:), now:)
     OwnEvent(Woken(message: ForUnit(address:, sent:))) ->
       settled(handled: unit_sent(session:, now:, address:, sent:), now:)
     OwnEvent(Woken(message: SentByChat(tell:))) ->
@@ -233,6 +232,7 @@ fn connected(
         session:,
         now:,
         event:,
+        cause: game_link.PeerClosed,
         ending: Ending(log: None, notice: None),
         within_ms: session.settings.ask_deadline_ms,
       )
@@ -242,6 +242,9 @@ fn connected(
         session:,
         now:,
         event:,
+        cause: game_link.SocketFailed(
+          text: client_connection.socket_failed_text(failure),
+        ),
         ending: Ending(
           log: Some(#(LogWarning, client_connection.socket_failed_text(failure))),
           notice: None,
@@ -253,6 +256,7 @@ fn connected(
         session:,
         now:,
         event:,
+        cause: game_link.Stopping,
         ending: Ending(log: None, notice: Some(LostUserServer)),
         within_ms: int.min(
           session.settings.ask_deadline_ms,
@@ -265,16 +269,17 @@ fn connected(
   }
 }
 
-/// An input that ends the connection when it is taken by one that holds a
-/// player in the world: the end is `ending`, after the save of the player's
-/// place within `within_ms`. In any other state it is the same input every
-/// client connection rule takes (`heard`). The game rule takes these inputs
-/// itself, before `client_connection.hear`, which ends the connection at once
-/// for every rule.
+/// An input that ends the connection. With a player in the world the end is `ending`,
+/// after the save of the player's place within `within_ms`. With no player the link rule
+/// ends it for `cause`. Where the character holds a player that holds no place to save
+/// (a wait that saves nothing), it is the same input every client connection rule takes
+/// (`heard`). The game rule takes these inputs itself, before `client_connection.hear`,
+/// which ends the connection at once for every rule.
 fn leaves_or_hears(
   session session: Session,
   now now: Now,
   event event: Event(ConnectionEvent(Message, Answer)),
+  cause cause: game_link.Cause,
   ending ending: Ending,
   within_ms within_ms: Int,
 ) -> #(State, ConnectionStep(Request)) {
@@ -284,7 +289,19 @@ fn leaves_or_hears(
         handled: connection_state.end_with(session:, now:, ending:, within_ms:),
         now:,
       )
-    None -> heard(session:, now:, event:)
+    None ->
+      case game_link.playing(session.linking) {
+        True -> heard(session:, now:, event:)
+        False ->
+          settled(
+            handled: connection_link_host.taken(
+              session:,
+              now:,
+              input: game_link.Ending(cause:),
+            ),
+            now:,
+          )
+      }
   }
 }
 
@@ -314,7 +331,7 @@ fn heard(
         Error(handled) -> settled(handled:, now:)
         Ok(pending) -> {
           let session = Session(..session, pending:)
-          case asking(session.status) {
+          case asking(session) {
             // A frame is taken only once the answer to the ask in flight comes.
             True -> #(Connected(session), Effects([]))
             False ->
@@ -348,7 +365,8 @@ fn settled(
   )
 }
 
-/// What every input of a player decided, finished in one order: the casts whose
+/// What every input of a player decided, finished in one order: what the rest sent the link
+/// delivered, the casts whose
 /// persistence stopped holding ended, each creature told what the player's casts now hold
 /// on it, the sight rechecked and the turn-in completed. The two that follow change no cast
 /// state, so nothing after the tell changes a node.
@@ -359,19 +377,23 @@ fn input_settled(
   connection_quest_turn_in.completing(
     handled: visibility_check.rechecked(
       handled: connection_casting.creatures_told(
-        handled: connection_casting.persisted(handled:, now:),
+        handled: connection_casting.persisted(
+          handled: connection_link_host.delivered(handled:, now:),
+          now:,
+        ),
       ),
     ),
     now:,
   )
 }
 
-/// Whether an ask is in flight, so the frames after the one that asked wait.
-fn asking(status: Status) -> Bool {
-  case status {
-    TakingSessionKey(..)
-    | ClaimingSession(..)
-    | WaitingToClaim(..)
+/// Whether an ask is in flight, so the frames after the one that asked wait: the link's
+/// (`game_link.asking`) or the rest's.
+fn asking(session: Session) -> Bool {
+  game_link.asking(session.linking)
+  || case session.status {
+    ClaimingAgain(..)
+    | WaitingToClaimAgain(..)
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -382,8 +404,7 @@ fn asking(status: Status) -> Bool {
     | TurningIn(..)
     | SavingPlace(..)
     | LeavingMap(..) -> True
-    InCharacterSelect(select:, ..) -> character_select.waiting(select)
-    AwaitingHelloReply | InWorld(..) -> False
+    InWorld(..) | NotPlaying -> False
   }
 }
 
@@ -422,15 +443,6 @@ fn flow(now: Now) -> client_connection.Flow(Session, Frame, FrameError, State) {
   )
 }
 
-/// The hello, in the game wrapper under the base key (genesis_prime/connection/hello).
-fn hello_bytes(settings: Settings) -> BitArray {
-  client_connection.wrapped(
-    GameWrapper,
-    hello.frame(realm_id: settings.realm_id),
-    cipher.base(),
-  )
-}
-
 /// What a connection writes before it ends when the server stops: the notice
 /// that the server failed, so the client leaves its prompt. A stop is no
 /// failure, so no log line comes with it.
@@ -453,7 +465,7 @@ fn handle(
       about: connection_state.about_of(session),
       server: "game",
       frame: whole,
-      cipher: session.cipher,
+      cipher: game_link.cipher(session.linking),
     )
   {
     Settled(handled:) -> handled
@@ -462,36 +474,48 @@ fn handle(
   }
 }
 
-/// What the message in the client's wrapper does: the routing table says
-/// which feature takes it at the connection's stage (genesis_prime/game/routing),
-/// and the feature decides. Before the hello reply any other message ends the
-/// connection; at any later stage a message with no row is logged as unhandled.
+/// What the message in the client's wrapper does. With no player the link rule decides
+/// (genesis_prime/game/link): the routing table says which owner takes it
+/// (genesis_prime/game/routing), and a message with no row is logged as unhandled. With the
+/// character holding the player the table's row sends it on: the link's own messages here
+/// are the host's (`link_message`), and the rest takes the others from inside 0x038C.
 fn inner_message(
   session session: Session,
   now now: Now,
   inner inner: Frame,
 ) -> client_connection.Handled(Session) {
-  case connection_state.standing(session.status) {
-    Busy(text:) -> connection_state.end_for(session:, now:, text:)
-    Greeting -> routed(session:, now:, inner:, stage: routing.BeforeHelloReply)
-    Selecting(..) ->
-      routed(session:, now:, inner:, stage: routing.AtCharacterSelect)
-    Present(..) -> routed(session:, now:, inner:, stage: routing.AtWorld)
+  case game_link.playing(session.linking) {
+    False ->
+      connection_link_host.taken(
+        session:,
+        now:,
+        input: game_link.ClientSent(inner:),
+      )
+    True ->
+      case connection_state.standing(session) {
+        Present(..) -> routed(session:, now:, inner:)
+        Busy(text:) -> connection_state.end_for(session:, now:, text:)
+        Greeting | Selecting(..) ->
+          connection_state.end_for(
+            session:,
+            now:,
+            text: "the link is playing and the rest holds no player",
+          )
+      }
   }
 }
 
-/// A message in the client's wrapper at a stage, given to the owner the table
-/// names, or logged as unhandled when it has no row there. Only the link's own
+/// A message in the client's wrapper with the player in the world, given to the owner the
+/// table names, or logged as unhandled when it has no row there. Only the link's own
 /// messages arrive in the wrapper.
 fn routed(
   session session: Session,
   now now: Now,
   inner inner: Frame,
-  stage stage: routing.Stage,
 ) -> client_connection.Handled(Session) {
   case
     routing.routed(
-      stage:,
+      stage: routing.AtWorld,
       arrival: routing.OnItsOwn,
       message_id: inner.message_id,
     )
@@ -502,23 +526,12 @@ fn routed(
     | Ok(routing.Routed(owner: routing.Character, ..))
     | Ok(routing.Routed(owner: routing.CharacterAfterUnit, ..)) ->
       connection_state.misrouted(session:, now:, inner:)
-    Error(Nil) ->
-      case stage {
-        routing.BeforeHelloReply ->
-          connection_state.end_for(
-            session:,
-            now:,
-            text: "the first message of a game connection is 0x058F, not "
-              <> frame.message_text(inner.message_id),
-          )
-        routing.AtCharacterSelect | routing.AtWorld ->
-          unhandled(session:, message_id: inner.message_id)
-      }
+    Error(Nil) -> unhandled(session:, now:, message_id: inner.message_id)
   }
 }
 
-/// A message of the link's own: its bytes are read into an intent
-/// (genesis_prime/game/intent/link), and a body the client's reader would refuse
+/// A message of the link's own with the player in the world: its bytes are read into an
+/// intent (genesis_prime/game/intent/link), and a body the client's reader would refuse
 /// ends the connection.
 fn link_message(
   session session: Session,
@@ -536,7 +549,10 @@ fn link_message(
   }
 }
 
-/// What the link does with what the client asked of it.
+/// What the link's message means with the player in the world: 0x038C carries the
+/// player's messages, the reports and requests are taken and dropped, and the hello's reply
+/// a second time and the messages of character select and of the play request are not
+/// the client's to send here.
 fn link_intent(
   session session: Session,
   now now: Now,
@@ -544,61 +560,37 @@ fn link_intent(
   intent intent: intent_link.Intent,
 ) -> client_connection.Handled(Session) {
   case intent {
-    intent_link.HelloReplied(reply:) -> hello_message(session:, now:, reply:)
     intent_link.WorldCarried(carried:) ->
       world_carried(session:, now:, carried:)
-    intent_link.CharacterListAsked
-    | intent_link.CharacterCreateAsked(..)
-    | intent_link.CharacterDeleteAsked(..)
-    | intent_link.CharacterRenameAsked(..) ->
-      connection_select.select_message(session:, now:, inner:, intent:)
-    intent_link.PlayAsked(request:) ->
-      connection_select.play_requested(session:, now:, inner:, request:)
     intent_link.Dropped(report:) ->
       connection_dropped.dropped_message(session:, now:, report:)
-  }
-}
-
-/// The client's 0x058F: the first one is the hello's reply, and a second ends
-/// the connection.
-fn hello_message(
-  session session: Session,
-  now now: Now,
-  reply reply: GameHelloReply,
-) -> client_connection.Handled(Session) {
-  case connection_state.standing(session.status) {
-    Greeting -> hello_replied(session:, now:, reply:)
-    Selecting(..) | Present(..) | Busy(..) ->
+    intent_link.HelloReplied(..) ->
       connection_state.end_for(
         session:,
         now:,
         text: "0x058F was sent a second time",
       )
+    intent_link.CharacterListAsked
+    | intent_link.CharacterCreateAsked(..)
+    | intent_link.CharacterDeleteAsked(..)
+    | intent_link.CharacterRenameAsked(..)
+    | intent_link.PlayAsked(..) ->
+      connection_state.misrouted(session:, now:, inner:)
   }
 }
 
-/// A whole frame of a message the rule does not take, logged as unhandled:
-/// a warning the first time its id comes on the connection, and a debug line
-/// for each repeat, since the client sends some of them on every move.
+/// A whole frame of a message the rule does not take with the player in the world: the
+/// link logs it as unhandled, a warning the first time its id comes on the connection and
+/// a debug line for each repeat, since the client sends some of them on every move.
 fn unhandled(
   session session: Session,
+  now now: Now,
   message_id message_id: Int,
 ) -> client_connection.Handled(Session) {
-  let level = case set.contains(session.unhandled_logged, message_id) {
-    True -> LogDebug
-    False -> LogWarning
-  }
-  let session =
-    Session(
-      ..session,
-      unhandled_logged: set.insert(session.unhandled_logged, message_id),
-    )
-  client_connection.unhandled(
+  connection_link_host.taken(
     session:,
-    about: connection_state.about_of(session),
-    server: "game",
-    message_id:,
-    level:,
+    now:,
+    input: game_link.NotTaken(message_id:),
   )
 }
 
@@ -648,11 +640,11 @@ fn world_carried(
         text: "0x038C holds no whole frame: " <> frame.describe(error),
       )
     Ok(Nil), Ok(whole) ->
-      case connection_state.standing(session.status) {
+      case connection_state.standing(session) {
         Present(holder:, entered:) ->
           world_owned(session:, now:, holder:, entered:, whole:)
         Greeting | Selecting(..) | Busy(..) ->
-          unhandled(session:, message_id: whole.message_id)
+          unhandled(session:, now:, message_id: whole.message_id)
       }
   }
 }
@@ -680,7 +672,7 @@ fn world_owned(
     Ok(routing.Routed(owner: routing.Character, reads:, ..))
     | Ok(routing.Routed(owner: routing.CharacterAfterUnit, reads:, ..)) ->
       world_character_intent(session:, now:, holder:, entered:, whole:, reads:)
-    Error(Nil) -> unhandled(session:, message_id: whole.message_id)
+    Error(Nil) -> unhandled(session:, now:, message_id: whole.message_id)
   }
 }
 
@@ -898,67 +890,6 @@ fn character_intent(
   }
 }
 
-/// The client's 0x058F: the connection is keyed from the session key at once,
-/// as the client keys its own (vector.0x14003827c.session_fold), and the
-/// hand-off is asked to take the key.
-fn hello_replied(
-  session session: Session,
-  now now: Now,
-  reply reply: GameHelloReply,
-) -> client_connection.Handled(Session) {
-  case hello_reply.written(reply:) {
-    Error(refusal) ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: hello_reply.describe(refusal:),
-      )
-    Ok(Nil) -> {
-      let assert Ok(key) = guid.from_wire(reply.session_key)
-        as "the reply's session key is 16 bytes"
-      case rekeyed(session_key: reply.session_key) {
-        Error(error) ->
-          connection_state.end_for(
-            session:,
-            now:,
-            text: "the session key makes no cipher: "
-              <> describe_key_error(error),
-          )
-        Ok(keyed) ->
-          connection_state.ask(
-            session: Session(
-              ..session,
-              cipher: keyed,
-              status: TakingSessionKey(account_id: AccountId(reply.account_id)),
-            ),
-            now:,
-            request: AskHandOff(Take(SessionKey(key:))),
-            before: [],
-          )
-      }
-    }
-  }
-}
-
-/// The cipher a game connection is keyed to from the moment the client sends
-/// 0x058F: the base key folded with the 16 bytes of the session key the
-/// message carries (vector.0x14003827c.session_fold). Every frame after that
-/// one, each way, is under it.
-pub fn rekeyed(
-  session_key session_key: BitArray,
-) -> Result(Cipher, cipher.KeyError) {
-  cipher.session_key(bytes: session_key, base_key: cipher.base_key)
-  |> result.try(cipher.new)
-}
-
-fn describe_key_error(error: cipher.KeyError) -> String {
-  case error {
-    cipher.ZeroKey -> "the key is 0, which the client refuses"
-    cipher.SessionKeyNotSixteenBytes(bytes:) ->
-      "the session key is " <> int.to_string(bytes) <> " bytes, not 16"
-  }
-}
-
 /// The ids of the client's messages the rule takes: each row of the routing
 /// table (genesis_prime/game/routing), and 0x025B, the create request that
 /// 0x025C carries. A stage takes some of them: before the hello reply only
@@ -1083,7 +1014,7 @@ fn take_held(
         told:,
       )
     [connection_state.HeldTimer(timer:), ..rest], Some(_) ->
-      case connection_state.standing(session.status) {
+      case connection_state.standing(session) {
         connection_state.Present(..) ->
           take_next(
             handled: connection_quest_turn_in.completing(
@@ -1130,23 +1061,19 @@ fn answered_by_status(
   outcome outcome: Outcome(Answer),
 ) -> client_connection.Handled(Session) {
   case session.status {
-    TakingSessionKey(account_id:) ->
-      connection_login.key_taken(session:, now:, account_id:, outcome:)
-    ClaimingSession(holder:, resume:, retries:) ->
-      connection_login.claim_answered(
+    NotPlaying ->
+      connection_link_host.taken(
         session:,
         now:,
-        holder:,
-        resume:,
-        retries:,
-        outcome:,
+        input: game_link.AskAnswered(outcome:),
       )
-    InCharacterSelect(holder:, select:) ->
-      connection_select.select_answered(
+    ClaimingAgain(holder:, entered:, retries:) ->
+      connection_claim_again.claim_answered(
         session:,
         now:,
         holder:,
-        select:,
+        entered:,
+        retries:,
         outcome:,
       )
     EnteringWorld(holder:, entry:, from:) ->
@@ -1242,7 +1169,7 @@ fn answered_by_status(
         then:,
         outcome:,
       )
-    AwaitingHelloReply | WaitingToClaim(..) | InWorld(..) ->
+    WaitingToClaimAgain(..) | InWorld(..) ->
       connection_state.end_for(
         session:,
         now:,
@@ -1419,8 +1346,26 @@ fn other_timer_fired(
       connection_life.regeneration_due(session:, now:, timer:)
     False, False, False, False, True ->
       connection_departures.due(session:, now:)
-    False, False, False, False, False ->
-      connection_login.claim_wait_over(session:, now:, timer:)
+    False, False, False, False, False -> claim_wait_over(session:, now:, timer:)
+  }
+}
+
+/// The claim timer fired: with the player in the world the claim again's
+/// (`connection/claim_again`), with none the link rule's. A timer the rule did not start
+/// is a bug in either.
+fn claim_wait_over(
+  session session: Session,
+  now now: Now,
+  timer timer: TimerId,
+) -> client_connection.Handled(Session) {
+  case game_link.playing(session.linking) {
+    True -> connection_claim_again.claim_wait_over(session:, now:, timer:)
+    False ->
+      connection_link_host.taken(
+        session:,
+        now:,
+        input: game_link.TimerDue(timer:),
+      )
   }
 }
 
@@ -1443,8 +1388,35 @@ fn watch_ended(
             session: connection_chat.with_chat(session:, chat: updated),
             effects:,
           )
-        Error(Nil) -> connection_login.own_watch_ended(session:, now:, watch:)
+        Error(Nil) -> connection_claim_again.watch_ended(session:, now:, watch:)
       }
-    None -> connection_login.own_watch_ended(session:, now:, watch:)
+    None ->
+      case game_link.playing(session.linking) {
+        True -> connection_claim_again.watch_ended(session:, now:, watch:)
+        False ->
+          connection_link_host.taken(
+            session:,
+            now:,
+            input: game_link.WatchEnded(watch:),
+          )
+      }
+  }
+}
+
+/// What Sessions sent the connection: with a player in the world the claim again's
+/// (`connection/claim_again`), with none the link rule's.
+fn sessions_sent(
+  session session: Session,
+  now now: Now,
+  message message: account_session.Outgoing,
+) -> client_connection.Handled(Session) {
+  case game_link.playing(session.linking) {
+    True -> connection_claim_again.sessions_sent(session:, now:, message:)
+    False ->
+      connection_link_host.taken(
+        session:,
+        now:,
+        input: game_link.SessionsSent(message:),
+      )
   }
 }

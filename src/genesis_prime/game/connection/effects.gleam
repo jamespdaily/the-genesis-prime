@@ -7,7 +7,6 @@ import genesis_prime/client_connection.{type Request, AskMap, AskStore, Continue
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/camp
 import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/character_select
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/chat as connection_chat
@@ -66,15 +65,6 @@ pub type Decided {
   /// cancelled and the place saved, the map's run is asked to take the player
   /// out, and 0x0594 is written (the camp's finish).
   LeavesWorld
-}
-
-pub fn from_select(effect: character_select.Effect) -> Decided {
-  case effect {
-    character_select.Send(frame:) -> ToClient(frame:)
-    character_select.Warn(text:) -> Warning(text:)
-    character_select.Ask(request:) ->
-      Asks(request: AskStore(store.Select(request)))
-  }
 }
 
 pub fn from_camp(effect: camp.Effect) -> Decided {

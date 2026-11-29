@@ -55,7 +55,7 @@ pub fn due(
   session session: Session,
   now now: Now,
 ) -> client_connection.Handled(Session) {
-  case connection_state.standing(session.status) {
+  case connection_state.standing(session) {
     Present(holder:, entered:) -> leaving(session:, now:, holder:, entered:)
     Busy(..) -> Continue(session, again(session:))
     Greeting | Selecting(..) -> Continue(session, [])
