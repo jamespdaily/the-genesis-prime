@@ -200,6 +200,7 @@ genesis_prime/shared/amp_spec shared
 genesis_prime/shared/appearance shared
 genesis_prime/shared/area shared
 genesis_prime/shared/cast_bar_kind shared
+genesis_prime/shared/character_address shared
 genesis_prime/shared/chat_channel shared
 genesis_prime/shared/chat_tell shared
 genesis_prime/shared/class_resource shared
@@ -291,6 +292,8 @@ genesis_prime/table/loader/store data
 genesis_prime/table/loader/tbl_file data
 genesis_prime/terrain data
 genesis_prime/unit/message unit
+genesis_prime/unit/out unit
+genesis_prime/unit/state unit
 genesis_prime/wire_recording platform
 genesis_prime/wire_recording/fixture platform
 genesis_prime/wire_recording/recorder platform
