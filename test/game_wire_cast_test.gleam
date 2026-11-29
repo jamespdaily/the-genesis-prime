@@ -3684,11 +3684,16 @@ pub fn a_player_that_arrives_beside_an_ally_after_its_esper_walked_away_shows_th
   // told to the third player after the end, by the one sender, so the third player's read of
   // the move bounds the 0x811, which is among the frames read by then or never written.
   driven_time.advance(time:, ms: 10_000)
-  let #(_, _) =
+  let #(_, second_have) =
     game_client.read_until(game: second, have: second_have, found: fn(frames) {
       absorptions_in(frames:, unit: medic) == [0]
     })
   walk_to(game: second, z: 3.0, clock: 1)
+  // The move went over the Medic's own socket, and the settled read below pings the third's:
+  // the bytes may still be on their way to the Medic's connection, which no mailbox shows
+  // the barrier. The Medic's settled read takes its pong after its connection has taken the
+  // move.
+  let #(_, _) = read_settled(time:, game: second, have: second_have)
   // The read must hold the 0x811 and the move.
   let #(until_end, _) =
     await_settled(

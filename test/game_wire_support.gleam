@@ -1166,7 +1166,12 @@ pub fn read_after_the_map_and_the_creature_took_it(
 /// pong: the connection has written what that last round gave it. The numbers 1 and 2 are the
 /// connection's own pings, each read to its own pong.
 ///
-/// Its limit: a hop through a process that is no participant (a forwarder, a gate, a
+/// Its first limit: the pings are the reading connection's own, so they show that connection
+/// has taken what the test sent on that socket. An input the test sent on another connection's
+/// socket may still be bytes on their way, which no mailbox shows the barrier: a settled read
+/// of the sending game comes first.
+///
+/// Its second limit: a hop through a process that is no participant (a forwarder, a gate, a
 /// registry) is invisible to the barrier, so news held there is not waited for.
 /// `server_tree.outside_the_clock` names those the server's own tree starts, and none of them
 /// sits on a map's send to a connection or a creature, so in the real server a frame made by
