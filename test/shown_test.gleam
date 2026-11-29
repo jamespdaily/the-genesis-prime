@@ -10,6 +10,7 @@
 //// - Dominion 166 and Exile 167 are the two player factions (`start_place`).
 
 import character_tables
+import facts_support
 import fixture_tables
 import genesis_prime/game/held_state
 import genesis_prime/game/player_state.{type PlayerState, PlayerState}
@@ -1134,29 +1135,29 @@ pub fn facts_hold_the_talkable_creatures_and_objects_as_of_the_units_now_test() 
       #(4, ShownPlayer(state: player_state_support.a_player())),
       #(5, ShownCreature(..from, hostile_to: hostile)),
     ])
-  let facts = shown.facts(picture:, now_ms: 2000)
-  assert dict.keys(facts) |> list.sort(int.compare) == [1, 2, 3, 4, 5]
+  let facts = facts_support.at(picture:, now_ms: 2000)
+  assert dict.keys(facts.units) |> list.sort(int.compare) == [1, 2, 3, 4, 5]
     as "every unit of the picture is held, a player too"
-  let assert Ok(shown.Creature(talkable: moving)) = dict.get(facts, 1)
+  let assert Ok(shown.Creature(talkable: moving)) = dict.get(facts.units, 1)
     as "a running creature is held as a creature"
   assert moving.place
     == start_place.moved(place: start, x: 0.0, y: 0.0, z: -13.0)
     as "a creature running at 10 a second from 1000 ms is 10 along from its start (z -3) after a second, at z -13"
   assert moving.alive as "a creature that lives is alive"
   assert moving.hit_radius == 3.0 as "the radius is its display's"
-  let assert Ok(shown.Creature(talkable: dead)) = dict.get(facts, 2)
+  let assert Ok(shown.Creature(talkable: dead)) = dict.get(facts.units, 2)
     as "a dead creature is held"
   assert !dead.alive as "a creature the news says died is not alive"
-  let assert Ok(shown.Object(talkable: object)) = dict.get(facts, 3)
+  let assert Ok(shown.Object(talkable: object)) = dict.get(facts.units, 3)
     as "a static object is held as an object"
   assert object.alive as "a static object is never created dead"
   assert object.hit_radius == 0.5 as "the radius is its display's"
-  assert dict.get(facts, 4) == Ok(shown.AnotherPlayer)
+  assert dict.get(facts.units, 4) == Ok(shown.AnotherPlayer)
     as "another player is held as no creature or object"
-  let assert Ok(shown.Creature(talkable: foe)) = dict.get(facts, 5)
+  let assert Ok(shown.Creature(talkable: foe)) = dict.get(facts.units, 5)
     as "a hostile creature is held"
   assert foe.hostile_to == hostile
     as "which factions the creature is Hostile to is held for the click's disposition check"
-  assert shown.facts(picture:, now_ms: 1000) != facts
+  assert facts_support.at(picture:, now_ms: 1000) != facts
     as "the facts are those of the time asked, not of the picture alone"
 }

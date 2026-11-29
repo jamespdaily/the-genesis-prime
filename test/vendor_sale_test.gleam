@@ -29,6 +29,7 @@
 
 import character_intent_support
 import character_tables
+import facts_support
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/connection/encrypted_frame
@@ -204,7 +205,7 @@ fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
       faction: shown.Dominion,
       place: connection_support.entry_place(),
     ),
-    facts: shown.facts(picture: scene.picture, now_ms: 0),
+    facts: facts_support.at(picture: scene.picture, now_ms: 0),
     tables: scene.tables,
     vendors: scene.vendors,
     logged: scene.logged,

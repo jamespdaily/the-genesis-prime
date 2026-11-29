@@ -8,6 +8,7 @@
 //// - Another quest is turned in at him once a row of his `questIdReceive01` names it.
 
 import character_intent_support
+import facts_support
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/game/currency.{type Currencies}
@@ -137,7 +138,7 @@ pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
       faction: shown.Exile,
       place: connection_support.entry_place(),
     ),
-    facts: shown.facts(picture: scene.picture, now_ms: 0),
+    facts: facts_support.at(picture: scene.picture, now_ms: 0),
     progress: Progress(experience: scene.experience, level: scene.level),
     currencies: credits(total: scene.credits),
     item_proficiencies: scene.proficiencies,

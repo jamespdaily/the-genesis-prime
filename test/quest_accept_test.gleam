@@ -31,6 +31,7 @@
 
 import character_intent_support
 import character_tables
+import facts_support
 import fixture_tables
 import genesis_prime/game/quest.{
   type Asker, type Taken, type Verdict, Acceptable, Asker, NotRead, Refused,
@@ -1197,7 +1198,7 @@ pub fn retry_takes_only_a_botched_quest_test() -> Nil {
         item(item2_id: 4861, location: 1, bag_index: 0),
       ]),
       standing: quest_request_support.standing(),
-      facts: dict.new(),
+      facts: facts_support.none(),
       tables: tables,
       now_ms: 0,
       logged: set.new(),
@@ -1274,7 +1275,7 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
           items: [item(item2_id: 4861, location: 1, bag_index: 0)],
         ),
         standing: quest_request_support.standing(),
-        facts: dict.new(),
+        facts: facts_support.none(),
         tables: tables,
         now_ms: 0,
         logged: set.new(),
@@ -1364,7 +1365,7 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
       ),
       asker: unchanged,
       standing: quest_request_support.standing(),
-      facts: dict.new(),
+      facts: facts_support.none(),
       tables: character_tables.shared(),
       now_ms: 0,
       logged: set.new(),
@@ -1381,7 +1382,7 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
       ),
       asker: unchanged,
       standing: quest_request_support.standing(),
-      facts: dict.new(),
+      facts: facts_support.none(),
       tables: character_tables.shared(),
       now_ms: 0,
       logged: first.logged,
@@ -1396,7 +1397,7 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
       ),
       asker: unchanged,
       standing: quest_request_support.standing(),
-      facts: dict.new(),
+      facts: facts_support.none(),
       tables: character_tables.shared(),
       now_ms: 0,
       logged: second.logged,
@@ -1422,7 +1423,7 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
       ),
       asker: from_item,
       standing: quest_request_support.standing(),
-      facts: dict.new(),
+      facts: facts_support.none(),
       tables: character_tables.shared(),
       now_ms: 0,
       logged: set.new(),
@@ -1458,7 +1459,7 @@ fn took_in(
     asked: character_intent_support.quest(message_id:, body:),
     asker: asker,
     standing: quest_request_support.standing(),
-    facts: shown.facts(picture:, now_ms: 0),
+    facts: facts_support.at(picture:, now_ms: 0),
     tables: character_tables.shared(),
     now_ms: 0,
     logged: set.new(),

@@ -326,7 +326,7 @@ fn talked_to(
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
 ) -> Result(Talked, Declined) {
   use fact <- result.try(
-    dict.get(facts, unit_id) |> result.replace_error(NotShown(unit_id:)),
+    dict.get(facts.units, unit_id) |> result.replace_error(NotShown(unit_id:)),
   )
   use talkable <- result.try(case fact {
     shown.Creature(talkable:) | shown.Object(talkable:) -> Ok(talkable)
@@ -434,7 +434,7 @@ pub fn vendor_opened(
   reach reach_check: ReachCheck,
 ) -> Result(Vendor, VendorRefusal) {
   use fact <- result.try(
-    dict.get(facts, unit_id)
+    dict.get(facts.units, unit_id)
     |> result.replace_error(VendorRefusal(
       unit_id:,
       code: vendor_no_vendor,

@@ -30,7 +30,6 @@ import genesis_prime/game/connection/state.{
 } as connection_state
 import genesis_prime/game/connection/vendor_trade
 import genesis_prime/game/interaction
-import genesis_prime/game/movement
 import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/vendor_trade as trade_rule
@@ -57,11 +56,11 @@ pub fn sale_message(
       items: entered.character.items,
       currencies: entered.character.currencies,
       opened: entered.character.vendor,
-      life: entered.life,
+      life: facts.life,
       player: interaction.Player(
         race_id: entered.character.loaded.race_id,
         faction:,
-        place: movement.place(state: entered.movement),
+        place: facts.place,
       ),
       facts:,
       tables: session.settings.tables,

@@ -33,6 +33,7 @@
 import character_intent_support
 import character_support
 import character_tables
+import facts_support
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/game/character.{type Buyback, Buyback, BuybackEntry}
@@ -132,7 +133,7 @@ fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
       faction: shown.Dominion,
       place: connection_support.entry_place(),
     ),
-    facts: shown.facts(
+    facts: facts_support.at(
       picture: vendor_support.picture_with_walker(gap: scene.gap),
       now_ms: 0,
     ),
@@ -225,7 +226,7 @@ fn taken_back(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
       faction: shown.Dominion,
       place: connection_support.entry_place(),
     ),
-    facts: shown.facts(
+    facts: facts_support.at(
       picture: vendor_support.picture_with_walker(gap: scene.gap),
       now_ms: 0,
     ),

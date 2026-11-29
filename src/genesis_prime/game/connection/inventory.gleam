@@ -38,6 +38,7 @@ import genesis_prime/game/equip_requirement
 import genesis_prime/game/gear
 import genesis_prime/game/inventory
 import genesis_prime/game/reward_property
+import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
@@ -68,12 +69,13 @@ pub fn item_message(
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
+  facts facts: Facts,
   asked asked: inventory.Asked,
 ) -> client_connection.Handled(Session) {
   case
     inventory.take(
       items: entered.character.items,
-      life: entered.life,
+      life: facts.life,
       tables: session.settings.tables,
       wearer: wearer_of(tables: session.settings.tables, entered:),
       // The value world entry sent in 0x92C.

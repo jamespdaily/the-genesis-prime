@@ -99,9 +99,9 @@ import genesis_prime/game/currency
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{type Progress, Already, Lowering, Progress}
-import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/quest_log
+import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
@@ -123,12 +123,13 @@ pub fn chat_message(
   session session: Session,
   now now: Now,
   entered entered: world_entry.Entered,
+  facts facts: Facts,
   asked asked: chat.Asked,
 ) -> client_connection.Handled(Session) {
   case connection_chat.chat_message(session:, entered:, asked:) {
     connection_chat.Taken(handled:) -> handled
     connection_chat.Command(session:, written:, command:) ->
-      run(session:, now:, written:, command:)
+      run(session:, now:, facts:, written:, command:)
   }
 }
 
@@ -137,6 +138,7 @@ pub fn chat_message(
 fn run(
   session session: Session,
   now now: Now,
+  facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   command command: dev_command.Command,
 ) -> client_connection.Handled(Session) {
@@ -173,7 +175,8 @@ fn run(
       given(session:, now:, written:, item2_id:, count:)
     dev_command.CompleteQuest(quest2_id:) ->
       completed(session:, now:, written:, quest_id: quest2_id.value)
-    dev_command.Go(destination:) -> went(session:, now:, written:, destination:)
+    dev_command.Go(destination:) ->
+      went(session:, now:, facts:, written:, destination:)
   }
 }
 
@@ -550,18 +553,19 @@ const completed_state = 3
 fn went(
   session session: Session,
   now now: Now,
+  facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   destination destination: dev_command.Destination,
 ) -> client_connection.Handled(Session) {
   case session.status {
     InWorld(holder:, entered:) ->
-      case player_life.state(life: entered.life) {
+      case player_life.state(life: facts.life) {
         player_life.Dead -> refused(session:, written:, text: dead_text)
         player_life.Alive ->
           case
             dev_command.place_of(
               destination:,
-              facing: movement.facing(state: entered.movement),
+              facing: start_place.facing(facts.place),
               tables: session.settings.tables,
             )
           {
@@ -569,8 +573,7 @@ fn went(
               refused(session:, written:, text: dev_command.describe(refusal:))
             Ok(place) ->
               case
-                start_place.world_id(place)
-                == start_place.world_id(movement.place(state: entered.movement))
+                start_place.world_id(place) == start_place.world_id(facts.place)
               {
                 True -> placed(session:, now:, written:, place:)
                 False ->

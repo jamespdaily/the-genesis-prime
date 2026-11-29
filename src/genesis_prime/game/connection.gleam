@@ -104,7 +104,6 @@ import genesis_prime/step.{
 }
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
-import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -609,9 +608,9 @@ fn world_owned(
       link_message(session:, now:, inner: whole)
     Ok(routing.Routed(owner: routing.Unit, ..)) ->
       world_unit_message(session:, now:, holder:, entered:, whole:)
-    Ok(routing.Routed(owner: routing.Character, reads:, ..))
-    | Ok(routing.Routed(owner: routing.CharacterAfterUnit, reads:, ..)) ->
-      world_character_intent(session:, now:, holder:, entered:, whole:, reads:)
+    Ok(routing.Routed(owner: routing.Character, ..))
+    | Ok(routing.Routed(owner: routing.CharacterAfterUnit, ..)) ->
+      world_character_intent(session:, now:, holder:, entered:, whole:)
     Error(Nil) -> unhandled(session:, now:, message_id: whole.message_id)
   }
 }
@@ -709,15 +708,14 @@ fn world_unit_intent(
 
 /// A message of the character's: its bytes are read into an intent
 /// (genesis_prime/game/intent/character), and a body the client's reader would
-/// refuse ends the connection. The unit facts the row names are read from the
-/// units now, once, and given to the character's rule with the intent.
+/// refuse ends the connection. The facts of the unit are read once, now, and given to the
+/// character's rule with the intent.
 fn world_character_intent(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
   whole whole: Frame,
-  reads reads: List(routing.Fact),
 ) -> client_connection.Handled(Session) {
   case intent.for_character(message_id: whole.message_id, body: whole.body) {
     Error(intent_reader.NotTheOwners(..)) ->
@@ -729,16 +727,15 @@ fn world_character_intent(
         text: intent_reader.describe(refusal:),
       )
     Ok(intent) -> {
-      // A feature that takes facts is given the units as they stand, never an
-      // empty stand-in. A row names the picture when its rule reads it; the
-      // quest's rule takes the facts for all six messages (it reads them for the
-      // two that start a quest), so it is given them whatever the row says. The
-      // other features that read nothing do not take the facts at all.
-      let facts = case intent, list.contains(reads, routing.PictureFact) {
-        intent_character.Quest(..), _ | _, True ->
-          shown.facts(picture: entered.shown, now_ms: now.monotonic_ms)
-        _, False -> dict.new()
-      }
+      // Every character rule is given the units, the player's life and its place as
+      // they stand now, never an empty stand-in.
+      let facts =
+        shown.facts(
+          picture: entered.shown,
+          life: entered.life,
+          place: movement.place(state: entered.movement),
+          now_ms: now.monotonic_ms,
+        )
       character_intent(session:, now:, holder:, entered:, facts:, intent:)
     }
   }
@@ -755,7 +752,13 @@ fn character_intent(
 ) -> client_connection.Handled(Session) {
   case intent {
     intent_character.Chat(asked:) ->
-      connection_dev_command.chat_message(session:, now:, entered:, asked:)
+      connection_dev_command.chat_message(
+        session:,
+        now:,
+        entered:,
+        facts:,
+        asked:,
+      )
     intent_character.LevelUpReplayed(asked:) ->
       connection_level_up.take_message(session:, now:, entered:, asked:)
     intent_character.ActionSetSaved(save:) ->
@@ -790,6 +793,7 @@ fn character_intent(
         now:,
         holder:,
         entered:,
+        facts:,
         asked:,
       )
     intent_character.Purchase(buy:) ->

@@ -49,6 +49,7 @@
 ////   which is part of its address (genesis_prime/step `Creature`).
 
 import genesis_prime/game/held_state.{type HeldState}
+import genesis_prime/game/player_life.{type Life}
 import genesis_prime/game/player_state.{type PlayerState, PlayerState}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group.{type Unit, Unit}
@@ -303,13 +304,26 @@ pub type Fact {
   AnotherPlayer
 }
 
-/// The units a character feature reads, by unit id, as they stand at one time.
-pub type Facts =
-  Dict(Int, Fact)
+/// What the rules of the character read of the unit, as it stands at one time: the
+/// units of its picture by unit id, and the player's own life and place (which holds the
+/// way it faces, `start_place.facing`).
+pub type Facts {
+  Facts(units: Dict(Int, Fact), life: Life, place: Place)
+}
 
-/// The facts of every unit of the picture at monotonic time `now_ms`.
-pub fn facts(picture picture: Picture, now_ms now_ms: Int) -> Facts {
-  dict.map_values(picture, fn(_, shown) { fact_of(shown:, now_ms:) })
+/// The facts of every unit of the picture at monotonic time `now_ms`, with the player's own
+/// `life` and `place`.
+pub fn facts(
+  picture picture: Picture,
+  life life: Life,
+  place place: Place,
+  now_ms now_ms: Int,
+) -> Facts {
+  Facts(
+    units: dict.map_values(picture, fn(_, shown) { fact_of(shown:, now_ms:) }),
+    life:,
+    place:,
+  )
 }
 
 /// The faction of a character, by its Faction2 id (Dominion 166, Exile 167), or

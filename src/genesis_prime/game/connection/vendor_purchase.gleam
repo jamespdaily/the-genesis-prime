@@ -28,7 +28,6 @@ import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/state.{type Session, Buying, Session} as connection_state
 import genesis_prime/game/connection/vendor_trade
 import genesis_prime/game/interaction
-import genesis_prime/game/movement
 import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_trade as trade_rule
@@ -53,7 +52,7 @@ pub fn purchase_message(
   facts facts: Facts,
   buy buy: vendor_purchase_message.VendorPurchase,
 ) -> client_connection.Handled(Session) {
-  let player = player_of(entered:)
+  let player = player_of(entered:, facts:)
   taken(
     session:,
     now:,
@@ -65,7 +64,7 @@ pub fn purchase_message(
       items: entered.character.items,
       currencies: entered.character.currencies,
       opened: entered.character.vendor,
-      life: entered.life,
+      life: facts.life,
       player:,
       facts:,
       tables: session.settings.tables,
@@ -86,7 +85,7 @@ pub fn buy_back_message(
   facts facts: Facts,
   back back: VendorBuyback,
 ) -> client_connection.Handled(Session) {
-  let player = player_of(entered:)
+  let player = player_of(entered:, facts:)
   taken(
     session:,
     now:,
@@ -99,7 +98,7 @@ pub fn buy_back_message(
       currencies: entered.character.currencies,
       opened: entered.character.vendor,
       buyback: entered.character.buyback,
-      life: entered.life,
+      life: facts.life,
       player:,
       facts:,
       tables: session.settings.tables,
@@ -111,13 +110,16 @@ pub fn buy_back_message(
 }
 
 /// The player the buyer is.
-fn player_of(entered entered: world_entry.Entered) -> interaction.Player {
+fn player_of(
+  entered entered: world_entry.Entered,
+  facts facts: Facts,
+) -> interaction.Player {
   let assert Ok(faction) = shown.faction_of(entered.unit.tail.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
   interaction.Player(
     race_id: entered.character.loaded.race_id,
     faction:,
-    place: movement.place(state: entered.movement),
+    place: facts.place,
   )
 }
 

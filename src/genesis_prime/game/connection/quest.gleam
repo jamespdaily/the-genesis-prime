@@ -11,7 +11,6 @@ import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/interaction
-import genesis_prime/game/movement
 import genesis_prime/game/quest
 import genesis_prime/game/quest_log
 import genesis_prime/game/shown.{type Facts}
@@ -55,7 +54,7 @@ pub fn quest_message(
       standing: interaction.Player(
         race_id: entered.character.loaded.race_id,
         faction:,
-        place: movement.place(state: entered.movement),
+        place: facts.place,
       ),
       facts:,
       tables:,

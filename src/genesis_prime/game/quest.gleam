@@ -1333,7 +1333,7 @@ pub fn in_reach(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
-  list.any(dict.values(facts), fn(fact) {
+  list.any(dict.values(facts.units), fn(fact) {
     case fact {
       shown.Creature(talkable:) | shown.Object(talkable:) ->
         talkable_in_reach(talkable:, quest_id:, quest_ids:, standing:, tables:)

@@ -385,7 +385,7 @@ fn in_range(
   tables tables: table_store.Tables,
 ) -> Bool {
   let assert Ok(shown.Creature(talkable: shown.Talkable(place:, hit_radius:, ..))) =
-    dict.get(facts, window.unit_id)
+    dict.get(facts.units, window.unit_id)
     as "vendor_trade.opened passed, so the vendor's unit is a shown creature"
   interaction.within(
     player:,

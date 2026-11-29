@@ -13,7 +13,6 @@ import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/quest as connection_quest
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/interaction
-import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/quest
 import genesis_prime/game/shown.{type Facts}
@@ -39,7 +38,7 @@ pub fn interaction_message(
       player: interaction.Player(
         race_id: entered.character.loaded.race_id,
         faction: faction,
-        place: movement.place(state: entered.movement),
+        place: facts.place,
       ),
       facts:,
       tables: session.settings.tables,
