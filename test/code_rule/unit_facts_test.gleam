@@ -4,10 +4,10 @@
 //// source of the facts a rule takes.
 
 import code_rule/planted
-import code_rule/source.{type SourceFile, SourceFile}
+import code_rule/source.{SourceFile}
 import code_rule/unit_facts
 import genesis_prime/game/routing.{
-  CharacterAfterUnit, LifeFact, Link, PictureFact, PlaceFact, Unit,
+  CharacterAfterUnit, LifeFact, Link, PictureFact, Unit,
 }
 import gleam/int
 import gleam/list

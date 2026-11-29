@@ -13,8 +13,7 @@
 ////   (`dropped_support`).
 //// - The reader of the client stops with 0x80070026 when a body ends inside a
 ////   field (`character_message_vector_test`), so a body cut short is refused,
-////   except where the body is empty, or ends in a whole frame that the frame's
-////   own reader checks (a row says which).
+////   except where the body is empty (a row says so).
 //// - The routing table (`genesis_prime/game/routing`) is the second source of
 ////   the rows: the link's ids in it are exactly the rows here.
 
@@ -31,6 +30,7 @@ import genesis_prime/message/world_message.{WorldMessage}
 import gleam/bit_array
 import gleam/int
 import gleam/list
+import gleam/result
 import message_support
 import owned_test
 
@@ -40,12 +40,6 @@ type Cut {
   Refused
   /// The body is empty, so there is no byte to cut.
   NothingToCut
-  /// The body ends in a whole frame, which the reader takes to the end of the
-  /// body: a shorter frame still decodes, and the frame's own reader refuses it
-  /// when the connection reads it (0x038C).
-  FrameLeftToItsReader
-  /// The carrier's frame is cut, so it holds no whole frame (0x025C).
-  CarrierFrameCut
 }
 
 type Row {
@@ -138,7 +132,7 @@ fn rows() -> List(Row) {
           inner_frame: inner_frame_of_0x7e0(),
         )),
       ),
-      FrameLeftToItsReader,
+      Refused,
       "opcode.0x38c: 5 bits, then the whole frame of 0x7e0",
     ),
     Row(
@@ -163,7 +157,7 @@ fn rows() -> List(Row) {
           ),
         ),
       ),
-      CarrierFrameCut,
+      Refused,
       "opcode.0x25c carries the frame of vector.opcode.0x25b.body",
     ),
     Row(
@@ -196,79 +190,79 @@ fn rows() -> List(Row) {
       Refused,
       "vector.opcode.0x7dd.body",
     ),
-    recorded(0x023C, fn(report) {
+    recorded(message_id: 0x023C, report: fn(report) {
       case report {
         dropped.Watchdog(..) -> True
         _ -> False
       }
     }),
-    recorded(0x0240, fn(report) {
+    recorded(message_id: 0x0240, report: fn(report) {
       case report {
         dropped.FrameTime(..) -> True
         _ -> False
       }
     }),
-    recorded(0x023F, fn(report) {
+    recorded(message_id: 0x023F, report: fn(report) {
       case report {
         dropped.Network(..) -> True
         _ -> False
       }
     }),
-    recorded(0x023E, fn(report) {
+    recorded(message_id: 0x023E, report: fn(report) {
       case report {
         dropped.Graphics(..) -> True
         _ -> False
       }
     }),
-    recorded(0x023D, fn(report) {
+    recorded(message_id: 0x023D, report: fn(report) {
       case report {
         dropped.Statistic(..) -> True
         _ -> False
       }
     }),
-    recorded(0x0241, fn(report) {
+    recorded(message_id: 0x0241, report: fn(report) {
       case report {
         dropped.PreGame(..) -> True
         _ -> False
       }
     }),
-    recorded(0x012B, fn(report) {
+    recorded(message_id: 0x012B, report: fn(report) {
       case report {
         dropped.Setting(..) -> True
         _ -> False
       }
     }),
-    recorded(0x0180, fn(report) {
+    recorded(message_id: 0x0180, report: fn(report) {
       case report {
         dropped.Scanbot(..) -> True
         _ -> False
       }
     }),
-    recorded(0x03ED, fn(report) {
+    recorded(message_id: 0x03ED, report: fn(report) {
       case report {
         dropped.OwnAuctions(..) -> True
         _ -> False
       }
     }),
-    recorded(0x03EC, fn(report) {
+    recorded(message_id: 0x03EC, report: fn(report) {
       case report {
         dropped.OwnCommodityOrders(..) -> True
         _ -> False
       }
     }),
-    recorded(0x0269, fn(report) {
+    recorded(message_id: 0x0269, report: fn(report) {
       case report {
         dropped.CreddExchange(..) -> True
         _ -> False
       }
     }),
-    recorded(0x018F, fn(report) {
+    recorded(message_id: 0x018F, report: fn(report) {
       case report {
         dropped.Trade(..) -> True
         _ -> False
       }
     }),
-    recorded(0x0570, fn(report) {
+    recorded(message_id: 0x0570, report: fn(report) {
       case report {
         dropped.InputKeySet(..) -> True
         _ -> False
@@ -302,20 +296,6 @@ pub fn every_row_of_the_routing_table_the_link_owns_decodes_to_its_intent_or_is_
         assert refused_as_undecoded(cut_decode(row), row.message_id)
           as { named <> " cut short is refused under its own id" }
       }
-      FrameLeftToItsReader -> {
-        assert cut_decode(row)
-          == Ok(
-            link.WorldCarried(WorldMessage(
-              send_kind: 3,
-              inner_frame: cut_short(inner_frame_of_0x7e0()),
-            )),
-          )
-          as { named <> " cut short still decodes, its frame being the rest" }
-      }
-      CarrierFrameCut -> {
-        assert holds_no_frame(cut_decode(row))
-          as { named <> " cut short holds no whole frame" }
-      }
     }
   })
   // The rows are the table's rows of the link, no more and no fewer.
@@ -323,8 +303,9 @@ pub fn every_row_of_the_routing_table_the_link_owns_decodes_to_its_intent_or_is_
     [OnItsOwn, InsideWorldMessage]
     |> list.flat_map(fn(arrival) {
       list.filter(routing.message_ids(arrival:), fn(message_id) {
-        routing.placed(arrival:, message_id:)
-        |> result_owner
+        result.map(routing.placed(arrival:, message_id:), fn(routed) {
+          routed.owner
+        })
         == Ok(routing.Link)
       })
     })
@@ -332,9 +313,9 @@ pub fn every_row_of_the_routing_table_the_link_owns_decodes_to_its_intent_or_is_
   assert owned
     == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
     as "the link's rows of the routing table are the rows of this test"
-  assert link.decode(message_id: 0x0637, body: <<>>)
-    == Error(link.NotTheLinks(message_id: 0x0637))
-    as "0x0637, the player's movement, is the unit's and not the link's"
+  assert link.decode(message_id: 0x0167, body: <<>>)
+    == Error(link.NotTheLinks(message_id: 0x0167))
+    as "0x0167, the sale of junk, has an empty body and is the character's, not the link's"
 }
 
 fn refused_as_undecoded(
@@ -344,21 +325,5 @@ fn refused_as_undecoded(
   case outcome {
     Error(link.NotDecoded(undecoded)) -> undecoded.message_id == message_id
     _ -> False
-  }
-}
-
-fn holds_no_frame(outcome: Result(link.Intent, link.Refusal)) -> Bool {
-  case outcome {
-    Error(link.CarrierHoldsNoFrame(..)) -> True
-    _ -> False
-  }
-}
-
-fn result_owner(
-  placed: Result(routing.Routed, Nil),
-) -> Result(routing.Owner, Nil) {
-  case placed {
-    Ok(routed) -> Ok(routed.owner)
-    Error(Nil) -> Error(Nil)
   }
 }

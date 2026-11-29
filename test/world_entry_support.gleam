@@ -244,15 +244,12 @@ fn loaded_answer(
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
 ) -> #(world_entry.State, world_entry.Loaded) {
-  let assert Ok(body) = play_character.encode(PlayCharacter(character_id: 42))
-    as "a character id fits the message"
-  let assert Ok(#(state, _asks)) =
+  let #(state, _asks) =
     world_entry.take(
       account_id: AccountId(7),
-      body:,
+      request: PlayCharacter(character_id: 42),
       now_unix_ms: connection_rule_support.unix_ms_of_filetime(filetime:),
     )
-    as "the client's request to play decodes"
   let assert Ok(loaded) =
     world_entry.loaded(
       state:,
