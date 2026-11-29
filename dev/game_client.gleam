@@ -16,7 +16,7 @@ import frame_reader
 import genesis_prime/connection/cipher.{type Cipher}
 import genesis_prime/connection/encrypted_frame.{ClientWrapper}
 import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/connection as game_connection
+import genesis_prime/game/link as game_link
 import genesis_prime/message/ability_hold
 import genesis_prime/message/ability_tiers
 import genesis_prime/message/action_set
@@ -132,7 +132,7 @@ pub fn new(
 /// The cipher the client keys from the session key right after sending 0x58F
 /// (HandleLoginGameServerHello 0x140038120).
 pub fn session_cipher(session_key session_key: BitArray) -> Cipher {
-  let assert Ok(session) = game_connection.rekeyed(session_key:)
+  let assert Ok(session) = game_link.rekeyed(session_key:)
     as "the session key makes a cipher"
   session
 }

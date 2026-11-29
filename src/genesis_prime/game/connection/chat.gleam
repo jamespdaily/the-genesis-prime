@@ -34,10 +34,9 @@ import genesis_prime/client_connection.{
 }
 import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{
-  type Session, AwaitingHelloReply, Buying, ClaimingSession, EnteringWorld,
-  Granting, InCharacterSelect, InWorld, LeavingMap, MovingItem, SavingPlace,
-  Selling, Session, SpendingCharge, Summoning, TakingSessionKey, TurningIn,
-  WaitingToClaim,
+  type Session, Buying, ClaimingAgain, EnteringWorld, Granting, InWorld,
+  LeavingMap, MovingItem, NotPlaying, SavingPlace, Selling, Session,
+  SpendingCharge, Summoning, TurningIn, WaitingToClaimAgain,
 } as connection_state
 import genesis_prime/game/dev_command
 import genesis_prime/game/world_entry
@@ -142,11 +141,9 @@ pub fn summoning(
     | SavingPlace(..)
     | LeavingMap(..)
     | EnteringWorld(..)
-    | ClaimingSession(..)
-    | WaitingToClaim(..)
-    | InCharacterSelect(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) ->
+    | ClaimingAgain(..)
+    | WaitingToClaimAgain(..)
+    | NotPlaying ->
       connection_state.end_for(
         session:,
         now:,

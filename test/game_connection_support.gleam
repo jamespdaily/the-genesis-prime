@@ -24,6 +24,7 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{type Settings, Settings}
 import genesis_prime/game/limited_action_set
+import genesis_prime/game/link as game_link
 import genesis_prime/game/move_stamp
 import genesis_prime/game/objective
 import genesis_prime/game/start_place.{type Place}
@@ -3842,8 +3843,11 @@ pub fn session_in(status status: state.Status) -> state.Session {
       now: step.Now(monotonic_ms: 0, filetime: 0),
     ),
     pending: <<>>,
-    cipher: cipher.base(),
-    unhandled_logged: set.new(),
+    linking: game_link.accepted(
+      settings: state.link_settings(settings),
+      connection: ConnectionId(1),
+    ).0,
+    to_link: [],
     unrelayed_logged: set.new(),
     unhandled_channels_logged: set.new(),
     unknown_zones_logged: set.new(),

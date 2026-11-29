@@ -34,7 +34,7 @@
 
 import genesis_prime/client_connection.{type Request, Continue}
 import genesis_prime/game/connection/state.{
-  type Session, Busy, Greeting, Present, Selecting,
+  type Session, Busy, NoPlayer, Present,
 } as connection_state
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/departures
@@ -55,10 +55,10 @@ pub fn due(
   session session: Session,
   now now: Now,
 ) -> client_connection.Handled(Session) {
-  case connection_state.standing(session.status) {
+  case connection_state.standing(session) {
     Present(holder:, entered:) -> leaving(session:, now:, holder:, entered:)
     Busy(..) -> Continue(session, again(session:))
-    Greeting | Selecting(..) -> Continue(session, [])
+    NoPlayer -> Continue(session, [])
   }
 }
 

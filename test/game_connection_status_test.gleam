@@ -6,13 +6,11 @@
 import cast_support
 import game_connection_support as support
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/character_select
 import genesis_prime/game/connection/state.{
-  type Status, AwaitingHelloReply, Buying, Camped, ClaimingSession,
-  EnteringWorld, FromCharacterSelect, Granting, InCharacterSelect, InWorld,
-  Leaving, LeavingMap, MovingItem, Playing, ResumeSelect, ResumeWorld,
-  SavingPlace, Selling, SpendingCharge, Summoning, TakingSessionKey,
-  ToCharacterSelect, TurningIn, WaitingToClaim,
+  type Status, Buying, Camped, ClaimingAgain, EnteringWorld, FromCharacterSelect,
+  Granting, InWorld, Leaving, LeavingMap, MovingItem, NotPlaying, Playing,
+  SavingPlace, Selling, SpendingCharge, Summoning, ToCharacterSelect, TurningIn,
+  WaitingToClaimAgain,
 } as connection_state
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience
@@ -90,42 +88,18 @@ fn rows(entered entered: world_entry.Entered) -> List(Row) {
       now_unix_ms: 0,
     )
   [
-    Row("the hello is sent", AwaitingHelloReply, False, False),
-    Row(
-      "the session key is taken",
-      TakingSessionKey(AccountId(7)),
-      False,
-      False,
-    ),
-    Row(
-      "a first claim, to character select",
-      ClaimingSession(holder:, resume: ResumeSelect, retries: 0),
-      False,
-      False,
-    ),
-    Row(
-      "a claim again, to character select, waits on its timer",
-      WaitingToClaim(holder:, resume: ResumeSelect, retries: 0),
-      False,
-      False,
-    ),
+    Row("the link holds the connection", NotPlaying, False, False),
     Row(
       "a claim again, to the world",
-      ClaimingSession(holder:, resume: ResumeWorld(entered:), retries: 1),
+      ClaimingAgain(holder:, entered:, retries: 1),
       True,
       False,
     ),
     Row(
       "a claim again, to the world, waits on its timer",
-      WaitingToClaim(holder:, resume: ResumeWorld(entered:), retries: 1),
+      WaitingToClaimAgain(holder:, entered:, retries: 1),
       True,
       True,
-    ),
-    Row(
-      "character select",
-      InCharacterSelect(holder:, select: character_select.new()),
-      False,
-      False,
     ),
     Row(
       "the world entry asks the store",

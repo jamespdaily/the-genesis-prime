@@ -1,0 +1,951 @@
+//// The link's rule (the Design of #1483, 4.1 and 4.2): the stages of the
+//// client's login with no player in the world: the hello, the session key, the
+//// claim on Sessions and its wait, and character select. A pure rule: a state
+//// and an input in, the new state and what to carry out out.
+////
+//// ```
+//// accepted ─▶ AwaitingHelloReply ─0x058F─▶ TakingSessionKey ─Taken─▶ ClaimingSession
+////        ClaimingSession ─Claimed─▶ InCharacterSelect ─0x07DD─▶ Playing (to the character)
+////        ClaimingSession ─NotRunning─▶ WaitingToClaim ─claim timer─▶ ClaimingSession
+////        Playing ─ToSelect, Refused─▶ InCharacterSelect
+//// ```
+////
+//// - The host (genesis_prime/game/connection) reads the bytes, charges the rate, numbers
+////   each ask, writes each effect and delivers each `Out` in order; the rule decides.
+//// - The rule keeps its stage, the cipher and the ids already logged as unhandled.
+//// - `Playing` is the stage while the character holds the player: the host takes every
+////   input there but the character's `ToSelect` and `Refused` and `NotTaken`, so any
+////   other input is a bug.
+//// - A claim made again with the player in the world is the host's, with the player.
+
+import genesis_prime/account_session
+import genesis_prime/character/message as character_message
+import genesis_prime/client_connection.{
+  type Answer, type Request, AskHandOff, AskSessions, AskStore, FromHandOff,
+  FromMap, FromSessions, FromStore,
+}
+import genesis_prime/connection/cipher.{type Cipher}
+import genesis_prime/connection/encrypted_frame.{GameWrapper}
+import genesis_prime/connection/frame.{type Frame, Frame}
+import genesis_prime/connection/hello
+import genesis_prime/game/character_select
+import genesis_prime/game/dropped
+import genesis_prime/game/hello_reply
+import genesis_prime/game/intent
+import genesis_prime/game/intent/link as intent_link
+import genesis_prime/game/intent/reader as intent_reader
+import genesis_prime/game/routing
+import genesis_prime/hand_off.{type Holder, SessionKey, Take}
+import genesis_prime/link/message as link_message
+import genesis_prime/login/guid
+import genesis_prime/message/bit_stream
+import genesis_prime/message/disconnect_notice.{DisconnectNotice}
+import genesis_prime/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/message/game_hello_reply.{type GameHelloReply}
+import genesis_prime/message/world_message.{type WorldMessage}
+import genesis_prime/step.{
+  type ConnectionEffect, type ConnectionId, type Effect, type LogLevel, type Now,
+  type Outcome, type TimerId, type WatchId, OwnEffect, StartTimer, Stop, TimerId,
+  Unwatch, Watch, WatchId, Write,
+}
+import genesis_prime/store.{type AccountId}
+import genesis_prime/table/loader/store as table_store
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/set.{type Set}
+
+/// How long the link waits before it claims again after Sessions ended or was
+/// not running. A restarted Sessions is started by its supervisor at once, so a
+/// short wait finds it; the client's screen shows nothing meanwhile.
+pub const claim_wait_ms = 100
+
+/// How many times a claim that finds Sessions not running is made again. With the
+/// wait, it bounds how long a client waits on its prompt: half a second.
+pub const claim_retries = 5
+
+/// The watch on Sessions: the connection's only one. A watch that ends is forgotten by
+/// the shell, and one dropped with `Unwatch` leaves nothing behind, so the id is free
+/// whenever a claim opens it again.
+pub const sessions_watch = WatchId(1)
+
+/// The timer the connection waits on before it claims again; one runs at a time.
+pub const claim_timer = TimerId(1)
+
+/// What the client's account is told when a newer login holds the session, as the
+/// log line says.
+pub const taken_over_text = "a newer login of the account holds the session"
+
+/// What the link is made with, built by the host from its settings.
+pub type Settings {
+  Settings(
+    /// The realm's id: the hello's, and the character list's.
+    realm_id: Int,
+    /// The number of characters the list is told the account may have.
+    max_characters: Int,
+    /// The slots the client counts (character select's `listed`).
+    character_slots: Int,
+    /// The client's tables, which a create request and the list read.
+    tables: table_store.Tables,
+    /// The credits a new character starts with.
+    starting_credits: Int,
+  )
+}
+
+/// Where the link is: the stages of the Design's table 4.2 that have no player.
+pub type Stage {
+  /// The hello is sent; 0x058F is awaited.
+  AwaitingHelloReply
+  /// The hand-off is asked to take the session key; `account_id` is the one the
+  /// reply named, checked against the holder the hand-off gives.
+  TakingSessionKey(account_id: AccountId)
+  /// Sessions is asked to make the connection the account's session, and its
+  /// answer is awaited; `retries` counts how often Sessions was not running.
+  ClaimingSession(holder: Holder, retries: Int)
+  /// The link waits on the claim timer before it asks again. No ask is out.
+  WaitingToClaim(holder: Holder, retries: Int)
+  /// The client is in character select, which holds its own state.
+  InCharacterSelect(holder: Holder, select: character_select.State)
+  /// The character holds the player of `holder`'s account.
+  Playing(holder: Holder)
+}
+
+/// The link's state: its settings, stage, cipher and the unhandled-message log.
+pub opaque type State {
+  State(
+    settings: Settings,
+    /// The id of the connection, which the claim on Sessions names.
+    connection: ConnectionId,
+    stage: Stage,
+    /// The cipher the connection's frames are read and written under: the base
+    /// key's until 0x058F re-keys it.
+    cipher: Cipher,
+    /// The ids of the messages already logged as unhandled: the first of an id is
+    /// a warning, a repeat a debug line.
+    unhandled_logged: Set(Int),
+  )
+}
+
+/// Why the connection ends, as the host hears it.
+pub type Cause {
+  /// The client closed the socket: no log line, nothing written.
+  PeerClosed
+  /// The socket failed: a warning with `text`, nothing written.
+  SocketFailed(text: String)
+  /// The server is stopping: the client is told it failed, with no log line.
+  Stopping
+  /// The client broke the protocol, or sent bytes that are no frame: an error
+  /// line with `text`, nothing written.
+  Broken(text: String)
+}
+
+/// What the link takes.
+pub type Input {
+  /// A whole message in the client's wrapper, opened by the host.
+  ClientSent(inner: Frame)
+  /// The outcome of the ask the link made last.
+  AskAnswered(outcome: Outcome(Answer))
+  /// What Sessions sent the connection (`SentBySessions`).
+  SessionsSent(message: account_session.Outgoing)
+  /// The end of a watch.
+  WatchEnded(watch: WatchId)
+  /// A timer fired.
+  TimerDue(timer: TimerId)
+  /// A cause that ends the connection with no player.
+  Ending(cause: Cause)
+  /// What the character sent.
+  CharacterSent(message: link_message.Message)
+  /// A whole message the host does not take at a stage the host holds, for the
+  /// link's log of ids already logged as unhandled.
+  NotTaken(message_id: Int)
+}
+
+/// What the link decided, in order, for the host to carry out.
+pub type Out {
+  /// A write, watch, timer or stop, as the shell takes it. A write is already
+  /// in the game wrapper under the cipher the rule holds.
+  Do(effect: Effect(ConnectionEffect(Request)))
+  /// A log line; the host says whom it is about.
+  Log(level: LogLevel, text: String)
+  /// A whole frame of a message the link does not take, logged as unhandled.
+  Unhandled(message_id: Int, level: LogLevel)
+  /// The ask that ends the step: the host numbers it with the settings' deadline.
+  Ask(request: Request)
+  /// A message for the character, delivered at once after the effects before it.
+  ToCharacter(message: character_message.Message)
+}
+
+/// A connection just accepted: the first state and the hello, in the game
+/// wrapper under the base key (genesis_prime/connection/hello).
+pub fn accepted(
+  settings settings: Settings,
+  connection connection: ConnectionId,
+) -> #(State, List(Out)) {
+  let base = cipher.base()
+  #(
+    State(
+      settings:,
+      connection:,
+      stage: AwaitingHelloReply,
+      cipher: base,
+      unhandled_logged: set.new(),
+    ),
+    [
+      Do(
+        OwnEffect(
+          Write(client_connection.wrapped(
+            GameWrapper,
+            hello.frame(realm_id: settings.realm_id),
+            base,
+          )),
+        ),
+      ),
+    ],
+  )
+}
+
+/// One input in, the new state and what to carry out, in order. The host sends the
+/// stages with no player every input; at `Playing` it sends only the character's `ToSelect`
+/// and `Refused` and `NotTaken`, and any other input there is a bug of the host that ends
+/// the connection.
+pub fn step(
+  state state: State,
+  now now: Now,
+  input input: Input,
+) -> #(State, List(Out)) {
+  case input {
+    ClientSent(inner:) -> client_sent(state:, inner:)
+    AskAnswered(outcome:) -> answered(state:, now:, outcome:)
+    SessionsSent(message:) -> sessions_sent(state:, message:)
+    WatchEnded(watch:) -> watch_ended(state:, watch:)
+    TimerDue(timer:) -> timer_due(state:, timer:)
+    Ending(cause:) -> ending(state:, cause:)
+    CharacterSent(message:) -> character_sent(state:, message:)
+    NotTaken(message_id:) ->
+      case state.stage {
+        Playing(..) -> unhandled(state:, message_id:)
+        AwaitingHelloReply
+        | TakingSessionKey(..)
+        | ClaimingSession(..)
+        | WaitingToClaim(..)
+        | InCharacterSelect(..) -> end_for(state:, text: not_here_text)
+      }
+  }
+}
+
+/// The text of an end for an input the host sends the link only at another stage.
+const not_here_text = "the link took an input at a stage that does not take it"
+
+/// A whole message from the client, by the stage: before the hello reply only 0x058F is
+/// taken; while an ask is out or the claim waits no frame is taken; in character select
+/// the routing table says which owner takes it.
+fn client_sent(state state: State, inner inner: Frame) -> #(State, List(Out)) {
+  case state.stage {
+    AwaitingHelloReply -> hello_awaited(state:, inner:)
+    TakingSessionKey(..) | ClaimingSession(..) ->
+      end_for(state:, text: "a frame was taken while an ask was out")
+    WaitingToClaim(..) ->
+      end_for(
+        state:,
+        text: "a frame was taken while the claim waited on its timer",
+      )
+    InCharacterSelect(holder:, ..) -> selected(state:, holder:, inner:)
+    Playing(..) -> end_for(state:, text: not_here_text)
+  }
+}
+
+/// A message in character select, given to the owner the routing table names, or logged
+/// as unhandled when it has no row there.
+fn selected(
+  state state: State,
+  holder holder: Holder,
+  inner inner: Frame,
+) -> #(State, List(Out)) {
+  case
+    routing.routed(
+      stage: routing.AtCharacterSelect,
+      arrival: routing.OnItsOwn,
+      message_id: inner.message_id,
+    )
+  {
+    Ok(routing.Routed(owner: routing.Link, ..)) ->
+      case intent.for_link(message_id: inner.message_id, body: inner.body) {
+        Error(refusal) ->
+          end_for(state:, text: intent_reader.describe(refusal:))
+        Ok(intent) -> select_intent(state:, holder:, intent:)
+      }
+    Ok(routing.Routed(..)) -> end_for(state:, text: misrouted_text(inner:))
+    Error(Nil) -> unhandled(state:, message_id: inner.message_id)
+  }
+}
+
+/// What the link does with what the client asked of it in character select.
+fn select_intent(
+  state state: State,
+  holder holder: Holder,
+  intent intent: intent_link.Intent,
+) -> #(State, List(Out)) {
+  let settings = state.settings
+  case intent {
+    intent_link.CharacterListAsked ->
+      select_step(
+        state:,
+        holder:,
+        step: character_select.started(account_id: holder.account_id),
+      )
+    intent_link.CharacterCreateAsked(request:) ->
+      select_step(
+        state:,
+        holder:,
+        step: character_select.create_requested(
+          account_id: holder.account_id,
+          request:,
+          tables: settings.tables,
+          character_slots: settings.character_slots,
+          starting_credits: settings.starting_credits,
+        ),
+      )
+    intent_link.CharacterDeleteAsked(request:) ->
+      select_step(
+        state:,
+        holder:,
+        step: character_select.delete_requested(
+          account_id: holder.account_id,
+          request:,
+        ),
+      )
+    intent_link.CharacterRenameAsked(request:) ->
+      select_step(
+        state:,
+        holder:,
+        step: character_select.rename_requested(
+          account_id: holder.account_id,
+          request:,
+        ),
+      )
+    intent_link.PlayAsked(request:) -> #(
+      State(..state, stage: Playing(holder:)),
+      [ToCharacter(character_message.Start(holder:, request:))],
+    )
+    intent_link.HelloReplied(..) ->
+      end_for(state:, text: "0x058F was sent a second time")
+    intent_link.WorldCarried(carried:) ->
+      case world_inner(carried:) {
+        Ok(whole) -> unhandled(state:, message_id: whole.message_id)
+        Error(unopened) -> end_for(state:, text: describe_unopened(unopened:))
+      }
+    intent_link.Dropped(report:) ->
+      case dropped.take(report:, tables: settings.tables, character_id: None) {
+        Ok(Nil) -> #(state, [])
+        Error(refusal) -> end_for(state:, text: dropped.describe(refusal:))
+      }
+  }
+}
+
+/// Why 0x038C holds no frame the client could have sent.
+pub type Unopened {
+  /// A kind the client never writes (opcode.0x38c.send_kind).
+  KindNeverWritten(unwritten: client_connection.Unwritten)
+  /// A body that holds no whole frame.
+  HoldsNoWholeFrame(error: frame.FrameError)
+}
+
+/// The sentence that ends the connection for a 0x038C that cannot be opened.
+pub fn describe_unopened(unopened unopened: Unopened) -> String {
+  case unopened {
+    KindNeverWritten(unwritten:) ->
+      client_connection.describe_unwritten(unwritten:)
+    HoldsNoWholeFrame(error:) ->
+      "0x038C holds no whole frame: " <> frame.describe(error)
+  }
+}
+
+/// The whole frame inside 0x038C, or why there is none. The link and the rule that takes
+/// the player's messages open it the same way.
+pub fn world_inner(carried carried: WorldMessage) -> Result(Frame, Unopened) {
+  case
+    routing.send_kind_written(send_kind: carried.send_kind),
+    frame.parse(carried.inner_frame)
+  {
+    Error(unwritten), _ -> Error(KindNeverWritten(unwritten:))
+    Ok(Nil), Error(error) -> Error(HoldsNoWholeFrame(error:))
+    Ok(Nil), Ok(whole) -> Ok(whole)
+  }
+}
+
+/// Character select's new state and what it decided, as the link's outputs.
+fn select_step(
+  state state: State,
+  holder holder: Holder,
+  step selected: #(character_select.State, List(character_select.Effect)),
+) -> #(State, List(Out)) {
+  #(
+    State(..state, stage: InCharacterSelect(holder:, select: selected.0)),
+    list.map(selected.1, select_out(state:, effect: _)),
+  )
+}
+
+/// What character select's effect is as the link's output: a write under the cipher, a
+/// warning as a log line, the ask as the store's.
+fn select_out(
+  state state: State,
+  effect effect: character_select.Effect,
+) -> Out {
+  case effect {
+    character_select.Send(frame:) -> write(state:, frame:)
+    character_select.Warn(text:) -> Log(level: step.LogWarning, text:)
+    character_select.Ask(request:) ->
+      Ask(request: AskStore(store.Select(request)))
+  }
+}
+
+/// A write of `frame` in the game wrapper under the cipher the link holds.
+fn write(state state: State, frame frame: Frame) -> Out {
+  Do(
+    OwnEffect(
+      Write(client_connection.wrapped(GameWrapper, frame, state.cipher)),
+    ),
+  )
+}
+
+/// A whole frame of a message the link does not take, logged as unhandled: a warning the
+/// first time its id comes on the connection, a debug line for each repeat.
+fn unhandled(
+  state state: State,
+  message_id message_id: Int,
+) -> #(State, List(Out)) {
+  let level = case set.contains(state.unhandled_logged, message_id) {
+    True -> step.LogDebug
+    False -> step.LogWarning
+  }
+  #(
+    State(
+      ..state,
+      unhandled_logged: set.insert(state.unhandled_logged, message_id),
+    ),
+    [Unhandled(message_id:, level:)],
+  )
+}
+
+/// The connection ends after 0x036A with the reason, and a log line saying why.
+fn told(
+  state state: State,
+  reason reason: DisconnectReason,
+  level level: LogLevel,
+  text text: String,
+) -> #(State, List(Out)) {
+  #(state, [
+    Log(level:, text:),
+    write(state:, frame: notice_frame(reason:)),
+    Do(Stop),
+  ])
+}
+
+/// The server is stopping while an ask is out: the client is told, with no log line.
+fn stopped(state state: State) -> #(State, List(Out)) {
+  #(state, [
+    write(state:, frame: notice_frame(reason: disconnect_reason.LostUserServer)),
+    Do(Stop),
+  ])
+}
+
+/// The answer to the ask in flight, by the stage that made it.
+fn answered(
+  state state: State,
+  now now: Now,
+  outcome outcome: Outcome(Answer),
+) -> #(State, List(Out)) {
+  case state.stage {
+    TakingSessionKey(account_id:) -> key_taken(state:, account_id:, outcome:)
+    ClaimingSession(holder:, retries:) ->
+      claim_answered(state:, holder:, retries:, outcome:)
+    InCharacterSelect(holder:, select:) ->
+      select_answered(state:, now:, holder:, select:, outcome:)
+    AwaitingHelloReply | WaitingToClaim(..) | Playing(..) ->
+      end_for(state:, text: "an answer came when no ask was out")
+  }
+}
+
+/// The hand-off's answer to taking the session key: the holder, whose account Sessions is
+/// asked to claim, or a client that is told it is disconnected.
+fn key_taken(
+  state state: State,
+  account_id account_id: AccountId,
+  outcome outcome: Outcome(Answer),
+) -> #(State, List(Out)) {
+  case outcome {
+    step.Answer(FromHandOff(hand_off.Taken(holder:))) ->
+      case hello_reply.names_handed_off(named: account_id, holder:) {
+        Ok(Nil) -> claim(state:, holder:, retries: 0)
+        Error(refusal) -> end_for(state:, text: hello_reply.describe(refusal:))
+      }
+    step.Answer(FromHandOff(hand_off.NoHolder)) ->
+      told(
+        state:,
+        reason: disconnect_reason.AccountDisconnected,
+        level: step.LogWarning,
+        text: "the hand-off does not hold the session key",
+      )
+    step.Answer(FromHandOff(hand_off.Kept))
+    | step.Answer(FromHandOff(hand_off.AlreadyHeld))
+    | step.Answer(FromStore(..))
+    | step.Answer(FromSessions(..))
+    | step.Answer(FromMap(..)) ->
+      told(
+        state:,
+        reason: disconnect_reason.LostUserServer,
+        level: step.LogError,
+        text: "the hand-off's answer is none a Take gets",
+      )
+    step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
+      told(
+        state:,
+        reason: disconnect_reason.LostUserServer,
+        level: step.LogWarning,
+        text: client_connection.without_answer(who: "the hand-off", outcome:),
+      )
+    step.StoppedWaiting -> stopped(state:)
+  }
+}
+
+/// Opens a watch on Sessions and asks it to make this connection the account's session.
+/// The watch is opened with every claim, so a restarted Sessions is watched again.
+fn claim(
+  state state: State,
+  holder holder: Holder,
+  retries retries: Int,
+) -> #(State, List(Out)) {
+  #(State(..state, stage: ClaimingSession(holder:, retries:)), [
+    Do(Watch(watch: sessions_watch, target: step.Sessions)),
+    Ask(
+      request: AskSessions(account_session.Claim(
+        account: holder.account_id,
+        connection: state.connection,
+      )),
+    ),
+  ])
+}
+
+/// Sessions' answer to the claim: `Claimed` puts the client in a new character select.
+/// `TakenOver` means a newer login holds the slot: the connection ends as a takeover does.
+/// Sessions not running is waited out up to `claim_retries` times, with the watch dropped;
+/// any other failure of the ask tells the client the server failed, as the store's do.
+fn claim_answered(
+  state state: State,
+  holder holder: Holder,
+  retries retries: Int,
+  outcome outcome: Outcome(Answer),
+) -> #(State, List(Out)) {
+  case outcome {
+    step.Answer(FromSessions(account_session.Claimed)) -> #(
+      State(
+        ..state,
+        stage: InCharacterSelect(holder:, select: character_select.new()),
+      ),
+      [],
+    )
+    step.Answer(FromSessions(account_session.TakenOver)) -> taken_over(state:)
+    step.Answer(FromStore(..))
+    | step.Answer(FromHandOff(..))
+    | step.Answer(FromMap(..)) ->
+      told(
+        state:,
+        reason: disconnect_reason.LostUserServer,
+        level: step.LogError,
+        text: "Sessions' answer is none a claim gets",
+      )
+    step.NotRunning if retries < claim_retries -> #(
+      State(..state, stage: WaitingToClaim(holder:, retries: retries + 1)),
+      [Do(Unwatch(watch: sessions_watch)), claim_timer_started()],
+    )
+    step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
+      told(
+        state:,
+        reason: disconnect_reason.LostUserServer,
+        level: step.LogWarning,
+        text: client_connection.without_answer(who: "Sessions", outcome:),
+      )
+    step.StoppedWaiting -> stopped(state:)
+  }
+}
+
+fn claim_timer_started() -> Out {
+  Do(OwnEffect(StartTimer(timer: claim_timer, after_ms: claim_wait_ms)))
+}
+
+/// A newer login of the account holds the session: the client is told its account was
+/// disconnected (0x036A reason 19) and the connection ends.
+fn taken_over(state state: State) -> #(State, List(Out)) {
+  told(
+    state:,
+    reason: disconnect_reason.AccountDisconnected,
+    level: step.LogInfo,
+    text: taken_over_text,
+  )
+}
+
+/// The store's answer to character select's ask: the failures every store ask shares tell
+/// the client the server failed; any other answer is character select's to take.
+fn select_answered(
+  state state: State,
+  now now: Now,
+  holder holder: Holder,
+  select select: character_select.State,
+  outcome outcome: Outcome(Answer),
+) -> #(State, List(Out)) {
+  let settings = state.settings
+  let failed = fn(level, text) {
+    told(state:, reason: disconnect_reason.LostUserServer, level:, text:)
+  }
+  case outcome {
+    step.Answer(FromStore(store.Unavailable)) ->
+      failed(step.LogWarning, "the store is unavailable")
+    step.Answer(FromStore(store.ForSelect(answer))) ->
+      select_taken(state:, holder:, taken: case answer {
+        store.Listed(characters:) ->
+          character_select.listed(
+            select,
+            characters:,
+            filetime: now.filetime,
+            realm_id: settings.realm_id,
+            max_characters: settings.max_characters,
+            character_slots: settings.character_slots,
+            tables: settings.tables,
+          )
+        store.Created(answer:) -> character_select.created(select, answer)
+        store.Deleted(answer:) -> character_select.deleted(select, answer)
+        store.Renamed(answer:) -> character_select.renamed(select, answer)
+      })
+    step.Answer(FromStore(store.ForLogin(..)))
+    | step.Answer(FromStore(store.ForWorld(..)))
+    | step.Answer(FromStore(store.ForMove(..)))
+    | step.Answer(FromStore(store.ForItems(..))) ->
+      select_taken(state:, holder:, taken: Error(Nil))
+    step.Answer(FromHandOff(..)) ->
+      failed(step.LogError, "the hand-off's answer is none a store ask gets")
+    step.Answer(FromSessions(..)) ->
+      failed(step.LogError, "Sessions' answer is none a store ask gets")
+    step.Answer(FromMap(..)) ->
+      failed(step.LogError, "a map's answer is none a store ask gets")
+    step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
+      failed(
+        step.LogWarning,
+        client_connection.without_answer(who: "the store", outcome:),
+      )
+    step.StoppedWaiting -> stopped(state:)
+  }
+}
+
+/// What character select made of the store's answer: its new state and effects, or, for
+/// an answer it has no ask for, the client told the server failed.
+fn select_taken(
+  state state: State,
+  holder holder: Holder,
+  taken taken: Result(
+    #(character_select.State, List(character_select.Effect)),
+    Nil,
+  ),
+) -> #(State, List(Out)) {
+  case taken {
+    Ok(selected) -> select_step(state:, holder:, step: selected)
+    Error(Nil) ->
+      told(
+        state:,
+        reason: disconnect_reason.LostUserServer,
+        level: step.LogError,
+        text: "the store's answer is none character select asked for",
+      )
+  }
+}
+
+/// What Sessions sent the connection: `TakenOver` tells the client its account was
+/// disconnected and ends the connection. `Claimed` is an answer, never sent, and is a bug,
+/// as is a takeover before the connection has claimed.
+fn sessions_sent(
+  state state: State,
+  message message: account_session.Outgoing,
+) -> #(State, List(Out)) {
+  case message, state.stage {
+    account_session.TakenOver, InCharacterSelect(..)
+    | account_session.TakenOver, ClaimingSession(..)
+    | account_session.TakenOver, WaitingToClaim(..)
+    -> taken_over(state:)
+    account_session.TakenOver, AwaitingHelloReply
+    | account_session.TakenOver, TakingSessionKey(..)
+    -> end_for(state:, text: "Sessions sent a takeover before the claim")
+    account_session.TakenOver, Playing(..) ->
+      end_for(state:, text: not_here_text)
+    account_session.Claimed, _ ->
+      end_for(state:, text: "Sessions sent an answer as a message")
+  }
+}
+
+/// The end of a watch the link opened: Sessions' in character select starts the wait on
+/// the claim timer, then claims again. Any other is a watch the rule did not open.
+fn watch_ended(
+  state state: State,
+  watch watch: WatchId,
+) -> #(State, List(Out)) {
+  case state.stage, watch {
+    InCharacterSelect(holder:, ..), id if id == sessions_watch -> #(
+      State(..state, stage: WaitingToClaim(holder:, retries: 0)),
+      [claim_timer_started()],
+    )
+    InCharacterSelect(..), _
+    | AwaitingHelloReply, _
+    | TakingSessionKey(..), _
+    | ClaimingSession(..), _
+    | WaitingToClaim(..), _
+    | Playing(..), _
+    -> end_for(state:, text: "a watch the rule did not open ended")
+  }
+}
+
+/// The claim timer fired: the link claims again. A timer the rule did not start, or one
+/// that fires when the link is not waiting on it, is a bug.
+fn timer_due(state state: State, timer timer: TimerId) -> #(State, List(Out)) {
+  case state.stage {
+    WaitingToClaim(holder:, retries:) if timer == claim_timer ->
+      claim(state:, holder:, retries:)
+    WaitingToClaim(..)
+    | AwaitingHelloReply
+    | TakingSessionKey(..)
+    | ClaimingSession(..)
+    | InCharacterSelect(..)
+    | Playing(..) ->
+      end_for(state:, text: "a timer the rule did not start fired")
+  }
+}
+
+/// A cause that ends the connection with no player.
+fn ending(state state: State, cause cause: Cause) -> #(State, List(Out)) {
+  case state.stage, cause {
+    Playing(..), _ -> end_for(state:, text: not_here_text)
+    AwaitingHelloReply, _
+    | TakingSessionKey(..), _
+    | ClaimingSession(..), _
+    | WaitingToClaim(..), _
+    | InCharacterSelect(..), _
+    ->
+      case cause {
+        PeerClosed -> #(state, [Do(Stop)])
+        SocketFailed(text:) -> #(state, [
+          Log(level: step.LogWarning, text:),
+          Do(Stop),
+        ])
+        Broken(text:) -> end_for(state:, text:)
+        Stopping -> stopped(state:)
+      }
+  }
+}
+
+/// What the character sent: the play is over and the client is in character select again
+/// (`ToSelect`, after the frames), or world entry refused it (`Refused`: a warning,
+/// 0x0162 and the list asked for again). The link holds no player at any other stage, so
+/// either there is a bug.
+fn character_sent(
+  state state: State,
+  message message: link_message.Message,
+) -> #(State, List(Out)) {
+  case state.stage, message {
+    Playing(holder:), link_message.ToSelect(frames:) -> #(
+      State(
+        ..state,
+        stage: InCharacterSelect(holder:, select: character_select.new()),
+      ),
+      list.map(frames, fn(frame) { write(state:, frame:) }),
+    )
+    Playing(holder:), link_message.Refused(character_id:, warning:) -> {
+      let #(select, effects) =
+        character_select.play_refused(
+          account_id: holder.account_id,
+          character_id:,
+        )
+      #(State(..state, stage: InCharacterSelect(holder:, select:)), [
+        Log(level: step.LogWarning, text: warning),
+        ..list.map(effects, select_out(state:, effect: _))
+      ])
+    }
+    AwaitingHelloReply, _
+    | TakingSessionKey(..), _
+    | ClaimingSession(..), _
+    | WaitingToClaim(..), _
+    | InCharacterSelect(..), _
+    ->
+      end_for(
+        state:,
+        text: "the character sent a message while the link held no player",
+      )
+  }
+}
+
+/// A message before the hello reply: the routing table gives the link 0x058F alone here
+/// (genesis_prime/game/routing), and any other message ends the connection.
+fn hello_awaited(
+  state state: State,
+  inner inner: Frame,
+) -> #(State, List(Out)) {
+  case
+    routing.routed(
+      stage: routing.BeforeHelloReply,
+      arrival: routing.OnItsOwn,
+      message_id: inner.message_id,
+    )
+  {
+    Ok(routing.Routed(owner: routing.Link, ..)) ->
+      case intent.for_link(message_id: inner.message_id, body: inner.body) {
+        Ok(intent_link.HelloReplied(reply:)) -> hello_replied(state:, reply:)
+        Ok(intent_link.WorldCarried(..))
+        | Ok(intent_link.CharacterListAsked)
+        | Ok(intent_link.CharacterCreateAsked(..))
+        | Ok(intent_link.CharacterDeleteAsked(..))
+        | Ok(intent_link.CharacterRenameAsked(..))
+        | Ok(intent_link.PlayAsked(..))
+        | Ok(intent_link.Dropped(..)) ->
+          end_for(state:, text: misrouted_text(inner:))
+        Error(refusal) ->
+          end_for(state:, text: intent_reader.describe(refusal:))
+      }
+    Ok(routing.Routed(..)) -> end_for(state:, text: misrouted_text(inner:))
+    Error(Nil) ->
+      end_for(
+        state:,
+        text: "the first message of a game connection is 0x058F, not "
+          <> frame.message_text(inner.message_id),
+      )
+  }
+}
+
+/// The client's 0x058F: the connection is keyed from the session key at once, as the
+/// client keys its own (vector.0x14003827c.session_fold), and the hand-off is asked to
+/// take the key.
+fn hello_replied(
+  state state: State,
+  reply reply: GameHelloReply,
+) -> #(State, List(Out)) {
+  case hello_reply.written(reply:) {
+    Error(refusal) -> end_for(state:, text: hello_reply.describe(refusal:))
+    Ok(Nil) -> {
+      let assert Ok(key) = guid.from_wire(reply.session_key)
+        as "the reply's session key is 16 bytes"
+      case rekeyed(session_key: reply.session_key) {
+        Error(error) ->
+          end_for(
+            state:,
+            text: "the session key makes no cipher: "
+              <> describe_key_error(error),
+          )
+        Ok(keyed) -> #(
+          State(
+            ..state,
+            cipher: keyed,
+            stage: TakingSessionKey(account_id: store.AccountId(
+              reply.account_id,
+            )),
+          ),
+          [Ask(request: AskHandOff(Take(SessionKey(key:))))],
+        )
+      }
+    }
+  }
+}
+
+fn describe_key_error(error: cipher.KeyError) -> String {
+  case error {
+    cipher.ZeroKey -> "the key is 0, which the client refuses"
+    cipher.SessionKeyNotSixteenBytes(bytes:) ->
+      "the session key is " <> int.to_string(bytes) <> " bytes, not 16"
+  }
+}
+
+/// The client broke the protocol: an error log line and the end of the connection, with
+/// nothing written to a client that is no client.
+fn end_for(state state: State, text text: String) -> #(State, List(Out)) {
+  #(state, [Log(level: step.LogError, text:), Do(Stop)])
+}
+
+/// The sentence for a message the routing table sent to a part that does not take it
+/// here: the link's and the host's end for it are the same.
+pub fn misrouted_text(inner inner: Frame) -> String {
+  "the routing table sent "
+  <> frame.message_text(inner.message_id)
+  <> " to a feature that does not take it here"
+}
+
+/// A link in `stage` under `cipher`, for a test that starts a table row at a stage
+/// without stepping the rule to it.
+pub fn staged(
+  settings settings: Settings,
+  connection connection: ConnectionId,
+  cipher cipher: Cipher,
+  stage stage: Stage,
+) -> State {
+  State(settings:, connection:, stage:, cipher:, unhandled_logged: set.new())
+}
+
+/// Whether the character holds the player, so the host takes the inputs of the
+/// stages the rule has no part in.
+pub fn playing(state state: State) -> Bool {
+  case state.stage {
+    Playing(..) -> True
+    AwaitingHelloReply
+    | TakingSessionKey(..)
+    | ClaimingSession(..)
+    | WaitingToClaim(..)
+    | InCharacterSelect(..) -> False
+  }
+}
+
+/// The stage the link is in.
+pub fn stage(state state: State) -> Stage {
+  state.stage
+}
+
+/// The cipher the connection's frames are read and written under.
+pub fn cipher(state state: State) -> Cipher {
+  state.cipher
+}
+
+/// The id of the account once the hand-off has named the holder.
+pub fn account_id(state state: State) -> Option(Int) {
+  case state.stage {
+    InCharacterSelect(holder:, ..)
+    | ClaimingSession(holder:, ..)
+    | WaitingToClaim(holder:, ..)
+    | Playing(holder:) -> {
+      let store.AccountId(id) = holder.account_id
+      Some(id)
+    }
+    AwaitingHelloReply | TakingSessionKey(..) -> None
+  }
+}
+
+/// Whether an ask is out or the claim waits, so the client's next frame waits
+/// for the answer (character select says when its own is out).
+pub fn asking(state state: State) -> Bool {
+  case state.stage {
+    TakingSessionKey(..) | ClaimingSession(..) | WaitingToClaim(..) -> True
+    InCharacterSelect(select:, ..) -> character_select.waiting(select)
+    AwaitingHelloReply | Playing(..) -> False
+  }
+}
+
+/// The cipher a game connection is keyed to from the moment the client sends
+/// 0x058F: the base key folded with the 16 bytes of the session key the message
+/// carries (vector.0x14003827c.session_fold).
+pub fn rekeyed(
+  session_key session_key: BitArray,
+) -> Result(Cipher, cipher.KeyError) {
+  cipher.session_key(bytes: session_key, base_key: cipher.base_key)
+  |> result.try(cipher.new)
+}
+
+/// 0x036A with the reason (genesis_prime/message/disconnect_notice), so the
+/// client leaves its prompt.
+pub fn notice_frame(reason reason: DisconnectReason) -> Frame {
+  Frame(
+    disconnect_notice.message_id,
+    bit_stream.must(DisconnectNotice(reason:), disconnect_notice.encode),
+  )
+}

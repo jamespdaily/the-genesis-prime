@@ -38,7 +38,6 @@ genesis_prime/game/connection/experience module The player's experience on the g
 genesis_prime/game/connection/frames item 0x638 for a creature that runs a path: kind 0, the map's time the path starts at 15
 genesis_prime/game/connection/frames item 0x638 that turns a creature standing at `standing_at`, in the map's time of `at_ms`: kind 14
 genesis_prime/game/connection/life module The player's life on the game connection (genesis_prime/game/connection): a 73
-genesis_prime/game/connection/login module The game connection's login (genesis_prime/game/connection): the hand-off's 43
 genesis_prime/game/connection/look module The player's look on the game connection (genesis_prime/game/connection): its rule 61
 genesis_prime/game/connection/properties module The player's properties on the game connection (genesis_prime/game/connection): 52
 genesis_prime/game/connection/quest_turn_in module The player's turn-in of a quest on the game connection (genesis_prime/game/connection): the 43
