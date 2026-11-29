@@ -40,8 +40,8 @@ import genesis_prime/message/relayed_movement.{
 import genesis_prime/message/unit_movement.{UnitMovement}
 import genesis_prime/message/world_loading_screen_shown
 import genesis_prime/shared/player_unit
+import genesis_prime/shared/server_clock
 import genesis_prime/step.{type Now}
-import genesis_prime/world_map/map
 
 /// The movement commands that place the player's unit at `place` at once: the kind 2 at
 /// its position and the kind 14 at its facing, which the 0x638 carries and the players
@@ -64,7 +64,7 @@ pub fn begin(
     bit_stream.must(
       UnitMovement(
         unit_id: entered.unit_id,
-        server_time: map.server_time(
+        server_time: server_clock.server_time(
           origin_ms: entered.clock_origin_ms,
           monotonic_ms: now.monotonic_ms,
         ),

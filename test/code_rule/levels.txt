@@ -247,6 +247,7 @@ genesis_prime/shared/quest_row shared
 genesis_prime/shared/quest_view shared
 genesis_prime/shared/random_stat_word shared
 genesis_prime/shared/rating shared
+genesis_prime/shared/server_clock shared
 genesis_prime/shared/server_proxy shared
 genesis_prime/shared/shield shared
 genesis_prime/shared/sight shared
@@ -265,6 +266,7 @@ genesis_prime/shared/top_zone shared
 genesis_prime/shared/unit_casts shared
 genesis_prime/shared/unit_facts shared
 genesis_prime/shared/unit_fields shared
+genesis_prime/shared/unit_id_range shared
 genesis_prime/shared/unit_news shared
 genesis_prime/shared/unit_properties shared
 genesis_prime/shared/unit_report shared

@@ -271,6 +271,7 @@ import genesis_prime/shared/forced_move
 import genesis_prime/shared/hit
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/prerequisite
+import genesis_prime/shared/server_clock
 import genesis_prime/shared/strike_tell.{
   type Answered, type Tell as StrikeTell, Answered, CreatureStriker,
   PlayerStriker, Refused,
@@ -305,7 +306,6 @@ import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/creature_unit_state
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/map
 import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_source
 import genesis_prime/world_map/unit_address.{type UnitAddress}
@@ -2302,7 +2302,7 @@ fn appeared(state state: State, now_ms now_ms: Int) -> PeerNews {
               state: state.control,
               armor: state.body.combat.interrupt_armor,
             ),
-            server_time_estimate_start: map.server_time(
+            server_time_estimate_start: server_clock.server_time(
               origin_ms: creature.clock_origin_ms,
               monotonic_ms: now_ms,
             ),

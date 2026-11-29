@@ -75,12 +75,13 @@ import genesis_prime/shared/creature_unit_type.{type CreatureUnitType}
 import genesis_prime/shared/look
 import genesis_prime/shared/player_life
 import genesis_prime/shared/player_unit
+import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit_fields
+import genesis_prime/shared/unit_id_range
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type Now}
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/world_map/creature_unit
-import genesis_prime/world_map/map
 import genesis_prime/world_map/static_object.{
   type Created, CreatedDoor, CreatedMailbox, CreatedPortal, CreatedWithChecklist,
 }
@@ -138,7 +139,7 @@ fn ghost_created_frame(
   let body =
     bit_stream.must(
       UnitCreateGhost(
-        unit_id: map.ghost_unit_id(unit_id: entered.unit_id),
+        unit_id: unit_id_range.ghost_unit_id(unit_id: entered.unit_id),
         character_id: player.character_id,
         realm_id: player.realm_id,
         name: player.name,
@@ -192,7 +193,7 @@ pub fn own_unit_frame(
   written written: player_life.Written,
 ) -> Frame {
   let unit_id = entered.unit_id
-  let ghost_unit_id = map.ghost_unit_id(unit_id:)
+  let ghost_unit_id = unit_id_range.ghost_unit_id(unit_id:)
   case written {
     player_life.OwnCombatState(in_combat:) ->
       combat_state_frame(unit_id:, in_combat:)
@@ -431,7 +432,7 @@ pub fn appearance_at(
         start_movement.Position(position),
         start_movement.Rotation(rotation),
       ],
-      server_time_estimate_start: map.server_time(
+      server_time_estimate_start: server_clock.server_time(
         origin_ms: entered.clock_origin_ms,
         monotonic_ms: now.monotonic_ms,
       ),
@@ -504,7 +505,10 @@ pub fn path_frame(
     creature_path.Standing(..) -> None
     creature_path.Timed(first:, rest:, turned_to:) -> {
       let server_time = fn(monotonic_ms) {
-        map.server_time(origin_ms: entered.clock_origin_ms, monotonic_ms:)
+        server_clock.server_time(
+          origin_ms: entered.clock_origin_ms,
+          monotonic_ms:,
+        )
       }
       let move = case rest {
         [] -> relayed_movement.Position(player_unit.standing(place: first.1).0)
@@ -548,7 +552,7 @@ pub fn path_frame(
         Error(Nil) -> None
         Ok(speed) -> {
           let time =
-            map.server_time(
+            server_clock.server_time(
               origin_ms: entered.clock_origin_ms,
               monotonic_ms: started_ms,
             )
@@ -586,7 +590,10 @@ pub fn placed_frame(
   at_ms at_ms: Int,
 ) -> Frame {
   let time =
-    map.server_time(origin_ms: entered.clock_origin_ms, monotonic_ms: at_ms)
+    server_clock.server_time(
+      origin_ms: entered.clock_origin_ms,
+      monotonic_ms: at_ms,
+    )
   creature_moved_frame(unit_id:, server_time_ms: time, commands: [
     relayed_movement.Time(MovementTime(time:)),
     relayed_movement.Position(player_unit.standing(place:).0),
@@ -657,7 +664,10 @@ pub fn face_frame(
   at_ms at_ms: Int,
 ) -> Frame {
   let time =
-    map.server_time(origin_ms: entered.clock_origin_ms, monotonic_ms: at_ms)
+    server_clock.server_time(
+      origin_ms: entered.clock_origin_ms,
+      monotonic_ms: at_ms,
+    )
   let turn = case face {
     creature_turn.Unit(unit_id: faced) ->
       relayed_movement.FaceUnit(MovementFaceUnit(unit_id: faced, blends: 1))

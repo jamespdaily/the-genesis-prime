@@ -22,10 +22,10 @@ import genesis_prime/message/player_movement.{type PlayerMovement}
 import genesis_prime/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/player_life
+import genesis_prime/shared/server_clock
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, LogInfo, OwnEffect,
 }
-import genesis_prime/world_map/map
 import gleam/int
 import gleam/list
 import gleam/set
@@ -325,7 +325,7 @@ pub fn sends_the_move_to_the_viewers(
   commands commands: List(RelayedMovement),
 ) -> List(Effect(ConnectionEffect(Request))) {
   let server_time_ms =
-    map.server_time(
+    server_clock.server_time(
       origin_ms: entered.clock_origin_ms,
       monotonic_ms: now.monotonic_ms,
     )
