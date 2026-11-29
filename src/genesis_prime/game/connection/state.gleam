@@ -663,7 +663,10 @@ pub fn with_character(
   change change: fn(character.State) -> character.State,
 ) -> Session {
   case session.status {
-    InWorld(..) -> with_character_in_any_status(session:, change:)
+    InWorld(..) ->
+      with_held(session:, change: fn(character, unit) {
+        #(change(character), unit)
+      })
     NotPlaying | Waiting(..) -> session
   }
 }
@@ -677,27 +680,26 @@ pub fn with_entered_in_any_status(
   session session: Session,
   change change: fn(unit_state.State) -> unit_state.State,
 ) -> Session {
-  let status = case session.status {
-    InWorld(holder:, character:, unit:) ->
-      InWorld(holder:, character:, unit: change(unit))
-    Waiting(holder:, on: Asked(character:, unit:)) ->
-      Waiting(holder:, on: Asked(character:, unit: change(unit)))
-    NotPlaying | Waiting(on: Entering(..), ..) -> session.status
-  }
-  Session(..session, status:)
+  with_held(session:, change: fn(character, unit) { #(character, change(unit)) })
 }
 
-/// The session with the character it holds in any status that holds one, an ask's included,
-/// changed by `change`. A status that holds no player is as it was.
-pub fn with_character_in_any_status(
+/// The session with the character and the unit it holds changed by `change`, in each
+/// status that holds a player in the world (an ask's included). A status that holds no
+/// player is as it was.
+fn with_held(
   session session: Session,
-  change change: fn(character.State) -> character.State,
+  change change: fn(character.State, unit_state.State) ->
+    #(character.State, unit_state.State),
 ) -> Session {
   let status = case session.status {
-    InWorld(holder:, character:, unit:) ->
-      InWorld(holder:, character: change(character), unit:)
-    Waiting(holder:, on: Asked(character:, unit:)) ->
-      Waiting(holder:, on: Asked(character: change(character), unit:))
+    InWorld(holder:, character:, unit:) -> {
+      let #(character, unit) = change(character, unit)
+      InWorld(holder:, character:, unit:)
+    }
+    Waiting(holder:, on: Asked(character:, unit:)) -> {
+      let #(character, unit) = change(character, unit)
+      Waiting(holder:, on: Asked(character:, unit:))
+    }
     NotPlaying | Waiting(on: Entering(..), ..) -> session.status
   }
   Session(..session, status:)
@@ -1022,6 +1024,14 @@ fn held_by(
       Some(#(holder, character, unit))
     NotPlaying | Waiting(on: Entering(..), ..) -> None
   }
+}
+
+/// The status of the player in the world that `holder` plays, from a status that holds the
+/// player in the world (an ask's included); `None` where it holds none.
+pub fn in_world(status: Status, holder holder: Holder) -> Option(Status) {
+  option.map(held_by(status), fn(held) {
+    InWorld(holder:, character: held.1, unit: held.2)
+  })
 }
 
 /// The holder the connection plays for, in each status that holds a player in the world.

@@ -264,16 +264,12 @@ pub fn answered_step(
   // reaches the session (`with_entered` leaves an ask's status as it is); an end of the
   // connection keeps the status of the ask, which saves nothing more.
   let in_world = case
-    connection_state.holder_of(session.status),
-    connection_state.character_of(session.status),
-    connection_state.entered_of(session.status)
+    option.then(connection_state.holder_of(session.status), fn(holder) {
+      connection_state.in_world(session.status, holder:)
+    })
   {
-    Some(holder), Some(character), Some(unit) ->
-      Session(
-        ..session,
-        status: connection_state.InWorld(holder:, character:, unit:),
-      )
-    _, _, _ -> session
+    Some(status) -> Session(..session, status:)
+    None -> session
   }
   stepped(
     session: in_world,

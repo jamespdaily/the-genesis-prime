@@ -337,14 +337,15 @@ pub type Loaded {
 
 /// What a join starts its unit from beside the character: the play the link numbered (a
 /// play's character is named by it, and a map change keeps the earlier one), the counters of
-/// the connection's life the unit goes on from, and the seed of its random stream.
+/// the connection's life the unit goes on from, and the seed of its random stream, made from
+/// a label the join names (the incarnation and the unit's number).
 pub type Origin {
   Origin(
     play: Int,
     move_seq: Int,
     report_seq: Int,
     unrelayed_logged: Set(Int),
-    seed: BitArray,
+    seed: fn(BitArray) -> BitArray,
   )
 }
 
@@ -995,7 +996,10 @@ pub fn joined(
                 move_seq: origin.move_seq,
                 report_seq: origin.report_seq,
                 unrelayed_logged: origin.unrelayed_logged,
-                seed: origin.seed,
+                seed: origin.seed(<<
+                  incarnation:size(64),
+                  unit_address.number(address:):size(64),
+                >>),
               ),
               derived: Derived(
                 map:,

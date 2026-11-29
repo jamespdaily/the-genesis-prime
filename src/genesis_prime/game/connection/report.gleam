@@ -6,7 +6,7 @@
 //// ToUnit(ReportNow(request)) ─▶ taken ─▶ Reported(from: the unit, request, Report(revision, place, health))
 //// ```
 ////
-//// - **The revision is the unit's count of its reports** (`Session.report_seq`): it goes up
+//// - **The revision is the unit's count of its reports** (`unit/state.State.report_seq`): it goes up
 ////   with each report, and a health change with no move is a new report, so the character can
 ////   tell a resend from a newer one.
 //// - **The place is `movement.place` and the health `player_life.saved_health`**, read at this

@@ -89,7 +89,6 @@ import genesis_prime/link/exchange.{
   FromStore,
 }
 import genesis_prime/link/message as link_message
-import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/shared/top_zone
@@ -101,7 +100,6 @@ import genesis_prime/step.{
 }
 import genesis_prime/store
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/unit_address
 import gleam/list
 import gleam/option.{type Option}
 
@@ -486,13 +484,10 @@ pub fn save_answered(
 
 /// The status of the player the session holds after the character took the answer to its ask.
 fn in_world_status(session session: Session, holder holder: Holder) -> Status {
-  case
-    connection_state.character_of(session.status),
-    connection_state.entered_of(session.status)
-  {
-    option.Some(character), option.Some(unit) ->
-      InWorld(holder:, character:, unit:)
-    _, _ -> panic as "the player is in the world while its ask is answered"
+  case connection_state.in_world(session.status, holder:) {
+    option.Some(status) -> status
+    option.None ->
+      panic as "the player is in the world while its ask is answered"
   }
 }
 
@@ -702,7 +697,7 @@ pub fn entry_answered(
           scripts: session.settings.script_rows,
           held_objectives: session.settings.held_objectives,
           tables: session.settings.tables,
-          origin: origin_of(session:, answer:),
+          origin: origin_of(session:),
           now:,
         )
       {
@@ -753,37 +748,13 @@ pub fn entry_answered(
 /// What the unit of a join starts from beside the character: the connection's play, the counters
 /// its last unit left, and a seed for its random stream made from its address, which is never
 /// issued twice (genesis_prime/random `sub_seed`).
-fn origin_of(
-  session session: Session,
-  answer answer: map_message.Outgoing,
-) -> world_entry.Origin {
-  let seed = case answer {
-    map_message.Joined(address:, incarnation:, ..) ->
-      client_connection.sub_seed(session.link, label: <<
-        incarnation:size(64),
-        unit_address.number(address:):size(64),
-      >>)
-    map_message.Left
-    | map_message.Summoned(..)
-    | map_message.NotSummoned(..)
-    | map_message.Noticed(..)
-    | map_message.Seen(..)
-    | map_message.Unseen(..)
-    | map_message.Relayed(..)
-    | map_message.Retire
-    | map_message.Approached(..)
-    | map_message.Withdrew(..)
-    | map_message.PlayerDied(..)
-    | map_message.CasterGone(..)
-    | map_message.ToldCreature(..)
-    | map_message.NotJoined(..) -> <<>>
-  }
+fn origin_of(session session: Session) -> world_entry.Origin {
   world_entry.Origin(
     play: session.plays,
     move_seq: session.carried.move_seq,
     report_seq: session.carried.report_seq,
     unrelayed_logged: session.carried.unrelayed_logged,
-    seed:,
+    seed: fn(label) { client_connection.sub_seed(session.link, label:) },
   )
 }
 

@@ -662,7 +662,7 @@ pub fn joined_state(
         move_seq: 0,
         report_seq: 0,
         unrelayed_logged: set.new(),
-        seed: <<0>>,
+        seed: fn(_) { <<0>> },
       ),
       now:,
     )
