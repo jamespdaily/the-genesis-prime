@@ -431,6 +431,27 @@ const stay_timers = [
   item_expiry_timer,
 ]
 
+/// The player and its holder when the character is in the world, `None` for every other
+/// status: the one place the statuses are listed to pick out `InWorld`.
+pub fn in_the_world(
+  status status: Status,
+) -> Option(#(Holder, world_entry.Entered)) {
+  case status {
+    InWorld(holder:, entered:) -> Some(#(holder, entered))
+    NotPlaying
+    | EnteringWorld(..)
+    | Summoning(..)
+    | MovingItem(..)
+    | SpendingCharge(..)
+    | Buying(..)
+    | Granting(..)
+    | Selling(..)
+    | TurningIn(..)
+    | SavingPlace(..)
+    | LeavingMap(..) -> None
+  }
+}
+
 /// The effects that cancel each of the stay's timers.
 pub fn stay_timers_cancelled() -> List(Effect(ConnectionEffect(Request))) {
   list.map(stay_timers, fn(timer) { OwnEffect(CancelTimer(timer:)) })

@@ -1600,8 +1600,8 @@ pub fn the_sessions_rows_while_playing_test() -> Nil {
           WatchEnded(WatchId(1)),
           waiting_playing(0),
           [
-            ToCharacter(character_message.Pause),
             Do(OwnEffect(StartTimer(TimerId(1), 100))),
+            ToCharacter(character_message.Pause),
           ],
         ),
         Row(

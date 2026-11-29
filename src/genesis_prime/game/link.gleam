@@ -815,7 +815,9 @@ fn watch_ended(
         ..state,
         stage: WaitingToClaim(holder:, retries: 0, resume: ResumePlaying),
       ),
-      [ToCharacter(character_message.Pause), claim_timer_started()],
+      // The timer first: a Pause the rest takes as a bug asks for a save, and nothing may
+      // follow a message that asks.
+      [claim_timer_started(), ToCharacter(character_message.Pause)],
     )
     Ending(..), id if id == sessions_watch -> #(state, [])
     InCharacterSelect(..), _

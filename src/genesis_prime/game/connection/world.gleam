@@ -202,8 +202,8 @@ pub fn save_due(
   session session: Session,
   now now: Now,
 ) -> client_connection.Handled(Session) {
-  case session.status {
-    InWorld(holder:, entered:) ->
+  case connection_state.in_the_world(session.status) {
+    option.Some(#(holder, entered)) ->
       connection_state.saving(
         session:,
         now:,
@@ -213,17 +213,7 @@ pub fn save_due(
         before: [connection_effects.start_save_timer()],
         within_ms: session.settings.ask_deadline_ms,
       )
-    NotPlaying
-    | EnteringWorld(..)
-    | Summoning(..)
-    | MovingItem(..)
-    | SpendingCharge(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..) -> outside_the_world(session:, now:)
+    option.None -> outside_the_world(session:, now:)
   }
 }
 
@@ -260,8 +250,8 @@ pub fn quest_reset_due(
   session session: Session,
   now now: Now,
 ) -> client_connection.Handled(Session) {
-  case session.status {
-    InWorld(holder:, entered:) -> {
+  case connection_state.in_the_world(session.status) {
+    option.Some(#(holder, entered)) -> {
       let #(entered, decided) = reset_effects(session:, entered:, now:)
       connection_effects.carry_out(
         session: Session(..session, status: InWorld(holder:, entered:)),
@@ -270,17 +260,7 @@ pub fn quest_reset_due(
         written: [],
       )
     }
-    NotPlaying
-    | EnteringWorld(..)
-    | Summoning(..)
-    | MovingItem(..)
-    | SpendingCharge(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..) -> outside_the_world(session:, now:)
+    option.None -> outside_the_world(session:, now:)
   }
 }
 
@@ -294,8 +274,8 @@ pub fn quest_deadline_due(
   session session: Session,
   now now: Now,
 ) -> client_connection.Handled(Session) {
-  case session.status {
-    InWorld(holder:, entered:) -> {
+  case connection_state.in_the_world(session.status) {
+    option.Some(#(holder, entered)) -> {
       let #(log, botched) =
         quest_log.expire(log: entered.quests, now_ms: now.monotonic_ms)
       connection_effects.carry_out(
@@ -334,17 +314,7 @@ pub fn quest_deadline_due(
         written: [],
       )
     }
-    NotPlaying
-    | EnteringWorld(..)
-    | Summoning(..)
-    | MovingItem(..)
-    | SpendingCharge(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..) -> outside_the_world(session:, now:)
+    option.None -> outside_the_world(session:, now:)
   }
 }
 
@@ -373,8 +343,8 @@ pub fn item_expiry_due(
   session session: Session,
   now now: Now,
 ) -> client_connection.Handled(Session) {
-  case session.status {
-    InWorld(holder:, entered:) ->
+  case connection_state.in_the_world(session.status) {
+    option.Some(#(holder, entered)) ->
       case
         item_expiry.due(
           items: entered.items,
@@ -401,17 +371,7 @@ pub fn item_expiry_due(
           )
         }
       }
-    NotPlaying
-    | EnteringWorld(..)
-    | Summoning(..)
-    | MovingItem(..)
-    | SpendingCharge(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..) -> outside_the_world(session:, now:)
+    option.None -> outside_the_world(session:, now:)
   }
 }
 
@@ -424,24 +384,15 @@ pub fn paused(
   session session: Session,
   now now: Now,
 ) -> client_connection.Handled(Session) {
-  case session.status {
-    InWorld(..) if !session.paused ->
+  case connection_state.in_the_world(session.status) {
+    option.Some(_) if !session.paused ->
       Continue(
         Session(..session, paused: True),
         connection_state.stay_timers_cancelled(),
       )
-    NotPlaying -> Continue(session, [])
-    InWorld(..)
-    | EnteringWorld(..)
-    | Summoning(..)
-    | MovingItem(..)
-    | SpendingCharge(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..) ->
+    // The character left the world before the pause came: the link's legal order.
+    option.None if session.status == NotPlaying -> Continue(session, [])
+    option.Some(_) | option.None ->
       connection_state.end_for(
         session:,
         now:,
@@ -498,21 +449,12 @@ pub fn claimed_again(
   session session: Session,
   now now: Now,
 ) -> client_connection.Handled(Session) {
-  case session.status {
-    InWorld(holder:, entered:) if session.paused ->
+  case connection_state.in_the_world(session.status) {
+    option.Some(#(holder, entered)) if session.paused ->
       resumed(session:, now:, holder:, entered:)
-    NotPlaying -> Continue(session, [])
-    InWorld(..)
-    | EnteringWorld(..)
-    | Summoning(..)
-    | MovingItem(..)
-    | SpendingCharge(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..) ->
+    // The character left the world before the resume came: the link's legal order.
+    option.None if session.status == NotPlaying -> Continue(session, [])
+    option.Some(_) | option.None ->
       connection_state.end_for(
         session:,
         now:,
@@ -953,6 +895,7 @@ fn in_character_select(
     Session(
       ..session,
       status: NotPlaying,
+      paused: False,
       to_link: list.append(session.to_link, [
         link_message.ToSelect(frames: [connection_frames.leave_world_frame()]),
       ]),
@@ -987,6 +930,7 @@ fn refused(
     Session(
       ..session,
       status: NotPlaying,
+      paused: False,
       to_link: list.append(session.to_link, [
         link_message.Refused(character_id:, warning:),
       ]),
