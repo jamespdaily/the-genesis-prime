@@ -20,7 +20,9 @@ import connection_rule_support as support
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_static.{type UnitCreateStatic}
-import genesis_prime/step.{type ServiceStep, OwnEffect, OwnEvent, Reply, Started}
+import genesis_prime/step.{
+  type QuietServiceStep, OwnEffect, OwnEvent, Reply, Started,
+}
 import genesis_prime/table/id.{type PrerequisiteId, Creature2Id, PrerequisiteId}
 import genesis_prime/world_map/map.{type State}
 import genesis_prime/world_map/spawn.{type Spawn, Spawn}
@@ -145,7 +147,7 @@ fn holoring_message(created: static_object.Created) -> UnitCreateStatic {
 }
 
 fn object_notices(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(ObjectNotice) {
   list.filter_map(support.sends(taken), fn(sent) {
     case sent.1 {
@@ -182,7 +184,7 @@ fn object_notices(
 
 /// The creature ids of what the step sends each connection as `ObjectsSeen`.
 fn seen_creatures(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, List(Int))) {
   list.filter_map(object_notices(taken), fn(notice) {
     case notice {
@@ -193,7 +195,7 @@ fn seen_creatures(
 }
 
 /// The unit ids the step's `ObjectsSeen` gives, in order.
-fn seen_unit_ids(taken: ServiceStep(map_message.Outgoing)) -> List(Int) {
+fn seen_unit_ids(taken: QuietServiceStep(map_message.Outgoing)) -> List(Int) {
   list.flat_map(object_notices(taken), fn(notice) {
     case notice {
       Seen(unit_ids:, ..) -> unit_ids
@@ -204,7 +206,7 @@ fn seen_unit_ids(taken: ServiceStep(map_message.Outgoing)) -> List(Int) {
 
 /// The unit ids of what the step sends each connection as `ObjectsUnseen`.
 fn unseen_ids(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, List(Int))) {
   list.filter_map(object_notices(taken), fn(notice) {
     case notice {
@@ -216,13 +218,13 @@ fn unseen_ids(
 
 /// The spawns the step starts a creature at, in order.
 fn started_spawns(
-  taken: ServiceStep(map_message.Outgoing),
+  taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(spawn_source.SpawnSource) {
   list.map(spawns.starts(taken), fn(start) { { start.1 }.spawn })
 }
 
 /// The number of log lines the step writes.
-fn logged(taken: ServiceStep(map_message.Outgoing)) -> Int {
+fn logged(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
   list.count(support.effects_of(taken), fn(effect) {
     case effect {
       step.Log(..) -> True
@@ -232,7 +234,7 @@ fn logged(taken: ServiceStep(map_message.Outgoing)) -> Int {
 }
 
 /// Whether the step answers a join.
-fn answers_the_join(taken: ServiceStep(map_message.Outgoing)) -> Bool {
+fn answers_the_join(taken: QuietServiceStep(map_message.Outgoing)) -> Bool {
   list.any(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(Reply(answer: map_message.Joined(..), ..)) -> True

@@ -15,7 +15,7 @@
 
 import genesis_prime/login/guid.{type Guid}
 import genesis_prime/step.{
-  type ServiceInput, type ServiceRule, type ServiceStep, Asked,
+  type QuietServiceInput, type QuietServiceRule, type QuietServiceStep, Asked,
   CreatureNotStarted, Effects, OwnEffect, OwnEvent, Reply, Rule,
   ServiceTimerFired, Started, Stop, Stopping, Told, WatchEnded,
 }
@@ -75,7 +75,7 @@ pub opaque type State {
 }
 
 /// The rule as its service shell runs it.
-pub fn rule() -> ServiceRule(Nil, State, Message, Answer) {
+pub fn rule() -> QuietServiceRule(Nil, State, Message, Answer) {
   Rule(name: rule_name, settings: Nil, new:, step:)
 }
 
@@ -89,11 +89,13 @@ pub fn new(_settings: Nil) -> State {
 /// a service's shell never gives is a bug, and crashes the process.
 pub fn step(
   state state: State,
-  input input: ServiceInput(Message),
-) -> #(State, ServiceStep(Answer)) {
+  input input: QuietServiceInput(Message),
+) -> #(State, QuietServiceStep(Answer)) {
   let now = input.now.monotonic_ms
   let state = drop_expired(state, now)
   case input.event {
+    OwnEvent(step.ServiceAnswered(..)) ->
+      panic as "the hand-off makes no ask, so no outcome comes to it"
     OwnEvent(Started) -> #(state, Effects([]))
     Stopping(..) -> #(state, Effects([Stop]))
     OwnEvent(Asked(caller:, message:)) -> {

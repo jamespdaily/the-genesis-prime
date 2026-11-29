@@ -94,6 +94,7 @@ effectful_modules = [
   { module = "genesis_prime/seed", reason = "draws a seed from the operating system's random source" },
   { module = "genesis_prime/connection/script", reason = "draws a connection's seed from the operating system and starts its timers with the operating system's timer" },
   { module = "genesis_prime/connection/shell", reason = "owns a client socket and carries out its rule's effects" },
+  { module = "genesis_prime/step/asking", reason = "makes a rule's ask through the directory and waits for its outcome by a selective receive, for both shells" },
   { module = "genesis_prime/connection/listener", reason = "starts a Ranch listener under the supervision tree" },
   { module = "genesis_prime/connection/registry", reason = "starts OTP's pg scope under the supervision tree, and joins and looks in it for a connection shell" },
   { module = "genesis_prime/wire_recording/recorder", reason = "writes a connection's wire recording to a file, a line after each socket read and write" },

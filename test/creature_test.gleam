@@ -53,9 +53,10 @@ import genesis_prime/shared/unit_news.{
 import genesis_prime/shared/unit_properties.{type Modifier, type Source, Change}
 import genesis_prime/shared/unit_state
 import genesis_prime/step.{
-  type ConnectionId, type Event, type ServiceEvent, type ServiceStep, Connection,
-  ConnectionId, CreatureStart, OwnEffect, OwnEvent, Reply, Send, StartCreature,
-  StartServiceTimer, Started, Stop, TimerId, Told, WatchEnded, WatchId,
+  type ConnectionId, type Event, type QuietServiceStep, type ServiceEvent,
+  Connection, ConnectionId, CreatureStart, OwnEffect, OwnEvent, Reply, Send,
+  StartCreature, StartServiceTimer, Started, Stop, TimerId, Told, WatchEnded,
+  WatchId,
 }
 import genesis_prime/table/id.{
   Creature2Id, Faction2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
@@ -147,8 +148,8 @@ fn creature_from(
 fn feed(
   state state: State,
   at_ms at_ms: Int,
-  event event: Event(ServiceEvent(creature.Message)),
-) -> #(State, ServiceStep(creature.Outgoing)) {
+  event event: Event(ServiceEvent(creature.Message, step.NoAnswer)),
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let #(state, taken) = feed_raw(state:, at_ms:, event:)
   #(state, creature_news_support.at_each_player(state:, taken:))
 }
@@ -157,14 +158,14 @@ fn feed(
 fn feed_raw(
   state state: State,
   at_ms at_ms: Int,
-  event event: Event(ServiceEvent(creature.Message)),
-) -> #(State, ServiceStep(creature.Outgoing)) {
+  event event: Event(ServiceEvent(creature.Message, step.NoAnswer)),
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   creature.step(state, support.input_at_ms(ms: at_ms, event:))
 }
 
 /// What the step tells the viewers (`creature_news_support.at_each_player`): the connection's
 /// number and the news it carries.
-fn sent(taken: ServiceStep(creature.Outgoing)) -> List(#(Int, PeerNews)) {
+fn sent(taken: QuietServiceStep(creature.Outgoing)) -> List(#(Int, PeerNews)) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(Send(
@@ -424,7 +425,7 @@ pub fn a_creature_started_for_players_sends_each_its_0x262_as_it_starts_test() -
 
 /// What the step sends, in order, as the creature's sends of any kind.
 fn outgoing(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(#(Int, creature.Outgoing)) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
@@ -448,7 +449,7 @@ fn outgoing(
 /// The snapshots the step sends its map: the viewer's number, the generation and the
 /// burst.
 fn snapshots(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(#(Int, Generation, List(PeerNews))) {
   list.filter_map(creature_news_support.to_the_map(taken), fn(sent) {
     case sent {
@@ -579,7 +580,7 @@ pub fn a_creature_answers_the_caster_before_it_tells_any_viewer_its_health_and_d
 
 /// The credits among what the step sends: the connection and the credit.
 fn credits(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(#(Int, creature.Outgoing)) {
   list.filter(outgoing(taken), fn(one) {
     case one.1 {
@@ -728,7 +729,7 @@ pub fn a_viewer_that_arrives_while_the_creature_lies_dead_is_sent_it_created_dea
 
 /// What a step does, one entry for each effect in order: what the creature tells its map
 /// by name (`creature_news_support.said_to_the_map`), `stop`, and `other` for any other.
-fn effects_named(taken: ServiceStep(creature.Outgoing)) -> List(String) {
+fn effects_named(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
   list.map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(Send(to: step.Map(..), ..)) ->
@@ -1033,7 +1034,7 @@ fn told(
   state state: State,
   at_ms at_ms: Int,
   message message: creature.Message,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   feed(state:, at_ms:, event: OwnEvent(Told(message)))
 }
 
@@ -1042,7 +1043,7 @@ fn told_raw(
   state state: State,
   at_ms at_ms: Int,
   message message: creature.Message,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   feed_raw(state:, at_ms:, event: OwnEvent(Told(message)))
 }
 
@@ -1066,7 +1067,7 @@ fn holding(
 /// The properties the step sends to each viewer, as the number of the viewer and the
 /// entries, in order.
 fn property_news(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(#(Int, List(UnitProperty))) {
   list.filter_map(sent(taken), fn(one) {
     case one.1 {
@@ -1078,7 +1079,7 @@ fn property_news(
 }
 
 /// The watches the step drops, in order.
-fn unwatches(taken: ServiceStep(creature.Outgoing)) -> List(step.WatchId) {
+fn unwatches(taken: QuietServiceStep(creature.Outgoing)) -> List(step.WatchId) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       step.Unwatch(watch:) -> Ok(watch)
@@ -1090,7 +1091,7 @@ fn unwatches(taken: ServiceStep(creature.Outgoing)) -> List(step.WatchId) {
 /// The health news the step sends, as the number of the viewer, the health and
 /// whether it is dead.
 fn health_news(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(#(Int, Int, Bool)) {
   list.filter_map(sent(taken), fn(one) {
     case one.1 {
@@ -1103,7 +1104,7 @@ fn health_news(
 
 /// The Interrupt Armor news the step sends, as the number of the viewer and the
 /// armor left.
-fn armor_left(taken: ServiceStep(creature.Outgoing)) -> List(#(Int, Int)) {
+fn armor_left(taken: QuietServiceStep(creature.Outgoing)) -> List(#(Int, Int)) {
   list.filter_map(sent(taken), fn(one) {
     case one.1 {
       PeerNews(news: unit_news.InterruptArmor(armor:), ..) ->
@@ -1787,7 +1788,7 @@ fn a_throw() -> creature.Message {
 }
 
 /// The numbers of the viewers the step sends a 0x638 flight, in order.
-fn flown_to(taken: ServiceStep(creature.Outgoing)) -> List(Int) {
+fn flown_to(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
   list.filter_map(outgoing(taken), fn(one) {
     case one.1 {
       creature.Broadcast(news: PeerNews(news: CreatureMoved(..), ..), ..) ->
@@ -1803,7 +1804,7 @@ fn flown_to(taken: ServiceStep(creature.Outgoing)) -> List(Int) {
 /// The timers the step starts, as the timer and its time, but for the chase's arrival
 /// timer, which the fight test file covers.
 fn timers_started(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(#(step.TimerId, Int)) {
   list.filter(support.service_timers_started(taken), fn(started) {
     started.0 != creature.chase_arrival_timer
@@ -1814,7 +1815,7 @@ fn fired(
   state state: State,
   at_ms at_ms: Int,
   timer timer: step.TimerId,
-) -> #(State, ServiceStep(creature.Outgoing)) {
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   feed(state:, at_ms:, event: OwnEvent(step.ServiceTimerFired(timer)))
 }
 
@@ -1961,7 +1962,9 @@ fn gated(
 }
 
 /// The answer the step sends the caster's connection 2.
-fn answer_of(taken: ServiceStep(creature.Outgoing)) -> strike_tell.Outcome {
+fn answer_of(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> strike_tell.Outcome {
   let answers =
     list.filter_map(support.sends(taken), fn(one) {
       case one {
@@ -2337,7 +2340,7 @@ fn despawn_at(
 
 /// The timers the step cancels.
 fn timers_cancelled(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(step.TimerId) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
@@ -2367,7 +2370,7 @@ fn despawned_by_two() -> State {
 
 /// The Beast with a despawn of delay 4000 pending since the go at 6000, due at 10 000, and
 /// the step that took it.
-fn despawning_at_10_000() -> #(State, ServiceStep(creature.Outgoing)) {
+fn despawning_at_10_000() -> #(State, QuietServiceStep(creature.Outgoing)) {
   told(
     state: watched_by_two(),
     at_ms: 6000,
@@ -2566,7 +2569,7 @@ fn approached_by_2() -> creature.Message {
 }
 
 /// The connections the step releases from the creature, unit 7, as the number of each.
-fn released_unit_7(taken: ServiceStep(creature.Outgoing)) -> List(Int) {
+fn released_unit_7(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
   list.filter_map(outgoing(taken), fn(one) {
     case one.1 {
       creature.Relay(
@@ -2583,7 +2586,7 @@ fn released_unit_7(taken: ServiceStep(creature.Outgoing)) -> List(Int) {
 
 /// The viewers the step sends the end of combat (0x908's combat state off), as the number
 /// of each.
-fn combat_ended_for(taken: ServiceStep(creature.Outgoing)) -> List(Int) {
+fn combat_ended_for(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
   list.filter_map(sent(taken), fn(one) {
     case one.1 {
       PeerNews(news: unit_news.CombatState(in_combat: False), ..) -> Ok(one.0)
@@ -2612,7 +2615,7 @@ pub fn a_despawn_ends_the_creatures_fight_and_releases_its_players_test() -> Nil
 }
 
 /// The crowd-control states the step ends for viewers (0x880), as the viewers' numbers.
-fn ended_states(taken: ServiceStep(creature.Outgoing)) -> List(Int) {
+fn ended_states(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
   list.filter_map(sent(taken), fn(one) {
     case one.1 {
       PeerNews(news: unit_news.CrowdControlEnded(..), ..) -> Ok(one.0)
@@ -2818,7 +2821,7 @@ fn holding_state_6(state state: State) -> State {
 
 /// The unit-state news the step sends, as the viewer's number and the news, in order.
 fn unit_state_news(
-  taken: ServiceStep(creature.Outgoing),
+  taken: QuietServiceStep(creature.Outgoing),
 ) -> List(#(Int, unit_news.News)) {
   list.filter_map(sent(taken), fn(one) {
     case one.1 {
@@ -2840,7 +2843,7 @@ fn unit_state_ended(number number: Int) -> unit_news.News {
 }
 
 /// The viewers the step sends a state that took hold on the creature.
-fn states_applied_to(taken: ServiceStep(creature.Outgoing)) -> List(Int) {
+fn states_applied_to(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
   list.filter_map(sent(taken), fn(one) {
     case one.1 {
       PeerNews(news: unit_news.CrowdControlApplied(..), ..) -> Ok(one.0)
@@ -3323,7 +3326,7 @@ fn view_b() -> CastView {
 
 /// One input at a time on the monotonic clock.
 type At =
-  #(Int, Event(ServiceEvent(creature.Message)))
+  #(Int, Event(ServiceEvent(creature.Message, step.NoAnswer)))
 
 fn view_set(by by: Int, view view: CastView, at_ms at_ms: Int) -> At {
   #(
@@ -3352,7 +3355,9 @@ fn killed_at(at_ms at_ms: Int) -> At {
 }
 
 /// The Beast watched by the viewers 2 and 5 after these inputs, and the step of the last.
-fn after(inputs inputs: List(At)) -> #(State, ServiceStep(creature.Outgoing)) {
+fn after(
+  inputs inputs: List(At),
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
   list.fold(inputs, #(watched_by_two(), step.Effects([])), fn(held, input) {
     feed(state: held.0, at_ms: input.0, event: input.1)
   })
@@ -3392,7 +3397,7 @@ fn arrival_holds(state state: State) -> List(#(Int, Int)) {
 }
 
 /// The watches the step starts and ends, in order.
-fn watch_changes(taken: ServiceStep(creature.Outgoing)) -> List(String) {
+fn watch_changes(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       step.Watch(watch: WatchId(number), target: Connection(ConnectionId(by))) ->

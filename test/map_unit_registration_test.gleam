@@ -8,7 +8,7 @@ import genesis_prime/map/message.{Joined} as map_message
 import genesis_prime/shared/player_change
 import genesis_prime/shared/unit_casts.{EndsAt, HeldEffect}
 import genesis_prime/shared/unit_properties.{Source}
-import genesis_prime/step.{type ServiceStep, OwnEvent, Told, WatchEnded}
+import genesis_prime/step.{type QuietServiceStep, OwnEvent, Told, WatchEnded}
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
@@ -22,7 +22,7 @@ import map_support
 import owned_test
 
 /// The kind of each effect of a step, in order.
-fn kinds(taken: ServiceStep(map_message.Outgoing)) -> List(String) {
+fn kinds(taken: QuietServiceStep(map_message.Outgoing)) -> List(String) {
   list.map(support.effects_of(taken), fn(effect) {
     case effect {
       step.OwnEffect(step.Register(

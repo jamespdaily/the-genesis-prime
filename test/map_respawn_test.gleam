@@ -349,7 +349,7 @@ fn changed(
   state state: State,
   change change: Change,
   at_ms at_ms: Int,
-) -> #(State, step.ServiceStep(map_message.Outgoing)) {
+) -> #(State, step.QuietServiceStep(map_message.Outgoing)) {
   case change {
     Death -> spawns.life(state:, at_ms:, connection: 1, alive: False)
     Stealth -> spawns.stealth(state:, at_ms:, connection: 1, stealthed: True)
@@ -441,7 +441,7 @@ pub fn a_death_a_stealth_or_a_wake_decides_the_new_lifes_ring_by_whether_the_map
 /// A step's starts, each with the spawn's ring it carries and the `Approached` it is sent
 /// after it: the ring's connections and what the step tells the started life.
 fn started_with(
-  taken taken: step.ServiceStep(map_message.Outgoing),
+  taken taken: step.QuietServiceStep(map_message.Outgoing),
 ) -> #(List(Int), List(String)) {
   let assert [#(_, start)] = spawns.starts(taken)
     as "the step starts one creature"
