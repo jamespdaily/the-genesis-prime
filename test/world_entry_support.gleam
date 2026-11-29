@@ -20,7 +20,7 @@ import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type Now, ConnectionId, Now}
 import genesis_prime/store.{
   type Character, type HeldItem, type QuestRow, type UnsetItem, AccountId,
-  Character, CharacterId, HeldItem, NameStands,
+  Character, HeldItem, NameStands,
 }
 import genesis_prime/table/id.{ClassId, Item2Id, RaceId}
 import genesis_prime/table/loader/store as table_store
@@ -571,7 +571,7 @@ pub fn character(
   level level: Int,
 ) -> Character {
   Character(
-    character_id: CharacterId(42),
+    character_id: store.character_id(42),
     name: "Ab Cd",
     gender: 0,
     race_id: RaceId(1),

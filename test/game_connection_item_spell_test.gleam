@@ -32,7 +32,7 @@ import genesis_prime/message/unit_properties_changed
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news.{CastStarted}
 import genesis_prime/step.{type ConnectionStep, OwnEvent}
-import genesis_prime/store.{AccountId, CharacterId, SpendItem}
+import genesis_prime/store.{AccountId, SpendItem}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -191,7 +191,7 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
       assert support_items.spend_asked(pressed)
         == SpendItem(
           account_id: AccountId(7),
-          character_id: CharacterId(42),
+          character_id: store.character_id(42),
           session_epoch: support_items.epoch(),
           item: held,
           stack_count: scene.count - 1,

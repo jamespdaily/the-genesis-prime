@@ -56,7 +56,7 @@ import genesis_prime/store.{
   type UsedSpawn, type WorldAnswer, type WorldRequest, AbilityTierRow, Account,
   AccountFound, AccountId, ActionSetRefused, ActionSlotRow, ActiveQuest, AmpRow,
   Bought, BuyFromVendor, Character, CharacterCreated, CharacterDeleted,
-  CharacterId, CharacterLoaded, CharacterRenamed, ChargesFilled, CreateCharacter,
+  CharacterLoaded, CharacterRenamed, ChargesFilled, CreateCharacter,
   CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
   Deleted, ExperienceRefused, FillCharges, FindAccount, ForItems, ForLogin,
   ForMove, ForSelect, ForWorld, HealthRefused, HeldCurrency, HeldItem, ItemMade,
@@ -510,7 +510,7 @@ fn turn_in_quest(
       action_sets:,
     )
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   let grown =
     list.flat_map(placed, fn(one) {
       list.map(one.grow, fn(growth) { #(one.item2_id, growth) })
@@ -638,7 +638,7 @@ fn sell_to_vendor(
   sold sold: List(store.SoldStack),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.sell_to_vendor(
       connection,
@@ -685,7 +685,7 @@ fn set_currency(
   after after: Int,
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.set_currency(
       connection,
@@ -716,7 +716,7 @@ fn split_item(
   to to: store.ItemPlace,
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.split_character_item(
       connection,
@@ -752,7 +752,7 @@ fn merge_items(
   count count: Int,
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.merge_character_items(
       connection,
@@ -794,7 +794,7 @@ fn buy_from_vendor(
   item2_id item2_id: Item2Id,
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   let Item2Id(item2) = item2_id
   let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
@@ -871,7 +871,7 @@ fn delete_item(
   item item: store.HeldItem,
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.delete_character_item(
       connection,
@@ -905,7 +905,7 @@ fn spend_item(
   charges charges: Int,
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.spend_character_item(
       connection,
@@ -939,7 +939,7 @@ fn move_items(
   moves moves: List(store.ItemMove),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.move_character_items(
       connection,
@@ -1072,7 +1072,7 @@ fn fill_charges(
   fills fills: List(ItemFill),
 ) -> Result(WorldAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.fill_character_item_charges(
       connection,
@@ -1105,11 +1105,8 @@ fn fill_charges(
 /// another check of the table refused the place; `Error(Nil)` when the database
 /// is away.
 fn move(pool: pog.Connection, request: MoveRequest) -> Result(MoveAnswer, Nil) {
-  let SavePlace(
-    account_id: AccountId(account_id),
-    character_id: CharacterId(character_id),
-    ..,
-  ) = request
+  let SavePlace(account_id: AccountId(account_id), character_id:, ..) = request
+  let character_id = store.character_id_number(character_id)
   case
     locked(pool:, account_id:, character_id:, statement: save_place(_, request))
   {
@@ -1144,7 +1141,7 @@ fn save_place(
 ) -> Result(pog.Returned(sql.SavePlaceRow), pog.QueryError) {
   let SavePlace(
     account_id: AccountId(account_id),
-    character_id: CharacterId(character_id),
+    character_id:,
     session_epoch:,
     save_sequence:,
     place:,
@@ -1154,6 +1151,7 @@ fn save_place(
     quests:,
     action_sets:,
   ) = request
+  let character_id = store.character_id_number(character_id)
   let facing = start_place.facing(place)
   // squirrel cannot type a parameter that may be NULL (save_place.sql): the
   // health goes as a number and whether to keep it.
@@ -1250,7 +1248,7 @@ fn load_character(
   now_unix_ms now_unix_ms: Int,
 ) -> Result(WorldAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   let transaction = fn() {
     in_transaction(pool, fn(connection) {
       use loaded <- result.try(sql.load_character(
@@ -1327,7 +1325,7 @@ fn load_character(
       let held = held_items(item_rows)
       CharacterLoaded(
         character: Character(
-          character_id: CharacterId(row.character_id),
+          character_id: store.character_id(row.character_id),
           name: row.name,
           gender: row.gender,
           race_id: RaceId(row.race_id),
@@ -1657,7 +1655,7 @@ fn minus_one_as_never(expires_at_unix_ms: Int) -> Option(Int) {
 /// One row as the character it holds.
 fn character(row: sql.ListCharactersRow) -> Character {
   Character(
-    character_id: CharacterId(row.character_id),
+    character_id: store.character_id(row.character_id),
     name: row.name,
     gender: row.gender,
     race_id: RaceId(row.race_id),
@@ -1774,7 +1772,7 @@ fn create_character(
   }
   case attempt(transaction) {
     Ok([MadeRow(character_id:)]) ->
-      Ok(CharacterCreated(CharacterId(character_id)))
+      Ok(CharacterCreated(store.character_id(character_id)))
     Ok([NoAccountRow]) -> Ok(CreateForNoSuchAccount)
     Ok([]) -> Ok(NoFreeSlot)
     Ok(_) -> panic as "one insert of one row makes at most one character"
@@ -1819,7 +1817,7 @@ fn delete_character(
   character_id character_id: CharacterId,
 ) -> Result(DeleteAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   use rows <- result.map(
     query(fn() { sql.delete_character(pool, character_id, account_id) }),
   )
@@ -1841,7 +1839,7 @@ fn rename_character(
   name name: String,
 ) -> Result(RenameAnswer, Nil) {
   let AccountId(account_id) = account_id
-  let CharacterId(character_id) = character_id
+  let character_id = store.character_id_number(character_id)
   case
     attempt(fn() { sql.rename_character(pool, character_id, account_id, name) })
   {

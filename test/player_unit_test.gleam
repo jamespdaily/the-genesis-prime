@@ -32,7 +32,7 @@ import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/unit_fields
-import genesis_prime/store.{Character, CharacterId, NameStands}
+import genesis_prime/store.{Character, NameStands}
 import genesis_prime/table/id.{ClassId, RaceId, UnitProperty2Id}
 import gleam/list
 import gleam/option.{None, Some}
@@ -44,7 +44,7 @@ import unit_support
 /// Roxo Stompstone as the live character of the vector.
 fn roxo() -> store.Character {
   Character(
-    character_id: CharacterId(1),
+    character_id: store.character_id(1),
     name: "Roxo Stompstone",
     gender: 0,
     race_id: RaceId(3),

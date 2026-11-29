@@ -40,7 +40,7 @@ import genesis_prime/store.{
   type AccountId, type ActionSlotRow, type ActiveQuest, type QuestRow, Abandoned,
   Accepted, Account, AccountFound, AccountId, ActionSetRefused, ActionSlotRow,
   ActiveQuest, ActiveRow, Botched, Character, CharacterCreated, CharacterDeleted,
-  CharacterId, CharacterLoaded, CharacterRenamed, CompletedRow, CreateCharacter,
+  CharacterLoaded, CharacterRenamed, CompletedRow, CreateCharacter,
   CreateForNoSuchAccount, Created, DeleteCharacter, DeleteItem, Deleted,
   ExperienceRefused, FindAccount, ForItems, ForLogin, ForMove, ForSelect,
   ForWorld, HealthRefused, HeldItem, ItemMade, ItemMove, ItemPlace, Items,
@@ -359,7 +359,7 @@ pub fn the_list_gives_the_accounts_characters_in_creation_order_and_no_other_acc
         store.ListedCharacter(
           worn: character_support.novice_worn(class_id: 4),
           character: Character(
-            character_id: CharacterId(first),
+            character_id: store.character_id(first),
             name: "Zed Qu",
             gender: 1,
             race_id: RaceId(3),
@@ -382,7 +382,7 @@ pub fn the_list_gives_the_accounts_characters_in_creation_order_and_no_other_acc
         store.ListedCharacter(
           worn: [],
           character: Character(
-            character_id: CharacterId(second),
+            character_id: store.character_id(second),
             name: "Abe Qu",
             gender: 1,
             race_id: RaceId(3),
@@ -455,7 +455,7 @@ pub fn the_character_list_answers_each_characters_items_worn_at_location_0_in_ba
   let assert Ok(_) =
     put_item(
       store:,
-      character_id: CharacterId(first),
+      character_id: store.character_id(first),
       item2_id: 81_346,
       location: 1,
       bag_index: 0,
@@ -465,7 +465,7 @@ pub fn the_character_list_answers_each_characters_items_worn_at_location_0_in_ba
   let assert Ok(_) =
     put_item(
       store:,
-      character_id: CharacterId(first),
+      character_id: store.character_id(first),
       item2_id: 8534,
       location: 2,
       bag_index: 0,
@@ -476,7 +476,7 @@ pub fn the_character_list_answers_each_characters_items_worn_at_location_0_in_ba
   let assert Ok(_) =
     put_item(
       store:,
-      character_id: CharacterId(second),
+      character_id: store.character_id(second),
       item2_id: 8534,
       location: 0,
       bag_index: 5,
@@ -486,7 +486,7 @@ pub fn the_character_list_answers_each_characters_items_worn_at_location_0_in_ba
   let assert Ok(_) =
     put_item(
       store:,
-      character_id: CharacterId(second),
+      character_id: store.character_id(second),
       item2_id: 81_346,
       location: 0,
       bag_index: 0,
@@ -545,13 +545,17 @@ pub fn with_the_database_pool_not_running_a_list_of_characters_gives_unavailable
     as "the pool is not running, so the query cannot reach the database"
   assert account_store_support.ask(
       store:,
-      request: Select(DeleteCharacter(AccountId(1), CharacterId(1))),
+      request: Select(DeleteCharacter(AccountId(1), store.character_id(1))),
     )
     == Unavailable
     as "a delete the database cannot be reached for is unavailable, not a character that is none"
   assert account_store_support.ask(
       store:,
-      request: Select(RenameCharacter(AccountId(1), CharacterId(1), "Ab Cd")),
+      request: Select(RenameCharacter(
+        AccountId(1),
+        store.character_id(1),
+        "Ab Cd",
+      )),
     )
     == Unavailable
     as "and so is a rename"
@@ -723,7 +727,7 @@ pub fn a_character_the_developer_tool_adds_is_listed_with_the_values_it_was_give
       Listed(
         character_support.unequipped([
           Character(
-            character_id: CharacterId(character_id),
+            character_id: store.character_id(character_id),
             name: "Dev Qu",
             gender: 1,
             race_id: RaceId(1),
@@ -773,7 +777,7 @@ fn deleted(
   let assert ForSelect(Deleted(answer)) =
     account_store_support.ask(
       store:,
-      request: Select(DeleteCharacter(account, CharacterId(character_id))),
+      request: Select(DeleteCharacter(account, store.character_id(character_id))),
     )
     as "a delete is answered with a delete's answer"
   answer
@@ -788,7 +792,11 @@ fn renamed(
   let assert ForSelect(Renamed(answer)) =
     account_store_support.ask(
       store:,
-      request: Select(RenameCharacter(account, CharacterId(character_id), name)),
+      request: Select(RenameCharacter(
+        account,
+        store.character_id(character_id),
+        name,
+      )),
     )
     as "a rename is answered with a rename's answer"
   answer
@@ -1051,7 +1059,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
     as "the table allows world 0 with no zone and no position"
   let character =
     Character(
-      character_id: CharacterId(character_id),
+      character_id: store.character_id(character_id),
       name: "Ab Cd",
       gender: 1,
       race_id: RaceId(1),
@@ -1072,7 +1080,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
     as "world 0 is no World row, which 0xAD needs (opcode.0xad), so the list reads no place"
   assert account_store_support.ask(
       store:,
-      request: World(LoadCharacter(account, CharacterId(character_id), 0)),
+      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
     )
     == ForWorld(CharacterLoaded(
       character,
@@ -1155,11 +1163,11 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
     )
   assert account_store_support.ask(
       store:,
-      request: World(LoadCharacter(account, CharacterId(mine), 0)),
+      request: World(LoadCharacter(account, store.character_id(mine), 0)),
     )
     == ForWorld(CharacterLoaded(
       Character(
-        character_id: CharacterId(mine),
+        character_id: store.character_id(mine),
         name: "Zed Qu",
         gender: 1,
         race_id: RaceId(3),
@@ -1190,7 +1198,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"
   assert account_store_support.ask(
       store:,
-      request: World(LoadCharacter(account, CharacterId(theirs), 0)),
+      request: World(LoadCharacter(account, store.character_id(theirs), 0)),
     )
     == ForWorld(NotTheAccounts)
     as "a modified client could name any id: the read is scoped by the account's id (genesis_prime/store)"
@@ -1198,7 +1206,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       store:,
       request: World(LoadCharacter(
         account,
-        CharacterId(account_id_nobody_has),
+        store.character_id(account_id_nobody_has),
         0,
       )),
     )
@@ -1398,7 +1406,7 @@ fn epoch_of_load(
   let assert ForWorld(CharacterLoaded(session_epoch:, ..)) =
     account_store_support.ask(
       store:,
-      request: World(LoadCharacter(account, CharacterId(character_id), 0)),
+      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
     )
     as "the account has the character"
   store.session_epoch_number(session_epoch)
@@ -1467,7 +1475,7 @@ fn save_progress(
     store:,
     request: Move(SavePlace(
       account_id: account,
-      character_id: CharacterId(character_id),
+      character_id: store.character_id(character_id),
       session_epoch: character_support.epoch(epoch),
       save_sequence: sequence,
       place:,
@@ -1490,7 +1498,7 @@ fn experience_and_level_loaded(
   let assert ForWorld(CharacterLoaded(character:, saved_experience:, ..)) =
     account_store_support.ask(
       store:,
-      request: World(LoadCharacter(account, CharacterId(character_id), 0)),
+      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
     )
     as "the account has the character"
   #(saved_experience, character.level)
@@ -1507,7 +1515,7 @@ fn health_row_and_load(
   let assert ForWorld(CharacterLoaded(saved_health:, ..)) =
     account_store_support.ask(
       store:,
-      request: World(LoadCharacter(account, CharacterId(character_id), 0)),
+      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
     )
     as "the account has the character"
   #(row.health, saved_health)
@@ -1620,7 +1628,7 @@ pub fn a_save_stores_the_place_and_the_facing_and_the_next_load_reads_them_test(
   let assert ForWorld(CharacterLoaded(character:, ..)) =
     account_store_support.ask(
       store:,
-      request: World(LoadCharacter(account, CharacterId(id), 0)),
+      request: World(LoadCharacter(account, store.character_id(id), 0)),
     )
   assert character.place == Some(here)
     as "the next login finds the character where the last one left it, facing the way it faced"
@@ -1912,9 +1920,10 @@ pub fn a_save_keeps_the_experience_and_level_for_the_next_load_and_a_create_writ
   let store = account_store_support.start_store(pool_size: 2)
   let account =
     account_store_support.insert_account(store:, login_name: "login-1")
-  let assert CharacterCreated(CharacterId(created)) =
+  let assert CharacterCreated(created) =
     create(store:, account:, name: "Ab Cd", slots: 2)
     as "the account has a free slot"
+  let created = store.character_id_number(created)
   assert experience_and_level_loaded(store:, account:, character_id: created)
     == #(Some(1710), 3)
     as "a create writes the experience of its level 3 row (xp 1710) and its level, which the first load answers"
@@ -2313,7 +2322,7 @@ fn put_item(
   bag_index bag_index: Int,
   stack_count stack_count: Int,
 ) -> Result(Int, ItemRefused) {
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   pog.query(
     "insert into character_item (character_id, item2_id, location, bag_index, stack_count) values ($1, $2, $3::int, $4, $5) returning item_guid",
   )
@@ -2423,7 +2432,7 @@ pub fn a_refused_create_stores_no_items_and_a_delete_removes_the_characters_item
     )
     as "another account's create is stored"
   assert item_rows(store:) == 14
-  let CharacterId(kept_number) = kept
+  let kept_number = store.character_id_number(kept)
   assert deleted(store:, account:, character_id: kept_number)
     == CharacterDeleted
   assert item_rows(store:) == 7
@@ -2503,7 +2512,7 @@ pub fn an_item_keeps_its_guid_when_its_place_changes_and_two_items_swap_places_i
       items: character_support.row_466_items(),
     )
     as "a character holding the Novice set"
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   let update = fn(sql) {
     let assert Ok(_) =
       pog.query(sql)
@@ -2593,7 +2602,7 @@ pub fn a_moved_and_a_swapped_item_are_where_the_next_login_finds_them_test() -> 
       items: character_support.row_466_items(),
     )
     as "a character holding the Novice set"
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   let assert [chest, legs, shoulder, feet, hands, shield, weapon] =
     account_store_support.held_by(store:, account:, character_id:)
     as "the Novice set is seven items"
@@ -2654,7 +2663,7 @@ pub fn a_move_moves_every_item_or_none_test() -> Nil {
       items: character_support.row_466_items(),
     )
     as "a character holding the Novice set"
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   let before = account_store_support.held_by(store:, account:, character_id:)
   let assert [chest, _, _, _, hands, ..] = before
     as "the Novice set is seven items"
@@ -2764,7 +2773,7 @@ pub fn a_bag_off_and_its_displaced_items_save_all_or_none_test() -> Nil {
       ]),
     )
     as "a character holding the Novice set, a worn bag and three items past slot 16"
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   let before = account_store_support.held_by(store:, account:, character_id:)
   let at = fn(items: List(store.HeldItem), location, index) {
     let assert Ok(item) =
@@ -3234,7 +3243,7 @@ fn save_log(
     store:,
     request: Move(SavePlace(
       account_id: account,
-      character_id: CharacterId(character_id),
+      character_id: store.character_id(character_id),
       session_epoch: character_support.epoch(epoch),
       save_sequence: sequence,
       place: place_facing(
@@ -3263,7 +3272,7 @@ fn quests_of_load(
   let assert ForWorld(CharacterLoaded(quests:, ..)) =
     account_store_support.ask(
       store:,
-      request: World(LoadCharacter(account, CharacterId(character_id), 0)),
+      request: World(LoadCharacter(account, store.character_id(character_id), 0)),
     )
     as "the account has the character"
   quests
@@ -3939,7 +3948,7 @@ pub fn a_turn_in_saves_the_used_spawns_under_the_same_fence_test() -> Nil {
   use <- owned_test.run(10_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
-  let CharacterId(id) = character_id
+  let id = store.character_id_number(character_id)
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   assert save_log(
       store:,
@@ -5481,7 +5490,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
   let #(account, character_id, stacks) =
     holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
   let assert [first, _] = stacks
-  let CharacterId(id) = character_id
+  let id = store.character_id_number(character_id)
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   let assert ForItems(store.TurnedIn(credits:, made:)) =
     turn_in(
@@ -5565,7 +5574,7 @@ pub fn turn_in_changes_nothing_when_any_part_is_refused_test() -> Nil {
   let #(account, character_id, stacks) =
     holding_stacks(store:, stacks: [#(1, 10)])
   let assert [first] = stacks
-  let CharacterId(id) = character_id
+  let id = store.character_id_number(character_id)
   let #(_, before) =
     account_store_support.login(store:, account:, character_id:)
   let refused = fn(
@@ -5700,7 +5709,7 @@ pub fn older_place_save_after_turn_in_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
-  let CharacterId(id) = character_id
+  let id = store.character_id_number(character_id)
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   let assert ForItems(store.TurnedIn(..)) =
     turn_in(
@@ -5806,7 +5815,7 @@ pub fn a_random_stats_value_the_client_would_clear_or_refuse_is_rejected_by_its_
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(_, character_id, _) = holding_stacks(store:, stacks: [])
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   let put = fn(bag_index, random_stats) {
     pog.query(
       "insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats) values ($1, $2, 1, $3, 1, $4)",
@@ -5949,7 +5958,7 @@ fn put_charged(
   bag_index bag_index: Int,
   charges charges: Option(Int),
 ) -> Result(Int, ItemRefused) {
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   pog.query(
     "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, $3, 1, $4) returning item_guid",
   )
@@ -6492,7 +6501,7 @@ fn put_flagged(
   stack_count stack_count: Int,
   item_flags item_flags: Int,
 ) -> Result(Int, ItemRefused) {
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   pog.query(
     "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges, item_flags) values ($1, $2, 1, $3, $4, 0, $5) returning item_guid",
   )
@@ -6532,7 +6541,7 @@ pub fn a_move_sets_the_flag_bits_it_carries_and_never_clears_one_test() -> Nil {
       items: character_support.row_466_items(),
     )
     as "a character holding the Novice set"
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   let assert [chest, legs, _, _, hands, ..] =
     account_store_support.held_by(store:, account:, character_id:)
     as "the Novice set is seven items"
@@ -6624,7 +6633,7 @@ pub fn a_move_that_does_not_match_binds_nothing_test() -> Nil {
       items: character_support.row_466_items(),
     )
     as "a character holding the Novice set"
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   let before = account_store_support.held_by(store:, account:, character_id:)
   let assert [chest, _, _, _, hands, ..] = before
     as "the Novice set is seven items"
@@ -6687,7 +6696,7 @@ pub fn a_move_with_a_refused_flag_bit_is_save_refused_and_moves_nothing_test() -
       items: character_support.row_466_items(),
     )
     as "a character holding the Novice set"
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   let before = account_store_support.held_by(store:, account:, character_id:)
   let assert [chest, ..] = before as "the Novice set is seven items"
   let epoch = epoch_of_load(store:, account:, character_id: number)
@@ -6928,7 +6937,7 @@ fn rows_of(
   store store: Store,
   character_id character_id: store.CharacterId,
 ) -> Int {
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   let assert Ok(pog.Returned(rows: [count], ..)) =
     pog.query(
       "select count(*)::int from character_item where character_id = $1",
@@ -6950,7 +6959,7 @@ fn put_timed(
   stack_count stack_count: Int,
   expires_at_unix_ms expires_at_unix_ms: Option(Int),
 ) -> Result(Int, ItemRefused) {
-  let CharacterId(number) = character_id
+  let number = store.character_id_number(character_id)
   pog.query(
     "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges, expires_at_unix_ms) values ($1, $2, 1, $3, $4, 0, $5) returning item_guid",
   )
@@ -7448,7 +7457,7 @@ fn save_sets_and_quests(
     store:,
     request: Move(SavePlace(
       account_id: account,
-      character_id: CharacterId(character_id),
+      character_id: store.character_id(character_id),
       session_epoch: character_support.epoch(epoch),
       save_sequence: sequence,
       place:,
@@ -7645,7 +7654,7 @@ pub fn a_saved_set_is_loaded_after_a_login_and_a_save_the_fence_refuses_writes_n
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
-  let CharacterId(id) = character_id
+  let id = store.character_id_number(character_id)
   let first =
     place_facing(x: 1.0, y: 2.0, z: 3.0, yaw: 0.0, pitch: 0.0, roll: 0.0)
   let second =
@@ -8030,7 +8039,7 @@ pub fn saved_tiers_are_loaded_after_a_login_a_whole_list_replaces_the_held_rows_
   use <- owned_test.run(10_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
-  let CharacterId(id) = character_id
+  let id = store.character_id_number(character_id)
   let other =
     character_support.insert(
       pool: store.pool,
@@ -8279,7 +8288,7 @@ pub fn saved_amps_are_loaded_after_a_login_a_whole_list_replaces_the_held_rows_a
   use <- owned_test.run(10_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
-  let CharacterId(id) = character_id
+  let id = store.character_id_number(character_id)
   let other =
     character_support.insert(
       pool: store.pool,

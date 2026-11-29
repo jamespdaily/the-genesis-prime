@@ -18,9 +18,7 @@ import equip_requirement_support
 import fixture_tables
 import genesis_prime/game/inventory
 import genesis_prime/game/world_entry
-import genesis_prime/store.{
-  AccountId, CharacterId, FillCharges, ItemFill, ItemMade, Placed,
-}
+import genesis_prime/store.{AccountId, FillCharges, ItemFill, ItemMade, Placed}
 import genesis_prime/table/id.{Item2Id}
 import gleam/int
 import gleam/list
@@ -83,7 +81,7 @@ pub fn rows_saved_before_the_charges_column_get_their_rows_charges_once_test() -
     == [
       FillCharges(
         account_id: AccountId(7),
-        character_id: CharacterId(42),
+        character_id: store.character_id(42),
         session_epoch: character_support.epoch(1),
         fills: list.map(unset_rows, fn(row) {
           ItemFill(item_guid: row.1, charges: row.5)

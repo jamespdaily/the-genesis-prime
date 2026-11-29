@@ -162,7 +162,8 @@ fn carried_out(
       ),
     ]
     LevelRose(level:) -> {
-      let store.CharacterId(character_number) = entered.character.character_id
+      let character_number =
+        store.character_id_number(entered.character.character_id)
       let tables = session.settings.tables
       list.flatten([
         [

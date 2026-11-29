@@ -68,8 +68,8 @@ import genesis_prime/message/rename_result.{type RenameResult}
 import genesis_prime/shared/appearance
 import genesis_prime/shared/worn_visual
 import genesis_prime/store.{
-  type AccountId, type CharacterId, type ListedCharacter, CharacterId,
-  NameStands, NeedsRename,
+  type AccountId, type CharacterId, type ListedCharacter, NameStands,
+  NeedsRename,
 }
 import genesis_prime/table/loader/store as table_store
 import gleam/int
@@ -191,7 +191,7 @@ pub fn play_refused(
       PlayCharacterRefused(result: play_refusal.Failed),
       play_character_refused.encode,
     )
-  #(Listing(selected: Some(CharacterId(character_id))), [
+  #(Listing(selected: Some(store.character_id(character_id))), [
     Send(frame: Frame(message_id: play_character_refused.message_id, body:)),
     Ask(request: store.ListCharacters(account_id:)),
   ])
@@ -207,7 +207,7 @@ pub fn delete_requested(
   #(Deleting(character_id: request.character_id), [
     Ask(request: store.DeleteCharacter(
       account_id:,
-      character_id: CharacterId(request.character_id),
+      character_id: store.character_id(request.character_id),
     )),
   ])
 }
@@ -222,7 +222,7 @@ pub fn rename_requested(
   #(Renaming(character_id: request.character_id, name: request.name), [
     Ask(request: store.RenameCharacter(
       account_id:,
-      character_id: CharacterId(request.character_id),
+      character_id: store.character_id(request.character_id),
       name: request.name,
     )),
   ])
@@ -274,8 +274,11 @@ pub fn created(
   case state {
     Creating ->
       Ok(case answer {
-        store.CharacterCreated(character_id: CharacterId(character_id)) ->
-          created_with(character_id:, result: create_result.CreateOk)
+        store.CharacterCreated(character_id:) ->
+          created_with(
+            character_id: store.character_id_number(character_id),
+            result: create_result.CreateOk,
+          )
         store.NameTaken ->
           created_with(character_id: 0, result: create_result.NameUnavailable)
         store.NameBreaksRule ->
@@ -488,7 +491,8 @@ fn list_effects(
     )
   let warnings =
     list.flat_map(worns, fn(pair) {
-      let CharacterId(character_id) = { pair.0 }.character.character_id
+      let character_id =
+        store.character_id_number({ pair.0 }.character.character_id)
       list.map(pair.1.undrawn, fn(undrawn) {
         Warn(
           text: "character "
@@ -516,7 +520,7 @@ fn entry(
 ) -> CharacterListEntry {
   let character = listed.character
   let slots = worn_visual.slot_mask(drawn: worn.drawn)
-  let CharacterId(character_id) = character.character_id
+  let character_id = store.character_id_number(character.character_id)
   let #(world_id, world_zone_id, position_x, position_y, position_z) = case
     character.place
   {

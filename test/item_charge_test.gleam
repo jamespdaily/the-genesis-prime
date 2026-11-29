@@ -13,7 +13,7 @@ import genesis_prime/game/item_charge.{
   ChargeLowered, Gone, NothingToSpend, StackLowered,
 }
 import genesis_prime/store.{
-  type HeldItem, AccountId, CharacterId, DeleteItem, Items, SpendItem,
+  type HeldItem, AccountId, DeleteItem, Items, SpendItem,
 }
 import gleam/list
 import gleam/option.{None, Some}
@@ -186,7 +186,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
       spend:,
       item:,
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: support.epoch(),
     )
   }
@@ -194,7 +194,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
     == Some(
       Items(SpendItem(
         account_id: AccountId(7),
-        character_id: CharacterId(42),
+        character_id: store.character_id(42),
         session_epoch: support.epoch(),
         item: stack,
         stack_count: 4,
@@ -206,7 +206,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
     == Some(
       Items(SpendItem(
         account_id: AccountId(7),
-        character_id: CharacterId(42),
+        character_id: store.character_id(42),
         session_epoch: support.epoch(),
         item: single,
         stack_count: 1,
@@ -218,7 +218,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
     == Some(
       Items(DeleteItem(
         account_id: AccountId(7),
-        character_id: CharacterId(42),
+        character_id: store.character_id(42),
         session_epoch: support.epoch(),
         item: single,
       )),

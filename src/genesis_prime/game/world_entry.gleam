@@ -195,9 +195,7 @@ import genesis_prime/shared/spell_tier
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type ConnectionId, type Now}
-import genesis_prime/store.{
-  type AccountId, type Character, type CharacterId, CharacterId,
-}
+import genesis_prime/store.{type AccountId, type Character, type CharacterId}
 import genesis_prime/table/id.{
   type Item2Id, type PrerequisiteId, type Spell4BaseId, type UnitProperty2Id,
 }
@@ -634,13 +632,16 @@ pub fn take(
   request request: PlayCharacter,
   now_unix_ms now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
-  #(Loading(account_id:, character_id: CharacterId(request.character_id)), [
-    AskStore(request: store.LoadCharacter(
-      account_id:,
-      character_id: CharacterId(request.character_id),
-      now_unix_ms:,
-    )),
-  ])
+  #(
+    Loading(account_id:, character_id: store.character_id(request.character_id)),
+    [
+      AskStore(request: store.LoadCharacter(
+        account_id:,
+        character_id: store.character_id(request.character_id),
+        now_unix_ms:,
+      )),
+    ],
+  )
 }
 
 /// Whose answer is awaited.
@@ -671,15 +672,16 @@ pub fn loaded(
   spawns spawns: LoadedSpawns,
 ) -> Result(Loaded, Nil) {
   case state, answer {
-    Loading(character_id: CharacterId(character_id), ..), store.NotTheAccounts
-    ->
+    Loading(character_id:, ..), store.NotTheAccounts -> {
+      let character_id = store.character_id_number(character_id)
       Ok(Refused(
         character_id:,
         warning: "a play of character "
           <> int.to_string(character_id)
           <> ", which the account does not have",
       ))
-    Loading(account_id:, character_id: CharacterId(character_id)),
+    }
+    Loading(account_id:, character_id:),
       store.CharacterLoaded(
         character:,
         session_epoch:,
@@ -695,9 +697,9 @@ pub fn loaded(
       Ok(case character.place {
         None ->
           Refused(
-            character_id:,
+            character_id: store.character_id_number(character_id),
             warning: "a play of character "
-              <> int.to_string(character_id)
+              <> int.to_string(store.character_id_number(character_id))
               <> ", which has no saved place",
           )
         Some(place) ->
@@ -708,7 +710,7 @@ pub fn loaded(
             Error(refused) ->
               Fault(
                 text: "a play of character "
-                <> int.to_string(character_id)
+                <> int.to_string(store.character_id_number(character_id))
                 <> ", whose saved quest log the client would refuse: "
                 <> quest_log.describe(refused:),
               )
@@ -812,8 +814,7 @@ pub fn loaded(
 
 /// The character's id as the number the log lines name it by.
 fn character_number(character: Character) -> Int {
-  let CharacterId(number) = character.character_id
-  number
+  store.character_id_number(character.character_id)
 }
 
 /// The items by location, then bag index, the order the client is sent them in.
@@ -958,7 +959,7 @@ fn joining_a_play(
     )
   {
     Error(Nil) -> {
-      let CharacterId(character_id) = character.character_id
+      let character_id = store.character_id_number(character.character_id)
       Refused(
         character_id:,
         warning: "a play of character "
@@ -1108,7 +1109,8 @@ pub fn joined(
             )
             |> with_shield_stat(worn:, shield: player_life.shield(life:))
           let unit_id = unit.unit_id
-          let CharacterId(character_id_number) = character.character_id
+          let character_id_number =
+            store.character_id_number(character.character_id)
           let #(quests, buttons, completing, quest_effects) =
             quest_log_sent(
               entry:,
@@ -1228,7 +1230,7 @@ pub fn joined(
           ))
         }
         map_message.NotJoined(reason:) -> {
-          let CharacterId(character_id) = character.character_id
+          let character_id = store.character_id_number(character.character_id)
           Ok(NotInTheWorld(
             character_id:,
             warning: "the map refused the join of character "

@@ -45,9 +45,8 @@ import genesis_prime/step.{
   NoAnswerInTime, NotRunning, OwnEvent,
 }
 import genesis_prime/store.{
-  type HeldItem, type ItemsRequest, type NewItem, AccountId, CharacterId,
-  DeleteItem, ForItems, ItemsNotSaved, ItemsSaved, NewItem, SaveRefused,
-  SpendItem,
+  type HeldItem, type ItemsRequest, type NewItem, AccountId, DeleteItem,
+  ForItems, ItemsNotSaved, ItemsSaved, NewItem, SaveRefused, SpendItem,
 }
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/loader/store as table_store
@@ -268,7 +267,7 @@ pub fn the_answer_saved_writes_the_frame_then_releases_the_cast_test() -> Nil {
         place: stack_place,
         asks: SpendItem(
           account_id: AccountId(7),
-          character_id: CharacterId(42),
+          character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
           item: stack(count: 5),
           stack_count: 4,
@@ -282,7 +281,7 @@ pub fn the_answer_saved_writes_the_frame_then_releases_the_cast_test() -> Nil {
         place: single_place,
         asks: SpendItem(
           account_id: AccountId(7),
-          character_id: CharacterId(42),
+          character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
           item: single(charges: 3),
           stack_count: 1,
@@ -296,7 +295,7 @@ pub fn the_answer_saved_writes_the_frame_then_releases_the_cast_test() -> Nil {
         place: single_place,
         asks: DeleteItem(
           account_id: AccountId(7),
-          character_id: CharacterId(42),
+          character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
           item: single(charges: 1),
         ),
@@ -350,7 +349,7 @@ pub fn a_press_resent_while_its_save_is_pending_is_dropped_after_the_answer_test
   assert support_items.spend_asked(next)
     == SpendItem(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       item: single(charges: 2),
       stack_count: 1,
@@ -520,7 +519,7 @@ pub fn a_use_sent_while_the_spend_is_out_is_taken_after_its_answer_test() -> Nil
   assert support_items.spend_asked(answered)
     == SpendItem(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       item: stack(count: 5),
       stack_count: 4,
