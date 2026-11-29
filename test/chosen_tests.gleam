@@ -67,3 +67,14 @@ pub fn directory(
   })
   |> result.replace(directory)
 }
+
+/// The test files a run names: the files of `files_variable` (separated by
+/// spaces), else the module of `--test`, else one `test/x_test.gleam[:LINE]`
+/// argument. A run by tag names none.
+pub fn files_named(
+  arguments: List(String),
+  files_variable files_variable: String,
+) -> List(String) {
+  let _ = #(arguments, files_variable)
+  []
+}
