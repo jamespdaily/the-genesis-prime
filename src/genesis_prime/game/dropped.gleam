@@ -97,6 +97,25 @@ pub type Message {
   InputKeySetRequest
 }
 
+/// A report or request the client sent, as its reader decoded it.
+pub type Report {
+  Watchdog(report: watchdog_report.WatchdogReport)
+  FrameTime(report: frame_time_report.FrameTimeReport)
+  Network(report: network_report.NetworkReport)
+  Graphics(report: graphics_report.GraphicsReport)
+  Statistic(event: statistic_event.StatisticEvent)
+  PreGame(activity: pre_game_activity.PreGameActivity)
+  Setting(option: client_option.ClientOption)
+  Scanbot(request: scanbot_request.ScanbotRequest)
+  OwnAuctions(request: own_auctions_request.OwnAuctionsRequest)
+  OwnCommodityOrders(
+    request: own_commodity_orders_request.OwnCommodityOrdersRequest,
+  )
+  CreddExchange(request: credd_exchange_request.CreddExchangeRequest)
+  Trade(cancel: trade_cancel.TradeCancel)
+  InputKeySet(request: input_key_set_request.InputKeySetRequest)
+}
+
 /// Why a message is refused: the client's own code never sends it. The
 /// connection ends.
 pub type Refusal {

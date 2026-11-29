@@ -191,6 +191,36 @@ pub type Arrival {
   InsideWorldMessage
 }
 
+/// Who owns the decision a message starts, which says which part of the
+/// connection's rule takes it.
+pub type Owner {
+  /// The connection's own: the hello, the character select, world entry and the
+  /// carrier 0x038C, and the messages taken and dropped.
+  Link
+  /// The unit's rule, from the unit's own state.
+  Unit
+  /// The character's rule, which reads no unit fact.
+  Character
+  /// The character's rule, given what the unit knows when it has taken the
+  /// message: the facts of the row's `reads`.
+  CharacterAfterUnit
+}
+
+/// A fact about the unit that a rule of the character reads.
+pub type Fact {
+  /// The units the player has in view.
+  PictureFact
+  /// Whether the player is alive, and how.
+  LifeFact
+  /// Where the player is.
+  PlaceFact
+}
+
+/// A message's feature with its owner and the unit facts its rule reads.
+pub type Routed {
+  Routed(feature: Feature, owner: Owner, reads: List(Fact))
+}
+
 /// One row: a message id, how it arrives, the feature that takes it and the
 /// stages it is taken in.
 type Row {
@@ -539,6 +569,15 @@ pub fn route(
     && list.contains(row.taken_in, stage)
   })
   |> result.map(fn(row) { row.feature })
+}
+
+/// The feature, owner and unit facts of the message with this id, arriving this
+/// way, whatever stage takes it.
+pub fn placed(
+  arrival arrival: Arrival,
+  message_id message_id: Int,
+) -> Result(Routed, Nil) {
+  todo as "stub: the owner and reads columns come with the code"
 }
 
 /// The ids of the messages that arrive this way, in the table's order, whatever
