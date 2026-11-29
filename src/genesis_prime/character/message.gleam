@@ -19,7 +19,6 @@
 //// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount) ─▶ character
 //// ```
 
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character_ask.{type AfterSave, type Outcome}
 import genesis_prime/game/chat
 import genesis_prime/game/experience.{type Credited}
@@ -35,7 +34,6 @@ import genesis_prime/shared/copy
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/step.{type LogLevel}
-import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{type Item2Id}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
@@ -87,14 +85,11 @@ pub type Message {
   /// leaves the charge. While another ask of the character is out the host holds the message
   /// until its answer.
   Spend(from: UnitAddress, ref: Int, item_guid: Int, facts: shown.Facts)
-  /// The player's items after a spend of a charge, which the connection still decides: the
-  /// character holds `items`, and the unit writes `frames` before it applies them.
-  ItemsSpent(items: List(HeldItem), frames: List(Frame))
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)
-  /// What the player holds changed in a way the connection still decides (the spend of a
-  /// charge, a development command's quest): the character counts what that opens
+  /// What the player holds changed in a way the connection still decides (a development
+  /// command's quest): the character counts what that opens
   /// (`objective.settle`) against the unit's `facts`, and gives the unit the gear the worn
   /// items now give when that changed.
   HeldChanged(facts: shown.Facts)

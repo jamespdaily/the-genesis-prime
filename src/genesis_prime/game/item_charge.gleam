@@ -36,7 +36,6 @@
 ////   the press, because the unit's own items no longer hold it.
 
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/inventory
 import genesis_prime/store.{
   type AccountId, type CharacterId, type HeldItem, type SessionEpoch, HeldItem,
@@ -54,19 +53,6 @@ pub type Spend {
   ChargeLowered(charges: Int)
   /// The use takes the last of the stack or the last charge: the item is removed.
   Gone
-}
-
-/// A use whose cast waits for the store's answer to the spend: the press, the held item as
-/// it was, what the use spends, and what the press's checks kept for the cast
-/// (`cast_state.ActivationStart`). The checks are made once, at the press; the cast is made
-/// at the answer by `cast.item_started`, so every time of it is the answer's.
-pub type Spending {
-  Spending(
-    press: cast_state.ItemPress,
-    item: HeldItem,
-    spend: Spend,
-    start: cast_state.ActivationStart,
-  )
 }
 
 /// What one use of `item` spends. `stack_limit` is the row's Item2.maxStackCount when the
@@ -172,15 +158,40 @@ pub fn spent(
   }
 }
 
-/// The frames that tell the client an item as the character holds it after the unit predicted
-/// another (the true frame of a `Correction`, the Design of #1483, 4.6): none when they agree;
-/// 0x17f for another count and 0xca for other charges of an item both hold; 0x148 when the item
-/// is gone; 0x111 when the unit removed an item the character still holds. 0x17f, 0xca and 0x111
-/// carry absolute values, so the frames are right whatever the client was last told.
+/// The frames that tell the client an item as the character holds it (`held`) after the unit
+/// showed it as `predicted` (the true frame of a `Correction`, the Design of #1483, 4.6): 0x17f
+/// and 0xca with the character's count and charges when both hold it; 0x148 when only the unit
+/// holds it; 0x111 when only the character does; none when neither. The values are absolute, so
+/// the frames are right whatever the client was last told. The reasons are the spend's own
+/// (ConsumeCharge for the count and the removal, `opcode.0x17f`, `opcode.0x148`), and 0 for the
+/// added item, as a split's (0 StackSplit, which raises no notice); the client reads
+/// a reason only for the notice it raises, so a guess among these does not change the item.
 pub fn trued(
-  predicted _predicted: Option(HeldItem),
-  held _held: Option(HeldItem),
-  now_unix_ms _now_unix_ms: Int,
+  predicted predicted: Option(HeldItem),
+  held held: Option(HeldItem),
+  now_unix_ms now_unix_ms: Int,
 ) -> List(Frame) {
-  panic as "not built"
+  case predicted, held {
+    Some(_), Some(item) -> [
+      inventory.count_changed_frame(
+        guid: item.item_guid,
+        count: item.stack_count,
+        reason: inventory.consume_charge,
+      ),
+      inventory.charges_changed_frame(
+        guid: item.item_guid,
+        charges: item.words.charges,
+      ),
+    ]
+    Some(gone), None -> [
+      inventory.item_removed_frame(
+        guid: gone.item_guid,
+        reason: inventory.consume_charge,
+      ),
+    ]
+    None, Some(item) -> [
+      inventory.held_item_frame(item:, now_unix_ms:, reason: 0),
+    ]
+    None, None -> []
+  }
 }

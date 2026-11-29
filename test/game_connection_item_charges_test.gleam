@@ -222,7 +222,7 @@ type Spending {
   )
 }
 
-pub fn the_press_writes_the_frame_then_starts_the_cast_and_the_answer_counts_the_objectives_test() -> Nil {
+pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_when_the_store_agrees_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- with_charged_rows
   list.each(
@@ -281,9 +281,11 @@ pub fn the_press_writes_the_frame_then_starts_the_cast_and_the_answer_counts_the
       assert told_by(frame: first) == row.told as row.why
       let #(state, answered) =
         answered_at(state:, taken:, outcome: saved(), at: 0)
-      let counted = ids(taken: answered)
+      let counted = list.drop(ids(taken:), 4)
       assert counted != [] && list.all(counted, fn(id) { id == 0x0361 })
-        as "opcode.0x361: the count of quest 4743's objectives, which the go raised, is the character's after the answer: nothing else is written then (the unit's copy already agrees with the store: no true frame)"
+        as "opcode.0x361: the count of quest 4743's objectives, which the go raised, comes last of the press: after the inventory frame and the cast's frames, as the use event the unit gives the character is taken at the end of the input"
+      assert ids(taken: answered) == []
+        as "the answer writes nothing: the unit's copy already agrees with the store, so no true frame follows, and the spend opens no objective the press did not"
       let #(_, again) =
         pressed(state:, client_cast_id: 9, place: row.place, at: 1)
       assert ids(taken: again) == [] && support.asked(again) == None

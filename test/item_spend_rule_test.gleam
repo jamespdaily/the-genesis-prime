@@ -512,6 +512,52 @@ fn all_agree(scene scene: Scene) -> Bool {
   && scene.client == shown_of(items: scene.store)
 }
 
+/// The items the character holds with every spend of the unit it has not answered applied: the
+/// one it asked the store for, then the ones still on their way.
+fn with_pending_spends(scene scene: Scene) -> List(HeldItem) {
+  let asked = case scene.asked {
+    Some(#(_, character_ask.Spending(item:, ..))) -> [item.item_guid]
+    Some(_) | None -> []
+  }
+  let queued =
+    list.filter_map(scene.to_character, fn(message) {
+      case message {
+        character_message.Spend(item_guid:, ..) -> Ok(item_guid)
+        _ -> Error(Nil)
+      }
+    })
+  list.fold(list.append(asked, queued), scene.character.items, fn(items, guid) {
+    case list.find(items, fn(item) { item.item_guid == guid }) {
+      Error(Nil) -> items
+      Ok(item) -> {
+        let #(stack_limit, max_charges) = limits(scene:, item:)
+        item_charge.spent(
+          items:,
+          item:,
+          spend: item_charge.spend(item:, stack_limit:, max_charges:),
+        ).0
+      }
+    }
+  })
+}
+
+/// With no copy on its way, the unit's items and what the client shows are the character's with
+/// every unanswered spend applied: no copy that crossed a press gave a charge back, even for the
+/// moment between that copy and the spend's answer.
+fn shows_every_spend_not_yet_answered(scene scene: Scene) -> Bool {
+  case scene.to_unit, scene.unit_gone {
+    [_, ..], _ | _, True -> True
+    [], False -> {
+      let expected = with_pending_spends(scene:)
+      let held = fn(items: List(HeldItem)) {
+        list.sort(items, fn(a, b) { int.compare(a.item_guid, b.item_guid) })
+      }
+      held(scene.unit.items) == held(expected)
+      && scene.client == shown_of(items: expected)
+    }
+  }
+}
+
 // ---- 1. the rows ----
 
 /// What a row expects once its steps ran and the scene was drained.
@@ -588,7 +634,10 @@ pub fn the_optimistic_item_spend_rows_test() -> Nil {
       steps: fn(scene) {
         let scene = the_press(scene:, guid: stack_guid)
         // The reward reaches the character first (it holds 8), then the unit's Spend.
-        let scene = reward(scene:, count: 3)
+        let scene = reward(scene:, count: 3) |> deliver_copy
+        assert count_of(client: scene.client, guid: stack_guid)
+          == Some(Shown(count: 7, charges: 1))
+          as "between the reward's copy and the spend's answer the client already shows 7, not 8: the unit applied its unconfirmed spend again over the copy"
         at_the_end(scene)
       },
       client: Some(Shown(count: 7, charges: 1)),
@@ -735,7 +784,11 @@ pub fn the_units_items_equal_the_characters_after_every_spend_and_copy_is_answer
         list.fold(
           steps,
           scene(tables:, items: [single(charges: 3), stack(count: 5)]),
-          ran,
+          fn(scene, step) {
+            let scene = ran(scene:, step:)
+            assert shows_every_spend_not_yet_answered(scene:)
+            scene
+          },
         )
         |> drained
       // Every spend and copy answered: what the client shows, the unit's items, the

@@ -198,10 +198,8 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
           charges: 1,
         )
         as scene.why
-      assert connection_support.written_ids(pressed) == []
-        as "nothing is written before the store has saved the spend"
       let assert Some(ask) = support.asked(pressed) as "the step ends in an ask"
-      let #(state, answered) =
+      let #(state, settled) =
         connection_support.at(
           state:,
           ms: 1000,
@@ -212,28 +210,29 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
             ),
           )),
         )
-      let frames =
-        connection_support.heard(answered, connection_support.keyed())
+      assert connection_support.written_ids(settled) == []
+        as "the answer writes nothing: the press wrote the spend's frame and the cast, and the store agrees"
+      let frames = connection_support.heard(pressed, connection_support.keyed())
       let assert [first, ..] = frames
       let assert Ok(lowered) = item_count_changed.decode(first.body)
         as "the first frame tells the stack's new count"
       assert lowered.count == scene.count - 1 && lowered.reason == 1
-        as "the spend is told first: the stack is one lower, ConsumeCharge"
+        as "the spend is told first, at the press: the stack is one lower, ConsumeCharge"
       assert list.contains(
         list.map(frames, fn(frame) { frame.message_id }),
         0x07FD,
       )
         as "the cast is confirmed"
       let assert [CastStarted(start: started), ..] =
-        connection_support.news_broadcast(answered)
+        connection_support.news_broadcast(pressed)
         as "the map is told the cast's start first"
       case scene.shows {
         Heals(effect_id:, amount:, item_level:) -> {
           assert started.creature_activate == 0
             && started.caster_item_level == item_level
             as scene.why
-          assert described(taken: answered, effect_id:) == [amount] as scene.why
-          assert connection_support.healths(taken: answered)
+          assert described(taken: pressed, effect_id:) == [amount] as scene.why
+          assert connection_support.healths(taken: pressed)
             == [int.min(full, hurt + amount)]
             as scene.why
           let #(_, again) =
@@ -257,12 +256,11 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
           assert started.creature_activate == 0
             && started.caster_item_level == item_level
             as scene.why
-          assert list.length(property_values(taken: answered, property_id:))
-            == 1
+          assert list.length(property_values(taken: pressed, property_id:)) == 1
             as scene.why
           let ends =
             list.filter(
-              connection_support.cast_timers(steps: [answered], ms: 1000),
+              connection_support.cast_timers(steps: [pressed], ms: 1000),
               fn(timer) { timer.0 == 1000 + ends_after_ms },
             )
           assert ends != [] as "the buff's end is on a timer of its duration"

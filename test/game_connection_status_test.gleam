@@ -3,40 +3,24 @@
 //// a write by `with_entered` reaches and which only a write by `with_entered_in_any_status`
 //// reaches, whose record of what the connection already did an answer's handler reads back.
 
-import cast_support
 import game_connection_support as support
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/character
 import genesis_prime/game/character_ask.{Camped, Leaving, Playing}
 import genesis_prime/game/connection/state.{
   type Status, Buying, EnteringWorld, FromCharacterSelect, Granting, InWorld,
-  LeavingMap, MovingItem, NotPlaying, SavingPlace, Selling, SpendingCharge,
-  Summoning, ToCharacterSelect, TurningIn,
+  LeavingMap, MovingItem, NotPlaying, SavingPlace, Selling, Spending, Summoning,
+  ToCharacterSelect, TurningIn,
 } as connection_state
-import genesis_prime/game/item_charge
 import genesis_prime/game/world_entry
-import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/shared/activate
 import genesis_prime/shared/unit_casts
-import genesis_prime/store.{AccountId, HeldItem}
-import genesis_prime/table/id.{Item2Id}
+import genesis_prime/store.{AccountId}
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test
 import world_entry_support
-
-fn an_item() -> store.HeldItem {
-  HeldItem(
-    item_guid: 4_000_001,
-    item2_id: Item2Id(1),
-    location: 0,
-    bag_index: 0,
-    stack_count: 1,
-    words: store.plain_words,
-  )
-}
 
 /// What the compare of a cast leaves in `creature_told`: the Beast's node told at life 1.
 fn told() -> dict.Dict(#(Int, Int), cast_state.Told) {
@@ -73,7 +57,6 @@ type Row {
 
 fn rows(entered entered: world_entry.Entered) -> List(Row) {
   let holder = support.holder()
-  let item = an_item()
   let #(entering, _) =
     world_entry.take(
       account_id: AccountId(7),
@@ -91,37 +74,7 @@ fn rows(entered entered: world_entry.Entered) -> List(Row) {
     Row("in the world", InWorld(holder:, entered:), True, True),
     Row("a creature is summoned", Summoning(holder:, entered:), True, False),
     Row("an item is moved", MovingItem(holder:, entered:), True, False),
-    Row(
-      "a charge is spent",
-      SpendingCharge(
-        holder:,
-        entered:,
-        spending: item_charge.Spending(
-          press: cast_state.ItemPress(
-            client_cast_id: 1,
-            spell4_id: 1,
-            place: ItemPlace(location: 0, bag_index: 0),
-          ),
-          item:,
-          spend: item_charge.NothingToSpend,
-          start: cast_state.ActivationStart(
-            client_cast_id: 1,
-            caster: cast_support.caster(),
-            spell: cast_support.exempt(),
-            role: cast_state.Passive(from: None),
-            primary_target: 0,
-            dropped: activate.Dropped(
-              signals: [],
-              despawns: [],
-              unit_states: [],
-            ),
-            paid: cast_state.Paid(payments: [], spent: None),
-          ),
-        ),
-      ),
-      True,
-      False,
-    ),
+    Row("a charge is spent", Spending(holder:, entered:), True, False),
     Row("an item is bought", Buying(holder:, entered:), True, False),
     Row("a currency is granted", Granting(holder:, entered:), True, False),
     Row("an item is sold", Selling(holder:, entered:), True, False),

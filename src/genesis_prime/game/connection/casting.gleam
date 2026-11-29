@@ -300,7 +300,7 @@ pub fn item_use_message(
     Ok(cast_state.Frames(cast: updated, effects:)) ->
       carry_cast(session: with_cast(session:, cast: updated), now:, effects:)
     Ok(cast_state.Started(press:, start:)) ->
-      connection_item_spend.started(
+      connection_item_spend.pressed(
         session:,
         now:,
         holder:,

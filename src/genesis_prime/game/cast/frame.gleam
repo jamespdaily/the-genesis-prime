@@ -392,7 +392,7 @@ pub fn refused(
 
 /// The 0x07FC that refuses the cast the client numbered `client_cast_id` of the spell with
 /// `result`.
-pub fn refused_frame(
+fn refused_frame(
   client_cast_id client_cast_id: Int,
   spell4_id spell4_id: Int,
   result result: cast_result.CastResult,

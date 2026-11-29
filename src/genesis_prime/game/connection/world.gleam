@@ -74,8 +74,8 @@ import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/state.{
   type AfterLeave, type EntryFrom, type Session, Buying, EnteringWorld,
   FromCharacterSelect, FromInWorld, Granting, InWorld, JoinAt, LeavingMap,
-  MovingItem, NotPlaying, SavingPlace, Selling, Session, Spending,
-  SpendingCharge, Summoning, ToCharacterSelect, TurningIn,
+  MovingItem, NotPlaying, SavingPlace, Selling, Session, Spending, Summoning,
+  ToCharacterSelect, TurningIn,
 } as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
@@ -191,7 +191,6 @@ fn outside_the_world(
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
-    | SpendingCharge(..)
     | Spending(..)
     | Buying(..)
     | Granting(..)
@@ -420,7 +419,6 @@ pub fn map_watch_ended(
     | EnteringWorld(..), _
     | Summoning(..), _
     | MovingItem(..), _
-    | SpendingCharge(..), _
     | Spending(..), _
     | Buying(..), _
     | Granting(..), _

@@ -25,19 +25,23 @@
 ////   unconfirmed spend above the copy's `answered` is applied again on top (`item_charge.spend`
 ////   on the item the copy holds, the same rule as the press), so a copy that crosses a press
 ////   (an expiry, a reward) never gives the charge back and a refused spend is not applied again.
-//// - **The true frame:** when a copy answers an unconfirmed spend, the item it named is compared
-////   with the unit's prediction of it, and each difference is a `Correction` that the caller
-////   writes after the copy's own frames (`item_charge.trued`). A copy that answers no spend has
-////   none: its own frames already tell the client.
+//// - **The true frame:** for each item an unconfirmed spend named, the result of a copy (its items
+////   with the spends applied again) is a `Correction` when it differs from the copy's own item,
+////   which the copy's `before` frames told the client, or, when the copy answered a spend of it
+////   (its `before` is empty), from what the unit held before; the caller writes the frames
+////   after the copy's own (`item_charge.trued`). An item that ran out meets no second 0x148.
 
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/item_charge
 import genesis_prime/shared/copy.{
   type Bars, type Change, type Quests, type Revisions, BarsChanged, GearChanged,
   ItemsChanged, LevelChanged, QuestsChanged, Revisions,
 }
 import genesis_prime/shared/worn_gear.{type Gear}
 import genesis_prime/store.{type HeldItem}
-import gleam/option.{type Option}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
 
 /// What the unit holds of the character's values.
 pub type Copies {
@@ -99,14 +103,39 @@ pub fn entering(
 
 /// One use of `item` predicted, numbered by a `ref` above every unconfirmed one and the last
 /// answered: the item lowered in the unit's items (`item_charge.spend` against the row's
-/// `stack_limit` and `max_charges`), the spend kept in `unconfirmed`, and the frame of it. `None` when the use takes nothing (`NothingToSpend`): nothing crosses.
+/// `stack_limit` and `max_charges`), the spend kept in `unconfirmed`, and the frame of it.
+/// `None` when the use takes nothing (`NothingToSpend`): nothing crosses.
 pub fn predicted(
-  copies _copies: Copies,
-  item _item: HeldItem,
-  stack_limit _stack_limit: Option(Int),
-  max_charges _max_charges: Int,
+  copies copies: Copies,
+  item item: HeldItem,
+  stack_limit stack_limit: Option(Int),
+  max_charges max_charges: Int,
 ) -> Option(Predicted) {
-  panic as "not built"
+  let spend = item_charge.spend(item:, stack_limit:, max_charges:)
+  case item_charge.spent(items: copies.items, item:, spend:) {
+    #(_, None) -> None
+    #(items, Some(frame)) -> {
+      let ref =
+        list.fold(copies.unconfirmed, copies.answered, fn(top, held) {
+          int.max(top, held.ref)
+        })
+        + 1
+      let unconfirmed =
+        list.append(copies.unconfirmed, [
+          Unconfirmed(
+            ref:,
+            item_guid: item.item_guid,
+            stack_limit:,
+            max_charges:,
+          ),
+        ])
+      Some(Predicted(
+        copies: Copies(..copies, items:, unconfirmed:),
+        ref:,
+        frame:,
+      ))
+    }
+  }
 }
 
 /// One copy taken: applied only above the held revision of its kind.
@@ -121,23 +150,80 @@ pub fn take(
     False -> Stale(held:)
     True -> {
       let revisions = copy.with_revision(copies.revisions, kind, revision)
-      let copies = case change {
-        BarsChanged(bars:) -> Copies(..copies, bars:, revisions:)
+      case change {
+        BarsChanged(bars:) ->
+          applied(copies: Copies(..copies, bars:, revisions:), change:)
         LevelChanged(gear:, gear_revision:, ..) ->
-          Copies(
-            ..copies,
-            gear:,
-            revisions: Revisions(..revisions, gear: gear_revision),
+          applied(
+            copies: Copies(
+              ..copies,
+              gear:,
+              revisions: Revisions(..revisions, gear: gear_revision),
+            ),
+            change:,
           )
         ItemsChanged(items:, answered:) ->
-          Copies(..copies, items:, answered:, revisions:)
-        GearChanged(gear:) -> Copies(..copies, gear:, revisions:)
-        QuestsChanged(quests:) -> Copies(..copies, quests:, revisions:)
-      }
-      case copies.unconfirmed {
-        [] -> Applied(copies:, change:, corrections: [])
-        [_, ..] -> panic as "not built: a copy over unconfirmed spends"
+          items_taken(copies: Copies(..copies, revisions:), items:, answered:)
+        GearChanged(gear:) ->
+          applied(copies: Copies(..copies, gear:, revisions:), change:)
+        QuestsChanged(quests:) ->
+          applied(copies: Copies(..copies, quests:, revisions:), change:)
       }
     }
   }
+}
+
+fn applied(copies copies: Copies, change change: Change) -> Taken {
+  Applied(copies:, change:, corrections: [])
+}
+
+/// An items copy applied: the copy's items with each unconfirmed spend above `answered`
+/// applied again on top (`item_charge.spend` on the item then held, as the press did), the
+/// answered ones dropped. For each item an unconfirmed spend named, a `Correction` when the
+/// result is not what the client was told: it differs from the copy's own item (the copy's
+/// `before` frames told the client that one), or, when the copy answered a spend of it (its
+/// `before` is empty), from what the unit held before.
+fn items_taken(
+  copies before: Copies,
+  items items: List(HeldItem),
+  answered answered: Int,
+) -> Taken {
+  let remaining =
+    list.filter(before.unconfirmed, fn(spend) { spend.ref > answered })
+  let final =
+    list.fold(remaining, items, fn(items, spend) {
+      case find(items:, guid: spend.item_guid) {
+        None -> items
+        Some(item) ->
+          item_charge.spent(
+            items:,
+            item:,
+            spend: item_charge.spend(
+              item:,
+              stack_limit: spend.stack_limit,
+              max_charges: spend.max_charges,
+            ),
+          ).0
+      }
+    })
+  let corrections =
+    list.unique(list.map(before.unconfirmed, fn(spend) { spend.item_guid }))
+    |> list.filter_map(fn(guid) {
+      let was_answered =
+        list.any(before.unconfirmed, fn(spend) {
+          spend.item_guid == guid && spend.ref <= answered
+        })
+      let told = find(items: before.items, guid:)
+      let now = find(items: final, guid:)
+      case now != find(items:, guid:) || { was_answered && now != told } {
+        True -> Ok(Correction(predicted: told, held: now))
+        False -> Error(Nil)
+      }
+    })
+  let copies = Copies(..before, items: final, unconfirmed: remaining, answered:)
+  Applied(copies:, change: ItemsChanged(items:, answered:), corrections:)
+}
+
+fn find(items items: List(HeldItem), guid guid: Int) -> Option(HeldItem) {
+  list.find(items, fn(item) { item.item_guid == guid }) |> option.from_result
 }
