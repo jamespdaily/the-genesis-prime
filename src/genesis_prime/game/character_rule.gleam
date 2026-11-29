@@ -73,7 +73,8 @@ import genesis_prime/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/shared/amp_spec
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/copy.{
-  BarsChanged, BarsKind, LevelChanged, LevelKind, QuestsChanged, QuestsKind,
+  BarsChanged, BarsKind, GearKind, LevelChanged, LevelKind, QuestsChanged,
+  QuestsKind,
 }
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/loadout.{type Loadout}
@@ -169,6 +170,8 @@ pub type Out {
   /// A development command line the tables allow, to be run by the host after what came
   /// before it; always the last out of its step.
   RunCommand(command: dev_command.Command)
+  /// Start or cancel the item expiry timer, for the earliest moment a held item runs out.
+  MovesItemExpiry(move: DeadlineTimer)
 }
 
 /// One message in, the new state and what to carry out, in order.
@@ -186,6 +189,10 @@ pub fn step(
         False -> dropped(state:, what: "an event")
         True -> event_taken(state:, rules:, now:, facts:, event:)
       }
+    character_message.Expiring(..)
+    | character_message.ItemsGiven(..)
+    | character_message.CurrencySet(..)
+    | character_message.ItemsSpent(..) -> panic as "not built"
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
     character_message.HeldChanged(facts:) -> {
@@ -302,6 +309,11 @@ fn answered(
             seq:,
             answer:,
           )
+        _, character_ask.MovingItem(..)
+        | _, character_ask.Buying(..)
+        | _, character_ask.Selling(..)
+        | _, character_ask.Granting(..)
+        -> panic as "not built"
         character_ask.Read(..), character_ask.TurningIn(..)
         | character_ask.Read(..), character_ask.SavingPlace(..)
         | character_ask.WarnsAndGoesOn(..), character_ask.TurningIn(..)
@@ -324,6 +336,11 @@ fn ended_without_reading(
   next next: character_ask.Next,
 ) -> List(Out) {
   case next, kind {
+    _, character_ask.MovingItem(..)
+    | _, character_ask.Buying(..)
+    | _, character_ask.Selling(..)
+    | _, character_ask.Granting(..)
+    -> panic as "not built"
     character_ask.Stopped, character_ask.TurningIn(..) -> [StopsWaiting]
     character_ask.Stopped, character_ask.SavingPlace(then:) ->
       case then {
@@ -480,8 +497,7 @@ fn forwarded(
     | intent_character.Inventory(..)
     | intent_character.Purchase(..)
     | intent_character.BuyBack(..)
-    | intent_character.Sale(..) ->
-      panic as "only the ability builder's save and the quest features are forwarded to the character"
+    | intent_character.Sale(..) -> panic as "not built"
   }
 }
 
@@ -634,13 +650,17 @@ fn gained(
         )
       let worn =
         gear.of_items(tables:, items: state.items, level: progress.level)
-      let #(barrier, revision) =
+      let #(counted, revision) =
         barrier.sent(barrier: state.barrier, kind: LevelKind)
-      #(State(..state, gear: worn, barrier:), [
+      let #(counted, gear_revision) =
+        barrier.sent(barrier: counted, kind: GearKind)
+      #(State(..state, gear: worn, barrier: counted), [
         ToUnit(unit_message.Copy(
           revision:,
           change: LevelChanged(
             level: progress.level,
+            gear: worn,
+            gear_revision:,
             after_stat: list.append(after_stat, extra.frames),
           ),
           before: gains,

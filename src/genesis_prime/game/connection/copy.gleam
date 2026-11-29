@@ -30,7 +30,8 @@ import genesis_prime/game/gear
 import genesis_prime/game/world_entry
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/copy.{
-  type Bars, type Change, BarsChanged, LevelChanged, QuestsChanged,
+  type Bars, type Change, BarsChanged, GearChanged, ItemsChanged, LevelChanged,
+  QuestsChanged,
 }
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/unit_fields
@@ -72,11 +73,20 @@ pub fn applied(
       case change {
         BarsChanged(bars:) ->
           Ok(barred(session:, now:, entered:, bars:, written:))
-        LevelChanged(level:, after_stat:) ->
-          leveled(session:, now:, entered:, level:, after_stat:, written:)
+        LevelChanged(level:, gear:, after_stat:, ..) ->
+          leveled(
+            session:,
+            now:,
+            entered:,
+            level:,
+            gear:,
+            after_stat:,
+            written:,
+          )
         // The unit writes nothing for the quests: `copies` holds them, and what it reads
         // (the view, the buttons) is read from there.
         QuestsChanged(..) -> Ok(#(session, written))
+        ItemsChanged(..) | GearChanged(..) -> panic as "not built"
       }
     }
   }
@@ -107,6 +117,7 @@ fn leveled(
   now now: Now,
   entered entered: world_entry.Entered,
   level level: Int,
+  gear worn: gear.Gear,
   after_stat after_stat: List(Frame),
   written written: List(Effect(ConnectionEffect(Request))),
 ) -> Result(
@@ -114,7 +125,6 @@ fn leveled(
   gear.HealthError,
 ) {
   let tables = session.settings.tables
-  let worn = entered.character.gear
   case
     gear.bases(
       tables:,
@@ -135,7 +145,7 @@ fn leveled(
                 stat_id: unit_fields.level_stat,
                 value: level,
               ),
-              replacing: entered.character.gear.visuals,
+              replacing: entered.copies.gear.visuals,
               item_visuals: worn.visuals,
               bases:,
               defaults: unit_properties.defaults(tables:),

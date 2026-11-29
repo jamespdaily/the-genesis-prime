@@ -20,8 +20,12 @@
 ////   summon, the join and the leave.
 //// - **The settle deadline is read from this table** at part 11a: each kind's longest wait.
 
+import genesis_prime/game/dev_command
+import genesis_prime/game/inventory
 import genesis_prime/game/quest_turn_in.{type TurnIn}
 import genesis_prime/game/shown
+import genesis_prime/game/vendor_purchase
+import genesis_prime/game/vendor_sale
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/step.{type LogLevel, LogWarning}
 import genesis_prime/store
@@ -48,6 +52,21 @@ pub type Kind {
   TurningIn(turn_in: TurnIn, facts: shown.Facts, seq: Option(Int))
   /// The place saved, with a report the unit gave, and what follows the answer.
   SavingPlace(then: AfterSave)
+  /// A change of the held items the store is asked to save (`moving`: a move, merge, split or
+  /// delete), made against `facts`, for the client's intent `seq`, or for none when the item ran
+  /// out.
+  MovingItem(moving: inventory.Moving, facts: shown.Facts, seq: Option(Int))
+  /// A buy or buy back the store is asked to save, for the client's intent `seq`, or for none
+  /// when a development command gives the items.
+  Buying(
+    purchase: vendor_purchase.Purchase,
+    facts: shown.Facts,
+    seq: Option(Int),
+  )
+  /// A sale the store is asked to save, for the client's intent `seq`.
+  Selling(sale: vendor_sale.Sale, facts: shown.Facts, seq: Int)
+  /// The currency total a development command sets, which the store is asked to save.
+  Granting(grant: dev_command.Grant)
 }
 
 /// How an ask ended, as the shell tells the character.
@@ -91,6 +110,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
         TurningIn(..), store.ForItems(..)
         | SavingPlace(..), store.ForMove(..)
         -> Read(answer:)
+        MovingItem(..), _ | Buying(..), _ | Selling(..), _ | Granting(..), _ ->
+          NotAsked(text: "not built")
         TurningIn(..), store.Unavailable ->
           Lost(text: what(kind:) <> ": the store is unavailable")
         SavingPlace(..), store.Unavailable ->
@@ -122,6 +143,7 @@ fn what(kind kind: Kind) -> String {
   case kind {
     TurningIn(turn_in:, ..) -> quest_turn_in.not_turned_in(turn_in:)
     SavingPlace(..) -> "the save of the player's place"
+    MovingItem(..) | Buying(..) | Selling(..) | Granting(..) -> "not built"
   }
 }
 
@@ -135,6 +157,8 @@ fn without_answer(kind kind: Kind, why why: String) -> Next {
         level: LogWarning,
         text: "the place was not saved: " <> why,
       )
+    MovingItem(..) | Buying(..) | Selling(..) | Granting(..) ->
+      NotAsked(text: "not built")
   }
 }
 
@@ -147,5 +171,7 @@ fn not_asked(kind kind: Kind) -> Next {
       NotAsked(
         text: "the answer is none a save of the player's place asked for",
       )
+    MovingItem(..) | Buying(..) | Selling(..) | Granting(..) ->
+      NotAsked(text: "not built")
   }
 }

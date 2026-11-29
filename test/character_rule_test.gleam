@@ -9,6 +9,7 @@ import cast_support
 import character_intent_support
 import character_tables
 import facts_support
+import game_connection_support
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/barrier.{
@@ -20,15 +21,21 @@ import genesis_prime/game/character_rule.{
   type Out, type Rules, Ask, Log, Rules, SaveDone, ToLink, ToUnit,
 }
 import genesis_prime/game/chat
-import genesis_prime/game/copies.{Applied, Copies, Stale}
+import genesis_prime/game/copies.{type Copies, Applied, Copies, Stale}
+import genesis_prime/game/deadline_timer
+import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
+import genesis_prime/game/gear
 import genesis_prime/game/intent/character as intent_character
+import genesis_prime/game/inventory
 import genesis_prime/game/objective
 import genesis_prime/game/player_life
 import genesis_prime/game/quest_log
 import genesis_prime/game/quest_turn_in
 import genesis_prime/game/shown
 import genesis_prime/game/start_place
+import genesis_prime/game/vendor_purchase
+import genesis_prime/game/vendor_sale
 import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
 import genesis_prime/message/bit_stream
@@ -37,20 +44,25 @@ import genesis_prime/message/chat_line
 import genesis_prime/message/chat_line_accepted
 import genesis_prime/message/chat_zone_named
 import genesis_prime/message/disconnect_reason
+import genesis_prime/message/item_move
+import genesis_prime/message/item_place
 import genesis_prime/message/send_chat_line.{SendChatLine}
 import genesis_prime/message/send_whisper.{SendWhisper}
 import genesis_prime/shared/chat_channel
 import genesis_prime/shared/chat_tell.{type Line, Line, Said, Speaker}
 import genesis_prime/shared/copy.{
-  type Kind, BarsChanged, BarsKind, LevelChanged, LevelKind, QuestsKind,
-  Revisions,
+  type Kind, type Revisions, BarsChanged, BarsKind, GearKind, ItemsKind,
+  LevelChanged, LevelKind, QuestsKind, Revisions,
 }
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/top_zone
 import genesis_prime/shared/unit_report
+import genesis_prime/shared/worn_gear
 import genesis_prime/step.{ConnectionId, LogDebug, LogWarning}
 import genesis_prime/store.{AccountId}
-import genesis_prime/table/id.{Creature2Id, EldanAugmentationId, Faction2Id}
+import genesis_prime/table/id.{
+  Creature2Id, EldanAugmentationId, Faction2Id, Item2Id,
+}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
 import genesis_prime/world_map/map_id.{MapId}
@@ -66,6 +78,7 @@ import quest_turn_in_support
 import quest_walker_support
 import spawn_support
 import world_entry_support
+import worn_item_support
 
 const medic = 4
 
@@ -89,97 +102,144 @@ fn no_quests() -> copy.Quests {
 pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() -> Nil {
   use <- owned_test.run(10_000)
   let amps = copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)])
-  let level_change = LevelChanged(level: 4, after_stat: [])
+  let level_change =
+    LevelChanged(
+      level: 4,
+      gear: a_weapon_gear(),
+      gear_revision: 7,
+      after_stat: [],
+    )
   let quests_change = copy.QuestsChanged(quests: no_quests())
-  // (held bars, held level) revisions, the copy's revision and change, then what the unit
+  let items_change = copy.ItemsChanged(items: [a_bag_item()])
+  let gear_change = copy.GearChanged(gear: a_weapon_gear())
+  // The held revisions of the five kinds, the copy's revision and change, then what the unit
   // holds after: Ok(copies) when applied, Error(held revision of the kind) when not.
+  let held_at = fn(bars, level, quests, items, gear) {
+    Revisions(bars:, level:, quests:, items:, gear:)
+  }
   let rows = [
     #(
       "bars: a revision above the held one is applied",
-      #(2, 0, 0),
+      held_at(2, 0, 0, 0, 0),
       #(3, BarsChanged(bars: amps)),
-      Ok(Copies(
-        bars: amps,
-        quests: no_quests(),
-        revisions: Revisions(bars: 3, level: 0, quests: 0),
-      )),
+      Ok(
+        Copies(..a_unit_holding(revisions: held_at(3, 0, 0, 0, 0)), bars: amps),
+      ),
     ),
     #(
       "bars: the held revision again is not applied",
-      #(2, 0, 0),
+      held_at(2, 0, 0, 0, 0),
       #(2, BarsChanged(bars: amps)),
       Error(2),
     ),
     #(
       "bars: an older revision is not applied",
-      #(2, 0, 0),
+      held_at(2, 0, 0, 0, 0),
       #(1, BarsChanged(bars: amps)),
       Error(2),
     ),
     #(
-      "level: a revision above the held one is applied and moves only the level's revision",
-      #(5, 1, 0),
+      "level: a revision above the held one is applied, holds the gear it carries and moves the level's and the gear's revisions",
+      held_at(5, 1, 0, 0, 0),
       #(2, level_change),
-      Ok(Copies(
-        bars: no_bars(),
-        quests: no_quests(),
-        revisions: Revisions(bars: 5, level: 2, quests: 0),
-      )),
+      Ok(
+        Copies(
+          ..a_unit_holding(revisions: held_at(5, 2, 0, 0, 7)),
+          gear: a_weapon_gear(),
+        ),
+      ),
     ),
     #(
       "level: the held revision again is not applied",
-      #(5, 3, 0),
+      held_at(5, 3, 0, 0, 0),
       #(3, level_change),
       Error(3),
     ),
     #(
       "level: an older revision is not applied",
-      #(0, 3, 0),
+      held_at(0, 3, 0, 0, 0),
       #(2, level_change),
       Error(3),
     ),
     #(
       "a revision of one kind is judged against that kind's, not the other's (bars held at 9)",
-      #(9, 0, 0),
+      held_at(9, 0, 0, 0, 0),
       #(1, level_change),
-      Ok(Copies(
-        bars: no_bars(),
-        quests: no_quests(),
-        revisions: Revisions(bars: 9, level: 1, quests: 0),
-      )),
+      Ok(
+        Copies(
+          ..a_unit_holding(revisions: held_at(9, 1, 0, 0, 7)),
+          gear: a_weapon_gear(),
+        ),
+      ),
     ),
     #(
       "quests: a revision above the held one is applied and moves only the quests' revision",
-      #(4, 1, 6),
+      held_at(4, 1, 6, 0, 0),
       #(7, quests_change),
-      Ok(Copies(
-        bars: no_bars(),
-        quests: no_quests(),
-        revisions: Revisions(bars: 4, level: 1, quests: 7),
-      )),
+      Ok(a_unit_holding(revisions: held_at(4, 1, 7, 0, 0))),
     ),
     #(
       "quests: the held revision again is not applied",
-      #(4, 1, 6),
+      held_at(4, 1, 6, 0, 0),
       #(6, quests_change),
       Error(6),
     ),
     #(
       "quests: an older revision is not applied, whatever the other kinds hold",
-      #(9, 9, 6),
+      held_at(9, 9, 6, 9, 9),
       #(5, quests_change),
       Error(6),
     ),
+    #(
+      "items: a revision above the held one is applied, holds the items and moves only the items' revision",
+      held_at(1, 1, 1, 3, 8),
+      #(4, items_change),
+      Ok(
+        Copies(..a_unit_holding(revisions: held_at(1, 1, 1, 4, 8)), items: [
+          a_bag_item(),
+        ]),
+      ),
+    ),
+    #(
+      "items: the held revision again is not applied",
+      held_at(0, 0, 0, 3, 0),
+      #(3, items_change),
+      Error(3),
+    ),
+    #(
+      "items: an older revision is not applied, whatever the gear holds",
+      held_at(0, 0, 0, 3, 9),
+      #(2, items_change),
+      Error(3),
+    ),
+    #(
+      "gear: a revision above the held one is applied, holds the gear and moves only the gear's revision",
+      held_at(1, 1, 1, 8, 3),
+      #(4, gear_change),
+      Ok(
+        Copies(
+          ..a_unit_holding(revisions: held_at(1, 1, 1, 8, 4)),
+          gear: a_weapon_gear(),
+        ),
+      ),
+    ),
+    #(
+      "gear: the held revision again is not applied",
+      held_at(0, 0, 0, 0, 3),
+      #(3, gear_change),
+      Error(3),
+    ),
+    #(
+      "gear: an older revision is not applied, whatever the items hold",
+      held_at(0, 0, 0, 9, 3),
+      #(2, gear_change),
+      Error(3),
+    ),
   ]
   list.each(rows, fn(row) {
-    let #(name, #(bars, level, quests), #(revision, change), then) = row
-    let held =
-      Copies(
-        bars: no_bars(),
-        quests: no_quests(),
-        revisions: Revisions(bars:, level:, quests:),
-      )
-    let taken = copies.take(copies: held, revision:, change:)
+    let #(name, revisions, #(revision, change), then) = row
+    let taken =
+      copies.take(copies: a_unit_holding(revisions:), revision:, change:)
     case then {
       Ok(copies) -> {
         assert taken == Applied(copies:, change:) as name
@@ -191,6 +251,31 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
   })
 }
 
+/// What a unit holds when it has taken no copy but its start, with these revisions.
+fn a_unit_holding(revisions revisions: Revisions) -> Copies {
+  Copies(
+    bars: no_bars(),
+    quests: no_quests(),
+    items: [],
+    gear: no_gear(),
+    revisions:,
+  )
+}
+
+fn no_gear() -> worn_gear.Gear {
+  gear.of_items(tables: character_tables.shared(), items: [], level: 1)
+}
+
+/// A gear that differs from `no_gear` in its weapon.
+fn a_weapon_gear() -> worn_gear.Gear {
+  worn_gear.Gear(..no_gear(), weapon: Some(Item2Id(91_747)))
+}
+
+/// One item in the first bag slot: the Chua Tighty-Whitey Deflector.
+fn a_bag_item() -> store.HeldItem {
+  worn_item_support.deflector_at(location: 1, bag_index: 0)
+}
+
 // ---- 2. a client intent is settled only after the unit applied each copy it changed ----
 
 fn settled(seq: Int, frames: List(Frame)) -> Release {
@@ -200,7 +285,13 @@ fn settled(seq: Int, frames: List(Frame)) -> Release {
 const nothing = Release(frames: [], settled: None)
 
 fn fresh() -> Barrier {
-  barrier.new(revisions: Revisions(bars: 0, level: 0, quests: 0))
+  barrier.new(revisions: Revisions(
+    bars: 0,
+    level: 0,
+    quests: 0,
+    items: 0,
+    gear: 0,
+  ))
 }
 
 /// One step of a barrier table.
@@ -286,7 +377,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       "the Copy went to the unit that left, then the new unit: its start ends the wait, and the answer the copy carried is written first (review L1)",
       [
         Decide(1, [bars_1], [frame(0x1)]),
-        Reattach(Revisions(bars: 1, level: 0, quests: 0)),
+        Reattach(Revisions(bars: 1, level: 0, quests: 0, items: 0, gear: 0)),
       ],
       [
         nothing,
@@ -295,7 +386,10 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
     ),
     #(
       "the new unit first, the old unit's late Applied after: nothing waits, nothing is released",
-      [Reattach(Revisions(bars: 1, level: 0, quests: 0)), Apply(BarsKind, 1)],
+      [
+        Reattach(Revisions(bars: 1, level: 0, quests: 0, items: 0, gear: 0)),
+        Apply(BarsKind, 1),
+      ],
       [nothing, nothing],
     ),
     #(
@@ -304,10 +398,60 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       [nothing, settled(7, [frame(0x5), frame(0x6)])],
     ),
   ]
-  list.each(rows, fn(row) {
+  let items_1 = Wait(kind: ItemsKind, revision: 1, before: [frame(0x569)])
+  let gear_1 = Wait(kind: GearKind, revision: 1, before: [])
+  let item_rows = [
+    #(
+      "items and gear: not settled until both are applied (items first)",
+      [
+        Decide(1, [items_1, gear_1], [frame(0x1)]),
+        Apply(ItemsKind, 1),
+        Apply(GearKind, 1),
+      ],
+      [nothing, nothing, settled(1, [frame(0x1)])],
+    ),
+    #(
+      "items and gear: not settled until both are applied (gear first)",
+      [
+        Decide(1, [items_1, gear_1], []),
+        Apply(GearKind, 1),
+        Apply(ItemsKind, 1),
+      ],
+      [nothing, nothing, settled(1, [])],
+    ),
+    #(
+      "an Applied of the items does not end a wait on the gear",
+      [Decide(1, [gear_1], []), Apply(ItemsKind, 1), Apply(GearKind, 1)],
+      [nothing, nothing, settled(1, [])],
+    ),
+    #(
+      "the Copy of the items went to the unit that left, then the new unit: its start ends both waits, and the 0x569 the items copy carried is written first",
+      [
+        Decide(1, [items_1, gear_1], [frame(0x1)]),
+        Reattach(Revisions(bars: 0, level: 0, quests: 0, items: 1, gear: 1)),
+      ],
+      [
+        nothing,
+        Release(frames: [frame(0x569)], settled: Some(Settled(1, [frame(0x1)]))),
+      ],
+    ),
+  ]
+  list.each(list.append(rows, item_rows), fn(row) {
     let #(name, moves, releases) = row
     assert run(moves) == releases as name
   })
+  // The revision of each kind is counted by its own, and only a level holds the character's
+  // frames while it is unapplied.
+  let #(sent, items_revision) = barrier.sent(barrier: fresh(), kind: ItemsKind)
+  let #(sent, gear_revision) = barrier.sent(barrier: sent, kind: GearKind)
+  let #(sent, next_items_revision) =
+    barrier.sent(barrier: sent, kind: ItemsKind)
+  assert #(items_revision, gear_revision, next_items_revision) == #(1, 1, 2)
+    as "each kind's revision is counted from its own"
+  assert sent.sent == Revisions(bars: 0, level: 0, quests: 0, items: 2, gear: 1)
+    as "the other kinds' revisions do not move"
+  assert sent.level_wait == None
+    as "an item or gear copy holds none of the character's frames"
 }
 
 /// The Applied of an address that is not the attached unit is dropped by the character before
@@ -364,7 +508,7 @@ pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releas
       now: world_entry_support.now(),
       message: character_message.Attached(
         address: new,
-        revisions: Revisions(bars: 1, level: 0, quests: 0),
+        revisions: Revisions(bars: 1, level: 0, quests: 0, items: 0, gear: 0),
         report: the_unit_reports(
           revision: 0,
           at: entered.entered_at,
@@ -505,7 +649,8 @@ fn is_log(out: Out) -> Bool {
     | character_rule.StartsQuestResetTimer(..)
     | character_rule.MovesQuestDeadline(..)
     | character_rule.Chatted(..)
-    | character_rule.RunCommand(..) -> False
+    | character_rule.RunCommand(..)
+    | character_rule.MovesItemExpiry(..) -> False
   }
 }
 
@@ -514,7 +659,7 @@ fn is_log(out: Out) -> Bool {
 fn level_copy(out: Out) -> #(Int, Int, List(Int), List(Int)) {
   let assert ToUnit(unit_message.Copy(
     revision:,
-    change: LevelChanged(level:, after_stat:),
+    change: LevelChanged(level:, after_stat:, ..),
     before:,
   )) = out
     as "a level copy"
@@ -562,6 +707,20 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
   let assert [one] = outs as "one message for the rise"
   assert level_copy(one) == #(1, 4, [0x01AC], [0x0111, 0x01A0])
     as "revision 1: 0x1ac before the level, then 0x111 and 0x1a0 after it, then the unit's bases"
+  let assert ToUnit(unit_message.Copy(
+    change: LevelChanged(gear: geared, gear_revision:, ..),
+    ..,
+  )) = one
+    as "a level copy"
+  assert geared
+    == gear.of_items(
+      tables: rules.tables,
+      items: entered.character.items,
+      level: 4,
+    )
+    as "the gear the level copy carries is what the worn items give at the new level"
+  assert gear_revision == 1
+    as "the gear follows the level with the next revision of its own"
   assert state.loaded.level == 4 as "the level is the character's"
   // A rise to 10 sends the points (0x169, the client's re-read after 0x938).
   let #(ten, rules_ten) = a_medic_at(level: 9)
@@ -916,7 +1075,7 @@ pub fn the_save_rows_test() -> Nil {
       [
         character_message.Attached(
           address: other,
-          revisions: Revisions(bars: 0, level: 0, quests: 0),
+          revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
           report: the_unit_reports(revision: 0, at: elsewhere, health: 70),
         ),
       ],
@@ -1165,6 +1324,160 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
     let #(name, kind, outcome, expected) = row
     assert character_ask.next(kind:, outcome:) == expected as name
   })
+  // The item asks: each with its own words for what was not done and for the answer it did not
+  // ask for. A store that gave no answer ends the connection with the player's place saved
+  // (`inventory.answered`, `vendor_trade.answered`); a store that refused or did not save is
+  // the kind's own rule to read. Source: `game_connection_inventory_test`, `vendor_purchase_test`,
+  // `vendor_sale_test` and `game_connection_dev_command_test`, whose lines these are.
+  let held = a_bag_item()
+  let moving =
+    character_ask.MovingItem(
+      moving: inventory.Moving(
+        guid: held.item_guid,
+        change: inventory.Deleted(item: held, by: inventory.RemovedByPlayer),
+        items: [held],
+      ),
+      facts: facts_support.none(),
+      seq: Some(3),
+    )
+  let buying =
+    character_ask.Buying(
+      purchase: vendor_purchase.Purchase(
+        kind: vendor_purchase.Bought,
+        unit_id: 7,
+        item2_id: Item2Id(91_747),
+        items_bought: 1,
+        cost: 5,
+        currency_type_id: 1,
+        held: 100,
+        grow: [],
+        make: [],
+      ),
+      facts: facts_support.none(),
+      seq: Some(4),
+    )
+  let selling =
+    character_ask.Selling(
+      sale: vendor_sale.Sale(
+        unit_id: 7,
+        first: vendor_sale.SoldItem(
+          item_guid: 5,
+          item2_id: Item2Id(91_747),
+          location: 1,
+          held_count: 2,
+          sold_count: 2,
+          paid: 12,
+        ),
+        rest: [],
+        currency_type_id: 1,
+        held: 100,
+        after: 112,
+      ),
+      facts: facts_support.none(),
+      seq: 5,
+    )
+  let granting =
+    character_ask.Granting(grant: dev_command.Grant(
+      currency_type_id: 1,
+      held: 5,
+    ))
+  // kind, what the log says was not done, the answer's name, and the store's own answer.
+  let item_kinds = [
+    #(
+      "a move",
+      moving,
+      "the item was not deleted",
+      "an item change",
+      store.ItemsSaved,
+    ),
+    #(
+      "a buy",
+      buying,
+      "the purchase of 1 of Item2 91747 for 5 of currency type 1 was not saved",
+      "a buy",
+      store.Bought(amount: 95, made: []),
+    ),
+    #(
+      "a sale",
+      selling,
+      "the sale of 2 of Item2 91747 for 12 of currency type 1 was not saved",
+      "a sale",
+      store.Sold(amount: 112, words: []),
+    ),
+    #(
+      "a currency set",
+      granting,
+      "dev command !currency 1",
+      "a currency set",
+      store.CurrencySet(amount: 9),
+    ),
+  ]
+  list.each(item_kinds, fn(entry) {
+    let #(name, kind, what, asked, saved) = entry
+    let ends = fn(why) { character_ask.Lost(text: what <> ": " <> why) }
+    let rows = [
+      #(
+        name <> " saved",
+        items(saved),
+        character_ask.Read(answer: store.ForItems(answer: saved)),
+      ),
+      #(
+        name <> " the store did not save",
+        items(store.ItemsNotSaved),
+        character_ask.Read(answer: store.ForItems(answer: store.ItemsNotSaved)),
+      ),
+      #(
+        name <> " the database refused",
+        items(store.SaveRefused(constraint: "c")),
+        character_ask.Read(
+          answer: store.ForItems(answer: store.SaveRefused(constraint: "c")),
+        ),
+      ),
+      #(
+        name <> " with the store unavailable ends the connection",
+        character_ask.Answered(answer: store.Unavailable),
+        ends("the store is unavailable"),
+      ),
+      #(
+        name <> " with the store not running",
+        character_ask.NotRunning,
+        ends("the store was not running"),
+      ),
+      #(
+        name <> " whose store ended before it answered",
+        character_ask.EndedBeforeAnswer,
+        ends("the store ended before it answered"),
+      ),
+      #(
+        name <> " with no answer in time",
+        character_ask.NoAnswerInTime,
+        ends("the store gave no answer in time"),
+      ),
+      #(
+        name <> " met by the server stopping",
+        character_ask.StoppedWaiting,
+        character_ask.Stopped,
+      ),
+      #(
+        name <> " answered by a process it did not ask",
+        character_ask.Misdirected,
+        character_ask.NotAsked(
+          text: what <> ": the answer is none " <> asked <> " asked for",
+        ),
+      ),
+      #(
+        name <> " answered with a save's answer",
+        moves(store.PlaceSaved),
+        character_ask.NotAsked(
+          text: what <> ": the answer is none " <> asked <> " asked for",
+        ),
+      ),
+    ]
+    list.each(rows, fn(row) {
+      let #(row_name, outcome, expected) = row
+      assert character_ask.next(kind:, outcome:) == expected as row_name
+    })
+  })
 }
 
 // ---- a message from an address the character is not attached to ----
@@ -1185,7 +1498,7 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
   let attached =
     character_message.Attached(
       address: new,
-      revisions: Revisions(bars: 0, level: 0, quests: 0),
+      revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
       report: the_unit_reports(revision: 0, at: entered.entered_at, health: 100),
     )
   // Each kind of message of a unit, from `from`.
@@ -1480,6 +1793,165 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     as "the server's completion asks the store, as a turn-in does"
   assert asked.completing == [] && option.is_some(asked.asking)
     as "the quest is taken off the list and the ask is held"
+  items_during_an_ask()
+}
+
+/// The unit's copies in the outs, as (kind, revision, the ids of the frames it carries first).
+fn copies_sent(outs outs: List(Out)) -> List(#(Kind, Int, List(Int))) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(revision:, change:, before:)) ->
+        Ok(#(copy.kind_of(change:), revision, cast_support.ids(frames: before)))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The item expiry timer and the asks of the held items, each taken after the answer to the one
+/// before it. Source: Design 4.2, 4.3 and R2: the shell takes nothing during an ask, so a firing
+/// is taken after the answer; an item that ran out has no intent behind it, and the unit is
+/// given the items and then the gear it judges on. The 0x148 of an item that ran out and the
+/// 0x569 of a move ride in the items copy, so the unit writes them first
+/// (`game_connection_item_expiry_test`, `game_connection_inventory_test`).
+fn items_during_an_ask() -> Nil {
+  let #(player, rules) = a_player_with(quests: [])
+  let unit = player.address
+  let facts = facts_support.none()
+  let items = player.character.items
+  let assert [worn, ..] = list.filter(items, fn(item) { item.location == 0 })
+    as "the Novice set is worn"
+  let running_out = fn(item: store.HeldItem) {
+    store.HeldItem(
+      ..item,
+      words: store.ItemWords(..item.words, expires_at_unix_ms: Some(1)),
+    )
+  }
+  let expiring =
+    character.State(
+      ..player.character,
+      items: list.map(items, fn(item) {
+        case item.item_guid == worn.item_guid {
+          True -> running_out(item)
+          False -> item
+        }
+      }),
+    )
+  let kept = list.filter(items, fn(item) { item.item_guid != worn.item_guid })
+  let saved =
+    character_message.Answered(
+      outcome: character_ask.Answered(answer: store.ForItems(
+        answer: store.ItemsSaved,
+      )),
+    )
+  // 1. A worn item runs out: the store is asked to delete it, for no intent.
+  let #(asked, outs) =
+    steps(state: expiring, rules:, messages: [
+      character_message.Expiring(facts:),
+    ])
+  let assert [
+    Ask(
+      kind: character_ask.MovingItem(
+        moving: inventory.Moving(
+          change: inventory.Deleted(item:, by: inventory.RemovedByExpiry),
+          ..,
+        ),
+        seq: None,
+        ..,
+      ),
+      ..,
+    ),
+  ] = outs
+    as "the item that ran out is deleted as the player's own delete is, for no intent"
+  assert item.item_guid == worn.item_guid
+  assert option.is_some(asked.asking) as "the ask is held"
+  // 2. Its answer: the unit is given the items, with the 0x148 first, then the gear without it.
+  let #(answered, outs) = steps(state: asked, rules:, messages: [saved])
+  assert copies_sent(outs:) == [#(ItemsKind, 1, [0x0148]), #(GearKind, 1, [])]
+    as "the items copy carries the 0x148, and the gear copy follows it with the next revision"
+  assert answered.items == kept && answered.asking == None
+    as "the character holds the items without the one that ran out"
+  let assert [
+    ToUnit(unit_message.Copy(change: copy.ItemsChanged(items: sent), ..)),
+    ToUnit(unit_message.Copy(change: copy.GearChanged(gear: geared), ..)),
+    ..
+  ] = outs
+    as "the items, then the gear"
+  assert sent == kept
+  assert geared == gear.of_items(tables: rules.tables, items: kept, level: 3)
+    as "the gear is what the items left give at the character's level"
+  assert list.contains(
+    outs,
+    character_rule.MovesItemExpiry(move: deadline_timer.CancelDeadlineTimer),
+  )
+    as "the timer that fired is cancelled, and no item is left to run out"
+  // 3. The firing that came during the ask, taken after the answer, finds nothing due: the item
+  // is deleted once.
+  let #(applied, _) =
+    steps(state: answered, rules:, messages: [
+      character_message.Applied(from: unit, kind: ItemsKind, revision: 1),
+      character_message.Applied(from: unit, kind: GearKind, revision: 1),
+    ])
+  let #(_, outs) =
+    steps(state: applied, rules:, messages: [
+      character_message.Expiring(facts:),
+    ])
+  assert outs
+    == [
+      character_rule.MovesItemExpiry(move: deadline_timer.CancelDeadlineTimer),
+    ]
+    as "a second firing asks nothing and starts no timer"
+  // 4. A client's unequip, then a firing: the move's frames ride in the items copy, the intent
+  // is settled when both copies are applied, and the firing is taken after.
+  let unequip =
+    character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.Inventory(
+        asked: character_intent_support.inventory(
+          message_id: item_move.message_id,
+          body: game_connection_support.item_move_body(
+            from: item_place.ItemPlace(location: 0, bag_index: worn.bag_index),
+            to: item_place.ItemPlace(location: 1, bag_index: 0),
+          ),
+        ),
+      ),
+      facts:,
+    )
+  let #(moving, outs) = steps(state: expiring, rules:, messages: [unequip])
+  let assert [Ask(kind: character_ask.MovingItem(seq: Some(1), ..), ..)] = outs
+    as "the accepted move asks the store for the client's intent"
+  let #(moved, outs) = steps(state: moving, rules:, messages: [saved])
+  assert copies_sent(outs:) == [#(ItemsKind, 1, [0x0569]), #(GearKind, 1, [])]
+    as "the 0x569 is the items copy's, as it was written before the look and the properties"
+  let settled_at = ToLink(link_message.Settled(seq: 1, frames: []))
+  let #(half, outs) =
+    steps(state: moved, rules:, messages: [
+      character_message.Applied(from: unit, kind: ItemsKind, revision: 1),
+    ])
+  assert !list.contains(outs, settled_at) && half.barrier.unsettled != None
+    as "the unit applied the items but not the gear: the intent waits"
+  let #(moved, outs) =
+    steps(state: half, rules:, messages: [
+      character_message.Applied(from: unit, kind: GearKind, revision: 1),
+    ])
+  assert list.contains(outs, settled_at)
+    as "the intent is settled by the unit's last Applied, with no frame after the unit's burst"
+  let #(_, outs) =
+    steps(state: moved, rules:, messages: [character_message.Expiring(facts:)])
+  let assert [
+    Ask(
+      kind: character_ask.MovingItem(
+        moving: inventory.Moving(
+          change: inventory.Deleted(by: inventory.RemovedByExpiry, ..),
+          ..,
+        ),
+        seq: None,
+        ..,
+      ),
+      ..,
+    ),
+  ] = outs
+    as "the item, now in the bag, is deleted when the firing is taken after the move's answer"
+  Nil
 }
 
 /// `count` bytes of entropy, all zero.
@@ -1538,7 +2010,7 @@ pub fn the_level_message_carries_the_kills_objective_frames_after_the_levels_tes
     ])
   let assert [
     ToUnit(unit_message.Copy(
-      change: LevelChanged(level: 4, after_stat:),
+      change: LevelChanged(level: 4, after_stat:, ..),
       before:,
       ..,
     )),
@@ -1800,7 +2272,7 @@ fn a_chatter() -> #(State, Rules, copy.Revisions) {
   #(
     State(..entered.character, chat:),
     rules,
-    Revisions(bars: 0, level: 0, quests: 0),
+    Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
   )
 }
 
@@ -1879,7 +2351,8 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.MovesQuestDeadline(..)
         | character_rule.Chatted(..)
-        | character_rule.RunCommand(..) -> []
+        | character_rule.RunCommand(..)
+        | character_rule.MovesItemExpiry(..) -> []
       }
     }),
     said: list.filter_map(outs, fn(out) {
@@ -1898,7 +2371,8 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.MovesQuestDeadline(..)
         | character_rule.Chatted(..)
-        | character_rule.RunCommand(..) -> Error(Nil)
+        | character_rule.RunCommand(..)
+        | character_rule.MovesItemExpiry(..) -> Error(Nil)
       }
     }),
     chatted: list.filter_map(outs, fn(out) {
@@ -1916,7 +2390,8 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.StartsSaveTimer
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.MovesQuestDeadline(..)
-        | character_rule.RunCommand(..) -> Error(Nil)
+        | character_rule.RunCommand(..)
+        | character_rule.MovesItemExpiry(..) -> Error(Nil)
       }
     }),
     command: list.any(outs, fn(out) {
@@ -1934,7 +2409,8 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.StartsSaveTimer
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.MovesQuestDeadline(..)
-        | character_rule.Chatted(..) -> False
+        | character_rule.Chatted(..)
+        | character_rule.MovesItemExpiry(..) -> False
       }
     }),
   )

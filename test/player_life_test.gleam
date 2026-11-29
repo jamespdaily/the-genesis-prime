@@ -43,6 +43,7 @@ import genesis_prime/shared/strike_tell.{
 }
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
+import genesis_prime/shared/worn_gear
 import genesis_prime/step.{TimerId}
 import genesis_prime/table/id.{
   ClassId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
@@ -1082,7 +1083,7 @@ pub fn a_players_maximum_shield_is_cut_to_a_whole_number_as_the_clients_getter_d
   // The stat 20 a player enters with is the worn shield's capacity, cut the same way.
   let worn = gear.of_items(tables: fixture_tables.shared(), level: 1, items: [])
   let wearing = fn(capacity_max) {
-    gear.Gear(
+    worn_gear.Gear(
       ..worn,
       properties: item_property.ItemProperties(
         ..worn.properties,

@@ -91,7 +91,7 @@
 
 import genesis_prime/connection/encrypted_frame
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character.{
+import genesis_prime/game/buyback.{
   type Buyback, type BuybackEntry, Buyback, BuybackEntry,
 }
 import genesis_prime/game/currency.{type Currencies}

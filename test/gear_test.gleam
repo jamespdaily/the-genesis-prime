@@ -26,7 +26,7 @@
 
 import character_support
 import fixture_tables
-import genesis_prime/game/gear.{EquipSpell}
+import genesis_prime/game/gear
 import genesis_prime/message/float32
 import genesis_prime/message/item_visual.{ItemVisual}
 import genesis_prime/message/unit_property.{UnitProperty}
@@ -34,6 +34,7 @@ import genesis_prime/shared/item_property.{ItemProperties}
 import genesis_prime/shared/loadout
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/unit_properties
+import genesis_prime/shared/worn_gear.{EquipSpell}
 import genesis_prime/shared/worn_visual
 import genesis_prime/store.{type HeldItem, HeldItem}
 import genesis_prime/table/creature_level

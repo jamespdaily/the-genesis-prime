@@ -40,14 +40,14 @@
 ////   (`player_combat_bases`), the server's guess (`player.base_combat_properties`).
 
 import genesis_prime/gap
-import genesis_prime/message/item_visual.{type ItemVisual}
 import genesis_prime/shared/equip_spell
 import genesis_prime/shared/item_property.{
   type ItemProperties, type ItemPropertyError, Shield,
 }
 import genesis_prime/shared/shield as shared_shield
 import genesis_prime/shared/unit_properties
-import genesis_prime/shared/worn_visual.{type WornVisualError}
+import genesis_prime/shared/worn_gear.{EquipSpell, Gear}
+import genesis_prime/shared/worn_visual
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/creature_level
 import genesis_prime/table/id.{
@@ -71,27 +71,9 @@ const worn_location = 0
 /// held there is the weapon.
 const weapon_bag_index = 16
 
-/// What the worn items give: their summed properties, the item visuals of those that
-/// are drawn, in slot order, the item held in the primary weapon slot, if any, each
-/// worn item whose properties the reader refuses, with the reason, each worn item
-/// whose visual the tables cannot give, with the reason, and the equip spells of the worn
-/// items (`equip_spell`) in worn order, each with its item, once.
-pub type Gear {
-  Gear(
-    properties: ItemProperties,
-    visuals: List(ItemVisual),
-    weapon: Option(Item2Id),
-    unread: List(#(Item2Id, ItemPropertyError)),
-    undrawn: List(#(Item2Id, WornVisualError)),
-    equip_spells: List(EquipSpell),
-  )
-}
-
-/// A worn item's equip spell and the item that gives it, whose level the standing cast of the
-/// spell tells (`connection/casting.standing_changed`).
-pub type EquipSpell {
-  EquipSpell(spell4_id: Int, item2_id: Item2Id)
-}
+/// What the worn items give (genesis_prime/shared/worn_gear).
+pub type Gear =
+  worn_gear.Gear
 
 /// The gear of the items held at location 0 among `items`, for a wearer of this level:
 /// a level-scaled item reads every curve at it.

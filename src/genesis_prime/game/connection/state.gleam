@@ -701,7 +701,12 @@ pub fn holds_map_messages(session: Session) -> Bool {
 pub fn after_save(entered entered: world_entry.Entered) -> AfterSave {
   case entered.character.asking {
     Some(character_ask.SavingPlace(then:)) -> then
-    Some(character_ask.TurningIn(..)) | None ->
+    Some(character_ask.TurningIn(..))
+    | Some(character_ask.MovingItem(..))
+    | Some(character_ask.Buying(..))
+    | Some(character_ask.Selling(..))
+    | Some(character_ask.Granting(..))
+    | None ->
       panic as "a connection saves the place only with the character's save out"
   }
 }
@@ -926,6 +931,10 @@ pub fn asking_character(
     session: Session(..session, status: case kind {
       character_ask.TurningIn(..) -> TurningIn(holder:, entered:)
       character_ask.SavingPlace(..) -> SavingPlace(holder:, entered:)
+      character_ask.MovingItem(..)
+      | character_ask.Buying(..)
+      | character_ask.Selling(..)
+      | character_ask.Granting(..) -> panic as "not built"
     }),
     now:,
     request: AskStore(request),

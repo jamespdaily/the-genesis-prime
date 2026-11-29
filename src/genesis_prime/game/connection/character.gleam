@@ -499,6 +499,7 @@ fn carried_out(
           )),
         ]),
       )
+    [character_rule.MovesItemExpiry(..), ..] -> panic as "not built"
     [MovesQuestDeadline(move:), ..rest] ->
       carried_out(
         session:,
