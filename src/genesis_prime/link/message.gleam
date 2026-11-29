@@ -19,4 +19,12 @@ pub type Message {
   /// The connection is over for the character: the link writes `notice` when there is
   /// one and stops.
   Ended(notice: Option(DisconnectReason))
+  /// The character has decided the client intent numbered `seq` and the unit has applied
+  /// each copy it changed: the link writes `frames`, which come after the unit's burst
+  /// for the intent, and takes the client's next frame. A `seq` that is not the link's
+  /// unsettled one is dropped.
+  Settled(seq: Int, frames: List(Frame))
+  /// Frames the character writes with no client intent behind them (a gain of
+  /// experience with no rise).
+  Frames(frames: List(Frame))
 }

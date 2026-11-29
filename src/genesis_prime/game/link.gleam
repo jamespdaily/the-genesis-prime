@@ -38,6 +38,7 @@ import genesis_prime/game/character_select
 import genesis_prime/game/dropped
 import genesis_prime/game/hello_reply
 import genesis_prime/game/intent
+import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/link as intent_link
 import genesis_prime/game/intent/reader as intent_reader
 import genesis_prime/game/routing
@@ -56,6 +57,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/store.{type AccountId}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/message as unit_message
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -147,7 +149,17 @@ pub opaque type State {
     /// The ids of the messages already logged as unhandled: the first of an id is
     /// a warning, a repeat a debug line.
     unhandled_logged: Set(Int),
+    /// The client intents the link forwarded to the character, and the one it waits on.
+    intents: Intents,
   )
+}
+
+/// The numbers of the client intents of the character's features, which the link gives from 1
+/// over a connection, and the one it has forwarded and not yet seen settled. While one is
+/// unsettled the link takes no client frame (`asking`): the next frame is judged after the
+/// character's changes the intent made are applied by the unit (the Design of #1483, 4.3).
+pub type Intents {
+  Intents(numbered: Int, unsettled: Option(Int))
 }
 
 /// Why the connection ends, as the host hears it.
@@ -180,6 +192,10 @@ pub type Input {
   EndsFor(cause: Cause)
   /// What the character sent.
   CharacterSent(message: link_message.Message)
+  /// The host took a client frame whose intent a feature of the character decides after the
+  /// unit (`CharacterAfterUnit` in genesis_prime/game/routing): the link numbers it, tells the
+  /// unit and takes no frame until the character settles it.
+  IntentTaken(intent: intent_character.Intent)
   /// A whole message the host does not take at a stage the host holds, for the
   /// link's log of ids already logged as unhandled.
   NotTaken(message_id: Int)
@@ -198,6 +214,8 @@ pub type Out {
   Ask(request: Request)
   /// A message for the character, delivered at once after the effects before it.
   ToCharacter(message: character_message.Message)
+  /// A message for the unit, delivered at once after the effects before it.
+  ToUnit(message: unit_message.Message)
 }
 
 /// A connection just accepted: the first state and the hello, in the game
@@ -214,6 +232,7 @@ pub fn accepted(
       stage: AwaitingHelloReply,
       cipher: base,
       unhandled_logged: set.new(),
+      intents: Intents(numbered: 0, unsettled: None),
     ),
     [
       Do(
@@ -246,6 +265,7 @@ pub fn step(
     TimerDue(timer:) -> timer_due(state:, timer:)
     EndsFor(cause:) -> ending(state:, now:, cause:)
     CharacterSent(message:) -> character_sent(state:, message:)
+    IntentTaken(intent:) -> intent_taken(state:, intent:)
     NotTaken(message_id:) ->
       case state.stage {
         Playing(..) -> unhandled(state:, message_id:)
@@ -931,6 +951,8 @@ fn character_sent(
         | WaitingToClaim(..)
         | InCharacterSelect(..) -> no_player_sent(state:)
       }
+    link_message.Settled(seq:, frames:) -> settled(state:, seq:, frames:)
+    link_message.Frames(..) -> panic as "part 7a1, phase 2"
     link_message.Refused(character_id:, warning:) ->
       case state.stage {
         Playing(holder:) -> {
@@ -974,6 +996,26 @@ fn character_sent(
         | InCharacterSelect(..) -> no_player_sent(state:)
       }
   }
+}
+
+/// A client intent of a feature of the character: numbered, told to the unit, and the link
+/// takes no client frame until the character settles it. Only at `Playing`.
+fn intent_taken(
+  state _state: State,
+  intent _intent: intent_character.Intent,
+) -> #(State, List(Out)) {
+  panic as "part 7a1, phase 2"
+}
+
+/// The character settled the intent numbered `seq`: its `frames` are written after the unit's
+/// burst and the client's next frame is taken. A number that is not the unsettled one is
+/// dropped with a debug line.
+fn settled(
+  state _state: State,
+  seq _seq: Int,
+  frames _frames: List(Frame),
+) -> #(State, List(Out)) {
+  panic as "part 7a1, phase 2"
 }
 
 /// The character is done: the notice when there is one, then the stop. A stage that holds
@@ -1126,7 +1168,14 @@ pub fn staged(
   cipher cipher: Cipher,
   stage stage: Stage,
 ) -> State {
-  State(settings:, connection:, stage:, cipher:, unhandled_logged: set.new())
+  State(
+    settings:,
+    connection:,
+    stage:,
+    cipher:,
+    unhandled_logged: set.new(),
+    intents: Intents(numbered: 0, unsettled: None),
+  )
 }
 
 /// Whether the character holds the player: the stages the host's rest is not `NotPlaying`
@@ -1191,7 +1240,8 @@ pub fn asking(state state: State) -> Bool {
     | WaitingToClaim(..)
     | Ending(..) -> True
     InCharacterSelect(select:, ..) -> character_select.waiting(select)
-    AwaitingHelloReply | Playing(..) -> False
+    Playing(..) -> option.is_some(state.intents.unsettled)
+    AwaitingHelloReply -> False
   }
 }
 

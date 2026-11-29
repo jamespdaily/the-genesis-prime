@@ -1,0 +1,36 @@
+//// What the unit takes from the link and the character: its inbox (the Design of #1483, 4.2 and
+//// 4.3). While the unit is part of the connection's own process, the host delivers each message
+//// at once, in the order the sender's step made it, and takes the unit's answer before the next
+//// input. Types only (`code_rule/message_module`).
+////
+//// ```
+//// link ─ Client(seq, intent) ─▶ unit ─ Forwarded(seq, intent, facts) ─▶ character
+//// character ─ Copy(revision, change, before) ─▶ unit ─ Applied(from, kind, revision) ─▶ character
+//// ```
+////
+//// - **A copy is the character's value of something the unit reads** (genesis_prime/shared/copy).
+////   The unit applies it only above the revision it holds, writes `before` first and then its
+////   own frames of the change, and answers `Applied` (genesis_prime/game/copies).
+//// - **The character's frames of the change ride in `before`** where the order is the unit's
+////   burst after them (the answer of the ability builder before the spells its AMPs start; the
+////   gain 0x1ac before 0x938); any frame the character writes after the unit's burst rides in
+////   `Settled` (genesis_prime/link/message).
+//// - **No message here names its sender yet.** The character has no address until part 8; the
+////   unit has the one character it was made with. `Applied` names the unit
+////   (genesis_prime/character/message), which is the pair the stale-sender rows need.
+
+import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/intent/character as intent_character
+import genesis_prime/shared/copy.{type Change}
+
+/// A message the unit takes.
+pub type Message {
+  /// A client intent the character decides after the unit has read the facts it needs
+  /// (`CharacterAfterUnit` in genesis_prime/game/routing): the link numbered it `seq` and
+  /// holds the client's next frame until the character settles that number. The unit reads
+  /// the facts at the moment it takes it and forwards it (`Forwarded`).
+  Client(seq: Int, intent: intent_character.Intent)
+  /// The character's copy of one kind: applied only when `revision` is above the held one of
+  /// that kind, after `before`, the character's frames that go first.
+  Copy(revision: Int, change: Change, before: List(Frame))
+}

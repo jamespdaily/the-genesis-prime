@@ -29,8 +29,8 @@ import genesis_prime/game/link.{
   type Input, type Out, type Stage, AskAnswered, AwaitingHelloReply,
   CharacterSent, ClaimingSession, ClientSent, Do, Ending, EndsFor,
   InCharacterSelect, Log, NotTaken, Playing, ResumePlaying, ResumeRefused,
-  ResumeSelect, SessionsSent, TakingSessionKey, TimerDue, ToCharacter, Unhandled,
-  WaitingToClaim, WatchEnded,
+  ResumeSelect, SessionsSent, TakingSessionKey, TimerDue, ToCharacter, ToUnit,
+  Unhandled, WaitingToClaim, WatchEnded,
 } as game_link
 import genesis_prime/game/routing
 import genesis_prime/hand_off.{type Holder, Holder, Kept}
@@ -1421,7 +1421,7 @@ pub fn the_end_with_a_player_rows_test() -> Nil {
     fn(out) {
       case out {
         Do(..) | Log(..) -> False
-        ToCharacter(..) | Unhandled(..) | game_link.Ask(..) -> True
+        ToCharacter(..) | ToUnit(..) | Unhandled(..) | game_link.Ask(..) -> True
       }
     },
   )
@@ -1893,7 +1893,12 @@ fn sent_for(out: Out) -> List(Mailed) {
         input: AskAnswered(step.Answer(FromStore(store.ForSelect(Listed([]))))),
       ),
     ]
-    Do(..) | Log(..) | Unhandled(..) | ToCharacter(..) | game_link.Ask(_) -> []
+    Do(..)
+    | Log(..)
+    | Unhandled(..)
+    | ToCharacter(..)
+    | ToUnit(..)
+    | game_link.Ask(_) -> []
   }
 }
 

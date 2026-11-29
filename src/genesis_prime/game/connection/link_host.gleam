@@ -67,6 +67,7 @@ pub fn carried_out(
           )
         [_, ..] -> panic as "the link decided outputs after its ask"
       }
+    [game_link.ToUnit(..), ..] -> panic as "part 7a1, phase 2"
     [game_link.ToCharacter(message:), ..rest] ->
       case to_character(session:, now:, message:) {
         Continue(session, effects) ->
@@ -106,6 +107,11 @@ fn to_character(
       connection_state.end_with(session:, now:, ending:, within_ms:)
     character_message.Pause -> connection_world.paused(session:, now:)
     character_message.Resume -> connection_world.claimed_again(session:, now:)
+    character_message.Forwarded(..)
+    | character_message.Event(..)
+    | character_message.Credited(..)
+    | character_message.Applied(..)
+    | character_message.Attached(..) -> panic as "part 7a1, phase 2"
   }
 }
 

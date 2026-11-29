@@ -16,6 +16,7 @@
 //// - **A save asked and never answered** keeps its number, so a late answer is never
 ////   taken for a newer save's.
 
+import genesis_prime/game/barrier.{type Barrier}
 import genesis_prime/game/chat
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/gear.{type Gear}
@@ -58,6 +59,9 @@ pub type State {
     gear: Gear,
     chat: chat.Chat,
     saves: Saves,
+    /// What orders a client intent against the copies the unit applies
+    /// (genesis_prime/game/barrier).
+    barrier: Barrier,
   )
 }
 

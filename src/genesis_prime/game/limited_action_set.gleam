@@ -44,6 +44,7 @@ import genesis_prime/game/ability_points
 import genesis_prime/gap
 import genesis_prime/message/action_set_save
 import genesis_prime/shared/amp_spec
+import genesis_prime/shared/copy
 import genesis_prime/shared/prerequisite.{type Relation}
 import genesis_prime/shared/spell_tier
 import genesis_prime/step.{type LogLevel, LogWarning}
@@ -144,6 +145,16 @@ pub fn held_amps(
   set set: Int,
 ) -> List(EldanAugmentationId) {
   dict.get(saved.amps, set) |> result.unwrap([])
+}
+
+/// What the unit reads of the saved bars: the tiers above 1 and the AMPs of the active set,
+/// as the copy the character sends it (genesis_prime/shared/copy `Bars`).
+pub fn held_bars(saved saved: Saved) -> copy.Bars {
+  let set = first_set().number
+  copy.Bars(
+    held_tiers: held_tiers(saved:, set:),
+    held_amps: held_amps(saved:, set:),
+  )
 }
 
 /// The tier an ability is at in a set: 1 unless the player raised it.

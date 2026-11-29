@@ -3,11 +3,21 @@
 //// delivers each message at once, in the order the link's step made it, with
 //// the link's effects before it. The constructors are those the host uses;
 //// `Client` follows with part 8.
+////
+//// The unit's messages carry the unit's address, and the character takes one only from the
+//// unit it is attached to (4.2a). The character has no address of its own until part 8, so
+//// no message to the unit names it.
 
+import genesis_prime/game/experience.{type Credited}
+import genesis_prime/game/intent/character as intent_character
+import genesis_prime/game/shown
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/message/play_character.{type PlayCharacter}
+import genesis_prime/shared/copy
+import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/step.{type LogLevel}
+import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
 
 /// A message the link sends the character.
@@ -24,6 +34,27 @@ pub type Message {
   Pause
   /// The link claimed the account again: the character goes on where it was.
   Resume
+  /// A client intent the unit forwarded with the facts it read when it took it (the
+  /// unit's `Client`): the character decides it, and the link's next frame waits for the
+  /// `Settled` that names `seq`. Only the intents of the features the character owns
+  /// outright (7a1: the ability builder's save) come this way.
+  Forwarded(seq: Int, intent: intent_character.Intent, facts: shown.Facts)
+  /// Something that happened to the player's unit, from the unit `from`.
+  Event(from: UnitAddress, event: Event)
+  /// A gain of experience from a source the connection still decides (a development
+  /// command, a turn-in until 7a2): the character takes it as it takes a kill's.
+  Credited(credited: Credited)
+  /// The unit `from` applied the copy of `kind` at `revision`.
+  Applied(from: UnitAddress, kind: copy.Kind, revision: Int)
+  /// The map made the unit `address` the player's, made with the character's revisions: a
+  /// copy sent to the unit before it leaves no barrier waiting.
+  Attached(address: UnitAddress, revisions: copy.Revisions)
+}
+
+/// What the unit tells the character happened, in the order the unit made it.
+pub type Event {
+  /// A creature the player's blow killed gave `credit` (a kill's experience).
+  Killed(credit: Credit)
 }
 
 /// What an end writes and logs, besides the save of the player's place: a log

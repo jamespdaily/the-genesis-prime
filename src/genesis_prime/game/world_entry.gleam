@@ -143,6 +143,7 @@ import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/ability_book
 import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
+import genesis_prime/game/barrier
 import genesis_prime/game/camp
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/character.{
@@ -151,6 +152,7 @@ import genesis_prime/game/character.{
 import genesis_prime/game/character_state
 import genesis_prime/game/chat
 import genesis_prime/game/client_casts
+import genesis_prime/game/copies
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/departures
 import genesis_prime/game/experience
@@ -188,6 +190,7 @@ import genesis_prime/message/unit_is_player.{UnitIsPlayer}
 import genesis_prime/shared/amp_spec
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/copy.{type Revisions, Revisions}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look
@@ -289,6 +292,10 @@ pub opaque type State {
     place: Place,
     movement: movement.State,
     saves: character.Saves,
+    /// The last revision the character sent of each copy the unit reads: zero at a play,
+    /// the stay's own at the Holocrypt's join, which the new unit is made with
+    /// (genesis_prime/game/copies).
+    revisions: Revisions,
     saved_health: Option(Int),
     experience: Int,
     items: List(store.HeldItem),
@@ -371,6 +378,9 @@ pub type Entered {
   Entered(
     /// The character the player plays and what it holds (genesis_prime/game/character).
     character: character.State,
+    /// What the player's unit holds of the character's values it reads, each with the
+    /// revision it was applied at (genesis_prime/game/copies).
+    copies: copies.Copies,
     entered_at: Place,
     address: UnitAddress,
     map: MapId,
@@ -913,6 +923,7 @@ fn joining_a_play(
           place:,
           movement:,
           saves: Saves(session_epoch:, save_sequence: 0),
+          revisions: Revisions(bars: 0, level: 0),
           saved_health:,
           experience:,
           items:,
@@ -961,6 +972,7 @@ pub fn joined(
       place:,
       movement:,
       saves:,
+      revisions:,
       saved_health:,
       experience:,
       items:,
@@ -1091,6 +1103,11 @@ pub fn joined(
                   next_whisper:,
                 ),
                 saves:,
+                barrier: barrier.attached(unit: address, revisions:),
+              ),
+              copies: copies.entering(
+                bars: limited_action_set.held_bars(saved: action_sets),
+                revisions:,
               ),
               entered_at: place,
               address:,
@@ -1453,6 +1470,7 @@ pub fn rejoining(
     place:,
     movement: movement.placed(state: entered.movement, place:),
     saves: entered.character.saves,
+    revisions: entered.character.barrier.sent,
     saved_health: health,
     experience: entered.character.experience,
     items: entered.character.items,
@@ -1476,6 +1494,7 @@ fn joining(
   place place: Place,
   movement movement: movement.State,
   saves saves: character.Saves,
+  revisions revisions: Revisions,
   saved_health saved_health: Option(Int),
   experience experience: Int,
   items items: List(store.HeldItem),
@@ -1505,6 +1524,7 @@ fn joining(
       place:,
       movement:,
       saves:,
+      revisions:,
       saved_health:,
       experience:,
       items:,
