@@ -39,7 +39,6 @@
 ////   slots below it, each told with a 0x569 before the move's answer (a server choice).
 //// - Gear properties, max health, worn visuals and the cast's weapon read the fixed loadout.
 
-import genesis_prime/client_connection.{type Undecoded}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/equip_requirement.{type Wearer}
 import genesis_prime/game/item_expiry
@@ -86,6 +85,16 @@ pub type Message {
   SplitAsked
   /// 0x0149, the player destroys the item at a place.
   DeleteAsked
+}
+
+/// An inventory message of the client, read.
+pub type Asked {
+  /// 0x0182.
+  MoveRequested(request: item_move.ItemMove)
+  /// 0x017D.
+  SplitRequested(request: item_split.ItemSplit)
+  /// 0x0149.
+  DeleteRequested(request: item_delete.ItemDelete)
 }
 
 /// What the rule asks the connection to do.
@@ -142,8 +151,6 @@ pub type Taken {
 /// Why the move ends the connection with no answer: the client's own code never
 /// sends it, or the server's own state is broken.
 pub type Refusal {
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: Undecoded)
   /// A held item whose slot the tables cannot give: the server holds an item the
   /// client's tables have no row for, which is the server's own state broken.
   NoItemRow(item2_id: Item2Id)
@@ -246,8 +253,7 @@ const unset_bag_index = 0xffffffff
 const first_location_never_deleted = 300
 
 /// What the client's message is answered with: a refusal with the code of the
-/// first check it breaks, or the store's ask, or the refusal for a body the
-/// client's reader refuses. `bag_slots` is the BagSlots value the client was
+/// first check it breaks, or the store's ask. `bag_slots` is the BagSlots value the client was
 /// sent in 0x92C (`reward_property.bag_slots`): how many of the worn bag slots,
 /// equipped 17 to 20, a bag may be moved into.
 pub fn take(
@@ -256,13 +262,13 @@ pub fn take(
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
   bag_slots bag_slots: Int,
-  message message: Message,
-  body body: BitArray,
+  asked asked: Asked,
 ) -> Result(Taken, Refusal) {
-  case message {
-    MoveAsked -> take_move(items:, life:, tables:, wearer:, bag_slots:, body:)
-    SplitAsked -> take_split(items:, tables:, body:)
-    DeleteAsked -> take_delete(items:, tables:, body:)
+  case asked {
+    MoveRequested(request:) ->
+      take_move(items:, life:, tables:, wearer:, bag_slots:, move: request)
+    SplitRequested(request:) -> take_split(items:, tables:, split: request)
+    DeleteRequested(request:) -> take_delete(items:, tables:, delete: request)
   }
 }
 
@@ -329,13 +335,8 @@ fn refusal_effects(
 fn take_split(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
-  body body: BitArray,
+  split split: item_split.ItemSplit,
 ) -> Result(Taken, Refusal) {
-  use split <- result.try(
-    item_split.decode(body)
-    |> client_connection.decoded(message_id: item_split.message_id)
-    |> result.map_error(NotDecoded),
-  )
   let to = split.to
   let source = list.find(items, fn(item) { item.item_guid == split.item_guid })
   case source {
@@ -395,13 +396,8 @@ fn split_code(
 fn take_delete(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
-  body body: BitArray,
+  delete delete: item_delete.ItemDelete,
 ) -> Result(Taken, Refusal) {
-  use delete <- result.try(
-    item_delete.decode(body)
-    |> client_connection.decoded(message_id: item_delete.message_id)
-    |> result.map_error(NotDecoded),
-  )
   let place = delete.place
   use <- bool.lazy_guard(
     when: place.location >= first_location_never_deleted
@@ -468,13 +464,8 @@ fn take_move(
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
   bag_slots bag_slots: Int,
-  body body: BitArray,
+  move move: item_move.ItemMove,
 ) -> Result(Taken, Refusal) {
-  use move <- result.try(
-    item_move.decode(body)
-    |> client_connection.decoded(message_id: item_move.message_id)
-    |> result.map_error(NotDecoded),
-  )
   let source = held_at(items:, place: move.from)
   let destination = held_at(items:, place: move.to)
   case
@@ -1447,7 +1438,6 @@ pub fn item_removed_frame(guid guid: Int, reason reason: Int) -> Frame {
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
     NoItemRow(item2_id:) ->
       "a held item has no row in the client's tables for its slot: Item2 "
       <> int.to_string(item2_id.value)

@@ -5,6 +5,7 @@
 //// or the recording.
 
 import ability_book_support
+import character_intent_support
 import fixture_tables
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/ability_book
@@ -218,18 +219,15 @@ pub fn taken_as(
   body body: BitArray,
 ) -> #(limited_action_set.Saved, List(Effect)) {
   let tables = fixture_tables.shared()
-  let assert Ok(result) =
-    limited_action_set.take(
-      unlocks: limited_action_set.unlocks(tables:),
-      tiers: spell_tier.tiers(tables:),
-      amps: amp_spec.specs(tables:),
-      player: player_of(tables:, class_id:, level:),
-      saved:,
-      class_bar: class_abilities_of(tables:, class_id:),
-      body:,
-    )
-    as "the body is one the client's reader accepts"
-  result
+  limited_action_set.take(
+    unlocks: limited_action_set.unlocks(tables:),
+    tiers: spell_tier.tiers(tables:),
+    amps: amp_spec.specs(tables:),
+    player: player_of(tables:, class_id:, level:),
+    saved:,
+    class_bar: class_abilities_of(tables:, class_id:),
+    save: character_intent_support.action_set_save(body:),
+  )
 }
 
 /// The class's level 1 bar as twelve ids, 0 for an empty slot.

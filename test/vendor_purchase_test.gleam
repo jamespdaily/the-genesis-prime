@@ -30,11 +30,11 @@
 ////   holds, in the entry's currency, so the 0x919 it ends in has that currency's kind (the
 ////   type - 1); the entry names no place, so a worn item's entry returns a stack to the bags.
 
+import character_intent_support
 import character_support
 import character_tables
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction.{Player}
 import genesis_prime/game/player_life.{type Life}
@@ -42,9 +42,7 @@ import genesis_prime/game/shown
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_purchase.{type Taken, Asks, Purchase, Refused}
 import genesis_prime/game/vendor_sale
-import genesis_prime/game/vendor_trade.{
-  type Effect, Log, NotDecoded, Refuse, Send,
-}
+import genesis_prime/game/vendor_trade.{type Effect, Log, Refuse, Send}
 import genesis_prime/game/world_entry.{type Buyback, Buyback, BuybackEntry}
 import genesis_prime/message/bit_stream
 import genesis_prime/message/buyback_removed
@@ -124,7 +122,7 @@ fn scene(unique_id unique_id: Int, quantity quantity: Int) -> Scene {
 
 fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
   vendor_purchase.take(
-    body: scene.body,
+    buy: character_intent_support.purchase(body: scene.body),
     items: scene.items,
     currencies: scene.credits,
     opened: scene.opened,
@@ -134,10 +132,12 @@ fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
       faction: shown.Dominion,
       place: connection_support.entry_place(),
     ),
-    picture: vendor_support.picture_with_walker(gap: scene.gap),
+    facts: shown.facts(
+      picture: vendor_support.picture_with_walker(gap: scene.gap),
+      now_ms: 0,
+    ),
     tables: scene.tables,
     vendors: scene.vendors,
-    now_ms: 0,
     logged: scene.logged,
     now_unix_ms: 0,
   )
@@ -214,7 +214,7 @@ fn buying_back(buyback_id buyback_id: Int) -> Scene {
 
 fn taken_back(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
   vendor_purchase.take_back(
-    body: scene.body,
+    back: character_intent_support.buy_back(body: scene.body),
     items: scene.items,
     currencies: scene.credits,
     opened: scene.opened,
@@ -225,10 +225,12 @@ fn taken_back(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
       faction: shown.Dominion,
       place: connection_support.entry_place(),
     ),
-    picture: vendor_support.picture_with_walker(gap: scene.gap),
+    facts: shown.facts(
+      picture: vendor_support.picture_with_walker(gap: scene.gap),
+      now_ms: 0,
+    ),
     tables: scene.tables,
     vendors: scene.vendors,
-    now_ms: 0,
     logged: scene.logged,
     now_unix_ms: 0,
   )
@@ -522,15 +524,6 @@ pub fn a_buy_from_a_vendor_now_out_of_reach_is_refused_with_too_far_test() -> Ni
   let far = Scene(..at_reach, gap: 9.5)
   assert logged_code(effects: refused(scene: far)) == #(LogWarning, 17)
     as "enum 17, Vendor_TooFar"
-}
-
-pub fn a_body_the_client_reader_refuses_ends_the_connection_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let assert Error(NotDecoded(undecoded:)) =
-    taken(scene: Scene(..scene(unique_id: 1, quantity: 1), body: <<1, 2, 3>>))
-    as "opcode.0xbe: the body is two 32-bit values; three bytes are no message"
-  assert undecoded.message_id == vendor_purchase.message_id
-  assert client_connection.describe_undecoded(undecoded:) != ""
 }
 
 /// The purchase of 5 items of 14838 into a stack of 48 and an empty slot, which the
@@ -1379,15 +1372,6 @@ pub fn a_bought_back_worn_item_returns_to_the_bags_test() -> Nil {
     as "Item.CodeEnumItemUpdateReason: Buyback is 16"
   assert held_item.item.location == 1
   assert held_item.item.bag_index == 1
-}
-
-pub fn a_buy_back_body_the_client_reader_refuses_ends_the_connection_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let assert Error(NotDecoded(undecoded:)) =
-    taken_back(scene: Scene(..buying_back(buyback_id: 2), body: <<1, 2, 3>>))
-    as "opcode.0xbb: the body is one 32-bit id; three bytes are no message"
-  assert undecoded.message_id == vendor_purchase.buy_back_message_id
-  assert client_connection.describe_undecoded(undecoded:) != ""
 }
 
 // ---- random stats ----

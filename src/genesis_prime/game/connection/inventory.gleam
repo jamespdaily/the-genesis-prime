@@ -24,7 +24,6 @@
 ////   change what it shows.
 
 import genesis_prime/client_connection.{type Answer, Continue, FromStore}
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character_state
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/look as connection_look
@@ -63,15 +62,13 @@ pub type Standing =
 
 /// The client's 0x182, 0x17D or 0x149, taken from inside 0x038C with the player
 /// in the world: a refusal is written and the player stays in the world; an
-/// accepted change asks the store and the connection waits in `MovingItem`; a
-/// body the client's reader would refuse ends the connection.
+/// accepted change asks the store and the connection waits in `MovingItem`.
 pub fn item_message(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
-  message message: inventory.Message,
+  asked asked: inventory.Asked,
 ) -> client_connection.Handled(Session) {
   case
     inventory.take(
@@ -85,8 +82,7 @@ pub fn item_message(
         system: reward_property.hybrid_system,
         tier: reward_property.signature_tier,
       ),
-      message:,
-      body: inner.body,
+      asked:,
     )
   {
     Ok(inventory.Refused(effects:)) ->

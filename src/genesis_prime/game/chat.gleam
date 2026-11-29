@@ -39,7 +39,6 @@
 //// - No timer: every whisper path ends in `Heard`, `NotHeard` or `WatchEnded`.
 //// - No chat flow sends player-info 0x597, 0x598 or 0x599 (`chat.name_lookup`).
 
-import genesis_prime/client_connection
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/character_name
 import genesis_prime/game/dev_command
@@ -82,6 +81,14 @@ pub type Message {
   WhisperSent
 }
 
+/// A chat message of the client, read.
+pub type Asked {
+  /// 0x01C3, with the line the client sent.
+  LineAsked(line: SendChatLine)
+  /// 0x01D4, with the whisper the client sent.
+  WhisperAsked(whisper: SendWhisper)
+}
+
 /// What chat makes the game connection's rule carry out.
 pub type Effect {
   /// Send this message to the client, in the game wrapper under the
@@ -118,14 +125,6 @@ pub type Effect {
   /// and writes its system line. The rule gives it last among the effects of a
   /// line, since a command can end the step with an ask.
   RunCommand(command: dev_command.Command)
-}
-
-/// Why a chat message is refused so that the connection ends: the client's own
-/// reader would refuse its body.
-pub type Refusal {
-  /// A body the client's own reader would refuse, a format of type 12 to 15
-  /// among them.
-  NotDecoded(undecoded: client_connection.Undecoded)
 }
 
 /// The id of the zone channel in every world and run: the client has no rule
@@ -294,24 +293,23 @@ fn zone_joined_frame() -> Frame {
   Frame(message_id: chat_channel_joined.message_id, body:)
 }
 
-/// What one chat message of the client does: its body is decoded and the line or
-/// the whisper is answered, told to the map or its target, or refused. `realm_name` the server's own,
+/// What one chat message of the client does: the line or the whisper is answered,
+/// told to the map or its target, or refused. `realm_name` the server's own,
 /// `tables` the client's ChatChannel rows, and `dev_commands` whether a Say line
 /// that starts with `!` is a development command
-/// (genesis_prime/game/dev_command). A body the client's reader would refuse is
-/// the refusal that ends the connection.
+/// (genesis_prime/game/dev_command).
 pub fn take(
   chat chat: Chat,
-  message message: Message,
-  body body: BitArray,
+  asked asked: Asked,
   realm_name realm_name: String,
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   dev_commands dev_commands: Bool,
-) -> Result(#(Chat, List(Effect)), Refusal) {
-  case message {
-    LineSent -> line_sent(chat:, body:, tables:, dev_commands:)
-    WhisperSent -> whisper_sent(chat:, body:, realm_name:, connection:)
+) -> #(Chat, List(Effect)) {
+  case asked {
+    LineAsked(line:) -> line_sent(chat:, sent: line, tables:, dev_commands:)
+    WhisperAsked(whisper:) ->
+      whisper_sent(chat:, sent: whisper, realm_name:, connection:)
   }
 }
 
@@ -327,15 +325,10 @@ fn whisper_watch(whisper: Int) -> WatchId {
 /// once to the speaker itself, or sent to the target by its name through a watch.
 fn whisper_sent(
   chat chat: Chat,
-  body body: BitArray,
+  sent sent: SendWhisper,
   realm_name realm_name: String,
   connection connection: ConnectionId,
-) -> Result(#(Chat, List(Effect)), Refusal) {
-  use sent <- result.map(
-    send_whisper.decode(body)
-    |> client_connection.decoded(message_id: send_whisper.message_id)
-    |> result.map_error(NotDecoded),
-  )
+) -> #(Chat, List(Effect)) {
   let channel_type = case sent.account {
     1 -> chat_channel.AccountWhisper
     _ -> chat_channel.Whisper
@@ -491,15 +484,10 @@ const unclosed_end = 65_535
 /// What a 0x1c3 is answered with and told to.
 fn line_sent(
   chat chat: Chat,
-  body body: BitArray,
+  sent sent: SendChatLine,
   tables tables: table_store.Tables,
   dev_commands dev_commands: Bool,
-) -> Result(#(Chat, List(Effect)), Refusal) {
-  use sent <- result.map(
-    send_chat_line.decode(body)
-    |> client_connection.decoded(message_id: send_chat_line.message_id)
-    |> result.map_error(NotDecoded),
-  )
+) -> #(Chat, List(Effect)) {
   let channel_type = chat_channel.from_id(id: sent.channel_type)
   let is_command =
     dev_commands
@@ -1108,10 +1096,4 @@ pub fn left(chat chat: Chat) -> List(Effect) {
       }
     }),
   ])
-}
-
-/// A sentence that says why a chat message is refused, for the log.
-pub fn describe(refusal refusal: Refusal) -> String {
-  let NotDecoded(undecoded:) = refusal
-  client_connection.describe_undecoded(undecoded:)
 }

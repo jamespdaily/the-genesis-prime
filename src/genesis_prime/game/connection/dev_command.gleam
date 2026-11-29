@@ -80,7 +80,6 @@
 import genesis_prime/client_connection.{
   type Answer, type Request, Asking, Continue, Done,
 }
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/chat as connection_chat
@@ -124,12 +123,9 @@ pub fn chat_message(
   session session: Session,
   now now: Now,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
-  message message: chat.Message,
+  asked asked: chat.Asked,
 ) -> client_connection.Handled(Session) {
-  case
-    connection_chat.chat_message(session:, now:, entered:, inner:, message:)
-  {
+  case connection_chat.chat_message(session:, entered:, asked:) {
     connection_chat.Taken(handled:) -> handled
     connection_chat.Command(session:, written:, command:) ->
       run(session:, now:, written:, command:)

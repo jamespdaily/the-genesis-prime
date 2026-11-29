@@ -63,19 +63,15 @@
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
-import genesis_prime/client_connection.{type Undecoded}
-import genesis_prime/game/shown.{
-  type Picture, type PlayerFaction, ShownCreature, ShownObject, ShownPlayer,
-}
+import genesis_prime/game/shown.{type Facts, type PlayerFaction}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group.{type Unit, Unit}
 import genesis_prime/game/vendor.{type Vendor, type Vendors}
 import genesis_prime/gap
-import genesis_prime/message/dialog_responses_shown
-import genesis_prime/message/interaction_request
+import genesis_prime/message/dialog_responses_shown.{type DialogResponsesShown}
+import genesis_prime/message/interaction_request.{type InteractionRequest}
 import genesis_prime/shared/area
 import genesis_prime/shared/creature_combat.{type Hostile}
-import genesis_prime/shared/creature_path
 import genesis_prime/shared/hit_radius
 import genesis_prime/step.{type LogLevel, LogDebug, LogWarning}
 import genesis_prime/table/creature2.{type Creature2}
@@ -99,6 +95,14 @@ pub type Message {
   ResponsesShown
 }
 
+/// An interaction message of the client, read.
+pub type Asked {
+  /// 0x07EA.
+  RequestAsked(request: InteractionRequest)
+  /// 0x0356, which carries nothing.
+  ResponsesShownAsked(shown: DialogResponsesShown)
+}
+
 /// What the rule asks the connection to do.
 pub type Effect {
   /// Write a log line.
@@ -115,12 +119,6 @@ pub type Effect {
   /// Write 0x0106 with the code the client's own check would have shown, then the 0x090B
   /// that refuses, which ends the interaction.
   RefuseVendor(unit_id: Int, code: Int)
-}
-
-/// Why the message is refused: a body the client's own reader would refuse. The
-/// connection ends.
-pub type Refusal {
-  NotDecoded(undecoded: Undecoded)
 }
 
 /// The player a request is made by.
@@ -240,83 +238,68 @@ const vendor_disposition = 62
 const reach = 9.0
 
 /// What a message is answered with: the dialog's opening for a request to talk to a
-/// giver within reach, a log line for one that is declined, nothing for the client's
-/// own end and for 0x0356, and a refusal for a body the client's reader refuses.
+/// giver within reach, a log line for one that is declined, and nothing for the
+/// client's own end and for 0x0356. `facts` are the units as they stand now.
 pub fn take(
-  message message: Message,
-  body body: BitArray,
+  asked asked: Asked,
   player player: Player,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: Vendors,
-  now_ms now_ms: Int,
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
   logged logged: Set(String),
-) -> Result(Taken, Refusal) {
-  case message {
-    ResponsesShown ->
-      dialog_responses_shown.decode(body)
-      |> client_connection.decoded(
-        message_id: dialog_responses_shown.message_id,
-      )
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(_) { Taken(effects: [], window: Keeps, logged:) })
-    Requested ->
-      interaction_request.decode(body)
-      |> client_connection.decoded(message_id: interaction_request.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(request) {
-        case request.kind, request.unit_id {
-          kind, _ if kind == talk_to ->
-            case
-              talked_to(
-                unit_id: request.unit_id,
-                player:,
-                picture:,
-                tables:,
-                now_ms:,
-                offers:,
-                talk_targets:,
+) -> Taken {
+  case asked {
+    ResponsesShownAsked(..) -> Taken(effects: [], window: Keeps, logged:)
+    RequestAsked(request:) ->
+      case request.kind, request.unit_id {
+        kind, _ if kind == talk_to ->
+          case
+            talked_to(
+              unit_id: request.unit_id,
+              player:,
+              facts:,
+              tables:,
+              offers:,
+              talk_targets:,
+            )
+          {
+            Ok(talked) ->
+              Taken(
+                effects: dialog_effects(unit_id: request.unit_id, talked:),
+                window: Closes,
+                logged:,
               )
-            {
-              Ok(talked) ->
-                Taken(
-                  effects: dialog_effects(unit_id: request.unit_id, talked:),
-                  window: Closes,
-                  logged:,
-                )
-              Error(declined) -> declined_with(declined:, logged:)
-            }
-          kind, _ if kind == vendor_kind ->
-            case
-              vendor_opened(
-                unit_id: request.unit_id,
-                player:,
-                picture:,
-                tables:,
-                vendors:,
-                reach: CheckReach,
-                now_ms:,
+            Error(declined) -> declined_with(declined:, logged:)
+          }
+        kind, _ if kind == vendor_kind ->
+          case
+            vendor_opened(
+              unit_id: request.unit_id,
+              player:,
+              facts:,
+              tables:,
+              vendors:,
+              reach: CheckReach,
+            )
+          {
+            Ok(opened) ->
+              Taken(
+                effects: [
+                  OpenVendor(unit_id: request.unit_id, vendor: opened),
+                ],
+                window: Opens(opened: vendor.Opened(
+                  unit_id: request.unit_id,
+                  vendor: opened,
+                )),
+                logged:,
               )
-            {
-              Ok(opened) ->
-                Taken(
-                  effects: [
-                    OpenVendor(unit_id: request.unit_id, vendor: opened),
-                  ],
-                  window: Opens(opened: vendor.Opened(
-                    unit_id: request.unit_id,
-                    vendor: opened,
-                  )),
-                  logged:,
-                )
-              Error(refusal) -> vendor_refused_with(refusal:, logged:)
-            }
-          kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
-          kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
-        }
-      })
+            Error(refusal) -> vendor_refused_with(refusal:, logged:)
+          }
+        kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
+        kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
+      }
   }
 }
 
@@ -346,19 +329,18 @@ fn dialog_effects(unit_id unit_id: Int, talked talked: Talked) -> List(Effect) {
 fn talked_to(
   unit_id unit_id: Int,
   player player: Player,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
-  now_ms now_ms: Int,
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
 ) -> Result(Talked, Declined) {
-  use shown <- result.try(
-    dict.get(picture, unit_id) |> result.replace_error(NotShown(unit_id:)),
+  use fact <- result.try(
+    dict.get(facts, unit_id) |> result.replace_error(NotShown(unit_id:)),
   )
-  use talkable <- result.try(
-    shown.talkable(shown:, now_ms:)
-    |> result.replace_error(NotACreature(unit_id:)),
-  )
+  use talkable <- result.try(case fact {
+    shown.Creature(talkable:) | shown.Object(talkable:) -> Ok(talkable)
+    shown.AnotherPlayer -> Error(NotACreature(unit_id:))
+  })
   let shown.Talkable(
     creature_id:,
     faction_id:,
@@ -455,14 +437,13 @@ pub fn within(
 pub fn vendor_opened(
   unit_id unit_id: Int,
   player player: Player,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: Vendors,
   reach reach_check: ReachCheck,
-  now_ms now_ms: Int,
 ) -> Result(Vendor, VendorRefusal) {
-  use shown <- result.try(
-    dict.get(picture, unit_id)
+  use fact <- result.try(
+    dict.get(facts, unit_id)
     |> result.replace_error(VendorRefusal(
       unit_id:,
       code: vendor_no_vendor,
@@ -470,22 +451,22 @@ pub fn vendor_opened(
       why: "which is not shown in the player's picture",
     )),
   )
-  case shown {
-    ShownPlayer(..) | ShownObject(..) ->
+  case fact {
+    shown.AnotherPlayer | shown.Object(..) ->
       Error(VendorRefusal(
         unit_id:,
         code: vendor_not_a_vendor,
         reason: VendorNotACreature,
         why: "which is not a creature",
       ))
-    ShownCreature(
+    shown.Creature(talkable: shown.Talkable(
       creature_id:,
-      path:,
+      place:,
       alive:,
       hit_radius: unit_radius,
       hostile_to:,
       ..,
-    ) -> {
+    )) -> {
       use stock <- result.try(
         vendor.get(vendors:, creature_id:)
         |> result.replace_error(VendorRefusal(
@@ -508,12 +489,7 @@ pub fn vendor_opened(
       )
       use <- bool.guard(
         when: reach_check == CheckReach
-          && !within_reach(
-          player:,
-          tables:,
-          place: creature_path.place_at(path:, now_ms:),
-          unit_radius:,
-        ),
+          && !within_reach(player:, tables:, place:, unit_radius:),
         return: Error(VendorRefusal(
           unit_id:,
           code: vendor_too_far,
@@ -664,12 +640,6 @@ fn describe(declined declined: Declined) -> String {
       <> int.to_string(kind)
       <> " is taken by no step yet: nothing is answered"
   }
-}
-
-/// A sentence that says what the client sent that is refused, for the log.
-pub fn describe_refusal(refusal refusal: Refusal) -> String {
-  let NotDecoded(undecoded:) = refusal
-  client_connection.describe_undecoded(undecoded:)
 }
 
 /// What the checks of a request do not do that the client's do.

@@ -27,10 +27,10 @@
 //// - Where the server chooses: which 0x106 the server's own checks of a stale client give
 ////   (16, 2, 59, 62 and 18), and the logs.
 
+import character_intent_support
 import character_tables
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection
 import genesis_prime/connection/encrypted_frame
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection/frames
@@ -39,10 +39,8 @@ import genesis_prime/game/interaction.{Player}
 import genesis_prime/game/player_life.{type Life}
 import genesis_prime/game/shown
 import genesis_prime/game/vendor
-import genesis_prime/game/vendor_sale.{
-  type Taken, Asks, Refused, Sale, SellJunk, SellStack, SoldItem,
-}
-import genesis_prime/game/vendor_trade.{type Effect, Log, NotDecoded, Refuse}
+import genesis_prime/game/vendor_sale.{type Taken, Asks, Refused, Sale, SoldItem}
+import genesis_prime/game/vendor_trade.{type Effect, Log, Refuse}
 import genesis_prime/game/world_entry.{Buyback, BuybackEntry}
 import genesis_prime/message/buyback_added
 import genesis_prime/message/buyback_entry
@@ -141,7 +139,7 @@ fn in_bag(
 /// each test changes what it is about.
 type Scene {
   Scene(
-    request: vendor_sale.Request,
+    request: vendor_sale.Asked,
     items: List(HeldItem),
     credits: Currencies,
     opened: Option(vendor.Opened),
@@ -160,7 +158,11 @@ fn selling(
   quantity quantity: Int,
 ) -> Scene {
   Scene(
-    request: SellStack(body: stack_body(location:, bag_index: index, quantity:)),
+    request: character_intent_support.stack_sale(body: stack_body(
+      location:,
+      bag_index: index,
+      quantity:,
+    )),
     items: [],
     credits: vendor_support.credits(total: 100),
     opened: vendor_support.walkers_window(),
@@ -185,14 +187,14 @@ fn sell(
 fn selling_junk(items items: List(HeldItem)) -> Scene {
   Scene(
     ..selling(location: 1, index: 0, quantity: 1),
-    request: SellJunk(body: junk_body()),
+    request: character_intent_support.junk_sale(body: junk_body()),
     items:,
   )
 }
 
 fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
   vendor_sale.take(
-    request: scene.request,
+    asked: scene.request,
     items: scene.items,
     currencies: scene.credits,
     opened: scene.opened,
@@ -202,10 +204,9 @@ fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
       faction: shown.Dominion,
       place: connection_support.entry_place(),
     ),
-    picture: scene.picture,
+    facts: shown.facts(picture: scene.picture, now_ms: 0),
     tables: scene.tables,
     vendors: scene.vendors,
-    now_ms: 0,
     logged: scene.logged,
   )
 }
@@ -1007,24 +1008,6 @@ pub fn sell_junk_with_no_vendor_open_is_refused_with_not_a_vendor_test() -> Nil 
   let none = Scene(..selling_junk(items: junk_bags()), opened: None)
   assert logged_code(effects: refused(scene: none)) == #(LogWarning, 16)
     as "opcode.0x167: the sender needs a vendor interaction, so this is enum 16, logged"
-}
-
-pub fn a_sell_or_sell_junk_body_the_client_reader_refuses_ends_the_connection_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let items = [in_bag(guid: 12, item2_id: 20_791, index: 0, count: 5)]
-  let short =
-    Scene(
-      ..sell(items:, index: 0, quantity: 1),
-      request: SellStack(body: <<1, 2, 3>>),
-    )
-  let assert Error(NotDecoded(undecoded:)) = taken(scene: short)
-    as "opcode.0x166: the body is a place and a 32-bit quantity; three bytes are no message"
-  assert undecoded.message_id == vendor_sale.sale_message_id
-  assert client_connection.describe_undecoded(undecoded:) != ""
-  let extra = Scene(..selling_junk(items:), request: SellJunk(body: <<1>>))
-  let assert Error(NotDecoded(undecoded:)) = taken(scene: extra)
-    as "opcode.0x167: the body is empty; a byte is no message"
-  assert undecoded.message_id == vendor_sale.junk_message_id
 }
 
 pub fn a_sale_the_store_did_not_save_answers_db_failure_and_keeps_items_and_credits_test() -> Nil {

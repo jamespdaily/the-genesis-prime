@@ -23,6 +23,7 @@
 //// - Creature2 74812 (Dorian Walker) gives quest 10528 and receives quest 10520;
 ////   Creature2 73464, the Virtual Battle Beast, gives and receives none.
 
+import character_intent_support
 import character_support
 import character_tables
 import connection_rule_support as support
@@ -640,24 +641,24 @@ fn window_after(
   message message: interaction.Message,
   body body: BitArray,
 ) -> interaction.Window {
-  let assert Ok(taken) =
+  let taken =
     interaction.take(
-      message:,
-      body:,
+      asked: character_intent_support.interaction(message:, body:),
       player: interaction.Player(
         race_id: id.RaceId(1),
         faction: shown.Dominion,
         place: connection_support.entry_place(),
       ),
-      picture: vendor_support.picture_with_walker(gap: 1.0),
+      facts: shown.facts(
+        picture: vendor_support.picture_with_walker(gap: 1.0),
+        now_ms: 0,
+      ),
       tables: character_tables.shared(),
       vendors: vendor_support.stocking(creature_ids: [74_812]),
-      now_ms: 0,
       offers: fn(_) { interaction.Offered },
       talk_targets: fn(_, _) { False },
       logged: set.new(),
     )
-    as "the body is one the client's reader accepts"
   taken.window
 }
 

@@ -21,6 +21,7 @@
 import ability_book_support
 import ability_points_support
 import cast_support
+import character_intent_support
 import client_tables
 import fixture_tables
 import genesis_prime/game/ability_book
@@ -711,17 +712,16 @@ pub fn a_save_the_server_refuses_gets_the_clients_result_and_changes_nothing_tes
           Spell4BaseId(base_with_a_missing_tier),
           ..player.book
         ])
-      let assert Ok(#(after, effects)) =
+      let #(after, effects) =
         limited_action_set.take(
           unlocks: limited_action_set.unlocks(tables:),
           tiers: spell_tier.tiers(tables:),
           amps: amp_spec.specs(tables:),
-          player:,
+          player: player,
           saved: held,
           class_bar: support.class_abilities(tables:),
-          body:,
+          save: character_intent_support.action_set_save(body:),
         )
-        as why
       assert support.the_action_set(frames: support.frames_of(effects:)).result
         == result
         as why
@@ -936,22 +936,23 @@ pub fn a_save_the_server_refuses_gets_the_clients_result_and_changes_nothing_tes
           dead:,
           in_combat:,
         )
-      let assert Ok(#(after, effects)) =
+      let #(after, effects) =
         limited_action_set.take(
           unlocks: limited_action_set.unlocks(tables:),
           tiers: spell_tier.tiers(tables:),
           amps: amp_spec.specs(tables:),
-          player:,
+          player: player,
           saved: before,
           class_bar: support.class_abilities_of(tables:, class_id:),
-          body: support.body_with(
-            ids: bar(support.own_bar(class_id:)),
-            set:,
-            tier_changes: [],
-            amp_ids:,
+          save: character_intent_support.action_set_save(
+            body: support.body_with(
+              ids: bar(support.own_bar(class_id:)),
+              set:,
+              tier_changes: [],
+              amp_ids:,
+            ),
           ),
         )
-        as why
       let frames = support.frames_of(effects:)
       assert support.the_action_set(frames:).result == result as why
       assert limited_action_set.rows(saved: after)
@@ -974,7 +975,6 @@ pub fn a_save_the_server_refuses_gets_the_clients_result_and_changes_nothing_tes
         line,
         "0xB1 refused with result " <> int.to_string(result),
       )
-        as why
       assert string.contains(line, names)
         as { why <> ": the warning names " <> names }
     },
@@ -1442,17 +1442,19 @@ pub fn every_classs_entry_bar_fits_the_slots_open_at_level_1_and_is_accepted_at_
           dead: False,
           in_combat: False,
         )
-      let assert Ok(#(saved, effects)) =
+      let #(saved, effects) =
         limited_action_set.take(
-          unlocks:,
+          unlocks: unlocks,
           tiers: spell_tier.tiers(tables:),
           amps: amp_spec.specs(tables:),
-          player:,
+          player: player,
           saved: limited_action_set.none(),
           class_bar: held.abilities,
-          body: support.body(ids: entry_bar, set: 0),
+          save: character_intent_support.action_set_save(body: support.body(
+            ids: entry_bar,
+            set: 0,
+          )),
         )
-        as "the body is one the client's reader accepts"
       assert support.the_action_set(frames: support.frames_of(effects:)).result
         == 1
         as {
@@ -1684,7 +1686,6 @@ pub fn entering_keeps_a_saved_ability_the_player_still_holds_and_drops_one_the_p
       tiers: [],
       amps: [],
     )
-    as "the rows of set 2 are kept as set 2, each in its slot"
   assert support.held_ids(tables:, saved:) == support.class_bar
     as "a player who saved only set 2 has the class's bar in set 0"
   let assert Error(error) = enter([outside(4, 0, Some(27_638))])

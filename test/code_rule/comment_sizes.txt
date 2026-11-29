@@ -64,14 +64,14 @@ genesis_prime/game/quest module A player's requests that change the quest log: t
 genesis_prime/game/quest_log item The log after `amount` is added to the progress of the quest's objective at `index`, 14
 genesis_prime/game/quest_log item The log after a use of, or a cast at, the object of the spawn `unit` is counted for the 12
 genesis_prime/game/quest_log module The player's quest log: the quests the character has a record of, which the 69
-genesis_prime/game/quest_turn_in module The player's turn-in of a quest, the client's 0x035D: a feature of the game connection's rule 87
+genesis_prime/game/quest_turn_in module The player's turn-in of a quest, the client's 0x035D: a feature of the game connection's rule 86
 genesis_prime/game/shown module The units a player's client shows, as its connection knows them: the picture 53
 genesis_prime/game/start_place item The yaw, pitch and roll that the client's QuaternionToEulerAngles 13
 genesis_prime/game/start_place module Where a new character starts: the WorldLocation2 row of each start of 41
 genesis_prime/game/strike item What a go strikes: the units, in the area row's order (Closest, Furthest or Random by the 12
 genesis_prime/game/strike module A player's strikes, a feature of the game connection's rule as the cast rule 161
-genesis_prime/game/vendor_purchase module The player's buy from the open vendor, the client's 0x00BE, and buy back of an entry of 85
-genesis_prime/game/vendor_sale module The player's sale to the open vendor: the client's 0x0166 (one stack, or part of one) 89
+genesis_prime/game/vendor_purchase module The player's buy from the open vendor, the client's 0x00BE, and buy back of an entry of 84
+genesis_prime/game/vendor_sale module The player's sale to the open vendor: the client's 0x0166 (one stack, or part of one) 88
 genesis_prime/game/world_entry item A player in the world: its character as the store loaded it (which a join at 23
 genesis_prime/game/world_entry item The map is asked to take the character at `place`, with the movement it 21
 genesis_prime/game/world_entry item The store's answer to `take`'s ask: the map is asked to take the 11

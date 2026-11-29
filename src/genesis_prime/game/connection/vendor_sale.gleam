@@ -30,7 +30,7 @@ import genesis_prime/game/connection/state.{
 import genesis_prime/game/connection/vendor_trade
 import genesis_prime/game/interaction
 import genesis_prime/game/movement
-import genesis_prime/game/shown
+import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/vendor_trade as trade_rule
 import genesis_prime/game/world_entry
@@ -39,20 +39,20 @@ import genesis_prime/step.{type Now, type Outcome}
 
 /// The client's 0x0166 or 0x0167, taken from inside 0x038C with the player in the world: a
 /// refusal is written and the player stays in the world; an accepted sale asks the store and
-/// the connection waits in `Selling`; a body the client's reader would refuse ends the
-/// connection.
+/// the connection waits in `Selling`.
 pub fn sale_message(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  request request: vendor_sale.Request,
+  facts facts: Facts,
+  asked asked: vendor_sale.Asked,
 ) -> client_connection.Handled(Session) {
   let assert Ok(faction) = shown.faction_of(entered.unit.tail.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
   case
     vendor_sale.take(
-      request:,
+      asked:,
       items: entered.items,
       currencies: entered.currencies,
       opened: entered.vendor,
@@ -62,10 +62,9 @@ pub fn sale_message(
         faction:,
         place: movement.place(state: entered.movement),
       ),
-      picture: entered.shown,
+      facts:,
       tables: session.settings.tables,
       vendors: session.settings.vendors,
-      now_ms: now.monotonic_ms,
       logged: session.interaction_logged,
     )
   {

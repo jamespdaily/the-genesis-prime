@@ -245,16 +245,13 @@ pub type Talkable {
   )
 }
 
-/// The shown creature or object as a click on it reads it, at monotonic time `now_ms`,
-/// or `Error(Nil)` for another player's unit. A static object is alive and never in
+/// The unit as a click on it reads it, at monotonic time `now_ms`; another player's
+/// unit is `AnotherPlayer`. A static object is alive and never in
 /// combat, which the client's click accepts (`0x14047a060`, `0x1403add00`): it checks
 /// the unit's life, disposition and range and not its unit type.
-pub fn talkable(
-  shown shown: Shown,
-  now_ms now_ms: Int,
-) -> Result(Talkable, Nil) {
+fn fact_of(shown shown: Shown, now_ms now_ms: Int) -> Fact {
   case shown {
-    ShownPlayer(..) -> Error(Nil)
+    ShownPlayer(..) -> AnotherPlayer
     ShownObject(
       creature_id:,
       faction_id:,
@@ -264,7 +261,7 @@ pub fn talkable(
       hostile_to:,
       ..,
     ) ->
-      Ok(Talkable(
+      Object(Talkable(
         creature_id:,
         faction_id:,
         checklist_index:,
@@ -283,7 +280,7 @@ pub fn talkable(
       hostile_to:,
       ..,
     ) ->
-      Ok(Talkable(
+      Creature(Talkable(
         creature_id:,
         faction_id:,
         checklist_index:,
@@ -293,6 +290,26 @@ pub fn talkable(
         hostile_to:,
       ))
   }
+}
+
+/// What a unit is to the rules of the character, which talk to units and read nothing
+/// else of the picture.
+pub type Fact {
+  /// A shown creature, as a click on it reads it.
+  Creature(talkable: Talkable)
+  /// A shown static object, as a click on it reads it.
+  Object(talkable: Talkable)
+  /// Another player's unit: a unit that is no creature or object.
+  AnotherPlayer
+}
+
+/// The units a character feature reads, by unit id, as they stand at one time.
+pub type Facts =
+  Dict(Int, Fact)
+
+/// The facts of every unit of the picture at monotonic time `now_ms`.
+pub fn facts(picture picture: Picture, now_ms now_ms: Int) -> Facts {
+  dict.map_values(picture, fn(_, shown) { fact_of(shown:, now_ms:) })
 }
 
 /// The faction of a character, by its Faction2 id (Dominion 166, Exile 167), or

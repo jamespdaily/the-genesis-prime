@@ -28,7 +28,6 @@
 //// | connection dies while TurningIn | the store finishes or rolls back; the next login loads whichever | n/a | n/a |
 
 import genesis_prime/client_connection.{Continue, FromStore}
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character_state
 import genesis_prime/game/connection/experience as connection_experience
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
@@ -44,15 +43,15 @@ import genesis_prime/game/interaction
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
-import genesis_prime/game/quest as quest_rule
 import genesis_prime/game/quest_log
 import genesis_prime/game/quest_turn_in
-import genesis_prime/game/shown
+import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/tutorial
 import genesis_prime/game/vendor_trade as trade_rule
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
+import genesis_prime/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome,
 }
@@ -64,45 +63,44 @@ import gleam/set.{type Set}
 
 /// The client's 0x035D, taken from inside 0x038C with the player in the world: a refusal is
 /// written or logged and the player stays in the world; an accepted turn-in asks the store and
-/// the connection waits in `TurningIn`; a body the client's reader would refuse ends the
-/// connection.
+/// the connection waits in `TurningIn`.
 pub fn turn_in_message(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
+  facts facts: Facts,
+  turn_in message: quest_turn_in_message.QuestTurnIn,
 ) -> client_connection.Handled(Session) {
   let assert Ok(faction) = shown.faction_of(entered.unit.tail.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
   let tables = session.settings.tables
   case
     quest_turn_in.take(
-      body: inner.body,
+      message:,
       asker: connection_quest.asker(session:, entered:),
       standing: interaction.Player(
         race_id: entered.character.race_id,
         faction:,
         place: movement.place(state: entered.movement),
       ),
-      picture: entered.shown,
+      facts:,
       progress: progress_of(entered:),
       currencies: entered.currencies,
       item_proficiencies: proficiencies_of(tables:, entered:),
       life: entered.life,
       tables:,
-      now_ms: now.monotonic_ms,
       unix_seconds: step.unix_milliseconds(now:) / 1000,
       unix_ms: step.unix_milliseconds(now:),
       logged: session.interaction_logged,
     )
   {
-    Ok(quest_turn_in.Refused(effects:, logged:)) ->
+    quest_turn_in.Refused(effects:, logged:) ->
       Continue(
         Session(..session, interaction_logged: logged),
         vendor_trade.effects_of(session:, effects:),
       )
-    Ok(quest_turn_in.Asks(turn_in:, effects:, logged:)) ->
+    quest_turn_in.Asks(turn_in:, effects:, logged:) ->
       asking(
         session:,
         now:,
@@ -111,12 +109,6 @@ pub fn turn_in_message(
         turn_in:,
         before: vendor_trade.effects_of(session:, effects:),
         logged:,
-      )
-    Error(refusal) ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: quest_rule.describe_refusal(refusal:),
       )
   }
 }

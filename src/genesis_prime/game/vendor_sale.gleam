@@ -24,21 +24,20 @@
 //// - **The checks, in the order of the client's CheckVendorSell** (`0x1403d3a60`, with
 ////   `0x1403d6a10` for the item), each a 0x106 with its code
 ////   (`GameLib.CodeEnumGenericError`); the first that fails answers:
-////   1. a body the client's reader refuses ends the connection (`NotDecoded`)
-////   2. no vendor window is open on the connection: 16 Vendor_NotAVendor, logged
-////   3. the player is dead: 2 PlayerBusy, logged
-////   4. the window's own checks, the unit gone from the picture, not a creature, without
+////   1. no vendor window is open on the connection: 16 Vendor_NotAVendor, logged
+////   2. the player is dead: 2 PlayerBusy, logged
+////   3. the window's own checks, the unit gone from the picture, not a creature, without
 ////      stock, Hostile: 59, 16, 16 or 62, logged (`interaction.vendor_opened` with no
 ////      window reach: the sale's only range is the last check); the vendor dead is 23
-////   5. the quantity is 0: 24 Vendor_NoQuantity
-////   6. no held item at the place: 18 Vendor_BadItemRec, logged (the client sends nothing then)
-////   7. the quantity is over the stack's count, a count of 0 reading as 1: 19
-////   8. the item does not stack and the quantity is over 1: 11 Vendor_StackSize
-////   9. a bank place (location 2 or 3): 23
-////   10. a worn bag, location 0 with the bag's joined flag: 25 Vendor_BagIsNotEmpty, logged
+////   4. the quantity is 0: 24 Vendor_NoQuantity
+////   5. no held item at the place: 18 Vendor_BadItemRec, logged (the client sends nothing then)
+////   6. the quantity is over the stack's count, a count of 0 reading as 1: 19
+////   7. the item does not stack and the quantity is over 1: 11 Vendor_StackSize
+////   8. a bank place (location 2 or 3): 23
+////   9. a worn bag, location 0 with the bag's joined flag: 25 Vendor_BagIsNotEmpty, logged
 ////       (a worn item that is not a bag is sold: `0x1403d6a10` has no check for it)
-////   11. the item is not sellable (`item_property.sellable`) or its shown price is 0: 23
-////   12. the vendor is beyond 6.0 between the two edges, the sale's own range
+////   10. the item is not sellable (`item_property.sellable`) or its shown price is 0: 23
+////   11. the vendor is beyond 6.0 between the two edges, the sale's own range
 ////       (`opcode.0x166`): 17 Vendor_TooFar, logged
 ////   Then the refusal the client has no check for, 23 and logged, runs after all of the
 ////   above: a location the client has no check for (4 and up). The logged cases
@@ -90,7 +89,6 @@
 //// | the store changes nothing or refuses a place | 0x106 5, a log line, items, currencies and buyback as before |
 //// | the connection ends while the store works | the store finishes or rolls back; the next login loads whichever |
 
-import genesis_prime/client_connection
 import genesis_prime/connection/encrypted_frame
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/currency.{type Currencies}
@@ -98,10 +96,10 @@ import genesis_prime/game/interaction
 import genesis_prime/game/inventory
 import genesis_prime/game/item_price
 import genesis_prime/game/player_life.{type Life}
-import genesis_prime/game/shown.{type Picture}
+import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_trade.{
-  type Effect, type Refusal, Declined, NoItemRow, NotDecoded, Refuse, Send,
+  type Effect, type Refusal, Declined, NoItemRow, Refuse, Send,
 }
 import genesis_prime/game/world_entry.{
   type Buyback, type BuybackEntry, Buyback, BuybackEntry,
@@ -114,9 +112,8 @@ import genesis_prime/message/buyback_list.{BuybackList}
 import genesis_prime/message/buyback_removed
 import genesis_prime/message/float32
 import genesis_prime/message/item_place.{type ItemPlace}
-import genesis_prime/message/vendor_sale as vendor_sale_message
-import genesis_prime/message/vendor_sell_junk as vendor_sell_junk_message
-import genesis_prime/shared/creature_path
+import genesis_prime/message/vendor_sale.{type VendorSale} as vendor_sale_message
+import genesis_prime/message/vendor_sell_junk.{type VendorSellJunk} as vendor_sell_junk_message
 import genesis_prime/shared/item_property
 import genesis_prime/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
@@ -143,12 +140,12 @@ pub const sale_message_id = vendor_sale_message.message_id
 /// The id of the message that sells all junk.
 pub const junk_message_id = vendor_sell_junk_message.message_id
 
-/// A sale message the client sent, with its body.
-pub type Request {
-  /// The client's 0x0166: `quantity` items of the stack at a place.
-  SellStack(body: BitArray)
-  /// The client's 0x0167: every junk stack.
-  SellJunk(body: BitArray)
+/// A sale message of the client, read.
+pub type Asked {
+  /// 0x0166: `quantity` items of the stack at a place.
+  StackAsked(request: VendorSale)
+  /// 0x0167: every junk stack.
+  JunkAsked(request: VendorSellJunk)
 }
 
 /// One stack a sale sells from: the held stack (`item_guid`, its Item2, the location it is
@@ -267,23 +264,21 @@ const junk_category = 94
 const sale_range = 6.0
 
 /// What the client's sale message is answered with: a refusal with the code of the first
-/// check it breaks, or the store's ask, or the refusal for a body the client's reader
-/// refuses.
+/// check it breaks, or the store's ask.
 pub fn take(
-  request request: Request,
+  asked asked: Asked,
   items items: List(HeldItem),
   currencies currencies: Currencies,
   opened opened: Option(vendor.Opened),
   life life: Life,
   player player: interaction.Player,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: vendor.Vendors,
-  now_ms now_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
-  use wanted <- result.try(wanted(request:))
-  let label = label(request:)
+  let wanted = wanted(asked:)
+  let label = label(asked:)
   case
     vendor_trade.opened(
       trade:,
@@ -291,10 +286,9 @@ pub fn take(
       opened:,
       life:,
       player:,
-      picture:,
+      facts:,
       tables:,
       vendors:,
-      now_ms:,
       logged:,
     )
   {
@@ -307,37 +301,27 @@ pub fn take(
         items:,
         currencies:,
         player:,
-        picture:,
+        facts:,
         tables:,
-        now_ms:,
         logged:,
       )
   }
 }
 
-/// The request's body read, or the refusal for one the client's reader refuses.
-fn wanted(request request: Request) -> Result(Wanted, Refusal) {
-  case request {
-    SellStack(body:) ->
-      vendor_sale_message.decode(body)
-      |> client_connection.decoded(message_id: sale_message_id)
-      |> result.map(fn(sale) {
-        Part(place: sale.place, quantity: sale.quantity)
-      })
-      |> result.map_error(NotDecoded)
-    SellJunk(body:) ->
-      vendor_sell_junk_message.decode(body)
-      |> client_connection.decoded(message_id: junk_message_id)
-      |> result.replace(Junk)
-      |> result.map_error(NotDecoded)
+/// What the request sells.
+fn wanted(asked asked: Asked) -> Wanted {
+  case asked {
+    StackAsked(request:) ->
+      Part(place: request.place, quantity: request.quantity)
+    JunkAsked(..) -> Junk
   }
 }
 
 /// The message a request is, for the log.
-fn label(request request: Request) -> String {
-  case request {
-    SellStack(..) -> "0x0166"
-    SellJunk(..) -> "0x0167"
+fn label(asked asked: Asked) -> String {
+  case asked {
+    StackAsked(..) -> "0x0166"
+    JunkAsked(..) -> "0x0167"
   }
 }
 
@@ -350,9 +334,8 @@ fn sold_to(
   items items: List(HeldItem),
   currencies currencies: Currencies,
   player player: interaction.Player,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
-  now_ms now_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
   use picked <- result.try(case wanted {
@@ -372,7 +355,7 @@ fn sold_to(
     Stopped(taken:) -> Ok(taken)
     Picked(stacks: [], ..) -> Ok(Refused(effects: [], logged:))
     Picked(currency_type_id:, stacks: [first, ..rest]) ->
-      Ok(case in_range(window:, player:, picture:, tables:, now_ms:) {
+      Ok(case in_range(window:, player:, facts:, tables:) {
         False -> beyond_range(label:, unit_id: window.unit_id, logged:)
         True ->
           asked(
@@ -386,7 +369,7 @@ fn sold_to(
           )
       })
     Withheld(reason:, text:) ->
-      Ok(case in_range(window:, player:, picture:, tables:, now_ms:) {
+      Ok(case in_range(window:, player:, facts:, tables:) {
         False -> beyond_range(label:, unit_id: window.unit_id, logged:)
         True -> refused_logged(reason:, text:, code: wont_buy, logged:)
       })
@@ -398,17 +381,16 @@ fn sold_to(
 fn in_range(
   window window: vendor.Opened,
   player player: interaction.Player,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
-  now_ms now_ms: Int,
 ) -> Bool {
-  let assert Ok(shown.ShownCreature(path:, hit_radius:, ..)) =
-    dict.get(picture, window.unit_id)
+  let assert Ok(shown.Creature(talkable: shown.Talkable(place:, hit_radius:, ..))) =
+    dict.get(facts, window.unit_id)
     as "vendor_trade.opened passed, so the vendor's unit is a shown creature"
   interaction.within(
     player:,
     tables:,
-    place: creature_path.place_at(path:, now_ms:),
+    place:,
     unit_radius: hit_radius,
     range: sale_range,
   )

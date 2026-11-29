@@ -56,6 +56,18 @@ pub fn a_feature_whose_rule_takes_a_picture_a_life_or_a_place_has_a_unit_first_r
         "a fact that no row names is found though another is named",
       ),
       #(
+        ["pub fn take(facts facts: Facts) -> Int {", "  1", "}"],
+        [#(routing.Character, [LifeFact])],
+        [#(1, "take reads the facts, and no row taken after the unit names it")],
+        "a take of the facts of the units and a row that reads only the life is found",
+      ),
+      #(
+        ["pub fn take(facts facts: Facts) -> Int {", "  1", "}"],
+        [#(CharacterAfterUnit, [PictureFact])],
+        [],
+        "a take of the facts of the units and a row after the unit that reads the picture passes",
+      ),
+      #(
         ["pub fn take_back(picture picture: Picture) -> Int {", "  1", "}"],
         [#(CharacterAfterUnit, [LifeFact])],
         [

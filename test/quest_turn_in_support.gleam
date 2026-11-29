@@ -7,6 +7,7 @@
 ////   an experience override of 1055.
 //// - Another quest is turned in at him once a row of his `questIdReceive01` names it.
 
+import character_intent_support
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/game/currency.{type Currencies}
@@ -127,33 +128,20 @@ pub fn body(scene scene: Scene) -> BitArray {
 }
 
 /// What the scene's turn-in is taken as, with the shared tables.
-pub fn taken(
-  scene scene: Scene,
-  tables tables: table_store.Tables,
-) -> Result(Taken, quest.Refusal) {
-  taken_from(scene:, body: body(scene:), tables:)
-}
-
-/// What the scene's player does with this body instead of its own.
-pub fn taken_from(
-  scene scene: Scene,
-  body body: BitArray,
-  tables tables: table_store.Tables,
-) -> Result(Taken, quest.Refusal) {
+pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
   quest_turn_in.take(
-    body:,
+    message: character_intent_support.turn_in(body: body(scene:)),
     asker: asker(scene:),
     standing: interaction.Player(
       race_id: RaceId(3),
       faction: shown.Exile,
       place: connection_support.entry_place(),
     ),
-    picture: scene.picture,
+    facts: shown.facts(picture: scene.picture, now_ms: 0),
     progress: Progress(experience: scene.experience, level: scene.level),
     currencies: credits(total: scene.credits),
     item_proficiencies: scene.proficiencies,
     tables:,
-    now_ms: 0,
     unix_seconds:,
     logged: scene.logged,
     life: scene.life,
@@ -186,8 +174,7 @@ pub fn asked(
   scene scene: Scene,
   tables tables: table_store.Tables,
 ) -> #(quest_turn_in.TurnIn, List(Effect)) {
-  let assert Ok(quest_turn_in.Asks(turn_in:, effects:, ..)) =
-    taken(scene:, tables:)
+  let assert quest_turn_in.Asks(turn_in:, effects:, ..) = taken(scene:, tables:)
     as "the turn-in passes every check, so the store is asked"
   #(turn_in, effects)
 }
@@ -197,8 +184,7 @@ pub fn refused(
   scene scene: Scene,
   tables tables: table_store.Tables,
 ) -> #(List(Effect), Set(String)) {
-  let assert Ok(quest_turn_in.Refused(effects:, logged:)) =
-    taken(scene:, tables:)
+  let assert quest_turn_in.Refused(effects:, logged:) = taken(scene:, tables:)
     as "the turn-in breaks a check, so it is answered and nothing is asked"
   #(effects, logged)
 }

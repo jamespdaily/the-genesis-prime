@@ -23,17 +23,18 @@
 //// | connection dies while Buying | the store finishes or rolls back; the next login loads whichever | n/a | n/a |
 
 import genesis_prime/client_connection.{type Answer, Continue}
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/state.{type Session, Buying, Session} as connection_state
 import genesis_prime/game/connection/vendor_trade
 import genesis_prime/game/interaction
 import genesis_prime/game/movement
-import genesis_prime/game/shown
+import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_trade as trade_rule
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/message/vendor_buyback.{type VendorBuyback}
+import genesis_prime/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome,
 }
@@ -42,15 +43,16 @@ import gleam/list
 
 /// The client's 0x00BE, taken from inside 0x038C with the player in the world: a refusal is
 /// written and the player stays in the world; an accepted buy asks the store and the
-/// connection waits in `Buying`; a body the client's reader would refuse ends the connection.
+/// connection waits in `Buying`.
 pub fn purchase_message(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
+  facts facts: Facts,
+  buy buy: vendor_purchase_message.VendorPurchase,
 ) -> client_connection.Handled(Session) {
-  let #(player, picture) = window_of(entered:)
+  let player = player_of(entered:)
   taken(
     session:,
     now:,
@@ -58,16 +60,15 @@ pub fn purchase_message(
     entered:,
     before: [],
     taken: vendor_purchase.take(
-      body: inner.body,
+      buy:,
       items: entered.items,
       currencies: entered.currencies,
       opened: entered.vendor,
       life: entered.life,
       player:,
-      picture:,
+      facts:,
       tables: session.settings.tables,
       vendors: session.settings.vendors,
-      now_ms: now.monotonic_ms,
       now_unix_ms: step.unix_milliseconds(now:),
       logged: session.interaction_logged,
     ),
@@ -81,9 +82,10 @@ pub fn buy_back_message(
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
+  facts facts: Facts,
+  back back: VendorBuyback,
 ) -> client_connection.Handled(Session) {
-  let #(player, picture) = window_of(entered:)
+  let player = player_of(entered:)
   taken(
     session:,
     now:,
@@ -91,36 +93,30 @@ pub fn buy_back_message(
     entered:,
     before: [],
     taken: vendor_purchase.take_back(
-      body: inner.body,
+      back:,
       items: entered.items,
       currencies: entered.currencies,
       opened: entered.vendor,
       buyback: entered.buyback,
       life: entered.life,
       player:,
-      picture:,
+      facts:,
       tables: session.settings.tables,
       vendors: session.settings.vendors,
-      now_ms: now.monotonic_ms,
       now_unix_ms: step.unix_milliseconds(now:),
       logged: session.interaction_logged,
     ),
   )
 }
 
-/// The player the buyer is and the picture the buy is checked against.
-fn window_of(
-  entered entered: world_entry.Entered,
-) -> #(interaction.Player, shown.Picture) {
+/// The player the buyer is.
+fn player_of(entered entered: world_entry.Entered) -> interaction.Player {
   let assert Ok(faction) = shown.faction_of(entered.unit.tail.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
-  #(
-    interaction.Player(
-      race_id: entered.character.race_id,
-      faction:,
-      place: movement.place(state: entered.movement),
-    ),
-    entered.shown,
+  interaction.Player(
+    race_id: entered.character.race_id,
+    faction:,
+    place: movement.place(state: entered.movement),
   )
 }
 
@@ -151,9 +147,7 @@ pub fn given(
     Ok(vendor_purchase.Asks(..)) -> [
       connection_state.log(session:, level: step.LogInfo, text: logged_as),
     ]
-    Ok(vendor_purchase.Refused(..))
-    | Error(trade_rule.NotDecoded(..))
-    | Error(trade_rule.NoItemRow(..)) -> []
+    Ok(vendor_purchase.Refused(..)) | Error(trade_rule.NoItemRow(..)) -> []
   }
   taken(
     session:,

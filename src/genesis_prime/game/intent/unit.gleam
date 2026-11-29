@@ -13,9 +13,10 @@
 //// genesis_prime/game/movement, `Camp`, `Cast`), so a feature cannot
 //// be given another feature's message.
 
-import genesis_prime/client_connection.{type Undecoded, Undecoded}
+import genesis_prime/client_connection.{type Undecoded}
 import genesis_prime/connection/frame
 import genesis_prime/game/dash.{type Kind} as dash_rule
+import genesis_prime/game/intent/reader
 import genesis_prime/message/ability_hold.{type AbilityHold}
 import genesis_prime/message/camp_finished.{type CampFinished}
 import genesis_prime/message/camp_request.{type CampRequest}
@@ -39,6 +40,7 @@ import genesis_prime/message/player_movement.{type PlayerMovement}
 import genesis_prime/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/message/world_zone_changed.{type WorldZoneChanged}
+import gleam/result
 
 /// A message the unit takes, with what it says.
 pub type Intent {
@@ -118,13 +120,15 @@ pub fn decode(
   message_id message_id: Int,
   body body: BitArray,
 ) -> Result(Intent, Refusal) {
-  case client_message.decode(message_id:, body:) {
-    Error(client_message.UnknownMessage(message_id:)) ->
-      Error(NotTheUnits(message_id:))
-    Error(client_message.Malformed(message_id:, error:)) ->
-      Error(NotDecoded(Undecoded(message_id:, error:)))
-    Ok(message) -> intent_of(message:)
-  }
+  use message <- result.try(
+    reader.read(
+      message_id:,
+      body:,
+      undecoded: NotDecoded,
+      unknown: fn(message_id) { NotTheUnits(message_id:) },
+    ),
+  )
+  intent_of(message:)
 }
 
 /// The intent of a message that decoded, or the refusal when the unit does not

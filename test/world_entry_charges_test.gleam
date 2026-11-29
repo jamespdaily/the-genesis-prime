@@ -13,6 +13,7 @@
 //// - The 0x111 of an entry carries each held item's charges, filled ones included
 ////   (`opcode.0x111.charges`); an ability, which is no stored item, carries 0.
 
+import character_intent_support
 import character_support
 import equip_requirement_support
 import fixture_tables
@@ -224,11 +225,13 @@ pub fn a_migrated_stack_grows_and_splits_with_its_rows_charges_test() -> Nil {
     inventory.take(
       items: entry.items,
       life: player_life_support.alive(),
-      tables:,
+      tables: tables,
       wearer: equip_requirement_support.engineer(),
       bag_slots: 0,
-      message: inventory.SplitAsked,
-      body: character_support.split_body(guid: 20, to: #(1, 2), count: 2),
+      asked: character_intent_support.inventory(
+        message: inventory.SplitAsked,
+        body: character_support.split_body(guid: 20, to: #(1, 2), count: 2),
+      ),
     )
     as "the split passes every check"
   let #(made, _) =

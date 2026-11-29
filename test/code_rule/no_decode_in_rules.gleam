@@ -1,7 +1,7 @@
 //// The no-decode rule: the rule module of an owner whose switch is on decodes
 //// no client message and names no decode error. The bytes become typed values in
-//// the link's intent module (`genesis_prime/game/intent/link`), and the rule
-//// takes those. A breach is a reference to the `decode` of a message module, or
+//// the intent modules (`genesis_prime/game/intent/link`, `.../character`), and the
+//// rule takes those. A breach is a reference to the `decode` of a message module, or
 //// a mention of `DecodeError` or of `describe_decode`, in code and not in a
 //// comment. The encoding of the frames the rule sends stays.
 
@@ -14,7 +14,12 @@ import gleam/string
 
 /// The owners whose rule modules are checked: a part of the split of the
 /// connection's rule adds its owner when its modules decode no more.
-pub const enforced: List(Owner) = [routing.Link, routing.Unit]
+pub const enforced: List(Owner) = [
+  routing.Link,
+  routing.Unit,
+  routing.Character,
+  routing.CharacterAfterUnit,
+]
 
 /// The paths of the rule modules of an owner, which the rule reads: the
 /// features' rules and the connection's glue that carries them. The unit's and
@@ -29,6 +34,26 @@ pub fn modules(owner owner: Owner) -> List(String) {
         ],
         fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
       )
+    routing.Character ->
+      list.map(
+        [
+          "chat", "level_up", "quest", "connection/chat",
+          "connection/dev_command", "connection/level_up", "connection/quest",
+        ],
+        fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
+      )
+    routing.CharacterAfterUnit ->
+      list.map(
+        [
+          "interaction", "quest_turn_in", "vendor_purchase", "vendor_sale",
+          "vendor_trade", "inventory", "limited_action_set",
+          "connection/interaction", "connection/quest_turn_in",
+          "connection/vendor_purchase", "connection/vendor_sale",
+          "connection/vendor_trade", "connection/inventory",
+          "connection/limited_action_set",
+        ],
+        fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
+      )
     routing.Unit ->
       list.map(
         [
@@ -39,7 +64,6 @@ pub fn modules(owner owner: Owner) -> List(String) {
         ],
         fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
       )
-    routing.Character | routing.CharacterAfterUnit -> []
   }
 }
 

@@ -147,13 +147,6 @@ pub fn turn_in_of_a_quest_not_achieved_is_refused_test() -> Nil {
     tables: character_tables.shared(),
     because: "a quest with no Quest2 row",
   )
-  let assert Error(quest.NotDecoded(..)) =
-    support.taken_from(
-      scene:,
-      body: <<1, 2>>,
-      tables: character_tables.shared(),
-    )
-    as "a body shorter than the 31 bits the client's reader takes ends the connection"
   Nil
 }
 
@@ -1088,7 +1081,7 @@ pub fn left_out_reward_kinds_are_logged_once_test() -> Nil {
       level: 12,
       experience: 43_830,
     )
-  let assert Ok(quest_turn_in.Asks(turn_in:, effects:, logged:)) =
+  let assert quest_turn_in.Asks(turn_in:, effects:, logged:) =
     support.taken(scene:, tables:)
     as "the turn-in passes every check"
   assert list.map(turn_in.placed, fn(placed) { placed.item2_id })

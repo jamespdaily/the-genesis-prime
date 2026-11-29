@@ -90,7 +90,7 @@ fn turned_in(
   rewards rewards: List(Reward),
 ) -> #(quest_turn_in.TurnIn, List(String)) {
   use tables <- with_rewards(rewards)
-  let assert Ok(quest_turn_in.Asks(turn_in:, effects:, ..)) =
+  let assert quest_turn_in.Asks(turn_in:, effects:, ..) =
     support.taken(scene: scene_for(rewards:), tables:)
     as "the turn-in passes every check, so the store is asked"
   let lines =
@@ -188,7 +188,7 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
   use <- owned_test.run(60_000)
   let left_out = fn(rewards: List(Reward)) {
     use tables <- with_rewards(rewards)
-    let assert Ok(quest_turn_in.Asks(effects:, logged:, ..)) =
+    let assert quest_turn_in.Asks(effects:, logged:, ..) =
       support.taken(scene: scene_for(rewards:), tables:)
       as "the turn-in passes every check, so the store is asked"
     #(
@@ -282,7 +282,7 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
   use tables <- support.with_changes(changes: [
     #("Quest2", quest_id, [#("flags", Integer(0x80000))]),
   ])
-  let assert Ok(quest_turn_in.Asks(effects:, logged:, ..)) =
+  let assert quest_turn_in.Asks(effects:, logged:, ..) =
     support.taken(scene: support.scene(quest_id:), tables:)
     as "a contract quest is turned in"
   assert effects == [Log(level: LogWarning, text: said("a contract reward"))]
