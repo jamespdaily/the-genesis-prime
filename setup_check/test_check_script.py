@@ -1285,6 +1285,10 @@ class WarnOnlyPartsTest(PlantedCheckCase):
         done = self.run_check("fast", PLANT_GLINTER_OUTPUT="\n".join(rows))
         self.assertEqual(done.returncode, 0, self.output(done))
         self.assertRegex(done.stdout, r"(?m)^check WARNING: rule glinter_style\b")
+        # Each finding is named in the summary, with its file, line and lint, since the part's own
+        # output stays in its log and a count alone could not be acted on (#1586).
+        for row in rows:
+            self.assertIn("check WARNING: rule glinter_style: %s" % row, done.stdout)
         self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("glinter_style", "warn")])
 
     def test_a_glinter_warning_outside_the_style_group_fails_the_part_and_logs_a_failure(self):
