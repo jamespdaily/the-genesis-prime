@@ -38,8 +38,7 @@
 //// - The game connection holds the client's frames while an ask is out (`waiting`).
 //// - Costumes and item colour sets stay unsent in the list; `gaps` lists them.
 
-import genesis_prime/client_connection
-import genesis_prime/connection/frame.{type Frame, type FrameError, Frame}
+import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/character_creation
 import genesis_prime/game/reward_property
 import genesis_prime/game/start_place
@@ -51,9 +50,7 @@ import genesis_prime/message/character_list.{CharacterList}
 import genesis_prime/message/character_list_entry.{
   type CharacterListEntry, CharacterListEntry,
 }
-import genesis_prime/message/character_select_start
 import genesis_prime/message/create_character.{type CreateCharacter}
-import genesis_prime/message/create_character_carrier
 import genesis_prime/message/create_character_result.{CreateCharacterResult}
 import genesis_prime/message/create_result.{type CreateResult}
 import genesis_prime/message/delete_character.{type DeleteCharacter}
@@ -75,11 +72,9 @@ import genesis_prime/store.{
   NameStands, NeedsRename,
 }
 import genesis_prime/table/loader/store as table_store
-import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/result
 
 /// The last logout, in days from now, of the character the client should
 /// select: a moment ago, which is not 0 (0 is none) and is above every logout
@@ -103,17 +98,6 @@ pub type Message {
   DeleteAsked
   /// 0x0786, the request to rename a character.
   RenameAsked
-}
-
-/// Why a message is refused: the client's own reader would refuse it, or the
-/// client never writes it. The connection ends.
-pub type Refusal {
-  /// A body the client's reader would refuse.
-  NotDecoded(undecoded: client_connection.Undecoded)
-  /// A 0x025C that holds no whole frame.
-  CarrierHoldsNoFrame(error: FrameError)
-  /// A 0x025C that holds another message than 0x025B.
-  CarrierHolds(message_id: Int)
 }
 
 /// What a character select asks or sends; the game connection's rule turns
@@ -154,79 +138,6 @@ pub fn waiting(state state: State) -> Bool {
   case state {
     Listing(..) | Creating | Deleting(..) | Renaming(..) -> True
     Resting -> False
-  }
-}
-
-/// What one message of the client's does, for this account: its body is
-/// decoded and the function of that request decides. 0x025C holds the whole
-/// frame of a 0x025B (opcode.0x25c). A body the client's reader would refuse, or
-/// a 0x025C with no 0x025B in it, is the refusal that ends the connection.
-pub fn take(
-  message message: Message,
-  account_id account_id: AccountId,
-  body body: BitArray,
-  tables tables: table_store.Tables,
-  character_slots character_slots: Int,
-  starting_credits starting_credits: Int,
-) -> Result(#(State, List(Effect)), Refusal) {
-  case message {
-    Started ->
-      character_select_start.decode(body)
-      |> client_connection.decoded(
-        message_id: character_select_start.message_id,
-      )
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(_) { started(account_id:) })
-    CreateAsked -> {
-      use carrier <- result.try(
-        create_character_carrier.decode(body)
-        |> client_connection.decoded(
-          message_id: create_character_carrier.message_id,
-        )
-        |> result.map_error(NotDecoded),
-      )
-      use whole <- result.try(
-        frame.parse(carrier.inner_frame)
-        |> result.map_error(CarrierHoldsNoFrame),
-      )
-      use <- bool.guard(
-        whole.message_id != create_character.message_id,
-        Error(CarrierHolds(message_id: whole.message_id)),
-      )
-      use request <- result.map(
-        create_character.decode(whole.body)
-        |> client_connection.decoded(message_id: create_character.message_id)
-        |> result.map_error(NotDecoded),
-      )
-      create_requested(
-        account_id:,
-        request:,
-        tables:,
-        character_slots:,
-        starting_credits:,
-      )
-    }
-    DeleteAsked ->
-      delete_character.decode(body)
-      |> client_connection.decoded(message_id: delete_character.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(request) { delete_requested(account_id:, request:) })
-    RenameAsked ->
-      rename_character.decode(body)
-      |> client_connection.decoded(message_id: rename_character.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(request) { rename_requested(account_id:, request:) })
-  }
-}
-
-/// A sentence that says what the client sent that is refused, for the log.
-pub fn describe(refusal refusal: Refusal) -> String {
-  case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
-    CarrierHoldsNoFrame(error:) ->
-      "0x025C holds no whole frame: " <> frame.describe(error)
-    CarrierHolds(message_id:) ->
-      "0x025C holds " <> frame.message_text(message_id:) <> ", not 0x025B"
   }
 }
 

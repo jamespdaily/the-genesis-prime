@@ -5,10 +5,10 @@
 //// - **The character list and creating a character** are character select's
 ////   own feature (genesis_prime/game/character_select): it makes its own store
 ////   asks and takes the store's answers, and the rule turns its effects into
-////   writes in the game wrapper, log lines and the ask. The rule decodes what
-////   the client sent into typed values first: 0x025C carries the whole frame
-////   of 0x025B (opcode.0x25c), and 0x07DD is the client's play request. The
-////   failures every ask shares (no answer, or the store unavailable) are the
+////   writes in the game wrapper, log lines and the ask. The link's intent
+////   module has read what the client sent into typed values first
+////   (genesis_prime/game/intent/link): 0x025C carries the whole frame of 0x025B
+////   (opcode.0x25c), and 0x07DD is the client's play request. The failures every ask shares (no answer, or the store unavailable) are the
 ////   rule's, so a request added to character select adds no status here.
 
 import genesis_prime/client_connection.{
@@ -21,9 +21,11 @@ import genesis_prime/game/connection/state.{
   type EntryFrom, type Session, Busy, EnteringWorld, FromCharacterSelect,
   Greeting, InCharacterSelect, Present, Selecting, Session,
 } as connection_state
+import genesis_prime/game/intent/link as intent_link
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
+import genesis_prime/message/play_character.{type PlayCharacter}
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome, LogWarning,
 }
@@ -31,33 +33,61 @@ import genesis_prime/store
 import gleam/list
 
 /// What a message of character select's does (genesis_prime/game/character_select):
-/// its effects are carried out, and a body the client's reader would refuse
-/// ends the connection.
+/// its effects are carried out.
 pub fn select_message(
   session session: Session,
   now now: Now,
   inner inner: Frame,
-  message message: character_select.Message,
+  intent intent: intent_link.Intent,
 ) -> client_connection.Handled(Session) {
   case connection_state.standing(session.status) {
     Selecting(holder:) ->
-      case
-        character_select.take(
-          message:,
-          account_id: holder.account_id,
-          body: inner.body,
-          tables: session.settings.tables,
-          character_slots: session.settings.game.character_slots,
-          starting_credits: session.settings.numbers.starting_credits,
-        )
-      {
-        Ok(step) -> select_step(session:, now:, holder:, step:)
-        Error(refusal) ->
-          connection_state.end_for(
+      case intent {
+        intent_link.CharacterListAsked ->
+          select_step(
             session:,
             now:,
-            text: character_select.describe(refusal),
+            holder:,
+            step: character_select.started(account_id: holder.account_id),
           )
+        intent_link.CharacterCreateAsked(request:) ->
+          select_step(
+            session:,
+            now:,
+            holder:,
+            step: character_select.create_requested(
+              account_id: holder.account_id,
+              request:,
+              tables: session.settings.tables,
+              character_slots: session.settings.game.character_slots,
+              starting_credits: session.settings.numbers.starting_credits,
+            ),
+          )
+        intent_link.CharacterDeleteAsked(request:) ->
+          select_step(
+            session:,
+            now:,
+            holder:,
+            step: character_select.delete_requested(
+              account_id: holder.account_id,
+              request:,
+            ),
+          )
+        intent_link.CharacterRenameAsked(request:) ->
+          select_step(
+            session:,
+            now:,
+            holder:,
+            step: character_select.rename_requested(
+              account_id: holder.account_id,
+              request:,
+            ),
+          )
+        intent_link.HelloReplied(..)
+        | intent_link.WorldCarried(..)
+        | intent_link.PlayAsked(..)
+        | intent_link.Dropped(..) ->
+          connection_state.misrouted(session:, now:, inner:)
       }
     Greeting | Present(..) | Busy(..) ->
       connection_state.misrouted(session:, now:, inner:)
@@ -88,33 +118,26 @@ pub fn play_requested(
   session session: Session,
   now now: Now,
   inner inner: Frame,
+  request request: PlayCharacter,
 ) -> client_connection.Handled(Session) {
   case connection_state.standing(session.status) {
-    Selecting(holder:) ->
-      case
+    Selecting(holder:) -> {
+      let #(entry, effects) =
         world_entry.take(
           account_id: holder.account_id,
-          body: inner.body,
+          request:,
           now_unix_ms: step.unix_milliseconds(now:),
         )
-      {
-        Ok(#(entry, effects)) ->
-          entering_world(
-            session:,
-            now:,
-            holder:,
-            entry:,
-            from: FromCharacterSelect,
-            effects:,
-            written: [],
-          )
-        Error(refusal) ->
-          connection_state.end_for(
-            session:,
-            now:,
-            text: world_entry.describe(refusal),
-          )
-      }
+      entering_world(
+        session:,
+        now:,
+        holder:,
+        entry:,
+        from: FromCharacterSelect,
+        effects:,
+        written: [],
+      )
+    }
     Greeting | Present(..) | Busy(..) ->
       connection_state.misrouted(session:, now:, inner:)
   }

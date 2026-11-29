@@ -604,9 +604,9 @@ pub type CreatureFacts {
     in_combat: Bool,
     /// Its health, Vital 1: its health and its maximum health (property 7).
     health: Vital,
-    /// Its shield capacity maximum (property 41). Its shield, Vital 3, is always 0: the server
-    /// sends it no stat 20.
-    shield_maximum: Float,
+    /// Its shield, Vital 3: its current shield (stat 20) and its maximum shield, property 41
+    /// cut to a whole number.
+    shield: Vital,
     /// Its Interrupt Armor, Vital 20: the current armor and its maximum (property 44, -1.0 for
     /// infinite armor, `Vital.20.unit`).
     armor: Vital,
@@ -651,7 +651,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     vitals: dict.from_list([
       #(1, facts.health),
       #(2, Vital(current: breath_maximum, maximum: breath_maximum)),
-      #(3, Vital(current: 0.0, maximum: facts.shield_maximum)),
+      #(3, facts.shield),
       #(15, Vital(current: 0.0, maximum: 0.0)),
       #(20, facts.armor),
     ]),

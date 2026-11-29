@@ -11,12 +11,18 @@
 ////   in the world (`world_sender` of the coverage measure, fact 0x1403f4900), and
 ////   0x0241, which it sends on its own from character select
 ////   (`opcode.0x241`), and which is read in the world too.
+//// - The owner of each message is where its decision lives, and the facts its
+////   rule reads are the unit facts in the signature of the feature's `take`
+////   (the map of issue 1483's part 5, section 2): the link owns the hello, 0x038C,
+////   character select, the request to play and the dropped messages; the unit owns
+////   what moves, casts, camps, dashes and chooses an innate or a way back from
+////   death, from its own state; the character owns chat, the level fanfare and the
+////   quest log's four messages, which read no unit fact; and the rest are the
+////   character's after the unit has taken them, reading the facts listed.
 //// - The rule that a message with no row is unhandled: the building-an-engine
 ////   skill ("Nothing is dropped silently") and the game connection's tests of
 ////   the log (`an_unhandled_message_id_is_a_warning_the_first_time_on_a_connection_and_a_debug_line_after_test`).
 
-import code_rule/source.{SourceFile}
-import code_rule/syntax
 import genesis_prime/client_connection.{Unwritten}
 import genesis_prime/game/camp
 import genesis_prime/game/cast/state as cast_state
@@ -26,7 +32,8 @@ import genesis_prime/game/innate_choice
 import genesis_prime/game/interaction
 import genesis_prime/game/movement
 import genesis_prime/game/routing.{
-  AtCharacterSelect, AtWorld, BeforeHelloReply, InsideWorldMessage, OnItsOwn,
+  AtCharacterSelect, AtWorld, BeforeHelloReply, Character, CharacterAfterUnit,
+  InsideWorldMessage, LifeFact, Link, OnItsOwn, PictureFact, PlaceFact, Unit,
 }
 import gleam/int
 import gleam/list
@@ -126,50 +133,6 @@ pub fn every_message_id_is_in_one_row_test() -> Nil {
     )
   assert list.length(ids) == list.length(list.unique(ids))
     as "a message id is one row, so one feature takes it"
-}
-
-pub fn the_connection_imports_no_message_only_a_feature_decodes_test() -> Nil {
-  use <- owned_test.run(5000)
-  use path <- list.each([
-    "src/genesis_prime/game/connection.gleam",
-    "src/genesis_prime/game/connection/casting.gleam",
-    "src/genesis_prime/game/connection/chat.gleam",
-    "src/genesis_prime/game/connection/dash.gleam",
-    "src/genesis_prime/game/connection/dropped.gleam",
-    "src/genesis_prime/game/connection/effects.gleam",
-    "src/genesis_prime/game/connection/frames.gleam",
-    "src/genesis_prime/game/connection/interaction.gleam",
-    "src/genesis_prime/game/connection/life.gleam",
-    "src/genesis_prime/game/connection/login.gleam",
-    "src/genesis_prime/game/connection/movement.gleam",
-    "src/genesis_prime/game/connection/select.gleam",
-    "src/genesis_prime/game/connection/state.gleam",
-    "src/genesis_prime/game/connection/viewers.gleam",
-    "src/genesis_prime/game/connection/world.gleam",
-  ])
-  let imported =
-    syntax.imported_modules(SourceFile(path:, text: source.read(path)))
-  list.each(
-    [
-      "player_movement", "world_zone_changed", "world_entry_options",
-      "move_speed_setting", "dash", "terrain_loaded", "impact_severity",
-      "fell_below_floor", "camp_request", "camp_finished", "camp_countdown",
-      "character_select_start", "create_character_carrier", "delete_character",
-      "rename_character", "play_character", "interaction_request",
-      "dialog_responses_shown", "cast_activate", "cast_objective_ability",
-      "client_activate_unit", "item_use",
-    ],
-    fn(name) {
-      assert !list.contains(imported, "genesis_prime/message/" <> name)
-        as {
-          "the connection ("
-          <> path
-          <> ") decodes "
-          <> name
-          <> ", which is its feature's dispatch (genesis_prime/game/routing)"
-        }
-    },
-  )
 }
 
 pub fn the_press_the_hold_and_the_cancel_of_a_cast_are_rows_taken_inside_0x038c_with_the_player_in_the_world_test() -> Nil {
@@ -380,4 +343,121 @@ pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_worl
     as "it is not taken in character select: the connection logs it as unhandled"
   assert routing.route(AtWorld, OnItsOwn, 0x015C) == Error(Nil)
     as "it is not taken outside 0x038C"
+}
+
+/// The owner of each message and the unit facts its rule reads, by where the
+/// message arrives.
+const owners = [
+  // The link.
+  #(OnItsOwn, 0x058F, Link, []),
+  #(OnItsOwn, 0x07E0, Link, []),
+  #(OnItsOwn, 0x025C, Link, []),
+  #(OnItsOwn, 0x07DD, Link, []),
+  #(OnItsOwn, 0x0352, Link, []),
+  #(OnItsOwn, 0x0786, Link, []),
+  #(OnItsOwn, 0x038C, Link, []),
+  #(OnItsOwn, 0x0241, Link, []),
+  #(InsideWorldMessage, 0x023C, Link, []),
+  #(InsideWorldMessage, 0x0240, Link, []),
+  #(InsideWorldMessage, 0x023F, Link, []),
+  #(InsideWorldMessage, 0x023E, Link, []),
+  #(InsideWorldMessage, 0x023D, Link, []),
+  #(InsideWorldMessage, 0x012B, Link, []),
+  #(InsideWorldMessage, 0x0180, Link, []),
+  #(InsideWorldMessage, 0x03ED, Link, []),
+  #(InsideWorldMessage, 0x03EC, Link, []),
+  #(InsideWorldMessage, 0x0269, Link, []),
+  #(InsideWorldMessage, 0x018F, Link, []),
+  #(InsideWorldMessage, 0x0570, Link, []),
+  // The unit: movement, camp, casts, the dash, the way back from death and the innate.
+  #(InsideWorldMessage, 0x0637, Unit, []),
+  #(InsideWorldMessage, 0x063A, Unit, []),
+  #(InsideWorldMessage, 0x00D5, Unit, []),
+  #(InsideWorldMessage, 0x063B, Unit, []),
+  #(InsideWorldMessage, 0x00F2, Unit, []),
+  #(InsideWorldMessage, 0x00FB, Unit, []),
+  #(InsideWorldMessage, 0x00FC, Unit, []),
+  #(InsideWorldMessage, 0x0635, Unit, []),
+  #(InsideWorldMessage, 0x00BF, Unit, []),
+  #(InsideWorldMessage, 0x00C0, Unit, []),
+  #(InsideWorldMessage, 0x009A, Unit, []),
+  #(InsideWorldMessage, 0x04DB, Unit, []),
+  #(InsideWorldMessage, 0x0801, Unit, []),
+  #(InsideWorldMessage, 0x0805, Unit, []),
+  #(InsideWorldMessage, 0x0097, Unit, []),
+  #(InsideWorldMessage, 0x009D, Unit, []),
+  #(InsideWorldMessage, 0x00B3, Unit, []),
+  #(InsideWorldMessage, 0x0943, Unit, []),
+  #(InsideWorldMessage, 0x015A, Unit, []),
+  #(InsideWorldMessage, 0x015C, Unit, []),
+  #(InsideWorldMessage, 0x00DE, Unit, []),
+  #(InsideWorldMessage, 0x016F, Unit, []),
+  // The character, reading no unit fact: chat, the level fanfare and four quest messages.
+  #(InsideWorldMessage, 0x01C3, Character, []),
+  #(InsideWorldMessage, 0x01D4, Character, []),
+  #(InsideWorldMessage, 0x07A5, Character, []),
+  #(InsideWorldMessage, 0x035A, Character, []),
+  #(InsideWorldMessage, 0x0360, Character, []),
+  #(InsideWorldMessage, 0x0364, Character, []),
+  #(InsideWorldMessage, 0x035E, Character, []),
+  // The character after the unit, reading the picture and the place: the talk to a
+  // unit and the accept and retry of a quest.
+  #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  #(InsideWorldMessage, 0x0356, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  #(InsideWorldMessage, 0x035B, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  #(InsideWorldMessage, 0x0365, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  // The turn-in of a quest and the four messages of the vendor, which read the life too.
+  #(InsideWorldMessage, 0x035D, CharacterAfterUnit, [
+    PictureFact,
+    LifeFact,
+    PlaceFact,
+  ]),
+  #(InsideWorldMessage, 0x00BE, CharacterAfterUnit, [
+    PictureFact,
+    LifeFact,
+    PlaceFact,
+  ]),
+  #(InsideWorldMessage, 0x00BB, CharacterAfterUnit, [
+    PictureFact,
+    LifeFact,
+    PlaceFact,
+  ]),
+  #(InsideWorldMessage, 0x0166, CharacterAfterUnit, [
+    PictureFact,
+    LifeFact,
+    PlaceFact,
+  ]),
+  #(InsideWorldMessage, 0x0167, CharacterAfterUnit, [
+    PictureFact,
+    LifeFact,
+    PlaceFact,
+  ]),
+  // The held items and the ability builder's save, which read the life only.
+  #(InsideWorldMessage, 0x0182, CharacterAfterUnit, [LifeFact]),
+  #(InsideWorldMessage, 0x017D, CharacterAfterUnit, [LifeFact]),
+  #(InsideWorldMessage, 0x0149, CharacterAfterUnit, [LifeFact]),
+  #(InsideWorldMessage, 0x00B1, CharacterAfterUnit, [LifeFact]),
+]
+
+pub fn each_row_names_its_owner_and_the_unit_facts_it_reads_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(owners, fn(row) {
+    let #(arrival, message_id, owner, reads) = row
+    let named = "0x" <> int.to_base16(message_id)
+    let assert Ok(routed) = routing.placed(arrival:, message_id:)
+      as { named <> " has a row" }
+    assert routed.owner == owner as { named <> " is taken by its owner" }
+    assert routed.reads == reads as { named <> " reads these unit facts" }
+  })
+  // The rows here are the table's rows, no more and no fewer.
+  let listed =
+    list.map(owners, fn(row) { #(row.0, row.1) })
+    |> list.sort(fn(first, second) { int.compare(first.1, second.1) })
+  let in_table =
+    list.flat_map([OnItsOwn, InsideWorldMessage], fn(arrival) {
+      list.map(routing.message_ids(arrival:), fn(id) { #(arrival, id) })
+    })
+    |> list.sort(fn(first, second) { int.compare(first.1, second.1) })
+  assert listed == in_table
+    as "every row of the routing table has its owner here, and the other way"
 }

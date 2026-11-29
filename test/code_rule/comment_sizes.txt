@@ -74,7 +74,7 @@ genesis_prime/game/vendor_purchase module The player's buy from the open vendor,
 genesis_prime/game/vendor_sale module The player's sale to the open vendor: the client's 0x0166 (one stack, or part of one) 89
 genesis_prime/game/world_entry item A player in the world: its character as the store loaded it (which a join at 23
 genesis_prime/game/world_entry item The map is asked to take the character at `place`, with the movement it 21
-genesis_prime/game/world_entry item The store's answer to `play_requested`'s ask: the map is asked to take the 11
+genesis_prime/game/world_entry item The store's answer to `take`'s ask: the map is asked to take the 11
 genesis_prime/game/world_entry module Entering the world: the client's request to play a character, from the 150
 genesis_prime/login/auth_connection module The rule of one auth connection: the login the client makes with the game 49
 genesis_prime/login/sts_connection module The rule of one STS connection: the NC platform login, from the client's 66

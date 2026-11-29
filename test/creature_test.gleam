@@ -3814,3 +3814,208 @@ pub fn each_tell_a_player_sends_a_creature_reaches_it_as_the_message_its_rule_ta
     == list.map(inbound_support.payloads(unit_id: 7), fn(row) { row.0 })
     as "a row for each kind the tests send"
 }
+
+// ---- a creature's shield ----
+//
+// Creature2 24099, a level 3 Megatech Battlebot, is the creature of the live sighting: its
+// maximum shield is 58 (`creature.shield_max`), its ShieldMitigationMax 0.5, its refill
+// ShieldRegenPct 0.05 each ShieldTickTime 500 ms after ShieldRebootTime 10 000 ms
+// (`creature.shield_properties`; the refill is a server guess, `regen.client`). Its timer is
+// the creature's TimerId(6).
+
+/// A level 3 Megatech Battlebot watched by two connections, as unit 7.
+fn shielded_by_two() -> State {
+  let #(state, _) =
+    feed(
+      state: creature_at(spawn: spawn_support.megatech_battlebot(), viewers: [
+        ConnectionId(2),
+        ConnectionId(5),
+      ]),
+      at_ms: 5000,
+      event: OwnEvent(Started),
+    )
+  state
+}
+
+const shield_timer = TimerId(6)
+
+/// The shield timer's effects of a step, in order: "start <ms>" and "cancel".
+fn shield_timer_effects(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(String) {
+  list.filter_map(support.effects_of(taken), fn(effect) {
+    case effect {
+      OwnEffect(StartServiceTimer(timer:, after_ms:)) if timer == shield_timer ->
+        Ok("start " <> int.to_string(after_ms))
+      OwnEffect(step.CancelServiceTimer(timer:)) if timer == shield_timer ->
+        Ok("cancel")
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The shield news a connection is sent, by connection.
+fn shields_sent(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(#(Int, Int)) {
+  list.filter_map(sent(taken), fn(one) {
+    case one.1 {
+      PeerNews(news: unit_news.Shield(shield:), ..) -> Ok(#(one.0, shield))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The shield and the health a landed answer's one description says the blow took.
+fn shield_and_health_taken(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> #(Int, Int) {
+  let assert Landed(descriptions: [description], ..) = answer_of(taken)
+    as "the strike landed with one blow"
+  #(
+    description.damage.shield_absorbed,
+    description.damage.health_damage_with_overkill,
+  )
+}
+
+pub fn a_blow_on_a_shielded_creature_tells_the_shield_then_the_health_and_asks_for_the_timer_and_a_tick_tells_the_next_test() -> Nil {
+  use <- owned_test.run(5000)
+  let health_before = spawn_support.megatech_battlebot().health
+  let #(state, struck) =
+    told(
+      state: shielded_by_two(),
+      at_ms: 6000,
+      message: strike_of(damage: 100, cast_id: 1),
+    )
+  let #(taken, health_taken) = shield_and_health_taken(struck)
+  assert taken > 0 && taken <= 58
+    as "the shield takes a share of the blow, up to what it holds"
+  assert list.map(sent(struck), fn(one) {
+      case one.1 {
+        PeerNews(news: unit_news.Shield(shield:), ..) -> #(
+          one.0,
+          "shield",
+          shield,
+        )
+        PeerNews(news: unit_news.Health(health:, ..), ..) -> #(
+          one.0,
+          "health",
+          health,
+        )
+        _ -> #(one.0, "other", 0)
+      }
+    })
+    |> list.filter(fn(one) { one.1 != "other" })
+    == [
+      #(2, "shield", 58 - taken),
+      #(5, "shield", 58 - taken),
+      #(2, "health", health_before - health_taken),
+      #(5, "health", health_before - health_taken),
+    ]
+    as "every viewer is told the shield, then the health the blow left"
+  assert shield_timer_effects(struck) == ["cancel", "start 10000"]
+    as "the reboot wait starts from the blow"
+  let #(state, ticked) =
+    feed(
+      state:,
+      at_ms: 16_000,
+      event: OwnEvent(step.ServiceTimerFired(shield_timer)),
+    )
+  assert shields_sent(ticked) == [#(2, 58 - taken + 2), #(5, 58 - taken + 2)]
+    as "a tick adds floor(58 x 0.05) = 2 and tells every viewer"
+  assert shield_timer_effects(ticked) == ["start 500"]
+    as "the next tick is 500 ms on, while the shield is below its maximum"
+  let #(_, killed) =
+    told(state:, at_ms: 17_000, message: strike_of(damage: 5000, cast_id: 2))
+  assert shield_timer_effects(killed) == ["cancel"]
+    && list.take(shields_sent(killed), 2) == [#(2, 0), #(5, 0)]
+    as "a kill tells the shield 0 and cancels its timer"
+}
+
+pub fn a_modifier_on_property_41_moves_a_creatures_maximum_shield_and_its_refill_test() -> Nil {
+  use <- owned_test.run(5000)
+  let scaling = fn(multiplier) {
+    Change(
+      property: UnitProperty2Id(41),
+      mode: 1,
+      multiplier:,
+      flat: 0.0,
+      per_level: 0.0,
+    )
+  }
+  let source = cast_support.source_of(cast_id: 1, effect_id: 1924)
+  // Property 41 is 58.0773 (`creature.shield_max`): halved it is 29.04, cut to 29.
+  let #(halved, started) =
+    told(
+      state: shielded_by_two(),
+      at_ms: 6000,
+      message: starting(source:, modifier: scaling(0.5)),
+    )
+  assert shields_sent(started) == [#(2, 29), #(5, 29)]
+    as "a lowered maximum cuts the shield to it and tells it"
+  let #(_, arrived) =
+    told(
+      state: halved,
+      at_ms: 7000,
+      message: creature_news_support.seen(by: ConnectionId(8)),
+    )
+  let assert [#(8, PeerNews(news: CreatureAppeared(unit:, ..), ..))] =
+    sent(arrived)
+  assert unit_fields.stat(tail: unit.tail, stat_id: 20) == Ok(29)
+    as "a viewer that arrives after sees the cut shield"
+  // Doubled it is 116.15, cut to 116: the shield stays 58 and the next tick is
+  // floor(116 x 0.05) = 5.
+  let #(doubled, started) =
+    told(
+      state: shielded_by_two(),
+      at_ms: 6000,
+      message: starting(source:, modifier: scaling(2.0)),
+    )
+  assert shields_sent(started) == []
+    as "a raised maximum adds none and tells nothing"
+  let #(doubled, struck) =
+    told(
+      state: doubled,
+      at_ms: 7000,
+      message: strike_of(damage: 100, cast_id: 1),
+    )
+  let #(taken, _) = shield_and_health_taken(struck)
+  let #(_, ticked) =
+    feed(
+      state: doubled,
+      at_ms: 17_000,
+      event: OwnEvent(step.ServiceTimerFired(shield_timer)),
+    )
+  assert shields_sent(ticked) == [#(2, 58 - taken + 5), #(5, 58 - taken + 5)]
+    as "the refill follows the new maximum: 5 a tick"
+}
+
+pub fn a_creatures_shield_conditions_read_its_current_shield_and_its_cut_maximum_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client's Prerequisite table holds conditions of type 71 (percent of the maximum) and 73
+  // (the value) on Vital 3, the shield, for example 7216: type 73, Vital 3, comparison 3 (greater),
+  // value 0. Comparisons: 1 equal, 3 greater, 4 at least, 5 less.
+  let #(state, full) =
+    told(
+      state: shielded_by_two(),
+      at_ms: 6000,
+      message: gated(strike: strike_of(damage: 100, cast_id: 1), gates: [
+        gate(effect_id: 1, condition: #(73, 3, 3, 0)),
+        gate(effect_id: 2, condition: #(71, 4, 3, 100)),
+        gate(effect_id: 3, condition: #(73, 1, 3, 0)),
+      ]),
+    )
+  assert passed(answer_of(full)) == [1, 2]
+    as "58 of 58: above 0, at least 100 percent of the cut maximum 58 (not 58.08), and not 0"
+  let #(_, hurt) =
+    told(
+      state:,
+      at_ms: 6100,
+      message: gated(strike: strike_of(damage: 1, cast_id: 2), gates: [
+        gate(effect_id: 1, condition: #(71, 5, 3, 100)),
+        gate(effect_id: 2, condition: #(71, 4, 3, 100)),
+      ]),
+    )
+  assert passed(answer_of(hurt)) == [1]
+    as "after the first blow the shield is below its maximum"
+}

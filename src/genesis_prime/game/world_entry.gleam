@@ -6,7 +6,7 @@
 //// and its watch on the map.
 ////
 //// ```
-//// 0x07DD play, character id  ─▶ play_requested ─▶ Ask store LoadCharacter(account, id, now): deletes the items that ran out while away
+//// 0x07DD play, character id  ─▶ take ─▶ Ask store LoadCharacter(account, id, now): deletes the items that ran out while away
 //// Loaded(character, unset items)
 ////                            ─▶ loaded         ─▶ Ask store FillCharges(account, id, epoch, each unset item's row charges)
 //// ChargesFilled(ItemsSaved)  ─▶ loaded         ─▶ (as the next line; ItemsNotSaved refuses the play, SaveRefused is a Fault)
@@ -139,7 +139,6 @@
 ////   (genesis_prime/world_map/map_id), so an instanced world has no instance
 ////   to ask for.
 
-import genesis_prime/client_connection
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/ability_book
 import genesis_prime/game/ability_book_frame
@@ -243,12 +242,6 @@ pub type Effect {
   StartStanding
   /// A line for the log at the warning level.
   Warn(text: String)
-}
-
-/// Why the client's request to play is refused: its body is one the client's
-/// own reader would refuse. The connection ends.
-pub type Refusal {
-  NotDecoded(undecoded: client_connection.Undecoded)
 }
 
 /// Where world entry is.
@@ -634,30 +627,9 @@ const path_change_days = -1.0
 /// The instance every world is entered at: open worlds share one.
 const open_world_instance = 0
 
-/// The client's 0x07DD, whose body is decoded for this account: the store is
-/// asked for the character, or the body is refused.
+/// The client's request to play, 0x07DD, read for this account: the store is
+/// asked for the character.
 pub fn take(
-  account_id account_id: AccountId,
-  body body: BitArray,
-  now_unix_ms now_unix_ms: Int,
-) -> Result(#(State, List(Effect)), Refusal) {
-  play_character.decode(body)
-  |> client_connection.decoded(message_id: play_character.message_id)
-  |> result.map_error(NotDecoded)
-  |> result.map(fn(request) {
-    play_requested(account_id:, request:, now_unix_ms:)
-  })
-}
-
-/// A sentence that says what the client sent that is refused, for the log.
-pub fn describe(refusal refusal: Refusal) -> String {
-  let NotDecoded(undecoded:) = refusal
-  client_connection.describe_undecoded(undecoded:)
-}
-
-/// The client's 0x07DD, read for this account: the store is asked for the
-/// character.
-fn play_requested(
   account_id account_id: AccountId,
   request request: PlayCharacter,
   now_unix_ms now_unix_ms: Int,
@@ -679,7 +651,7 @@ pub fn awaiting(state state: State) -> Awaiting {
   }
 }
 
-/// The store's answer to `play_requested`'s ask: the map is asked to take the
+/// The store's answer to `take`'s ask: the map is asked to take the
 /// character at its saved world, or the play is refused, for
 /// a character the account does not have, one with no saved place or one whose
 /// level has no XpPerLevel row (`character_state.frame`). A load that holds items with no

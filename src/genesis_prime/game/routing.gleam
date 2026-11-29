@@ -16,7 +16,9 @@
 //// - **A row names the feature's own kind of message**, so each feature's
 ////   dispatch is a case in the feature, over its own type
 ////   (genesis_prime/game/character_select, genesis_prime/game/movement,
-////   genesis_prime/game/camp), and the connection holds none.
+////   genesis_prime/game/camp).
+//// - **A row names the message's owner** (the link, the unit, the character, or the
+////   character after the unit) and the unit facts its rule reads.
 //// - **The stages** are where the connection is when a message is taken: before
 ////   the hello reply, in character select, or with the player in the world. In
 ////   any other state, with an ask out or a claim waiting, no frame is taken.
@@ -191,13 +193,45 @@ pub type Arrival {
   InsideWorldMessage
 }
 
-/// One row: a message id, how it arrives, the feature that takes it and the
-/// stages it is taken in.
+/// Who owns the decision a message starts, which says which part of the
+/// connection's rule takes it.
+pub type Owner {
+  /// The connection's own: the hello, the character select, world entry and the
+  /// carrier 0x038C, and the messages taken and dropped.
+  Link
+  /// The unit's rule, from the unit's own state.
+  Unit
+  /// The character's rule, which reads no unit fact.
+  Character
+  /// The character's rule, given what the unit knows when it has taken the
+  /// message: the facts of the row's `reads`.
+  CharacterAfterUnit
+}
+
+/// A fact about the unit that a rule of the character reads.
+pub type Fact {
+  /// The units the player has in view.
+  PictureFact
+  /// Whether the player is alive, and how.
+  LifeFact
+  /// Where the player is.
+  PlaceFact
+}
+
+/// A message's feature with its owner and the unit facts its rule reads.
+pub type Routed {
+  Routed(feature: Feature, owner: Owner, reads: List(Fact))
+}
+
+/// One row: a message id, how it arrives, the feature that takes it, its owner
+/// and the unit facts the feature's rule reads, and the stages it is taken in.
 type Row {
   Row(
     message_id: Int,
     arrival: Arrival,
     feature: Feature,
+    owner: Owner,
+    reads: List(Fact),
     taken_in: List(Stage),
   )
 }
@@ -210,317 +244,475 @@ const table = [
     game_hello_reply.message_id,
     OnItsOwn,
     Hello,
+    Link,
+    [],
     [BeforeHelloReply, AtCharacterSelect, AtWorld],
   ),
   Row(
     character_select_start.message_id,
     OnItsOwn,
     CharacterSelect(character_select.Started),
+    Link,
+    [],
     [AtCharacterSelect],
   ),
   Row(
     create_character_carrier.message_id,
     OnItsOwn,
     CharacterSelect(character_select.CreateAsked),
+    Link,
+    [],
     [AtCharacterSelect],
   ),
-  Row(play_character.message_id, OnItsOwn, WorldEntry, [AtCharacterSelect]),
+  Row(
+    play_character.message_id,
+    OnItsOwn,
+    WorldEntry,
+    Link,
+    [],
+    [AtCharacterSelect],
+  ),
   Row(
     delete_character.message_id,
     OnItsOwn,
     CharacterSelect(character_select.DeleteAsked),
+    Link,
+    [],
     [AtCharacterSelect],
   ),
   Row(
     rename_character.message_id,
     OnItsOwn,
     CharacterSelect(character_select.RenameAsked),
+    Link,
+    [],
     [AtCharacterSelect],
   ),
   Row(
     world_message.message_id,
     OnItsOwn,
     WorldMessage,
+    Link,
+    [],
     [AtCharacterSelect, AtWorld],
   ),
   Row(
     player_movement.message_id,
     InsideWorldMessage,
     Movement(movement.PlayerMoved),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     world_zone_changed.message_id,
     InsideWorldMessage,
     Movement(movement.ZoneChanged),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     world_entry_options.message_id,
     InsideWorldMessage,
     Movement(movement.WorldEntryOptionsSent),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     move_speed_setting.message_id,
     InsideWorldMessage,
     Movement(movement.SpeedChosen),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     terrain_loaded.message_id,
     InsideWorldMessage,
     Movement(movement.TerrainReady),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     impact_severity.message_id,
     InsideWorldMessage,
     Movement(movement.ImpactSeverityReported),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     fell_below_floor.message_id,
     InsideWorldMessage,
     Movement(movement.FellBelowFloor),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     client_control_echoed.message_id,
     InsideWorldMessage,
     Movement(movement.ControlEchoed),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     send_chat_line.message_id,
     InsideWorldMessage,
     Chat(chat.LineSent),
+    Character,
+    [],
     [AtWorld],
   ),
   Row(
     send_whisper.message_id,
     InsideWorldMessage,
     Chat(chat.WhisperSent),
+    Character,
+    [],
     [AtWorld],
   ),
   Row(
     cast_ability.message_id,
     InsideWorldMessage,
     Cast(cast_state.Pressed),
+    Unit,
+    [],
     [AtWorld],
   ),
-  Row(cast_activate.message_id, InsideWorldMessage, Activation, [AtWorld]),
+  Row(
+    cast_activate.message_id,
+    InsideWorldMessage,
+    Activation,
+    Unit,
+    [],
+    [AtWorld],
+  ),
   Row(
     cast_objective_ability.message_id,
     InsideWorldMessage,
     Shortcut,
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     client_activate_unit.message_id,
     InsideWorldMessage,
     UnitActivation,
+    Unit,
+    [],
     [AtWorld],
   ),
-  Row(item_use.message_id, InsideWorldMessage, ItemUse, [AtWorld]),
+  Row(item_use.message_id, InsideWorldMessage, ItemUse, Unit, [], [AtWorld]),
   Row(
     ability_hold.message_id,
     InsideWorldMessage,
     Cast(cast_state.KeyHeld),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     cancel_cast.message_id,
     InsideWorldMessage,
     Cast(cast_state.Cancelled),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     client_side_interaction_result.message_id,
     InsideWorldMessage,
     Cast(cast_state.Answered),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     choose_resurrection.message_id,
     InsideWorldMessage,
     Life(player_life.ResurrectionChosen),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     innate_index_chosen.message_id,
     InsideWorldMessage,
     Innate(innate_choice.IndexChosen),
+    Unit,
+    [],
     [AtWorld],
   ),
-  Row(replay_level_up.message_id, InsideWorldMessage, LevelUp, [AtWorld]),
-  Row(dash.message_id, InsideWorldMessage, Dash, [AtWorld]),
-  Row(dash_press.message_id, InsideWorldMessage, DashPress, [AtWorld]),
+  Row(
+    replay_level_up.message_id,
+    InsideWorldMessage,
+    LevelUp,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(dash.message_id, InsideWorldMessage, Dash, Unit, [], [AtWorld]),
+  Row(dash_press.message_id, InsideWorldMessage, DashPress, Unit, [], [AtWorld]),
   Row(
     action_set_save.message_id,
     InsideWorldMessage,
     LimitedActionSet,
+    CharacterAfterUnit,
+    [LifeFact],
     [AtWorld],
   ),
   Row(
     interaction_request.message_id,
     InsideWorldMessage,
     Interaction(interaction.Requested),
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
     [AtWorld],
   ),
   Row(
     dialog_responses_shown.message_id,
     InsideWorldMessage,
     Interaction(interaction.ResponsesShown),
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
     [AtWorld],
   ),
   Row(
     quest_accept.message_id,
     InsideWorldMessage,
     Quest(quest.Accept),
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
     [AtWorld],
   ),
-  Row(quest_retry.message_id, InsideWorldMessage, Quest(quest.Retry), [AtWorld]),
+  Row(
+    quest_retry.message_id,
+    InsideWorldMessage,
+    Quest(quest.Retry),
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
+    [AtWorld],
+  ),
   Row(
     quest_abandon.message_id,
     InsideWorldMessage,
     Quest(quest.Abandon),
+    Character,
+    [],
     [AtWorld],
   ),
   Row(
     quest_mention.message_id,
     InsideWorldMessage,
     Quest(quest.Mention),
+    Character,
+    [],
     [AtWorld],
   ),
-  Row(quest_track.message_id, InsideWorldMessage, Quest(quest.Track), [AtWorld]),
+  Row(
+    quest_track.message_id,
+    InsideWorldMessage,
+    Quest(quest.Track),
+    Character,
+    [],
+    [AtWorld],
+  ),
   Row(
     quest_ignore.message_id,
     InsideWorldMessage,
     Quest(quest.Ignore),
+    Character,
+    [],
     [AtWorld],
   ),
   Row(
     item_move.message_id,
     InsideWorldMessage,
     Inventory(inventory.MoveAsked),
+    CharacterAfterUnit,
+    [LifeFact],
     [AtWorld],
   ),
   Row(
     item_split.message_id,
     InsideWorldMessage,
     Inventory(inventory.SplitAsked),
+    CharacterAfterUnit,
+    [LifeFact],
     [AtWorld],
   ),
   Row(
     item_delete.message_id,
     InsideWorldMessage,
     Inventory(inventory.DeleteAsked),
+    CharacterAfterUnit,
+    [LifeFact],
     [AtWorld],
   ),
-  Row(quest_turn_in.message_id, InsideWorldMessage, QuestTurnIn, [AtWorld]),
-  Row(vendor_purchase.message_id, InsideWorldMessage, VendorPurchase, [AtWorld]),
+  Row(
+    quest_turn_in.message_id,
+    InsideWorldMessage,
+    QuestTurnIn,
+    CharacterAfterUnit,
+    [PictureFact, LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    vendor_purchase.message_id,
+    InsideWorldMessage,
+    VendorPurchase,
+    CharacterAfterUnit,
+    [PictureFact, LifeFact, PlaceFact],
+    [AtWorld],
+  ),
   Row(
     vendor_purchase.buy_back_message_id,
     InsideWorldMessage,
     VendorBuyback,
+    CharacterAfterUnit,
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
-  Row(vendor_sale.sale_message_id, InsideWorldMessage, VendorSale, [AtWorld]),
+  Row(
+    vendor_sale.sale_message_id,
+    InsideWorldMessage,
+    VendorSale,
+    CharacterAfterUnit,
+    [PictureFact, LifeFact, PlaceFact],
+    [AtWorld],
+  ),
   Row(
     vendor_sale.junk_message_id,
     InsideWorldMessage,
     VendorSellJunk,
+    CharacterAfterUnit,
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
     camp_request.message_id,
     InsideWorldMessage,
     Camp(camp.CampAsked),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     camp_finished.message_id,
     InsideWorldMessage,
     Camp(camp.CampOver),
+    Unit,
+    [],
     [AtWorld],
   ),
   Row(
     watchdog_report.message_id,
     InsideWorldMessage,
     Dropped(dropped.WatchdogReport),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     frame_time_report.message_id,
     InsideWorldMessage,
     Dropped(dropped.FrameTimeReport),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     network_report.message_id,
     InsideWorldMessage,
     Dropped(dropped.NetworkReport),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     graphics_report.message_id,
     InsideWorldMessage,
     Dropped(dropped.GraphicsReport),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     statistic_event.message_id,
     InsideWorldMessage,
     Dropped(dropped.StatisticEvent),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     client_option.message_id,
     InsideWorldMessage,
     Dropped(dropped.ClientOption),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     scanbot_request.message_id,
     InsideWorldMessage,
     Dropped(dropped.ScanbotRequest),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     own_auctions_request.message_id,
     InsideWorldMessage,
     Dropped(dropped.OwnAuctionsRequest),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     own_commodity_orders_request.message_id,
     InsideWorldMessage,
     Dropped(dropped.OwnCommodityOrdersRequest),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     credd_exchange_request.message_id,
     InsideWorldMessage,
     Dropped(dropped.CreddExchangeRequest),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     trade_cancel.message_id,
     InsideWorldMessage,
     Dropped(dropped.TradeCancel),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     input_key_set_request.message_id,
     InsideWorldMessage,
     Dropped(dropped.InputKeySetRequest),
+    Link,
+    [],
     [AtWorld],
   ),
   Row(
     pre_game_activity.message_id,
     OnItsOwn,
     Dropped(dropped.PreGameActivity),
+    Link,
+    [],
     [AtCharacterSelect, AtWorld],
   ),
 ]
@@ -533,12 +725,45 @@ pub fn route(
   arrival arrival: Arrival,
   message_id message_id: Int,
 ) -> Result(Feature, Nil) {
+  routed(stage:, arrival:, message_id:)
+  |> result.map(fn(routed) { routed.feature })
+}
+
+/// The feature, owner and unit facts of the message with this id, arriving this
+/// way, at this stage; `Error(Nil)` for a message with no row or one not taken at
+/// the stage.
+pub fn routed(
+  stage stage: Stage,
+  arrival arrival: Arrival,
+  message_id message_id: Int,
+) -> Result(Routed, Nil) {
+  use row <- result.try(find(arrival:, message_id:))
+  case list.contains(row.taken_in, stage) {
+    True -> Ok(placed_of(row))
+    False -> Error(Nil)
+  }
+}
+
+/// The feature, owner and unit facts of the message with this id, arriving this
+/// way, whatever stage takes it.
+pub fn placed(
+  arrival arrival: Arrival,
+  message_id message_id: Int,
+) -> Result(Routed, Nil) {
+  result.map(find(arrival:, message_id:), placed_of)
+}
+
+fn find(
+  arrival arrival: Arrival,
+  message_id message_id: Int,
+) -> Result(Row, Nil) {
   list.find(table, fn(row) {
-    row.message_id == message_id
-    && row.arrival == arrival
-    && list.contains(row.taken_in, stage)
+    row.message_id == message_id && row.arrival == arrival
   })
-  |> result.map(fn(row) { row.feature })
+}
+
+fn placed_of(row: Row) -> Routed {
+  Routed(feature: row.feature, owner: row.owner, reads: row.reads)
 }
 
 /// The ids of the messages that arrive this way, in the table's order, whatever

@@ -811,6 +811,7 @@ fn creature_created(unit_id unit_id: Int) -> Frame {
       spawn: legal_order_support.the_beast(),
       unit_id:,
       health: 52,
+      shield: option.None,
       interrupt_armor: option.None,
       server_time_estimate_start: 0,
     ))

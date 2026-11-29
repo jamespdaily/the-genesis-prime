@@ -83,11 +83,12 @@ type Row {
 fn rows(entered entered: world_entry.Entered) -> List(Row) {
   let holder = support.holder()
   let item = an_item()
-  let assert Ok(body) = play_character.encode(PlayCharacter(character_id: 42))
-    as "a character id fits the message"
-  let assert Ok(#(entering, _)) =
-    world_entry.take(account_id: AccountId(7), body:, now_unix_ms: 0)
-    as "the client's request to play decodes"
+  let #(entering, _) =
+    world_entry.take(
+      account_id: AccountId(7),
+      request: PlayCharacter(character_id: 42),
+      now_unix_ms: 0,
+    )
   [
     Row("the hello is sent", AwaitingHelloReply, False, False),
     Row(

@@ -1133,6 +1133,7 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
             spawn: beast,
             unit_id: 40,
             health: 52,
+            shield: option.None,
             interrupt_armor: option.None,
             server_time_estimate_start: 0,
           ),
