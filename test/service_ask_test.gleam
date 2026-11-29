@@ -30,7 +30,7 @@ import genesis_prime/step.{
 import genesis_prime/step/runtime
 import gleam/erlang/process.{type Name, type Pid}
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import mailbox_support
 import open_wait
 import owned_test
@@ -390,16 +390,20 @@ type During {
     ) -> Nil,
     /// Whether the row's input waits in the mailbox during the ask.
     waits_in_the_mailbox: Bool,
-    matches: fn(
-      step.Event(
-        step.ServiceEvent(
-          asking_service_rule.Message,
-          asking_service_rule.Answer,
-        ),
-      ),
-    ) -> Bool,
+    /// The input that ends the row's wait for what it took.
+    matches: Matcher,
+    /// An input the rule must take before the one that `matches`, after the
+    /// outcome: the row's arrival order.
+    taken_first: Option(Matcher),
   )
 }
+
+type Matcher =
+  fn(
+    step.Event(
+      step.ServiceEvent(asking_service_rule.Message, asking_service_rule.Answer),
+    ),
+  ) -> Bool
 
 fn nothing(
   _service: process.Subject(
@@ -446,6 +450,7 @@ pub fn what_reaches_a_service_during_an_ask_is_taken_after_its_outcome_in_arriva
       ask: waiting_for_key_one(),
       during: call(Echo(5)),
       waits_in_the_mailbox: True,
+      taken_first: None,
       matches: fn(event) {
         case event {
           OwnEvent(Asked(message: Echo(5), ..)) -> True
@@ -459,6 +464,7 @@ pub fn what_reaches_a_service_during_an_ask_is_taken_after_its_outcome_in_arriva
       ask: waiting_for_key_one(),
       during: tell(Note(6)),
       waits_in_the_mailbox: True,
+      taken_first: None,
       matches: fn(event) {
         case event {
           OwnEvent(Told(message: Note(6))) -> True
@@ -475,6 +481,12 @@ pub fn what_reaches_a_service_during_an_ask_is_taken_after_its_outcome_in_arriva
         tell(Note(8))(service, target, time)
       },
       waits_in_the_mailbox: True,
+      taken_first: Some(fn(event) {
+        case event {
+          OwnEvent(Asked(message: Echo(7), ..)) -> True
+          _ -> False
+        }
+      }),
       matches: fn(event) {
         case event {
           OwnEvent(Told(message: Note(8))) -> True
@@ -502,6 +514,7 @@ pub fn what_reaches_a_service_during_an_ask_is_taken_after_its_outcome_in_arriva
         )
       },
       waits_in_the_mailbox: True,
+      taken_first: None,
       matches: fn(event) {
         case event {
           OwnEvent(ServiceTimerFired(timer: step.TimerId(1))) -> True
@@ -523,6 +536,7 @@ pub fn what_reaches_a_service_during_an_ask_is_taken_after_its_outcome_in_arriva
       ask: waiting_for_key_one(),
       during: fn(_service, target, _time) { process.kill(target) },
       waits_in_the_mailbox: True,
+      taken_first: None,
       matches: fn(event) { event == WatchEnded(watch: WatchId(7)) },
     ),
     During(
@@ -536,6 +550,7 @@ pub fn what_reaches_a_service_during_an_ask_is_taken_after_its_outcome_in_arriva
       ),
       during: nothing,
       waits_in_the_mailbox: False,
+      taken_first: None,
       matches: fn(event) {
         case event {
           OwnEvent(CreatureNotStarted(watch: WatchId(3), ..)) -> True
@@ -589,6 +604,20 @@ pub fn what_reaches_a_service_during_an_ask_is_taken_after_its_outcome_in_arriva
     let taken = taken_until(observed, row.matches)
     assert list.any(list.take(taken, list.length(taken) - 1), is_answered)
       as { row.what <> " is taken after the outcome, not during the ask" }
+    case row.taken_first {
+      Some(first) -> {
+        let positions =
+          list.index_map(taken, fn(entry, index) { #(index, entry.0) })
+        let assert Ok(#(first_at, _)) =
+          list.find(positions, fn(entry) { first(entry.1) })
+          as { row.what <> ": the input that comes first was taken" }
+        let assert Ok(#(last_at, _)) =
+          list.find(positions, fn(entry) { { row.matches }(entry.1) })
+        assert first_at < last_at
+          as { row.what <> ": the inputs were taken in the order they came" }
+      }
+      None -> Nil
+    }
     let _reason = ask_support.stop_tree(tree)
     Nil
   })
@@ -643,11 +672,12 @@ pub fn a_call_made_to_a_service_during_its_ask_is_answered_after_the_ask_and_a_l
     ))
   let assert Ok(b_pid) = process.named(second_service) as "B runs"
   let assert Ok(a_pid) = process.named(first_service) as "A runs"
-  // B waits 1500 ms for a key nobody opens; A asks B for an echo, allowing 300 ms.
+  // B waits for key 1 with no deadline in reach; A asks B for an echo, allowing 300
+  // ms. The test opens the key after A's outcome, so no time decides either outcome.
   let b_asking =
     service_ask_support.call_named(
       name: second_service,
-      message: Ask(OfGate(gate_rule.Await(1)), 1500),
+      message: Ask(OfGate(gate_rule.Await(1)), patient),
     )
   event_wait.until("B waits for its ask", fn() {
     mailbox_support.monitored(b_pid) != []
@@ -660,24 +690,46 @@ pub fn a_call_made_to_a_service_during_its_ask_is_answered_after_the_ask_and_a_l
   assert service_ask_support.reply(from: a_asking)
     == Outcomed(ask: 1, outcome: NoAnswerInTime)
     as "A's call waited in B's mailbox past A's deadline"
+  assert ask_support.open_key(gate, 1) == 1 as "B's ask was waiting for key 1"
   assert service_ask_support.reply(from: b_asking)
-    == Outcomed(ask: 1, outcome: NoAnswerInTime)
-    as "B's own ask ended at its deadline"
-  event_wait.until(
-    "B's late reply reached A and A dropped it with its monitor",
-    fn() { mailbox_support.monitored(a_pid) == [] },
-  )
+    == Outcomed(ask: 1, outcome: Answer(FromGate(gate_rule.Opened(1))))
+    as "B's own ask got its answer once the key opened"
+  // Each service takes its mailbox in order: B's reply to A's call was sent in the
+  // step that took the call, before B takes the echo, and reaches A before A takes
+  // its own echo. A read of A's monitors after both replies needs no wait.
+  assert service_ask_support.reply(from: service_ask_support.call_named(
+      name: second_service,
+      message: Echo(3),
+    ))
+    == Plain(3)
+    as "B went on after A's call"
+  assert service_ask_support.reply(from: service_ask_support.call_named(
+      name: first_service,
+      message: Echo(4),
+    ))
+    == Plain(4)
+    as "A went on"
+  assert mailbox_support.monitored(a_pid) == []
+    as "A dropped B's late reply with its monitor"
   let assert [
     #(OwnEvent(Started), _),
     #(OwnEvent(Asked(caller: CallerId(1), ..)), _),
-    #(OwnEvent(ServiceAnswered(outcome: NoAnswerInTime, ..)), _),
+    #(
+      OwnEvent(ServiceAnswered(
+        outcome: Answer(FromGate(gate_rule.Opened(1))),
+        ..,
+      )),
+      _,
+    ),
     #(OwnEvent(Asked(caller: CallerId(2), message: Echo(9))), _),
+    #(OwnEvent(Asked(message: Echo(3), ..)), _),
   ] = mailbox_support.drain(b_observed)
     as "B took A's call after its own ask ended"
   let assert [
     #(OwnEvent(Started), _),
     #(OwnEvent(Asked(..)), _),
     #(OwnEvent(ServiceAnswered(outcome: NoAnswerInTime, ..)), _),
+    #(OwnEvent(Asked(message: Echo(4), ..)), _),
   ] = mailbox_support.drain(a_observed)
     as "A took nothing for B's late reply"
   let _reason = ask_support.stop_tree(a_tree)
@@ -735,15 +787,18 @@ pub fn two_services_asking_each_other_the_one_with_the_earlier_deadline_gets_no_
     #(OwnEvent(ServiceAnswered(outcome: Answer(FromPeer(Plain(1))), ..)), _),
   ] = list.take(drain_when(b_observed, count: 3), 3)
     as "B's ask got A's answer: the later deadline's ask gets its answer"
-  event_wait.until("B's reply to A's call reached A and A dropped it", fn() {
-    mailbox_support.monitored(a_pid) == []
-  })
-  let echoed_by_a =
-    service_ask_support.call_named(name: first_service, message: Echo(2))
-  assert service_ask_support.reply(from: echoed_by_a) == Plain(2) as "A goes on"
+  // B's reply to A's call was sent in the step that took the call; B's echo comes
+  // after it in B's mailbox and A's echo after B's reply in A's, so a read of A's
+  // monitors after both replies needs no wait, and a late reply kept by A fails
+  // the assertion.
   let echoed_by_b =
     service_ask_support.call_named(name: second_service, message: Echo(3))
   assert service_ask_support.reply(from: echoed_by_b) == Plain(3) as "B goes on"
+  let echoed_by_a =
+    service_ask_support.call_named(name: first_service, message: Echo(2))
+  assert service_ask_support.reply(from: echoed_by_a) == Plain(2) as "A goes on"
+  assert mailbox_support.monitored(a_pid) == []
+    as "A dropped B's reply to A's call with its monitor"
   let _reason = ask_support.stop_tree(a_tree)
   let _reason = ask_support.stop_tree(b_tree)
   let _reason = ask_support.stop_tree(gate_tree)
