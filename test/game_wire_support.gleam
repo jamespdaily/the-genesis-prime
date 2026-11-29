@@ -25,6 +25,7 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/hand_off.{Holder, Put, SessionKey}
 import genesis_prime/import_world_data
 import genesis_prime/login/guid
+import genesis_prime/map/message as map_message
 import genesis_prime/message/character_list
 import genesis_prime/message/character_list_entry
 import genesis_prime/message/create_character.{CreateCharacter}
@@ -991,14 +992,47 @@ pub fn started_with_the_maps_sends_delayed(
   time time: driven_time.Time,
   delay_ms delay_ms: Int,
 ) -> login_support.Started {
-  let late = late_sends_support.delaying(owner: process.self(), delay_ms:)
+  started_with_late_maps(
+    tables:,
+    time:,
+    maps_reach: late_sends_support.delaying(owner: process.self(), delay_ms:),
+  )
+}
+
+/// A server on the driven clock `time` with the maps' reach `maps_reach` (a reach of
+/// `late_sends_support`).
+pub fn started_with_late_maps(
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+  maps_reach maps_reach: fn(service.Reach(map_message.Outgoing)) ->
+    service.Reach(map_message.Outgoing),
+) -> login_support.Started {
   login_support.start_with(time:, change: fn(settings) {
     server.Settings(
       ..settings,
-      world: server.World(..settings.world, maps_reach: late),
+      world: server.World(..settings.world, maps_reach:),
       game: server.Served(
         ..settings.game,
         settings: connection_state.Settings(..settings.game.settings, tables:),
+      ),
+    )
+  })
+}
+
+/// A server on the driven clock `time` whose maps run `hold` (a sleep of real time, or a wait
+/// at a gate of `late_sends_support`) inside their own process before each send that tells a player another player has left its sight
+/// (`late_sends_support.slowing`): the map is a participant of the clock that is busy, so a
+/// barrier over the participants waits for it and a read to a pong does not.
+pub fn started_with_a_slow_map(
+  time time: driven_time.Time,
+  hold hold: fn() -> Nil,
+) -> login_support.Started {
+  login_support.start_with(time:, change: fn(settings) {
+    server.Settings(
+      ..settings,
+      world: server.World(
+        ..settings.world,
+        maps_reach: late_sends_support.slowing(hold:),
       ),
     )
   })
@@ -1121,6 +1155,73 @@ pub fn read_after_the_map_and_the_creature_took_it(
   let #(second, have) =
     game_client.read_until_pong(game:, have:, number: pongs.1)
   #(list.append(first, second), have)
+}
+
+/// Every frame the connection wrote once the processes that read the driven clock
+/// (`driven_time.participants`: the connections, hand-off, Sessions, the maps, the creatures)
+/// had taken all they were sent, whatever chain of them it took. A ping and its pong first:
+/// the connection has taken what the test sent, so the map has what the connection told it.
+/// Then `driven_time.wait_until_quiet`: every participant has taken everything in its
+/// mailbox, what the participants sent each other meanwhile too. Then a second ping and its
+/// pong: the connection has written what that last round gave it. The numbers 1 and 2 are the
+/// connection's own pings, each read to its own pong.
+///
+/// Its first limit: the pings are the reading connection's own, so they show that connection
+/// has taken what the test sent on that socket. An input the test sent on another connection's
+/// socket may still be bytes on their way, which no mailbox shows the barrier: a settled read
+/// of the sending game comes first.
+///
+/// Its second limit: a hop through a process that is no participant (a forwarder, a gate, a
+/// registry) is invisible to the barrier, so news held there is not waited for.
+/// `server_tree.outside_the_clock` names those the server's own tree starts, and none of them
+/// sits on a map's send to a connection or a creature, so in the real server a frame made by
+/// the participants is there when this read returns. Only a test that puts a process outside
+/// the clock on that path itself (`late_sends_support.delaying`) can see a frame absent that
+/// comes later.
+///
+/// Which read to use:
+/// - a frame the test needs: `await_settled`, which fails at once naming the frame when the
+///   participants are quiet and it is absent. It is the default: a test that waits for a frame
+///   with a read that has no end hangs when the server is wrong, and a hang names nothing.
+/// - a window or an absence (nothing of a kind arrived, a frame came before another): this
+///   read; the absence holds for good until the clock moves, for the frames the participants
+///   make.
+/// - `game_client.read_until` only where the test itself holds a process outside the clock on
+///   the path (`late_sends_support.delaying`), for the frame that process lets go.
+/// A pong read (`read_until_pong`) is for no test under `test/`: the pong rule lists the
+/// functions that still have one.
+pub fn read_settled(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+) -> #(List(Frame), BitArray) {
+  let #(first, have) = game_client.read_until_pong(game:, have:, number: 1)
+  driven_time.wait_until_quiet(time)
+  let #(second, have) = game_client.read_until_pong(game:, have:, number: 2)
+  #(list.append(first, second), have)
+}
+
+/// The settled read (`read_settled`), failing when the frame `found` looks for is not among
+/// the frames it read: the participants are quiet and no input waits for them, so nothing
+/// more can happen before the clock moves, and the panic names `what`. It has no deadline of
+/// its own. The frames read, which `found` was true of.
+pub fn await_settled(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+  what what: String,
+  found found: fn(List(Frame)) -> Bool,
+) -> #(List(Frame), BitArray) {
+  let #(frames, have) = read_settled(time:, game:, have:)
+  case found(frames) {
+    True -> #(frames, have)
+    False ->
+      panic as {
+        "the driven clock's participants are quiet and no input waits for them, so nothing more can happen before the clock moves: "
+        <> what
+        <> " never came"
+      }
+  }
 }
 
 /// The edit that takes Paralytic Surge's recharge off: Spell4 42352's spellCoolDown of
