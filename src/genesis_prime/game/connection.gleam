@@ -65,7 +65,7 @@ import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{
   type Session, Busy, Buying, EnteringWorld, Granting, InWorld, LeavingMap,
   MovingItem, NoPlayer, NotPlaying, Present, SavingPlace, Selling, Session,
-  SpendingCharge, Summoning, TurningIn,
+  Spending, SpendingCharge, Summoning, TurningIn,
 } as connection_state
 import genesis_prime/game/connection/viewers as connection_viewers
 import genesis_prime/game/connection/visibility_check
@@ -352,6 +352,7 @@ fn asking(session: Session) -> Bool {
     | Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)
@@ -1011,6 +1012,7 @@ fn answered_by_status(
     | Buying(holder:, entered: _)
     | Selling(holder:, entered: _)
     | Granting(holder:, entered: _)
+    | Spending(holder:, entered: _)
     | TurningIn(holder:, entered: _) ->
       connection_character.ask_answered(session:, now:, holder:, outcome:)
     SpendingCharge(holder:, entered:, spending:) ->

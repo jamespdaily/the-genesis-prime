@@ -11,6 +11,7 @@
 //// ```
 //// unit ─ Event(from, facts, Killed | Counted | Advanced | Moved) ─▶ character
 //// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
+//// unit ─ Spend(from, ref, item, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
 //// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
@@ -76,6 +77,16 @@ pub type Message {
   )
   /// A development command's `!currency`: the currency `currency_type_id` set to `amount`.
   CurrencySet(currency_type_id: Int, amount: Int)
+  /// The unit `from` used `item` and has already shown the cast and the item's new count (the
+  /// prediction `ref` numbered, genesis_prime/game/copies), against the unit's `facts`. The
+  /// character spends the charge of the item it holds under that guid with the same rule
+  /// (`item_charge.spend`) and asks the store; whatever the answer, it gives the unit an items
+  /// copy that names `ref` answered. A spend of a unit that is not the attached one is dropped;
+  /// an item the character no longer holds, or a write the store refuses, is answered with the
+  /// true copy and charges nothing; a store that fails ends the connection with reason 8 and
+  /// leaves the charge. While another ask of the character is out the host holds the message
+  /// until its answer.
+  Spend(from: UnitAddress, ref: Int, item: HeldItem, facts: shown.Facts)
   /// The player's items after a spend of a charge, which the connection still decides: the
   /// character holds `items`, and the unit writes `frames` before it applies them.
   ItemsSpent(items: List(HeldItem), frames: List(Frame))

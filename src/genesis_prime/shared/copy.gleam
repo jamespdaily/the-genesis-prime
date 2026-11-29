@@ -16,6 +16,10 @@
 ////   reads the items to find the item a press names and to check a prerequisite, and the gear
 ////   for the weapon, the properties, the look and the standing spells. A level that changes
 ////   what the worn items give is a `GearKind` copy after the `LevelKind` copy.
+//// - **An items copy names the last `Spend` the character answered** (`answered`, the `ref` the
+////   unit numbered it by, applied or refused): the unit applies the spends it holds above that
+////   `ref` on top of the copy's items, so a copy that crosses a press never gives the charge
+////   back (genesis_prime/game/copies, the Design of #1483, 4.6).
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/shared/quest_view.{type QuestView}
@@ -39,8 +43,9 @@ pub type Change {
   BarsChanged(bars: Bars)
   /// The quest view and the buttons the unit reads, whole.
   QuestsChanged(quests: Quests)
-  /// The items the player holds, whole.
-  ItemsChanged(items: List(HeldItem))
+  /// The items the player holds, whole, and the `ref` of the last `Spend` the character has
+  /// answered, whether it saved it or refused it (0 before the first).
+  ItemsChanged(items: List(HeldItem), answered: Int)
   /// What the worn items give, whole: the unit writes the look and the properties that follow
   /// it, then the standing spells.
   GearChanged(gear: Gear)

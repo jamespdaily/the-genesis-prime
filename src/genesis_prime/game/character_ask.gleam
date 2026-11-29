@@ -11,10 +11,11 @@
 //// SavingPlace an answer of the save    ─▶ Read   (movement.saved: the lines)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ WarnsAndGoesOn   a warning, then `then` goes on
-//// MovingItem, Buying, Selling, Granting
+//// MovingItem, Buying, Selling, Granting, Spending
 ////             an answer of the items  ─▶ Read   (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (a spend: the charge stays, no copy is sent)
 //// either      the server began stopping ─▶ Stopped
 ////             an answer none it asked   ─▶ NotAsked
 //// ```
@@ -23,13 +24,14 @@
 
 import genesis_prime/game/dev_command
 import genesis_prime/game/inventory
+import genesis_prime/game/item_charge
 import genesis_prime/game/quest_turn_in.{type TurnIn}
 import genesis_prime/game/shown
 import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_sale
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/step.{type LogLevel, LogWarning}
-import genesis_prime/store
+import genesis_prime/store.{type HeldItem}
 import gleam/int
 import gleam/option.{type Option, None, Some}
 
@@ -69,6 +71,16 @@ pub type Kind {
   Selling(sale: vendor_sale.Sale, facts: shown.Facts, seq: Int)
   /// The currency total a development command sets, which the store is asked to save.
   Granting(grant: dev_command.Grant)
+  /// The spend of `item`, as the character holds it, which the unit predicted as `ref` and the
+  /// store is asked to save (`spend`: the lowered count or charges, or the item removed), made
+  /// against `facts`. Its answer, whatever it is, is an items copy that names `ref` answered; a
+  /// failure to answer ends the connection and sends none.
+  Spending(
+    ref: Int,
+    item: HeldItem,
+    spend: item_charge.Spend,
+    facts: shown.Facts,
+  )
 }
 
 /// How an ask ended, as the shell tells the character.
@@ -109,8 +121,12 @@ pub type Next {
 pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
   case kind {
     SavingPlace(then:) -> Some(then)
-    TurningIn(..) | MovingItem(..) | Buying(..) | Selling(..) | Granting(..) ->
-      None
+    TurningIn(..)
+    | MovingItem(..)
+    | Buying(..)
+    | Selling(..)
+    | Granting(..)
+    | Spending(..) -> None
   }
 }
 
@@ -155,6 +171,8 @@ fn what(kind kind: Kind) -> String {
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
     Granting(grant:) ->
       "dev command !currency " <> int.to_string(grant.currency_type_id)
+    Spending(item:, ..) ->
+      "the spend of a charge of the item " <> int.to_string(item.item_guid)
   }
 }
 
@@ -185,6 +203,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Buying(..) -> asked_for(kind:, asked: "a buy")
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
+    Spending(..) -> asked_for(kind:, asked: "a spend")
   }
 }
 

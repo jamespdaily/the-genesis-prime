@@ -110,7 +110,7 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       after_stat: [],
     )
   let quests_change = copy.QuestsChanged(quests: no_quests())
-  let items_change = copy.ItemsChanged(items: [a_bag_item()])
+  let items_change = copy.ItemsChanged(items: [a_bag_item()], answered: 0)
   let gear_change = copy.GearChanged(gear: a_weapon_gear())
   // The held revisions of the five kinds, the copy's revision and change, then what the unit
   // holds after: Ok(copies) when applied, Error(held revision of the kind) when not.
@@ -242,7 +242,7 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       copies.take(copies: a_unit_holding(revisions:), revision:, change:)
     case then {
       Ok(copies) -> {
-        assert taken == Applied(copies:, change:) as name
+        assert taken == Applied(copies:, change:, corrections: []) as name
       }
       Error(at) -> {
         assert taken == Stale(held: at) as name
@@ -259,6 +259,8 @@ fn a_unit_holding(revisions revisions: Revisions) -> Copies {
     items: [],
     gear: no_gear(),
     revisions:,
+    unconfirmed: [],
+    answered: 0,
   )
 }
 
@@ -1982,7 +1984,7 @@ fn items_during_an_ask() -> Nil {
   assert answered.items == kept && answered.asking == None
     as "the character holds the items without the one that ran out"
   let assert [
-    ToUnit(unit_message.Copy(change: copy.ItemsChanged(items: sent), ..)),
+    ToUnit(unit_message.Copy(change: copy.ItemsChanged(items: sent, ..), ..)),
     ToUnit(unit_message.Copy(change: copy.GearChanged(gear: geared), ..)),
     ..
   ] = outs

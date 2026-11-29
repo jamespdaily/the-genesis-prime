@@ -1106,6 +1106,7 @@ pub fn joined(
                 unit: carried_unit,
                 barrier: carried,
                 sent_quests: character.quests_copy(quests:, buttons:),
+                spend_answered: 0,
                 report: Some(unit_report.Report(
                   revision: 0,
                   place:,
@@ -1120,6 +1121,7 @@ pub fn joined(
                 bars: limited_action_set.held_bars(saved: action_sets),
                 quests: character.quests_copy(quests:, buttons:),
                 items:,
+                answered: 0,
                 gear: worn,
                 revisions: carried.sent,
               ),

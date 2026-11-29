@@ -275,3 +275,21 @@ fn cancelled(
     ),
   ])
 }
+
+/// The press of the player's 0x943 that passed its checks, as the unit takes it (the sequence is
+/// `item_charge`'s header): the unit's items lowered (`copies.predicted`), the inventory frame
+/// written, the cast made at the press's time (`cast.item_started`), adopted and its effects
+/// carried out, and `Spend(unit, ref, item, facts)` told to the character. A use that spends
+/// nothing makes the cast and tells nothing. The connection waits for no answer here: the
+/// character's ask is its own.
+pub fn pressed(
+  session _session: Session,
+  now _now: Now,
+  holder _holder: Holder,
+  entered _entered: world_entry.Entered,
+  press _press: cast_state.ItemPress,
+  start _start: cast_state.ActivationStart,
+  release _release: Release,
+) -> client_connection.Handled(Session) {
+  panic as "not built"
+}

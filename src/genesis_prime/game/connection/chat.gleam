@@ -33,7 +33,7 @@ import genesis_prime/client_connection.{
 import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{
   type Session, Buying, EnteringWorld, Granting, InWorld, LeavingMap, MovingItem,
-  NotPlaying, SavingPlace, Selling, Session, SpendingCharge, Summoning,
+  NotPlaying, SavingPlace, Selling, Session, Spending, SpendingCharge, Summoning,
   TurningIn,
 } as connection_state
 import genesis_prime/game/dev_command
@@ -103,6 +103,7 @@ pub fn summoning(
     Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)

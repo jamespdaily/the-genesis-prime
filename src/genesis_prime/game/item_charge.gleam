@@ -1,18 +1,20 @@
-//// What a use of an item spends, as a pure rule on the held item, and the cast a use holds
-//// back until the store has saved the spend.
+//// What a use of an item spends, as a pure rule on the held item, and the sequence of the
+//// spend between the unit, the character and the store (the Design of #1483, 4.6, option C).
 ////
 //// ```
-//// 0x943 ─▶ cast.use_item ─ refused, or an id already taken ─▶ Frames: written at once
-////                        └ every check passed ─▶ Started(press, start), the cast not made
-////    ─▶ spend(item, stack limit, max charges)
-////         NothingToSpend (Item2.maxCharges 0) ─▶ cast.item_started, effects released, nothing asked
-////         StackLowered | ChargeLowered         ─▶ ask SpendItem
-////         Gone                                 ─▶ ask DeleteItem
-////    ─▶ the store's answer (genesis_prime/game/connection/item_spend)
-////         ItemsSaved                ─▶ the inventory frame, then cast.item_started at the
-////                                      answer's time, adopted, then its effects
-////         ItemsNotSaved | SaveRefused ─▶ 0x7fc result 1; the item and the cast are as before
-////         the store away, past its deadline, or the connection ended ─▶ the connection ends
+//// 0x943 ─▶ unit: cast.use_item checks it once, at the press, against the unit's items
+////    refused ─▶ written at once          Started(press, start) ─▶ spend(item, limits)
+////    NothingToSpend ─▶ the cast starts at the press, nothing crosses
+////    otherwise, at the press, in this order:
+////      the unit lowers its copy (copies.predicted, ref r), writes the inventory frame, starts
+////      the cast and writes its frames, and tells the character Spend(unit, r, item, facts)
+//// character ─ Spend ─▶ the held item under the guid, spend again, Ask(SpendItem | DeleteItem)
+////    ItemsSaved   ─▶ its items lowered; spend_answered = r; Copy(Items, answered: r); the
+////                    objectives the items open; the item expiry timer
+////    refused, or the item no longer held ─▶ items as they are; the same copy; a log line
+////    the store fails ─▶ the connection ends with reason 8; the charge stays; no copy
+//// unit ─ Copy(Items, answered >= r) ─▶ the copy's items with each spend above `answered`
+////    applied again on top; the item's true frame (`trued`) when that is not what it predicted
 //// ```
 ////
 //// - **The client never spends a charge** and never lowers a stack for a use: only 0x111
@@ -20,13 +22,18 @@
 ////   `opcode.0xca`), so the server spends and tells.
 //// - **A stack loses one from its count** and keeps its charges (every charged stackable
 ////   row has maxCharges 1; an item that stacks one high is a single item); **a single item
-////   loses one charge**; at the last of either the
-////   item is removed with 0x148 reason 1, because the client reads a count of 0 as 1.
+////   loses one charge**; at the last of either the item is removed with 0x148 reason 1,
+////   because the client reads a count of 0 as 1.
 //// - **A row with maxCharges 0 is not spent** (`item_property.max_charges`, which takes a
 ////   proxy row's from its source row, `Item2.maxCharges.proxy`).
-//// - **The spend is saved before it is shown** and the cast's effects follow the frame, so
-////   a crash before the save leaves the cast unreleased and the charge as it was, and a
-////   crash after it leaves the stored charge for the next login's 0x111 to send.
+//// - **The cast starts at the press, the charge is saved after it.** A killing blow after a
+////   healing press meets the heal first, and a press after an item press is judged with the
+////   item's cast started. A unit that dies, or a character that ends, before the answer leaves
+////   the charge spent (the character already has the spend) or unspent (it never got it).
+//// - **One use is uncharged** when the store refuses the write or the character no longer
+////   holds the item (a stale session in a takeover, an expiry within one copy of the press);
+////   its effects stand. A second press of the last charge before the answer is refused at
+////   the press, because the unit's own items no longer hold it.
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast/state as cast_state
@@ -163,4 +170,17 @@ pub fn spent(
       )),
     )
   }
+}
+
+/// The frames that tell the client an item as the character holds it after the unit predicted
+/// another (the true frame of a `Correction`, the Design of #1483, 4.6): none when they agree;
+/// 0x17f for another count and 0xca for other charges of an item both hold; 0x148 when the item
+/// is gone; 0x111 when the unit removed an item the character still holds. 0x17f, 0xca and 0x111
+/// carry absolute values, so the frames are right whatever the client was last told.
+pub fn trued(
+  predicted _predicted: Option(HeldItem),
+  held _held: Option(HeldItem),
+  now_unix_ms _now_unix_ms: Int,
+) -> List(Frame) {
+  panic as "not built"
 }

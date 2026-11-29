@@ -75,6 +75,10 @@ pub type State {
     /// The quest view and buttons the unit holds, as the character last sent them: a change
     /// of what the character would send is a new `Copy(Quests)`.
     sent_quests: copy.Quests,
+    /// The `ref` of the last `Spend` the character answered, saved or refused (0 before the
+    /// first): every items copy carries it, and a unit numbers its next spend above it
+    /// (genesis_prime/game/copies).
+    spend_answered: Int,
     /// The newest report the attached unit gave, which a save falls back on when the unit's
     /// answer is late or the unit ended (the Design of #1483, 4.4); none until the unit
     /// reports, and none again when a new unit is attached.

@@ -376,6 +376,12 @@ pub type Status {
     entered: world_entry.Entered,
     spending: item_charge.Spending,
   )
+  /// The player is in the world and the store is asked to save the spend of the charge the unit
+  /// predicted at the player's 0x943 (the character's ask, genesis_prime/game/character_ask
+  /// `Spending`, which `entered.character.asking` holds), whose answer is awaited with the
+  /// client's frames held. The cast was started and shown at the press. The player's place is
+  /// not saved yet, so a connection that ends in this status saves it as one in `InWorld` does.
+  Spending(holder: Holder, entered: world_entry.Entered)
   /// The player is in the world and the store is asked to take the price of the buy the
   /// player's 0xBE or 0xBB made, or of the items a development command gives, and to add its
   /// items (`character_ask.Buying`), whose answer is awaited with the client's frames held. The
@@ -475,6 +481,7 @@ pub fn in_the_world(
     | Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)
@@ -538,6 +545,7 @@ pub fn standing(session: Session) -> Standing {
     | Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)
@@ -621,6 +629,7 @@ pub fn held_in_the_world(
     | Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)
@@ -643,6 +652,7 @@ pub fn holds_map_messages(session: Session) -> Bool {
     Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)
@@ -689,6 +699,7 @@ pub fn saves_the_place(status: Status) -> Bool {
     Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)
@@ -780,6 +791,7 @@ pub fn with_entered(
     | Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
+    | Spending(..)
     | Buying(..)
     | Granting(..)
     | Selling(..)
@@ -803,6 +815,7 @@ pub fn with_entered_in_any_status(
     Summoning(holder:, entered:) -> Summoning(holder:, entered: change(entered))
     MovingItem(holder:, entered:) ->
       MovingItem(holder:, entered: change(entered))
+    Spending(holder:, entered:) -> Spending(holder:, entered: change(entered))
     SpendingCharge(holder:, entered:, spending:) ->
       SpendingCharge(holder:, entered: change(entered), spending:)
     Buying(holder:, entered:) -> Buying(holder:, entered: change(entered))
@@ -882,6 +895,7 @@ pub fn asking_character(
       character_ask.Buying(..) -> Buying(holder:, entered:)
       character_ask.Selling(..) -> Selling(holder:, entered:)
       character_ask.Granting(..) -> Granting(holder:, entered:)
+      character_ask.Spending(..) -> Spending(holder:, entered:)
     }),
     now:,
     request: AskStore(request),
@@ -1015,6 +1029,7 @@ pub fn holds_a_player(
     InWorld(holder:, entered:)
     | Summoning(holder:, entered:)
     | MovingItem(holder:, entered:)
+    | Spending(holder:, entered:)
     | SpendingCharge(holder:, entered:, ..)
     | Buying(holder:, entered:)
     | Granting(holder:, entered:)
@@ -1120,6 +1135,7 @@ fn held_by(status: Status) -> Option(#(Holder, world_entry.Entered)) {
     InWorld(holder:, entered:)
     | Summoning(holder:, entered:)
     | MovingItem(holder:, entered:)
+    | Spending(holder:, entered:)
     | SpendingCharge(holder:, entered:, ..)
     | Buying(holder:, entered:)
     | Granting(holder:, entered:)

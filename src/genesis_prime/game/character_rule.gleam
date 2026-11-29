@@ -22,6 +22,8 @@
 ////   CurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
+////   Spend(from, ref, item, facts) ─▶ Ask(Spending); its answer, saved or refused:
+////        Copy(Items, answered: ref), the objectives, the timer (genesis_prime/game/item_charge)
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
@@ -30,7 +32,7 @@
 //// ```
 ////
 //// - **A message of the unit is taken only from the attached unit** (`State.unit`, Design 4.2a):
-////   `Event` and `Applied` from another address are dropped with a log line.
+////   `Event`, `Spend` and `Applied` from another address are dropped with a log line.
 //// - **The character decides and the unit applies.** The level, experience, bars, points spent,
 ////   items and what they give are the character's; the unit reads the level as its stat 10 and
 ////   the rest as copies (genesis_prime/game/copies).
@@ -60,6 +62,7 @@ import genesis_prime/game/gear
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
+import genesis_prime/game/item_charge
 import genesis_prime/game/item_expiry
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/movement
@@ -216,6 +219,11 @@ pub fn step(
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
+    character_message.Spend(from:, ref:, item:, facts:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a spend")
+        True -> spend_taken(state:, rules:, now:, ref:, item:, facts:)
+      }
     character_message.ItemsSpent(items:, frames:) ->
       spent(state:, now:, items:, frames:)
     character_message.Credited(credited:) ->
@@ -389,6 +397,17 @@ fn read(
       )
     character_ask.Granting(grant:) ->
       grant_answered(state:, rules:, grant:, answer: items_answer(answer:))
+    character_ask.Spending(ref:, item:, spend:, facts:) ->
+      spend_answered(
+        state:,
+        rules:,
+        now:,
+        ref:,
+        item:,
+        spend:,
+        facts:,
+        answer: items_answer(answer:),
+      )
     character_ask.SavingPlace(then:) ->
       case answer {
         store.ForMove(answer:) -> #(
@@ -2100,7 +2119,11 @@ fn items_copied(
   before before: List(Frame),
 ) -> #(State, List(Out), List(Wait)) {
   let #(state, out, wait) =
-    copy_sent(state:, change: ItemsChanged(items:), before:)
+    copy_sent(
+      state:,
+      change: ItemsChanged(items:, answered: state.spend_answered),
+      before:,
+    )
   #(state, [out], [wait])
 }
 
@@ -2124,6 +2147,41 @@ fn gear_copied(
       #(State(..state, gear: worn), [out], [wait])
     }
   }
+}
+
+/// The unit's `Spend`: the character looks up the item it holds under the guid of `item`, applies
+/// the spend rule to it (`item_charge.spend`) and asks the store (`Spending`). An item it no
+/// longer holds, or one the rule spends nothing from, is answered with the true copy at once
+/// (the unit writes the item's true frame): nothing is charged. Counted at its `ref`: a `ref`
+/// at or below `spend_answered` is a bug of the unit and ends the connection.
+fn spend_taken(
+  state _state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  ref _ref: Int,
+  item _item: HeldItem,
+  facts _facts: shown.Facts,
+) -> #(State, List(Out)) {
+  panic as "not built"
+}
+
+/// The store's answer to the spend of `ref`: `ItemsSaved` lowers or removes the item in the
+/// character's items; `ItemsNotSaved` and `SaveRefused` leave them and log as the answer-time
+/// spend did. Each sets `spend_answered` to `ref` and sends the items copy that names it (before
+/// no frame of its own), then what the held items now open for the objectives and the gear
+/// copy, then the item expiry timer. The failures of the ask never reach here: the table ends
+/// the connection with reason 8 and the charge stays.
+fn spend_answered(
+  state _state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  ref _ref: Int,
+  item _item: HeldItem,
+  spend _spend: item_charge.Spend,
+  facts _facts: shown.Facts,
+  answer _answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  panic as "not built"
 }
 
 /// The items after a spend of a charge, which the connection still decides: the unit writes the
