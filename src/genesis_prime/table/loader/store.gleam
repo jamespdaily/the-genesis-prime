@@ -396,6 +396,32 @@ fn load_under(
   store_tables(tables:, load:)
 }
 
+/// The value and digest of tables on the caller's heap (a `read`, or a `read_more`
+/// of one), which a test run turns into bytes and saves so that the next does not
+/// parse the client's files again.
+pub opaque type Saved {
+  Saved(edits: Value, digest: String)
+}
+
+/// What `from_saved` makes the tables again from. Tables held in a persistent term
+/// have no value of their own to save: save the read they were stored from.
+pub fn to_saved(tables: Tables) -> Saved {
+  case tables.stored {
+    [] -> Saved(edits: tables.edits, digest: tables.digest)
+    _ -> panic as "tables held in a persistent term are not saved: save the read"
+  }
+}
+
+/// The tables `to_saved` was made from.
+pub fn from_saved(saved: Saved) -> Tables {
+  Tables(
+    stored: [],
+    stored_derived: [],
+    edits: saved.edits,
+    digest: saved.digest,
+  )
+}
+
 /// The tables with the tables and derived values of their edits stored under
 /// `key`, which gives the handle to them in place of the edits: the tables a
 /// test builds once for the run (a read, a merge or an edit of the loaded
@@ -526,7 +552,7 @@ pub fn table_files(folder: String) -> Result(List(String), LoadError) {
 
 /// SHA-256, as upper-case hex, over each `.tbl` file of the folder in name
 /// order: its name without `.tbl`, a zero byte and its bytes.
-fn digest_folder(folder: String) -> Result(String, LoadError) {
+pub fn digest_folder(folder: String) -> Result(String, LoadError) {
   use files <- result.try(table_files(folder))
   use hasher <- result.map(
     list.try_fold(files, crypto.new_hasher(crypto.Sha256), fn(hasher, file) {

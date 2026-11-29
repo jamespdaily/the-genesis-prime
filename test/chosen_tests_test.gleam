@@ -77,33 +77,40 @@ pub fn a_named_test_file_run_reads_only_the_named_files_test() -> Nil {
   // far more than 3 times that.
   use <- owned_test.run(5000)
   assert chosen_tests.files_named(
-      ["--test=nested/two_test.a_two_test"],
+      arguments: ["--test=nested/two_test.a_two_test"],
       files_variable: "",
     )
     == ["test/nested/two_test.gleam"]
   assert chosen_tests.files_named(
-      ["--test", "two_test.a_two_test"],
+      arguments: ["--test", "two_test.a_two_test"],
       files_variable: "",
     )
     == ["test/two_test.gleam"]
   assert chosen_tests.files_named(
-      ["test/two_test.gleam:12"],
+      arguments: ["test/two_test.gleam:12"],
       files_variable: "",
     )
     == ["test/two_test.gleam"]
   assert chosen_tests.files_named(
-      [],
+      arguments: [],
       files_variable: "test/a_test.gleam  test/b_test.gleam",
     )
     == ["test/a_test.gleam", "test/b_test.gleam"]
-  assert chosen_tests.files_named(["--tag", "serial"], files_variable: "") == []
-  assert chosen_tests.files_named([], files_variable: "") == []
+  assert chosen_tests.files_named(
+      arguments: ["--tag", "serial"],
+      files_variable: "",
+    )
+    == []
+  assert chosen_tests.files_named(arguments: [], files_variable: "") == []
   use root <- planted_table.with_folder("/tmp")
   list.each(["one_test.gleam", "two_test.gleam", "three_test.gleam"], fn(name) {
     write_test_file(root, name)
   })
   let files =
-    chosen_tests.files_named(["--test=two_test.a_two_test"], files_variable: "")
+    chosen_tests.files_named(
+      arguments: ["--test=two_test.a_two_test"],
+      files_variable: "",
+    )
   let assert Ok(directory) =
     chosen_tests.directory(files:, root:, into: root <> "/chosen")
   assert linked_files(directory)

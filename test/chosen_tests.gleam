@@ -10,6 +10,7 @@
 
 import filepath
 import gleam/bit_array
+import gleam/bool
 import gleam/crypto
 import gleam/list
 import gleam/result
@@ -69,12 +70,49 @@ pub fn directory(
 }
 
 /// The test files a run names: the files of `files_variable` (separated by
-/// spaces), else the module of `--test`, else one `test/x_test.gleam[:LINE]`
-/// argument. A run by tag names none.
+/// spaces), else the module of `--test` (`--test=a/b_test.name` or `--test` and
+/// `a/b_test.name` as two arguments, which unitest reads from its test folder), else
+/// one `test/x_test.gleam[:LINE]` argument. A run by tag names none, since it reads
+/// every file for the tests it finds.
 pub fn files_named(
-  arguments: List(String),
+  arguments arguments: List(String),
   files_variable files_variable: String,
 ) -> List(String) {
-  let _ = #(arguments, files_variable)
-  []
+  let named =
+    string.split(files_variable, " ") |> list.filter(fn(name) { name != "" })
+  use <- bool.guard(
+    when: list.any(arguments, string.starts_with(_, "--tag")),
+    return: [],
+  )
+  case named, test_of(arguments) {
+    [_, ..], _ -> named
+    [], Ok(chosen) ->
+      case string.split_once(chosen, ".") {
+        Ok(#(module, _)) -> ["test/" <> module <> ".gleam"]
+        Error(Nil) -> []
+      }
+    [], Error(Nil) ->
+      list.map(arguments, fn(argument) {
+        string.split_once(argument, ":")
+        |> result.map(fn(parts) { parts.0 })
+        |> result.unwrap(argument)
+      })
+      |> list.filter(fn(file) {
+        string.starts_with(file, "test/") && string.ends_with(file, ".gleam")
+      })
+      |> list.take(1)
+  }
+}
+
+/// What `--test` names: the value after `=` or the argument after it.
+fn test_of(arguments: List(String)) -> Result(String, Nil) {
+  case arguments {
+    [] -> Error(Nil)
+    ["--test", chosen, ..] -> Ok(chosen)
+    [argument, ..rest] ->
+      case string.remove_prefix(argument, "--test=") {
+        chosen if chosen != argument -> Ok(chosen)
+        _ -> test_of(rest)
+      }
+  }
 }

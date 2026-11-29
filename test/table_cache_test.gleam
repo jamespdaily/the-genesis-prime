@@ -9,7 +9,6 @@
 
 import client_tables
 import genesis_prime/table/class
-import genesis_prime/table/loader/server_table
 import genesis_prime/table/loader/store
 import gleam/erlang/process
 import gleam/list
@@ -20,26 +19,18 @@ import table_cache
 import unitest
 
 pub fn a_saved_table_cache_loads_the_same_tables_as_the_client_files_test() -> Nil {
-  // Deadline: two reads of the server's client tables (about 3 s each) and one
-  // load of the saved form (about 1 s); 60 s covers a loaded machine.
+  // deadline: two parses of the server's client tables (about 3 s each) and one load of the saved form (about 1 s) measured on a quiet machine; 60 s covers a loaded one
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   use directory <- planted_table.with_folder("/tmp")
-  let parse = fn() {
-    let assert Ok(tables) = server_table.read(from: client_tables.folder())
-      as "the client's tables parse"
-    tables
-  }
-  let fresh = parse()
-  // The first call parses and saves; the second must load the saved file and
-  // never parse.
+  let fresh = client_tables.parsed_server_tables()
+  // The first call saves what it is given; the second must load the saved file
+  // and never build.
   let _saved =
-    table_cache.load(name: "server", in: directory, key: ["same"], build: fn() {
-      fresh
-    })
+    client_tables.saved_server_tables(in: directory, build: fn() { fresh })
   let loaded =
-    table_cache.load(name: "server", in: directory, key: ["same"], build: fn() {
+    client_tables.saved_server_tables(in: directory, build: fn() {
       panic as "the saved tables were not used"
     })
   assert loaded == fresh
@@ -92,21 +83,23 @@ pub fn a_changed_table_source_rebuilds_the_saved_cache_test() -> Nil {
   assert load(class_file([1, 2]), "code one") == first
   assert built() == 0
   // A table file changed: built, and the new source is reused after.
-  let _ = load(class_file([1, 2, 3]), "code one")
+  let more_rows = load(class_file([1, 2, 3]), "code one")
   assert built() == 1
-  let _ = load(class_file([1, 2, 3]), "code one")
+  assert more_rows != first
+  assert load(class_file([1, 2, 3]), "code one") == more_rows
   assert built() == 0
   // The loader's code changed: built.
-  let _ = load(class_file([1, 2, 3]), "code two")
+  let new_code = load(class_file([1, 2, 3]), "code two")
   assert built() == 1
+  assert new_code == more_rows
   // The saved file gone: built again, and saved.
   let assert Ok(files) = simplifile.read_directory(directory)
   list.each(files, fn(file) {
     let assert Ok(Nil) = simplifile.delete(directory <> "/" <> file)
   })
-  let _ = load(class_file([1, 2, 3]), "code two")
+  assert load(class_file([1, 2, 3]), "code two") == new_code
   assert built() == 1
-  let _ = load(class_file([1, 2, 3]), "code two")
+  assert load(class_file([1, 2, 3]), "code two") == new_code
   assert built() == 0
   // The saved file corrupt: built, never trusted, and saved whole again.
   let assert Ok(files) = simplifile.read_directory(directory)
@@ -117,7 +110,7 @@ pub fn a_changed_table_source_rebuilds_the_saved_cache_test() -> Nil {
   let rebuilt = load(class_file([1, 2, 3]), "code two")
   assert built() == 1
   assert rebuilt == planted_class_tables_of(class_file([1, 2, 3]))
-  let _ = load(class_file([1, 2, 3]), "code two")
+  assert load(class_file([1, 2, 3]), "code two") == rebuilt
   assert built() == 0
 }
 
