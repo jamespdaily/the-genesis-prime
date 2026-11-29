@@ -194,21 +194,19 @@ fn list_breaches(
   listed listed: List(Listed),
   most_rows most_rows: Int,
 ) -> List(Breach) {
-  let too_many = case list.length(listed) > most_rows, list.last(listed) {
-    True, Ok(last) -> [
-      list_file.breach(
-        path: list_path,
-        line: last.line,
-        name: last.module <> " " <> last.test_name,
-        what: "is past the "
-          <> int.to_string(most_rows)
-          <> " rows the list may hold: name the cause of the long deadline with a `"
-          <> cause_prefix
-          <> "` comment instead of listing it",
-      ),
-    ]
-    True, Error(Nil) | False, _ -> []
-  }
+  let too_many =
+    list_file.past_the_most(
+      rows: listed,
+      most_rows:,
+      path: list_path,
+      line: fn(row) { row.line },
+      name: fn(row) { row.module <> " " <> row.test_name },
+      what: "is past the "
+        <> int.to_string(most_rows)
+        <> " rows the list may hold: name the cause of the long deadline with a `"
+        <> cause_prefix
+        <> "` comment instead of listing it",
+    )
   let disordered =
     list_file.disordered(
       rows: listed,
@@ -233,12 +231,7 @@ fn calls_of(file: SourceFile, runners: List(String)) -> List(Call) {
     syntax.calls(module)
     |> list.map(fn(call) { #(call.function.start, call.arguments) })
     |> dict.from_list
-  let functions =
-    module.functions
-    |> list.map(fn(definition) {
-      #(definition.definition.location.start, definition.definition.name)
-    })
-    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  let functions = syntax.function_starts(module)
   let lines = string.split(file.text, "\n")
   let starts =
     syntax.references_to(module:, from: ["owned_test"], named: runners)
@@ -249,7 +242,7 @@ fn calls_of(file: SourceFile, runners: List(String)) -> List(Call) {
     fn(start, line) {
       Call(
         module: syntax.module_name(file.path),
-        function: enclosing(functions, start),
+        function: syntax.enclosing(functions:, offset: start),
         path: file.path,
         line:,
         deadline_ms: deadline_of(arguments_by_start, start),
@@ -257,16 +250,6 @@ fn calls_of(file: SourceFile, runners: List(String)) -> List(Call) {
       )
     },
   )
-}
-
-/// The function whose declaration is the last one that starts at or before the
-/// offset.
-fn enclosing(functions: List(#(Int, String)), offset: Int) -> String {
-  functions
-  |> list.filter(fn(function) { function.0 <= offset })
-  |> list.last
-  |> result.map(fn(function) { function.1 })
-  |> result.unwrap("")
 }
 
 /// The integer literal a call gives as its deadline: its `timeout_ms:`

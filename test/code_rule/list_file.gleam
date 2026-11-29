@@ -66,3 +66,40 @@ pub fn disordered(
     }
   })
 }
+
+/// A breach at the last row, at its line of the list file, when the list holds more than
+/// `most_rows` rows: the `what` follows the row's name.
+pub fn past_the_most(
+  rows rows: List(row),
+  most_rows most_rows: Int,
+  path path: String,
+  line line: fn(row) -> Int,
+  name name: fn(row) -> String,
+  what what: String,
+) -> List(Breach) {
+  case list.length(rows) > most_rows, list.last(rows) {
+    True, Ok(last) -> [
+      breach(path:, line: line(last), name: name(last), what: what),
+    ]
+    True, Error(Nil) | False, _ -> []
+  }
+}
+
+/// A breach at the last row, at its line of the list file, when the list holds fewer than
+/// `most_rows` rows: a list that may only shrink must lower its count in the same change, so
+/// a gone row is no slack for a new one. The `what` follows the row's name.
+pub fn under_the_most(
+  rows rows: List(row),
+  most_rows most_rows: Int,
+  path path: String,
+  line line: fn(row) -> Int,
+  name name: fn(row) -> String,
+  what what: String,
+) -> List(Breach) {
+  case list.length(rows) < most_rows, list.last(rows) {
+    True, Ok(last) -> [
+      breach(path:, line: line(last), name: name(last), what: what),
+    ]
+    True, Error(Nil) | False, _ -> []
+  }
+}
