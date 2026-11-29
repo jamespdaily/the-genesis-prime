@@ -140,33 +140,19 @@ fn runs_chosen_tests(arguments: List(String)) -> Bool {
 }
 
 /// The folder unitest reads its tests from when the run names test files: one
-/// as an argument (`test/x_test.gleam` or `test/x_test.gleam:LINE`, with no
-/// `--test` or `--tag`), or several in `GENESIS_TEST_FILES`, separated by
-/// spaces. unitest takes one file name as an argument and filters to it, so
+/// as an argument (`test/x_test.gleam` or `test/x_test.gleam:LINE`), the module
+/// of `--test=a/x_test.name`, or several in `GENESIS_TEST_FILES`, separated by
+/// spaces (`chosen_tests.files_named`; a run by `--tag` reads every file). unitest takes one file name as an argument and filters to it, so
 /// several files are named in the variable and the run is given none: the
 /// folder holds exactly those files (`chosen_tests`). A name that is not a file
 /// ends the run before any test runs. Anything else gives `Error(Nil)`, and the
 /// run reads the whole `test` folder.
 fn chosen_test_directory(arguments: List(String)) -> Result(String, Nil) {
-  use <- bool.guard(when: runs_chosen_tests(arguments), return: Error(Nil))
-  let named = case envoy.get("GENESIS_TEST_FILES") {
-    Ok(names) ->
-      string.split(names, " ") |> list.filter(fn(name) { name != "" })
-    Error(Nil) -> []
-  }
-  let files = case named {
-    [] ->
-      list.map(arguments, fn(argument) {
-        string.split_once(argument, ":")
-        |> result.map(fn(parts) { parts.0 })
-        |> result.unwrap(argument)
-      })
-      |> list.filter(fn(file) {
-        string.starts_with(file, "test/") && string.ends_with(file, ".gleam")
-      })
-      |> list.take(1)
-    _ -> named
-  }
+  let files =
+    chosen_tests.files_named(
+      arguments:,
+      files_variable: result.unwrap(envoy.get("GENESIS_TEST_FILES"), ""),
+    )
   use <- bool.guard(when: files == [], return: Error(Nil))
   let assert Ok(root) = simplifile.current_directory()
     as "the working directory is known"
