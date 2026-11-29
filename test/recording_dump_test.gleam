@@ -13,6 +13,7 @@ import genesis_prime/connection/cipher.{type Cipher}
 import genesis_prime/connection/encrypted_frame
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/game/link as game_link
 import genesis_prime/message/game_hello_reply
 import genesis_prime/named_fields
 import genesis_prime/recording_dump
@@ -96,7 +97,7 @@ pub fn the_servers_writes_after_0x058f_are_read_under_the_session_key_test() -> 
       cipher: base,
     )
   let assert Ok(session) =
-    game_connection.rekeyed(session_key: message_support.session_key())
+    game_link.rekeyed(session_key: message_support.session_key())
     as "the session key makes a cipher"
   let level = fn(cipher) {
     wrapped(

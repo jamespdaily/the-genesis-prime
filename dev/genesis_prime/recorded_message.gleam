@@ -26,7 +26,7 @@
 ////   writes inside 0x0076, both under the base key (`encrypted_frame.unwrap`).
 //// - The game connection: read as the auth connection is, with the server's
 ////   wrapper 0x03DC, and re-keyed to the session key from the moment the
-////   client's 0x058F is decoded (`game_connection.rekeyed`), so the frames
+////   client's 0x058F is decoded (`game_link.rekeyed`), so the frames
 ////   after it each way are read under the session key, also those of the same
 ////   read.
 ////
@@ -38,6 +38,7 @@ import genesis_prime/connection/cipher.{type Cipher}
 import genesis_prime/connection/encrypted_frame.{type WrapError}
 import genesis_prime/connection/frame.{type Frame, type FrameError}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/game/link as game_link
 import genesis_prime/login/auth_connection
 import genesis_prime/login/sts_connection
 import genesis_prime/login/sts_message.{type Incoming, type MessageError}
@@ -611,7 +612,7 @@ fn rekey(
   session_key session_key: BitArray,
 ) -> Result(Walk, Halted) {
   use <- bool.guard(when: !walk.game, return: Ok(walk))
-  case game_connection.rekeyed(session_key:) {
+  case game_link.rekeyed(session_key:) {
     Ok(rekeyed) -> Ok(Walk(..walk, cipher: rekeyed))
     Error(error) -> Error(Halted(walk:, stopped: #(line, KeyRefused(error:))))
   }

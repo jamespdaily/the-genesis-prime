@@ -194,7 +194,7 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
       as reason
   })
   // A connection with no player in the world has nothing to tell from.
-  let before_the_world = support.session_in(status: state.AwaitingHelloReply)
+  let before_the_world = support.session_in(status: state.NotPlaying)
   assert carried(session: before_the_world, effects: [
       cast_state.OtherPlayerChangeStarts(
         address: address(),

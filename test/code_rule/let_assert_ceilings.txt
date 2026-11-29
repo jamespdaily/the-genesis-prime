@@ -43,7 +43,6 @@ genesis_prime/game/character_creation 2
 genesis_prime/game/character_state 1
 genesis_prime/game/click_objective 1
 genesis_prime/game/communicator 1
-genesis_prime/game/connection 1
 genesis_prime/game/connection/casting 9
 genesis_prime/game/connection/dev_command 2
 genesis_prime/game/connection/effects 1
@@ -66,6 +65,7 @@ genesis_prime/game/gear 2
 genesis_prime/game/held_changes 1
 genesis_prime/game/interaction 2
 genesis_prime/game/item_use 1
+genesis_prime/game/link 1
 genesis_prime/game/movement 2
 genesis_prime/game/objective 4
 genesis_prime/game/passed_in_value 2

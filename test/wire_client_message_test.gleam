@@ -24,6 +24,7 @@ import genesis_prime/connection/cipher
 import genesis_prime/connection/encrypted_frame
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/game/link as game_link
 import genesis_prime/login/auth_connection
 import genesis_prime/login/guid
 import genesis_prime/login/sts_connection
@@ -467,8 +468,7 @@ pub fn the_frames_after_0x058f_are_read_under_the_session_key_test() -> Nil {
     as "the game connection holds 0x058F first"
   let assert client_message.GameHelloReply(message: reply) = hello.message
     as "the first message is 0x058F"
-  let assert Ok(session) =
-    game_connection.rekeyed(session_key: reply.session_key)
+  let assert Ok(session) = game_link.rekeyed(session_key: reply.session_key)
     as "the session key makes a cipher"
   let hello_frame = wrapped(id: 0x058F, body: hello.body, key: cipher.base_key)
   let select = fn(cipher) {

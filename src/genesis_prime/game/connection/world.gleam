@@ -61,22 +61,20 @@ import genesis_prime/client_connection.{
   FromSessions, FromStore,
 }
 import genesis_prime/game/camp
-import genesis_prime/game/character_select
 import genesis_prime/game/chat
 import genesis_prime/game/connection/effects.{
   type Decided, Chats, SavesPlace, StartsQuestResetTimer, StartsSaveTimer,
   ToClient,
 } as connection_effects
+import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
-import genesis_prime/game/connection/select as connection_select
 import genesis_prime/game/connection/state.{
-  type AfterLeave, type AfterSave, type EntryFrom, type Session,
-  AwaitingHelloReply, Buying, Camped, ClaimingSession, EnteringWorld,
-  FromCharacterSelect, FromInWorld, Granting, InCharacterSelect, InWorld, JoinAt,
-  Leaving, LeavingMap, MovingItem, Playing, SavingPlace, Selling, Session,
-  SpendingCharge, Summoning, TakingSessionKey, ToCharacterSelect, TurningIn,
-  WaitingToClaim,
+  type AfterLeave, type AfterSave, type EntryFrom, type Session, Buying, Camped,
+  ClaimingAgain, EnteringWorld, FromCharacterSelect, FromInWorld, Granting,
+  InWorld, JoinAt, Leaving, LeavingMap, MovingItem, NotPlaying, Playing,
+  SavingPlace, Selling, Session, SpendingCharge, Summoning, ToCharacterSelect,
+  TurningIn, WaitingToClaimAgain,
 } as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
@@ -88,6 +86,7 @@ import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
@@ -178,9 +177,9 @@ fn outside_the_world(
     | SavingPlace(then: Camped, ..)
     | LeavingMap(..) -> Continue(session, [])
     InWorld(..)
-    | WaitingToClaim(..)
-    | ClaimingSession(..)
-    | InCharacterSelect(..)
+    | WaitingToClaimAgain(..)
+    | ClaimingAgain(..)
+    | NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -189,9 +188,7 @@ fn outside_the_world(
     | Granting(..)
     | Selling(..)
     | TurningIn(..)
-    | SavingPlace(then: Playing, ..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) ->
+    | SavingPlace(then: Playing, ..) ->
       connection_state.end_for(
         session:,
         now:,
@@ -219,9 +216,9 @@ pub fn save_due(
         before: [connection_effects.start_save_timer()],
         within_ms: session.settings.ask_deadline_ms,
       )
-    WaitingToClaim(..)
-    | ClaimingSession(..)
-    | InCharacterSelect(..)
+    WaitingToClaimAgain(..)
+    | ClaimingAgain(..)
+    | NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -231,9 +228,7 @@ pub fn save_due(
     | Selling(..)
     | TurningIn(..)
     | SavingPlace(..)
-    | LeavingMap(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> outside_the_world(session:, now:)
+    | LeavingMap(..) -> outside_the_world(session:, now:)
   }
 }
 
@@ -280,9 +275,9 @@ pub fn quest_reset_due(
         written: [],
       )
     }
-    WaitingToClaim(..)
-    | ClaimingSession(..)
-    | InCharacterSelect(..)
+    WaitingToClaimAgain(..)
+    | ClaimingAgain(..)
+    | NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -292,9 +287,7 @@ pub fn quest_reset_due(
     | Selling(..)
     | TurningIn(..)
     | SavingPlace(..)
-    | LeavingMap(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> outside_the_world(session:, now:)
+    | LeavingMap(..) -> outside_the_world(session:, now:)
   }
 }
 
@@ -348,9 +341,9 @@ pub fn quest_deadline_due(
         written: [],
       )
     }
-    WaitingToClaim(..)
-    | ClaimingSession(..)
-    | InCharacterSelect(..)
+    WaitingToClaimAgain(..)
+    | ClaimingAgain(..)
+    | NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -360,9 +353,7 @@ pub fn quest_deadline_due(
     | Selling(..)
     | TurningIn(..)
     | SavingPlace(..)
-    | LeavingMap(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> outside_the_world(session:, now:)
+    | LeavingMap(..) -> outside_the_world(session:, now:)
   }
 }
 
@@ -419,9 +410,9 @@ pub fn item_expiry_due(
           )
         }
       }
-    WaitingToClaim(..)
-    | ClaimingSession(..)
-    | InCharacterSelect(..)
+    WaitingToClaimAgain(..)
+    | ClaimingAgain(..)
+    | NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -431,9 +422,7 @@ pub fn item_expiry_due(
     | Selling(..)
     | TurningIn(..)
     | SavingPlace(..)
-    | LeavingMap(..)
-    | AwaitingHelloReply
-    | TakingSessionKey(..) -> outside_the_world(session:, now:)
+    | LeavingMap(..) -> outside_the_world(session:, now:)
   }
 }
 
@@ -651,7 +640,7 @@ pub fn leave_answered(
         JoinAt(place:, health:, told:) ->
           joining_at(session:, now:, holder:, entered:, place:, health:, told:)
         ToCharacterSelect ->
-          in_character_select(session:, holder:, written: [
+          in_character_select(session:, written: [
             Unwatch(watch: connection_state.map_watch),
           ])
       }
@@ -715,7 +704,7 @@ fn joining_at(
       tables: session.settings.tables,
       visibility: session.settings.visibility,
     )
-  connection_select.entering_world(
+  connection_entry.entering_world(
     session:,
     now:,
     holder:,
@@ -774,7 +763,7 @@ pub fn entry_answered(
       {
         Ok(world_entry.Join(state:, effects:))
         | Ok(world_entry.Fill(state:, effects:)) ->
-          connection_select.entering_world(
+          connection_entry.entering_world(
             session:,
             now:,
             holder:,
@@ -784,12 +773,7 @@ pub fn entry_answered(
             written: [],
           )
         Ok(world_entry.Refused(character_id:, warning:)) ->
-          connection_select.select_step(
-            session:,
-            now:,
-            holder:,
-            step: refused_play(holder:, character_id:, warning:),
-          )
+          refused(session:, character_id:, warning:)
         Ok(world_entry.Fault(text:)) ->
           connection_state.told(
             session:,
@@ -832,15 +816,9 @@ pub fn entry_answered(
           )
         Ok(world_entry.NotInTheWorld(character_id:, warning:)) ->
           case from {
-            FromCharacterSelect ->
-              connection_select.select_step(
-                session:,
-                now:,
-                holder:,
-                step: refused_play(holder:, character_id:, warning:),
-              )
+            FromCharacterSelect -> refused(session:, character_id:, warning:)
             FromInWorld ->
-              in_character_select(session:, holder:, written: [
+              in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
               ])
           }
@@ -872,20 +850,20 @@ pub fn entry_answered(
 
 /// The player is in no map any more (the camp's leave, or a refused join at the
 /// Holocrypt): after the effects `written`, 0x0594 puts the client in character
-/// select, and a new character select waits for its 0x07E0.
+/// select, which the link starts anew (`ToSelect`).
 fn in_character_select(
   session session: Session,
-  holder holder: Holder,
   written written: List(Effect(ConnectionEffect(Request))),
 ) -> client_connection.Handled(Session) {
   Continue(
     Session(
       ..session,
-      status: InCharacterSelect(holder:, select: character_select.new()),
+      status: NotPlaying,
+      to_link: list.append(session.to_link, [
+        link_message.ToSelect(frames: [connection_frames.leave_world_frame()]),
+      ]),
     ),
-    list.append(written, [
-      connection_state.to_client(session, connection_frames.leave_world_frame()),
-    ]),
+    written,
   )
 }
 
@@ -904,16 +882,23 @@ fn entry_unasked(
   )
 }
 
-/// The play world entry refused: a warning, then character select sends 0x0162
+/// The play world entry refused: the link takes the refusal, warns, sends 0x0162
 /// and asks for the list again.
-fn refused_play(
-  holder holder: Holder,
+fn refused(
+  session session: Session,
   character_id character_id: Int,
   warning warning: String,
-) -> #(character_select.State, List(character_select.Effect)) {
-  let #(select, effects) =
-    character_select.play_refused(account_id: holder.account_id, character_id:)
-  #(select, [character_select.Warn(text: warning), ..effects])
+) -> client_connection.Handled(Session) {
+  Continue(
+    Session(
+      ..session,
+      status: NotPlaying,
+      to_link: list.append(session.to_link, [
+        link_message.Refused(character_id:, warning:),
+      ]),
+    ),
+    [],
+  )
 }
 
 /// The player is in the world: the messages that put it there are written, then
