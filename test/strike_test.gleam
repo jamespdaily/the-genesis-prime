@@ -322,6 +322,64 @@ pub fn a_strike_carries_the_casters_blows_by_the_clients_formula_with_its_gear_a
     as "a level-1 Novice's gear gives Assault Rating 203.0625 and Support Rating 55.6875, so Assault Power 50.77 and Support Power 13.92 (0x14064c960): Paralytic Surge is 0.0935 x 50.77 + 0.0935 x 13.92 = 6.05, rounded to 6, plus 8.14 for the level, 14.14, rounded to 14; Telekinetic Strike is 0.336 x 50.77 = 17.06, rounded to 17, plus 18.0, 35 (0x140565600, Spell4Effects 96125 and 62159); the gear gives no critical hit, severity or strikethrough rating, so the player's base chances stand: 0, a severity of 1.5 and 0 (UnitProperty2 102, 127 and 104)"
 }
 
+pub fn a_hit_of_shreds_stage_proxy_works_9_at_the_novices_power_and_carries_the_severity_that_makes_a_critical_14_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Spell4Effects 83788 (Shred's Proxy 38767; `table_rows -- Spell4Effects 83788`): damage
+  // type 1, targetFlags 4, parameters 12 = 0.0967 and 10 = 4.22. Spell4Effects 86439 (the
+  // second stage's Proxy) holds the same two parameters.
+  let shred_hit =
+    DamageEffect(
+      effect_id: Spell4EffectsId(83_788),
+      damage_type: 1,
+      delay_ms: 0,
+      phase_flags: -1,
+      aim: AimsAtArea,
+      formula: damage.Formula(multiplier: 1.0, base: 0.0, parameters: [
+        damage.Parameter(kind: 12, value: 0.0967),
+        damage.Parameter(kind: 10, value: 4.22),
+      ]),
+      threat_multiplier: 1.0,
+      condition: spell_plan.Always,
+      tag: spend.always,
+    )
+  let #(_, effects) =
+    strike.begin(
+      strike: strike.new(),
+      selection: Selection(
+        ..selection(
+          asked: asked(cast_id: 5, phase: 0),
+          units: [10],
+          damaging: False,
+        ),
+        blows: [shred_hit],
+      ),
+      attacker: Attacker(
+        ..strike_support.attacker(),
+        stats: attacker_support.novice(),
+      ),
+      formulas: rating_support.formulas(),
+      entropy: entropy(rolls: [#(0, 0, 0)]),
+      gate: strike_support.passes_all(),
+      now: at(ms: 1000),
+    )
+  let assert [strike.TellStrike(tell: strike_tell.Strike(offence:, ..), ..)] =
+    tells(effects:)
+    as "one strike for the one selected unit"
+  assert offence.blows
+    == [
+      Blow(
+        spell4_effects_id: 83_788,
+        damage_type: 1,
+        damage: Worked(9),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+    ]
+    as "a level-1 Novice's Assault Power is 50.77 (0x14064c960): 0.0967 x 50.77 = 4.91 plus 4.22 for the level is 9.13, rounded to 9 (0x140565600)"
+  assert offence.crit_severity == 1.5
+    as "a player's critical severity is 1.5 (UnitProperty2 127), so a critical hit is 9 x 1.5 = 13.5, rounded to 14 by the hit rule"
+}
+
 /// A damage effect on every phase that aims at the area, with this formula.
 fn effect_of(formula formula: damage.Formula) -> spell_area.DamageEffect {
   DamageEffect(

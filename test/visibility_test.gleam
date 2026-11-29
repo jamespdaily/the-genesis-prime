@@ -94,3 +94,33 @@ pub fn visibility_hides_a_failing_prerequisite_and_shows_a_passing_or_unread_one
     == set.new()
     as "a type-117 condition reads as not read, which does not hide the unit"
 }
+
+pub fn a_mount_display_is_hidden_from_a_dominion_character_and_shown_to_an_exile_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // `table_rows -- Prerequisite 19`: type 250 comparison 1 value 167, the player's base
+  // faction is Exile (Faction2 167); the four EXILE mount displays of the tutorial hold it
+  // as their Creature2 `prerequisiteIdVisibility`, and 74787 holds none.
+  let tables = character_tables.shared()
+  let assert Ok(exiles_only) =
+    prerequisite.load(
+      id: PrerequisiteId(19),
+      rows: prerequisite.table_rows(tables:),
+      arcs: prerequisite.table_arcs(tables:),
+      quests: prerequisite.table_quests(tables:),
+    )
+    as "the client's rows hold Prerequisite 19"
+  let faction = fn(faction_id) {
+    Subject(
+      ..prerequisite_support.holding(held: [], second_unit: option.None),
+      factions: Some(prerequisite.Factions(
+        current: faction_id,
+        base: faction_id,
+      )),
+    )
+  }
+  assert visibility.hidden([exiles_only], faction(167)) == set.new()
+    as "an Exile (167) passes Prerequisite 19, so the mount displays are shown"
+  assert visibility.hidden([exiles_only], faction(166))
+    == set.from_list([PrerequisiteId(19)])
+    as "a Dominion character (166) fails it, so the mount displays are hidden and 74787, with no prerequisite, is shown"
+}

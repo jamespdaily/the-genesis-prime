@@ -39,6 +39,12 @@ fn cases() -> List(Case) {
     Case(1, 3, [], "no row of any class falls in levels 2 and 3"),
     Case(1, 4, [18_359], "SpellLevel 921 is at level 4"),
     Case(
+      7,
+      4,
+      [20_718],
+      "Spellslinger SpellLevel 1012 (base 20718) is at level 4",
+    ),
+    Case(
       1,
       6,
       [18_359, 19_778, 37_245, 39_339, 18_578],

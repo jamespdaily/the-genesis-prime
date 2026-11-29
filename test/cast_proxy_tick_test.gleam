@@ -20,6 +20,7 @@
 
 import cast_support as support
 import client_tables
+import fixture_tables
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/game/cast/tick as cast_tick
@@ -2003,4 +2004,94 @@ pub fn restrictors_field_over_the_clients_rows_asks_eight_times_and_each_child_c
   assert removed == list.map(list.take(children, 14), cast_and_unit)
     as "stack group 1771 holds one snare of a caster on a unit: each child takes the snare the same caster's last child gave that unit off it (0x811), so the units found twice in a row lose the oldest each tick and the last tick's children keep theirs"
   Nil
+}
+
+pub fn augmented_blade_on_stacks_every_second_after_a_second_and_off_starts_the_removal_that_ends_with_the_last_stack_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Augmented Blade (Spell4 30896, base 30896) from the fixture's rows as the plans hold it,
+  // in the place of the planted base 3 ability. Rows (`table_rows -- Spell4Effects`):
+  // 210304 (delayTime 1000, tickTime 1000) stacks Kinetic Rage 79757 from 1000 ms after the
+  // go (delay, then tickTime), then each second; 136943 and 210350 take the toggle's cast and 79753 off at the
+  // second press; the Proxy 210340 starts 57357; 217946 starts 82838 one ms after 57357's
+  // go; Proxy 217944 starts 82839 every 500 ms, each taking a stack.
+  let tables = fixture_tables.shared()
+  let assert Ok(blade) =
+    spell_plan.spell_alone(
+      tables:,
+      sources: spell_plan.sources_of(tables:),
+      spell4_id: 46_935,
+      chain: [],
+    )
+    as "Spell4 46935 plans on its own"
+  let plans =
+    support.with_spells(plans: spell_tables.fixture_plans(), spells: [
+      Spell(..blade, spell4_base_id: Spell4BaseId(3)),
+    ])
+  let caster = support.caster()
+  let checked = fn(state, caster, at) {
+    cast.persisted(cast: state, caster:, now: support.at(ms: at))
+  }
+  let #(on_state, on_effects) =
+    support.press_as(
+      plans:,
+      state: cast_state.new(),
+      caster:,
+      bag: support.started_bag_index,
+      at: 0,
+    )
+  let #(on_state, on_steps, pending) =
+    support.run_timers_checked(
+      caster:,
+      state: on_state,
+      pending: support.due_of(effects: on_effects, now_ms: 0),
+      until_ms: 3499,
+      after: checked,
+    )
+  assert support.times_of(starts: support.starts_of(
+      steps: on_steps,
+      spell4_id: 79_757,
+    ))
+    == [2000, 3000]
+    as "row 210304: the first stack is one delay and one tickTime after the press, then one each second"
+  let #(off_state, off_effects) =
+    support.press_as(
+      plans:,
+      state: on_state,
+      caster:,
+      bag: support.started_bag_index,
+      at: 3500,
+    )
+  assert list.any(support.started_in(effects: off_effects), fn(start) {
+    start.spell4_id == 57_357
+  })
+    as "the second press starts 57357 (Proxy 210340)"
+  let #(_, off_steps, _) =
+    support.run_timers_checked(
+      caster:,
+      state: off_state,
+      pending: list.append(
+        pending,
+        support.due_of(effects: off_effects, now_ms: 3500),
+      ),
+      until_ms: 6501,
+      after: checked,
+    )
+  assert support.times_of(starts: support.starts_of(
+      steps: off_steps,
+      spell4_id: 82_838,
+    ))
+    == [3501]
+    as "row 217946: 82838 starts one ms after 57357's go"
+  assert support.times_of(starts: support.starts_of(
+      steps: off_steps,
+      spell4_id: 82_839,
+    ))
+    == [4001, 4501]
+    as "82838 ticks every 500 ms after its go and the removal ends with the last of the two stacks"
+  assert support.times_of(starts: support.starts_of(
+      steps: off_steps,
+      spell4_id: 79_757,
+    ))
+    == []
+    as "79753's Proxy is gone, so no third stack follows"
 }

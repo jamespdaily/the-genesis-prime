@@ -354,6 +354,116 @@ pub fn a_players_phased_cast_holds_at_each_go_the_hit_rows_that_go_names_test() 
     as "a go below 0 is none: dropping from the list would hand back go 0's rows"
 }
 
+pub fn fissure_starts_its_child_and_each_go_of_the_child_strikes_the_beasts_its_rectangle_holds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let assert Ok(proxy_row) =
+    spell4_effects.get(tables:, id: id.Spell4EffectsId(94_215))
+    as "the fixture holds Spell4Effects 94215"
+  assert spell_plan.proxy_named(tables:, effect: proxy_row) == 41_844
+    as "Spell4Effects 94215 of Fissure (Spell4 41843) is a Proxy that names child 41844 in dataBits00"
+  assert list.contains(
+    spell_tables.listed_effect_ids(spell: fixture_area(spell4_id: 41_843).spell),
+    94_215,
+  )
+    as "Fissure's plan lists the Proxy 94215"
+  // `table_rows -- TelegraphDamage 2996 2997 2998`: the rectangles are 2, 6 and 10 wide at
+  // gos 2, 1 and 0, 14 long, 1 m ahead. A unit is struck when its centre is within the half
+  // width plus its hit radius of the middle line. The Beast's hit radius is 3.0: A stands
+  // on the line 8 m ahead of the caster, B 5 m beside it (half width 3 + 3 reaches it) and
+  // C 7 m beside it (inside the 10 wide alone).
+  let child = fixture_area(spell4_id: 41_844)
+  let assert Some(row) = child.row as "Fissure's child has an area row"
+  let candidate = fn(unit_id, x) {
+    area.Candidate(
+      unit_id:,
+      at: area.Point(x:, z: -8.0),
+      hit_radius: 3.0,
+      missing_health: 0,
+    )
+  }
+  let beasts = [candidate(1, 0.0), candidate(2, 5.0), candidate(3, 7.0)]
+  let struck_at = fn(go) {
+    let assert Some(inside) = spell_area.inside(spell: child, phase: go)
+      as "the go has hit rows"
+    list.sort(
+      area.select_ordered(
+        candidates: beasts,
+        centre: area.Pose(at: area.Point(x: 0.0, z: 0.0), yaw: 0.0),
+        row:,
+        inside:,
+        seed: 0,
+      ),
+      int.compare,
+    )
+  }
+  assert struck_at(0) == [1, 2, 3] as "the 10 wide rectangle holds all three"
+  assert struck_at(1) == [1, 2] as "the 6 wide rectangle holds A and B"
+  assert struck_at(2) == [1] as "the 2 wide rectangle holds A alone"
+}
+
+pub fn flash_bangs_child_starts_on_the_closest_of_three_beasts_and_strikes_the_beasts_around_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let assert Ok(proxy_row) =
+    spell4_effects.get(tables:, id: id.Spell4EffectsId(60_807))
+    as "the fixture holds Spell4Effects 60807"
+  assert spell_plan.proxy_named(tables:, effect: proxy_row) == 47_202
+    as "Spell4Effects 60807 of Flash Bang (Spell4 32320) is a Proxy that names child 47202"
+  let parent = fixture_area(spell4_id: 32_320)
+  assert list.contains(
+    spell_tables.listed_effect_ids(spell: parent.spell),
+    60_807,
+  )
+    as "Flash Bang's plan lists the Proxy 60807"
+  // `table_rows -- Spell4AoeTargetConstraints 113`: targetCount 1, 0 to 20 m, nearest first
+  // (targetSelection 1). The Beasts stand 3, 4.2 and 13 m from the caster, the child's circle
+  // (`TelegraphDamage` 1766, radius 4) is centred on the Beast it starts on, and a Beast's
+  // hit radius of 3.0 counts: the first two are 3 m apart, the third 10.
+  let candidate = fn(unit_id, x, z) {
+    area.Candidate(
+      unit_id:,
+      at: area.Point(x:, z:),
+      hit_radius: 3.0,
+      missing_health: 0,
+    )
+  }
+  let beasts = [
+    candidate(1, 0.0, -3.0),
+    candidate(2, 3.0, -3.0),
+    candidate(3, 0.0, -13.0),
+  ]
+  let caster = area.Pose(at: area.Point(x: 0.0, z: 0.0), yaw: 0.0)
+  let assert Some(parent_row) = parent.row as "Flash Bang has an area row"
+  let assert Some(parent_inside) = spell_area.inside(spell: parent, phase: 0)
+    as "Flash Bang's go has an area"
+  assert area.select_ordered(
+      candidates: beasts,
+      centre: caster,
+      row: parent_row,
+      inside: parent_inside,
+      seed: 0,
+    )
+    == [1]
+    as "the row takes one target, the nearest Beast, whatever stands behind it"
+  let child = fixture_area(spell4_id: 47_202)
+  let assert Some(child_row) = child.row as "the child has an area row"
+  let assert Some(child_inside) = spell_area.inside(spell: child, phase: 0)
+    as "the child's first go has an area"
+  assert list.sort(
+      area.select_ordered(
+        candidates: beasts,
+        centre: area.Pose(at: area.Point(x: 0.0, z: -3.0), yaw: 0.0),
+        row: child_row,
+        inside: child_inside,
+        seed: 0,
+      ),
+      int.compare,
+    )
+    == [1, 2]
+    as "the child's first go names the Beast it started on and the one 3 m from it, not the third 10 m away"
+}
+
 pub fn a_cast_whose_phase_the_client_does_not_compare_holds_every_hit_row_at_each_go_test() -> Nil {
   use <- owned_test.run(60_000)
   // Discharge's spell 58832 is a channel of three pulses whose spellChannelFlags is 0
