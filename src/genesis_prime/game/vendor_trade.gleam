@@ -39,11 +39,9 @@ pub type Refusal {
 
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
-  case refusal {
-    NoItemRow(item2_id:) ->
-      "a held or stocked item has no row in the client's tables, or a row its price reads: Item2 "
-      <> int.to_string(item2_id.value)
-  }
+  let NoItemRow(item2_id:) = refusal
+  "a held or stocked item has no row in the client's tables, or a row its price reads: Item2 "
+  <> int.to_string(item2_id.value)
 }
 
 /// How a kind of trade words and codes the refusals of its window and player.

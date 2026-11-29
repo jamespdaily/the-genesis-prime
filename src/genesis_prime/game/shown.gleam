@@ -249,10 +249,7 @@ pub type Talkable {
 /// or `Error(Nil)` for another player's unit. A static object is alive and never in
 /// combat, which the client's click accepts (`0x14047a060`, `0x1403add00`): it checks
 /// the unit's life, disposition and range and not its unit type.
-pub fn talkable(
-  shown shown: Shown,
-  now_ms now_ms: Int,
-) -> Result(Talkable, Nil) {
+fn talkable(shown shown: Shown, now_ms now_ms: Int) -> Result(Talkable, Nil) {
   case shown {
     ShownPlayer(..) -> Error(Nil)
     ShownObject(

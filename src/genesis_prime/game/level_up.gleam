@@ -182,12 +182,10 @@ pub fn describe_no_fanfare(level level: Int) -> String {
 
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
-  case refusal {
-    AbovePlayerLevel(level:, player_level:) ->
-      "0x07A5 asks for the fanfare of level "
-      <> int.to_string(level)
-      <> ", but the player is level "
-      <> int.to_string(player_level)
-      <> ": the client sends its unit's own level or an earlier one, never a level above it"
-  }
+  let AbovePlayerLevel(level:, player_level:) = refusal
+  "0x07A5 asks for the fanfare of level "
+  <> int.to_string(level)
+  <> ", but the player is level "
+  <> int.to_string(player_level)
+  <> ": the client sends its unit's own level or an earlier one, never a level above it"
 }

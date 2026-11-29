@@ -1446,15 +1446,13 @@ fn took_in(
   asker asker: Asker,
   picture picture: Picture,
 ) -> Taken {
-  let taken =
-    quest.take(
-      asked: character_intent_support.quest(message: message, body: body),
-      asker: asker,
-      standing: quest_request_support.standing(),
-      facts: shown.facts(picture:, now_ms: 0),
-      tables: character_tables.shared(),
-      now_ms: 0,
-      logged: set.new(),
-    )
-  taken
+  quest.take(
+    asked: character_intent_support.quest(message: message, body: body),
+    asker: asker,
+    standing: quest_request_support.standing(),
+    facts: shown.facts(picture:, now_ms: 0),
+    tables: character_tables.shared(),
+    now_ms: 0,
+    logged: set.new(),
+  )
 }

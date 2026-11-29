@@ -90,17 +90,15 @@ fn took(
   body body: BitArray,
   asker asker: Asker,
 ) -> Taken {
-  let taken =
-    quest.take(
-      asked: character_intent_support.quest(message:, body:),
-      asker: asker,
-      standing: quest_request_support.standing(),
-      facts: dict.new(),
-      tables: character_tables.shared(),
-      now_ms: 0,
-      logged: set.new(),
-    )
-  taken
+  quest.take(
+    asked: character_intent_support.quest(message:, body:),
+    asker: asker,
+    standing: quest_request_support.standing(),
+    facts: dict.new(),
+    tables: character_tables.shared(),
+    now_ms: 0,
+    logged: set.new(),
+  )
 }
 
 /// A request that is answered with nothing: one warning line naming the quest, and the
@@ -580,24 +578,22 @@ fn talked_to_walker_again(
   let assert Ok(body) =
     interaction_request.encode(InteractionRequest(unit_id: 40, kind: 37))
     as "a unit id and a 7-bit kind fit the message"
-  let taken =
-    interaction.take(
-      asked: character_intent_support.interaction(
-        message: interaction.Requested,
-        body: body,
-      ),
-      player: quest_request_support.standing(),
-      facts: shown.facts(
-        picture: vendor_support.picture_with_walker(gap: 1.0),
-        now_ms: 0,
-      ),
-      tables: tables,
-      vendors: vendor_support.stocking(creature_ids: []),
-      offers: fn(creature) { quest.offers(tables:, asker: held, creature:) },
-      talk_targets: fn(_, _) { False },
-      logged: logged,
-    )
-  taken
+  interaction.take(
+    asked: character_intent_support.interaction(
+      message: interaction.Requested,
+      body: body,
+    ),
+    player: quest_request_support.standing(),
+    facts: shown.facts(
+      picture: vendor_support.picture_with_walker(gap: 1.0),
+      now_ms: 0,
+    ),
+    tables: tables,
+    vendors: vendor_support.stocking(creature_ids: []),
+    offers: fn(creature) { quest.offers(tables:, asker: held, creature:) },
+    talk_targets: fn(_, _) { False },
+    logged: logged,
+  )
 }
 
 fn assert_opens(taken: interaction.Taken, what what: String) -> Nil {
