@@ -59,7 +59,6 @@ import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
-import gleam/dynamic.{type Dynamic}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -1053,16 +1052,6 @@ pub fn log(
   text text: String,
 ) -> Effect(ConnectionEffect(Request)) {
   client_connection.log(about: about_of(session), level:, text:)
-}
-
-/// A log line of the connection whose text `text` takes the words `value` weighs.
-pub fn log_weighed(
-  session session: Session,
-  level level: step.LogLevel,
-  value value: Dynamic,
-  text text: fn(Int) -> String,
-) -> Effect(ConnectionEffect(Request)) {
-  OwnEffect(step.LogWeighed(level:, about: about_of(session), value:, text:))
 }
 
 /// What a log line of the connection is about: the connection, the peer and

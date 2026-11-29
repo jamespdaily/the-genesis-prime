@@ -31,6 +31,7 @@ import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/result
+import intent_support
 import message_support
 import owned_test
 
@@ -271,15 +272,11 @@ fn rows() -> List(Row) {
   ]
 }
 
-fn cut_short(body: BitArray) -> BitArray {
-  let assert Ok(shorter) =
-    bit_array.slice(body, 0, bit_array.byte_size(body) - 1)
-    as "a body with a byte to cut"
-  shorter
-}
-
 fn cut_decode(row: Row) -> Result(link.Intent, link.Refusal) {
-  link.decode(message_id: row.message_id, body: cut_short(row.body))
+  link.decode(
+    message_id: row.message_id,
+    body: intent_support.cut_short(row.body),
+  )
 }
 
 pub fn every_row_of_the_routing_table_the_link_owns_decodes_to_its_intent_or_is_refused_by_its_own_id_test() -> Nil {

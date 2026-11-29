@@ -1140,8 +1140,8 @@ pub fn facts_hold_the_talkable_creatures_and_objects_as_of_the_units_now_test() 
   let assert Ok(shown.Creature(talkable: moving)) = dict.get(facts, 1)
     as "a running creature is held as a creature"
   assert moving.place
-    == creature_path.place_at(path: running_path, now_ms: 2000)
-    as "a creature running at 10 a second from 1000 ms is 10 along after a second"
+    == start_place.moved(place: start, x: 0.0, y: 0.0, z: -13.0)
+    as "a creature running at 10 a second from 1000 ms is 10 along from its start (z -3) after a second, at z -13"
   assert moving.alive as "a creature that lives is alive"
   assert moving.hit_radius == 3.0 as "the radius is its display's"
   let assert Ok(shown.Creature(talkable: dead)) = dict.get(facts, 2)

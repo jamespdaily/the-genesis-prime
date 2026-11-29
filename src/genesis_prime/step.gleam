@@ -42,7 +42,6 @@ import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/spawn_source.{type SpawnSource}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
-import gleam/dynamic.{type Dynamic}
 import gleam/option.{type Option, None}
 
 /// A rule as its shell runs it. `name` is the rule's module path, which a
@@ -301,20 +300,7 @@ pub type ConnectionEffect(request) {
   /// Remove this connection's process from the group at `address`; nothing
   /// happens when it is not a member.
   LeaveGroup(address: Address)
-  /// Write a log line whose text takes the size of `value`: the shell counts the
-  /// words `value` takes copied whole to another heap and writes `text` of that
-  /// count. `value` comes from `erased`.
-  LogWeighed(
-    level: LogLevel,
-    about: About,
-    value: Dynamic,
-    text: fn(Int) -> String,
-  )
 }
-
-/// `value` as the shell takes it to be weighed, with no change to it.
-@external(erlang, "gleam_stdlib", "identity")
-pub fn erased(value: a) -> Dynamic
 
 /// What only a service carries out.
 pub type ServiceEffect(outgoing) {

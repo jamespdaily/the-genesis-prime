@@ -807,26 +807,15 @@ fn world_character_intent(
             facts: dict.new(),
             intent:,
           )
-        True -> {
-          let facts =
-            shown.facts(picture: entered.shown, now_ms: now.monotonic_ms)
-          logged_before(
-            handled: character_intent(
-              session:,
-              now:,
-              holder:,
-              entered:,
-              facts:,
-              intent:,
-            ),
-            effect: connection_state.log_weighed(
-              session:,
-              level: LogDebug,
-              value: step.erased(facts),
-              text: fn(words) { shown.describe_size(facts:, words:) },
-            ),
+        True ->
+          character_intent(
+            session:,
+            now:,
+            holder:,
+            entered:,
+            facts: shown.facts(picture: entered.shown, now_ms: now.monotonic_ms),
+            intent:,
           )
-        }
       }
   }
 }
@@ -906,21 +895,6 @@ fn character_intent(
         facts:,
         asked:,
       )
-  }
-}
-
-/// What the connection goes on with, with `effect` written before the effects the
-/// message had.
-fn logged_before(
-  handled handled: client_connection.Handled(Session),
-  effect effect: step.Effect(step.ConnectionEffect(client_connection.Request)),
-) -> client_connection.Handled(Session) {
-  case handled {
-    Continue(session, written) -> Continue(session, [effect, ..written])
-    client_connection.Asking(session, written, ask) ->
-      client_connection.Asking(session, [effect, ..written], ask)
-    client_connection.Done(session, written) ->
-      client_connection.Done(session, [effect, ..written])
   }
 }
 
@@ -1067,7 +1041,6 @@ fn superseded_dropped(
         | OwnEffect(step.LeaveGroup(..))
         | step.Watch(..)
         | step.Unwatch(..)
-        | OwnEffect(step.LogWeighed(..))
         | step.Log(..)
         | step.Stop -> Error(Nil)
       }

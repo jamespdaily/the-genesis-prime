@@ -245,13 +245,13 @@ pub type Talkable {
   )
 }
 
-/// The shown creature or object as a click on it reads it, at monotonic time `now_ms`,
-/// or `Error(Nil)` for another player's unit. A static object is alive and never in
+/// The unit as a click on it reads it, at monotonic time `now_ms`; another player's
+/// unit is `AnotherPlayer`. A static object is alive and never in
 /// combat, which the client's click accepts (`0x14047a060`, `0x1403add00`): it checks
 /// the unit's life, disposition and range and not its unit type.
-fn talkable(shown shown: Shown, now_ms now_ms: Int) -> Result(Talkable, Nil) {
+fn fact_of(shown shown: Shown, now_ms now_ms: Int) -> Fact {
   case shown {
-    ShownPlayer(..) -> Error(Nil)
+    ShownPlayer(..) -> AnotherPlayer
     ShownObject(
       creature_id:,
       faction_id:,
@@ -261,7 +261,7 @@ fn talkable(shown shown: Shown, now_ms now_ms: Int) -> Result(Talkable, Nil) {
       hostile_to:,
       ..,
     ) ->
-      Ok(Talkable(
+      Object(Talkable(
         creature_id:,
         faction_id:,
         checklist_index:,
@@ -280,7 +280,7 @@ fn talkable(shown shown: Shown, now_ms now_ms: Int) -> Result(Talkable, Nil) {
       hostile_to:,
       ..,
     ) ->
-      Ok(Talkable(
+      Creature(Talkable(
         creature_id:,
         faction_id:,
         checklist_index:,
@@ -309,24 +309,7 @@ pub type Facts =
 
 /// The facts of every unit of the picture at monotonic time `now_ms`.
 pub fn facts(picture picture: Picture, now_ms now_ms: Int) -> Facts {
-  dict.map_values(picture, fn(_, shown) {
-    case shown, talkable(shown:, now_ms:) {
-      ShownObject(..), Ok(talkable) -> Object(talkable:)
-      ShownCreature(..), Ok(talkable) -> Creature(talkable:)
-      ShownPlayer(..), _ | _, Error(Nil) -> AnotherPlayer
-    }
-  })
-}
-
-/// The line that says how big the facts are: how many units they hold and how many
-/// words (`words`) they take copied whole to another heap, which the load run reads
-/// to size what each message of the character's carries. The shell counts the words.
-pub fn describe_size(facts facts: Facts, words words: Int) -> String {
-  "facts of "
-  <> int.to_string(dict.size(facts))
-  <> " units hold "
-  <> int.to_string(words)
-  <> " words"
+  dict.map_values(picture, fn(_, shown) { fact_of(shown:, now_ms:) })
 }
 
 /// The faction of a character, by its Faction2 id (Dominion 166, Exile 167), or

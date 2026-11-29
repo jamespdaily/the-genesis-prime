@@ -76,11 +76,6 @@ pub fn now() -> Now {
 @external(erlang, "genesis_prime_step_runtime_ffi", "unique_id")
 pub fn unique_id() -> Int
 
-/// How many words `value` takes copied whole to another heap
-/// (`erts_debug:flat_size`).
-@external(erlang, "erts_debug", "flat_size")
-pub fn words(value: Dynamic) -> Int
-
 /// Writes a log line through Erlang's logger, each known field of its who and
 /// where as a metadata key of its own.
 @external(erlang, "genesis_prime_step_runtime_ffi", "log")

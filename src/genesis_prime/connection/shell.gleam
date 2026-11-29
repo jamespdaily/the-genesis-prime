@@ -922,10 +922,6 @@ fn carry_effect(
           )
       }
     }
-    OwnEffect(step.LogWeighed(level:, about:, value:, text:)) -> {
-      runtime.log(level, text(runtime.words(value)), about)
-      carry(connection:, running:, effects: later, then:, closing:)
-    }
     step.Log(line:) -> {
       runtime.log(line.level, line.text, line.about)
       carry(connection:, running:, effects: later, then:, closing:)
