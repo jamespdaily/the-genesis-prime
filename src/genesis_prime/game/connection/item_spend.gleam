@@ -216,7 +216,7 @@ fn released(
       status: InWorld(holder:, entered: world_entry.Entered(..entered, cast:)),
     )
   let #(session, spent) =
-    carried(handled: connection_character.taken(
+    connection_character.written(handled: connection_character.taken(
       session:,
       now:,
       message: character_message.ItemsSpent(items:, frames: case frame {
@@ -227,17 +227,6 @@ fn released(
   let #(session, released) = release(session, now, effects)
   let #(session, settled) = connection_objective.settled(session:, now:)
   Continue(session, list.flatten([spent, released, settled]))
-}
-
-/// The effects of a step of the character that asks and ends nothing.
-fn carried(
-  handled handled: client_connection.Handled(Session),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case handled {
-    Continue(session, effects) -> #(session, effects)
-    client_connection.Asking(..) | client_connection.Done(..) ->
-      panic as "the character asked or ended the connection on the items a spend left"
-  }
 }
 
 /// The spend is not saved: the cast is cancelled with 0x7fc result 1, an outside failure

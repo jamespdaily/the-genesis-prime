@@ -663,6 +663,22 @@ pub fn delivered(
   }
 }
 
+/// The effects of a step of the character that only writes: a step that asks or ends the
+/// connection is a bug where the caller takes an event of the unit or a spend, since only the end
+/// of an input asks.
+pub fn written(
+  handled handled: Handled(Session),
+) -> #(
+  Session,
+  List(step.Effect(step.ConnectionEffect(client_connection.Request))),
+) {
+  case handled {
+    Continue(session, effects) -> #(session, effects)
+    client_connection.Asking(..) | Done(..) ->
+      panic as "a step of the character that takes an event of the unit or a spend asked or ended the connection: only the end of an input asks"
+  }
+}
+
 /// The store's answer to the ask of the character that left the player in the world waiting (a
 /// turn-in, an item move, a buy, a sale, a currency set): the character takes it by its ask
 /// table (a store that could not answer ends the connection with reason 8), and the player is in

@@ -87,8 +87,8 @@ import genesis_prime/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/shared/amp_spec
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/copy.{
-  BarsChanged, BarsKind, GearChanged, GearKind, ItemsChanged, ItemsKind,
-  LevelChanged, LevelKind, QuestsChanged, QuestsKind,
+  BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
+  QuestsChanged,
 }
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/loadout.{type Loadout}
@@ -661,28 +661,18 @@ fn bars_saved(
       #(State(..state, barrier:), list.append(logs, released(release:)))
     }
     True -> {
-      let #(barrier, revision) =
-        barrier.sent(barrier: state.barrier, kind: BarsKind)
+      let #(state, out, wait) =
+        copy_sent(state:, change: BarsChanged(bars:), before: answer)
       let #(barrier, release) =
         barrier.intent_decided(
-          barrier:,
+          barrier: state.barrier,
           seq:,
-          waits: [Wait(kind: BarsKind, revision:, before: answer)],
+          waits: [wait],
           frames: [],
         )
       #(
         State(..state, barrier:),
-        list.flatten([
-          logs,
-          [
-            ToUnit(unit_message.Copy(
-              revision:,
-              change: BarsChanged(bars:),
-              before: answer,
-            )),
-          ],
-          released(release:),
-        ]),
+        list.flatten([logs, [out], released(release:)]),
       )
     }
   }
@@ -816,6 +806,22 @@ fn writing(
   }
 }
 
+/// The next revision of the kind of `change` counted, and the copy of it for the unit with the
+/// frames `before` for it to write first, with the wait an intent has on it.
+fn copy_sent(
+  state state: State,
+  change change: copy.Change,
+  before before: List(Frame),
+) -> #(State, Out, Wait) {
+  let kind = copy.kind_of(change:)
+  let #(counted, revision) = barrier.sent(barrier: state.barrier, kind:)
+  #(
+    State(..state, barrier: counted),
+    ToUnit(unit_message.Copy(revision:, change:, before:)),
+    Wait(kind:, revision:, before:),
+  )
+}
+
 /// The moves of the deadline timer, the copy of the quests the unit reads when what it reads
 /// changed (with the wait an intent has on it), and the units to take out of sight: the outs
 /// that follow the frames.
@@ -829,21 +835,9 @@ fn tail_outs(
   let #(state, copied, waits) = case current != state.sent_quests {
     False -> #(state, [], [])
     True -> {
-      let #(barrier, revision) =
-        barrier.sent(barrier: state.barrier, kind: QuestsKind)
-      #(
-        State(..state, barrier:, sent_quests: current),
-        [
-          ToUnit(
-            unit_message.Copy(
-              revision:,
-              change: QuestsChanged(quests: current),
-              before: [],
-            ),
-          ),
-        ],
-        [Wait(kind: QuestsKind, revision:, before: [])],
-      )
+      let #(state, out, wait) =
+        copy_sent(state:, change: QuestsChanged(quests: current), before: [])
+      #(State(..state, sent_quests: current), [out], [wait])
     }
   }
   let released =
@@ -1449,21 +1443,33 @@ fn start_turn_in(
   let #(logs, frames) = trade_effects(effects:)
   let #(state, written) = writing(state:, frames:)
   let count = quest_turn_in.entropy_needed(turn_in:, tables: rules.tables)
-  let #(state, next) = case count > 0 {
+  let #(state, next) =
+    draws_or(
+      state:,
+      count:,
+      waiting: character.WaitingTurnIn(turn_in:, facts:, seq:),
+      otherwise: fn(state) {
+        ask_turn_in(state:, rules:, now:, turn_in:, facts:, seq:, entropy: <<>>)
+      },
+    )
+  #(state, list.flatten([logs, written, next]))
+}
+
+/// The host is asked for the `count` values of its stream that `waiting` needs; with none needed
+/// `otherwise` goes on at once.
+fn draws_or(
+  state state: State,
+  count count: Int,
+  waiting waiting: character.Waiting,
+  otherwise otherwise: fn(State) -> #(State, List(Out)),
+) -> #(State, List(Out)) {
+  case count > 0 {
     True -> #(
-      State(
-        ..state,
-        rolling: Some(character.Rolling(
-          count:,
-          waiting: character.WaitingTurnIn(turn_in:, facts:, seq:),
-        )),
-      ),
+      State(..state, rolling: Some(character.Rolling(count:, waiting:))),
       [Draw(count:)],
     )
-    False ->
-      ask_turn_in(state:, rules:, now:, turn_in:, facts:, seq:, entropy: <<>>)
+    False -> otherwise(state)
   }
-  #(state, list.flatten([logs, written, next]))
 }
 
 /// The host drew the entropy the turn-in being rolled needs: the store is asked.
@@ -1711,22 +1717,12 @@ fn wearer_of(
   rules rules: Rules,
   place place: start_place.Place,
 ) -> equip_requirement.Wearer {
-  let level = state.loaded.level
+  let asker = asker_of(state:, rules:, place:)
   equip_requirement.Wearer(
     faction_id: state.loaded.faction_id,
-    level:,
-    player: prerequisite.player_of(
-      tables: rules.tables,
-      character: state.loaded,
-      world_id: start_place.world_id(place),
-      zone: start_place.world_zone_id(place),
-      level:,
-    ),
-    checker: prerequisite.Checker(
-      items: state.items,
-      book: ability_book.bag(loadout: rules.loadout, level:),
-      world_difficulty: prerequisite.world_difficulty,
-    ),
+    level: state.loaded.level,
+    player: asker.player,
+    checker: asker.checker,
     item_proficiencies: character_state.item_proficiencies(
       tables: rules.tables,
       class_id: state.loaded.class_id,
@@ -1747,17 +1743,11 @@ fn asks_items(
 fn inventory_effects(
   effects effects: List(inventory.Effect),
 ) -> #(List(Out), List(Frame)) {
-  #(
-    list.filter_map(effects, fn(effect) {
+  trade_effects(
+    effects: list.map(effects, fn(effect) {
       case effect {
-        inventory.Log(level:, text:) -> Ok(Log(level:, text:))
-        inventory.Send(..) -> Error(Nil)
-      }
-    }),
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        inventory.Send(frame:) -> Ok(frame)
-        inventory.Log(..) -> Error(Nil)
+        inventory.Send(frame:) -> vendor_trade.Send(frame:)
+        inventory.Log(level:, text:) -> vendor_trade.Log(level:, text:)
       }
     }),
   )
@@ -1934,22 +1924,15 @@ fn purchase_decided(
     }
     Ok(vendor_purchase.Asks(purchase:, logged:)) -> {
       let state = State(..state, logged:)
-      let count =
-        vendor_purchase.entropy_needed(purchase:, tables: rules.tables)
-      let #(state, next) = case count > 0 {
-        True -> #(
-          State(
-            ..state,
-            rolling: Some(character.Rolling(
-              count:,
-              waiting: character.WaitingPurchase(purchase:, facts:, seq:),
-            )),
-          ),
-          [Draw(count:)],
+      let #(state, next) =
+        draws_or(
+          state:,
+          count: vendor_purchase.entropy_needed(purchase:, tables: rules.tables),
+          waiting: character.WaitingPurchase(purchase:, facts:, seq:),
+          otherwise: fn(state) {
+            ask_purchase(state:, rules:, purchase:, facts:, seq:, entropy: <<>>)
+          },
         )
-        False ->
-          ask_purchase(state:, rules:, purchase:, facts:, seq:, entropy: <<>>)
-      }
       #(state, list.append(before, next))
     }
     Error(refusal) -> #(
@@ -2127,25 +2110,19 @@ fn items_timer(
 }
 
 /// The unit is given the items the character holds, with the frames `before` for it to write
-/// first: the next revision of the items, and the wait an intent has on it.
+/// first.
 fn items_copied(
   state state: State,
   items items: List(HeldItem),
   before before: List(Frame),
 ) -> #(State, List(Out), List(Wait)) {
-  let #(counted, revision) =
-    barrier.sent(barrier: state.barrier, kind: ItemsKind)
-  #(
-    State(..state, barrier: counted),
-    [
-      ToUnit(unit_message.Copy(revision:, change: ItemsChanged(items:), before:)),
-    ],
-    [Wait(kind: ItemsKind, revision:, before:)],
-  )
+  let #(state, out, wait) =
+    copy_sent(state:, change: ItemsChanged(items:), before:)
+  #(state, [out], [wait])
 }
 
 /// The unit is given what the worn items give at the character's level when that is not what it
-/// was last given: the next revision of the gear, and the wait an intent has on it.
+/// was last given.
 fn gear_copied(
   state state: State,
   rules rules: Rules,
@@ -2159,21 +2136,9 @@ fn gear_copied(
   case worn == state.gear {
     True -> #(state, [], [])
     False -> {
-      let #(counted, revision) =
-        barrier.sent(barrier: state.barrier, kind: GearKind)
-      #(
-        State(..state, gear: worn, barrier: counted),
-        [
-          ToUnit(
-            unit_message.Copy(
-              revision:,
-              change: GearChanged(gear: worn),
-              before: [],
-            ),
-          ),
-        ],
-        [Wait(kind: GearKind, revision:, before: [])],
-      )
+      let #(state, out, wait) =
+        copy_sent(state:, change: GearChanged(gear: worn), before: [])
+      #(State(..state, gear: worn), [out], [wait])
     }
   }
 }

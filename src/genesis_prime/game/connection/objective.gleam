@@ -17,7 +17,7 @@
 ////   taken in `connection`); `Completing` is the one that asks, at the end of each input.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{type Request, Continue}
+import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/departures
@@ -101,7 +101,7 @@ pub fn settled(
   case connection_state.entered_of(session.status) {
     None -> #(session, [])
     Some(entered) ->
-      handled(handled: connection_character.taken(
+      connection_character.written(handled: connection_character.taken(
         session:,
         now:,
         message: character_message.HeldChanged(
@@ -120,7 +120,7 @@ fn told(
   case connection_state.entered_of(session.status) {
     None -> #(session, [])
     Some(entered) ->
-      handled(handled: connection_character.taken(
+      connection_character.written(handled: connection_character.taken(
         session:,
         now:,
         message: character_message.Event(
@@ -129,15 +129,5 @@ fn told(
           event:,
         ),
       ))
-  }
-}
-
-fn handled(
-  handled handled: client_connection.Handled(Session),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case handled {
-    Continue(session, effects) -> #(session, effects)
-    client_connection.Asking(..) | client_connection.Done(..) ->
-      panic as "an event of the unit asked or ended the connection: only the end of an input asks"
   }
 }
