@@ -20,6 +20,7 @@
 import dropped_support
 import genesis_prime/game/dropped
 import genesis_prime/game/intent/link
+import genesis_prime/game/intent/reader
 import genesis_prime/game/routing.{InsideWorldMessage, OnItsOwn}
 import genesis_prime/message/create_character.{CreateCharacter}
 import genesis_prime/message/delete_character.{DeleteCharacter}
@@ -272,11 +273,19 @@ fn rows() -> List(Row) {
   ]
 }
 
-fn cut_decode(row: Row) -> Result(link.Intent, link.Refusal) {
-  link.decode(
-    message_id: row.message_id,
-    body: intent_support.cut_short(row.body),
-  )
+/// What the link makes of the row's body cut short: the shared reader's refusal,
+/// which is the only refusal of a message of one frame.
+fn cut_decode(row: Row) -> Result(link.Intent, reader.Refusal) {
+  case
+    link.decode(
+      message_id: row.message_id,
+      body: intent_support.cut_short(row.body),
+    )
+  {
+    Ok(intent) -> Ok(intent)
+    Error(link.Unread(refusal)) -> Error(refusal)
+    Error(_) -> panic as "a body cut short is no carrier's refusal"
+  }
 }
 
 pub fn every_row_of_the_routing_table_the_link_owns_decodes_to_its_intent_or_is_refused_by_its_own_id_test() -> Nil {
@@ -290,7 +299,10 @@ pub fn every_row_of_the_routing_table_the_link_owns_decodes_to_its_intent_or_is_
     case row.cut {
       NothingToCut -> Nil
       Refused -> {
-        assert refused_as_undecoded(cut_decode(row), row.message_id)
+        assert intent_support.refused_as_undecoded(
+          cut_decode(row),
+          row.message_id,
+        )
           as { named <> " cut short is refused under its own id" }
       }
     }
@@ -310,17 +322,4 @@ pub fn every_row_of_the_routing_table_the_link_owns_decodes_to_its_intent_or_is_
   assert owned
     == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
     as "the link's rows of the routing table are the rows of this test"
-  assert link.decode(message_id: 0x0167, body: <<>>)
-    == Error(link.NotTheLinks(message_id: 0x0167))
-    as "0x0167, the sale of junk, has an empty body and is the character's, not the link's"
-}
-
-fn refused_as_undecoded(
-  outcome: Result(link.Intent, link.Refusal),
-  message_id: Int,
-) -> Bool {
-  case outcome {
-    Error(link.NotDecoded(undecoded)) -> undecoded.message_id == message_id
-    _ -> False
-  }
 }

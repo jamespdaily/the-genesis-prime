@@ -13,8 +13,6 @@
 //// genesis_prime/game/movement, `Camp`, `Cast`), so a feature cannot
 //// be given another feature's message.
 
-import genesis_prime/client_connection.{type Undecoded}
-import genesis_prime/connection/frame
 import genesis_prime/game/dash.{type Kind} as dash_rule
 import genesis_prime/game/intent/reader
 import genesis_prime/message/ability_hold.{type AbilityHold}
@@ -105,38 +103,26 @@ pub type Cast {
   Answered(answer: ClientSideInteractionResult)
 }
 
-/// Why a body is not an intent of the unit.
-pub type Refusal {
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: Undecoded)
-  /// A message the unit does not take: another owner's, or none the client
-  /// sends.
-  NotTheUnits(message_id: Int)
-}
-
 /// The intent a body holds, read by the reader of the message its id names
 /// (`client_message.decode`).
 pub fn decode(
   message_id message_id: Int,
   body body: BitArray,
-) -> Result(Intent, Refusal) {
-  use message <- result.try(
-    reader.read(
-      message_id:,
-      body:,
-      undecoded: NotDecoded,
-      unknown: fn(message_id) { NotTheUnits(message_id:) },
-    ),
-  )
+) -> Result(Intent, reader.Refusal) {
+  use message <- result.try(reader.read_by(
+    owner: reader.Unit,
+    message_id:,
+    body:,
+  ))
   intent_of(message:)
 }
 
-/// The intent of a message that decoded, or the refusal when the unit does not
-/// take it. The messages of the other owners are listed, so a message added to
-/// the client's set is a compile error here until its owner is named.
+/// The intent of a message this owner's shared list names (`reader.owner_of`),
+/// or the refusal for any other: a message the list gives this owner and this
+/// case does not name is refused here, and the owners' tests read every one.
 fn intent_of(
   message message: client_message.ClientMessage,
-) -> Result(Intent, Refusal) {
+) -> Result(Intent, reader.Refusal) {
   case message {
     client_message.PlayerMovement(message: moves) ->
       Ok(Moving(PlayerMoved(moves:)))
@@ -178,63 +164,10 @@ fn intent_of(
       Ok(Dashing(kind: dash_rule.Knockdown, direction: dash.direction))
     client_message.DashPress(message: press) ->
       Ok(Dashing(kind: dash_rule.Press, direction: press.direction))
-    client_message.Ping(..)
-    | client_message.Pong(..)
-    | client_message.CloseNotice(..)
-    | client_message.LoginRequest(..)
-    | client_message.GameHelloReply(..)
-    | client_message.CharacterSelectStart(..)
-    | client_message.RealmSelectStart(..)
-    | client_message.ClientWrapper(..)
-    | client_message.WorldMessage(..)
-    | client_message.CreateCharacter(..)
-    | client_message.CreateCharacterCarrier(..)
-    | client_message.PlayCharacter(..)
-    | client_message.DeleteCharacter(..)
-    | client_message.RenameCharacter(..)
-    | client_message.ChooseRealm(..)
-    | client_message.QuestAccept(..)
-    | client_message.QuestTurnIn(..)
-    | client_message.QuestRetry(..)
-    | client_message.QuestAbandon(..)
-    | client_message.QuestMention(..)
-    | client_message.QuestIgnore(..)
-    | client_message.QuestTrack(..)
-    | client_message.SendChatLine(..)
-    | client_message.SendWhisper(..)
-    | client_message.ItemMove(..)
-    | client_message.ItemSplit(..)
-    | client_message.ItemDelete(..)
-    | client_message.ActionSetSave(..)
-    | client_message.ReplayLevelUp(..)
-    | client_message.WatchdogReport(..)
-    | client_message.FrameTimeReport(..)
-    | client_message.NetworkReport(..)
-    | client_message.GraphicsReport(..)
-    | client_message.StatisticEvent(..)
-    | client_message.PreGameActivity(..)
-    | client_message.ClientOption(..)
-    | client_message.ScanbotRequest(..)
-    | client_message.OwnAuctionsRequest(..)
-    | client_message.OwnCommodityOrdersRequest(..)
-    | client_message.CreddExchangeRequest(..)
-    | client_message.TradeCancel(..)
-    | client_message.InputKeySetRequest(..)
-    | client_message.InteractionRequest(..)
-    | client_message.DialogResponsesShown(..)
-    | client_message.VendorPurchase(..)
-    | client_message.VendorSale(..)
-    | client_message.VendorBuyback(..)
-    | client_message.VendorSellJunk(..) ->
-      Error(NotTheUnits(message_id: client_message.message_id(message)))
-  }
-}
-
-/// A sentence that says what the client sent that is refused, for the log.
-pub fn describe(refusal refusal: Refusal) -> String {
-  case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
-    NotTheUnits(message_id:) ->
-      frame.message_text(message_id:) <> " is not a message of the unit"
+    other ->
+      Error(reader.NotTheOwners(
+        owner: reader.Unit,
+        message_id: client_message.message_id(other),
+      ))
   }
 }

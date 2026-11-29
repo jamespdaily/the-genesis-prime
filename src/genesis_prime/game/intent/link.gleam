@@ -10,7 +10,7 @@
 ////                                  that is not the link's
 //// ```
 
-import genesis_prime/client_connection.{type Undecoded}
+import genesis_prime/client_connection
 import genesis_prime/connection/frame.{type FrameError}
 import genesis_prime/game/dropped
 import genesis_prime/game/intent/reader
@@ -49,15 +49,13 @@ pub type Intent {
 
 /// Why a body is not an intent of the link.
 pub type Refusal {
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: Undecoded)
+  /// The shared reader's refusal: a body the client's own reader would refuse,
+  /// or a message that is not the link's.
+  Unread(refusal: reader.Refusal)
   /// A 0x025C that holds no whole frame.
   CarrierHoldsNoFrame(error: FrameError)
   /// A 0x025C that holds another message than 0x025B.
   CarrierHolds(message_id: Int)
-  /// A message the link does not take: another owner's, or none the client
-  /// sends.
-  NotTheLinks(message_id: Int)
 }
 
 /// The intent a body holds, read by the reader of the message its id names
@@ -67,19 +65,15 @@ pub fn decode(
   body body: BitArray,
 ) -> Result(Intent, Refusal) {
   use message <- result.try(
-    reader.read(
-      message_id:,
-      body:,
-      undecoded: NotDecoded,
-      unknown: fn(message_id) { NotTheLinks(message_id:) },
-    ),
+    reader.read_by(owner: reader.Link, message_id:, body:)
+    |> result.map_error(Unread),
   )
   intent_of(message:)
 }
 
-/// The intent of a message that decoded, or the refusal when the link does not
-/// take it. The messages of the other owners are listed, so a message added to
-/// the client's set is a compile error here until its owner is named.
+/// The intent of a message this owner's shared list names (`reader.owner_of`),
+/// or the refusal for any other: a message the list gives this owner and this
+/// case does not name is refused here, and the owners' tests read every one.
 fn intent_of(
   message message: client_message.ClientMessage,
 ) -> Result(Intent, Refusal) {
@@ -120,57 +114,13 @@ fn intent_of(
       Ok(Dropped(dropped.Trade(cancel:)))
     client_message.InputKeySetRequest(message: request) ->
       Ok(Dropped(dropped.InputKeySet(request:)))
-    client_message.Ping(..)
-    | client_message.Pong(..)
-    | client_message.CloseNotice(..)
-    | client_message.LoginRequest(..)
-    | client_message.RealmSelectStart(..)
-    | client_message.ClientWrapper(..)
-    | client_message.CreateCharacter(..)
-    | client_message.ChooseRealm(..)
-    | client_message.QuestAccept(..)
-    | client_message.QuestTurnIn(..)
-    | client_message.QuestRetry(..)
-    | client_message.QuestAbandon(..)
-    | client_message.QuestMention(..)
-    | client_message.QuestIgnore(..)
-    | client_message.QuestTrack(..)
-    | client_message.ClientControlEchoed(..)
-    | client_message.TerrainLoaded(..)
-    | client_message.CampRequest(..)
-    | client_message.CampFinished(..)
-    | client_message.PlayerMovement(..)
-    | client_message.WorldZoneChanged(..)
-    | client_message.WorldEntryOptions(..)
-    | client_message.MoveSpeedSetting(..)
-    | client_message.ImpactSeverity(..)
-    | client_message.FellBelowFloor(..)
-    | client_message.SendChatLine(..)
-    | client_message.SendWhisper(..)
-    | client_message.CastAbility(..)
-    | client_message.CastActivate(..)
-    | client_message.ItemUse(..)
-    | client_message.CastObjectiveAbility(..)
-    | client_message.ClientActivateUnit(..)
-    | client_message.AbilityHold(..)
-    | client_message.ItemMove(..)
-    | client_message.ItemSplit(..)
-    | client_message.ItemDelete(..)
-    | client_message.ActionSetSave(..)
-    | client_message.Dash(..)
-    | client_message.DashPress(..)
-    | client_message.InnateIndexChosen(..)
-    | client_message.ReplayLevelUp(..)
-    | client_message.CancelCast(..)
-    | client_message.ClientSideInteractionResult(..)
-    | client_message.ChooseResurrection(..)
-    | client_message.InteractionRequest(..)
-    | client_message.DialogResponsesShown(..)
-    | client_message.VendorPurchase(..)
-    | client_message.VendorSale(..)
-    | client_message.VendorBuyback(..)
-    | client_message.VendorSellJunk(..) ->
-      Error(NotTheLinks(message_id: client_message.message_id(message)))
+    other ->
+      Error(
+        Unread(reader.NotTheOwners(
+          owner: reader.Link,
+          message_id: client_message.message_id(other),
+        )),
+      )
   }
 }
 
@@ -188,19 +138,17 @@ fn create_asked(
   )
   create_character.decode(whole.body)
   |> client_connection.decoded(message_id: create_character.message_id)
-  |> result.map_error(NotDecoded)
+  |> result.map_error(fn(undecoded) { Unread(reader.NotDecoded(undecoded:)) })
   |> result.map(fn(request) { CharacterCreateAsked(request:) })
 }
 
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
+    Unread(refusal:) -> reader.describe(refusal:)
     CarrierHoldsNoFrame(error:) ->
       "0x025C holds no whole frame: " <> frame.describe(error)
     CarrierHolds(message_id:) ->
       "0x025C holds " <> frame.message_text(message_id:) <> ", not 0x025B"
-    NotTheLinks(message_id:) ->
-      frame.message_text(message_id:) <> " is not a message of the link"
   }
 }

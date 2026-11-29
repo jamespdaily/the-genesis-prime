@@ -88,6 +88,7 @@ import genesis_prime/game/departures
 import genesis_prime/game/hello_reply
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/link as intent_link
+import genesis_prime/game/intent/reader as intent_reader
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
 import genesis_prime/game/objective
@@ -699,7 +700,7 @@ fn world_unit_message(
       connection_state.end_for(
         session:,
         now:,
-        text: intent_unit.describe(refusal:),
+        text: intent_reader.describe(refusal:),
       )
     Ok(intent) -> world_unit_intent(session:, now:, holder:, entered:, intent:)
   }
@@ -788,13 +789,13 @@ fn world_character_intent(
   reads reads: List(routing.Fact),
 ) -> client_connection.Handled(Session) {
   case intent_character.decode(message_id: whole.message_id, body: whole.body) {
-    Error(intent_character.NotTheCharacters(..)) ->
+    Error(intent_reader.NotTheOwners(..)) ->
       connection_state.misrouted(session:, now:, inner: whole)
     Error(refusal) ->
       connection_state.end_for(
         session:,
         now:,
-        text: intent_character.describe(refusal:),
+        text: intent_reader.describe(refusal:),
       )
     Ok(intent) ->
       case list.contains(reads, routing.PictureFact) {

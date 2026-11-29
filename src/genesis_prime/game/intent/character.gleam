@@ -10,8 +10,6 @@
 ////                                  or a message that is not the character's
 //// ```
 
-import genesis_prime/client_connection.{type Undecoded}
-import genesis_prime/connection/frame
 import genesis_prime/game/chat
 import genesis_prime/game/intent/reader
 import genesis_prime/game/interaction
@@ -50,38 +48,26 @@ pub type Intent {
   Sale(asked: vendor_sale.Asked)
 }
 
-/// Why a body is not an intent of the character.
-pub type Refusal {
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: Undecoded)
-  /// A message the character does not take: another owner's, or none the client
-  /// sends.
-  NotTheCharacters(message_id: Int)
-}
-
 /// The intent a body holds, read by the reader of the message its id names
 /// (`client_message.decode`).
 pub fn decode(
   message_id message_id: Int,
   body body: BitArray,
-) -> Result(Intent, Refusal) {
-  use message <- result.try(
-    reader.read(
-      message_id:,
-      body:,
-      undecoded: NotDecoded,
-      unknown: fn(message_id) { NotTheCharacters(message_id:) },
-    ),
-  )
+) -> Result(Intent, reader.Refusal) {
+  use message <- result.try(reader.read_by(
+    owner: reader.Character,
+    message_id:,
+    body:,
+  ))
   intent_of(message:)
 }
 
-/// The intent of a message that decoded, or the refusal when the character does not
-/// take it. The messages of the other owners are listed, so a message added to the
-/// client's set is a compile error here until its owner is named.
+/// The intent of a message this owner's shared list names (`reader.owner_of`),
+/// or the refusal for any other: a message the list gives this owner and this
+/// case does not name is refused here, and the owners' tests read every one.
 fn intent_of(
   message message: client_message.ClientMessage,
-) -> Result(Intent, Refusal) {
+) -> Result(Intent, reader.Refusal) {
   case message {
     client_message.SendChatLine(message: line) ->
       Ok(Chat(chat.LineAsked(line:)))
@@ -118,65 +104,10 @@ fn intent_of(
       Ok(Sale(vendor_sale.StackAsked(request:)))
     client_message.VendorSellJunk(message: request) ->
       Ok(Sale(vendor_sale.JunkAsked(request:)))
-    client_message.Ping(..)
-    | client_message.Pong(..)
-    | client_message.CloseNotice(..)
-    | client_message.LoginRequest(..)
-    | client_message.GameHelloReply(..)
-    | client_message.CharacterSelectStart(..)
-    | client_message.RealmSelectStart(..)
-    | client_message.ClientWrapper(..)
-    | client_message.WorldMessage(..)
-    | client_message.CreateCharacter(..)
-    | client_message.CreateCharacterCarrier(..)
-    | client_message.PlayCharacter(..)
-    | client_message.DeleteCharacter(..)
-    | client_message.RenameCharacter(..)
-    | client_message.ChooseRealm(..)
-    | client_message.ClientControlEchoed(..)
-    | client_message.TerrainLoaded(..)
-    | client_message.CampRequest(..)
-    | client_message.CampFinished(..)
-    | client_message.PlayerMovement(..)
-    | client_message.WorldZoneChanged(..)
-    | client_message.WorldEntryOptions(..)
-    | client_message.MoveSpeedSetting(..)
-    | client_message.ImpactSeverity(..)
-    | client_message.FellBelowFloor(..)
-    | client_message.CastAbility(..)
-    | client_message.CastActivate(..)
-    | client_message.ItemUse(..)
-    | client_message.CastObjectiveAbility(..)
-    | client_message.ClientActivateUnit(..)
-    | client_message.AbilityHold(..)
-    | client_message.Dash(..)
-    | client_message.DashPress(..)
-    | client_message.InnateIndexChosen(..)
-    | client_message.CancelCast(..)
-    | client_message.ClientSideInteractionResult(..)
-    | client_message.ChooseResurrection(..)
-    | client_message.WatchdogReport(..)
-    | client_message.FrameTimeReport(..)
-    | client_message.NetworkReport(..)
-    | client_message.GraphicsReport(..)
-    | client_message.StatisticEvent(..)
-    | client_message.PreGameActivity(..)
-    | client_message.ClientOption(..)
-    | client_message.ScanbotRequest(..)
-    | client_message.OwnAuctionsRequest(..)
-    | client_message.OwnCommodityOrdersRequest(..)
-    | client_message.CreddExchangeRequest(..)
-    | client_message.TradeCancel(..)
-    | client_message.InputKeySetRequest(..) ->
-      Error(NotTheCharacters(message_id: client_message.message_id(message)))
-  }
-}
-
-/// A sentence that says what the client sent that is refused, for the log.
-pub fn describe(refusal refusal: Refusal) -> String {
-  case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
-    NotTheCharacters(message_id:) ->
-      frame.message_text(message_id:) <> " is not a message of the character"
+    other ->
+      Error(reader.NotTheOwners(
+        owner: reader.Character,
+        message_id: client_message.message_id(other),
+      ))
   }
 }

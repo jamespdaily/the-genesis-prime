@@ -15,9 +15,12 @@
 
 import client_message_test
 import genesis_prime/connection/frame
+import genesis_prime/game/intent/character
+import genesis_prime/game/intent/link
 import genesis_prime/game/intent/reader.{
   Character, Link, NotDecoded, NotTheOwners, Unit, Wire,
 }
+import genesis_prime/game/intent/unit
 import genesis_prime/message/client_message
 import gleam/list
 import owned_test
@@ -46,6 +49,32 @@ pub fn every_client_message_has_exactly_one_owner_in_the_shared_list_test() -> N
             panic as { named <> " is a body the client's reader reads" }
         }
       })
+    // The three intent modules take what the list gives them and refuse the rest
+    // with the same refusal.
+    let refused_by_link = case link.decode(message_id:, body:) {
+      Error(link.Unread(NotTheOwners(..))) -> True
+      _ -> False
+    }
+    let refused_by_unit = case unit.decode(message_id:, body:) {
+      Error(NotTheOwners(..)) -> True
+      _ -> False
+    }
+    let refused_by_character = case character.decode(message_id:, body:) {
+      Error(NotTheOwners(..)) -> True
+      _ -> False
+    }
+    assert list.filter([Link, Unit, Character], fn(owner) {
+        case owner {
+          Link -> !refused_by_link
+          Unit -> !refused_by_unit
+          Character -> !refused_by_character
+          Wire -> False
+        }
+      })
+      == takers
+      as {
+        named <> " is taken by the modules of its owner and refused by the rest"
+      }
     assert takers
       == case reader.owner_of(message) {
         Wire -> []

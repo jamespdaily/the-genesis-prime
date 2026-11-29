@@ -292,7 +292,7 @@ pub fn every_row_of_the_routing_table_the_character_owns_decodes_to_its_intent_o
     case row.cut {
       NothingToCut -> Nil
       Refused -> {
-        assert refused_as_undecoded(
+        assert intent_support.refused_as_undecoded(
           character.decode(
             message_id: row.message_id,
             body: intent_support.cut_short(row.body),
@@ -322,18 +322,4 @@ pub fn every_row_of_the_routing_table_the_character_owns_decodes_to_its_intent_o
   assert owned
     == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
     as "the character's rows of the routing table are the rows of this test"
-  // A message of another owner is not the character's.
-  assert character.decode(message_id: 0x07E0, body: <<>>)
-    == Error(character.NotTheCharacters(message_id: 0x07E0))
-    as "0x07E0 is the link's"
-}
-
-fn refused_as_undecoded(
-  outcome: Result(character.Intent, character.Refusal),
-  message_id: Int,
-) -> Bool {
-  case outcome {
-    Error(character.NotDecoded(undecoded)) -> undecoded.message_id == message_id
-    _ -> False
-  }
 }
