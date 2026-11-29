@@ -484,3 +484,158 @@ fn after_reads(
     | Stopping(..) -> event
   }
 }
+
+// ---- the shell's timers ----
+
+/// The scripts of a listener whose timers go to `scheduler`: the driven script of
+/// each connection with its scheduler replaced.
+fn scripts_scheduling(scheduler scheduler: script.Scheduler) -> script.Scripts {
+  let time = driven_time.new()
+  fn() {
+    let assert Ok(issued) = ask_support.driven_scripts(time)()
+    Ok(Issued(..issued, script: Script(..issued.script, schedule: scheduler)))
+  }
+}
+
+/// A listener whose connections run `rule` and take their timers from `scheduler`.
+fn serving_scheduled(
+  rule rule: ConnectionRule(settings, state, Nil, Nil, Nil),
+  scheduler scheduler: script.Scheduler,
+  body body: fn(ask_support.Server) -> a,
+) -> a {
+  let server =
+    ask_support.start_driven(
+      rule:,
+      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      wire_recorder: None,
+      scripts: scripts_scheduling(scheduler:),
+      registry: None,
+      locate: fn(_address) { Error(Nil) },
+      with: fn(builder) { builder },
+    )
+  let result = body(server)
+  ask_support.stop(server)
+  result
+}
+
+/// The hello rule that, on accept, starts timer 1 for 1 ms and cancels it in the same
+/// step, before its hello; a firing of the timer is taken and does nothing.
+fn start_then_cancel_rule() -> HelloRule {
+  Rule(
+    ..hello_rule_as_rule(),
+    step: fn(state, input: ConnectionInput(Nil, Nil)) {
+      case input.event {
+        OwnEvent(Accepted(..)) -> {
+          let #(state, hello) = hello_rule.step(state, input)
+          let assert Effects(hello_effects) = hello
+            as "the hello rule answers an accept with effects"
+          #(
+            state,
+            Effects([
+              OwnEffect(StartTimer(TimerId(1), 1)),
+              OwnEffect(step.CancelTimer(TimerId(1))),
+              ..hello_effects
+            ]),
+          )
+        }
+        OwnEvent(TimerFired(..)) -> #(state, Effects([]))
+        OwnEvent(..) | Stopping(..) | step.WatchEnded(..) ->
+          hello_rule.step(state, input)
+      }
+    },
+  )
+}
+
+pub fn a_timer_the_shell_cancelled_never_reaches_the_rule_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The scheduler fires every timer at once, as a timer already due when its cancel
+  // runs: the firing is in the shell's mailbox before the client's first byte.
+  let #(rule, taken) = recording(start_then_cancel_rule())
+  let scheduler = fn(subject, timer, reference, _after_ms) {
+    process.send(subject, Elapsed(timer:, reference:))
+    fn() { Nil }
+  }
+  use server <- serving_scheduled(rule, scheduler)
+  let client = ask_support.connect(server)
+  assert ask_support.read_bytes(client, 53) == hello_frame()
+    as "the hello, written after the start and the cancel of timer 1"
+  assert mug.send(client, <<7, 0, 0, 0, 0, 0, 9>>) == Ok(Nil) as "a ping sent"
+  assert ask_support.read_bytes(client, 7) == <<7, 0, 0, 0, 1, 0, 9>>
+    as "the pong: the shell took the firing and the ping, in the order they came"
+  assert list.any(events(mailbox_support.drain(taken)), fn(event) {
+      case event {
+        OwnEvent(TimerFired(..)) -> True
+        OwnEvent(..) | Stopping(..) | step.WatchEnded(..) -> False
+      }
+    })
+    == False
+    as "a timer cancelled in the step it started in is forgotten, so its firing is dropped and no TimerFired reaches the rule"
+}
+
+/// The hello rule that starts timer 1 for 1 ms on accept and for 2 ms each time it
+/// fires.
+fn restarting_rule() -> HelloRule {
+  Rule(
+    ..hello_rule_as_rule(),
+    step: fn(state, input: ConnectionInput(Nil, Nil)) {
+      case input.event {
+        OwnEvent(Accepted(..)) -> #(
+          state,
+          Effects([OwnEffect(StartTimer(TimerId(1), 1))]),
+        )
+        OwnEvent(TimerFired(..)) -> #(
+          state,
+          Effects([OwnEffect(StartTimer(TimerId(1), 2))]),
+        )
+        OwnEvent(..) | Stopping(..) | step.WatchEnded(..) ->
+          hello_rule.step(state, input)
+      }
+    },
+  )
+}
+
+/// A start the scheduler took: the shell's process, and for how long.
+type Scheduled {
+  Scheduled(shell: Pid, after_ms: Int)
+}
+
+pub fn a_fired_timer_can_be_started_again_under_its_id_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The scheduler fires the 1 ms start at once and only reports the 2 ms start the
+  // rule makes on that firing. A shell that kept the fired timer would refuse the
+  // second start (the id runs) and end its process.
+  let scheduled = process.new_subject()
+  let scheduler = fn(subject, timer, reference, after_ms) {
+    process.send(scheduled, Scheduled(shell: process.self(), after_ms:))
+    case after_ms == 1 {
+      True -> process.send(subject, Elapsed(timer:, reference:))
+      False -> Nil
+    }
+    fn() { Nil }
+  }
+  use server <- serving_scheduled(restarting_rule(), scheduler)
+  let _client = ask_support.connect(server)
+  let Scheduled(shell:, after_ms: first) =
+    open_wait.received(from: scheduled, what: "the rule's first timer start")
+  assert first == 1 as "the accept started timer 1 for 1 ms"
+  let selector =
+    process.new_selector()
+    |> process.select_map(scheduled, fn(start) { Ok(start) })
+    |> process.select_specific_monitor(process.monitor(shell), fn(down) {
+      Error(down)
+    })
+  case
+    open_wait.selected(selector:, what: "the rule's second start of timer 1")
+  {
+    Ok(Scheduled(after_ms: second, ..)) -> {
+      assert second == 2
+        as "the firing made the rule start timer 1 again, for 2 ms, and the shell carried it out"
+      Nil
+    }
+    Error(down) ->
+      panic as {
+        "the shell ended instead of starting the timer again: "
+        <> string.inspect(down)
+      }
+  }
+}

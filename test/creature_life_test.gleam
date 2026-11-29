@@ -193,6 +193,27 @@ pub fn a_hit_that_kills_sends_health_with_the_dead_bit_then_the_death_and_starts
     as "killed exactly at 0; the overkill is the damage beyond the health before: 60 - 52"
 }
 
+pub fn the_corpse_timer_is_armed_for_exactly_the_bodys_respawn_time_and_a_despawn_arms_it_the_same_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `death.creature_respawn`: the corpse stays for the kind's respawn time, whatever it is
+  // (the default row's 60000 and a row of 1000 ms), and the timer starts at the kill.
+  list.each([1000, 60_000, 90_000], fn(respawn_ms) {
+    let body = Body(..beast(), respawn_ms:)
+    let reaction =
+      creature_life.struck(
+        life: creature_life.new(body:),
+        body:,
+        strike: strike_of(damage: 52, rolls: no_luck, cast_id: 1),
+      )
+    assert reaction.corpse_for_ms == Some(respawn_ms)
+      as "a kill arms the corpse timer for the body's respawn time"
+    assert creature_life.despawned(life: creature_life.new(body:), body:)
+      |> option.map(fn(despawn) { despawn.1 })
+      == Some(respawn_ms)
+      as "a despawn arms it for the same time"
+  })
+}
+
 pub fn two_strikes_that_cross_are_answered_in_turn_and_the_second_finds_a_corpse_test() -> Nil {
   use <- owned_test.run(5000)
   let first =

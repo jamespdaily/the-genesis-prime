@@ -191,6 +191,25 @@ pub fn a_press_during_staggers_child_with_no_cast_bar_is_accepted_and_one_during
     as "with 550 ms of the cast left, more than the queue window of 500: refused 13, the server's choice (cast.press_queue: the client never refuses an ability press with 13)"
 }
 
+pub fn a_press_with_exactly_the_queue_window_left_is_held_for_the_cast_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) =
+    support.pressed(state: cast_state.new(), bag_index: 0, target: 0, at: 1000)
+  let #(held, effects) =
+    support.pressed(state:, bag_index: 3, target: 0, at: 1750)
+  assert support.writes(effects:) == []
+    && support.started_timers(effects:) == []
+    as "0x1403b14c0 sends the press with up to 500 ms left: Telekinetic Strike's 1250 ms cast started at 1000 has exactly cast_state.queue_window_ms left at 1750, so the server answers nothing yet"
+  assert case held.held {
+    option.Some(cast_state.Held(until: cast_state.CastClears, ..)) -> True
+    option.Some(cast_state.Held(until: cast_state.CooldownEnds, ..))
+    | option.None -> False
+  }
+    as "the press is held until the cast clears, not refused 13 (the server's choice)"
+  assert cast_state.queue_window_ms == 500
+    as "the window the rows are written against"
+}
+
 pub fn a_0x801_clears_the_current_cast_whatever_cast_it_names_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) =

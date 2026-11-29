@@ -495,6 +495,37 @@ pub fn a_group_another_spell_sets_again_stays_the_first_spells_test() -> Nil {
     as "0x14046b920: a modifier that picks spell 7 still changes the group spell 7 started"
 }
 
+pub fn a_group_cooldown_ending_exactly_now_is_not_running_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Spell 7 starts group 130 at 0 (ends at 180,000); spell 8 of the group goes at exactly
+  // 180,000 with a kept modifier that halves the group. Planted ids, not client rows.
+  let keys_of = fn(id) {
+    cooldown.keys(
+      spell4_id: Spell4Id(id),
+      spell4_base_id: Spell4BaseId(id),
+      spell_groups: [],
+      cooldown_groups: group_130(),
+    )
+  }
+  let started =
+    cooldown.start(
+      book: cooldown.new(),
+      keys: keys_of(7),
+      cooldown_ms: 0,
+      now_ms: 0,
+    )
+  let book =
+    cooldown.keep(
+      book: started,
+      source: cast_support.source_of(cast_id: 1, effect_id: 1),
+      modifier: Modifier(selector: CooldownGroup(130), operation: NoLonger(0.5)),
+    )
+  let again =
+    cooldown.start(book:, keys: keys_of(8), cooldown_ms: 0, now_ms: 180_000)
+  assert group_left(book: again, id: 130, at: 180_000) == 90_000
+    as "0x14046a3d0: an entry that ended at this very millisecond is not running, so a fresh one starts, through the kept modifiers, rather than the old entry set again to 180,000"
+}
+
 pub fn a_new_group_cooldown_goes_through_the_kept_modifiers_test() -> Nil {
   use <- owned_test.run(5000)
   let kept =

@@ -48,7 +48,6 @@ import genesis_prime/message/spell_cast_refused
 import genesis_prime/message/spell_effect_info
 import genesis_prime/message/spell_effect_result
 import genesis_prime/message/spell_effect_tick
-import genesis_prime/message/spell_failed
 import genesis_prime/message/spell_finished
 import genesis_prime/message/spell_go
 import genesis_prime/message/spell_missed
@@ -620,25 +619,6 @@ pub fn confirmed_cast_of(
   })
 }
 
-/// The casts the frames break (0x7f9), in order, each as the cast id, the result value and
-/// the unit whose cast it was.
-pub fn broken_casts_in(frames frames: List(Frame)) -> List(#(Int, Int, Int)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x07F9 -> {
-        let assert Ok(failed) = spell_failed.decode(frame.body)
-          as "0x7f9 decodes"
-        Ok(#(
-          failed.cast_id,
-          cast_result.to_value(failed.result),
-          failed.unit_id,
-        ))
-      }
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// The units each 0x811 among the frames takes off a cast, in order, by cast id.
 pub fn targets_removed_in(
   frames frames: List(Frame),
@@ -698,50 +678,6 @@ pub fn ticks_in(
         description.health_damage_with_overkill - description.overkill
       }),
     )
-  })
-}
-
-/// Whether each blow the gos among the frames land on the unit was a critical hit, in
-/// order (opcode.0x7f4).
-pub fn critical_hits_on(unit unit: Int, in frames: List(Frame)) -> List(Bool) {
-  fight_in(frames:)
-  |> list.flat_map(fn(event) {
-    case event {
-      Went(targets:, ..) -> targets
-      _ -> []
-    }
-  })
-  |> list.filter(fn(target) { target.0 == unit })
-  |> list.flat_map(fn(target) { list.map(target.1, fn(blow) { blow.critical }) })
-}
-
-/// A unit's health after each hit, from `from`, a hit taking `normal` or, when critical,
-/// `critical`, and never below 0.
-pub fn healths_after(
-  from from: Int,
-  hits hits: List(Bool),
-  normal normal: Int,
-  critical critical: Int,
-) -> List(Int) {
-  list.scan(hits, from, fn(health, is_critical) {
-    int.max(
-      health
-        - case is_critical {
-        True -> critical
-        False -> normal
-      },
-      0,
-    )
-  })
-}
-
-/// Whether each 0x7f8 among the frames, in order, has a description whose combat
-/// result is a critical hit (opcode.0x7f8).
-pub fn critical_ticks_in(frames frames: List(Frame)) -> List(Bool) {
-  list.map(decoded_ticks(frames:), fn(tick) {
-    list.any(tick.descriptions, fn(description) {
-      description.combat_result == combat_result.Critical
-    })
   })
 }
 
@@ -2255,20 +2191,6 @@ pub fn moves_of(
     case event {
       Moves(unit_id:, kinds:, ends_at:, ..) if unit_id == unit ->
         Ok(#(kinds, ends_at))
-      _ -> Error(Nil)
-    }
-  })
-}
-
-/// The kept bit and the kind 24 flags of each 0x638 of `unit` among the events.
-pub fn ground_lift_of(
-  events events: List(FightEvent),
-  unit unit: Int,
-) -> List(#(Int, List(Int))) {
-  list.filter_map(events, fn(event) {
-    case event {
-      Moves(unit_id:, kept:, state_flags:, ..) if unit_id == unit ->
-        Ok(#(kept, state_flags))
       _ -> Error(Nil)
     }
   })

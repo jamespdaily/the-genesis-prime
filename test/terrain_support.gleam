@@ -168,37 +168,6 @@ pub fn ground_with_chunks(chunks chunks: List(#(Float, Float, Int))) -> Ground {
   |> ground_of
 }
 
-/// A reader that answers flat ground for each square it is asked, with the chunks at
-/// the places given (x, z, raw) holding their raw value instead.
-pub fn reader_with_chunks(
-  chunks chunks: List(#(Float, Float, Int)),
-) -> content_terrain.Reader {
-  fn(_asset, squares) {
-    Ok(
-      ground_of(
-        list.map(squares, fn(square: #(Int, Int)) {
-          let own =
-            list.filter_map(chunks, fn(chunk) {
-              let #(x, z, raw) = chunk
-              case terrain.square_of(x:, z:) == Ok(square) {
-                True -> Ok(#(slot_of(x:, z:), uniform(raw:)))
-                False -> Error(Nil)
-              }
-            })
-          let flat_slots =
-            list.filter_map(span(from: 0, to: 255), fn(slot) {
-              case list.key_find(own, slot) {
-                Ok(_) -> Error(Nil)
-                Error(Nil) -> Ok(#(slot, uniform(raw: flat_raw)))
-              }
-            })
-          #(square.0, square.1, file(list.append(own, flat_slots)))
-        }),
-      ),
-    )
-  }
-}
-
 /// A reader that answers flat ground for exactly the squares it is asked, whatever
 /// the asset.
 pub fn flat_reader() -> content_terrain.Reader {

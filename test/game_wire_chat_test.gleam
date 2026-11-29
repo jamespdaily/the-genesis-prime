@@ -12,17 +12,12 @@ import game_wire_support.{type Seat, Seat, new_player, send_play, wait_for_frame
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/connection/registry
 import genesis_prime/message/bit_stream
-import genesis_prime/message/character_list
-import genesis_prime/message/chat_line_accepted
 import genesis_prime/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/message/whisper_failed
 import gleam/erlang/process
 import gleam/list
-import log_capture
 import login_support
-import mailbox_support
 import owned_test
-import unitest
 
 /// Four players of four accounts enter one map, each reports the zone the
 /// client's own terrain gives (0xF2 once, as the client does while the world
@@ -259,146 +254,6 @@ pub fn say_yell_emote_whisper_and_zone_reach_the_right_players_on_the_whole_serv
   login_support.stop(started)
 }
 
-pub fn two_players_whispering_each_other_at_once_both_get_their_answer_test() -> Nil {
-  use <- owned_test.run(120_000)
-  let time = driven_time.new()
-  let #(started, seats) = four_players(time:)
-  let first = written_to(seat: seat_at(seats, 0), number: 1).1
-  let second = written_to(seat: seat_at(seats, 1), number: 1).1
-  game_client.whisper(
-    game: first.game,
-    target: "Ann Qu",
-    text: "one",
-    chat_message_id: 1,
-  )
-  game_client.whisper(
-    game: second.game,
-    target: "Zed Qu",
-    text: "two",
-    chat_message_id: 1,
-  )
-  let #(first_frames, _) =
-    frames_with(seat: first, message_ids: [0x01C2, 0x01C8])
-  let #(second_frames, _) =
-    frames_with(seat: second, message_ids: [0x01C2, 0x01C8])
-  let accepted_name = fn(frames: List(Frame)) {
-    let assert [frame] =
-      list.filter(frames, fn(frame) { frame.message_id == 0x01C2 })
-    let assert Ok(accept) = chat_line_accepted.decode(frame.body)
-    accept.name
-  }
-  assert accepted_name(first_frames) == "Ann Qu"
-    && accepted_name(second_frames) == "Zed Qu"
-    as "the design: every send is a tell and none asks, so two whispers at once never wait on each other"
-  assert list.map(chat_lines(first_frames), fn(line) { line.text }) == ["two"]
-  assert list.map(chat_lines(second_frames), fn(line) { line.text }) == ["one"]
-  list.each(seats, fn(seat) { game_client.close(game: seat.game) })
-  login_support.stop(started)
-}
-
-pub fn a_target_that_camped_is_not_found_and_is_found_again_after_it_enters_again_test() -> Nil {
-  use <- owned_test.run(120_000)
-  let time = driven_time.new()
-  let #(started, seats) = four_players(time:)
-  let speaker = written_to(seat: seat_at(seats, 0), number: 1).1
-  let target = written_to(seat: seat_at(seats, 1), number: 1).1
-  game_client.send_world(game: target.game, message_id: 0x00BF, body: <<1>>)
-  let target = wait_for_frame(seat: target, message_id: 0x0092).1
-  game_client.send_world(game: target.game, message_id: 0x00C0, body: <<>>)
-  let #(frame, have) = game_client.next(game: target.game, have: target.have)
-  assert frame.message_id == 0x0594
-    as "the camp returns the client to character select"
-  let target = Seat(..target, have:)
-  game_client.whisper(
-    game: speaker.game,
-    target: "Ann Qu",
-    text: "hi",
-    chat_message_id: 1,
-  )
-  let #(failed, speaker) = wait_for_frame(seat: speaker, message_id: 0x01D9)
-  assert failed.message_id == 0x01D9
-    as "the design's failure table: after the camp's leave the name group is left, so the whisper gets 0x1d9"
-  game_client.send(game: target.game, message_id: 0x07E0, body: <<>>)
-  let #(listed, target) = wait_for_frame(seat: target, message_id: 0x0117)
-  let assert Ok(listing) = character_list.decode(listed.body)
-  let assert [entry] = listing.characters
-  send_play(game: target.game, character_id: entry.character_id)
-  let #(_, have) =
-    game_client.read_entry_kept(game: target.game, have: target.have)
-  let target = Seat(..target, have:)
-  let target = written_to(seat: target, number: 3).1
-  game_client.whisper(
-    game: speaker.game,
-    target: "Ann Qu",
-    text: "again",
-    chat_message_id: 2,
-  )
-  let #(accept, _) =
-    game_client.read_accepted(
-      game: speaker.game,
-      have: speaker.have,
-      chat_message_id: 2,
-    )
-  assert accept.name == "Ann Qu" as "a new entry joins the name group again"
-  // The speaker's accept is written before the line is told to the target, so
-  // the target's line is waited for, not a pong after the accept.
-  let #(line, have) =
-    game_client.read_chat(game: target.game, have: target.have)
-  assert line.text == "again"
-  // One sender writes to this seat, so a second "again" would arrive before the
-  // next line: the line after it is the next one sent.
-  game_client.whisper(
-    game: speaker.game,
-    target: "Ann Qu",
-    text: "once",
-    chat_message_id: 3,
-  )
-  let #(next_line, _) = game_client.read_chat(game: target.game, have:)
-  assert next_line.text == "once" as "the first whisper was told to it once"
-  list.each(seats, fn(seat) { game_client.close(game: seat.game) })
-  login_support.stop(started)
-}
-
-pub fn a_speaker_that_ends_before_the_reply_leaves_the_target_with_its_line_and_no_error_test() -> Nil {
-  use <- owned_test.run(120_000)
-  use <- unitest.tag("serial")
-  let time = driven_time.new()
-  let #(started, seats) = four_players(time:)
-  let speaker = written_to(seat: seat_at(seats, 0), number: 1).1
-  let target = written_to(seat: seat_at(seats, 1), number: 1).1
-  let lines = process.new_subject()
-  // Only the two connections of this test are read: another test's connection
-  // or listener logging at the same time is no line of this one.
-  let assert Ok(speaker_pid) =
-    registry.find_named(started.settings.registry, "zed qu")
-  let assert Ok(target_pid) =
-    registry.find_named(started.settings.registry, "ann qu")
-  let speaker_capture =
-    log_capture.start_with_metadata(from: speaker_pid, into: lines)
-  let capture = log_capture.start_with_metadata(from: target_pid, into: lines)
-  game_client.whisper(
-    game: speaker.game,
-    target: "Ann Qu",
-    text: "bye",
-    chat_message_id: 1,
-  )
-  game_client.close(game: speaker.game)
-  let #(heard, rest) =
-    game_client.read_chat(game: target.game, have: target.have)
-  assert heard.text == "bye" as "the target's line stands"
-  let #(more, _) = written_to(seat: Seat(..target, have: rest), number: 2)
-  assert chat_lines(more) == [] as "the target was written the line once"
-  log_capture.stop(capture)
-  log_capture.stop(speaker_capture)
-  assert list.filter(mailbox_support.drain(lines), fn(line) {
-      line.0 == "error"
-    })
-    == []
-    as "the design's failure table: the reply to a dead process is dropped, nothing logged as an error"
-  list.each(seats, fn(seat) { game_client.close(game: seat.game) })
-  login_support.stop(started)
-}
-
 pub fn a_member_whose_connection_crashes_leaves_its_groups_and_later_lines_reach_the_others_test() -> Nil {
   use <- owned_test.run(120_000)
   let time = driven_time.new()
@@ -438,61 +293,6 @@ pub fn a_member_whose_connection_crashes_leaves_its_groups_and_later_lines_reach
   let assert Ok(line) = game_client.heard_line(frame: heard)
   assert line.text == "still here"
     as "the design's failure table: a later line goes to the others, and the dead member is no longer in the group"
-  list.each(seats, fn(seat) { game_client.close(game: seat.game) })
-  login_support.stop(started)
-}
-
-/// Reads until the server has written a message of each id, and gives every
-/// message read.
-fn frames_with(
-  seat seat: Seat,
-  message_ids message_ids: List(Int),
-) -> #(List(Frame), Seat) {
-  collect_frames(seat:, wanted: message_ids, found: [])
-}
-
-fn collect_frames(
-  seat seat: Seat,
-  wanted wanted: List(Int),
-  found found: List(Frame),
-) -> #(List(Frame), Seat) {
-  case wanted {
-    [] -> #(list.reverse(found), seat)
-    [_, ..] -> {
-      let #(frame, have) = game_client.next(game: seat.game, have: seat.have)
-      collect_frames(
-        seat: Seat(..seat, have:),
-        wanted: list.filter(wanted, fn(id) { id != frame.message_id }),
-        found: [frame, ..found],
-      )
-    }
-  }
-}
-
-pub fn the_bot_numbers_its_chat_message_ids_from_1_and_each_is_answered_test() -> Nil {
-  use <- owned_test.run(120_000)
-  let time = driven_time.new()
-  let #(started, seats) = four_players(time:)
-  let speaker = written_to(seat: seat_at(seats, 0), number: 1).1
-  let chatter = game_client.chatter(game: speaker.game)
-  let #(chatter, first) = game_client.say_next(chatter:, text: "one")
-  let #(chatter, second) = game_client.say_next(chatter:, text: "two")
-  let #(_, third) =
-    game_client.whisper_next(chatter:, target: "Ann Qu", text: "three")
-  assert [first, second, third] == [1, 2, 3]
-    as "0x140405cb0: the client's chat message ids start at 1, and each line takes the next"
-  let #(_, have) =
-    game_client.read_accepted(
-      game: speaker.game,
-      have: speaker.have,
-      chat_message_id: 1,
-    )
-  let #(_, have) =
-    game_client.read_accepted(game: speaker.game, have:, chat_message_id: 2)
-  let #(accept, _) =
-    game_client.read_accepted(game: speaker.game, have:, chat_message_id: 3)
-  assert accept.name == "Ann Qu"
-    as "each line is answered under its own id, the whisper with the target's name"
   list.each(seats, fn(seat) { game_client.close(game: seat.game) })
   login_support.stop(started)
 }

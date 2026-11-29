@@ -231,25 +231,6 @@ pub fn play_opening(
   Ok(played(bot))
 }
 
-/// Plays the first steps of `play` and stops with 10529 accepted and a Dorian
-/// (Creature2 73491) in sight: the entry, 10513, 10527 and 10518. The bot it gives is
-/// read and moved on with `units`, `at`, `have` and `approach_unit`.
-pub fn play_to_the_dorians(
-  game game: Game,
-  have have: BitArray,
-  entry entry: List(Frame),
-  env env: Env,
-) -> Result(Bot, Stuck) {
-  let bot = at_the_entry(game:, have:, entry:, env:)
-  use bot <- the_opening(bot)
-  use bot <- the_fights(bot)
-  use bot <- step(bot, "a Dorian in sight", fn(bot) {
-    let #(bot, _, _) = find(bot, [dorian])
-    Ok(bot)
-  })
-  Ok(bot)
-}
-
 /// What the bot has heard of the units around it.
 pub fn units(bot bot: Bot) -> Units {
   bot.units

@@ -1,23 +1,22 @@
-//// A wait that can no longer end warns by name and goes on (`open_wait`,
-//// `owned_test`). Expected values are the rule of the detector: a read that
-//// looked at its socket and found nothing is judged by the driven clock of its
+//// A wait that can no longer end fails its test at once with the warning's text
+//// (`open_wait`, `owned_test`). Expected values are the rule of the detector: a read
+//// that looked at its socket and found nothing is judged by the driven clock of its
 //// test, which counts the clock reads of the server's participants; a read in
 //// a test whose server took no input since the previous empty look, after one
-//// has taken at least one, cannot end, and the test's owner prints one
-//// `check WARNING` line naming the test and the wait. The line never fails
-//// the test: the wait goes on until what it waits for comes.
+//// has taken at least one, cannot end, and the test's owner fails the test with
+//// the `check WARNING` text naming the test and the wait.
 
+import ask_support
 import driven_time
 import frame_peer
 import genesis_prime/service/shell.{type ServiceTime}
 import gleam/bit_array
 import gleam/erlang/process.{type Subject}
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/string
 import login_client
-import mailbox_support
 import mug
 import open_wait
 import owned_test
@@ -53,76 +52,86 @@ type Step {
 
 const waiting_for = "a frame the server never writes"
 
-/// The warnings a test body printed while it did the steps in a wait named
-/// `waiting_for`, on a driven clock with one participant.
-fn warnings_after(steps: List(Step)) -> List(String) {
-  let warnings = process.new_subject()
-  owned_test.run_warning_to(
-    warn: fn(text) { process.send(warnings, text) },
-    progress_file: None,
-    timeout_ms: 30_000,
-    body: fn() {
-      let time = driven_time.new()
-      let participant = start_participant(driven_time.service_time(time))
-      open_wait.named(waiting_for, fn() {
-        list.each(steps, fn(step) {
-          case step {
-            Input -> read_by(participant)
-            EmptyLook -> open_wait.looked_and_found_nothing()
-          }
-        })
-      })
-    },
-  )
-  hopeless_lines(mailbox_support.drain(warnings))
+/// How a test body ended: `None` when it passed, else the text it failed with. The body
+/// runs under its own owner in a process of its own, so its failure does not fail the
+/// test that asks.
+fn failure_of(body: fn() -> Nil) -> Option(String) {
+  let reason =
+    ask_support.ended_running(fn() {
+      owned_test.run_warning_to(
+        warn: fn(_text) { Nil },
+        progress_file: None,
+        timeout_ms: 30_000,
+        body:,
+      )
+    })
+  case reason {
+    process.Normal -> None
+    process.Killed | process.Abnormal(..) ->
+      Some(ask_support.panic_message(ask_support.raised(reason)))
+  }
 }
 
-/// The lines of the warnings that name a wait that can no longer end: the
-/// deadline warning names the same wait, and a slow machine may give it too.
-fn hopeless_lines(warnings: List(String)) -> List(String) {
-  list.filter(warnings, string.contains(
-    _,
-    "is in a wait that can no longer end",
-  ))
+/// How a test body that did the steps in a wait named `waiting_for`, on a driven clock
+/// with one participant, ended.
+fn failure_after(steps: List(Step)) -> Option(String) {
+  failure_of(fn() {
+    let time = driven_time.new()
+    let participant = start_participant(driven_time.service_time(time))
+    open_wait.named(waiting_for, fn() {
+      list.each(steps, fn(step) {
+        case step {
+          Input -> read_by(participant)
+          EmptyLook -> open_wait.looked_and_found_nothing()
+        }
+      })
+    })
+  })
 }
 
 pub fn a_wait_cannot_end_when_no_input_was_taken_since_the_last_empty_look_after_one_was_test() -> Nil {
   use <- owned_test.run(30_000)
-  // Each row: the steps, how many warnings the test's owner heard, and why.
+  // Each row: the steps, whether the test fails, and why.
   let cases = [
-    #([Input, EmptyLook], 0, "the first empty look has no look to compare"),
+    #([Input, EmptyLook], False, "the first empty look has no look to compare"),
     #(
       [Input, EmptyLook, EmptyLook],
-      1,
+      True,
       "no input between two empty looks: nothing can write",
     ),
     #(
       [Input, EmptyLook, EmptyLook, EmptyLook, EmptyLook],
-      1,
-      "one warning for each wait, however many looks follow",
+      True,
+      "the test fails at the second look, whatever looks follow",
     ),
     #(
       [Input, EmptyLook, Input, EmptyLook],
-      0,
+      False,
       "an input between the looks: the server is still at work",
     ),
     #(
       [Input, EmptyLook, Input, EmptyLook, EmptyLook],
-      1,
+      True,
       "the second look after the last input finds the server quiet",
     ),
     #(
       [EmptyLook, EmptyLook, EmptyLook],
-      0,
+      False,
       "no participant has taken an input yet: the server may not have begun",
     ),
   ]
   list.each(cases, fn(case_) {
-    let #(steps, count, reason) = case_
-    let warnings = warnings_after(steps)
-    assert list.length(warnings) == count as reason
-    assert list.all(warnings, string.contains(_, waiting_for))
-      as "each warning names the wait"
+    let #(steps, fails, reason) = case_
+    let failure = failure_after(steps)
+    assert option.is_some(failure) == fails as reason
+    case failure {
+      Some(text) -> {
+        assert string.contains(text, waiting_for)
+          as "the failure names the wait"
+        Nil
+      }
+      None -> Nil
+    }
   })
 }
 
@@ -137,54 +146,44 @@ pub fn the_hopeless_warning_names_the_test_and_the_wait_test() -> Nil {
 
 pub fn a_wait_in_a_test_with_no_driven_clock_is_never_judged_test() -> Nil {
   use <- owned_test.run(30_000)
-  let warnings = process.new_subject()
-  owned_test.run_warning_to(
-    warn: fn(text) { process.send(warnings, text) },
-    progress_file: None,
-    timeout_ms: 30_000,
-    body: fn() {
+  assert failure_of(fn() {
       open_wait.named(waiting_for, fn() {
         list.repeat(Nil, 4)
         |> list.each(fn(_) { open_wait.looked_and_found_nothing() })
       })
-    },
-  )
-  assert hopeless_lines(mailbox_support.drain(warnings)) == []
+    })
+    == None
 }
 
-pub fn a_read_that_can_no_longer_end_warns_naming_the_test_and_the_wait_and_the_run_passes_test() -> Nil {
+pub fn a_wait_that_can_no_longer_end_fails_the_test_at_once_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(listener, port) = frame_peer.listen()
   let client = login_client.connect(port)
-  let peer = frame_peer.accept(listener)
-  let warnings = process.new_subject()
-  // The peer writes only once the owner has warned, so the read can end only
-  // after the warning: the run passes with the warning given.
-  let read =
-    owned_test.run_warning_to(
-      warn: fn(text) {
-        process.send(warnings, text)
-        frame_peer.write(peer, <<7>>)
-      },
-      progress_file: None,
-      timeout_ms: 30_000,
-      body: fn() {
-        let time = driven_time.new()
-        let participant = start_participant(driven_time.service_time(time))
-        read_by(participant)
+  let _peer = frame_peer.accept(listener)
+  // The peer never writes: a read that waited on would never end, so the run ends
+  // only because the owner fails the test at the second empty look.
+  let failure =
+    failure_of(fn() {
+      let time = driven_time.new()
+      let participant = start_participant(driven_time.service_time(time))
+      read_by(participant)
+      let assert Ok(_) =
         socket_read.receive(
           socket: client,
           limit: socket_read.Open,
           what: waiting_for,
         )
-      },
+        as "the peer never writes, so the read does not end with bytes"
+      Nil
+    })
+  assert failure
+    == Some(
+      "the test body crashed: "
+      <> owned_test.hopeless_warning(
+        test_name: "hopeless_wait_test:a_wait_that_can_no_longer_end_fails_the_test_at_once_test",
+        what: waiting_for,
+      ),
     )
-  assert read == Ok(<<7>>) as "the read ended with what the peer wrote"
-  assert hopeless_lines(mailbox_support.drain(warnings))
-    == [
-      "check WARNING: test hopeless_wait_test:a_read_that_can_no_longer_end_warns_naming_the_test_and_the_wait_and_the_run_passes_test is in a wait that can no longer end, since the server took no input since the last look and the clock does not move: "
-      <> waiting_for,
-    ]
 }
 
 /// More bytes than the loopback socket's buffers hold, so the peer's send
@@ -202,17 +201,12 @@ fn read_all(client: mug.Socket, left: Int) -> Nil {
   }
 }
 
-pub fn a_wait_whose_server_sends_a_large_burst_after_an_empty_look_still_passes_with_no_warning_test() -> Nil {
+pub fn a_wait_whose_server_sends_a_large_burst_after_an_empty_look_still_passes_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(listener, port) = frame_peer.listen()
   let client = login_client.connect(port)
   let peer = frame_peer.accept(listener)
-  let warnings = process.new_subject()
-  owned_test.run_warning_to(
-    warn: fn(text) { process.send(warnings, text) },
-    progress_file: None,
-    timeout_ms: 30_000,
-    body: fn() {
+  assert failure_of(fn() {
       let time = driven_time.new()
       let participant = start_participant(driven_time.service_time(time))
       read_by(participant)
@@ -227,8 +221,7 @@ pub fn a_wait_whose_server_sends_a_large_burst_after_an_empty_look_still_passes_
           })
         read_all(client, burst_bytes)
       })
-    },
-  )
-  assert hopeless_lines(mailbox_support.drain(warnings)) == []
-    as "the read took the whole burst and said nothing"
+    })
+    == None
+    as "the read took the whole burst and the test passed"
 }

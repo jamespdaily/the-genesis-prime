@@ -18,8 +18,8 @@
 //// `looked_and_found_nothing`. A test body that has a way to tell whether
 //// anything can still end the wait (`judging`: a driven clock, which counts the
 //// inputs the server takes) is told, once for each wait, when it cannot: the
-//// test's owner warns and the wait goes on. The judgement only reads a count;
-//// it never stops the read or the server.
+//// test's owner fails the test with the wait's name (`owned_test`). The judgement only
+//// reads a count; it never stops the read or the server.
 
 import gleam/erlang/process.{type Selector, type Subject}
 

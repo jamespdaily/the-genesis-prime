@@ -67,6 +67,10 @@ const build_limit_ms = 120_000
 /// `check WARNING` line with the test's name, the milliseconds of its own work
 /// and its deadline, which `./check`'s summary repeats.
 ///
+/// A wait that can no longer end (`open_wait.looked_and_found_nothing`: the server took
+/// no input since the wait's last empty look and the driven clock does not move) fails
+/// the test at once with the text of `hopeless_warning`, instead of waiting on.
+///
 /// A body that returns with persistent terms still stored under the keys it made
 /// (`owned_key`) fails, and the terms are erased so the tests after it do not
 /// pay for them. A body that crashes fails for that, and its terms are erased
@@ -255,8 +259,8 @@ pub fn deadline_warning(
 
 /// The warning for a wait that can no longer end: the server took no input
 /// since the last look and the driven clock does not move on its own, so
-/// nothing is left that could write what the wait waits for (`open_wait`). It
-/// warns and the wait goes on.
+/// nothing is left that could write what the wait waits for (`open_wait`). The test
+/// fails with this text.
 pub fn hopeless_warning(
   test_name test_name: String,
   what what: String,
@@ -416,23 +420,10 @@ fn wait(
         deadline_warned:,
         build_warned:,
       )
-    Ok(WaitHopeless(what)) -> {
-      warn(hopeless_warning(test_name:, what:))
-      wait(
-        reply:,
-        monitor:,
-        warn:,
-        test_name:,
-        timeout_ms:,
-        own_left:,
-        open:,
-        waiting:,
-        build_began:,
-        since: now,
-        deadline_warned:,
-        build_warned:,
-      )
-    }
+    Ok(WaitHopeless(what)) -> #(
+      Crashed(reason: hopeless_warning(test_name:, what:)),
+      own_left,
+    )
     Ok(WaitClosed) ->
       wait(
         reply:,

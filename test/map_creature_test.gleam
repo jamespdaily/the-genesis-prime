@@ -196,6 +196,26 @@ pub fn the_last_viewer_leaving_sends_an_unwatched_and_the_creature_stops_between
     as "not at the sweep at 65000, when it has been idle 58 s, and at the first after 60 s"
 }
 
+pub fn a_sweep_retires_a_creature_idle_for_exactly_the_idle_stop_and_not_one_ms_before_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The idle stop and the sweep time are the server's choices (design 375): the sweep takes
+  // the creature idle for `idle_stop_ms` or more, the boundary at the sweep's own time.
+  let #(state, _) = spawns.started(at: [0.0])
+  let #(state, taken) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
+  let #(_, creature) = the_start(taken)
+  let #(state, _) =
+    spawns.move(state:, at_ms: 7000, connection: 1, x: spawns.far)
+  let idle_since = 7000
+  let #(state, before) =
+    spawns.sweep(state:, at_ms: idle_since + map_support.idle_stop_ms - 1)
+  assert spawns.creature_sends(before) == []
+    as "1 ms before the creature has been idle for the idle stop, the sweep retires nothing"
+  let #(_, at) =
+    spawns.sweep(state:, at_ms: idle_since + map_support.idle_stop_ms)
+  assert spawns.creature_sends(at) == [#(creature.unit_id, "Retire")]
+    as "at the idle stop the sweep retires the creature"
+}
+
 pub fn a_spawn_seen_again_before_the_idle_stop_is_not_restarted_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) = spawns.started(at: [0.0])
