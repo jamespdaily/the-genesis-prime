@@ -6,10 +6,14 @@
 //// message to the same process arriving without it: a sender's messages arrive in order.
 
 import game_connection_support
-import genesis_prime/client_connection.{ForUnit, SentByMove, TellMove}
+import genesis_prime/client_connection.{
+  ForUnit, SentByChat, SentByMove, TellChat, TellMove,
+}
 import genesis_prime/connection/registry.{type Registry}
 import genesis_prime/server
+import genesis_prime/shared/chat_tell
 import genesis_prime/step
+import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/unit_address
 import gleam/erlang/process.{type Pid, type Subject}
 import map_support
@@ -122,4 +126,52 @@ pub fn a_move_for_an_address_that_ended_reaches_nobody_test() -> Nil {
     open_wait.received(from: other_got, what: "the other host's first message")
   assert address == elsewhere && move.server_time_ms == 3
     as "the other host took its own move"
+}
+
+pub fn a_line_to_a_zone_channel_reaches_every_member_test() -> Nil {
+  use <- owned_test.run(5000)
+  let scope = registry_support.started()
+  let #(first, first_got) = host(scope:)
+  let #(second, second_got) = host(scope:)
+  let channel =
+    step.ZoneChannel(
+      map: MapId(world_id: 1, instance: 0),
+      incarnation: 1,
+      top_zone_id: 7,
+    )
+  registry.join_unit(scope, channel, first)
+  registry.join_unit(scope, channel, second)
+  let line = TellChat(tell: chat_tell.NotHeard(whisper: 1))
+  assert server.tell_a_connection(scope, channel, line) == Ok(Nil)
+    as "the server's delivery of a chat tell to a channel with members"
+  // A message to each process after the line: a sender's messages arrive in order, so
+  // a member the line did not reach shows the sentinel first.
+  let sentinel = SentByChat(tell: chat_tell.NotHeard(whisper: 2))
+  registry.deliver_to(pid: first, message: sentinel)
+  registry.deliver_to(pid: second, message: sentinel)
+  let heard = SentByChat(tell: chat_tell.NotHeard(whisper: 1))
+  assert [
+      open_wait.received(
+        from: first_got,
+        what: "the first member's first message",
+      ),
+      open_wait.received(
+        from: first_got,
+        what: "the first member's next message",
+      ),
+    ]
+    == [heard, sentinel]
+    as "the first member took the line before the sentinel"
+  assert [
+      open_wait.received(
+        from: second_got,
+        what: "the second member's first message",
+      ),
+      open_wait.received(
+        from: second_got,
+        what: "the second member's next message",
+      ),
+    ]
+    == [heard, sentinel]
+    as "the second member took the line too: a send to a group reaches each member, not one"
 }
