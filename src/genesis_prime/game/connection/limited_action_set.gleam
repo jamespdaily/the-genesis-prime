@@ -3,10 +3,8 @@
 //// combat, and this writes the frames it answers with, in order, and keeps the bar, the tiers
 //// and the AMPs it leaves in `Entered`: the next place save carries them to the store and a map
 //// or Holocrypt rejoin sends them again. Nothing waits on the store.
-//// A body the client's reader refuses ends the connection with the sentence the rule gives.
 
 import genesis_prime/client_connection.{Continue}
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/ability_book
 import genesis_prime/game/ability_points
 import genesis_prime/game/connection/casting as connection_casting
@@ -14,6 +12,7 @@ import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
+import genesis_prime/message/action_set_save.{type ActionSetSave}
 import genesis_prime/shared/amp_spec
 import genesis_prime/shared/spell_tier
 import genesis_prime/step.{type Now}
@@ -24,7 +23,7 @@ pub fn take_message(
   session session: Session,
   now now: Now,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
+  save save: ActionSetSave,
 ) -> client_connection.Handled(Session) {
   let level = entered.character.level
   let amps = amp_spec.specs(tables: session.settings.tables)
@@ -44,7 +43,7 @@ pub fn take_message(
       dead: player_life.state(life: entered.life) == player_life.Dead,
       in_combat: player_life.in_combat(life: entered.life),
     )
-  case
+  let #(saved, effects) =
     limited_action_set.take(
       unlocks: limited_action_set.unlocks(tables: session.settings.tables),
       tiers: spell_tier.tiers(tables: session.settings.tables),
@@ -52,41 +51,30 @@ pub fn take_message(
       player:,
       saved: entered.action_sets,
       class_bar: entered.loadout.abilities,
-      body: inner.body,
+      save:,
     )
-  {
-    Ok(#(saved, effects)) -> {
-      let answered =
-        connection_state.told_effects(session:, effects:, told: fn(effect) {
-          case effect {
-            limited_action_set.Send(frame:) -> connection_state.Sent(frame:)
-            limited_action_set.Log(level:, text:) ->
-              connection_state.Logged(level:, text:)
-          }
-        })
-      let session =
-        connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(..entered, action_sets: saved)
-        })
-      let set =
-        limited_action_set.set_number(set: limited_action_set.first_set())
-      case
-        limited_action_set.held_amps(saved:, set:)
-        == limited_action_set.held_amps(saved: entered.action_sets, set:)
-      {
-        True -> Continue(session, answered)
-        False -> {
-          let #(session, standing) =
-            connection_casting.standing_changed(session:, now:)
-          Continue(session, list.append(answered, standing))
-        }
+  let answered =
+    connection_state.told_effects(session:, effects:, told: fn(effect) {
+      case effect {
+        limited_action_set.Send(frame:) -> connection_state.Sent(frame:)
+        limited_action_set.Log(level:, text:) ->
+          connection_state.Logged(level:, text:)
       }
+    })
+  let session =
+    connection_state.with_entered(session:, change: fn(entered) {
+      world_entry.Entered(..entered, action_sets: saved)
+    })
+  let set = limited_action_set.set_number(set: limited_action_set.first_set())
+  case
+    limited_action_set.held_amps(saved:, set:)
+    == limited_action_set.held_amps(saved: entered.action_sets, set:)
+  {
+    True -> Continue(session, answered)
+    False -> {
+      let #(session, standing) =
+        connection_casting.standing_changed(session:, now:)
+      Continue(session, list.append(answered, standing))
     }
-    Error(refusal) ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: limited_action_set.describe(refusal:),
-      )
   }
 }

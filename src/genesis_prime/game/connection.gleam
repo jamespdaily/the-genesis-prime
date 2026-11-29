@@ -87,13 +87,14 @@ import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/dash
 import genesis_prime/game/departures
 import genesis_prime/game/hello_reply
+import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/link as intent_link
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_life
 import genesis_prime/game/routing
+import genesis_prime/game/shown
 import genesis_prime/game/strike
-import genesis_prime/game/vendor_sale
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder, SessionKey, Take}
 import genesis_prime/login/guid
@@ -110,6 +111,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/store.{AccountId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -675,16 +677,9 @@ fn world_owned(
       link_message(session:, now:, inner: whole)
     Ok(routing.Routed(owner: routing.Unit, feature:, ..)) ->
       world_unit_intent(session:, now:, holder:, entered:, whole:, feature:)
-    Ok(routing.Routed(owner: routing.Character, feature:, ..))
-    | Ok(routing.Routed(owner: routing.CharacterAfterUnit, feature:, ..)) ->
-      world_character_intent(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        whole:,
-        feature:,
-      )
+    Ok(routing.Routed(owner: routing.Character, reads:, ..))
+    | Ok(routing.Routed(owner: routing.CharacterAfterUnit, reads:, ..)) ->
+      world_character_intent(session:, now:, holder:, entered:, whole:, reads:)
     Error(Nil) -> unhandled(session:, message_id: whole.message_id)
   }
 }
@@ -816,115 +811,151 @@ fn world_unit_intent(
   }
 }
 
-/// A message of the character's, with the unit's facts its row names.
+/// A message of the character's: its bytes are read into an intent
+/// (genesis_prime/game/intent/character), and a body the client's reader would
+/// refuse ends the connection. The unit facts the row names are read from the
+/// units now, once, and given to the character's rule with the intent.
 fn world_character_intent(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
   whole whole: Frame,
-  feature feature: routing.Feature,
+  reads reads: List(routing.Fact),
 ) -> client_connection.Handled(Session) {
-  case feature {
-    routing.Chat(message:) ->
-      connection_dev_command.chat_message(
+  case intent_character.decode(message_id: whole.message_id, body: whole.body) {
+    Error(intent_character.NotTheCharacters(..)) ->
+      connection_state.misrouted(session:, now:, inner: whole)
+    Error(refusal) ->
+      connection_state.end_for(
         session:,
         now:,
-        entered:,
-        inner: whole,
-        message:,
+        text: intent_character.describe(refusal:),
       )
-    routing.LevelUp ->
-      connection_level_up.take_message(session:, now:, entered:, inner: whole)
-    routing.LimitedActionSet ->
+    Ok(intent) ->
+      case list.contains(reads, routing.PictureFact) {
+        False ->
+          character_intent(
+            session:,
+            now:,
+            holder:,
+            entered:,
+            facts: dict.new(),
+            intent:,
+          )
+        True -> {
+          let facts =
+            shown.facts(picture: entered.shown, now_ms: now.monotonic_ms)
+          logged_before(
+            handled: character_intent(
+              session:,
+              now:,
+              holder:,
+              entered:,
+              facts:,
+              intent:,
+            ),
+            effect: connection_state.log(
+              session:,
+              level: LogDebug,
+              text: shown.describe_size(facts:),
+            ),
+          )
+        }
+      }
+  }
+}
+
+/// What the character does with what the client asked of it.
+fn character_intent(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  entered entered: world_entry.Entered,
+  facts facts: shown.Facts,
+  intent intent: intent_character.Intent,
+) -> client_connection.Handled(Session) {
+  case intent {
+    intent_character.Chat(asked:) ->
+      connection_dev_command.chat_message(session:, now:, entered:, asked:)
+    intent_character.LevelUpReplayed(asked:) ->
+      connection_level_up.take_message(session:, now:, entered:, asked:)
+    intent_character.ActionSetSaved(save:) ->
       connection_limited_action_set.take_message(
         session:,
         now:,
         entered:,
-        inner: whole,
+        save:,
       )
-    routing.Interaction(message:) ->
+    intent_character.Interaction(asked:) ->
       connection_interaction.interaction_message(
         session:,
         now:,
         entered:,
-        inner: whole,
-        message:,
+        facts:,
+        asked:,
       )
-    routing.Quest(message:) ->
-      connection_quest.quest_message(
-        session:,
-        now:,
-        entered:,
-        inner: whole,
-        message:,
-      )
-    routing.QuestTurnIn ->
+    intent_character.Quest(asked:) ->
+      connection_quest.quest_message(session:, now:, entered:, facts:, asked:)
+    intent_character.QuestTurnedIn(turn_in:) ->
       connection_quest_turn_in.turn_in_message(
         session:,
         now:,
         holder:,
         entered:,
-        inner: whole,
+        facts:,
+        turn_in:,
       )
-    routing.Inventory(message:) ->
+    intent_character.Inventory(asked:) ->
       connection_inventory.item_message(
         session:,
         now:,
         holder:,
         entered:,
-        inner: whole,
-        message:,
+        asked:,
       )
-    routing.VendorPurchase ->
+    intent_character.Purchase(buy:) ->
       connection_vendor_purchase.purchase_message(
         session:,
         now:,
         holder:,
         entered:,
-        inner: whole,
+        facts:,
+        buy:,
       )
-    routing.VendorBuyback ->
+    intent_character.BuyBack(back:) ->
       connection_vendor_purchase.buy_back_message(
         session:,
         now:,
         holder:,
         entered:,
-        inner: whole,
+        facts:,
+        back:,
       )
-    routing.VendorSale ->
+    intent_character.Sale(asked:) ->
       connection_vendor_sale.sale_message(
         session:,
         now:,
         holder:,
         entered:,
-        request: vendor_sale.SellStack(body: whole.body),
+        facts:,
+        asked:,
       )
-    routing.VendorSellJunk ->
-      connection_vendor_sale.sale_message(
-        session:,
-        now:,
-        holder:,
-        entered:,
-        request: vendor_sale.SellJunk(body: whole.body),
-      )
-    routing.Movement(..)
-    | routing.Camp(..)
-    | routing.Cast(..)
-    | routing.Activation
-    | routing.Shortcut
-    | routing.UnitActivation
-    | routing.ItemUse
-    | routing.Life(..)
-    | routing.Innate(..)
-    | routing.Dash
-    | routing.DashPress
-    | routing.Hello
-    | routing.CharacterSelect(..)
-    | routing.WorldEntry
-    | routing.WorldMessage
-    | routing.Dropped(..) ->
-      connection_state.misrouted(session:, now:, inner: whole)
+  }
+}
+
+/// What the connection goes on with, with `effect` written before the effects the
+/// message had.
+fn logged_before(
+  handled handled: client_connection.Handled(Session),
+  effect effect: step.Effect(step.ConnectionEffect(client_connection.Request)),
+) -> client_connection.Handled(Session) {
+  case handled {
+    Continue(session, written) -> Continue(session, [effect, ..written])
+    client_connection.Asking(session, written, ask) ->
+      client_connection.Asking(session, [effect, ..written], ask)
+    client_connection.Done(session, written) ->
+      client_connection.Done(session, [effect, ..written])
   }
 }
 

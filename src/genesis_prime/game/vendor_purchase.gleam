@@ -21,19 +21,18 @@
 ////   does, so every check here is the server's, and each answers with the code the addon
 ////   shows. The sender sends nothing for a dead player or with no vendor interaction open.
 //// - **The checks, in order**, each a 0x106 with its code (`GameLib.CodeEnumGenericError`):
-////   1. a body the client's reader refuses ends the connection (`NotDecoded`)
-////   2. no vendor window is open on the connection: 16 Vendor_NotAVendor, logged
-////   3. the player is dead: 57 Player_CantDoWhileDead, logged
-////   4. the open vendor's unit is gone from the picture, not a creature or dead, too far or
+////   1. no vendor window is open on the connection: 16 Vendor_NotAVendor, logged
+////   2. the player is dead: 57 Player_CantDoWhileDead, logged
+////   3. the open vendor's unit is gone from the picture, not a creature or dead, too far or
 ////      Hostile: 59, 16, 17 or 62, logged; the vendor-open checks, called again
 ////      (`interaction.vendor_opened`)
-////   5. the unique id is not in the open vendor's stock: 14 Vendor_UnknownItem
-////   6. the quantity is 0: 24 Vendor_NoQuantity
-////   7. the price times the item's stack count times the quantity is over what is held of
+////   4. the unique id is not in the open vendor's stock: 14 Vendor_UnknownItem
+////   5. the quantity is 0: 24 Vendor_NoQuantity
+////   6. the price times the item's stack count times the quantity is over what is held of
 ////      the price's currency (credits for a stocked item, the entry's currency for a buy
 ////      back): 20 Vendor_NotEnoughCash
-////   8. the items do not fit the usable inventory (`inventory.size`): 27 Item_InventoryFull
-////   Cases 2 to 4 are a modified or stale client, answered and logged once for each reason
+////   7. the items do not fit the usable inventory (`inventory.size`): 27 Item_InventoryFull
+////   Cases 1 to 3 are a modified or stale client, answered and logged once for each reason
 ////   on the connection (a warning the first time, a debug line after): the picture can be
 ////   one news message stale, so the connection goes on.
 //// - **The quantity counts lots.** Each lot is the Item2's buyFromVendorStackCount items
@@ -82,7 +81,6 @@
 //// | the store changes nothing or refuses a place | 0x106 5, a warning, items and credits as before |
 //// | the connection ends while the store works | the store finishes or rolls back; the next login loads whichever |
 
-import genesis_prime/client_connection
 import genesis_prime/game/chat
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction
@@ -90,16 +88,16 @@ import genesis_prime/game/inventory
 import genesis_prime/game/item_expiry
 import genesis_prime/game/player_life.{type Life}
 import genesis_prime/game/random_stat
-import genesis_prime/game/shown.{type Picture}
+import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor.{type Vendors}
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/vendor_trade.{
-  type Effect, type Refusal, NoItemRow, NotDecoded, Refuse, Send,
+  type Effect, type Refusal, NoItemRow, Refuse, Send,
 }
 import genesis_prime/game/world_entry.{type Buyback, Buyback}
 import genesis_prime/gap
-import genesis_prime/message/vendor_buyback
-import genesis_prime/message/vendor_purchase as vendor_purchase_message
+import genesis_prime/message/vendor_buyback.{type VendorBuyback}
+import genesis_prime/message/vendor_purchase.{type VendorPurchase} as vendor_purchase_message
 import genesis_prime/shared/item_property
 import genesis_prime/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
@@ -208,26 +206,20 @@ const buyback_reason = 16
 const cheat_reason = 4
 
 /// What the client's 0x00BE is answered with: a refusal with the code of the first check it
-/// breaks, or the store's ask, or the refusal for a body the client's reader refuses.
+/// breaks, or the store's ask.
 pub fn take(
-  body body: BitArray,
+  buy buy: VendorPurchase,
   items items: List(HeldItem),
   currencies currencies: Currencies,
   opened opened: Option(vendor.Opened),
   life life: Life,
   player player: interaction.Player,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: Vendors,
-  now_ms now_ms: Int,
   now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
-  use buy <- result.try(
-    vendor_purchase_message.decode(body)
-    |> client_connection.decoded(message_id:)
-    |> result.map_error(NotDecoded),
-  )
   case
     vendor_trade.opened(
       trade:,
@@ -235,10 +227,9 @@ pub fn take(
       opened:,
       life:,
       player:,
-      picture:,
+      facts:,
       tables:,
       vendors:,
-      now_ms:,
       logged:,
     )
   {
@@ -260,27 +251,21 @@ pub fn take(
 /// What the client's 0x00BB is answered with: the checks of a buy that apply to an entry
 /// (the window, the currency, the inventory) with the entry's items for the entry's amount of
 /// its currency,
-/// or 14 for an id the list does not hold, or the refusal for a body the client's reader refuses.
+/// or 14 for an id the list does not hold.
 pub fn take_back(
-  body body: BitArray,
+  back back: VendorBuyback,
   items items: List(HeldItem),
   currencies currencies: Currencies,
   opened opened: Option(vendor.Opened),
   buyback buyback: Buyback,
   life life: Life,
   player player: interaction.Player,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: Vendors,
-  now_ms now_ms: Int,
   now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
-  use back <- result.try(
-    vendor_buyback.decode(body)
-    |> client_connection.decoded(message_id: buy_back_message_id)
-    |> result.map_error(NotDecoded),
-  )
   case
     vendor_trade.opened(
       trade: buy_back_trade,
@@ -288,10 +273,9 @@ pub fn take_back(
       opened:,
       life:,
       player:,
-      picture:,
+      facts:,
       tables:,
       vendors:,
-      now_ms:,
       logged:,
     )
   {
@@ -339,7 +323,7 @@ pub fn take_back(
 /// A buy the player may make from the window's stock: the checks of the stock, the quantity,
 /// the credits and the inventory.
 fn buy_from(
-  buy buy: vendor_purchase_message.VendorPurchase,
+  buy buy: VendorPurchase,
   window window: vendor.Opened,
   items items: List(HeldItem),
   currencies currencies: Currencies,
@@ -568,7 +552,7 @@ fn quantity_text(
 fn inventory_row(refusal refusal: inventory.Refusal) -> Refusal {
   case refusal {
     inventory.NoItemRow(item2_id:) -> NoItemRow(item2_id:)
-    inventory.NotDecoded(..) | inventory.EquipCheckBroken(..) ->
+    inventory.EquipCheckBroken(..) ->
       panic as "the inventory's size reads only the rows of the held bags"
   }
 }

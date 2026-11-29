@@ -32,7 +32,6 @@
 import genesis_prime/client_connection.{
   type Answer, type Request, AskMapRun, Continue, FromMap, TellChat, TellSay,
 }
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{
   type Session, AwaitingHelloReply, Buying, ClaimingSession, EnteringWorld,
@@ -77,46 +76,30 @@ pub type Taken {
 
 /// What the chat messages do, taken from inside 0x038C, in the world
 /// (genesis_prime/game/chat): the line or whisper is answered, told or refused,
-/// the effects are carried out, and a refusal ends the connection. A command
-/// line is handed back as `Command`.
+/// and the effects are carried out. A command line is handed back as `Command`.
 pub fn chat_message(
   session session: Session,
-  now now: Now,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
-  message message: chat.Message,
+  asked asked: chat.Asked,
 ) -> Taken {
-  case
+  let #(updated, effects) =
     chat.take(
       chat: entered.chat,
-      message:,
-      body: inner.body,
+      asked:,
       realm_name: session.settings.realm_name,
       connection: client_connection.connection(session.link),
       tables: session.settings.tables,
       dev_commands: session.settings.game.dev_commands,
     )
-  {
-    Ok(#(updated, effects)) ->
-      case list.reverse(effects) {
-        [chat.RunCommand(command:), ..before] -> {
-          let session = with_chat(session:, chat: updated)
-          let #(session, written) =
-            chat_effects(session:, effects: list.reverse(before))
-          Command(session:, written:, command:)
-        }
-        _ ->
-          Taken(carry_chat(
-            session: with_chat(session:, chat: updated),
-            effects:,
-          ))
-      }
-    Error(refusal) ->
-      Taken(connection_state.end_for(
-        session:,
-        now:,
-        text: chat.describe(refusal),
-      ))
+  case list.reverse(effects) {
+    [chat.RunCommand(command:), ..before] -> {
+      let session = with_chat(session:, chat: updated)
+      let #(session, written) =
+        chat_effects(session:, effects: list.reverse(before))
+      Command(session:, written:, command:)
+    }
+    _ ->
+      Taken(carry_chat(session: with_chat(session:, chat: updated), effects:))
   }
 }
 

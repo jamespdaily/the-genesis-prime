@@ -3,7 +3,7 @@
 //// sequence is genesis_prime/game/connection/quest_turn_in's.
 ////
 //// ```
-//// 0x35D {quest, reward, by communicator} ─▶ take(body, asker, standing, picture, progress, currencies, life, ...)
+//// 0x35D {quest, reward, by communicator} ─▶ take(message, asker, standing, facts, progress, currencies, life, ...)
 ////                                           ├─ refused ─▶ Refused([Log])  or  Refused([Refuse(27)])  or  Refused([Log, Refuse(57)])   nothing asked, nothing changed
 ////                                           └─ accepted ─▶ Asks(turn_in) ─▶ the connection asks the store (request(..))
 //// the store's answer ─▶ answered(turn_in, items, currencies, answer)
@@ -27,8 +27,7 @@
 ////   once per reason on the connection, because the client sends the message only from a dialog
 ////   it built from the same tables, so a refusal is a modified or stale client or a case this
 ////   server does not read; the first that fails answers:
-////   1. a body the client's reader refuses ends the connection (`NotDecoded`)
-////   1a. the player is dead, over the communicator or at a creature: 0x106 code 57
+////   1. the player is dead, over the communicator or at a creature: 0x106 code 57
 ////      (Player_CantDoWhileDead), as a buy answers; the client's dialog closes on death
 ////      (`0x140554470.communicator_dialog`), so it never sends this
 ////   2. the quest has no Quest2 row, or a row the client's quest reader refuses
@@ -83,7 +82,6 @@
 //// | the server's completion of a quest with a reward choice | the fixed rewards only, the quest Completed |
 //// | the server's completion with no room for a reward item | 0x106 code 27, the quest stays Achieved |
 
-import genesis_prime/client_connection
 import genesis_prime/game/communicator
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/currency_kind
@@ -97,7 +95,7 @@ import genesis_prime/game/quest
 import genesis_prime/game/quest_log.{type QuestLog}
 import genesis_prime/game/quest_reward_kind
 import genesis_prime/game/random_stat
-import genesis_prime/game/shown.{type Picture}
+import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor_trade.{type Effect, Log, Refuse, Send}
 import genesis_prime/gap
@@ -259,39 +257,32 @@ type Stop {
 }
 
 /// What the client's 0x035D is answered with: a refusal, or the turn-in to ask the store to
-/// save. `Error` ends the connection: a body the client's reader refuses.
+/// save. `facts` are the units as they stand now.
 pub fn take(
-  body body: BitArray,
+  message message: quest_turn_in_message.QuestTurnIn,
   asker asker: quest.Asker,
   standing standing: quest.Standing,
-  picture picture: Picture,
+  facts facts: Facts,
   progress progress: experience.Progress,
   currencies currencies: Currencies,
   item_proficiencies item_proficiencies: Int,
   life life: player_life.Life,
   tables tables: table_store.Tables,
-  now_ms now_ms: Int,
   unix_seconds unix_seconds: Int,
   unix_ms unix_ms: Int,
   logged logged: Set(String),
-) -> Result(Taken, quest.Refusal) {
-  use message <- result.map(
-    quest_turn_in_message.decode(body)
-    |> client_connection.decoded(message_id:)
-    |> result.map_error(quest.NotDecoded),
-  )
+) -> Taken {
   use <- refused_when_dead(message:, life:, logged:)
   taken_of(
     checked: checked(
       message:,
       asker:,
       standing:,
-      picture:,
+      facts:,
       progress:,
       currencies:,
       item_proficiencies:,
       tables:,
-      now_ms:,
       unix_seconds:,
       unix_ms:,
     ),
@@ -421,12 +412,11 @@ fn checked(
   message message: quest_turn_in_message.QuestTurnIn,
   asker asker: quest.Asker,
   standing standing: quest.Standing,
-  picture picture: Picture,
+  facts facts: Facts,
   progress progress: experience.Progress,
   currencies currencies: Currencies,
   item_proficiencies item_proficiencies: Int,
   tables tables: table_store.Tables,
-  now_ms now_ms: Int,
   unix_seconds unix_seconds: Int,
   unix_ms unix_ms: Int,
 ) -> Result(#(TurnIn, List(#(String, String))), Stop) {
@@ -457,9 +447,8 @@ fn checked(
       quest_id:,
       quest_ids: spawn.received_quest_ids,
       standing:,
-      picture:,
+      facts:,
       tables:,
-      now_ms:,
     ),
     return: Error(Declined(
       key: "no receiver",

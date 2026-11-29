@@ -47,13 +47,12 @@
 ////   the state derived from the objectives.
 //// - **A request the client would not send** is logged once on the connection for each
 ////   reason, a warning and then debug lines, and answered with nothing; the connection
-////   goes on. A body the client's own reader refuses ends it.
+////   goes on.
 
-import genesis_prime/client_connection.{type Undecoded}
 import genesis_prime/game/equip_requirement
 import genesis_prime/game/interaction
 import genesis_prime/game/quest_log.{type QuestLog}
-import genesis_prime/game/shown.{type Picture}
+import genesis_prime/game/shown.{type Facts}
 import genesis_prime/gap
 import genesis_prime/message/item_place
 import genesis_prime/message/quest_abandon.{type QuestAbandon}
@@ -994,12 +993,6 @@ pub type Effect {
   SendState(quest_id: Int, state: Int, objective_id: Int)
 }
 
-/// Why the message is refused: a body the client's own reader would refuse. The
-/// connection ends.
-pub type Refusal {
-  NotDecoded(undecoded: Undecoded)
-}
-
 /// The effects of a message, the log after it and the reasons now logged on the
 /// connection.
 pub type Taken {
@@ -1045,19 +1038,18 @@ pub type Standing =
   interaction.Player
 
 /// What a message is answered with: 0x035C and the log changed, for a request the client
-/// would send (a mention and a track send no answer); a log line, for one it would not; a
-/// refusal for a body the client's reader refuses.
+/// would send (a mention and a track send no answer); a log line, for one it would not.
+/// `facts` are the units as they stand now.
 pub fn take(
-  message message: Message,
-  body body: BitArray,
+  asked asked: Asked,
   asker asker: Asker,
   standing standing: Standing,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
   now_ms now_ms: Int,
   logged logged: Set(String),
-) -> Result(Taken, Refusal) {
-  let answered = fn(outcome) { answer(message:, outcome:, asker:, logged:) }
+) -> Taken {
+  let answered = fn(outcome) { answer(asked:, outcome:, asker:, logged:) }
   // Both requests that start a quest answer 0x035C with state 1 and the log it left.
   let start_answered = fn(start, quest_id, place) {
     answered(
@@ -1067,7 +1059,7 @@ pub fn take(
         place:,
         asker:,
         standing:,
-        picture:,
+        facts:,
         tables:,
         now_ms:,
       )
@@ -1076,69 +1068,39 @@ pub fn take(
       }),
     )
   }
-  case message {
-    Accept ->
-      quest_accept.decode(body)
-      |> client_connection.decoded(message_id: quest_accept.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(request) {
-        start_answered(Accepting, request.quest_id, Some(request.item))
-      })
-    Retry ->
-      quest_retry.decode(body)
-      |> client_connection.decoded(message_id: quest_retry.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(request) {
-        start_answered(Retrying, request.quest_id, option.None)
-      })
-    Abandon ->
-      quest_abandon.decode(body)
-      |> client_connection.decoded(message_id: quest_abandon.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(request) {
-        answered(abandoned(quest_id: request.quest_id, asker:, tables:))
-      })
-    Mention ->
-      quest_mention.decode(body)
-      |> client_connection.decoded(message_id: quest_mention.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(request) {
-        answered(mentioned_by(
-          quest_id: request.quest_id,
-          wish: request.mentioned == 1,
-          asker:,
-          tables:,
-        ))
-      })
-    Track ->
-      quest_track.decode(body)
-      |> client_connection.decoded(message_id: quest_track.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(request) {
-        answered(tracked_by(
-          quest_id: request.quest_id,
-          wish: request.tracked == 1,
-          asker:,
-        ))
-      })
-    Ignore ->
-      quest_ignore.decode(body)
-      |> client_connection.decoded(message_id: quest_ignore.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.map(fn(request) {
-        answered(ignored_by(
-          quest_id: request.quest_id,
-          wish: request.ignored == 1,
-          asker:,
-        ))
-      })
+  case asked {
+    AcceptAsked(request:) ->
+      start_answered(Accepting, request.quest_id, Some(request.item))
+    RetryAsked(request:) ->
+      start_answered(Retrying, request.quest_id, option.None)
+    AbandonAsked(request:) ->
+      answered(abandoned(quest_id: request.quest_id, asker:, tables:))
+    MentionAsked(request:) ->
+      answered(mentioned_by(
+        quest_id: request.quest_id,
+        wish: request.mentioned == 1,
+        asker:,
+        tables:,
+      ))
+    TrackAsked(request:) ->
+      answered(tracked_by(
+        quest_id: request.quest_id,
+        wish: request.tracked == 1,
+        asker:,
+      ))
+    IgnoreAsked(request:) ->
+      answered(ignored_by(
+        quest_id: request.quest_id,
+        wish: request.ignored == 1,
+        asker:,
+      ))
   }
 }
 
 /// The effects and log of a request the client would send, or the log line of one it
 /// would not.
 fn answer(
-  message message: Message,
+  asked asked: Asked,
   outcome outcome: Result(#(List(Effect), QuestLog), Declined),
   asker asker: Asker,
   logged logged: Set(String),
@@ -1149,7 +1111,7 @@ fn answer(
       let #(line, logged) =
         log_once(
           key: reason_of(declined:),
-          text: describe_declined(message:, declined:),
+          text: describe_declined(asked:, declined:),
           logged:,
         )
       Taken(effects: [line], log: asker.log, logged:)
@@ -1280,7 +1242,7 @@ fn started(
   place place: option.Option(item_place.ItemPlace),
   asker asker: Asker,
   standing standing: Standing,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
   now_ms now_ms: Int,
 ) -> Result(QuestLog, Declined) {
@@ -1293,15 +1255,7 @@ fn started(
   })
   use Nil <- result.try(
     bool.guard(
-      when: !has_source(
-        place:,
-        quest: row,
-        asker:,
-        standing:,
-        picture:,
-        tables:,
-        now_ms:,
-      ),
+      when: !has_source(place:, quest: row, asker:, standing:, facts:, tables:),
       return: Error(NoSource(quest_id:)),
       otherwise: fn() { Ok(Nil) },
     ),
@@ -1338,18 +1292,16 @@ fn has_source(
   quest quest: Quest2,
   asker asker: Asker,
   standing standing: Standing,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
-  now_ms now_ms: Int,
 ) -> Bool {
   let dialog = fn() {
     in_reach(
       quest_id: quest.id,
       quest_ids: spawn.given_quest_ids,
       standing:,
-      picture:,
+      facts:,
       tables:,
-      now_ms:,
     )
     || called(quest:, asker:)
   }
@@ -1395,35 +1347,49 @@ pub fn in_reach(
   quest_id quest_id: Int,
   quest_ids quest_ids: fn(Creature2) -> List(Int),
   standing standing: Standing,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
-  now_ms now_ms: Int,
 ) -> Bool {
-  list.any(dict.values(picture), fn(unit) {
-    case shown.talkable(shown: unit, now_ms:) {
-      Ok(shown.Talkable(
-        creature_id:,
-        place:,
-        hit_radius: unit_radius,
-        alive: True,
-        hostile_to:,
-        ..,
-      )) ->
-        !interaction.hostile_to_player(player: standing, hostile_to:)
-        && case creature2.get(tables, creature_id) {
-          Ok(row) ->
-            list.contains(quest_ids(row), quest_id)
-            && interaction.within_reach(
-              player: standing,
-              tables:,
-              place:,
-              unit_radius:,
-            )
-          Error(Nil) -> False
-        }
-      Ok(shown.Talkable(alive: False, ..)) | Error(Nil) -> False
+  list.any(dict.values(facts), fn(fact) {
+    case fact {
+      shown.Creature(talkable:) | shown.Object(talkable:) ->
+        talkable_in_reach(talkable:, quest_id:, quest_ids:, standing:, tables:)
+      shown.AnotherPlayer -> False
     }
   })
+}
+
+/// Whether the unit, if alive, is not Hostile to the player and within reach and names the
+/// quest in `quest_ids`.
+fn talkable_in_reach(
+  talkable talkable: shown.Talkable,
+  quest_id quest_id: Int,
+  quest_ids quest_ids: fn(Creature2) -> List(Int),
+  standing standing: Standing,
+  tables tables: table_store.Tables,
+) -> Bool {
+  case talkable {
+    shown.Talkable(alive: False, ..) -> False
+    shown.Talkable(
+      creature_id:,
+      place:,
+      hit_radius: unit_radius,
+      hostile_to:,
+      ..,
+    ) ->
+      !interaction.hostile_to_player(player: standing, hostile_to:)
+      && case creature2.get(tables, creature_id) {
+        Ok(row) ->
+          list.contains(quest_ids(row), quest_id)
+          && interaction.within_reach(
+            player: standing,
+            tables:,
+            place:,
+            unit_radius:,
+          )
+        Error(Nil) -> False
+      }
+  }
 }
 
 /// The reason of a declined request, one for each kind of reason.
@@ -1448,16 +1414,16 @@ fn reason_of(declined declined: Declined) -> String {
 
 /// A sentence that says why the request is answered with nothing, for the log.
 fn describe_declined(
-  message message: Message,
+  asked asked: Asked,
   declined declined: Declined,
 ) -> String {
-  let request = case message {
-    Accept -> "0x035B"
-    Retry -> "0x0365"
-    Abandon -> "0x035A"
-    Mention -> "0x0360"
-    Track -> "0x0364"
-    Ignore -> "0x035E"
+  let request = case asked {
+    AcceptAsked(..) -> "0x035B"
+    RetryAsked(..) -> "0x0365"
+    AbandonAsked(..) -> "0x035A"
+    MentionAsked(..) -> "0x0360"
+    TrackAsked(..) -> "0x0364"
+    IgnoreAsked(..) -> "0x035E"
   }
   let of = fn(quest_id) { " names quest " <> int.to_string(quest_id) }
   let held = fn(state) {
@@ -1550,10 +1516,4 @@ fn log_once(
 ) -> #(Effect, Set(String)) {
   let #(level, logged) = interaction.log_level(key:, logged:)
   #(Log(level:, text:), logged)
-}
-
-/// A sentence that says what the client sent that is refused, for the log.
-pub fn describe_refusal(refusal refusal: Refusal) -> String {
-  let NotDecoded(undecoded:) = refusal
-  client_connection.describe_undecoded(undecoded:)
 }

@@ -141,28 +141,20 @@ fn taken_in(
   picture picture: shown.Picture,
   offer offer: interaction.Offer,
 ) -> interaction.Taken {
-  let assert Ok(body) =
-    interaction_request.encode(InteractionRequest(unit_id: unit, kind: 37))
-    as "a unit id and a 7-bit kind fit the message"
-  let assert Ok(taken) =
-    interaction.take(
-      message: interaction.Requested,
-      body:,
-      player: interaction.Player(
-        race_id: id.RaceId(3),
-        faction: shown.Exile,
-        place: connection_support.entry_place(),
-      ),
-      picture:,
-      tables:,
-      vendors: vendor_support.stocking(creature_ids: []),
-      now_ms: 0,
-      offers: fn(_) { offer },
-      talk_targets: objective.talk_targets(log:, tables:),
-      logged: set.new(),
-    )
-    as "the body is one the client's reader takes"
-  taken
+  interaction.take(
+    asked: interaction.RequestAsked(InteractionRequest(unit_id: unit, kind: 37)),
+    player: interaction.Player(
+      race_id: id.RaceId(3),
+      faction: shown.Exile,
+      place: connection_support.entry_place(),
+    ),
+    facts: shown.facts(picture:, now_ms: 0),
+    tables:,
+    vendors: vendor_support.stocking(creature_ids: []),
+    offers: fn(_) { offer },
+    talk_targets: objective.talk_targets(log:, tables:),
+    logged: set.new(),
+  )
 }
 
 fn assert_declined(

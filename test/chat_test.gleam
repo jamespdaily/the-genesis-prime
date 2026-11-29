@@ -6,6 +6,7 @@
 //// `ChatChannel.flags` and `0x140405cb0` (the chat message ids start at 1), and
 //// from the design's decisions, each marked as such.
 
+import character_intent_support
 import character_tables
 import fixture_tables
 import genesis_prime/connection/frame.{type Frame, Frame}
@@ -120,18 +121,14 @@ fn take_with(
   body body: BitArray,
   dev_commands dev_commands: Bool,
 ) -> #(Chat, List(chat.Effect)) {
-  let assert Ok(taken) =
-    chat.take(
-      chat:,
-      message:,
-      body:,
-      realm_name: "Test Realm",
-      connection: ConnectionId(1),
-      tables: character_tables.shared(),
-      dev_commands:,
-    )
-    as "the body decodes"
-  taken
+  chat.take(
+    chat:,
+    asked: character_intent_support.chat(message:, body:),
+    realm_name: "Test Realm",
+    connection: ConnectionId(1),
+    tables: character_tables.shared(),
+    dev_commands:,
+  )
 }
 
 fn frames_of(effects: List(chat.Effect)) -> List(Frame) {

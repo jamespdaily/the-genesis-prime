@@ -35,6 +35,7 @@
 ////   flags 8, no objective, and starts from Item2 4861. Dorian Walker (Creature2 74812)
 ////   gives 10528 and receives 10520.
 
+import character_intent_support
 import character_tables
 import fixture_tables
 import genesis_prime/game/interaction
@@ -42,6 +43,7 @@ import genesis_prime/game/quest.{
   type Asker, type Taken, Acceptable, Asker, SendState,
 }
 import genesis_prime/game/quest_log
+import genesis_prime/game/shown
 import genesis_prime/message/interaction_request.{InteractionRequest}
 import genesis_prime/message/quest_abandon.{QuestAbandon}
 import genesis_prime/message/quest_ignore.{QuestIgnore}
@@ -88,18 +90,16 @@ fn took(
   body body: BitArray,
   asker asker: Asker,
 ) -> Taken {
-  let assert Ok(taken) =
+  let taken =
     quest.take(
-      message:,
-      body:,
-      asker:,
+      asked: character_intent_support.quest(message:, body:),
+      asker: asker,
       standing: quest_request_support.standing(),
-      picture: dict.new(),
+      facts: dict.new(),
       tables: character_tables.shared(),
       now_ms: 0,
       logged: set.new(),
     )
-    as "the body is one the client's reader takes"
   taken
 }
 
@@ -580,20 +580,23 @@ fn talked_to_walker_again(
   let assert Ok(body) =
     interaction_request.encode(InteractionRequest(unit_id: 40, kind: 37))
     as "a unit id and a 7-bit kind fit the message"
-  let assert Ok(taken) =
+  let taken =
     interaction.take(
-      message: interaction.Requested,
-      body:,
+      asked: character_intent_support.interaction(
+        message: interaction.Requested,
+        body: body,
+      ),
       player: quest_request_support.standing(),
-      picture: vendor_support.picture_with_walker(gap: 1.0),
-      tables:,
+      facts: shown.facts(
+        picture: vendor_support.picture_with_walker(gap: 1.0),
+        now_ms: 0,
+      ),
+      tables: tables,
       vendors: vendor_support.stocking(creature_ids: []),
-      now_ms: 0,
       offers: fn(creature) { quest.offers(tables:, asker: held, creature:) },
       talk_targets: fn(_, _) { False },
-      logged:,
+      logged: logged,
     )
-    as "the body is one the client's reader takes"
   taken
 }
 

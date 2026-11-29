@@ -5,11 +5,10 @@
 ////
 //// ```
 //// load: Spell4Base 53378's Spell4 rows ─▶ plan of each tier ─▶ Fanfares (level ─▶ Spell)
-//// 0x07A5 {level} ─▶ take(fanfares, player_level, body)
+//// 0x07A5 {level} ─▶ take(fanfares, player_level, asked)
 ////      level 2 to the player's level ─▶ Fanfare(spell): the connection casts it (cast.level_up_started)
 ////      level 0 or 1                  ─▶ NoFanfare: a debug line, nothing cast
 ////      a level above the player's    ─▶ a refusal that ends the connection
-////      a body the client's reader would refuse ─▶ a refusal that ends the connection
 //// ```
 ////
 //// - **Who asks.** The client's fanfare, 2000 ms after its level rises, with its unit's
@@ -26,8 +25,7 @@
 //// - **The load fails** when a level from 2 to the highest has no tier, a tier cannot be
 ////   planned, or a tier holds no full-screen row aimed at the caster.
 
-import genesis_prime/client_connection.{type Undecoded}
-import genesis_prime/message/replay_level_up
+import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/shared/level
 import genesis_prime/shared/spell_plan.{type Spell}
 import genesis_prime/table/id.{Spell4BaseId}
@@ -60,8 +58,6 @@ pub type Taken {
 
 /// Why a 0x07A5 is refused: the client's own code never sends it. The connection ends.
 pub type Refusal {
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: Undecoded)
   /// A level above the player's own.
   AbovePlayerLevel(level: Int, player_level: Int)
 }
@@ -167,19 +163,14 @@ fn describe_build(error error: BuildError) -> String {
 pub fn take(
   fanfares fanfares: Fanfares,
   player_level player_level: Int,
-  body body: BitArray,
+  asked asked: ReplayLevelUp,
 ) -> Result(Taken, Refusal) {
-  replay_level_up.decode(body)
-  |> client_connection.decoded(message_id: replay_level_up.message_id)
-  |> result.map_error(NotDecoded)
-  |> result.try(fn(asked) {
-    let level = asked.level
-    case level > player_level, spell_of(fanfares:, level:) {
-      True, _ -> Error(AbovePlayerLevel(level:, player_level:))
-      False, Ok(spell) -> Ok(Fanfare(spell:))
-      False, Error(Nil) -> Ok(NoFanfare(level:))
-    }
-  })
+  let level = asked.level
+  case level > player_level, spell_of(fanfares:, level:) {
+    True, _ -> Error(AbovePlayerLevel(level:, player_level:))
+    False, Ok(spell) -> Ok(Fanfare(spell:))
+    False, Error(Nil) -> Ok(NoFanfare(level:))
+  }
 }
 
 /// The debug line of a level that has no fanfare.
@@ -192,7 +183,6 @@ pub fn describe_no_fanfare(level level: Int) -> String {
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
     AbovePlayerLevel(level:, player_level:) ->
       "0x07A5 asks for the fanfare of level "
       <> int.to_string(level)

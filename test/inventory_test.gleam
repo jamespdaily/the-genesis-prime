@@ -35,16 +35,16 @@
 ////   that holds 6 with no stackable flag, and 80875 has flags 0x10000 and
 ////   stacks to 1.
 
+import character_intent_support
 import character_support
 import equip_requirement_support
 import fixture_tables
 import game_connection_support
-import genesis_prime/client_connection.{type Undecoded}
 import genesis_prime/game/ability_book_frame
 import genesis_prime/game/equip_requirement.{type Wearer, Wearer}
 import genesis_prime/game/inventory.{
   type Effect, type Moving, type Taken, Asks, DeleteAsked, EquipCheckBroken, Log,
-  MoveAsked, NoItemRow, NotDecoded, Refused, Send, SplitAsked,
+  MoveAsked, NoItemRow, Refused, Send, SplitAsked,
 }
 import genesis_prime/game/player_life.{type Life}
 import genesis_prime/message/item_action_failed.{ItemActionFailed}
@@ -165,13 +165,15 @@ fn taken_with(
   to to: #(Int, Int),
 ) -> Result(Taken, inventory.Refusal) {
   inventory.take(
-    items:,
-    life:,
+    items: items,
+    life: life,
     tables: fixture_tables.shared(),
-    wearer:,
-    bag_slots:,
-    message: MoveAsked,
-    body: move_body(from:, to:),
+    wearer: wearer,
+    bag_slots: bag_slots,
+    asked: character_intent_support.inventory(
+      message: MoveAsked,
+      body: move_body(from:, to:),
+    ),
   )
 }
 
@@ -490,19 +492,6 @@ pub fn a_move_the_client_would_refuse_is_refused_with_its_code_test() -> Nil {
     is_ask,
   )
     as "a move that breaks no check asks the store"
-  // A body the client's own reader refuses is no move at all.
-  let assert Error(NotDecoded(undecoded:)) =
-    inventory.take(
-      items:,
-      life: player_life_support.alive(),
-      tables: fixture_tables.shared(),
-      wearer: equip_requirement_support.engineer(),
-      bag_slots: 0,
-      message: MoveAsked,
-      body: <<1, 2, 3>>,
-    )
-    as "a body too short for two places is refused"
-  assert undecoded_message(undecoded) == 0x0182
 }
 
 /// The held items with one more in inventory slot 1: this Item2 row, guid 9.
@@ -607,15 +596,9 @@ pub fn a_held_item_with_no_item_row_ends_the_move_as_a_bug_test() -> Nil {
 fn is_ask(result: Result(Taken, inventory.Refusal)) -> Bool {
   case result {
     Ok(Asks(..)) -> True
-    Ok(Refused(..))
-    | Error(NotDecoded(..))
-    | Error(NoItemRow(..))
-    | Error(EquipCheckBroken(..)) -> False
+    Ok(Refused(..)) | Error(NoItemRow(..)) | Error(EquipCheckBroken(..)) ->
+      False
   }
-}
-
-fn undecoded_message(undecoded: Undecoded) -> Int {
-  undecoded.message_id
 }
 
 pub fn a_move_the_store_did_not_make_is_refused_db_failure_test() -> Nil {
@@ -704,13 +687,15 @@ fn split_taken(
   count count: Int,
 ) -> Result(Taken, inventory.Refusal) {
   inventory.take(
-    items:,
-    life:,
+    items: items,
+    life: life,
     tables: fixture_tables.shared(),
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,
-    message: SplitAsked,
-    body: character_support.split_body(guid:, to:, count:),
+    asked: character_intent_support.inventory(
+      message: SplitAsked,
+      body: character_support.split_body(guid:, to:, count:),
+    ),
   )
 }
 
@@ -719,13 +704,15 @@ fn delete_taken(
   at at: #(Int, Int),
 ) -> Result(Taken, inventory.Refusal) {
   inventory.take(
-    items:,
+    items: items,
     life: player_life_support.alive(),
     tables: fixture_tables.shared(),
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,
-    message: DeleteAsked,
-    body: body_of_delete(at:),
+    asked: character_intent_support.inventory(
+      message: DeleteAsked,
+      body: body_of_delete(at:),
+    ),
   )
 }
 
@@ -963,18 +950,6 @@ pub fn a_split_the_client_would_not_send_is_refused_with_its_code_test() -> Nil 
     assert is_ask(split_taken(items:, life:, guid: 20, to: #(1, 2), count: 3))
       as { state <> ": a split in combat or dead is asked for" }
   })
-  let assert Error(NotDecoded(undecoded:)) =
-    inventory.take(
-      items:,
-      life: player_life_support.alive(),
-      tables: fixture_tables.shared(),
-      wearer: equip_requirement_support.engineer(),
-      bag_slots: 0,
-      message: SplitAsked,
-      body: <<1, 2, 3>>,
-    )
-    as "a body too short for a split is refused"
-  assert undecoded_message(undecoded) == 0x017D
 }
 
 pub fn a_move_onto_a_stack_of_the_same_item_merges_it_whole_test() -> Nil {
@@ -1172,18 +1147,6 @@ pub fn a_delete_the_client_would_not_send_is_refused_with_its_code_test() -> Nil
     delete_taken(items: broken, at: #(1, 4))
     as "no row for the item ends the connection, as the client's sender gives Item_BadId"
   assert item2_id == Item2Id(99_999_999)
-  let assert Error(NotDecoded(undecoded:)) =
-    inventory.take(
-      items:,
-      life: player_life_support.alive(),
-      tables: fixture_tables.shared(),
-      wearer: equip_requirement_support.engineer(),
-      bag_slots: 0,
-      message: DeleteAsked,
-      body: <<1>>,
-    )
-    as "a body too short for a place is refused"
-  assert undecoded_message(undecoded) == 0x0149
 }
 
 pub fn a_split_merge_or_delete_the_store_did_not_save_is_refused_db_failure_test() -> Nil {
@@ -1403,8 +1366,10 @@ pub fn a_prerequisite_row_the_tables_lack_ends_the_move_and_the_log_names_it_tes
       tables: tables_without(table: "Prerequisite", id: 39_240),
       wearer: equip_requirement_support.engineer(),
       bag_slots: 0,
-      message: MoveAsked,
-      body: move_body(from: #(1, 1), to: #(0, 2)),
+      asked: character_intent_support.inventory(
+        message: MoveAsked,
+        body: move_body(from: #(1, 1), to: #(0, 2)),
+      ),
     )
     as "a prerequisite the tables lack ends the move, it is not refused with a code"
   let description = inventory.describe(refusal:)

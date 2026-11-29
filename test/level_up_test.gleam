@@ -12,9 +12,8 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/client_connection
 import genesis_prime/game/level_up
-import genesis_prime/message/bit_stream
+import genesis_prime/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/shared/spell_plan
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/sound_event
@@ -144,13 +143,12 @@ type Outcome {
 fn outcome_of(
   fanfares fanfares: level_up.Fanfares,
   player_level player_level: Int,
-  body body: BitArray,
+  level level: Int,
 ) -> Outcome {
-  case level_up.take(fanfares:, player_level:, body:) {
+  case level_up.take(fanfares:, player_level:, asked: ReplayLevelUp(level:)) {
     Ok(level_up.Fanfare(spell:)) -> Cast(spell4_id: spell.spell4_id.value)
     Ok(level_up.NoFanfare(level:)) -> Nothing(level:)
     Error(level_up.AbovePlayerLevel(..)) -> Refused(why: "above")
-    Error(level_up.NotDecoded(..)) -> Refused(why: "not decoded")
   }
 }
 
@@ -173,12 +171,7 @@ pub fn a_replay_is_answered_up_to_the_players_level_and_refused_above_it_test() 
     ],
     fn(case_) {
       let #(player_level, requested, expected, why) = case_
-      assert outcome_of(
-          fanfares:,
-          player_level:,
-          body: level_up_support.replay_body(level: requested),
-        )
-        == expected
+      assert outcome_of(fanfares:, player_level:, level: requested) == expected
         as {
           "player level "
           <> int.to_string(player_level)
@@ -189,44 +182,14 @@ pub fn a_replay_is_answered_up_to_the_players_level_and_refused_above_it_test() 
         }
     },
   )
-  list.each(
-    [
-      #(<<>>, "an empty body ends inside the level"),
-      #(<<4, 0, 0>>, "three bytes end inside the level"),
-      #(
-        <<4, 0, 0, 0, 0>>,
-        "the client's writer adds 32 bits, so five bytes are longer",
-      ),
-    ],
-    fn(case_) {
-      let #(body, why) = case_
-      assert outcome_of(fanfares:, player_level: 4, body:)
-        == Refused("not decoded")
-        as why
-    },
-  )
   let assert Error(refusal) =
-    level_up.take(
-      fanfares:,
-      player_level: 4,
-      body: level_up_support.replay_body(level: 5),
-    )
+    level_up.take(fanfares:, player_level: 4, asked: ReplayLevelUp(level: 5))
   let text = level_up.describe(refusal:)
   assert string.contains(text, "0x07A5")
     && string.contains(text, "level 5")
     && string.contains(text, "level 4")
     && string.contains(text, "never a level above")
     as "the sentence names the message, both levels and what the client does"
-  let assert Error(refusal) =
-    level_up.take(fanfares:, player_level: 4, body: <<4, 0, 0>>)
-  assert level_up.describe(refusal:)
-    == client_connection.describe_undecoded(
-      undecoded: client_connection.Undecoded(
-        message_id: 0x07A5,
-        error: bit_stream.EndOfData,
-      ),
-    )
-    as "a body the client's reader refuses is described as any such body is"
 }
 
 fn rows_without(table table: String, id id: Int) -> fixture_tables.Rows {

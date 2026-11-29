@@ -9,8 +9,7 @@
 //// load: Spell4 + Spell4TierRequirements ─▶ SpellTiers (genesis_prime/shared/spell_tier)
 //// load: AMP rows, categories and power ─▶ amp_spec.Specs (genesis_prime/shared/amp_spec)
 //// 0xB1 {12 ids, set, tier changes, AMP ids}
-////      ─▶ take(unlocks, tiers, amps, player, saved, class_bar, body)
-////      body the client's reader refuses ─▶ Refusal: the connection ends
+////      ─▶ take(unlocks, tiers, amps, player, saved, class_bar, save)
 ////      every check passes ─▶ Saved' and 0x019D (12 shortcuts, result 1), 0x01A0 (book's
 ////         tiers, set 0), 0x0169 (points left), 0x01A3 (set's AMPs), 0x00B2 (bit 1)
 ////      a check fails ─▶ Saved unchanged, 0x019D (held bar, result), 0x01A3 (held AMPs),
@@ -39,7 +38,6 @@
 //// - Load fails for a slot outside 0 to 11, no row or two rows, or a missing Prerequisite.
 //// - Prerequisite id 0, which the client reads as "always open", has no row (`0x140758020`).
 
-import genesis_prime/client_connection.{type Undecoded}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
@@ -705,12 +703,6 @@ pub type Effect {
   Log(level: LogLevel, text: String)
 }
 
-/// Why a save is refused with the connection ended: the client's own code never writes it.
-pub type Refusal {
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: Undecoded)
-}
-
 /// A check a save fails, with the result the client names it by.
 type Fault {
   InvalidActionSetTable(ids: Int)
@@ -812,7 +804,7 @@ fn describe_fault(fault fault: Fault) -> String {
 }
 
 /// What the client's 0xB1 is answered with: the bar the player has afterwards and the
-/// frames and log lines that say so, or the refusal for a body the client's reader refuses.
+/// frames and log lines that say so.
 /// `class_bar` is the class's level-1 abilities, the bar a player who has saved none holds.
 /// A save that fails a check leaves the bar, the tiers and the AMPs as they were and is answered
 /// with the result, the held bar and the held AMPs; an accepted save is answered with the bar,
@@ -824,25 +816,20 @@ pub fn take(
   player player: Player,
   saved saved: Saved,
   class_bar class_bar: List(Spell4BaseId),
-  body body: BitArray,
-) -> Result(#(Saved, List(Effect)), Refusal) {
-  action_set_save.decode(body)
-  |> client_connection.decoded(message_id: action_set_save.message_id)
-  |> result.map_error(NotDecoded)
-  |> result.map(fn(save) {
-    case
-      fault_of(unlocks:, player:, save:)
-      |> result.try(fn(_) { tiers_after(tiers:, player:, saved:, save:) })
-      |> result.try(fn(held) {
-        amps_after(amps:, player:, saved:, save:)
-        |> result.map(fn(held_amps) { #(held, held_amps) })
-      })
-    {
-      Ok(#(held, held_amps)) ->
-        accepted(tiers:, player:, saved:, save:, held:, held_amps:)
-      Error(fault) -> refused(saved:, class_bar:, fault:)
-    }
-  })
+  save save: action_set_save.ActionSetSave,
+) -> #(Saved, List(Effect)) {
+  case
+    fault_of(unlocks:, player:, save:)
+    |> result.try(fn(_) { tiers_after(tiers:, player:, saved:, save:) })
+    |> result.try(fn(held) {
+      amps_after(amps:, player:, saved:, save:)
+      |> result.map(fn(held_amps) { #(held, held_amps) })
+    })
+  {
+    Ok(#(held, held_amps)) ->
+      accepted(tiers:, player:, saved:, save:, held:, held_amps:)
+    Error(fault) -> refused(saved:, class_bar:, fault:)
+  }
 }
 
 /// The saved bars with the save's bar in the active set, the tiers it leaves and its AMPs,
@@ -1098,12 +1085,6 @@ fn slot_fault(
     Ok(fault) -> Error(fault)
     Error(Nil) -> then()
   }
-}
-
-/// A sentence that says what the client sent that is refused, for the log.
-pub fn describe(refusal refusal: Refusal) -> String {
-  let NotDecoded(undecoded:) = refusal
-  client_connection.describe_undecoded(undecoded:)
 }
 
 /// What the builder's save leaves unchecked or undone, for the coverage measure.

@@ -7,11 +7,10 @@
 //// reach applies (a sale has a range of its own), and in the words of their log lines; a
 //// `Trade` carries those.
 
-import genesis_prime/client_connection.{type Undecoded}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/interaction
 import genesis_prime/game/player_life
-import genesis_prime/game/shown.{type Picture}
+import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor
 import genesis_prime/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/table/id.{type Item2Id}
@@ -33,8 +32,6 @@ pub type Effect {
 /// Why a request ends the connection with no answer: the client's own code never sends it,
 /// or the server's own state is broken.
 pub type Refusal {
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: Undecoded)
   /// A held or stocked item, or a row its price reads, that the tables lack: the server's
   /// own state is broken, since the item rows require them.
   NoItemRow(item2_id: Item2Id)
@@ -43,7 +40,6 @@ pub type Refusal {
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
     NoItemRow(item2_id:) ->
       "a held or stocked item has no row in the client's tables, or a row its price reads: Item2 "
       <> int.to_string(item2_id.value)
@@ -87,10 +83,9 @@ pub fn opened(
   opened opened: Option(vendor.Opened),
   life life: player_life.Life,
   player player: interaction.Player,
-  picture picture: Picture,
+  facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: vendor.Vendors,
-  now_ms now_ms: Int,
   logged logged: Set(String),
 ) -> Result(vendor.Opened, Declined) {
   case opened {
@@ -126,11 +121,10 @@ pub fn opened(
             interaction.vendor_opened(
               unit_id: window.unit_id,
               player:,
-              picture:,
+              facts:,
               tables:,
               vendors:,
               reach: trade.reach,
-              now_ms:,
             )
           {
             Error(refusal) ->

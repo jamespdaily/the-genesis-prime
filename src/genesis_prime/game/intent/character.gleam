@@ -10,7 +10,7 @@
 ////                                  or a message that is not the character's
 //// ```
 
-import genesis_prime/client_connection.{type Undecoded}
+import genesis_prime/client_connection.{type Undecoded, Undecoded}
 import genesis_prime/connection/frame
 import genesis_prime/game/chat
 import genesis_prime/game/interaction
@@ -18,6 +18,7 @@ import genesis_prime/game/inventory
 import genesis_prime/game/quest
 import genesis_prime/game/vendor_sale
 import genesis_prime/message/action_set_save.{type ActionSetSave}
+import genesis_prime/message/client_message
 import genesis_prime/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/message/vendor_buyback.{type VendorBuyback}
@@ -56,13 +57,115 @@ pub type Refusal {
   NotTheCharacters(message_id: Int)
 }
 
-/// The intent a body holds, read by the reader of the message its id names.
+/// The intent a body holds, read by the reader of the message its id names
+/// (`client_message.decode`).
 pub fn decode(
   message_id message_id: Int,
   body body: BitArray,
 ) -> Result(Intent, Refusal) {
-  let _ = #(message_id, body)
-  todo as "stub"
+  case client_message.decode(message_id:, body:) {
+    Error(client_message.UnknownMessage(message_id:)) ->
+      Error(NotTheCharacters(message_id:))
+    Error(client_message.Malformed(message_id:, error:)) ->
+      Error(NotDecoded(Undecoded(message_id:, error:)))
+    Ok(message) -> intent_of(message:)
+  }
+}
+
+/// The intent of a message that decoded, or the refusal when the character does not
+/// take it. The messages of the other owners are listed, so a message added to the
+/// client's set is a compile error here until its owner is named.
+fn intent_of(
+  message message: client_message.ClientMessage,
+) -> Result(Intent, Refusal) {
+  case message {
+    client_message.SendChatLine(message: line) ->
+      Ok(Chat(chat.LineAsked(line:)))
+    client_message.SendWhisper(message: whisper) ->
+      Ok(Chat(chat.WhisperAsked(whisper:)))
+    client_message.ReplayLevelUp(message: asked) -> Ok(LevelUpReplayed(asked:))
+    client_message.ActionSetSave(message: save) -> Ok(ActionSetSaved(save:))
+    client_message.InteractionRequest(message: request) ->
+      Ok(Interaction(interaction.RequestAsked(request:)))
+    client_message.DialogResponsesShown(message: shown) ->
+      Ok(Interaction(interaction.ResponsesShownAsked(shown:)))
+    client_message.QuestAccept(message: request) ->
+      Ok(Quest(quest.AcceptAsked(request:)))
+    client_message.QuestRetry(message: request) ->
+      Ok(Quest(quest.RetryAsked(request:)))
+    client_message.QuestAbandon(message: request) ->
+      Ok(Quest(quest.AbandonAsked(request:)))
+    client_message.QuestMention(message: request) ->
+      Ok(Quest(quest.MentionAsked(request:)))
+    client_message.QuestTrack(message: request) ->
+      Ok(Quest(quest.TrackAsked(request:)))
+    client_message.QuestIgnore(message: request) ->
+      Ok(Quest(quest.IgnoreAsked(request:)))
+    client_message.QuestTurnIn(message: turn_in) -> Ok(QuestTurnedIn(turn_in:))
+    client_message.ItemMove(message: request) ->
+      Ok(Inventory(inventory.MoveRequested(request:)))
+    client_message.ItemSplit(message: request) ->
+      Ok(Inventory(inventory.SplitRequested(request:)))
+    client_message.ItemDelete(message: request) ->
+      Ok(Inventory(inventory.DeleteRequested(request:)))
+    client_message.VendorPurchase(message: buy) -> Ok(Purchase(buy:))
+    client_message.VendorBuyback(message: back) -> Ok(BuyBack(back:))
+    client_message.VendorSale(message: request) ->
+      Ok(Sale(vendor_sale.StackAsked(request:)))
+    client_message.VendorSellJunk(message: request) ->
+      Ok(Sale(vendor_sale.JunkAsked(request:)))
+    client_message.Ping(..)
+    | client_message.Pong(..)
+    | client_message.CloseNotice(..)
+    | client_message.LoginRequest(..)
+    | client_message.GameHelloReply(..)
+    | client_message.CharacterSelectStart(..)
+    | client_message.RealmSelectStart(..)
+    | client_message.ClientWrapper(..)
+    | client_message.WorldMessage(..)
+    | client_message.CreateCharacter(..)
+    | client_message.CreateCharacterCarrier(..)
+    | client_message.PlayCharacter(..)
+    | client_message.DeleteCharacter(..)
+    | client_message.RenameCharacter(..)
+    | client_message.ChooseRealm(..)
+    | client_message.ClientControlEchoed(..)
+    | client_message.TerrainLoaded(..)
+    | client_message.CampRequest(..)
+    | client_message.CampFinished(..)
+    | client_message.PlayerMovement(..)
+    | client_message.WorldZoneChanged(..)
+    | client_message.WorldEntryOptions(..)
+    | client_message.MoveSpeedSetting(..)
+    | client_message.ImpactSeverity(..)
+    | client_message.FellBelowFloor(..)
+    | client_message.CastAbility(..)
+    | client_message.CastActivate(..)
+    | client_message.ItemUse(..)
+    | client_message.CastObjectiveAbility(..)
+    | client_message.ClientActivateUnit(..)
+    | client_message.AbilityHold(..)
+    | client_message.Dash(..)
+    | client_message.DashPress(..)
+    | client_message.InnateIndexChosen(..)
+    | client_message.CancelCast(..)
+    | client_message.ClientSideInteractionResult(..)
+    | client_message.ChooseResurrection(..)
+    | client_message.WatchdogReport(..)
+    | client_message.FrameTimeReport(..)
+    | client_message.NetworkReport(..)
+    | client_message.GraphicsReport(..)
+    | client_message.StatisticEvent(..)
+    | client_message.PreGameActivity(..)
+    | client_message.ClientOption(..)
+    | client_message.ScanbotRequest(..)
+    | client_message.OwnAuctionsRequest(..)
+    | client_message.OwnCommodityOrdersRequest(..)
+    | client_message.CreddExchangeRequest(..)
+    | client_message.TradeCancel(..)
+    | client_message.InputKeySetRequest(..) ->
+      Error(NotTheCharacters(message_id: client_message.message_id(message)))
+  }
 }
 
 /// A sentence that says what the client sent that is refused, for the log.

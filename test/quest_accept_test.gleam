@@ -29,6 +29,7 @@
 ////   109 condition (Worlds 1537, 1634 and 3460 refused).
 //// - Dorian Walker (Creature2 74812) gives quest 10528, which needs 10520 completed.
 
+import character_intent_support
 import character_tables
 import fixture_tables
 import genesis_prime/game/quest.{
@@ -1180,19 +1181,21 @@ pub fn retry_takes_only_a_botched_quest_test() -> Nil {
   ])
   let retry = fn(log) {
     quest.take(
-      message: quest.Retry,
-      body: retry_body(quest_id: 2417),
+      asked: character_intent_support.quest(
+        message: quest.Retry,
+        body: retry_body(quest_id: 2417),
+      ),
       asker: quest_support.with_items(quest_request_support.asker(log:), items: [
         item(item2_id: 4861, location: 1, bag_index: 0),
       ]),
       standing: quest_request_support.standing(),
-      picture: dict.new(),
-      tables:,
+      facts: dict.new(),
+      tables: tables,
       now_ms: 0,
       logged: set.new(),
     )
   }
-  let assert Ok(taken) = retry([quest_support.known(2417, 4)])
+  let taken = retry([quest_support.known(2417, 4)])
   assert taken.effects
     == [quest.SendState(quest_id: 2417, state: 1, objective_id: 0)]
     as "a Botched quest (4) is taken again"
@@ -1214,9 +1217,9 @@ pub fn retry_takes_only_a_botched_quest_test() -> Nil {
       ),
     ]
     as "the entry has the quest's whole time left (maxTimeAllowedMS)"
-  let assert Ok(mentioned) = retry([quest_support.known(2417, 5)])
+  let mentioned = retry([quest_support.known(2417, 5)])
   assert_declined(mentioned, quest: 2417)
-  let assert Ok(none) = retry([])
+  let none = retry([])
   assert_declined(none, quest: 2417)
 }
 
@@ -1252,17 +1255,19 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
     use tables <- fixture_tables.changed(table: "Quest2", id: 2417, with: [
       #(column, Integer(value)),
     ])
-    let assert Ok(taken) =
+    let taken =
       quest.take(
-        message: quest.Retry,
-        body: retry_body(quest_id: 2417),
+        asked: character_intent_support.quest(
+          message: quest.Retry,
+          body: retry_body(quest_id: 2417),
+        ),
         asker: quest_support.with_items(
           quest_request_support.asker(log: [quest_support.known(2417, 4)]),
           items: [item(item2_id: 4861, location: 1, bag_index: 0)],
         ),
         standing: quest_request_support.standing(),
-        picture: dict.new(),
-        tables:,
+        facts: dict.new(),
+        tables: tables,
         now_ms: 0,
         logged: set.new(),
       )
@@ -1345,40 +1350,45 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
     quest_request_support.asker(log: [quest_support.known(1806, 5)])
   let first =
     quest.take(
-      message: quest.Accept,
-      body: unknown,
+      asked: character_intent_support.quest(
+        message: quest.Accept,
+        body: unknown,
+      ),
       asker: unchanged,
       standing: quest_request_support.standing(),
-      picture: dict.new(),
+      facts: dict.new(),
       tables: character_tables.shared(),
       now_ms: 0,
       logged: set.new(),
     )
-  let assert Ok(first) = first
   let assert [quest.Log(level: LogWarning, ..)] = first.effects
     as "the first request of a reason is a warning: Quest2 has no row 32000"
   assert quest_log.rows(log: first.log, now_ms: 0)
     == quest_log.rows(log: unchanged.log, now_ms: 0)
-  let assert Ok(second) =
+  let second =
     quest.take(
-      message: quest.Accept,
-      body: unknown,
+      asked: character_intent_support.quest(
+        message: quest.Accept,
+        body: unknown,
+      ),
       asker: unchanged,
       standing: quest_request_support.standing(),
-      picture: dict.new(),
+      facts: dict.new(),
       tables: character_tables.shared(),
       now_ms: 0,
       logged: first.logged,
     )
   let assert [quest.Log(level: LogDebug, ..)] = second.effects
     as "the same reason again is a debug line"
-  let assert Ok(other) =
+  let other =
     quest.take(
-      message: quest.Retry,
-      body: retry_body(quest_id: 1806),
+      asked: character_intent_support.quest(
+        message: quest.Retry,
+        body: retry_body(quest_id: 1806),
+      ),
       asker: unchanged,
       standing: quest_request_support.standing(),
-      picture: dict.new(),
+      facts: dict.new(),
       tables: character_tables.shared(),
       now_ms: 0,
       logged: second.logged,
@@ -1392,17 +1402,19 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
     quest_support.with_items(botched, items: [
       item(item2_id: 4861, location: 1, bag_index: 0),
     ])
-  let assert Ok(accepted_botched) =
+  let accepted_botched =
     quest.take(
-      message: quest.Accept,
-      body: quest_request_support.accept_body(
-        location: 1,
-        bag_index: 0,
-        quest_id: 2417,
+      asked: character_intent_support.quest(
+        message: quest.Accept,
+        body: quest_request_support.accept_body(
+          location: 1,
+          bag_index: 0,
+          quest_id: 2417,
+        ),
       ),
       asker: from_item,
       standing: quest_request_support.standing(),
-      picture: dict.new(),
+      facts: dict.new(),
       tables: character_tables.shared(),
       now_ms: 0,
       logged: set.new(),
@@ -1411,18 +1423,6 @@ pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Ni
   assert quest_log.rows(log: accepted_botched.log, now_ms: 0)
     == quest_log.rows(log: botched.log, now_ms: 0)
     as "an accept for a Botched quest leaves the log as it was"
-  let assert Error(quest.NotDecoded(_)) =
-    quest.take(
-      message: quest.Accept,
-      body: <<1>>,
-      asker: unchanged,
-      standing: quest_request_support.standing(),
-      picture: dict.new(),
-      tables: character_tables.shared(),
-      now_ms: 0,
-      logged: set.new(),
-    )
-    as "a body the client's reader would refuse ends the connection"
   Nil
 }
 
@@ -1446,17 +1446,15 @@ fn took_in(
   asker asker: Asker,
   picture picture: Picture,
 ) -> Taken {
-  let assert Ok(taken) =
+  let taken =
     quest.take(
-      message:,
-      body:,
-      asker:,
+      asked: character_intent_support.quest(message: message, body: body),
+      asker: asker,
       standing: quest_request_support.standing(),
-      picture:,
+      facts: shown.facts(picture:, now_ms: 0),
       tables: character_tables.shared(),
       now_ms: 0,
       logged: set.new(),
     )
-    as "the body is one the client's reader takes"
   taken
 }

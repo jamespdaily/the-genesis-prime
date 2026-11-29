@@ -312,9 +312,28 @@ pub type Facts =
 
 /// The facts of every unit of the picture at monotonic time `now_ms`.
 pub fn facts(picture picture: Picture, now_ms now_ms: Int) -> Facts {
-  let _ = #(picture, now_ms)
-  todo as "stub"
+  dict.map_values(picture, fn(_, shown) {
+    case shown, talkable(shown:, now_ms:) {
+      ShownObject(..), Ok(talkable) -> Object(talkable:)
+      ShownCreature(..), Ok(talkable) -> Creature(talkable:)
+      ShownPlayer(..), _ | _, Error(Nil) -> AnotherPlayer
+    }
+  })
 }
+
+/// The line that says how big the facts are: how many units they hold and how many
+/// words they take copied whole to another heap, which the load run reads to size what
+/// each message of the character's carries (`erts_debug:flat_size`).
+pub fn describe_size(facts facts: Facts) -> String {
+  "facts of "
+  <> int.to_string(dict.size(facts))
+  <> " units hold "
+  <> int.to_string(flat_size(facts))
+  <> " words"
+}
+
+@external(erlang, "erts_debug", "flat_size")
+fn flat_size(value: Facts) -> Int
 
 /// The faction of a character, by its Faction2 id (Dominion 166, Exile 167), or
 /// `Error(Nil)` for any other.

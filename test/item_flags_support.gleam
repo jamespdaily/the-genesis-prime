@@ -9,6 +9,7 @@ import fixture_tables
 import game_connection_support
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/inventory.{type Effect, type Moving, type Taken, Send}
+import genesis_prime/message/item_move.{ItemMove}
 import genesis_prime/message/item_place
 import genesis_prime/store.{type HeldItem, HeldItem}
 import genesis_prime/table/id.{Item2Id}
@@ -96,11 +97,10 @@ pub fn take(
     tables:,
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,
-    message: inventory.MoveAsked,
-    body: game_connection_support.item_move_body(
+    asked: inventory.MoveRequested(ItemMove(
       from: item_place.ItemPlace(location: from.0, bag_index: from.1),
       to: item_place.ItemPlace(location: to.0, bag_index: to.1),
-    ),
+    )),
   )
 }
 
