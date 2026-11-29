@@ -7,6 +7,7 @@
 //// takes (`genesis_prime/game/routing`), and the texts the connection already wrote
 //// before the rule moved (the guard tests `game_connection_*` run unchanged).
 
+import character_intent_support
 import connection_rule_support as support
 import dropped_support
 import game_client
@@ -24,13 +25,14 @@ import genesis_prime/game/character_select
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/hello_reply
 import genesis_prime/game/intent
+import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/reader as intent_reader
 import genesis_prime/game/link.{
   type Input, type Out, type Stage, AskAnswered, AwaitingHelloReply,
   CharacterSent, ClaimingSession, ClientSent, Do, Ending, EndsFor,
-  InCharacterSelect, Log, NotTaken, Playing, ResumePlaying, ResumeRefused,
-  ResumeSelect, SessionsSent, TakingSessionKey, TimerDue, ToCharacter, Unhandled,
-  WaitingToClaim, WatchEnded,
+  InCharacterSelect, IntentTaken, Log, NotTaken, Playing, ResumePlaying,
+  ResumeRefused, ResumeSelect, SessionsSent, TakingSessionKey, TimerDue,
+  ToCharacter, ToUnit, Unhandled, WaitingToClaim, WatchEnded,
 } as game_link
 import genesis_prime/game/routing
 import genesis_prime/hand_off.{type Holder, Holder, Kept}
@@ -51,11 +53,13 @@ import genesis_prime/step.{
   StoppedWaiting, TimerId, Watch, WatchId, Write,
 }
 import genesis_prime/store.{AccountId, Listed, Select, Unavailable}
+import genesis_prime/unit/message as unit_message
 import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import limited_action_set_support as limited
 import order_explorer
 import owned_test
 
@@ -1229,6 +1233,65 @@ pub fn the_link_playing_rows_test() -> Nil {
   let #(_, outs) = game_link.step(state, now(), NotTaken(0x0123))
   assert outs == [Unhandled(0x0123, LogDebug)]
     as "a repeat of an unhandled id is a debug line"
+  // Part 7a1, Design 4.3: a client intent of the character's is numbered, told to the unit,
+  // and holds the client's next frame until the character settles that number.
+  let intent =
+    intent_character.ActionSetSaved(
+      save: character_intent_support.action_set_save(body: limited.body(
+        ids: limited.ids_a,
+        set: 0,
+      )),
+    )
+  let playing = at(Playing(holder()))
+  assert !game_link.asking(playing)
+    as "a playing link with no intent out takes frames"
+  let #(unsettled, outs) = game_link.step(playing, now(), IntentTaken(intent:))
+  assert outs == [ToUnit(unit_message.Client(seq: 1, intent:))]
+    as "the first intent is number 1 and goes to the unit"
+  assert game_link.asking(unsettled)
+    as "a client frame with an intent unsettled is held: the link takes none"
+  let #(still, outs) =
+    game_link.step(
+      unsettled,
+      now(),
+      CharacterSent(link_message.Settled(seq: 2, frames: [Frame(0x0001, <<>>)])),
+    )
+  assert game_link.asking(still)
+    as "a Settled of another seq leaves the intent unsettled"
+  assert outs
+    == [
+      line(LogDebug, "Settled 2 was dropped: the link waits on intent 1"),
+    ]
+    as "and is dropped with a debug line, its frames unwritten"
+  let #(settled, outs) =
+    game_link.step(
+      unsettled,
+      now(),
+      CharacterSent(link_message.Settled(seq: 1, frames: [Frame(0x0001, <<>>)])),
+    )
+  assert outs == [wrote(Frame(0x0001, <<>>), cipher_of(Playing(holder())))]
+    as "Settled of the unsettled seq writes its frames"
+  assert !game_link.asking(settled) as "and releases the client's next frame"
+  let #(_, outs) =
+    game_link.step(
+      settled,
+      now(),
+      CharacterSent(link_message.Settled(seq: 1, frames: [Frame(0x0001, <<>>)])),
+    )
+  assert outs
+    == [line(LogDebug, "Settled 1 was dropped: the link waits on no intent")]
+    as "a second Settled of a settled seq is dropped"
+  let #(_, outs) = game_link.step(settled, now(), IntentTaken(intent:))
+  assert outs == [ToUnit(unit_message.Client(seq: 2, intent:))]
+    as "the next intent is number 2: the numbers run over the connection"
+  let #(_, outs) =
+    game_link.step(
+      settled,
+      now(),
+      CharacterSent(link_message.Frames(frames: [Frame(0x01AC, <<>>)])),
+    )
+  assert outs == [wrote(Frame(0x01AC, <<>>), cipher_of(Playing(holder())))]
+    as "frames of the character with no intent behind them are written"
 }
 
 // ---- 6b: the stages with a player ----
@@ -1421,7 +1484,7 @@ pub fn the_end_with_a_player_rows_test() -> Nil {
     fn(out) {
       case out {
         Do(..) | Log(..) -> False
-        ToCharacter(..) | Unhandled(..) | game_link.Ask(..) -> True
+        ToCharacter(..) | ToUnit(..) | Unhandled(..) | game_link.Ask(..) -> True
       }
     },
   )
@@ -1893,7 +1956,12 @@ fn sent_for(out: Out) -> List(Mailed) {
         input: AskAnswered(step.Answer(FromStore(store.ForSelect(Listed([]))))),
       ),
     ]
-    Do(..) | Log(..) | Unhandled(..) | ToCharacter(..) | game_link.Ask(_) -> []
+    Do(..)
+    | Log(..)
+    | Unhandled(..)
+    | ToCharacter(..)
+    | ToUnit(..)
+    | game_link.Ask(_) -> []
   }
 }
 

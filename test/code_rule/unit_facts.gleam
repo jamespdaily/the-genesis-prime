@@ -1,9 +1,9 @@
-//// The unit-facts rule: a feature of the character whose `take` takes the
-//// picture or the facts of the units, the life or the place of the unit has a row in the routing table
-//// that is taken after the unit and names that fact in its `reads`
-//// (`genesis_prime/game/routing`). A fact of the unit that no row names is one
-//// the connection would not hand the rule, so the rule would be given it from
-//// nowhere.
+//// The unit-facts rule: a feature of the character whose `take` takes the picture, the
+//// life or the place of the unit, or the `facts` and reads their `life` or `place`, has a
+//// row in the routing table that is taken after the unit and names that fact in its `reads`
+//// (`genesis_prime/game/routing`). The connection hands every character rule all the facts
+//// (`shown.Facts`), so what keeps a rule from reading a fact its row does not name is this
+//// check; a fact read with no row naming it is a read the unit-first order does not cover.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
@@ -39,7 +39,7 @@ pub fn breaches(
       })
       |> list.flat_map(fn(definition) {
         let function = definition.definition
-        facts_taken(function)
+        facts_taken(function, body: body_of(file:, function:))
         |> list.filter(fn(fact) { !list.contains(named, fact.0) })
         |> list.map(fn(fact) {
           Breach(
@@ -70,15 +70,43 @@ fn is_a_take(name: String) -> Bool {
   name == "take" || string.starts_with(name, "take_")
 }
 
-/// The facts a function's parameters are labelled for, each with its name.
-fn facts_taken(function: glance.Function) -> List(#(Fact, String)) {
-  list.filter_map(function.parameters, fn(parameter) {
+/// The facts a function's parameters are labelled for, each with its name, and the life and
+/// the place a function that takes `facts` reads from them (`facts.life`, `facts.place` in
+/// its `body`, which ends at the first line that starts with a closing brace).
+fn facts_taken(
+  function: glance.Function,
+  body body: String,
+) -> List(#(Fact, String)) {
+  list.flat_map(function.parameters, fn(parameter) {
     case parameter.label {
-      Some("picture") -> Ok(#(PictureFact, "picture"))
-      Some("facts") -> Ok(#(PictureFact, "facts"))
-      Some("life") -> Ok(#(LifeFact, "life"))
-      Some("place") -> Ok(#(PlaceFact, "place"))
-      _ -> Error(Nil)
+      Some("picture") -> [#(PictureFact, "picture")]
+      Some("facts") ->
+        list.flatten([
+          [#(PictureFact, "facts")],
+          case string.contains(body, "facts.life") {
+            True -> [#(LifeFact, "life of the facts")]
+            False -> []
+          },
+          case string.contains(body, "facts.place") {
+            True -> [#(PlaceFact, "place of the facts")]
+            False -> []
+          },
+        ])
+      Some("life") -> [#(LifeFact, "life")]
+      Some("place") -> [#(PlaceFact, "place")]
+      _ -> []
     }
   })
+}
+
+/// The text of a function from its start to the first line that is a closing brace.
+fn body_of(
+  file file: SourceFile,
+  function function: glance.Function,
+) -> String {
+  let from = string.drop_start(file.text, function.location.start)
+  case string.split_once(from, "\n}") {
+    Ok(#(body, _)) -> body
+    Error(Nil) -> from
+  }
 }

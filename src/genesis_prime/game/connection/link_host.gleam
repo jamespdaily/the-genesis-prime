@@ -10,6 +10,7 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Request, Asking, Continue, Done}
+import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/state.{type Session, NotPlaying, Session} as connection_state
 import genesis_prime/game/connection/world as connection_world
@@ -67,6 +68,21 @@ pub fn carried_out(
           )
         [_, ..] -> panic as "the link decided outputs after its ask"
       }
+    [game_link.ToUnit(message:), ..rest] ->
+      case rest {
+        [] ->
+          // The unit takes the intent, the character decides it, the unit applies each copy it
+          // changed and the link takes the character's `Settled`, all before the step ends:
+          // the next frame is released within this step.
+          case connection_character.client(session:, now:, message:) {
+            Continue(session, effects) ->
+              Continue(session, list.append(list.reverse(written), effects))
+            Asking(..) | Done(..) ->
+              panic as "the character asked or ended the connection on a client intent"
+          }
+        [_, ..] ->
+          panic as "the link decided outputs after a message for the unit"
+      }
     [game_link.ToCharacter(message:), ..rest] ->
       case to_character(session:, now:, message:) {
         Continue(session, effects) ->
@@ -106,6 +122,12 @@ fn to_character(
       connection_state.end_with(session:, now:, ending:, within_ms:)
     character_message.Pause -> connection_world.paused(session:, now:)
     character_message.Resume -> connection_world.claimed_again(session:, now:)
+    character_message.Forwarded(..)
+    | character_message.Event(..)
+    | character_message.Credited(..)
+    | character_message.Applied(..)
+    | character_message.Attached(..) ->
+      panic as "the link sends the character only Start, Stop, Pause and Resume"
   }
 }
 
@@ -117,6 +139,8 @@ fn finished(
   written written: List(Effect(ConnectionEffect(Request))),
 ) -> client_connection.Handled(Session) {
   let effects = list.reverse(written)
+  assert !game_link.unsettled(session.linking)
+    as "a step ended with a client intent unsettled: the unit never applied a copy it was sent, and the link would hold the client's frames for good"
   case list.contains(effects, Stop) || game_link.asking(session.linking) {
     True -> Done(session, effects)
     False -> Continue(session, effects)

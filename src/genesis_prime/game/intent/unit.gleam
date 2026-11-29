@@ -30,6 +30,7 @@ import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/message/item_use.{type ItemUse}
 import genesis_prime/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/message/player_movement.{type PlayerMovement}
+import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/message/world_zone_changed.{type WorldZoneChanged}
@@ -47,6 +48,9 @@ pub type Intent {
   UnitActivated(activation: ClientActivateUnit)
   /// 0x0943, the use of an item that casts a spell.
   ItemUsed(request: ItemUse)
+  /// 0x07A5, the request for the fanfare of a level: it reads only the player's level, which
+  /// is the unit's stat 10, and a cast answers it.
+  LevelReplayed(asked: ReplayLevelUp)
   /// 0x015A, the choice of how to come back from death.
   ResurrectionChosen(choice: ChooseResurrection)
   /// 0x016F, the choice of an innate.

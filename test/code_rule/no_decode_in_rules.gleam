@@ -38,8 +38,8 @@ pub fn modules(owner owner: Owner) -> List(String) {
     routing.Character ->
       list.map(
         [
-          "chat", "level_up", "quest", "connection/chat",
-          "connection/dev_command", "connection/level_up", "connection/quest",
+          "chat", "quest", "connection/chat", "connection/dev_command",
+          "connection/quest",
         ],
         fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
       )
@@ -50,18 +50,17 @@ pub fn modules(owner owner: Owner) -> List(String) {
           "vendor_trade", "inventory", "limited_action_set",
           "connection/interaction", "connection/quest_turn_in",
           "connection/vendor_purchase", "connection/vendor_sale",
-          "connection/vendor_trade", "connection/inventory",
-          "connection/limited_action_set",
+          "connection/vendor_trade", "connection/inventory", "character_rule",
         ],
         fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
       )
     routing.Unit ->
       list.map(
         [
-          "movement", "camp", "dash", "cast", "cast/state", "cast/frame",
-          "player_life", "innate_choice", "connection/movement",
-          "connection/casting", "connection/dash", "connection/life",
-          "connection/world",
+          "level_up", "connection/level_up", "movement", "camp", "dash", "cast",
+          "cast/state", "cast/frame", "player_life", "innate_choice",
+          "connection/movement", "connection/casting", "connection/dash",
+          "connection/life", "connection/world",
         ],
         fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
       )

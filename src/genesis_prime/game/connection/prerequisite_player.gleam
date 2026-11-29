@@ -45,7 +45,7 @@ pub fn checker_of(
     items: entered.character.items,
     book: ability_book.bag(
       loadout: entered.loadout,
-      level: entered.character.loaded.level,
+      level: connection_state.level_of(entered:),
     ),
     world_difficulty: world_entry.world_difficulty,
   )

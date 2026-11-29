@@ -368,10 +368,11 @@ const owners = [
   #(InsideWorldMessage, 0x015C, Unit, []),
   #(InsideWorldMessage, 0x00DE, Unit, []),
   #(InsideWorldMessage, 0x016F, Unit, []),
-  // The character, reading no unit fact: chat, the level fanfare and four quest messages.
+  // The fanfare of a level reads only the level, the unit's stat 10: the unit's.
+  #(InsideWorldMessage, 0x07A5, Unit, []),
+  // The character, reading no unit fact: chat and four quest messages.
   #(InsideWorldMessage, 0x01C3, Character, []),
   #(InsideWorldMessage, 0x01D4, Character, []),
-  #(InsideWorldMessage, 0x07A5, Character, []),
   #(InsideWorldMessage, 0x035A, Character, []),
   #(InsideWorldMessage, 0x0360, Character, []),
   #(InsideWorldMessage, 0x0364, Character, []),

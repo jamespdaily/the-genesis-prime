@@ -1,6 +1,6 @@
 //// A player's experience and level, and what a kill's credit does to them: the pure
 //// rule, with its effects for the connection's shell to carry out
-//// (genesis_prime/game/connection/experience).
+//// (genesis_prime/game/character_rule).
 ////
 //// ```
 //// creature: the killing blow ─▶ KillCredit(stay, unit, creature, faction, level) ─▶ the connection

@@ -40,6 +40,7 @@
 //// - 0x0241 and the dropped rows are taken with nothing sent or logged (opcode.0x241).
 
 import genesis_prime/account_session
+import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{
   type Answer, type Message, type Request, Broken, Bytes, Connect, Continue,
   ForUnit, Inside, Otherwise, SentByChat, SentBySessions, Settled,
@@ -48,20 +49,19 @@ import genesis_prime/connection/frame.{type Frame, type FrameError}
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting as connection_casting
+import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/dash as connection_dash
 import genesis_prime/game/connection/departures as connection_departures
 import genesis_prime/game/connection/dev_command as connection_dev_command
 import genesis_prime/game/connection/dropped as connection_dropped
 import genesis_prime/game/connection/effects as connection_effects
-import genesis_prime/game/connection/experience as connection_experience
 import genesis_prime/game/connection/interaction as connection_interaction
 import genesis_prime/game/connection/inventory as connection_inventory
 import genesis_prime/game/connection/item_spend as connection_item_spend
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/level_up as connection_level_up
 import genesis_prime/game/connection/life as connection_life
-import genesis_prime/game/connection/limited_action_set as connection_limited_action_set
 import genesis_prime/game/connection/link_host as connection_link_host
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/objective as connection_objective
@@ -699,6 +699,8 @@ fn world_unit_intent(
         entered:,
         chosen: choice,
       )
+    intent_unit.LevelReplayed(asked:) ->
+      connection_level_up.take_message(session:, now:, entered:, asked:)
     intent_unit.InnateChosen(chosen:) ->
       connection_world.innate_message(session:, now:, entered:, chosen:)
     intent_unit.Dashing(kind:, direction:) ->
@@ -759,14 +761,11 @@ fn character_intent(
         facts:,
         asked:,
       )
-    intent_character.LevelUpReplayed(asked:) ->
-      connection_level_up.take_message(session:, now:, entered:, asked:)
-    intent_character.ActionSetSaved(save:) ->
-      connection_limited_action_set.take_message(
+    intent_character.ActionSetSaved(..) ->
+      connection_link_host.taken(
         session:,
         now:,
-        entered:,
-        save:,
+        input: game_link.IntentTaken(intent:),
       )
     intent_character.Interaction(asked:) ->
       connection_interaction.interaction_message(
@@ -1170,7 +1169,14 @@ fn unit_sent(
           }
         client_connection.SentByKill(credit:) ->
           case
-            connection_experience.credited(session:, now:, entered:, credit:)
+            connection_character.taken(
+              session:,
+              now:,
+              message: character_message.Event(
+                from: entered.address,
+                event: character_message.Killed(credit:),
+              ),
+            )
           {
             // The experience first, then the kill's objectives; a connection
             // the experience ended counts nothing.

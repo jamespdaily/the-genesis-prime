@@ -1,4 +1,4 @@
-//// The ability book on a level rise (`genesis_prime/game/connection/experience`,
+//// The ability book on a level rise (`genesis_prime/game/character_rule`,
 //// `genesis_prime/game/ability_book`), on the game connection and the client's committed
 //// rows. Expected values come from these places.
 //// - `opcode.0x111.ability_level_up`: an ability is added by a 0x0111 of location 4 whose

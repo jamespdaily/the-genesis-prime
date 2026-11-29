@@ -14,7 +14,6 @@ import genesis_prime/game/quest
 import genesis_prime/game/vendor_sale
 import genesis_prime/message/action_set_save.{type ActionSetSave}
 import genesis_prime/message/quest_turn_in.{type QuestTurnIn}
-import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/message/vendor_purchase.{type VendorPurchase}
 
@@ -22,8 +21,6 @@ import genesis_prime/message/vendor_purchase.{type VendorPurchase}
 pub type Intent {
   /// 0x01C3 or 0x01D4.
   Chat(asked: chat.Asked)
-  /// 0x07A5, the request for the fanfare of a level.
-  LevelUpReplayed(asked: ReplayLevelUp)
   /// 0x00B1, the ability builder's save.
   ActionSetSaved(save: ActionSetSave)
   /// 0x07EA or 0x0356.

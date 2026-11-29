@@ -41,6 +41,7 @@ import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/item_use.{ItemUse}
 import genesis_prime/message/move_speed_setting.{MoveSpeedSetting}
 import genesis_prime/message/player_movement.{PlayerMovement}
+import genesis_prime/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
@@ -142,7 +143,14 @@ fn rows() -> List(Row) {
   let resurrection =
     ChooseResurrection(unit_id: 9, choice: 1, caster_unit_id: 0)
   let innate = InnateIndexChosen(innate_index: 0)
+  let replay = ReplayLevelUp(level: 7)
   [
+    row(
+      message_id: 0x07A5,
+      encoded: replay_level_up.encode(replay),
+      expected: unit.LevelReplayed(replay),
+      why: "0x07A5 is the request for the fanfare of a level 7: it reads the unit's stat 10 (part 7a1)",
+    ),
     row(
       message_id: 0x0637,
       encoded: player_movement.encode(moves),

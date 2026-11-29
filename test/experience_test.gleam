@@ -1,5 +1,5 @@
 //// A kill's credit on the game connection (`genesis_prime/game/experience`,
-//// `genesis_prime/game/connection/experience`), on the client's tables. Expected
+//// `genesis_prime/game/character_rule`), on the client's tables. Expected
 //// values come from these places.
 //// - `opcode.0x1ac` and `opcode.0x1ac.fields`: the experience message is five 32-bit
 ////   values, the amount the client adds to its experience, the rest experience used, a

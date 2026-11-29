@@ -201,7 +201,7 @@ fn taken(message message: ClientMessage) -> Taken {
     client_message.SendWhisper(message: whisper) ->
       ByCharacter(character.Chat(chat.WhisperAsked(whisper:)))
     client_message.ReplayLevelUp(message: asked) ->
-      ByCharacter(character.LevelUpReplayed(asked:))
+      ByUnit(unit.LevelReplayed(asked:))
     client_message.ActionSetSave(message: save) ->
       ByCharacter(character.ActionSetSaved(save:))
     client_message.InteractionRequest(message: request) ->

@@ -35,6 +35,7 @@ genesis_prime/game/ability_book character
 genesis_prime/game/ability_book_frame character
 genesis_prime/game/ability_points character
 genesis_prime/game/arrival_objective character
+genesis_prime/game/barrier character
 genesis_prime/game/camp unit
 genesis_prime/game/cast unit
 genesis_prime/game/cast/control unit
@@ -52,6 +53,7 @@ genesis_prime/game/cast/tick unit
 genesis_prime/game/character character
 genesis_prime/game/character_creation character
 genesis_prime/game/character_name character
+genesis_prime/game/character_rule character
 genesis_prime/game/character_select link
 genesis_prime/game/character_state character
 genesis_prime/game/chat character
@@ -61,14 +63,15 @@ genesis_prime/game/communicator unit
 genesis_prime/game/connection host
 genesis_prime/game/connection/absorption unit
 genesis_prime/game/connection/casting unit
+genesis_prime/game/connection/character character
 genesis_prime/game/connection/chat character
+genesis_prime/game/connection/copy unit
 genesis_prime/game/connection/dash unit
 genesis_prime/game/connection/departures unit
 genesis_prime/game/connection/dev_command character
 genesis_prime/game/connection/dropped link
 genesis_prime/game/connection/effects host
 genesis_prime/game/connection/entry host
-genesis_prime/game/connection/experience character
 genesis_prime/game/connection/frames link
 genesis_prime/game/connection/healing unit
 genesis_prime/game/connection/interaction character
@@ -79,7 +82,6 @@ genesis_prime/game/connection/landing unit
 genesis_prime/game/connection/level_up character
 genesis_prime/game/connection/life unit
 genesis_prime/game/connection/life_effect unit
-genesis_prime/game/connection/limited_action_set character
 genesis_prime/game/connection/link_host host
 genesis_prime/game/connection/look unit
 genesis_prime/game/connection/movement unit
@@ -97,6 +99,7 @@ genesis_prime/game/connection/vendor_trade character
 genesis_prime/game/connection/viewers unit
 genesis_prime/game/connection/visibility_check unit
 genesis_prime/game/connection/world host
+genesis_prime/game/copies unit
 genesis_prime/game/currency character
 genesis_prime/game/currency_kind data
 genesis_prime/game/dash unit
@@ -204,6 +207,7 @@ genesis_prime/shared/chat_tell shared
 genesis_prime/shared/class_resource shared
 genesis_prime/shared/column_reading shared
 genesis_prime/shared/cooldown shared
+genesis_prime/shared/copy shared
 genesis_prime/shared/creature_attack shared
 genesis_prime/shared/creature_auto_attack shared
 genesis_prime/shared/creature_combat shared
@@ -278,6 +282,7 @@ genesis_prime/table/loader/server_table root
 genesis_prime/table/loader/store data
 genesis_prime/table/loader/tbl_file data
 genesis_prime/terrain data
+genesis_prime/unit/message unit
 genesis_prime/wire_recording platform
 genesis_prime/wire_recording/fixture platform
 genesis_prime/wire_recording/recorder platform
