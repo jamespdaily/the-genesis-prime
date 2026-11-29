@@ -1,7 +1,7 @@
 //// What the unit takes from the link and the character: its inbox (the Design of #1483, 4.2 and
 //// 4.3). While the unit is part of the connection's own process, the host delivers each message
 //// at once, in the order the sender's step made it, and takes the unit's answer before the next
-//// input. Types only (`code_rule/message_module`).
+//// input. Types only (`code_rule/import_rule`, row `MessageModule`).
 ////
 //// ```
 //// link ─ Client(seq, intent) ─▶ unit ─ Forwarded(seq, intent, facts) ─▶ character
