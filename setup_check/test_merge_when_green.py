@@ -293,6 +293,9 @@ exit "${!status_name:-0}"
 # gh for the test of the wait for checks that have not started: `pr checks` answers from
 # PLANT_DIR/checks, one JSON list per line; pr_wait.sh is the real one.
 CHECKS_GH_STUB = GH_STUB.replace(
+    '      *) cat "$PLANT_DIR/head" ;;',
+    '      *mergeable*) echo \'{"mergeable":"MERGEABLE"}\' ;;\n      *) cat "$PLANT_DIR/head" ;;',
+).replace(
     '  "pr ready")',
     '''  "pr checks") next_line checks checks_asked ;;
   "pr ready")''',
