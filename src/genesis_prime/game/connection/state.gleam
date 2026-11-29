@@ -654,14 +654,9 @@ pub fn holds_map_messages(session: Session) -> Bool {
 
 /// What follows the player's place save that is out: the character's ask says.
 pub fn after_save(entered entered: world_entry.Entered) -> AfterSave {
-  case entered.character.asking {
-    Some(character_ask.SavingPlace(then:)) -> then
-    Some(character_ask.TurningIn(..))
-    | Some(character_ask.MovingItem(..))
-    | Some(character_ask.Buying(..))
-    | Some(character_ask.Selling(..))
-    | Some(character_ask.Granting(..))
-    | None ->
+  case option.then(entered.character.asking, character_ask.saved_then) {
+    Some(then) -> then
+    None ->
       panic as "a connection saves the place only with the character's save out"
   }
 }

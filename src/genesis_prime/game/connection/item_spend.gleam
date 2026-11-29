@@ -215,8 +215,8 @@ fn released(
       ..session,
       status: InWorld(holder:, entered: world_entry.Entered(..entered, cast:)),
     )
-  let #(session, spent) =
-    connection_character.written(handled: connection_character.taken(
+  case
+    connection_character.written_or_ended(handled: connection_character.taken(
       session:,
       now:,
       message: character_message.ItemsSpent(items:, frames: case frame {
@@ -224,9 +224,21 @@ fn released(
         None -> []
       }),
     ))
-  let #(session, released) = release(session, now, effects)
-  let #(session, settled) = connection_objective.settled(session:, now:)
-  Continue(session, list.flatten([spent, released, settled]))
+  {
+    Error(ended) -> ended
+    Ok(#(session, spent)) -> {
+      let #(session, released) = release(session, now, effects)
+      case connection_objective.settled(session:, now:) {
+        Error(ended) ->
+          client_connection.prepended(
+            handled: ended,
+            effects: list.append(spent, released),
+          )
+        Ok(#(session, settled)) ->
+          Continue(session, list.flatten([spent, released, settled]))
+      }
+    }
+  }
 }
 
 /// The spend is not saved: the cast is cancelled with 0x7fc result 1, an outside failure

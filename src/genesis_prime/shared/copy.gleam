@@ -82,6 +82,32 @@ pub type Revisions {
   Revisions(bars: Int, level: Int, quests: Int, items: Int, gear: Int)
 }
 
+/// The revision held or sent of `kind`.
+pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
+  case kind {
+    BarsKind -> revisions.bars
+    LevelKind -> revisions.level
+    QuestsKind -> revisions.quests
+    ItemsKind -> revisions.items
+    GearKind -> revisions.gear
+  }
+}
+
+/// `revisions` with the revision of `kind` set.
+pub fn with_revision(
+  revisions revisions: Revisions,
+  kind kind: Kind,
+  revision revision: Int,
+) -> Revisions {
+  case kind {
+    BarsKind -> Revisions(..revisions, bars: revision)
+    LevelKind -> Revisions(..revisions, level: revision)
+    QuestsKind -> Revisions(..revisions, quests: revision)
+    ItemsKind -> Revisions(..revisions, items: revision)
+    GearKind -> Revisions(..revisions, gear: revision)
+  }
+}
+
 /// The kind a change is of.
 pub fn kind_of(change change: Change) -> Kind {
   case change {

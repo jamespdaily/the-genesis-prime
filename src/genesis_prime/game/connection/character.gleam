@@ -598,11 +598,16 @@ fn copied(
     )
   {
     Error(error) ->
-      connection_chat.Taken(connection_state.end_for(
-        session: original,
-        now:,
-        text: gear.describe(error:),
-      ))
+      connection_chat.Taken(
+        connection_state.told(
+          session: Session(..session, status: original.status),
+          now:,
+          reason: LostUserServer,
+          level: step.LogError,
+          text: gear.describe(error:),
+        )
+        |> client_connection.prepended(effects: written),
+      )
     Ok(#(session, effects)) ->
       case
         stepped(
@@ -663,9 +668,27 @@ pub fn delivered(
   }
 }
 
+/// The effects of a step of the character that only writes, or the step that asked or ended the
+/// connection instead (a gear copy the unit cannot work out ends it with reason 8). For a caller
+/// that returns `Handled`: it puts the effects it wrote before in front of the `Error`.
+pub fn written_or_ended(
+  handled handled: Handled(Session),
+) -> Result(
+  #(
+    Session,
+    List(step.Effect(step.ConnectionEffect(client_connection.Request))),
+  ),
+  Handled(Session),
+) {
+  case handled {
+    Continue(session, effects) -> Ok(#(session, effects))
+    client_connection.Asking(..) | Done(..) -> Error(handled)
+  }
+}
+
 /// The effects of a step of the character that only writes: a step that asks or ends the
-/// connection is a bug where the caller takes an event of the unit or a spend, since only the end
-/// of an input asks.
+/// connection is a bug where the caller takes an event of the unit, which cannot end the
+/// connection.
 pub fn written(
   handled handled: Handled(Session),
 ) -> #(
@@ -675,7 +698,7 @@ pub fn written(
   case handled {
     Continue(session, effects) -> #(session, effects)
     client_connection.Asking(..) | Done(..) ->
-      panic as "a step of the character that takes an event of the unit or a spend asked or ended the connection: only the end of an input asks"
+      panic as "a step of the character that takes an event of the unit asked or ended the connection: only the end of an input asks"
   }
 }
 

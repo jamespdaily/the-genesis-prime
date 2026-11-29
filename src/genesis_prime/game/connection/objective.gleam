@@ -17,7 +17,7 @@
 ////   taken in `connection`); `Completing` is the one that asks, at the end of each input.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{type Request}
+import genesis_prime/client_connection.{type Handled, type Request}
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/departures
@@ -93,15 +93,19 @@ pub fn advanced(
 }
 
 /// The session and what is written after what the player holds changed (the spend of a charge) or
-/// a quest was taken: what that opens is counted.
+/// a quest was taken: what that opens is counted. `Error` is the connection's end when that
+/// changed the gear to one the unit cannot work out.
 pub fn settled(
   session session: Session,
   now now: Now,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> Result(
+  #(Session, List(Effect(ConnectionEffect(Request)))),
+  Handled(Session),
+) {
   case connection_state.entered_of(session.status) {
-    None -> #(session, [])
+    None -> Ok(#(session, []))
     Some(entered) ->
-      connection_character.written(handled: connection_character.taken(
+      connection_character.written_or_ended(handled: connection_character.taken(
         session:,
         now:,
         message: character_message.HeldChanged(

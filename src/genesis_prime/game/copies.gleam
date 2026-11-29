@@ -63,75 +63,25 @@ pub fn take(
   revision revision: Int,
   change change: Change,
 ) -> Taken {
-  case change {
-    BarsChanged(bars:) ->
-      case revision > copies.revisions.bars {
-        True ->
-          Applied(
-            copies: Copies(
-              ..copies,
-              bars:,
-              revisions: Revisions(..copies.revisions, bars: revision),
-            ),
-            change:,
+  let kind = copy.kind_of(change)
+  let held = copy.revision_of(copies.revisions, kind)
+  case revision > held {
+    False -> Stale(held:)
+    True -> {
+      let revisions = copy.with_revision(copies.revisions, kind, revision)
+      let copies = case change {
+        BarsChanged(bars:) -> Copies(..copies, bars:, revisions:)
+        LevelChanged(gear:, gear_revision:, ..) ->
+          Copies(
+            ..copies,
+            gear:,
+            revisions: Revisions(..revisions, gear: gear_revision),
           )
-        False -> Stale(held: copies.revisions.bars)
+        ItemsChanged(items:) -> Copies(..copies, items:, revisions:)
+        GearChanged(gear:) -> Copies(..copies, gear:, revisions:)
+        QuestsChanged(quests:) -> Copies(..copies, quests:, revisions:)
       }
-    LevelChanged(gear:, gear_revision:, ..) ->
-      case revision > copies.revisions.level {
-        True ->
-          Applied(
-            copies: Copies(
-              ..copies,
-              gear:,
-              revisions: Revisions(
-                ..copies.revisions,
-                level: revision,
-                gear: gear_revision,
-              ),
-            ),
-            change:,
-          )
-        False -> Stale(held: copies.revisions.level)
-      }
-    ItemsChanged(items:) ->
-      case revision > copies.revisions.items {
-        True ->
-          Applied(
-            copies: Copies(
-              ..copies,
-              items:,
-              revisions: Revisions(..copies.revisions, items: revision),
-            ),
-            change:,
-          )
-        False -> Stale(held: copies.revisions.items)
-      }
-    GearChanged(gear:) ->
-      case revision > copies.revisions.gear {
-        True ->
-          Applied(
-            copies: Copies(
-              ..copies,
-              gear:,
-              revisions: Revisions(..copies.revisions, gear: revision),
-            ),
-            change:,
-          )
-        False -> Stale(held: copies.revisions.gear)
-      }
-    QuestsChanged(quests:) ->
-      case revision > copies.revisions.quests {
-        True ->
-          Applied(
-            copies: Copies(
-              ..copies,
-              quests:,
-              revisions: Revisions(..copies.revisions, quests: revision),
-            ),
-            change:,
-          )
-        False -> Stale(held: copies.revisions.quests)
-      }
+      Applied(copies:, change:)
+    }
   }
 }

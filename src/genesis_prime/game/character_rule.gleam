@@ -433,24 +433,20 @@ fn ended_without_reading(
 ) -> List(Out) {
   case next {
     character_ask.Stopped ->
-      case kind {
-        character_ask.SavingPlace(then:) ->
+      case character_ask.saved_then(kind:) {
+        Some(then) ->
           case then {
             // The stop that follows saves; the player goes on in the world until it comes.
             character_ask.Playing -> [WaitsForTheStop]
             character_ask.Camped -> [StopsWaiting]
             character_ask.Leaving(..) -> [SaveDone(then:)]
           }
-        character_ask.TurningIn(..)
-        | character_ask.MovingItem(..)
-        | character_ask.Buying(..)
-        | character_ask.Selling(..)
-        | character_ask.Granting(..) -> [StopsWaiting]
+        None -> [StopsWaiting]
       }
     character_ask.Lost(text:) -> [Ends(text:)]
     character_ask.NotAsked(text:) ->
-      case kind {
-        character_ask.SavingPlace(then:) ->
+      case character_ask.saved_then(kind:) {
+        Some(then) ->
           case then {
             character_ask.Leaving(..) -> [
               Log(level: LogError, text:),
@@ -458,23 +454,12 @@ fn ended_without_reading(
             ]
             character_ask.Playing | character_ask.Camped -> [Ends(text:)]
           }
-        character_ask.TurningIn(..)
-        | character_ask.MovingItem(..)
-        | character_ask.Buying(..)
-        | character_ask.Selling(..)
-        | character_ask.Granting(..) -> [Ends(text:)]
+        None -> [Ends(text:)]
       }
     character_ask.WarnsAndGoesOn(level:, text:) ->
-      case kind {
-        character_ask.SavingPlace(then:) -> [
-          Log(level:, text:),
-          SaveDone(then:),
-        ]
-        character_ask.TurningIn(..)
-        | character_ask.MovingItem(..)
-        | character_ask.Buying(..)
-        | character_ask.Selling(..)
-        | character_ask.Granting(..) ->
+      case character_ask.saved_then(kind:) {
+        Some(then) -> [Log(level:, text:), SaveDone(then:)]
+        None ->
           panic as "only a save goes on with a warning when it has no answer"
       }
     character_ask.Read(..) ->

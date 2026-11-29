@@ -338,32 +338,40 @@ fn completion(
         _,
       ),
     )
-  let #(session, settled) = connection_objective.settled(session:, now:)
   let quest = int.to_string(quest_id)
-  Continue(
-    session,
-    list.flatten([
-      written,
-      [
-        connection_state.log(
-          session:,
-          level: step.LogInfo,
-          text: "dev command !quest " <> quest <> " done: completed",
-        ),
-        connection_state.to_client(
-          session,
-          quest_log.quest_state_frame(
-            quest_id:,
-            state: completed_state,
-            objective_id: 0,
-          ),
-        ),
-      ],
-      timers,
-      settled,
-      [line(session:, text: "quest " <> quest <> " completed")],
-    ]),
-  )
+  let before = [
+    connection_state.log(
+      session:,
+      level: step.LogInfo,
+      text: "dev command !quest " <> quest <> " done: completed",
+    ),
+    connection_state.to_client(
+      session,
+      quest_log.quest_state_frame(
+        quest_id:,
+        state: completed_state,
+        objective_id: 0,
+      ),
+    ),
+    ..timers
+  ]
+  case connection_objective.settled(session:, now:) {
+    Error(ended) ->
+      client_connection.prepended(
+        handled: ended,
+        effects: list.append(written, before),
+      )
+    Ok(#(session, settled)) ->
+      Continue(
+        session,
+        list.flatten([
+          written,
+          before,
+          settled,
+          [line(session:, text: "quest " <> quest <> " completed")],
+        ]),
+      )
+  }
 }
 
 /// The state 0x35C gives a completed quest.
@@ -548,18 +556,19 @@ fn placed(
     )
   let #(session, stopped) = casting.stopped_by_placement(session:, now:)
   let #(session, moved) = connection_projector.placed_at(session:, now:, place:)
-  let #(session, settled) = connection_objective.settled(session:, now:)
-  Continue(
-    session,
-    list.flatten([
-      written,
-      [logged],
-      stopped,
-      moved,
-      [line(session:, text: "moved to " <> described(place:))],
-      settled,
-    ]),
-  )
+  let before = list.flatten([written, [logged], stopped, moved])
+  case connection_objective.settled(session:, now:) {
+    Error(ended) -> client_connection.prepended(handled: ended, effects: before)
+    Ok(#(session, settled)) ->
+      Continue(
+        session,
+        list.flatten([
+          before,
+          [line(session:, text: "moved to " <> described(place:))],
+          settled,
+        ]),
+      )
+  }
 }
 
 /// One system line after the effects `written`, and nothing else changed.

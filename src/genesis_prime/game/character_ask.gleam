@@ -31,7 +31,7 @@ import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/step.{type LogLevel, LogWarning}
 import genesis_prime/store
 import gleam/int
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 
 /// What a save of the player's place is for, so its answer knows what comes next.
 pub type AfterSave {
@@ -104,6 +104,16 @@ pub type Next {
   NotAsked(text: String)
 }
 
+/// What follows the place save `kind` is: `Some` for the save, `None` for every other kind
+/// of ask. The one place a kind is told a save from the rest.
+pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
+  case kind {
+    SavingPlace(then:) -> Some(then)
+    TurningIn(..) | MovingItem(..) | Buying(..) | Selling(..) | Granting(..) ->
+      None
+  }
+}
+
 /// What the ask `kind` does at `outcome`.
 pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case outcome {
@@ -113,22 +123,14 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
         store.Unavailable ->
           without_answer(kind:, why: "the store is unavailable")
         store.ForItems(..) ->
-          case kind {
-            SavingPlace(..) -> not_asked(kind:)
-            TurningIn(..)
-            | MovingItem(..)
-            | Buying(..)
-            | Selling(..)
-            | Granting(..) -> Read(answer:)
+          case saved_then(kind:) {
+            Some(_) -> not_asked(kind:)
+            None -> Read(answer:)
           }
         store.ForMove(..) ->
-          case kind {
-            SavingPlace(..) -> Read(answer:)
-            TurningIn(..)
-            | MovingItem(..)
-            | Buying(..)
-            | Selling(..)
-            | Granting(..) -> not_asked(kind:)
+          case saved_then(kind:) {
+            Some(_) -> Read(answer:)
+            None -> not_asked(kind:)
           }
         store.ForLogin(..) | store.ForSelect(..) | store.ForWorld(..) ->
           not_asked(kind:)
@@ -160,14 +162,13 @@ fn what(kind kind: Kind) -> String {
 /// player's place saved by the connection's end unless the ask's own request saved it (a
 /// turn-in's), for the store may be committing it.
 fn without_answer(kind kind: Kind, why why: String) -> Next {
-  case kind {
-    SavingPlace(..) ->
+  case saved_then(kind:) {
+    Some(_) ->
       WarnsAndGoesOn(
         level: LogWarning,
         text: "the place was not saved: " <> why,
       )
-    TurningIn(..) | MovingItem(..) | Buying(..) | Selling(..) | Granting(..) ->
-      Lost(text: what(kind:) <> ": " <> why)
+    None -> Lost(text: what(kind:) <> ": " <> why)
   }
 }
 

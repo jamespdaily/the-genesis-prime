@@ -1170,6 +1170,128 @@ pub fn a_character_that_holds_no_report_saves_nothing_when_the_unit_is_late_or_e
 
 // ---- the ask table ----
 
+/// Every kind of ask of the held items and the currency, by name: the delete, move, split and
+/// merge of a held item, the buy, buy back, sale and sale of every junk stack of a vendor, and the
+/// currency a development command sets.
+fn item_asks() -> List(#(String, character_ask.Kind)) {
+  let held = a_bag_item()
+  let moving =
+    character_ask.MovingItem(
+      moving: inventory.Moving(
+        guid: held.item_guid,
+        change: inventory.Deleted(item: held, by: inventory.RemovedByPlayer),
+        items: [held],
+      ),
+      facts: facts_support.none(),
+      seq: Some(3),
+    )
+  let buying =
+    character_ask.Buying(
+      purchase: vendor_purchase.Purchase(
+        kind: vendor_purchase.Bought,
+        unit_id: 7,
+        item2_id: Item2Id(91_747),
+        items_bought: 1,
+        cost: 5,
+        currency_type_id: 1,
+        held: 100,
+        grow: [],
+        make: [],
+      ),
+      facts: facts_support.none(),
+      seq: Some(4),
+    )
+  let selling =
+    character_ask.Selling(
+      sale: vendor_sale.Sale(
+        unit_id: 7,
+        first: vendor_sale.SoldItem(
+          item_guid: 5,
+          item2_id: Item2Id(91_747),
+          location: 1,
+          held_count: 2,
+          sold_count: 2,
+          paid: 12,
+        ),
+        rest: [],
+        currency_type_id: 1,
+        held: 100,
+        after: 112,
+      ),
+      facts: facts_support.none(),
+      seq: 5,
+    )
+  let granting =
+    character_ask.Granting(grant: dev_command.Grant(
+      currency_type_id: 1,
+      held: 5,
+    ))
+  let a_move = fn(change) {
+    character_ask.MovingItem(
+      moving: inventory.Moving(guid: held.item_guid, change:, items: [held]),
+      facts: facts_support.none(),
+      seq: Some(3),
+    )
+  }
+  let character_ask.Buying(purchase: bought, ..) = buying
+  let buying_back =
+    character_ask.Buying(
+      purchase: vendor_purchase.Purchase(
+        ..bought,
+        kind: vendor_purchase.BoughtBack(buyback_id: 3),
+      ),
+      facts: facts_support.none(),
+      seq: Some(4),
+    )
+  let selling_junk =
+    character_ask.Selling(
+      sale: vendor_sale.Sale(
+        unit_id: 7,
+        first: vendor_sale.SoldItem(
+          item_guid: 5,
+          item2_id: Item2Id(91_747),
+          location: 1,
+          held_count: 2,
+          sold_count: 2,
+          paid: 12,
+        ),
+        rest: [
+          vendor_sale.SoldItem(
+            item_guid: 6,
+            item2_id: Item2Id(91_748),
+            location: 1,
+            held_count: 3,
+            sold_count: 3,
+            paid: 8,
+          ),
+        ],
+        currency_type_id: 1,
+        held: 100,
+        after: 120,
+      ),
+      facts: facts_support.none(),
+      seq: 5,
+    )
+  [
+    #("a delete", moving),
+    #("a move", a_move(inventory.Moved(moves: [], moved: []))),
+    #(
+      "a split",
+      a_move(inventory.Split(
+        source: held,
+        count: 1,
+        to: store.ItemPlace(location: 1, bag_index: 5),
+      )),
+    ),
+    #("a merge", a_move(inventory.Merged(source: held, target: held, count: 1))),
+    #("a buy", buying),
+    #("a buy back", buying_back),
+    #("a sale", selling),
+    #("a sale of every junk stack", selling_junk),
+    #("a currency set", granting),
+  ]
+}
+
 pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
   use <- owned_test.run(10_000)
   let credited =
@@ -1330,84 +1452,72 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
   // (`inventory.answered`, `vendor_trade.answered`); a store that refused or did not save is
   // the kind's own rule to read. Source: `game_connection_inventory_test`, `vendor_purchase_test`,
   // `vendor_sale_test` and `game_connection_dev_command_test`, whose lines these are.
-  let held = a_bag_item()
-  let moving =
-    character_ask.MovingItem(
-      moving: inventory.Moving(
-        guid: held.item_guid,
-        change: inventory.Deleted(item: held, by: inventory.RemovedByPlayer),
-        items: [held],
-      ),
-      facts: facts_support.none(),
-      seq: Some(3),
-    )
-  let buying =
-    character_ask.Buying(
-      purchase: vendor_purchase.Purchase(
-        kind: vendor_purchase.Bought,
-        unit_id: 7,
-        item2_id: Item2Id(91_747),
-        items_bought: 1,
-        cost: 5,
-        currency_type_id: 1,
-        held: 100,
-        grow: [],
-        make: [],
-      ),
-      facts: facts_support.none(),
-      seq: Some(4),
-    )
-  let selling =
-    character_ask.Selling(
-      sale: vendor_sale.Sale(
-        unit_id: 7,
-        first: vendor_sale.SoldItem(
-          item_guid: 5,
-          item2_id: Item2Id(91_747),
-          location: 1,
-          held_count: 2,
-          sold_count: 2,
-          paid: 12,
-        ),
-        rest: [],
-        currency_type_id: 1,
-        held: 100,
-        after: 112,
-      ),
-      facts: facts_support.none(),
-      seq: 5,
-    )
-  let granting =
-    character_ask.Granting(grant: dev_command.Grant(
-      currency_type_id: 1,
-      held: 5,
-    ))
+  let asks = item_asks()
+  let ask = fn(name) {
+    let assert Ok(kind) = list.key_find(asks, name)
+    kind
+  }
   // kind, what the log says was not done, the answer's name, and the store's own answer.
   let item_kinds = [
     #(
-      "a move",
-      moving,
+      "a delete",
+      ask("a delete"),
       "the item was not deleted",
       "an item change",
       store.ItemsSaved,
     ),
     #(
+      "a move",
+      ask("a move"),
+      "the item was not moved",
+      "an item change",
+      store.ItemsSaved,
+    ),
+    #(
+      "a split",
+      ask("a split"),
+      "the stack was not split",
+      "an item change",
+      store.ItemsSaved,
+    ),
+    #(
+      "a merge",
+      ask("a merge"),
+      "the stacks were not merged",
+      "an item change",
+      store.ItemsSaved,
+    ),
+    #(
       "a buy",
-      buying,
+      ask("a buy"),
       "the purchase of 1 of Item2 91747 for 5 of currency type 1 was not saved",
       "a buy",
       store.Bought(amount: 95, made: []),
     ),
     #(
+      "a buy back",
+      ask("a buy back"),
+      "the buy back of entry 3, 1 of Item2 91747 for 5 of currency type 1 was not saved",
+      "a buy",
+      store.Bought(amount: 95, made: []),
+    ),
+    #(
       "a sale",
-      selling,
+      ask("a sale"),
       "the sale of 2 of Item2 91747 for 12 of currency type 1 was not saved",
       "a sale",
       store.Sold(amount: 112, words: []),
     ),
     #(
+      "a sale of every junk stack",
+      ask("a sale of every junk stack"),
+      "the sale of 2 of Item2 91747, 3 of Item2 91748 for 20 of currency type 1 was not saved",
+      "a sale",
+      store.Sold(amount: 120, words: []),
+    ),
+    #(
       "a currency set",
-      granting,
+      ask("a currency set"),
       "dev command !currency 1",
       "a currency set",
       store.CurrencySet(amount: 9),
@@ -1952,6 +2062,46 @@ fn items_during_an_ask() -> Nil {
     ),
   ] = outs
     as "the item, now in the bag, is deleted when the firing is taken after the move's answer"
+  // 5. A firing held during any other ask is taken after that ask's answer too: the store did
+  // not save what the ask asked, and the item that ran out is deleted.
+  list.each(item_asks(), fn(entry) {
+    let #(name, kind) = entry
+    let #(after_answer, _) =
+      steps(
+        state: character.State(..expiring, asking: Some(kind)),
+        rules:,
+        messages: [
+          character_message.Answered(
+            outcome: character_ask.Answered(answer: store.ForItems(
+              answer: store.ItemsNotSaved,
+            )),
+          ),
+        ],
+      )
+    assert after_answer.asking == None as { name <> " ends its ask" }
+    let #(_, outs) =
+      steps(state: after_answer, rules:, messages: [
+        character_message.Expiring(facts:),
+      ])
+    let assert [
+      Ask(
+        kind: character_ask.MovingItem(
+          moving: inventory.Moving(
+            change: inventory.Deleted(by: inventory.RemovedByExpiry, ..),
+            ..,
+          ),
+          seq: None,
+          ..,
+        ),
+        ..,
+      ),
+    ] = outs
+      as {
+        name
+        <> ": the firing taken after its answer deletes the item that ran out"
+      }
+    Nil
+  })
   Nil
 }
 
