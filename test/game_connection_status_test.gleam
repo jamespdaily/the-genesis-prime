@@ -6,10 +6,11 @@
 import cast_support
 import game_connection_support as support
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/character_ask.{Camped, Leaving, Playing}
 import genesis_prime/game/connection/state.{
-  type Status, Buying, Camped, EnteringWorld, FromCharacterSelect, Granting,
-  InWorld, Leaving, LeavingMap, MovingItem, NotPlaying, Playing, SavingPlace,
-  Selling, SpendingCharge, Summoning, ToCharacterSelect, TurningIn,
+  type Status, Buying, EnteringWorld, FromCharacterSelect, Granting, InWorld,
+  LeavingMap, MovingItem, NotPlaying, SavingPlace, Selling, SpendingCharge,
+  Summoning, ToCharacterSelect, TurningIn,
 } as connection_state
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience

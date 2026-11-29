@@ -3854,6 +3854,7 @@ pub fn session_in(status status: state.Status) -> state.Session {
     interaction_logged: set.new(),
     next_whisper: 1,
     move_seq: 0,
+    report_seq: 0,
     held: [],
     paused: False,
     status:,

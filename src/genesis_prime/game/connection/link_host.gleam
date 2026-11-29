@@ -125,6 +125,17 @@ fn to_character(
     character_message.Forwarded(..)
     | character_message.Event(..)
     | character_message.Credited(..)
+    | character_message.HeldChanged(..)
+    | character_message.Timer(..)
+    | character_message.Completing(..)
+    | character_message.Drawn(..)
+    | character_message.Answered(..)
+    | character_message.Reported(..)
+    | character_message.ReportLate(..)
+    | character_message.Camped(..)
+    | character_message.MapEnded(..)
+    | character_message.UnitEnded(..)
+    | character_message.Save(..)
     | character_message.Applied(..)
     | character_message.Attached(..) ->
       panic as "the link sends the character only Start, Stop, Pause and Resume"

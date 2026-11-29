@@ -8,9 +8,11 @@ import class_resource_support
 import connection_rule_support
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
+import genesis_prime/game/character_rule.{type QuestRules, QuestRules}
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/objective
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/game/vendor
 import genesis_prime/game/world_entry
 import genesis_prime/map/message as map_message
 import genesis_prime/message/item_added
@@ -56,6 +58,18 @@ pub fn alternate_bases(class_id class_id: Int, level level: Int) -> List(Int) {
     7, False, False -> [52_215, 20_685]
     _, _, _ -> []
   }
+}
+
+/// What the quest rules read of the content load when it holds nothing.
+pub fn quest_rules() -> QuestRules {
+  QuestRules(
+    reused_unit_objectives: set.new(),
+    held_objectives: set.new(),
+    arrival_objectives: set.new(),
+    script_rows: objective.no_rows(),
+    tutorial_chain: tutorial_support.none(),
+    vendors: vendor.none(),
+  )
 }
 
 /// The time every entry of the tests is made at.

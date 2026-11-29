@@ -10,6 +10,9 @@ import genesis_prime/client_connection.{
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
+import genesis_prime/game/character_ask.{
+  type AfterSave, Camped, Leaving, Playing,
+}
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/dev_command
 import genesis_prime/game/held_tier
@@ -26,6 +29,7 @@ import genesis_prime/game/projector
 import genesis_prime/game/quest_log
 import genesis_prime/game/quest_turn_in
 import genesis_prime/game/shortcut_spell
+import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/tutorial.{type Chain}
 import genesis_prime/game/vendor.{type Vendors}
@@ -175,6 +179,20 @@ pub fn held_plans_of(
   )
 }
 
+/// What the character's rules read of the unit of `entered` at `now`: its picture, its life
+/// and its place (genesis_prime/game/shown `Facts`).
+pub fn facts_of(
+  entered entered: world_entry.Entered,
+  now now: Now,
+) -> shown.Facts {
+  shown.facts(
+    picture: entered.shown,
+    life: entered.life,
+    place: movement.place(state: entered.movement),
+    now_ms: now.monotonic_ms,
+  )
+}
+
 /// The quest log of a player in the world as the read-only view the cast and unit rules
 /// read quests through (genesis_prime/shared/quest_view).
 pub fn quests_of(entered entered: world_entry.Entered) -> QuestView {
@@ -252,6 +270,10 @@ pub type Session {
     /// creature never takes a move of an earlier stay for a newer one
     /// (genesis_prime/world_map/creature_fight).
     move_seq: Int,
+    /// The number of the last report the player's unit gave the character
+    /// (genesis_prime/shared/unit_report): it counts for the connection's life, through a camp
+    /// and the next entry, so a report of an earlier stay is never above a newer one.
+    report_seq: Int,
     /// What reached the connection while an ask was out whose answer returns it
     /// to the world (`holds_map_messages`), oldest first: what other processes
     /// sent to a unit and the connection's own timers that fired. Each is taken,
@@ -386,19 +408,6 @@ pub type EntryFrom {
   /// The Holocrypt, with the client still in the world: the refusal is 0x0594,
   /// as the camp's leave writes, then a new character select.
   FromInWorld
-}
-
-/// What a save of the player's place is for, so its answer knows what comes
-/// next.
-pub type AfterSave {
-  /// The save the timer asked for: the player goes on playing.
-  Playing
-  /// The connection ends once the save is answered, whatever the answer:
-  /// `notice` is written first when there is one, then the connection stops.
-  Leaving(notice: Option(DisconnectReason))
-  /// The player camps: once the save is answered, whatever the answer, the map's
-  /// run is asked to take the player out (`LeavingMap`).
-  Camped
 }
 
 /// The watch on the player's map, open while the player is in the world.

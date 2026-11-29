@@ -63,6 +63,9 @@ import genesis_prime/client_connection.{
 }
 import genesis_prime/game/camp
 import genesis_prime/game/character
+import genesis_prime/game/character_ask.{
+  type AfterSave, Camped, Leaving, Playing,
+}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/effects.{
@@ -73,10 +76,10 @@ import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/state.{
-  type AfterLeave, type AfterSave, type EntryFrom, type Session, Buying, Camped,
-  EnteringWorld, FromCharacterSelect, FromInWorld, Granting, InWorld, JoinAt,
-  Leaving, LeavingMap, MovingItem, NotPlaying, Playing, SavingPlace, Selling,
-  Session, SpendingCharge, Summoning, ToCharacterSelect, TurningIn,
+  type AfterLeave, type EntryFrom, type Session, Buying, EnteringWorld,
+  FromCharacterSelect, FromInWorld, Granting, InWorld, JoinAt, LeavingMap,
+  MovingItem, NotPlaying, SavingPlace, Selling, Session, SpendingCharge,
+  Summoning, ToCharacterSelect, TurningIn,
 } as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice

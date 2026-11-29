@@ -17,14 +17,19 @@
 ////   taken for a newer save's.
 
 import genesis_prime/game/barrier.{type Barrier}
+import genesis_prime/game/character_ask
 import genesis_prime/game/chat
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/gear.{type Gear}
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/objective
 import genesis_prime/game/quest_log.{type QuestLog}
+import genesis_prime/game/quest_turn_in
+import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor
+import genesis_prime/shared/copy
+import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/store.{
   type AccountId, type ActionSets, type Character, type CharacterId,
   type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
@@ -66,6 +71,48 @@ pub type State {
     /// What orders a client intent against the copies the unit applies
     /// (genesis_prime/game/barrier).
     barrier: Barrier,
+    /// The newest report the attached unit gave, which a save falls back on when the unit's
+    /// answer is late or the unit ended (the Design of #1483, 4.4); none until the unit
+    /// reports, and none again when a new unit is attached.
+    report: Option(Report),
+    /// The report the character waits for: the request it sent (the number the save will
+    /// carry) and what follows the save. None unless a step is between its `ReportNow` and the
+    /// answer.
+    pulling: Option(Pulling),
+    /// The ask the character has out. While it is out the character's next message is its
+    /// answer, the shell takes no other input.
+    asking: Option(character_ask.Kind),
+    /// The turn-in the character asked the host to draw entropy for (`Draw`), with the facts it
+    /// was taken against and the client's intent when a 0x035D asked it.
+    rolling: Option(Rolling),
+  )
+}
+
+/// A report the character asked the unit for (`ReportNow`): its number, which is the number the
+/// save will carry, and what follows the save.
+pub type Pulling {
+  Pulling(request: Int, then: character_ask.AfterSave)
+}
+
+/// A turn-in waiting for the entropy its rewards need.
+pub type Rolling {
+  Rolling(
+    turn_in: quest_turn_in.TurnIn,
+    facts: shown.Facts,
+    seq: Option(Int),
+    count: Int,
+  )
+}
+
+/// What the unit reads of the quest log, as a copy: the view and the Spell4 ids of the buttons
+/// the client holds.
+pub fn quests_copy(
+  quests quests: QuestLog,
+  buttons buttons: Set(objective.Button),
+) -> copy.Quests {
+  copy.Quests(
+    view: quest_log.view(log: quests),
+    held_buttons: set.map(buttons, fn(button) { button.spell4_id.value }),
   )
 }
 

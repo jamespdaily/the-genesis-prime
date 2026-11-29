@@ -31,7 +31,7 @@ import genesis_prime/game/gear
 import genesis_prime/game/world_entry
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/copy.{
-  type Bars, type Change, BarsChanged, LevelChanged,
+  type Bars, type Change, BarsChanged, LevelChanged, QuestsChanged,
 }
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/unit_fields
@@ -75,6 +75,7 @@ pub fn applied(
           Ok(barred(session:, now:, entered:, bars:, written:))
         LevelChanged(level:, after_stat:) ->
           leveled(session:, now:, entered:, level:, after_stat:, written:)
+        QuestsChanged(..) -> panic as "part 7a2, phase 2"
       }
     }
   }

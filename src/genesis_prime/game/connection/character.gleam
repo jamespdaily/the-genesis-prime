@@ -20,14 +20,16 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Handled, Continue}
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character_rule.{Log, Rules, ToLink, ToUnit}
+import genesis_prime/game/character_rule.{
+  Ask, Draw, Log, MovesQuestDeadline, QuestRules, Rules, StartsQuestResetTimer,
+  StartsSaveTimer, ToLink, ToUnit, Trade,
+}
 import genesis_prime/game/connection/copy as connection_copy
+import genesis_prime/game/connection/report as connection_report
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/gear
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/link as game_link
-import genesis_prime/game/movement
-import genesis_prime/game/shown
 import genesis_prime/game/world_entry
 import genesis_prime/shared/copy
 import genesis_prime/step.{type Now}
@@ -45,8 +47,11 @@ pub fn client(
   case message, connection_state.entered_of(session.status) {
     unit_message.Client(seq:, intent:), Some(entered) ->
       forwarded(session:, now:, entered:, seq:, intent:)
-    unit_message.Copy(..), _ ->
-      panic as "a copy comes from the character, not the link"
+    unit_message.Copy(..), _
+    | unit_message.ReportNow(..), _
+    | unit_message.Release(..), _
+    ->
+      panic as "a copy, a report request or a release comes from the character, not the link"
     unit_message.Client(..), None ->
       panic as "the link forwarded an intent with no player in the world"
   }
@@ -59,17 +64,14 @@ fn forwarded(
   seq seq: Int,
   intent intent: intent_character.Intent,
 ) -> Handled(Session) {
-  let facts =
-    shown.facts(
-      picture: entered.shown,
-      life: entered.life,
-      place: movement.place(state: entered.movement),
-      now_ms: now.monotonic_ms,
-    )
   taken(
     session:,
     now:,
-    message: character_message.Forwarded(seq:, intent:, facts:),
+    message: character_message.Forwarded(
+      seq:,
+      intent:,
+      facts: connection_state.facts_of(entered:, now:),
+    ),
   )
 }
 
@@ -90,7 +92,16 @@ pub fn taken(
             tables: session.settings.tables,
             numbers: session.settings.numbers,
             loadout: entered.loadout,
+            quests: QuestRules(
+              reused_unit_objectives: session.settings.reused_unit_objectives,
+              held_objectives: session.settings.held_objectives,
+              arrival_objectives: session.settings.arrival_objectives,
+              script_rows: session.settings.script_rows,
+              tutorial_chain: session.settings.tutorial_chain,
+              vendors: session.settings.vendors,
+            ),
           ),
+          now:,
           message:,
         )
       carried_out(
@@ -172,6 +183,34 @@ fn carried_out(
     }
     [ToUnit(unit_message.Client(..)), ..] ->
       panic as "the character does not send the unit a client intent"
+    [ToUnit(unit_message.ReportNow(request:)), ..rest] ->
+      case connection_state.entered_of(session.status) {
+        None ->
+          panic as "a report is asked of the unit of the player in the world"
+        Some(entered) -> {
+          let #(session, reported) =
+            connection_report.taken(session:, entered:, request:)
+          case taken(session:, now:, message: reported) {
+            Continue(session, answered) ->
+              carried_out(
+                session:,
+                original:,
+                now:,
+                outs: rest,
+                written: list.append(written, answered),
+              )
+            client_connection.Asking(..) | client_connection.Done(..) ->
+              panic as "part 7a2, phase 2"
+          }
+        }
+      }
+    [ToUnit(unit_message.Release(..)), ..]
+    | [Trade(..), ..]
+    | [Draw(..), ..]
+    | [Ask(..), ..]
+    | [StartsSaveTimer, ..]
+    | [StartsQuestResetTimer(..), ..]
+    | [MovesQuestDeadline(..), ..] -> panic as "part 7a2, phase 2"
   }
 }
 

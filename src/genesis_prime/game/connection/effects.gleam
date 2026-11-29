@@ -7,14 +7,13 @@ import genesis_prime/client_connection.{type Request, AskMap, AskStore, Continue
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/camp
 import genesis_prime/game/cast/tick as cast_tick
+import genesis_prime/game/character_ask.{Camped, Playing}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/life_effect as connection_life_effect
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/connection/state.{
-  type Session, Camped, Playing, Session,
-} as connection_state
+import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/movement
 import genesis_prime/game/player_life

@@ -20,6 +20,7 @@ import genesis_prime/game/character_rule.{
 import genesis_prime/game/copies.{Applied, Copies, Stale}
 import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
 import genesis_prime/game/intent/character as intent_character
+import genesis_prime/game/quest_log
 import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
 import genesis_prime/shared/copy.{
@@ -30,6 +31,7 @@ import genesis_prime/table/id.{Creature2Id, EldanAugmentationId, Faction2Id}
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
 import limited_action_set_support as limited
 import map_support
 import owned_test
@@ -46,6 +48,13 @@ fn no_bars() -> copy.Bars {
   copy.Bars(held_tiers: [], held_amps: [])
 }
 
+fn no_quests() -> copy.Quests {
+  let assert Ok(log) =
+    quest_log.from_rows(rows: [], tables: character_tables.shared())
+    as "an empty log is made from no rows"
+  copy.Quests(view: quest_log.view(log:), held_buttons: set.new())
+}
+
 // ---- 1. the unit's copy rule: applied only above the held revision, for each kind ----
 
 pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() -> Nil {
@@ -59,7 +68,11 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       "bars: a revision above the held one is applied",
       #(2, 0),
       #(3, BarsChanged(bars: amps)),
-      Ok(Copies(bars: amps, revisions: Revisions(bars: 3, level: 0))),
+      Ok(Copies(
+        bars: amps,
+        quests: no_quests(),
+        revisions: Revisions(bars: 3, level: 0, quests: 0),
+      )),
     ),
     #(
       "bars: the held revision again is not applied",
@@ -77,7 +90,11 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       "level: a revision above the held one is applied and moves only the level's revision",
       #(5, 1),
       #(2, level_change),
-      Ok(Copies(bars: no_bars(), revisions: Revisions(bars: 5, level: 2))),
+      Ok(Copies(
+        bars: no_bars(),
+        quests: no_quests(),
+        revisions: Revisions(bars: 5, level: 2, quests: 0),
+      )),
     ),
     #(
       "level: the held revision again is not applied",
@@ -95,12 +112,21 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       "a revision of one kind is judged against that kind's, not the other's (bars held at 9)",
       #(9, 0),
       #(1, level_change),
-      Ok(Copies(bars: no_bars(), revisions: Revisions(bars: 9, level: 1))),
+      Ok(Copies(
+        bars: no_bars(),
+        quests: no_quests(),
+        revisions: Revisions(bars: 9, level: 1, quests: 0),
+      )),
     ),
   ]
   list.each(rows, fn(row) {
     let #(name, #(bars, level), #(revision, change), then) = row
-    let held = Copies(bars: no_bars(), revisions: Revisions(bars:, level:))
+    let held =
+      Copies(
+        bars: no_bars(),
+        quests: no_quests(),
+        revisions: Revisions(bars:, level:, quests: 0),
+      )
     let taken = copies.take(copies: held, revision:, change:)
     case then {
       Ok(copies) -> {
@@ -122,7 +148,7 @@ fn settled(seq: Int, frames: List(Frame)) -> Release {
 const nothing = Release(frames: [], settled: None)
 
 fn fresh() -> Barrier {
-  barrier.new(revisions: Revisions(bars: 0, level: 0))
+  barrier.new(revisions: Revisions(bars: 0, level: 0, quests: 0))
 }
 
 /// One step of a barrier table.
@@ -208,7 +234,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       "the Copy went to the unit that left, then the new unit: its start ends the wait, and the answer the copy carried is written first (review L1)",
       [
         Decide(1, [bars_1], [frame(0x1)]),
-        Reattach(Revisions(bars: 1, level: 0)),
+        Reattach(Revisions(bars: 1, level: 0, quests: 0)),
       ],
       [
         nothing,
@@ -217,7 +243,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
     ),
     #(
       "the new unit first, the old unit's late Applied after: nothing waits, nothing is released",
-      [Reattach(Revisions(bars: 1, level: 0)), Apply(BarsKind, 1)],
+      [Reattach(Revisions(bars: 1, level: 0, quests: 0)), Apply(BarsKind, 1)],
       [nothing, nothing],
     ),
     #(
@@ -244,6 +270,7 @@ pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releas
     character_rule.step(
       state: entered.character,
       rules:,
+      now: world_entry_support.now(),
       message: character_message.Forwarded(
         seq: 1,
         intent: a_pick_of_amps(),
@@ -257,6 +284,7 @@ pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releas
     character_rule.step(
       state:,
       rules:,
+      now: world_entry_support.now(),
       message: character_message.Applied(
         from: other,
         kind: BarsKind,
@@ -270,6 +298,7 @@ pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releas
     character_rule.step(
       state:,
       rules:,
+      now: world_entry_support.now(),
       message: character_message.Applied(from: old, kind: BarsKind, revision: 1),
     )
   assert outs == [ToLink(link_message.Settled(seq: 1, frames: []))]
@@ -280,9 +309,10 @@ pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releas
     character_rule.step(
       state:,
       rules:,
+      now: world_entry_support.now(),
       message: character_message.Attached(
         address: new,
-        revisions: Revisions(bars: 1, level: 0),
+        revisions: Revisions(bars: 1, level: 0, quests: 0),
       ),
     )
   let assert [ToLink(link_message.Frames(answer)), ToLink(settled)] = outs
@@ -297,6 +327,7 @@ pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releas
     character_rule.step(
       state: attached,
       rules:,
+      now: world_entry_support.now(),
       message: character_message.Applied(from: old, kind: BarsKind, revision: 1),
     )
   assert after == attached
@@ -380,6 +411,7 @@ fn a_character_of(
       tables: character_tables.shared(),
       numbers: spawn_support.numbers,
       loadout: entered.loadout,
+      quests: world_entry_support.quest_rules(),
     ),
   )
 }
@@ -400,7 +432,14 @@ fn a_pick_of_amps() -> intent_character.Intent {
 fn is_log(out: Out) -> Bool {
   case out {
     character_rule.Log(..) -> True
-    ToLink(..) | ToUnit(..) -> False
+    ToLink(..)
+    | ToUnit(..)
+    | character_rule.Trade(..)
+    | character_rule.Draw(..)
+    | character_rule.Ask(..)
+    | character_rule.StartsSaveTimer
+    | character_rule.StartsQuestResetTimer(..)
+    | character_rule.MovesQuestDeadline(..) -> False
   }
 }
 
@@ -435,6 +474,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
     character_rule.step(
       state: entered.character,
       rules:,
+      now: world_entry_support.now(),
       message: gain([GainSent(gain: 5, kind: 2, unit_id: 7)], 3),
     )
   let assert [ToLink(link_message.Frames(frames))] = outs
@@ -447,6 +487,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
     character_rule.step(
       state: entered.character,
       rules:,
+      now: world_entry_support.now(),
       message: gain(
         [GainSent(gain: 5, kind: 2, unit_id: 7), LevelRose(level: 4)],
         4,
@@ -462,6 +503,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
     character_rule.step(
       state: ten.character,
       rules: rules_ten,
+      now: world_entry_support.now(),
       message: gain(
         [GainSent(gain: 5, kind: 3, unit_id: 0), LevelRose(level: 10)],
         10,
@@ -479,6 +521,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
     character_rule.step(
       state: entered.character,
       rules:,
+      now: world_entry_support.now(),
       message: gain(
         [GainSent(gain: 5, kind: 2, unit_id: 7), LevelRose(level: 4)],
         4,
@@ -488,6 +531,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
     character_rule.step(
       state: after_one,
       rules:,
+      now: world_entry_support.now(),
       message: gain(
         [GainSent(gain: 5, kind: 2, unit_id: 7), LevelRose(level: 5)],
         5,
@@ -502,6 +546,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
     character_rule.step(
       state: entered.character,
       rules:,
+      now: world_entry_support.now(),
       message: gain(
         [GainSent(gain: 1000, kind: 6, unit_id: 0), LevelRose(level: 4)],
         4,
@@ -522,8 +567,10 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
     character_rule.step(
       state: entered.character,
       rules:,
+      now: world_entry_support.now(),
       message: character_message.Event(
         from: entered.address,
+        facts: facts_support.none(),
         event: character_message.Killed(credit:),
       ),
     )
@@ -534,8 +581,10 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
     character_rule.step(
       state: entered.character,
       rules:,
+      now: world_entry_support.now(),
       message: character_message.Event(
         from: map_support.address(number: 99),
+        facts: facts_support.none(),
         event: character_message.Killed(credit:),
       ),
     )
@@ -553,6 +602,7 @@ pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_do
     character_rule.step(
       state: entered.character,
       rules:,
+      now: world_entry_support.now(),
       message: character_message.Forwarded(
         seq: 1,
         intent: a_pick_of_amps(),
@@ -579,6 +629,7 @@ pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_do
     character_rule.step(
       state:,
       rules:,
+      now: world_entry_support.now(),
       message: character_message.Forwarded(
         seq: 2,
         intent: a_pick_of_amps(),

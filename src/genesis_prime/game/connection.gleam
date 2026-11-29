@@ -184,6 +184,7 @@ pub fn step(
               interaction_logged: set.new(),
               next_whisper: 1,
               move_seq: 0,
+              report_seq: 0,
               held: [],
               paused: False,
               status: NotPlaying,
@@ -731,13 +732,7 @@ fn world_character_intent(
     Ok(intent) -> {
       // Every character rule is given the units, the player's life and its place as
       // they stand now, never an empty stand-in.
-      let facts =
-        shown.facts(
-          picture: entered.shown,
-          life: entered.life,
-          place: movement.place(state: entered.movement),
-          now_ms: now.monotonic_ms,
-        )
+      let facts = connection_state.facts_of(entered:, now:)
       character_intent(session:, now:, holder:, entered:, facts:, intent:)
     }
   }
@@ -1174,6 +1169,7 @@ fn unit_sent(
               now:,
               message: character_message.Event(
                 from: entered.address,
+                facts: connection_state.facts_of(entered:, now:),
                 event: character_message.Killed(credit:),
               ),
             )

@@ -1106,9 +1106,14 @@ pub fn joined(
                 saves:,
                 unit: carried_unit,
                 barrier: carried,
+                report: None,
+                pulling: None,
+                asking: None,
+                rolling: None,
               ),
               copies: copies.entering(
                 bars: limited_action_set.held_bars(saved: action_sets),
+                quests: character.quests_copy(quests:, buttons:),
                 revisions: carried.sent,
               ),
               entered_at: place,
@@ -1795,6 +1800,9 @@ fn attachment(
 ) -> #(UnitAddress, Barrier) {
   case previous {
     Some(#(left, kept)) -> #(left, kept)
-    None -> #(address, barrier.new(revisions: Revisions(bars: 0, level: 0)))
+    None -> #(
+      address,
+      barrier.new(revisions: Revisions(bars: 0, level: 0, quests: 0)),
+    )
   }
 }
