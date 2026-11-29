@@ -5,6 +5,7 @@
 
 import client_tables
 import envoy
+import genesis_home
 import genesis_prime/content/terrain as content_terrain
 import genesis_prime/table/loader/store
 import genesis_prime/table/world
@@ -302,13 +303,7 @@ pub fn flat_folder_for(
 pub fn real_folder() -> String {
   case envoy.get("GENESIS_TERRAIN_DIR") {
     Ok(folder) -> folder
-    Error(Nil) -> {
-      let home = case envoy.get("GENESIS_HOME") {
-        Ok(home) -> home
-        Error(Nil) -> result.unwrap(envoy.get("HOME"), "") <> "/.genesis-prime"
-      }
-      home <> "/terrain"
-    }
+    Error(Nil) -> genesis_home.folder("terrain")
   }
 }
 
