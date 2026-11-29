@@ -6,6 +6,8 @@
 //// fault of the test.
 
 import genesis_prime/game/dash.{type Kind}
+import genesis_prime/game/intent
+import genesis_prime/game/intent/reader
 import genesis_prime/game/intent/unit.{type Cast, type Movement}
 import genesis_prime/message/ability_hold
 import genesis_prime/message/cancel_cast
@@ -28,8 +30,20 @@ pub fn cut_short(body: BitArray) -> BitArray {
   shorter
 }
 
+/// Whether the outcome is the refusal of a body the client's reader refuses, under
+/// this message id.
+pub fn refused_as_undecoded(
+  outcome outcome: Result(intent, reader.Refusal),
+  message_id message_id: Int,
+) -> Bool {
+  case outcome {
+    Error(reader.NotDecoded(undecoded)) -> undecoded.message_id == message_id
+    _ -> False
+  }
+}
+
 fn intent(message_id message_id: Int, body body: BitArray) -> unit.Intent {
-  let assert Ok(intent) = unit.decode(message_id:, body:)
+  let assert Ok(intent) = intent.for_unit(message_id:, body:)
     as "the body the test built is one the client's reader reads"
   intent
 }

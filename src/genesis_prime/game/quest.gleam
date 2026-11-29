@@ -87,23 +87,6 @@ import gleam/option.{Some}
 import gleam/result
 import gleam/set.{type Set}
 
-/// The quest messages of the player in the world, which the client sends inside 0x038C
-/// (genesis_prime/game/routing says which id is which).
-pub type Message {
-  /// 0x035B, the player accepts a quest.
-  Accept
-  /// 0x0365, the player retries a botched quest.
-  Retry
-  /// 0x035A, the player abandons a quest.
-  Abandon
-  /// 0x0360, the player mentions a quest, or withdraws the mention.
-  Mention
-  /// 0x0364, the player tracks a quest, or stops tracking it.
-  Track
-  /// 0x035E, the player ignores a quest, or stops ignoring it.
-  Ignore
-}
-
 /// A quest message of the client, read.
 pub type Asked {
   /// 0x035B, with the quest and the place of the item it came by.

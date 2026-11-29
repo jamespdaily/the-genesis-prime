@@ -86,15 +86,6 @@ import gleam/list
 import gleam/result
 import gleam/set.{type Set}
 
-/// The interaction messages of the player in the world, which the client sends
-/// inside 0x038C (genesis_prime/game/routing says which id is which).
-pub type Message {
-  /// 0x07EA, the player's request to talk to a unit, or to end the interaction.
-  Requested
-  /// 0x0356, the client shows a dialog with more than one response.
-  ResponsesShown
-}
-
 /// An interaction message of the client, read.
 pub type Asked {
   /// 0x07EA.

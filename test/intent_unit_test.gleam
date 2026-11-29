@@ -14,6 +14,7 @@
 ////   except where the body is empty (a row says so).
 
 import genesis_prime/game/dash as dash_rule
+import genesis_prime/game/intent
 import genesis_prime/game/intent/unit
 import genesis_prime/game/routing.{InsideWorldMessage}
 import genesis_prime/message/ability_hold.{AbilityHold}
@@ -277,32 +278,22 @@ fn rows() -> List(Row) {
   ]
 }
 
-fn refused_as_undecoded(
-  outcome: Result(unit.Intent, unit.Refusal),
-  message_id: Int,
-) -> Bool {
-  case outcome {
-    Error(unit.NotDecoded(undecoded)) -> undecoded.message_id == message_id
-    _ -> False
-  }
-}
-
 pub fn every_row_of_the_routing_table_the_unit_owns_decodes_to_its_intent_or_is_refused_by_its_own_id_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each(rows(), fn(row) {
     let named = "0x" <> int.to_base16(row.message_id) <> ": " <> row.why
-    assert unit.decode(message_id: row.message_id, body: row.body)
+    assert intent.for_unit(message_id: row.message_id, body: row.body)
       == Ok(row.expected)
       as { named <> " decodes to the row's intent" }
     case row.cut {
       NothingToCut -> Nil
       Refused -> {
-        assert refused_as_undecoded(
-          unit.decode(
+        assert intent_support.refused_as_undecoded(
+          outcome: intent.for_unit(
             message_id: row.message_id,
             body: intent_support.cut_short(row.body),
           ),
-          row.message_id,
+          message_id: row.message_id,
         )
           as { named <> " cut short is refused under its own id" }
       }
@@ -322,7 +313,4 @@ pub fn every_row_of_the_routing_table_the_unit_owns_decodes_to_its_intent_or_is_
   assert owned
     == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
     as "the unit's rows of the routing table are the rows of this test"
-  assert unit.decode(message_id: 0x0167, body: <<>>)
-    == Error(unit.NotTheUnits(message_id: 0x0167))
-    as "0x0167, the sale of junk, is the character's, not the unit's"
 }

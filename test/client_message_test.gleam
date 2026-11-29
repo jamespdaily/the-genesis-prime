@@ -149,7 +149,7 @@ pub fn a_number_no_client_message_has_is_unknown_and_a_refused_body_is_malformed
 
 /// One message of each kind the client sends, with its number, each field
 /// within its width in the schema.
-fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
+pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
   [
     #(0x0000, client_message.Ping(message: Ping(sequence_number: 19))),
     #(0x0001, client_message.Pong(message: Pong(sequence_number: 200))),

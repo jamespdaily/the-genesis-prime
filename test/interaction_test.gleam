@@ -638,12 +638,12 @@ pub fn a_vendor_open_on_a_simple_unit_is_refused_with_16_test() -> Nil {
 /// What the rule says of the vendor window for a message and its body, over a picture
 /// with Dorian Walker in reach who is a vendor and a quest giver.
 fn window_after(
-  message message: interaction.Message,
+  message_id message_id: Int,
   body body: BitArray,
 ) -> interaction.Window {
   let taken =
     interaction.take(
-      asked: character_intent_support.interaction(message:, body:),
+      asked: character_intent_support.interaction(message_id:, body:),
       player: interaction.Player(
         race_id: id.RaceId(1),
         faction: shown.Dominion,
@@ -678,7 +678,7 @@ pub fn an_opened_vendor_is_held_and_any_other_interaction_answer_clears_it_test(
     )
     as "the vendors of the test hold Dorian Walker"
   assert window_after(
-      message: interaction.Requested,
+      message_id: interaction_request.message_id,
       body: request_body(unit_id: walker_unit, kind: 0x31),
     )
     == interaction.Opens(opened: vendor.Opened(
@@ -702,7 +702,10 @@ pub fn an_opened_vendor_is_held_and_any_other_interaction_answer_clears_it_test(
     ),
   ]
   list.each(closes, fn(closing) {
-    assert window_after(message: interaction.Requested, body: closing.1)
+    assert window_after(
+        message_id: interaction_request.message_id,
+        body: closing.1,
+      )
       == interaction.Closes
       as {
         "opcode.0x7ea: the client closes the vendor window before each request it sends, so "
@@ -713,7 +716,10 @@ pub fn an_opened_vendor_is_held_and_any_other_interaction_answer_clears_it_test(
   let assert Ok(shown_body) =
     dialog_responses_shown.encode(DialogResponsesShown)
     as "the message has no fields"
-  assert window_after(message: interaction.ResponsesShown, body: shown_body)
+  assert window_after(
+      message_id: dialog_responses_shown.message_id,
+      body: shown_body,
+    )
     == interaction.Keeps
     as "opcode.0x7ea: 0x356 is not an interaction request, so the client's window stays"
 }

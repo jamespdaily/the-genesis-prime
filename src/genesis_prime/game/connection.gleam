@@ -86,8 +86,10 @@ import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/departures
 import genesis_prime/game/hello_reply
+import genesis_prime/game/intent
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/link as intent_link
+import genesis_prime/game/intent/reader as intent_reader
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
 import genesis_prime/game/objective
@@ -525,12 +527,12 @@ fn link_message(
   now now: Now,
   inner inner: Frame,
 ) -> client_connection.Handled(Session) {
-  case intent_link.decode(message_id: inner.message_id, body: inner.body) {
+  case intent.for_link(message_id: inner.message_id, body: inner.body) {
     Error(refusal) ->
       connection_state.end_for(
         session:,
         now:,
-        text: intent_link.describe(refusal:),
+        text: intent_reader.describe(refusal:),
       )
     Ok(intent) -> link_intent(session:, now:, inner:, intent:)
   }
@@ -694,12 +696,12 @@ fn world_unit_message(
   entered entered: world_entry.Entered,
   whole whole: Frame,
 ) -> client_connection.Handled(Session) {
-  case intent_unit.decode(message_id: whole.message_id, body: whole.body) {
+  case intent.for_unit(message_id: whole.message_id, body: whole.body) {
     Error(refusal) ->
       connection_state.end_for(
         session:,
         now:,
-        text: intent_unit.describe(refusal:),
+        text: intent_reader.describe(refusal:),
       )
     Ok(intent) -> world_unit_intent(session:, now:, holder:, entered:, intent:)
   }
@@ -787,36 +789,28 @@ fn world_character_intent(
   whole whole: Frame,
   reads reads: List(routing.Fact),
 ) -> client_connection.Handled(Session) {
-  case intent_character.decode(message_id: whole.message_id, body: whole.body) {
-    Error(intent_character.NotTheCharacters(..)) ->
+  case intent.for_character(message_id: whole.message_id, body: whole.body) {
+    Error(intent_reader.NotTheOwners(..)) ->
       connection_state.misrouted(session:, now:, inner: whole)
     Error(refusal) ->
       connection_state.end_for(
         session:,
         now:,
-        text: intent_character.describe(refusal:),
+        text: intent_reader.describe(refusal:),
       )
-    Ok(intent) ->
-      case list.contains(reads, routing.PictureFact) {
-        False ->
-          character_intent(
-            session:,
-            now:,
-            holder:,
-            entered:,
-            facts: dict.new(),
-            intent:,
-          )
-        True ->
-          character_intent(
-            session:,
-            now:,
-            holder:,
-            entered:,
-            facts: shown.facts(picture: entered.shown, now_ms: now.monotonic_ms),
-            intent:,
-          )
+    Ok(intent) -> {
+      // A feature that takes facts is given the units as they stand, never an
+      // empty stand-in. A row names the picture when its rule reads it; the
+      // quest's rule takes the facts for all six messages (it reads them for the
+      // two that start a quest), so it is given them whatever the row says. The
+      // other features that read nothing do not take the facts at all.
+      let facts = case intent, list.contains(reads, routing.PictureFact) {
+        intent_character.Quest(..), _ | _, True ->
+          shown.facts(picture: entered.shown, now_ms: now.monotonic_ms)
+        _, False -> dict.new()
       }
+      character_intent(session:, now:, holder:, entered:, facts:, intent:)
+    }
   }
 }
 
