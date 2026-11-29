@@ -1,6 +1,8 @@
 //// The game connection's spend of an item's charge (`genesis_prime/game/connection/item_spend`):
-//// the player's 0x943 of a charged item asks the store to save what the use spends, and
-//// the cast's frames wait for the answer. Expected values come from these places.
+//// the player's 0x943 of a charged item lowers the unit's own copy of the item, writes the
+//// inventory frame, starts the cast at the press and tells the character, which asks the store
+//// to save what the use spends; the store's answer settles the objectives and, when it differs
+//// from the prediction, the unit writes the item's true frame. Expected values come from these places.
 //// - `opcode.0xca`, `opcode.0x17f` and `opcode.0x148`: the client never spends a charge
 ////   itself, so the server tells it: a lowered charge count is 0xca (guid, charges), a
 ////   lowered stack 0x17f (guid, count, reason 1) and the last of either 0x148 (guid, reason 1,
@@ -8,14 +10,16 @@
 //// - `opcode.0x7fc`: a cast the server will not start is answered with the client's cast
 ////   id, the spell and a result; the spend that was not saved is the server's failure, 1
 ////   (`UnableToCreateSpell`).
-//// - The order the coordinator chose: the spend is saved, then the inventory frame is
-////   written, then the cast's effects are released (`opcode.0x7fd`, then the go and the
-////   finish, `opcode.0x7f4`, `opcode.0x7fe`).
+//// - The order of the press (the approval of 2026-11-29 on #1483, Design 4.6 option C): the inventory
+////   frame, then the cast's effects (`opcode.0x7fd`, then the go and the finish, `opcode.0x7f4`,
+////   `opcode.0x7fe`), at the press's time; the store's answer follows.
 //// - `step.EffectsThenAsk`: the shell takes no input while an ask is out, so a frame the
-////   client sent meanwhile is held and taken after the answer.
+////   client sent meanwhile is held and taken after the answer (the host's rule until the
+////   processes split; the rows that need a second press or a crossing copy before the answer
+////   are `item_spend_rule_test`'s).
 //// - Failure table, `item_charge`'s rows: a store that is unavailable, past its deadline or
 ////   gone, or a connection that ends while the ask is out, leaves the outcome unknown: the
-////   connection ends with 0x036A reason 8 and nothing of the cast is released.
+////   connection ends with 0x036A reason 8 and the cast, already shown, stands.
 //// - The items the store holds are the ones a use spends: the real store
 ////   (`account_store_support`) saves each request under the epoch of a login and a load gives
 ////   the rows back.
@@ -56,13 +60,10 @@ import gleam/option.{type Option, None, Some}
 import item_charge_support as support_items
 import item_expiry_support
 import owned_test
-import planted_table.{Integer}
 
 /// Item2 1039, a stackable item (it holds 20) of the client's tables, given the grenade's
 /// spell (ItemSpecial 4363) and one charge for these tests.
 const the_stack_row = 1039
-
-const grenade_special = 4363
 
 const single_place = ItemPlace(location: 1, bag_index: 0)
 
@@ -83,46 +84,10 @@ fn charged_rows(
   body body: fn(table_store.Tables) -> a,
 ) -> a {
   fixture_tables.on_rows(
-    rows: charged_row_set(cast_time_ms:, cooldown_ms:),
+    rows: support_items.charged_rows(cast_time_ms:, cooldown_ms:),
     reaching: [],
     body:,
   )
-}
-
-/// The rows `charged_rows` loads.
-fn charged_row_set(
-  cast_time_ms cast_time_ms: Option(Int),
-  cooldown_ms cooldown_ms: Int,
-) -> fixture_tables.Rows {
-  let assert Ok(rows) =
-    fixture_tables.change(
-      rows: fixture_tables.rows(),
-      table: "Item2",
-      id: support_items.grenade,
-      with: [#("maxCharges", Integer(3))],
-    )
-    as "Item2 12444 is in the fixture"
-  let assert Ok(rows) =
-    fixture_tables.change(rows:, table: "Item2", id: the_stack_row, with: [
-      #("maxCharges", Integer(1)),
-      #("itemSpecialId00", Integer(grenade_special)),
-    ])
-    as "Item2 1039 is in the fixture"
-  let assert Ok(rows) =
-    fixture_tables.change(
-      rows:,
-      table: "Spell4",
-      id: support_items.grenade_spell,
-      with: list.flatten([
-        [#("spellCoolDown", Integer(cooldown_ms))],
-        case cast_time_ms {
-          Some(cast_time_ms) -> [#("castTime", Integer(cast_time_ms))]
-          None -> []
-        },
-      ]),
-    )
-    as "Spell4 26663 is in the fixture"
-  rows
 }
 
 /// The grenade with this many charges at {1, 0}.
@@ -257,7 +222,7 @@ type Spending {
   )
 }
 
-pub fn the_answer_saved_writes_the_frame_then_releases_the_cast_test() -> Nil {
+pub fn the_press_writes_the_frame_then_starts_the_cast_and_the_answer_counts_the_objectives_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- with_charged_rows
   list.each(
@@ -308,23 +273,21 @@ pub fn the_answer_saved_writes_the_frame_then_releases_the_cast_test() -> Nil {
       let #(state, taken) =
         pressed(state:, client_cast_id: 9, place: row.place, at: 0)
       assert support_items.spend_asked(taken) == row.asks
-        as "the spend is asked with the item as held"
-      assert ids(taken:) == []
-        as "nothing is written before the store has saved the spend: no frame, no cast"
+        as "the character asks the store with the item as it holds it"
+      assert list.take(ids(taken:), 4) |> list.drop(1)
+        == [0x07FD, 0x07F4, 0x07FE]
+        as "opcode.0x7fd, then the go and the finish of Spell4 26663 (castTime 0): the cast's frames follow the inventory frame, at the press"
+      let assert [first, ..] = connection_support.written(taken:)
+      assert told_by(frame: first) == row.told as row.why
       let #(state, answered) =
         answered_at(state:, taken:, outcome: saved(), at: 0)
-      assert list.take(ids(taken: answered), 4) |> list.drop(1)
-        == [0x07FD, 0x07F4, 0x07FE]
-        as "opcode.0x7fd, then the go and the finish of Spell4 26663 (castTime 0): the cast's frames follow the inventory frame"
-      let counted = list.drop(ids(taken: answered), 4)
+      let counted = ids(taken: answered)
       assert counted != [] && list.all(counted, fn(id) { id == 0x0361 })
-        as "opcode.0x361: the count of quest 4743's objectives, which the go raised, comes last: after the inventory frame and the cast's frames"
-      let assert [first, ..] = connection_support.written(taken: answered)
-      assert told_by(frame: first) == row.told as row.why
+        as "opcode.0x361: the count of quest 4743's objectives, which the go raised, is the character's after the answer: nothing else is written then (the unit's copy already agrees with the store: no true frame)"
       let #(_, again) =
         pressed(state:, client_cast_id: 9, place: row.place, at: 1)
       assert ids(taken: again) == [] && support.asked(again) == None
-        as "the press id is recorded once the spend is saved: the same id spends nothing"
+        as "the press id is recorded at the press: the same id spends nothing"
     },
   )
 }
@@ -339,9 +302,10 @@ pub fn a_press_resent_while_its_save_is_pending_is_dropped_after_the_answer_test
     pressed(state:, client_cast_id: 9, place: single_place, at: 1)
   assert ids(taken: held) == [] && support.asked(held) == None
     as "step.EffectsThenAsk: the resent 0x943 waits behind the ask"
+  assert list.length(list.filter(ids(taken:), fn(id) { id == 0x00CA })) == 1
+    as "the press wrote the one inventory frame"
   let #(state, answered) = answered_at(state:, taken:, outcome: saved(), at: 2)
-  assert list.length(list.filter(ids(taken: answered), fn(id) { id == 0x00CA }))
-    == 1
+  assert list.filter(ids(taken: answered), fn(id) { id == 0x00CA }) == []
     && support.asked(answered) == None
     as "the answer is followed by the held press, which writes nothing and asks nothing: one spend in all"
   let #(_, next) =
@@ -440,31 +404,48 @@ pub fn an_expiry_firing_during_a_spend_is_held_until_the_answer_test() -> Nil {
     as "once the answer has returned the player to the world, the held firing asks for the delete"
 }
 
-pub fn a_refused_spend_cancels_the_cast_and_leaves_the_item_test() -> Nil {
+pub fn a_refused_spend_leaves_the_cast_and_the_unit_writes_the_items_true_frame_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- with_charged_rows
   // The last row is the delete of the last charge: it is fenced on the held charges too,
   // so a store that finds other charges changes nothing and answers ItemsNotSaved.
-  list.each([single(charges: 3), single(charges: 1)], fn(item) {
-    list.each(refusing_answers(), fn(answer) {
-      let #(outcome, level) = answer
-      let state = support_items.seeing_a_shack(tables:, items: [item])
-      let #(state, taken) =
-        pressed(state:, client_cast_id: 9, place: single_place, at: 0)
-      let #(state, answered) = answered_at(state:, taken:, outcome:, at: 0)
-      assert ids(taken: answered) == [0x07FC]
-        as "only the 0x7fc is written: no inventory frame, no cast frame"
-      assert refusal_of(taken: answered) == #(9, support_items.grenade_spell, 1)
-        as "opcode.0x7fc: the client's cast id, the item's spell and UnableToCreateSpell"
-      assert list.length(support.logs_of(step: answered, level:)) == 1
-        as "the refusal is logged once, as an error when the store refused by a constraint"
-      let #(_, again) =
-        pressed(state:, client_cast_id: 9, place: single_place, at: 5000)
-      assert support_items.spend_asked(again)
-        == support_items.spend_asked(taken)
-        as "the item is as held and the press id was not taken: the same press is a new press and asks the same"
-    })
-  })
+  list.each(
+    [
+      #(
+        single(charges: 3),
+        [0x017F, 0x00CA],
+        "the true frame of an item both hold: its count and its charges, absolute",
+      ),
+      #(
+        single(charges: 1),
+        [0x0111],
+        "the unit removed the item at the press, so the true frame adds it again",
+      ),
+    ],
+    fn(item) {
+      let #(item, true_frames, frames_why) = item
+      list.each(refusing_answers(), fn(answer) {
+        let #(outcome, level) = answer
+        let state = support_items.seeing_a_shack(tables:, items: [item])
+        let #(state, taken) =
+          pressed(state:, client_cast_id: 9, place: single_place, at: 0)
+        assert list.take(ids(taken:), 4) |> list.drop(1)
+          == [0x07FD, 0x07F4, 0x07FE]
+          as "the cast was started at the press and stands"
+        let #(state, answered) = answered_at(state:, taken:, outcome:, at: 0)
+        assert ids(taken: answered) == true_frames as frames_why
+        assert !list.contains(ids(taken: answered), 0x07FC)
+          as "no 0x7fc: the cast is not cancelled (the approval of 2026-11-29 on #1483: one use may go uncharged)"
+        assert list.length(support.logs_of(step: answered, level:)) == 1
+          as "the refusal is logged once, as an error when the store refused by a constraint"
+        let #(_, again) =
+          pressed(state:, client_cast_id: 10, place: single_place, at: 5000)
+        assert support_items.spend_asked(again)
+          == support_items.spend_asked(taken)
+          as "the item is as the store holds it: the next press asks the same"
+      })
+    },
+  )
 }
 
 pub fn a_store_that_cannot_answer_a_spend_ends_the_connection_test() -> Nil {
@@ -486,7 +467,7 @@ pub fn a_store_that_cannot_answer_a_spend_ends_the_connection_test() -> Nil {
       assert list.length(support.logs_of(step: answered, level: LogError)) == 1
         as "a spend whose outcome is unknown is an error line"
       assert ids(taken: answered) == []
-        as "no inventory frame and no cast frame: nothing says whether the charge was spent"
+        as "nothing is written at the failure: the cast and the frame were shown at the press, and nothing says whether the charge was spent"
       let #(_, saved) =
         answered_at(
           state:,
@@ -558,11 +539,11 @@ pub fn a_map_message_and_a_timer_during_the_spend_are_taken_in_order_after_its_a
     )
   assert ids(taken: fired) == [] && support.asked(fired) == None
     as "the save timer waits behind the ask and does not end the connection"
+  assert list.take(ids(taken:), 4) == [0x00CA, 0x07FD, 0x07F4, 0x07FE]
+    as "the spend's frame and the cast's were written at the press, before the strike"
   let #(_, answered) = answered_at(state:, taken:, outcome: saved(), at: 3)
-  assert list.take(ids(taken: answered), 4) == [0x00CA, 0x07FD, 0x07F4, 0x07FE]
-    as "the spend's frame and the cast's come first"
   assert list.last(ids(taken: answered)) == Ok(player_health.message_id)
-    as "the strike is taken after them, its health the last frame"
+    as "the strike is taken after the answer, its health the last frame: a heal pressed before a killing blow acts first"
   let assert Some(ask) = support.asked(answered)
     as "the held save timer is taken after the strike"
   let assert client_connection.AskStore(store.Move(store.SavePlace(..))) =
@@ -571,15 +552,16 @@ pub fn a_map_message_and_a_timer_during_the_spend_are_taken_in_order_after_its_a
   Nil
 }
 
-pub fn a_cast_released_after_a_slow_answer_keeps_its_cooldown_from_the_release_test() -> Nil {
+pub fn a_cast_started_at_the_press_keeps_its_cooldown_from_the_press_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- charged_rows(cast_time_ms: None, cooldown_ms: 2000, body: _)
   let state = support_items.seeing_a_shack(tables:, items: [single(charges: 3)])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 0)
   let #(state, _) = answered_at(state:, taken:, outcome: saved(), at: 400)
-  // The cooldown (2000 ms) runs from the release at 400 ms and ends at 2400 ms.
-  assert_cooldown_ends_at(state:, ends_ms: 2400)
+  // The cooldown (2000 ms) runs from the press at 0 ms, not from the answer at 400 ms
+  // (Design R10: the cast's times are the press's), and ends at 2000 ms.
+  assert_cooldown_ends_at(state:, ends_ms: 2000)
 }
 
 /// A press of the grenade at 600 ms before the end of its cooldown and at 100 ms before:
@@ -610,7 +592,7 @@ fn assert_cooldown_ends_at(
   )
 }
 
-pub fn a_cast_decided_at_the_press_is_released_when_its_target_ran_out_of_range_during_the_save_test() -> Nil {
+pub fn a_cast_decided_and_started_at_the_press_is_not_judged_again_when_its_target_leaves_range_before_the_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- charged_rows(cast_time_ms: None, cooldown_ms: 2000, body: _)
   let fresh =
@@ -618,45 +600,44 @@ pub fn a_cast_decided_at_the_press_is_released_when_its_target_ran_out_of_range_
   let #(_, late) =
     pressed(state: fresh, client_cast_id: 9, place: single_place, at: 400)
   assert refusal_of(taken: late) == #(9, support_items.grenade_spell, 105)
-    as "the runner is 4.0 further away at 400 ms, beyond Spell4 26663's targetMaxRange 30.0 (TargetRangeMax 105): a press made at the answer's time is refused"
+    as "the runner is 4.0 further away at 400 ms, beyond Spell4 26663's targetMaxRange 30.0 (TargetRangeMax 105): a press made at 400 ms is refused"
   let #(state, taken) =
     pressed(state: fresh, client_cast_id: 9, place: single_place, at: 0)
+  assert list.take(ids(taken:), 3) == [0x00CA, 0x07FD, 0x07F4]
+    as "the press decided at 0 ms, in range, starts at once: the inventory frame, the cast's start and its go, and no refusal"
   let #(state, answered) =
     answered_at(state:, taken:, outcome: saved(), at: 400)
-  assert list.take(ids(taken: answered), 3) == [0x00CA, 0x07FD, 0x07F4]
-    as "the press decided at 0 ms, in range, is released: the inventory frame, the cast's start and its go, and no refusal"
   assert !list.contains(ids(taken: answered), 0x07FC)
     && support.asked(answered) == None
-    as "the cast is decided once, so the one charge is spent once"
-  // The cooldown (2000 ms) runs from the release at 400 ms and ends at 2400 ms; the
-  // runner is set down in range for the presses that prove it.
+    as "the answer judges nothing: the cast is decided once, so the one charge is spent once"
+  // The cooldown (2000 ms) runs from the press at 0 ms; the runner is set down in range for the
+  // presses that prove it.
   assert_cooldown_ends_at(
     state: support_items.runner_set_down_in_range(state:),
-    ends_ms: 2400,
+    ends_ms: 2000,
   )
 }
 
-pub fn a_cast_with_a_cast_time_starts_its_timers_only_after_the_answer_test() -> Nil {
+pub fn a_cast_with_a_cast_time_starts_its_timers_at_the_press_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- charged_rows(cast_time_ms: Some(1000), cooldown_ms: 0)
   let state = support_items.seeing_a_shack(tables:, items: [single(charges: 3)])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 0)
-  assert connection_support.cast_timers(steps: [taken], ms: 0) == []
-    as "the cast's go timer is not started while the spend is out, so it cannot fire before the cast is adopted"
-  let #(_, answered) = answered_at(state:, taken:, outcome: saved(), at: 10)
-  assert list.length(connection_support.cast_timers(steps: [answered], ms: 10))
-    >= 1
-    as "the answer releases the cast's effects, its go timer among them"
-  assert list.take(ids(taken: answered), 2) |> list.drop(1) == [0x07FD]
+  assert list.length(connection_support.cast_timers(steps: [taken], ms: 0)) >= 1
+    as "the cast's go timer starts at the press, as the cast is adopted at the press"
+  assert list.take(ids(taken:), 2) |> list.drop(1) == [0x07FD]
     as "opcode.0x7fd follows the inventory frame; the go waits for its timer"
+  let #(_, answered) = answered_at(state:, taken:, outcome: saved(), at: 10)
+  assert connection_support.cast_timers(steps: [answered], ms: 10) == []
+    as "the answer starts no cast timer"
 }
 
 /// The tables with the grenade's spell holding a heal over time on the caster
 /// (`item_charge_support.with_a_heal_over_time`).
 fn with_a_heal_over_time(body body: fn(table_store.Tables) -> a) -> a {
   fixture_tables.on_rows(
-    rows: support_items.with_a_heal_over_time(rows: charged_row_set(
+    rows: support_items.with_a_heal_over_time(rows: support_items.charged_rows(
       cast_time_ms: None,
       cooldown_ms: 0,
     )),
@@ -689,22 +670,22 @@ fn fired_in_order(
   }
 }
 
-pub fn the_lasting_and_periodic_effects_of_a_cast_released_after_a_slow_answer_count_from_the_release_test() -> Nil {
+pub fn the_lasting_and_periodic_effects_of_a_cast_count_from_the_press_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- with_a_heal_over_time
   let state = support_items.seeing_a_shack(tables:, items: [single(charges: 3)])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 0)
-  let #(state, answered) =
-    answered_at(state:, taken:, outcome: saved(), at: 400)
-  // The release is at 400 ms: the heal's four ticks (tickTime 1000, durationTime 4000) are
-  // due 1000, 2000, 3000 and 4000 ms after it, and the lasting effect ends with the last.
+  let #(state, _) = answered_at(state:, taken:, outcome: saved(), at: 400)
+  // The cast starts at the press, 0 ms: the heal's four ticks (tickTime 1000, durationTime
+  // 4000) are due 1000, 2000, 3000 and 4000 ms after it, and the lasting effect ends with the
+  // last.
   assert fired_in_order(
       state:,
-      pending: connection_support.cast_timers(steps: [answered], ms: 400),
+      pending: connection_support.cast_timers(steps: [taken], ms: 0),
     )
-    == [1400, 2400, 3400, 4400, 4400]
-    as "the ticks and the end of the lasting effect run from the release, not from the press at 0 ms"
+    == [1000, 2000, 3000, 4000, 4000]
+    as "the ticks and the end of the lasting effect run from the press, not from the answer at 400 ms"
 }
 
 // ---- on the real store ----
@@ -762,7 +743,8 @@ fn used_on_the_store(
   let #(state, taken) = pressed(state:, client_cast_id:, place:, at: ms)
   let outcome =
     store_answer(stored:, request: support_items.spend_asked(taken:))
-  answered_at(state:, taken:, outcome:, at: ms)
+  let #(state, _) = answered_at(state:, taken:, outcome:, at: ms)
+  #(state, taken)
 }
 
 /// The (guid, count, charges) of each 0x111 of the frames.

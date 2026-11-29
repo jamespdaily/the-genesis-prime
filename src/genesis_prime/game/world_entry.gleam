@@ -1058,6 +1058,8 @@ pub fn joined(
             |> with_shield_stat(worn:, shield: player_life.shield(life:))
           let unit_id = unit.unit_id
           let #(carried_unit, carried) = attachment(previous:, address:)
+          // A play starts with no spend answered: the unit numbers its spends from 1.
+          let spend_answered = 0
           let character_id_number =
             store.character_id_number(character.character_id)
           let #(quests, buttons, completing, quest_effects) =
@@ -1106,7 +1108,7 @@ pub fn joined(
                 unit: carried_unit,
                 barrier: carried,
                 sent_quests: character.quests_copy(quests:, buttons:),
-                spend_answered: 0,
+                spend_answered:,
                 report: Some(unit_report.Report(
                   revision: 0,
                   place:,
@@ -1121,7 +1123,7 @@ pub fn joined(
                 bars: limited_action_set.held_bars(saved: action_sets),
                 quests: character.quests_copy(quests:, buttons:),
                 items:,
-                answered: 0,
+                answered: spend_answered,
                 gear: worn,
                 revisions: carried.sent,
               ),

@@ -393,3 +393,39 @@ pub fn with_a_heal_over_time(
     as "Spell4Effects 43805, the grenade's Activate row, is in the fixture"
   rows
 }
+
+/// The rows tests of a charged item load.
+pub fn charged_rows(
+  cast_time_ms cast_time_ms: Option(Int),
+  cooldown_ms cooldown_ms: Int,
+) -> fixture_tables.Rows {
+  let assert Ok(rows) =
+    fixture_tables.change(
+      rows: fixture_tables.rows(),
+      table: "Item2",
+      id: grenade,
+      with: [#("maxCharges", Integer(3))],
+    )
+    as "Item2 12444 is in the fixture"
+  let assert Ok(rows) =
+    fixture_tables.change(rows:, table: "Item2", id: 1039, with: [
+      #("maxCharges", Integer(1)),
+      #("itemSpecialId00", Integer(4363)),
+    ])
+    as "Item2 1039 is in the fixture"
+  let assert Ok(rows) =
+    fixture_tables.change(
+      rows:,
+      table: "Spell4",
+      id: grenade_spell,
+      with: list.flatten([
+        [#("spellCoolDown", Integer(cooldown_ms))],
+        case cast_time_ms {
+          Some(cast_time_ms) -> [#("castTime", Integer(cast_time_ms))]
+          None -> []
+        },
+      ]),
+    )
+    as "Spell4 26663 is in the fixture"
+  rows
+}

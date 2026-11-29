@@ -7,7 +7,7 @@
 ////    NothingToSpend ─▶ the cast starts at the press, nothing crosses
 ////    otherwise, at the press, in this order:
 ////      the unit lowers its copy (copies.predicted, ref r), writes the inventory frame, starts
-////      the cast and writes its frames, and tells the character Spend(unit, r, item, facts)
+////      the cast and writes its frames, and tells the character Spend(unit, r, guid, facts)
 //// character ─ Spend ─▶ the held item under the guid, spend again, Ask(SpendItem | DeleteItem)
 ////    ItemsSaved   ─▶ its items lowered; spend_answered = r; Copy(Items, answered: r); the
 ////                    objectives the items open; the item expiry timer

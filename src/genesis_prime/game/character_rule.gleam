@@ -219,10 +219,10 @@ pub fn step(
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
       currency_chosen(state:, rules:, currency_type_id:, amount:)
-    character_message.Spend(from:, ref:, item:, facts:) ->
+    character_message.Spend(from:, ref:, item_guid:, facts:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
-        True -> spend_taken(state:, rules:, now:, ref:, item:, facts:)
+        True -> spend_taken(state:, rules:, now:, ref:, item_guid:, facts:)
       }
     character_message.ItemsSpent(items:, frames:) ->
       spent(state:, now:, items:, frames:)
@@ -2149,7 +2149,7 @@ fn gear_copied(
   }
 }
 
-/// The unit's `Spend`: the character looks up the item it holds under the guid of `item`, applies
+/// The unit's `Spend`: the character looks up the item it holds under `item_guid`, applies
 /// the spend rule to it (`item_charge.spend`) and asks the store (`Spending`). An item it no
 /// longer holds, or one the rule spends nothing from, is answered with the true copy at once
 /// (the unit writes the item's true frame): nothing is charged. Counted at its `ref`: a `ref`
@@ -2159,7 +2159,7 @@ fn spend_taken(
   rules _rules: Rules,
   now _now: Now,
   ref _ref: Int,
-  item _item: HeldItem,
+  item_guid _item_guid: Int,
   facts _facts: shown.Facts,
 ) -> #(State, List(Out)) {
   panic as "not built"

@@ -279,7 +279,7 @@ fn cancelled(
 /// The press of the player's 0x943 that passed its checks, as the unit takes it (the sequence is
 /// `item_charge`'s header): the unit's items lowered (`copies.predicted`), the inventory frame
 /// written, the cast made at the press's time (`cast.item_started`), adopted and its effects
-/// carried out, and `Spend(unit, ref, item, facts)` told to the character. A use that spends
+/// carried out, and `Spend(unit, ref, item_guid, facts)` told to the character. A use that spends
 /// nothing makes the cast and tells nothing. The connection waits for no answer here: the
 /// character's ask is its own.
 pub fn pressed(
