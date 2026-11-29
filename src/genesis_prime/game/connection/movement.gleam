@@ -25,10 +25,13 @@ import genesis_prime/shared/server_clock
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, LogInfo, OwnEffect,
 }
+import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/readiness
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None}
 import gleam/set
 
 /// What the player's movement messages do, taken from inside 0x038C, in the
@@ -340,4 +343,30 @@ pub fn sends_the_move_to_the_viewers(
       },
     )
   })
+}
+
+/// The zone the client reported, which the character follows (the chat's zone channel).
+pub type ZoneReport {
+  ZoneReport(world_zone_id: Int, by: movement.ReportedBy)
+}
+
+/// What the unit's movement rule decided for one message: the unit it leaves, what it does before
+/// the character follows the zone the client reported, that zone, and what it does after.
+pub type Taken {
+  Taken(
+    state: unit_state.State,
+    before: List(Out),
+    zone: Option(ZoneReport),
+    after: List(Out),
+  )
+}
+
+/// The movement message `movement` as the unit takes it, from its state alone.
+pub fn take(
+  entered entered: unit_state.State,
+  rules _rules: UnitRules,
+  now _now: Now,
+  movement _movement: intent_unit.Movement,
+) -> Taken {
+  Taken(state: entered, before: [], zone: None, after: [])
 }

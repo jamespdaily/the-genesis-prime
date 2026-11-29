@@ -15,6 +15,7 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/game/connection/state as connection_state
+import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 
 /// The answer to `ReportNow(request)`, from the unit of `entered`.
@@ -27,4 +28,12 @@ pub fn taken(
     entered,
     character_message.Reported(from: entered.address, request:, report:),
   )
+}
+
+/// The answer to `ReportNow(request)`, as the unit gives it: the unit it leaves and what it does.
+pub fn pulled(
+  entered entered: unit_state.State,
+  request _request: Int,
+) -> #(unit_state.State, List(Out)) {
+  #(entered, [])
 }

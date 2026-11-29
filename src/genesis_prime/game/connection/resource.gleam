@@ -32,6 +32,7 @@ import genesis_prime/step.{
   type ConnectionEffect, type Effect, type TimerId, CancelTimer, OwnEffect,
   StartTimer,
 }
+import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
@@ -208,4 +209,12 @@ pub fn left(
     entered:,
     effects: class_resource.left(resources: entered.resources).1,
   )
+}
+
+/// A timer of the rule fired, as the unit takes it: the unit it leaves and what it does.
+pub fn timer_fired(
+  entered entered: unit_state.State,
+  timer _timer: TimerId,
+) -> #(unit_state.State, List(Out)) {
+  #(entered, [])
 }
