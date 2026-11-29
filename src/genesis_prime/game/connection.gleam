@@ -433,7 +433,7 @@ fn inner_message(
   now now: Now,
   inner inner: Frame,
 ) -> client_connection.Handled(Session) {
-  case game_link.character_in_charge(session.linking) {
+  case game_link.playing(session.linking) {
     False ->
       connection_link_host.taken(
         session:,
@@ -986,18 +986,6 @@ fn take_next(
   }
 }
 
-fn link_answered(
-  session session: Session,
-  now now: Now,
-  outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
-  connection_link_host.taken(
-    session:,
-    now:,
-    input: game_link.AskAnswered(outcome:),
-  )
-}
-
 fn answered_by_status(
   session session: Session,
   now now: Now,
@@ -1005,7 +993,13 @@ fn answered_by_status(
 ) -> client_connection.Handled(Session) {
   use <- bool.lazy_guard(
     when: !game_link.playing(session.linking),
-    return: fn() { link_answered(session:, now:, outcome:) },
+    return: fn() {
+      connection_link_host.taken(
+        session:,
+        now:,
+        input: game_link.AskAnswered(outcome:),
+      )
+    },
   )
   case session.status {
     NotPlaying ->
@@ -1109,7 +1103,12 @@ fn answered_by_status(
       )
     // The rest asks only from a status that waits for the answer and `InWorld` waits for
     // none, so an answer there is the link's: the claim made again with the player paused.
-    InWorld(..) -> link_answered(session:, now:, outcome:)
+    InWorld(..) ->
+      connection_link_host.taken(
+        session:,
+        now:,
+        input: game_link.AskAnswered(outcome:),
+      )
   }
 }
 

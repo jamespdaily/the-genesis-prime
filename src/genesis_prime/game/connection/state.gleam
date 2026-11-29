@@ -224,8 +224,8 @@ pub type Session {
     pending: BitArray,
     /// The link's rule state: its stage, the cipher the connection's frames are
     /// read and written under, and the unhandled-message log
-    /// (genesis_prime/game/link). It is `Playing` exactly when `status` is not
-    /// `NotPlaying`; the delivery of `Start` and of `ToSelect` and `Refused` is the
+    /// (genesis_prime/game/link). `game_link.playing` holds exactly when `status` is not
+    /// `NotPlaying`; the delivery of `Start`, `ToSelect`, `Refused` and `Ended` is the
     /// one place that changes both.
     linking: game_link.State,
     /// What the rest sent the link while its step ran, oldest first: the host
@@ -574,15 +574,19 @@ fn ask_within(
 }
 
 /// The player the client holds in this connection's world, with its account's
-/// holder, while it holds one where a send is taken: the player in the world, not paused.
-/// A paused character, an ask, a save and a leave take no send.
+/// holder, while it holds one where a send is taken: the player in the world, also while
+/// the link waits on the claim timer with the character paused, since the client still holds
+/// the world. A claim with its ask out, a save and a leave take no send.
 pub fn held_in_the_world(
   session: Session,
 ) -> Option(#(Holder, world_entry.Entered)) {
   case session.status {
-    InWorld(holder:, entered:) if !session.paused -> Some(#(holder, entered))
-    InWorld(..)
-    | NotPlaying
+    InWorld(holder:, entered:) ->
+      case game_link.claim_asked(session.linking) {
+        True -> None
+        False -> Some(#(holder, entered))
+      }
+    NotPlaying
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -598,14 +602,14 @@ pub fn held_in_the_world(
 
 /// Whether the session is one whose answer returns the connection to the world: a
 /// summon, an item move, a purchase, a sale, a currency set, a quest turn-in, the
-/// periodic place save, or the pause of the claim made again with the player in the world
-/// (`Pause` to `Resume`). What other processes send for a stay meanwhile, and the
+/// periodic place save, or the claim made again with the player in the world while its ask is
+/// out (`game_link.claim_asked`). What other processes send for a stay meanwhile, and the
 /// connection's own timers that fire, are held, not dropped. A save before leaving or
 /// camping is not one: its stay ends, and the timers of the stay were cancelled with it.
 /// Nor is a claim made again from character select, which holds no player.
 pub fn holds_map_messages(session: Session) -> Bool {
   case session.status {
-    InWorld(..) -> session.paused
+    InWorld(..) -> session.paused && game_link.claim_asked(session.linking)
     Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
@@ -626,6 +630,7 @@ pub fn holds_map_messages(session: Session) -> Bool {
 /// for a stay is (`holds_map_messages`). The pause cancelled the save, quest reset, quest
 /// deadline and item expiry timers (`stay_timers`) and `Resume` starts them again, so a
 /// firing of one of them while paused is not held: it is a bug (`stay_timer_fired_paused`).
+/// While the claim waits on its timer no timer is held.
 pub fn holds_timer(session session: Session, timer timer: TimerId) -> Bool {
   holds_map_messages(session) && !stay_timer_fired_paused(session:, timer:)
 }

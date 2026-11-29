@@ -15,11 +15,12 @@
 //// - The host (genesis_prime/game/connection) reads the bytes, charges the rate, numbers
 ////   each ask, writes each effect and delivers each `Out` in order; the rule decides.
 //// - The rule keeps its stage, the cipher and the ids already logged as unhandled.
-//// - `Playing` is the stage while the character holds the player. The host takes the
-////   client's frames there (until the link forwards them, part 8) and the answers of the
-////   character's asks; every other input is the link's. The claim made again with the
-////   player in the world is the link's, with the character paused meanwhile
-////   (`ResumePlaying`).
+//// - `Playing` is the stage while the character holds the player. While it does (`playing`:
+////   `Playing`, `Ending` and the claim made again with the player in the world) the host
+////   takes the client's frames, until the link forwards them (part 8), and the answers of
+////   the asks of the character's own statuses; every other input is the link's. The claim
+////   made again with the player in the world is the link's, with the character paused
+////   meanwhile (`ResumePlaying`).
 //// - A connection that ends while the character holds the player is told to stop (`Stop`,
 ////   which saves the place) and answers `Ended`; with no player the link ends it itself.
 
@@ -229,9 +230,9 @@ pub fn accepted(
 }
 
 /// One input in, the new state and what to carry out, in order. The host sends every
-/// input but the client's frames at `Playing`, which it takes itself until the link
-/// forwards them, and the answers of the character's asks at `Playing` and `Ending`: a
-/// frame there is a bug of the host that ends the connection.
+/// input but the client's frames while the character holds the player, which it takes
+/// itself until the link forwards them, and the answers of the character's asks: a frame
+/// at `Playing` is a bug of the host that ends the connection.
 pub fn step(
   state state: State,
   now now: Now,
@@ -262,7 +263,8 @@ pub fn step(
 const not_here_text = "the link took an input at a stage that does not take it"
 
 /// A whole message from the client, by the stage: before the hello reply only 0x058F is
-/// taken; while an ask is out or the claim waits no frame is taken; in character select
+/// taken; while an ask is out (the store's too, in character select), the claim waits or the
+/// character ends the connection, no frame is taken; in character select with no ask out
 /// the routing table says which owner takes it.
 fn client_sent(state state: State, inner inner: Frame) -> #(State, List(Out)) {
   case state.stage {
@@ -274,10 +276,14 @@ fn client_sent(state state: State, inner inner: Frame) -> #(State, List(Out)) {
         state:,
         text: "a frame was taken while the claim waited on its timer",
       )
-    InCharacterSelect(holder:, ..) -> selected(state:, holder:, inner:)
+    InCharacterSelect(holder:, select:) ->
+      case character_select.waiting(select) {
+        True -> end_for(state:, text: "a frame was taken while an ask was out")
+        False -> selected(state:, holder:, inner:)
+      }
     Playing(..) -> end_for(state:, text: not_here_text)
     Ending(..) ->
-      panic as "the link rule's frame while ending is not built yet (part 6b)"
+      end_for(state:, text: "a frame was taken while an ask was out")
   }
 }
 
@@ -490,13 +496,15 @@ fn stopped(state state: State) -> #(State, List(Out)) {
 fn ended(
   state state: State,
   ending ending: character_message.Ending,
-  within_ms _within_ms: Int,
+  within_ms within_ms: Int,
 ) -> #(State, List(Out)) {
   case state.stage {
-    Playing(..)
-    | ClaimingSession(resume: ResumePlaying, ..)
-    | WaitingToClaim(resume: ResumePlaying, ..) ->
-      panic as "the link rule's end with a player is not built yet (part 6b)"
+    Playing(holder:)
+    | ClaimingSession(holder:, resume: ResumePlaying, ..)
+    | WaitingToClaim(holder:, resume: ResumePlaying, ..) -> #(
+      State(..state, stage: Ending(holder:)),
+      [ToCharacter(character_message.Stop(ending:, within_ms:))],
+    )
     AwaitingHelloReply
     | TakingSessionKey(..)
     | ClaimingSession(..)
@@ -638,8 +646,7 @@ fn claim_answered(
       )
     // The stop that cut the claim short comes as the next input and ends the connection
     // with the player's place saved, so the character is not told yet.
-    step.StoppedWaiting if resume == ResumePlaying ->
-      panic as "the link rule's claim with a player is not built yet (part 6b)"
+    step.StoppedWaiting if resume == ResumePlaying -> #(state, [])
     step.StoppedWaiting -> stopped(state:)
   }
 }
@@ -658,8 +665,20 @@ fn claimed(
       ),
       [],
     )
-    ResumePlaying | ResumeRefused(..) ->
-      panic as "the link rule's claim with a player is not built yet (part 6b)"
+    ResumePlaying -> #(State(..state, stage: Playing(holder:)), [
+      ToCharacter(character_message.Resume),
+    ])
+    ResumeRefused(character_id:) -> {
+      let #(select, effects) =
+        character_select.play_refused(
+          account_id: holder.account_id,
+          character_id:,
+        )
+      #(
+        State(..state, stage: InCharacterSelect(holder:, select:)),
+        list.map(effects, select_out(state:, effect: _)),
+      )
+    }
   }
 }
 
@@ -791,10 +810,14 @@ fn watch_ended(
       ),
       [claim_timer_started()],
     )
-    Playing(..), id if id == sessions_watch ->
-      panic as "the link rule's pause is not built yet (part 6b)"
-    Ending(..), id if id == sessions_watch ->
-      panic as "the link rule's ending is not built yet (part 6b)"
+    Playing(holder:), id if id == sessions_watch -> #(
+      State(
+        ..state,
+        stage: WaitingToClaim(holder:, retries: 0, resume: ResumePlaying),
+      ),
+      [ToCharacter(character_message.Pause), claim_timer_started()],
+    )
+    Ending(..), id if id == sessions_watch -> #(state, [])
     InCharacterSelect(..), _
     | AwaitingHelloReply, _
     | TakingSessionKey(..), _
@@ -865,50 +888,127 @@ fn ending(
 /// select again, after the frames. `Refused`: world entry refused the play: a warning,
 /// 0x0162 and the list asked for again. `Ended`: the character is done, so the notice is
 /// written and the connection stops, at whatever stage: a character that holds no player
-/// ends the connection too, when it takes a stray timer for a bug. While a claim is out or waited on with the player in
-/// the world, a `ToSelect` or `Refused` is kept for the claim's answer (`Resume`); at
-/// `Ending` it is dropped, since the connection is ending and `Ended` follows. At any
-/// other stage the link holds no player, so a `ToSelect` or `Refused` is a bug.
+/// ends the connection too, when it takes a stray timer for a bug. While a claim is out or
+/// waited on with the player in the world, a `ToSelect` or `Refused` is kept for the claim's
+/// answer (`Resume`); at `Ending` it is dropped, since the connection is ending and `Ended`
+/// follows. At any other stage the link holds no player, so a `ToSelect` or `Refused` is a
+/// bug.
 fn character_sent(
   state state: State,
   message message: link_message.Message,
 ) -> #(State, List(Out)) {
-  case state.stage, message {
-    Playing(holder:), link_message.ToSelect(frames:) -> #(
-      State(
-        ..state,
-        stage: InCharacterSelect(holder:, select: character_select.new()),
-      ),
-      written(state:, frames:),
-    )
-    Playing(holder:), link_message.Refused(character_id:, warning:) -> {
-      let #(select, effects) =
-        character_select.play_refused(
-          account_id: holder.account_id,
-          character_id:,
+  case message {
+    link_message.Ended(notice:) -> character_ended(state:, notice:)
+    link_message.ToSelect(frames:) ->
+      case state.stage {
+        Playing(holder:) -> #(
+          State(
+            ..state,
+            stage: InCharacterSelect(holder:, select: character_select.new()),
+          ),
+          written(state:, frames:),
         )
-      #(State(..state, stage: InCharacterSelect(holder:, select:)), [
-        Log(level: step.LogWarning, text: warning),
-        ..list.map(effects, select_out(state:, effect: _))
-      ])
-    }
-    ClaimingSession(resume: ResumePlaying, ..), _
-    | WaitingToClaim(resume: ResumePlaying, ..), _
-    | Ending(..), _
-    | _, link_message.Ended(..)
-    ->
-      panic as "the link rule's messages while a claim or an end is pending is not built yet (part 6b)"
-    AwaitingHelloReply, _
-    | TakingSessionKey(..), _
-    | ClaimingSession(..), _
-    | WaitingToClaim(..), _
-    | InCharacterSelect(..), _
-    ->
-      end_for(
-        state:,
-        text: "the character sent a message while the link held no player",
-      )
+        ClaimingSession(holder:, retries:, resume: ResumePlaying) -> #(
+          State(
+            ..state,
+            stage: ClaimingSession(holder:, retries:, resume: ResumeSelect),
+          ),
+          written(state:, frames:),
+        )
+        WaitingToClaim(holder:, retries:, resume: ResumePlaying) -> #(
+          State(
+            ..state,
+            stage: WaitingToClaim(holder:, retries:, resume: ResumeSelect),
+          ),
+          written(state:, frames:),
+        )
+        Ending(..) -> #(state, [])
+        AwaitingHelloReply
+        | TakingSessionKey(..)
+        | ClaimingSession(..)
+        | WaitingToClaim(..)
+        | InCharacterSelect(..) -> no_player_sent(state:)
+      }
+    link_message.Refused(character_id:, warning:) ->
+      case state.stage {
+        Playing(holder:) -> {
+          let #(select, effects) =
+            character_select.play_refused(
+              account_id: holder.account_id,
+              character_id:,
+            )
+          #(State(..state, stage: InCharacterSelect(holder:, select:)), [
+            Log(level: step.LogWarning, text: warning),
+            ..list.map(effects, select_out(state:, effect: _))
+          ])
+        }
+        ClaimingSession(holder:, retries:, resume: ResumePlaying) -> #(
+          State(
+            ..state,
+            stage: ClaimingSession(
+              holder:,
+              retries:,
+              resume: ResumeRefused(character_id:),
+            ),
+          ),
+          [Log(level: step.LogWarning, text: warning)],
+        )
+        WaitingToClaim(holder:, retries:, resume: ResumePlaying) -> #(
+          State(
+            ..state,
+            stage: WaitingToClaim(
+              holder:,
+              retries:,
+              resume: ResumeRefused(character_id:),
+            ),
+          ),
+          [Log(level: step.LogWarning, text: warning)],
+        )
+        Ending(..) -> #(state, [])
+        AwaitingHelloReply
+        | TakingSessionKey(..)
+        | ClaimingSession(..)
+        | WaitingToClaim(..)
+        | InCharacterSelect(..) -> no_player_sent(state:)
+      }
   }
+}
+
+/// The character is done: the notice when there is one, then the stop. A stage that holds
+/// the player becomes `Ending`; the others stay as they are.
+fn character_ended(
+  state state: State,
+  notice notice: Option(DisconnectReason),
+) -> #(State, List(Out)) {
+  let stage = case state.stage {
+    Playing(holder:)
+    | ClaimingSession(holder:, resume: ResumePlaying, ..)
+    | WaitingToClaim(holder:, resume: ResumePlaying, ..) -> Ending(holder:)
+    AwaitingHelloReply
+    | TakingSessionKey(..)
+    | ClaimingSession(..)
+    | WaitingToClaim(..)
+    | InCharacterSelect(..)
+    | Ending(..) -> state.stage
+  }
+  #(
+    State(..state, stage:),
+    list.append(
+      case notice {
+        Some(reason) -> [write(state:, frame: notice_frame(reason:))]
+        None -> []
+      },
+      [Do(Stop)],
+    ),
+  )
+}
+
+/// A `ToSelect` or `Refused` while the link holds no player: a bug of the character.
+fn no_player_sent(state state: State) -> #(State, List(Out)) {
+  end_for(
+    state:,
+    text: "the character sent a message while the link held no player",
+  )
 }
 
 /// The frames as writes under the link's cipher.
@@ -1039,17 +1139,19 @@ pub fn playing(state state: State) -> Bool {
   }
 }
 
-/// Whether the character is in charge of the connection: at `Playing` and at `Ending` the
-/// asks in flight and the client's frames are its own; at every other stage the link made
-/// the ask, if any, and takes the frame.
-pub fn character_in_charge(state state: State) -> Bool {
+/// Whether the claim made again with the player in the world has its ask out, so that what
+/// other processes send for the stay waits for the answer; while the link only waits on the
+/// claim timer, the client still holds the world and a send is taken.
+pub fn claim_asked(state state: State) -> Bool {
   case state.stage {
-    Playing(..) | Ending(..) -> True
-    AwaitingHelloReply
+    ClaimingSession(resume: ResumePlaying, ..) -> True
+    ClaimingSession(..)
+    | AwaitingHelloReply
     | TakingSessionKey(..)
-    | ClaimingSession(..)
     | WaitingToClaim(..)
-    | InCharacterSelect(..) -> False
+    | InCharacterSelect(..)
+    | Playing(..)
+    | Ending(..) -> False
   }
 }
 
@@ -1082,8 +1184,10 @@ pub fn account_id(state state: State) -> Option(Int) {
 /// the client's next frame waits (character select says when its own ask is out).
 pub fn asking(state state: State) -> Bool {
   case state.stage {
-    TakingSessionKey(..) | ClaimingSession(..) | WaitingToClaim(..) -> True
-    Ending(..) -> False
+    TakingSessionKey(..)
+    | ClaimingSession(..)
+    | WaitingToClaim(..)
+    | Ending(..) -> True
     InCharacterSelect(select:, ..) -> character_select.waiting(select)
     AwaitingHelloReply | Playing(..) -> False
   }

@@ -421,10 +421,33 @@ pub fn item_expiry_due(
 /// player in the world is paused: a character in an ask, which the shell takes no watch
 /// end in, is a bug; one that holds no player has nothing to pause.
 pub fn paused(
-  session _session: Session,
-  now _now: Now,
+  session session: Session,
+  now now: Now,
 ) -> client_connection.Handled(Session) {
-  panic as "the character's pause is not built yet (part 6b)"
+  case session.status {
+    InWorld(..) if !session.paused ->
+      Continue(
+        Session(..session, paused: True),
+        connection_state.stay_timers_cancelled(),
+      )
+    NotPlaying -> Continue(session, [])
+    InWorld(..)
+    | EnteringWorld(..)
+    | Summoning(..)
+    | MovingItem(..)
+    | SpendingCharge(..)
+    | Buying(..)
+    | Granting(..)
+    | Selling(..)
+    | TurningIn(..)
+    | SavingPlace(..)
+    | LeavingMap(..) ->
+      connection_state.end_for(
+        session:,
+        now:,
+        text: "a watch the rule did not open ended",
+      )
+  }
 }
 
 /// The end of the map's watch: the player is gone from the world, so the client is told
@@ -476,8 +499,10 @@ pub fn claimed_again(
   now now: Now,
 ) -> client_connection.Handled(Session) {
   case session.status {
-    InWorld(holder:, entered:) -> resumed(session:, now:, holder:, entered:)
-    NotPlaying
+    InWorld(holder:, entered:) if session.paused ->
+      resumed(session:, now:, holder:, entered:)
+    NotPlaying -> Continue(session, [])
+    InWorld(..)
     | EnteringWorld(..)
     | Summoning(..)
     | MovingItem(..)
@@ -488,7 +513,11 @@ pub fn claimed_again(
     | TurningIn(..)
     | SavingPlace(..)
     | LeavingMap(..) ->
-      panic as "the character's resume is not built yet (part 6b)"
+      connection_state.end_for(
+        session:,
+        now:,
+        text: "the character was resumed with no pause in the world",
+      )
   }
 }
 

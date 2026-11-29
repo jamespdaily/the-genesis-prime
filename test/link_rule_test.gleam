@@ -141,6 +141,14 @@ fn selecting() -> Stage {
   InCharacterSelect(holder: holder(), select: character_select.new())
 }
 
+/// Character select with its list asked of the store: its ask is out.
+fn in_select_waiting() -> Stage {
+  InCharacterSelect(
+    holder: holder(),
+    select: character_select.started(account_id: AccountId(7)).0,
+  )
+}
+
 fn name_of(stage: Stage) -> String {
   case stage {
     AwaitingHelloReply -> "awaiting the hello reply"
@@ -1108,6 +1116,20 @@ pub fn the_frames_of_character_select_rows_test() -> Nil {
       world_frame(kind: 0x13, message_id: 0x082D),
       selecting(),
       [Unhandled(0x082D, LogWarning)],
+    ),
+    Row(
+      "0x07E0 while character select waits on the store",
+      in_select_waiting(),
+      ClientSent(select_start_frame()),
+      in_select_waiting(),
+      busy_ask,
+    ),
+    Row(
+      "0x07DD while character select waits on the store",
+      in_select_waiting(),
+      ClientSent(play_frame(42)),
+      in_select_waiting(),
+      busy_ask,
     ),
     Row(
       "0x07E0 while an ask is out",

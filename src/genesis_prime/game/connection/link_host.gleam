@@ -5,8 +5,7 @@
 //// the link's effects before it, and a message the rest makes for the link
 //// (`Session.to_link`) is taken at once, after that step's effects and before the next input.
 //// The messages are `Start`, `Stop`, `Pause` and `Resume`, and `ToSelect`, `Refused` and
-//// `Ended`.
-//// Delivery is in the order made. Each real process that replaces a nested call replaces
+//// `Ended`. Delivery is in the order made. Each real process that replaces a nested call replaces
 //// its delivery here.
 
 import genesis_prime/character/message as character_message
@@ -165,9 +164,9 @@ pub fn delivered(
   }
 }
 
-/// Crashes when the link's stage and the rest's status disagree: the link is `Playing`
-/// exactly when the rest is not `NotPlaying`, so an input is never routed by one key to
-/// the wrong side. Checked at the end of every input.
+/// Crashes when the link's stage and the rest's status disagree: the character holds the
+/// player (`game_link.playing`) exactly when the rest is not `NotPlaying`, so an input is
+/// never routed by one key to the wrong side. Checked at the end of every input.
 pub fn agreed(
   handled handled: client_connection.Handled(Session),
 ) -> client_connection.Handled(Session) {

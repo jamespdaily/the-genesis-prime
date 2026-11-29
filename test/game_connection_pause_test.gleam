@@ -10,19 +10,52 @@
 
 import game_connection_support
 import genesis_prime/client_connection.{Asking, Continue, Done}
+import genesis_prime/game/character_select
 import genesis_prime/game/connection/state.{
   type Session, EnteringWorld, FromCharacterSelect, InWorld, NotPlaying, Session,
 } as connection_state
 import genesis_prime/game/connection/world as connection_world
+import genesis_prime/game/link.{ClaimingSession, Playing, WaitingToClaim} as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/world_entry
+import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/step.{CancelTimer, LogError, OwnEffect, StartTimer, TimerId}
+import genesis_prime/step.{
+  CancelTimer, ConnectionId, LogError, OwnEffect, StartTimer, TimerId,
+}
 import genesis_prime/store.{AccountId}
 import gleam/list
 import gleam/option
 import owned_test
 import world_entry_support
+
+/// A session whose link is at `stage`, for the holds that read what the link is doing.
+fn linked(session: Session, stage: game_link.Stage) -> Session {
+  Session(
+    ..session,
+    linking: game_link.staged(
+      settings: connection_state.link_settings(
+        game_connection_support.settings(),
+      ),
+      connection: ConnectionId(1),
+      cipher: game_connection_support.keyed(),
+      stage:,
+    ),
+  )
+}
+
+fn at_claim(
+  stage: fn(Holder, Int, game_link.Resume) -> game_link.Stage,
+) -> game_link.Stage {
+  stage(game_connection_support.holder(), 0, game_link.ResumePlaying)
+}
+
+fn selecting() -> game_link.Stage {
+  game_link.InCharacterSelect(
+    holder: game_connection_support.holder(),
+    select: character_select.new(),
+  )
+}
 
 fn playing(paused paused: Bool) -> Session {
   Session(
@@ -86,19 +119,43 @@ pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
         as { row.0 <> " is a bug that ends the connection" }
     },
   )
-  // What is held while paused.
+  // The rows of the old claim statuses: with the claim's ask out what other processes send
+  // and the connection's other timers are held for the answer; while it waits on its timer
+  // the client still holds the world, so a send is taken (the guard test `a_pending_whisper_
+  // and_a_whisper_to_the_player_are_taken_while_the_connection_claims_again_after_sessions_
+  // ended`); a stay timer that fires in either is a bug, since the pause cancelled it.
+  let holder = game_connection_support.holder()
   let held_rows = [
-    #("running", playing(paused: False), False, True),
-    #("paused", playing(paused: True), True, False),
-    #("no player", not_playing(), False, False),
+    #(
+      "running",
+      linked(playing(paused: False), Playing(holder)),
+      False,
+      True,
+      False,
+    ),
+    #(
+      "paused, the claim waits on its timer",
+      linked(playing(paused: True), at_claim(WaitingToClaim)),
+      False,
+      True,
+      True,
+    ),
+    #(
+      "paused, the claim's ask is out",
+      linked(playing(paused: True), at_claim(ClaimingSession)),
+      True,
+      False,
+      True,
+    ),
+    #("no player", linked(not_playing(), selecting()), False, False, False),
   ]
   list.each(held_rows, fn(row) {
-    let #(name, session, holds, takes_sends) = row
+    let #(name, session, holds, takes_sends, paused) = row
     assert connection_state.holds_map_messages(session) == holds
       as { name <> ": what other processes send for the stay is held" }
     assert option.is_some(connection_state.held_in_the_world(session))
       == takes_sends
-      as { name <> ": a send is taken only by a player that is not paused" }
+      as { name <> ": a send is taken unless the claim's ask is out" }
     assert connection_state.holds_timer(session:, timer: TimerId(another_timer))
       == holds
       as {
@@ -111,7 +168,7 @@ pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
           session:,
           timer: TimerId(timer),
         )
-        == holds
+        == paused
         as {
           name
           <> ": a timer of the stay that fires while paused is a bug: it was cancelled"
