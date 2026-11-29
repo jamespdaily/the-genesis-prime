@@ -109,6 +109,7 @@ import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/unit_address
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -1463,13 +1464,10 @@ fn draws_or(
   waiting waiting: character.Waiting,
   otherwise otherwise: fn(State) -> #(State, List(Out)),
 ) -> #(State, List(Out)) {
-  case count > 0 {
-    True -> #(
-      State(..state, rolling: Some(character.Rolling(count:, waiting:))),
-      [Draw(count:)],
-    )
-    False -> otherwise(state)
-  }
+  use <- bool.lazy_guard(when: count <= 0, return: fn() { otherwise(state) })
+  #(State(..state, rolling: Some(character.Rolling(count:, waiting:))), [
+    Draw(count:),
+  ])
 }
 
 /// The host drew the entropy the turn-in being rolled needs: the store is asked.
