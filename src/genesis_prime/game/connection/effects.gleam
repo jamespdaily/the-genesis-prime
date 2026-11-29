@@ -3,25 +3,24 @@
 //// entry's effects as the rule's own decisions, the leave of a stay in the
 //// world and the save timer.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Request, AskMap, AskStore, Continue}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/camp
-import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/character_ask.{Camped, Playing}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting as connection_casting
+import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/life_effect as connection_life_effect
-import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/connection/state.{type Session, Session} as connection_state
+import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
-import genesis_prime/game/strike
 import genesis_prime/game/world_entry
 import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type Now, type TimerId, CancelTimer,
-  LogWarning, OwnEffect, StartTimer, Watch,
+  type ConnectionEffect, type Effect, type Now, type TimerId, LogWarning,
+  OwnEffect, StartTimer, Watch,
 }
 import genesis_prime/store
 import genesis_prime/world_map/map_id.{type MapId}
@@ -180,19 +179,15 @@ pub fn carry_out(
       }
     [LeavesWorld, ..] ->
       case connection_state.holds_a_player(session.status) {
-        Some(#(holder, entered)) -> {
-          let #(session, entered, left_behind) =
-            world_left(session:, now:, entered:)
-          connection_state.saving(
+        Some(_) ->
+          // The camp is the character's: it gives up the stay, saves the place, and asks the
+          // map to take the player out (`character_rule` `pull`, `after_save`).
+          connection_character.taken(
             session:,
             now:,
-            holder:,
-            entered:,
-            then: Camped,
-            before: list.append(list.reverse(written), left_behind),
-            within_ms: session.settings.ask_deadline_ms,
+            message: character_message.Save(then: Camped),
           )
-        }
+          |> client_connection.prepended(effects: list.reverse(written))
         None ->
           connection_state.end_for(
             session:,
@@ -208,51 +203,6 @@ pub fn carry_out(
         before: list.reverse(written),
       )
   }
-}
-
-/// What the player leaves behind as it leaves its stay in the world, by its camp
-/// or the Holocrypt: its chat groups, its casts and its strikes are left, its
-/// class resource's and its life's regeneration timers and the stay's timers
-/// (`stay_timers_cancelled`) cancelled; the session keeps the chat's next whisper number,
-/// which counts for the connection's life. Each creature is told its casts' views ended,
-/// after the cast effects, and the entered it returns holds the cast state of that
-/// compare. The stay's messages are dropped while the ask that follows is out
-/// (`connection.stay_sent`), so no creature's news reaches the cast state again.
-pub fn world_left(
-  session session: Session,
-  now now: Now,
-  entered entered: world_entry.Entered,
-) -> #(Session, world_entry.Entered, List(Effect(ConnectionEffect(Request)))) {
-  let #(left, ended) = cast_tick.left(cast: entered.cast)
-  let #(compared, told) =
-    connection_casting.creatures_settled(
-      entered: world_entry.Entered(..entered, cast: left),
-    )
-  #(
-    Session(
-      ..session,
-      next_whisper: chat.next_whisper(chat: entered.character.chat),
-    ),
-    world_entry.Entered(..entered, cast: compared),
-    list.flatten([
-      connection_chat.chat_effects(
-        session:,
-        effects: chat.left(entered.character.chat),
-      ).1,
-      connection_casting.cast_effects(session:, now:, effects: ended).1,
-      told,
-      connection_casting.carry_strike(
-        session:,
-        now:,
-        effects: strike.left(strike: entered.strike).1,
-      ).1,
-      connection_resource.left(session:, entered:),
-      list.map(player_life.left(life: entered.life), fn(timer) {
-        OwnEffect(CancelTimer(timer:))
-      }),
-      connection_state.stay_timers_cancelled(),
-    ]),
-  )
 }
 
 /// Starts the timer that saves the player's place every `movement.save_period_ms`.

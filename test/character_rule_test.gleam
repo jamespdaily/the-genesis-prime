@@ -29,6 +29,7 @@ import genesis_prime/game/gear
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
+import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_life
 import genesis_prime/game/quest_log
@@ -39,6 +40,7 @@ import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
+import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
 import genesis_prime/message/chat_channel_joined
 import genesis_prime/message/chat_line
@@ -682,21 +684,7 @@ fn a_pick_of_amps() -> intent_character.Intent {
 fn is_log(out: Out) -> Bool {
   case out {
     Log(..) -> True
-    ToLink(..)
-    | ToUnit(..)
-    | character_rule.Draw(..)
-    | character_rule.SaveDone(..)
-    | character_rule.Ends(..)
-    | character_rule.StopsWaiting
-    | character_rule.WaitsForTheStop
-    | character_rule.Ask(..)
-    | character_rule.StartsSaveTimer
-    | character_rule.StartsQuestResetTimer(..)
-    | character_rule.MovesQuestDeadline(..)
-    | character_rule.Chatted(..)
-    | character_rule.RunCommand(..)
-    | character_rule.MovesItemExpiry(..)
-    | character_rule.Breaks(..) -> False
+    _ -> False
   }
 }
 
@@ -1639,6 +1627,201 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       assert character_ask.next(kind:, outcome:) == expected as row_name
     })
   })
+  // The asks of the map and of world entry: what main's `summon_answered`, `leave_answered` and
+  // `entry_answered` do with each outcome. A map that is not running or ended is a leave that is
+  // done and a summon that is "not summoned"; a store answer to a map kind is the server's bug,
+  // reason 8. Source: `connection/chat.gleam` `summon_answered`, `connection/world.gleam`
+  // `leave_answered` and `entry_answered`, whose texts these are.
+  let summoning =
+    character_ask.Summoning(creature2_id: Creature2Id(1), level: None)
+  let leaving_map =
+    character_ask.LeavingMap(then: character_ask.ToCharacterSelect)
+  let summoned = character_ask.Mapped(answer: map_message.Summoned(unit_id: 5))
+  let refused =
+    character_ask.Mapped(answer: map_message.NotSummoned(
+      reason: map_message.NoPlayerHere,
+    ))
+  let left = character_ask.Mapped(answer: map_message.Left)
+  let map_rows = [
+    #(
+      "a summon the map started",
+      summoning,
+      summoned,
+      character_ask.ReadMap(answer: map_message.Summoned(unit_id: 5)),
+    ),
+    #(
+      "a summon the map refused",
+      summoning,
+      refused,
+      character_ask.ReadMap(answer: map_message.NotSummoned(
+        reason: map_message.NoPlayerHere,
+      )),
+    ),
+    #(
+      "a summon with the map not running",
+      summoning,
+      character_ask.NotRunning,
+      character_ask.NotAnswered(text: "the map was not running"),
+    ),
+    #(
+      "a summon whose map ended before it answered",
+      summoning,
+      character_ask.EndedBeforeAnswer,
+      character_ask.NotAnswered(text: "the map ended before it answered"),
+    ),
+    #(
+      "a summon with no answer in time",
+      summoning,
+      character_ask.NoAnswerInTime,
+      character_ask.NotAnswered(text: "the map gave no answer in time"),
+    ),
+    #(
+      "a summon met by the server stopping",
+      summoning,
+      character_ask.StoppedWaiting,
+      character_ask.Stopped,
+    ),
+    #(
+      "a summon answered by the store",
+      summoning,
+      items(store.ItemsSaved),
+      character_ask.NotAsked(text: "the answer is none a summon asked for"),
+    ),
+    #(
+      "a summon answered by a process it did not ask",
+      summoning,
+      character_ask.Misdirected,
+      character_ask.NotAsked(text: "the answer is none a summon asked for"),
+    ),
+    #(
+      "a summon answered with a leave's answer",
+      summoning,
+      left,
+      character_ask.NotAsked(text: "the answer is none a summon asked for"),
+    ),
+    #(
+      "a leave the map answered Left",
+      leaving_map,
+      left,
+      character_ask.ReadMap(answer: map_message.Left),
+    ),
+    #(
+      "a leave with the map not running is done",
+      leaving_map,
+      character_ask.NotRunning,
+      character_ask.NoMapHolds,
+    ),
+    #(
+      "a leave whose map ended before it answered is done",
+      leaving_map,
+      character_ask.EndedBeforeAnswer,
+      character_ask.NoMapHolds,
+    ),
+    #(
+      "a leave with no answer in time ends the connection",
+      leaving_map,
+      character_ask.NoAnswerInTime,
+      character_ask.Unanswered(text: "the map gave no answer in time"),
+    ),
+    #(
+      "a leave met by the server stopping",
+      leaving_map,
+      character_ask.StoppedWaiting,
+      character_ask.Stopped,
+    ),
+    #(
+      "a leave answered by the store",
+      leaving_map,
+      items(store.ItemsSaved),
+      character_ask.NotAsked(
+        text: "the answer is none the leave of the map asked for",
+      ),
+    ),
+    #(
+      "a leave answered with a summon's answer",
+      leaving_map,
+      summoned,
+      character_ask.NotAsked(
+        text: "the answer is none the leave of the map asked for",
+      ),
+    ),
+    #(
+      "a load with the store unavailable",
+      character_ask.Loading,
+      character_ask.Answered(answer: store.Unavailable),
+      character_ask.Unanswered(text: "the store is unavailable"),
+    ),
+    #(
+      "a load with the store not running",
+      character_ask.Loading,
+      character_ask.NotRunning,
+      character_ask.Unanswered(text: "the store was not running"),
+    ),
+    #(
+      "a load whose store ended before it answered",
+      character_ask.Loading,
+      character_ask.EndedBeforeAnswer,
+      character_ask.Unanswered(text: "the store ended before it answered"),
+    ),
+    #(
+      "a load with no answer in time",
+      character_ask.Loading,
+      character_ask.NoAnswerInTime,
+      character_ask.Unanswered(text: "the store gave no answer in time"),
+    ),
+    #(
+      "a load answered by a process it did not ask",
+      character_ask.Loading,
+      character_ask.Misdirected,
+      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+    ),
+    #(
+      "a load answered with an item answer",
+      character_ask.Loading,
+      items(store.ItemsSaved),
+      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+    ),
+    #(
+      "a join with the map not running",
+      character_ask.Joining,
+      character_ask.NotRunning,
+      character_ask.Unanswered(text: "the map was not running"),
+    ),
+    #(
+      "a join whose map ended before it answered",
+      character_ask.Joining,
+      character_ask.EndedBeforeAnswer,
+      character_ask.Unanswered(text: "the map ended before it answered"),
+    ),
+    #(
+      "a join with no answer in time",
+      character_ask.Joining,
+      character_ask.NoAnswerInTime,
+      character_ask.Unanswered(text: "the map gave no answer in time"),
+    ),
+    #(
+      "a join answered by a process it did not ask",
+      character_ask.Joining,
+      character_ask.Misdirected,
+      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+    ),
+    #(
+      "a join answered with a leave's answer",
+      character_ask.Joining,
+      left,
+      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+    ),
+    #(
+      "a join met by the server stopping",
+      character_ask.Joining,
+      character_ask.StoppedWaiting,
+      character_ask.Stopped,
+    ),
+  ]
+  list.each(map_rows, fn(row) {
+    let #(name, kind, outcome, expected) = row
+    assert character_ask.next(kind:, outcome:) == expected as name
+  })
 }
 
 // ---- a message from an address the character is not attached to ----
@@ -2499,12 +2682,13 @@ fn line_of(channel_type: chat_channel.ChannelType, channel_id: Int) -> Line {
 fn said_by_the_player(
   channel_type: chat_channel.ChannelType,
   channel_id: Int,
+  text: String,
 ) -> character_message.Message {
   let assert Ok(body) =
     send_chat_line.encode(SendChatLine(
       channel_type: chat_channel.id(channel_type),
       channel_id:,
-      text: bit_stream.utf16_units("Hello"),
+      text: bit_stream.utf16_units(text),
       formats: [],
       chat_message_id: 1,
     ))
@@ -2549,83 +2733,25 @@ fn seen(outs: List(Out)) -> Seen {
     frames: list.flat_map(outs, fn(out) {
       case out {
         ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
-        ToLink(..)
-        | ToUnit(..)
-        | character_rule.Log(..)
-        | character_rule.Draw(..)
-        | character_rule.SaveDone(..)
-        | character_rule.Ends(..)
-        | character_rule.StopsWaiting
-        | character_rule.WaitsForTheStop
-        | character_rule.Ask(..)
-        | character_rule.StartsSaveTimer
-        | character_rule.StartsQuestResetTimer(..)
-        | character_rule.MovesQuestDeadline(..)
-        | character_rule.Chatted(..)
-        | character_rule.RunCommand(..)
-        | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..) -> []
+        _ -> []
       }
     }),
     said: list.filter_map(outs, fn(out) {
       case out {
         ToUnit(unit_message.Say(said:)) -> Ok(said)
-        ToLink(..)
-        | ToUnit(..)
-        | character_rule.Log(..)
-        | character_rule.Draw(..)
-        | character_rule.SaveDone(..)
-        | character_rule.Ends(..)
-        | character_rule.StopsWaiting
-        | character_rule.WaitsForTheStop
-        | character_rule.Ask(..)
-        | character_rule.StartsSaveTimer
-        | character_rule.StartsQuestResetTimer(..)
-        | character_rule.MovesQuestDeadline(..)
-        | character_rule.Chatted(..)
-        | character_rule.RunCommand(..)
-        | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     }),
     chatted: list.filter_map(outs, fn(out) {
       case out {
         character_rule.Chatted(effect:) -> Ok(effect)
-        ToLink(..)
-        | ToUnit(..)
-        | character_rule.Log(..)
-        | character_rule.Draw(..)
-        | character_rule.SaveDone(..)
-        | character_rule.Ends(..)
-        | character_rule.StopsWaiting
-        | character_rule.WaitsForTheStop
-        | character_rule.Ask(..)
-        | character_rule.StartsSaveTimer
-        | character_rule.StartsQuestResetTimer(..)
-        | character_rule.MovesQuestDeadline(..)
-        | character_rule.RunCommand(..)
-        | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..) -> Error(Nil)
+        _ -> Error(Nil)
       }
     }),
     command: list.any(outs, fn(out) {
       case out {
         character_rule.RunCommand(..) -> True
-        ToLink(..)
-        | ToUnit(..)
-        | character_rule.Log(..)
-        | character_rule.Draw(..)
-        | character_rule.SaveDone(..)
-        | character_rule.Ends(..)
-        | character_rule.StopsWaiting
-        | character_rule.WaitsForTheStop
-        | character_rule.Ask(..)
-        | character_rule.StartsSaveTimer
-        | character_rule.StartsQuestResetTimer(..)
-        | character_rule.MovesQuestDeadline(..)
-        | character_rule.Chatted(..)
-        | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..) -> False
+        _ -> False
       }
     }),
   )
@@ -2655,14 +2781,14 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
   let rows = [
     #(
       "the player's say: the character answers 0x1c2 and gives the unit the line for its map",
-      said_by_the_player(chat_channel.Say, 0),
+      said_by_the_player(chat_channel.Say, 0, "Hello"),
       Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], said: [
         Said(speaker: speaker(), line: line_of(chat_channel.Say, 0)),
       ]),
     ),
     #(
       "the player's zone line: 0x1c2 and a tell to the zone channel of its run and top zone",
-      said_by_the_player(chat_channel.Zone, 1),
+      said_by_the_player(chat_channel.Zone, 1, "Hello"),
       Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], chatted: [
         chat.Tell(
           to: the_zone_channel(),
@@ -2840,4 +2966,291 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
 fn world_entry_unit() -> unit_address.UnitAddress {
   let #(entered, _) = a_medic_at(level: 3)
   entered.address
+}
+
+// ---- the leave and the join (Design 4.7, R6) ----
+
+/// What an out is, in one word, for a row that reads the order the outs come in.
+fn leave_word(out: Out) -> String {
+  case out {
+    character_rule.Chatted(..) -> "chat"
+    character_rule.CancelsStayTimers -> "timers"
+    ToUnit(unit_message.Leave) -> "unit leaves"
+    ToUnit(unit_message.ReportNow(..)) -> "report"
+    character_rule.AskMap(
+      message: map_message.Leave(..),
+      kind: character_ask.LeavingMap(then: character_ask.ToCharacterSelect),
+    ) -> "asks the camp's leave"
+    character_rule.AskMap(
+      message: map_message.Leave(..),
+      kind: character_ask.LeavingMap(then: character_ask.JoinAt(..)),
+    ) -> "asks the move's leave"
+    character_rule.AskMap(message: map_message.Summon(..), ..) -> "asks summon"
+    character_rule.Joins(..) -> "joins"
+    ToLink(link_message.ToSelect(..)) -> "to select"
+    Log(level: LogDebug, ..) -> "debug"
+    Ask(..) -> "asks the store"
+    SaveDone(..) -> "save done"
+    _ -> "other"
+  }
+}
+
+/// The words of the outs, a run of the same word counted once.
+fn leave_words(outs outs: List(Out)) -> List(String) {
+  list.map(outs, leave_word)
+  |> list.chunk(fn(word) { word })
+  |> list.map(fn(run) {
+    let assert [word, ..] = run
+    word
+  })
+}
+
+pub fn the_leave_and_join_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.address
+  let state = entered.character
+  let here = entered.entered_at
+  let there = moved_to(place: here, x: 500.0)
+  let report = the_unit_reports(revision: 1, at: here, health: 90)
+  let saved =
+    character_message.Answered(
+      outcome: character_ask.Answered(answer: store.ForMove(
+        answer: store.PlaceSaved,
+      )),
+    )
+  let answered = fn(outcome) { character_message.Answered(outcome:) }
+  let mapped = character_ask.Mapped(answer: map_message.Left)
+  let change =
+    character_message.MapChange(
+      from: unit,
+      place: there,
+      health: Some(40),
+      told: Some("moved"),
+    )
+  let to_select = character_ask.ToCharacterSelect
+  let join_at =
+    character_ask.JoinAt(place: there, health: Some(40), told: Some("moved"))
+  // The camp: the unit's leave and the character's chat and timers first (main's `world_left`
+  // runs before the save is asked), then the save, and only after its answer the map's leave.
+  // Source: Design 4.7; `connection/effects.gleam` `LeavesWorld`.
+  let #(camping, started) =
+    steps(state:, rules:, messages: [
+      character_message.Save(then: character_ask.Camped),
+    ])
+  assert leave_words(started) == ["chat", "unit leaves", "timers", "report"]
+    as "a camp starts with the leave's clean-up, then pulls the report"
+  let assert Some(character.Pulling(request:, ..)) = camping.pulling
+  let #(saving, asked) =
+    steps(state: camping, rules:, messages: [
+      character_message.Reported(from: unit, request:, report:),
+    ])
+  assert leave_words(asked) == ["asks the store"]
+    as "the camp's report is saved"
+  let #(camped, outs) = steps(state: saving, rules:, messages: [saved])
+  assert leave_words(outs) == ["asks the camp's leave"]
+    as "the save's answer goes on to the map's leave, with no SaveDone for the host"
+  assert camped.leaving
+    == Some(character.Leaving(unit:, then: to_select, left: False, ended: False))
+    as "the leave is held"
+  // A map change by the Holocrypt, a departures terminal or a `!go`: no save.
+  let #(moving, outs) = steps(state:, rules:, messages: [change])
+  assert leave_words(outs)
+    == ["chat", "unit leaves", "timers", "asks the move's leave"]
+    as "a map change leaves with no save"
+  assert moving.leaving
+    == Some(character.Leaving(unit:, then: join_at, left: False, ended: False))
+    as "the move's leave is held"
+  // Both orders of the map's answer and the unit's end. Source: R6.
+  let ended = character_message.UnitEnded(from: unit)
+  let rows = [
+    #("camp, Left then the unit's end", camped, [answered(mapped), ended], [
+      "to select",
+    ]),
+    #("camp, the unit's end then Left", camped, [ended, answered(mapped)], [
+      "to select",
+    ]),
+    #(
+      "camp, the map not running",
+      camped,
+      [answered(character_ask.NotRunning), ended],
+      ["to select"],
+    ),
+    #(
+      "camp, the map ended before it answered",
+      camped,
+      [answered(character_ask.EndedBeforeAnswer), ended],
+      ["to select"],
+    ),
+    #("move, Left then the unit's end", moving, [answered(mapped), ended], [
+      "joins",
+    ]),
+    #("move, the unit's end then Left", moving, [ended, answered(mapped)], [
+      "joins",
+    ]),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, from, messages, expected) = row
+    let #(after, outs) = steps(state: from, rules:, messages:)
+    assert leave_words(outs) == expected as name
+    assert after.leaving == None as { name <> ": the leave is done" }
+  })
+  // Neither order goes on before both have come.
+  let #(half, quiet) =
+    steps(state: camped, rules:, messages: [answered(mapped)])
+  assert quiet == [] && half.leaving != None as "Left waits for the unit's end"
+  let #(half, quiet) = steps(state: camped, rules:, messages: [ended])
+  assert quiet == [] && half.leaving != None as "the unit's end waits for Left"
+  // The map's leave with no answer in time ends the connection, nothing saved.
+  let #(_, outs) =
+    steps(state: camped, rules:, messages: [
+      answered(character_ask.NoAnswerInTime),
+    ])
+  assert leave_words(outs) == ["other"]
+    as "no answer in time ends the connection"
+  // A message of the leaving unit but its end is dropped with a debug line (M3).
+  let credit =
+    Credit(
+      unit_id: 7,
+      creature_id: Creature2Id(73_464),
+      faction_id: Faction2Id(0),
+      level: 1,
+    )
+  let kinds = [
+    #("Camped", character_message.Camped(from: unit, report:)),
+    #("MapEnded", character_message.MapEnded(from: unit, report:)),
+    #("Reported", character_message.Reported(from: unit, request: 1, report:)),
+    #("MapChange", change),
+    #(
+      "Event",
+      character_message.Event(
+        from: unit,
+        facts: facts_support.none(),
+        event: character_message.Killed(credit:),
+      ),
+    ),
+    #(
+      "Applied",
+      character_message.Applied(from: unit, kind: BarsKind, revision: 1),
+    ),
+    #(
+      "Spend",
+      character_message.Spend(
+        from: unit,
+        ref: 1,
+        item_guid: 50,
+        facts: facts_support.none(),
+      ),
+    ),
+  ]
+  list.each([camped, moving], fn(leaving) {
+    list.each(kinds, fn(kind) {
+      let #(name, message) = kind
+      let #(after, outs) = steps(state: leaving, rules:, messages: [message])
+      let assert [Log(level: LogDebug, ..)] = outs
+        as { name <> " from the leaving unit is dropped" }
+      assert after == leaving as { name <> " changes nothing" }
+    })
+  })
+  // The unit ends with no leave out: the unexpected end of the save rows, not a leave.
+  let #(_, unexpected) = steps(state:, rules:, messages: [ended])
+  assert !list.contains(leave_words(unexpected), "to select")
+    && !list.contains(leave_words(unexpected), "joins")
+    as "an end with no leave out goes to neither select nor a join"
+}
+
+// ---- development commands ----
+
+pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let rules = Rules(..rules, dev_commands: True)
+  let state = entered.character
+  let facts =
+    shown.facts(
+      picture: entered.shown,
+      life: entered.life,
+      place: movement.place(state: entered.movement),
+      now_ms: 0,
+    )
+  let unit = entered.address
+  let there = moved_to(place: entered.entered_at, x: 500.0)
+  // Message in, the last word of what the character does, and who it asks. The character owns
+  // what the commands change (items, currencies, experience, the quest log, the place of another
+  // world's leave) and asks the store or the map itself; the host carries out only what is the
+  // unit's (`!go` in the player's world). Source: `dev_command.gleam:74-100`.
+  let rows = [
+    #(
+      "!summon asks the map through the character",
+      said_by_the_player(chat_channel.Say, 0, "!summon 73464"),
+      "asks summon",
+    ),
+    #(
+      "!item asks the store through the character",
+      character_message.ItemsGiven(
+        facts:,
+        item2_id: Item2Id(91_747),
+        count: 1,
+        logged_as: "dev command !item 91747 1",
+      ),
+      "asks the store",
+    ),
+    #(
+      "!currency asks the store through the character",
+      character_message.CurrencySet(currency_type_id: 1, amount: 9),
+      "asks the store",
+    ),
+    #(
+      "!quest N done is completed in the character's log, which it counts and tells",
+      character_message.QuestDone(facts:, quest_id: 5972),
+      "other",
+    ),
+    #(
+      "!go into another world is the character's leave",
+      character_message.MapChange(
+        from: unit,
+        place: there,
+        health: None,
+        told: Some("moved"),
+      ),
+      "asks the move's leave",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, message, last) = row
+    let #(_, outs) = steps(state:, rules:, messages: [message])
+    let words = leave_words(outs)
+    assert list.last(words) == Ok(last) as name
+    assert !list.any(outs, fn(out) {
+      case out {
+        character_rule.RunCommand(..) -> True
+        _ -> False
+      }
+    })
+      as { name <> ": nothing is handed back" }
+  })
+  // `!quest 5972 done` (a quest with no entry): the entry is Completed in the character's own log,
+  // the client is told state 3 (0x35C) before the one system line (0x1C2), and the quest
+  // deadline timer moves with the log (`dev_command.gleam` `CompleteQuest`).
+  let #(after, outs) =
+    steps(state:, rules:, messages: [
+      character_message.QuestDone(facts:, quest_id: 5972),
+    ])
+  assert after.quests != state.quests
+    as "the log is the character's: the entry is made"
+  assert quest_log.finished(
+    log: after.quests,
+    quest_id: 5972,
+    tables: rules.tables,
+    numbers: rules.numbers,
+    unix_ms: step.unix_milliseconds(now: world_entry_support.now()),
+  )
+    as "the quest is Completed in the current period"
+  let #(_, again) =
+    steps(state: after, rules:, messages: [
+      character_message.QuestDone(facts:, quest_id: 5972),
+    ])
+  let line = chat.system_line_frame(text: "").message_id
+  assert written_ids(outs) == [0x035C, line] && written_ids(again) == [line]
+    as "a quest not done writes 0x35C and a line, and one already done writes the line alone"
 }

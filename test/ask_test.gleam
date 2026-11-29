@@ -18,30 +18,54 @@
 
 import ask_support
 import asking_rule
+import content_support
 import driven_time
 import event_wait
+import fixture_tables
+import game_client
+import game_wire_support
 import gate_rule
+import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/connection/script.{type Scripts, Issued, Script}
+import genesis_prime/game/connection/state as connection_state
+import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/map/message as map_message
+import genesis_prime/message/experience_gained
+import genesis_prime/message/interaction_request.{InteractionRequest}
+import genesis_prime/message/vendor_items
+import genesis_prime/message/vendor_purchase.{VendorPurchase}
+import genesis_prime/server
 import genesis_prime/service
+import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/step.{type Now, Now}
 import genesis_prime/step/runtime
+import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/wire_recording/recorder.{type WireRecorder}
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/registry as world_map_registry
+import genesis_prime/world_map/unit_address.{type UnitAddress}
+import gleam/dynamic/decode
+import gleam/erlang/atom
 import gleam/erlang/process
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/result
+import item_bot
 import log_capture
+import login_support
 import mailbox_support
 import map_support
 import mug
 import open_wait
 import owned_test
+import planted_table
+import pog
 import recording_support
 import socket_read
+import spawn_support
+import vendor_support
 import wire_replay_support
 
 /// How long an ask whose deadline is meant to pass waits, in milliseconds.
@@ -715,4 +739,300 @@ pub fn a_leave_when_maps_is_not_running_gives_not_running_at_once_test() -> Nil 
   assert outcome.code == asking_rule.code_not_running
     as "no process holds Maps' name, so no map runs and no player is held"
   ask_support.stop(server)
+}
+
+// ---- what the game connection takes after an ask's answer, over the whole server ----
+
+/// The Creature2 row the test gives QuestObjective 1961 (quest 1857's one objective, type 2,
+/// count 1): Supplier Ingavak's, which the tables hold.
+const quest_1857_creature = 28_739
+
+/// What a map's send to a player's unit reaches: the address, and the map's way of sending.
+type UnitSend =
+  #(UnitAddress, fn(step.Address, map_message.Outgoing) -> Result(Nil, Nil))
+
+/// A reach of the world's maps that reports each send to a unit address, with the map's own way
+/// of sending, and carries every send out as the map made it.
+fn reporting_unit_sends(
+  into into: process.Subject(UnitSend),
+) -> fn(service.Reach(map_message.Outgoing)) ->
+  service.Reach(map_message.Outgoing) {
+  fn(reach) {
+    service.Reach(..reach, send: fn(to, outgoing) {
+      case to {
+        step.Unit(address:) -> process.send(into, #(address, reach.send))
+        _ -> Nil
+      }
+      reach.send(to, outgoing)
+    })
+  }
+}
+
+/// The map's tell of the credit for the kill of unit `unit_id`, a creature quest 1857's
+/// objective names.
+fn kill_told(unit_id unit_id: Int) -> map_message.Outgoing {
+  map_message.Relayed(
+    delivered: map_message.Tell(
+      payload: map_message.KillCredit(credit: Credit(
+        unit_id:,
+        creature_id: Creature2Id(quest_1857_creature),
+        faction_id: Faction2Id(0),
+        level: 1,
+      )),
+    ),
+  )
+}
+
+/// The number of statements of the database that wait for a lock.
+fn waiting_for_a_lock(pool pool: pog.Connection) -> Int {
+  let assert Ok(returned) =
+    pog.query(
+      "select count(*)::int from pg_stat_activity where wait_event_type = 'Lock'",
+    )
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pool)
+    as "the waiting statements were counted"
+  let assert [waiting] = returned.rows as "the count is one row"
+  waiting
+}
+
+/// Holds a row lock on the character's credits until the returned release is called: the
+/// store's update of the credits, which a buy makes, waits for it. Returns once the lock is held.
+fn locking_the_credits(
+  pool pool: pog.Connection,
+  character character: Int,
+) -> fn() -> Nil {
+  let locked = process.new_subject()
+  let _holder =
+    process.spawn_unlinked(fn() {
+      let assert Ok(Nil) =
+        pog.transaction(pool, fn(connection) {
+          let assert Ok(_) =
+            pog.query(
+              "select amount from character_currency where character_id = $1 and currency_type_id = 1 for update",
+            )
+            |> pog.parameter(pog.int(character))
+            |> pog.execute(connection)
+            as "the credits row was locked"
+          let release = process.new_subject()
+          process.send(locked, release)
+          process.receive_forever(release)
+          Ok(Nil)
+        })
+        as "the lock's transaction ended"
+      Nil
+    })
+  let release = open_wait.received(from: locked, what: "the credits row's lock")
+  fn() { process.send(release, Nil) }
+}
+
+/// The ids of the frames the answers of the test's buy, its vendor window and its kills write,
+/// in order: 0x111 an item added, the vendor window, 0x1ac an experience, 0x361 an objective's
+/// progress and 0x35c a quest's state (`game_connection_objective_test`).
+fn in_order_of_the_answers(frames frames: List(Frame)) -> List(Int) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id {
+      0x0111 | 0x01AC | 0x0361 | 0x035C -> Ok(frame.message_id)
+      id if id == vendor_items.message_id -> Ok(id)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Messages and timers that arrive while the connection waits on an ask are taken after its
+/// answer, in the order they arrived, and the frames the asking frame's own read left are taken
+/// before them. The shell's selective receive gives this order (`step/asking` header), which is
+/// why the game connection holds nothing itself. Over the whole server, with the store's answer
+/// to a buy held by a lock on the character's credits row:
+/// - **The frames already read** (a second request for the vendor's window, read in one write
+///   with the buy) are answered right after the buy's own frames, before any kill.
+/// - **The messages** (two kills of the creature quest 1857 names, told by the map during the
+///   wait) are taken after the buy's answer in the order the map told them: the first achieves
+///   the quest, whose completion the connection asks the store for, so the second waits for
+///   that answer and is counted after it, into the experience the completion saves.
+///
+/// The timers' rows are at the shell, with the signalling rule, which fires a timer during an
+/// ask on the driven clock and cancels or restarts it at the answer
+/// (`connection_signal_test`); the whole server's maps take part in the driven clock, so a timer
+/// cannot fire while a connection waits here.
+pub fn messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_arrival_order_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // Quest 1857's objective counts kills of Supplier Ingavak's row, which the tables hold, in
+  // place of the creature of the client's own row.
+  use tables <- fixture_tables.changed(table: "QuestObjective", id: 1961, with: [
+    #("data", planted_table.Integer(quest_1857_creature)),
+  ])
+  let time = driven_time.new()
+  let vendors =
+    vendor_support.stocking_items(
+      creature_ids: [28_739],
+      items: vendor_support.ingavaks_items,
+    )
+  let sends = process.new_subject()
+  let started =
+    login_support.start_with(time:, change: fn(settings) {
+      server.Settings(
+        ..settings,
+        game: server.Served(
+          ..settings.game,
+          settings: connection_state.Settings(
+            ..settings.game.settings,
+            tables:,
+            vendors:,
+            game: GameSettings(
+              ..settings.game.settings.game,
+              camp_countdown_ms: game_wire_support.bot_countdown_ms,
+            ),
+          ),
+        ),
+        world: server.World(
+          ..settings.world,
+          maps_reach: reporting_unit_sends(into: sends),
+          spawns: spawn_support.key_in(
+            world_id: 1387,
+            spawns: [game_wire_support.supplier_ingavak(vendors:, ahead: True)],
+            respawn_ms: 60_000,
+          ),
+        ),
+      )
+    })
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 1,
+    )
+  let assert Ok(_) =
+    pog.query("update character set faction_id = 167 where character_id = $1")
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character is of the faction Ingavak is friendly to"
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, 1000)",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character holds credits"
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_quest (character_id, quest_id, state, completed_at, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask) values ($1, 1857, 1, null, 0, true, 0, '{0}', 0, '{0}', '{0,0,0,0,0,0}')",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "quest 1857 is accepted, its objective at 0 of 1"
+  game_wire_support.send_play(game:, character_id: character)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      && game_client.creatures_created_in(frames:) != []
+    })
+  let assert [shown] = game_client.creatures_created_in(frames: entry)
+    as "Supplier Ingavak is in sight"
+  let #(window, have) =
+    item_bot.open_vendor(game:, have:, unit_id: shown.unit_id)
+  let assert Ok(stimpack) =
+    list.find(window.items, fn(item) { item.entry_id == 14_838 })
+    as "the window shows Item2 14838"
+  let #(address, send) =
+    open_wait.received(from: sends, what: "a send to the player's unit")
+  let assert [connection] =
+    ask_support.connections_of(started.settings.game.listener)
+    as "the game listener holds the one connection"
+  // The buy, and a second request for the vendor's window in the same write, while the store's
+  // update of the credits waits for the lock. The two kills are told after the connection
+  // waits on it.
+  // The server's pool holds two connections, one of them the buy's: the lock and the watch on it
+  // have a pool of their own.
+  let locks =
+    content_support.connect_with(
+      config: pog.Config(
+        ..started.settings.pool,
+        pool_name: process.new_name("lock_pool"),
+        pool_size: 2,
+      ),
+    )
+  let release = locking_the_credits(pool: locks, character:)
+  let assert Ok(purchase) =
+    vendor_purchase.encode(VendorPurchase(
+      unique_id: stimpack.unique_id,
+      quantity: 1,
+    ))
+    as "0xBE encodes"
+  let assert Ok(window_request) =
+    interaction_request.encode(InteractionRequest(
+      unit_id: shown.unit_id,
+      kind: 0x31,
+    ))
+    as "0x7EA encodes"
+  game_client.send_worlds(game:, messages: [
+    #(vendor_purchase.message_id, purchase),
+    #(interaction_request.message_id, window_request),
+  ])
+  event_wait.until("the buy's update waits for the credits row's lock", fn() {
+    waiting_for_a_lock(pool: locks) == 1
+  })
+  assert send(step.Unit(address), kill_told(unit_id: 7)) == Ok(Nil)
+  assert send(step.Unit(address), kill_told(unit_id: 8)) == Ok(Nil)
+  event_wait.until("the two kills wait in the connection's mailbox", fn() {
+    mailbox_support.tagged(connection, atom.create("woken")) >= 2
+  })
+  release()
+  let #(taken, have) =
+    game_wire_support.await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the second kill's experience",
+      found: fn(frames) {
+        list.count(frames, fn(frame) { frame.message_id == 0x01AC }) == 3
+      },
+    )
+  assert in_order_of_the_answers(frames: taken)
+    == [
+      // the buy's answer: the bought item is added (opcode.0x111)
+      0x0111,
+      // the second request, read with the buy, answered before any kill is taken
+      vendor_items.message_id,
+      // the first kill's experience, the objective and its Achieved
+      0x01AC,
+      0x0361,
+      0x035C,
+      // the completion's experience and Completed
+      0x01AC,
+      0x035C,
+      // the second kill's experience, after the completion's answer
+      0x01AC,
+    ]
+  let gains =
+    list.filter_map(taken, fn(frame) {
+      case frame.message_id == 0x01AC {
+        True ->
+          experience_gained.decode(frame.body) |> result.replace_error(Nil)
+        False -> Error(Nil)
+      }
+    })
+  assert list.map(gains, fn(gain) { gain.source_unit_id }) == [7, 0, 8]
+    as "the experience is the first kill's (unit 7), the quest's own (no unit) and the second kill's (unit 8), in that order"
+  let #(_, _) = game_client.camp_and_play(game:, have:, character_id: character)
+  let assert Ok(saved) =
+    pog.query(
+      "select experience, (select state::int from character_quest where character_id = $1 and quest_id = 1857) from character where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.returning({
+      use experience <- decode.field(0, decode.int)
+      use state <- decode.field(1, decode.int)
+      decode.success(#(experience, state))
+    })
+    |> pog.execute(pool)
+    as "the saved character was read"
+  assert saved.rows
+    == [#(int.sum(list.map(gains, fn(gain) { gain.experience })), 3)]
+    as "the saved experience holds all three gains and the quest is saved Completed: the completion's save did not lose the second kill, which was counted after it"
+  game_client.close(game:)
+  login_support.stop(started)
 }

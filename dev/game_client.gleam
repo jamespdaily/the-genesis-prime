@@ -253,10 +253,10 @@ pub fn send(
   message_id message_id: Int,
   body body: BitArray,
 ) -> Nil {
-  let assert Ok(Nil) =
-    mug.send(game.socket, client_bytes(message_id:, body:, cipher: game.cipher))
-    as "the server closed the connection before the message"
-  Nil
+  send_bytes(
+    game:,
+    bytes: client_bytes(message_id:, body:, cipher: game.cipher),
+  )
 }
 
 /// Sends a create-character request the way LuaCreateCharacter does: the 0x25B
@@ -342,6 +342,34 @@ pub fn send_world(
   body body: BitArray,
 ) -> Nil {
   send(game:, message_id: 0x038C, body: world_message_body(message_id:, body:))
+}
+
+/// Sends world messages, in the order given, in one socket write, so the connection takes them
+/// from one read: the ones after a message that asks wait until its answer and are taken right
+/// after it, before anything another process sent meanwhile.
+pub fn send_worlds(
+  game game: Game,
+  messages messages: List(#(Int, BitArray)),
+) -> Nil {
+  send_bytes(
+    game:,
+    bytes: bit_array.concat(
+      list.map(messages, fn(message) {
+        client_bytes(
+          message_id: 0x038C,
+          body: world_message_body(message_id: message.0, body: message.1),
+          cipher: game.cipher,
+        )
+      }),
+    ),
+  )
+}
+
+/// Writes bytes to the socket as the client's one write.
+fn send_bytes(game game: Game, bytes bytes: BitArray) -> Nil {
+  let assert Ok(Nil) = mug.send(game.socket, bytes)
+    as "the server closed the connection before the message"
+  Nil
 }
 
 /// Sends a world message and then the ping with `number` in one socket write, so

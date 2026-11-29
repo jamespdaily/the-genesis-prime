@@ -22,6 +22,7 @@ import genesis_prime/content/terrain as content_terrain
 import genesis_prime/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/game/vendor
 import genesis_prime/hand_off.{Holder, Put, SessionKey}
 import genesis_prime/import_world_data
 import genesis_prime/login/guid
@@ -41,11 +42,14 @@ import genesis_prime/service
 import genesis_prime/shared/unit_fields
 import genesis_prime/store.{type AccountId, AccountId}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/world_map/creature_faction
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/registry as world_map_registry
 import genesis_prime/world_map/spawn
+import genesis_prime/world_map/spawn_id
+import gleam/dict
 import gleam/erlang/process
 import gleam/float
 import gleam/function
@@ -54,6 +58,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/system
 import gleam/result
+import gleam/set
 import gleam_community/maths
 import item_bot
 import late_sends_support
@@ -63,6 +68,7 @@ import owned_key
 import place_support
 import planted_table
 import pog
+import rating_support
 import socket_read
 import spawn_support
 import terrain_support
@@ -945,6 +951,48 @@ pub fn static_objects_created_in(
 /// zone a new test character stands in, at 1.5, 2.5, 3.5, facing -z.
 pub fn beast_place(x x: Float, z z: Float) -> Place {
   place_support.at(world_id: 1387, world_zone_id: 1100, x:, y: 2.5, z:)
+}
+
+/// Supplier Ingavak (Creature2 28739), the vendor of the start zone, as a spawn of World 1387
+/// 3.0 from the edge of a new test character: `ahead` puts him in the player's way (z less),
+/// otherwise behind it. The player is an Exile (faction 167), to whom his faction 171 is
+/// friendly (Faction2Relationship 771), and he is within the 9.0 a vendor request is
+/// answered up to (opcode.0x7ea).
+pub fn supplier_ingavak(
+  vendors vendors: vendor.Vendors,
+  ahead ahead: Bool,
+) -> spawn.Spawn {
+  let selection =
+    spawn.select(
+      rows: [
+        spawn.Row(
+          ..spawn_support.beast_row(number: 10_706),
+          creature_id: 28_739,
+          display_info_id: 29_772,
+          outfit_info_id: 9029,
+          faction_id: 171,
+          base_faction_id: 171,
+        ),
+      ],
+      tables: character_tables.content_tables(),
+      formulas: rating_support.formulas(),
+      kinds: spawn_support.kinds(),
+      vendor_creatures: set.from_list(vendor.creatures(vendors:)),
+      factions: creature_faction.none(),
+    )
+  assert selection.refusals == [] as "the row passes the spawn checks"
+  let assert Ok(spawns) = dict.get(selection.worlds, 3460)
+    as "the row is of world 3460"
+  let assert Ok(selected) = dict.get(spawns.by_id, spawn_id.SpawnId(10_706))
+    as "the row is selected"
+  let gap = 3.0 +. 1.2 +. selected.combat.hit_radius
+  spawn.Spawn(
+    ..selected,
+    place: beast_place(x: 1.5, z: case ahead {
+      True -> 3.5 -. gap
+      False -> 3.5 +. gap
+    }),
+  )
 }
 
 /// A world with a Virtual Battle Beast at each of these places, none of which

@@ -1,12 +1,12 @@
 //// World entry on the game connection (genesis_prime/game/connection): the
 //// character starts it when the link tells it to (`Start`, genesis_prime/character/
-//// message), and the connection waits in `EnteringWorld` for the store's answer,
+//// message), and the connection waits in `Waiting(Entering)` for the store's answer,
 //// then the map's (genesis_prime/game/connection/world `entry_answered`).
 
 import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection/effects as connection_effects
 import genesis_prime/game/connection/state.{
-  type EntryFrom, type Session, EnteringWorld, FromCharacterSelect, Session,
+  type EntryFrom, type Session, Entering, FromCharacterSelect, Session, Waiting,
 }
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
@@ -40,7 +40,7 @@ pub fn started(
 }
 
 /// World entry's effects carried out after the effects `written`, with the
-/// connection waiting in `EnteringWorld` for the answer to its ask.
+/// connection waiting in `Waiting(Entering)` for the answer to its ask.
 pub fn entering_world(
   session session: Session,
   now now: Now,
@@ -51,7 +51,10 @@ pub fn entering_world(
   written written: List(Effect(ConnectionEffect(Request))),
 ) -> client_connection.Handled(Session) {
   connection_effects.carry_out(
-    session: Session(..session, status: EnteringWorld(holder:, entry:, from:)),
+    session: Session(
+      ..session,
+      status: Waiting(holder:, on: Entering(entry:, from:)),
+    ),
     now:,
     effects: list.map(effects, connection_effects.from_entry),
     written:,

@@ -16,10 +16,10 @@
 ////        granted: CurrencySet ─▶ 0x919 (0xdd when higher), one system line
 ////                 ItemsNotSaved, SaveRefused ─▶ log, one "not set" line, nothing changes
 ////                 no answer ─▶ reason 8 after one SavePlace (character_ask)
-////   CompleteQuest                    ─▶ quest_log.finished
+////   CompleteQuest                    ─▶ character `QuestDone`
 ////        finished ─▶ one system line, nothing changes
-////        else ─▶ quest_log.complete, info log, 0x35C state 3, the deadline timer moved,
-////                connection/objective.settled, one system line
+////        else ─▶ info log, 0x35C state 3, the deadline timer moved, the objectives settled,
+////                one system line (all the character's, genesis_prime/game/character_rule)
 ////   Go ─▶ dead ─▶ one system line, nothing changes
 ////      └ the player's world ─▶ info log, the current cast stopped, projector.placed_at,
 ////                              one system line, objectives settled
@@ -46,11 +46,11 @@
 //// - **The client's wallet is set by 0x919**, with 0xdd for the gain when the total is
 ////   higher (`opcode.0x919`, `opcode.0xdd.with_0x919`).
 //// - **Lines read after an ask**: bytes, map messages and timers that arrive in
-////   `Granting` are held until the answer, as in `Buying`, so a second line reads the
+////   `Waiting` take no input until the answer, as in a buy, so a second line reads the
 ////   new total.
 //// - **An item is a purchase of no cost**: `GiveItem` asks the store the buy of a vendor
 ////   asks (genesis_prime/game/vendor_purchase `given`), the connection waits in
-////   `Buying`, and the answer is a purchase's with the Cheat reason and a system line in
+////   `Waiting`, and the answer is a purchase's with the Cheat reason and a system line in
 ////   place of the vendor's 0x106. A store that gives no answer ends the connection with
 ////   reason 8 and saves the place; the statement may have committed, so the next login
 ////   holds the items though the connection never did.
@@ -79,7 +79,6 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Request, Asking, Continue, Done}
-import genesis_prime/game/character
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/character as connection_character
@@ -87,15 +86,12 @@ import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/state.{
-  type Session, Buying, EnteringWorld, Granting, InWorld, LeavingMap, MovingItem,
-  NotPlaying, SavingPlace, Selling, Spending, Summoning, TurningIn,
+  type Session, InWorld, NotPlaying, Waiting,
 } as connection_state
 import genesis_prime/game/connection/world as connection_world
-import genesis_prime/game/deadline_timer
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{type Progress, Already, Lowering, Progress}
 import genesis_prime/game/player_life
-import genesis_prime/game/quest_log
 import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
@@ -120,6 +116,8 @@ pub fn chat_message(
     connection_chat.Taken(handled:) -> handled
     connection_chat.Command(session:, written:, command:) ->
       run(session:, now:, facts:, written:, command:)
+    connection_chat.Rejoin(..) ->
+      panic as "a chat line is taken by the character, which joins no map for it"
   }
 }
 
@@ -133,14 +131,8 @@ fn run(
   command command: dev_command.Command,
 ) -> client_connection.Handled(Session) {
   case command {
-    dev_command.Summon(creature2_id:, level:) ->
-      connection_chat.summoning(
-        session:,
-        now:,
-        creature2_id:,
-        level:,
-        before: written,
-      )
+    dev_command.Summon(..) ->
+      panic as "the character asks the map for a `!summon` itself and hands none back"
     dev_command.RaiseToLevel(level:) ->
       raised(
         session:,
@@ -172,7 +164,7 @@ fn run(
 
 /// A `!currency` line: the character logs it and asks the store to set the currency to
 /// `amount` while the player holds what the character holds, and the connection waits in
-/// `Granting`. A status other than `InWorld` cannot have taken the line, so it is a bug that
+/// `Waiting`. A status other than `InWorld` cannot have taken the line, so it is a bug that
 /// ends the connection.
 fn granting(
   session session: Session,
@@ -192,17 +184,7 @@ fn granting(
         ),
       )
       |> client_connection.prepended(effects: written)
-    Summoning(..)
-    | MovingItem(..)
-    | Spending(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..)
-    | EnteringWorld(..)
-    | NotPlaying ->
+    Waiting(..) | NotPlaying ->
       connection_state.end_for(
         session:,
         now:,
@@ -239,17 +221,7 @@ fn given(
         ),
       )
       |> client_connection.prepended(effects: written)
-    Summoning(..)
-    | MovingItem(..)
-    | Spending(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..)
-    | EnteringWorld(..)
-    | NotPlaying ->
+    Waiting(..) | NotPlaying ->
       connection_state.end_for(
         session:,
         now:,
@@ -258,17 +230,27 @@ fn given(
   }
 }
 
-/// A quest completed in the player's log: one system line when the log holds it
-/// finished (a Completed entry of the current period), and else the entry made
-/// Completed at now (`completion`).
+/// A `!quest N done` line: the character completes the quest in its log (genesis_prime/game/
+/// character_rule `QuestDone`), against the unit's facts. A status other than `InWorld` cannot
+/// have taken the line, so it is a bug that ends the connection.
 fn completed(
   session session: Session,
   now now: Now,
   written written: List(Effect(ConnectionEffect(Request))),
   quest_id quest_id: Int,
 ) -> client_connection.Handled(Session) {
-  case connection_state.entered_of(session.status) {
-    None ->
+  case session.status {
+    InWorld(entered:, ..) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.QuestDone(
+          facts: connection_state.event_facts_of(session:, entered:, now:),
+          quest_id:,
+        ),
+      )
+      |> client_connection.prepended(effects: written)
+    Waiting(..) | NotPlaying ->
       connection_state.end_for(
         session:,
         now:,
@@ -276,106 +258,8 @@ fn completed(
           <> int.to_string(quest_id)
           <> " done was run while the player was not in the world",
       )
-    Some(entered) ->
-      case
-        quest_log.finished(
-          log: entered.character.quests,
-          quest_id:,
-          tables: session.settings.tables,
-          numbers: session.settings.numbers,
-          unix_ms: step.unix_milliseconds(now:),
-        )
-      {
-        True ->
-          Continue(
-            session,
-            list.append(written, [
-              line(
-                session:,
-                text: "quest " <> int.to_string(quest_id) <> " is already done",
-              ),
-            ]),
-          )
-        False -> completion(session:, now:, written:, entered:, quest_id:)
-      }
   }
 }
-
-/// The entry of the quest made Completed at now, then in order: an info log, 0x35C
-/// state 3, the quest deadline timer moved from the log before to the log after, the
-/// objectives settled, which can finish a quest that waits on this one, and one system
-/// line. A quest that finishes and that no creature receives is completed by the server
-/// as any is (genesis_prime/game/connection/quest_turn_in `completing`).
-fn completion(
-  session session: Session,
-  now now: Now,
-  written written: List(Effect(ConnectionEffect(Request))),
-  entered entered: world_entry.Entered,
-  quest_id quest_id: Int,
-) -> client_connection.Handled(Session) {
-  let log =
-    quest_log.complete(
-      log: entered.character.quests,
-      quest_id:,
-      at_seconds: step.unix_milliseconds(now:) / 1000,
-    )
-  let session =
-    connection_state.with_entered(session:, change: fn(entered) {
-      world_entry.Entered(
-        ..entered,
-        character: character.State(..entered.character, quests: log),
-      )
-    })
-  let timers =
-    list.map(
-      deadline_timer.moved(
-        before: quest_log.next_deadline(log: entered.character.quests),
-        after: quest_log.next_deadline(log:),
-        now_ms: now.monotonic_ms,
-      ),
-      connection_state.deadline_timer_move(
-        connection_state.quest_deadline_timer,
-        _,
-      ),
-    )
-  let quest = int.to_string(quest_id)
-  let before = [
-    connection_state.log(
-      session:,
-      level: step.LogInfo,
-      text: "dev command !quest " <> quest <> " done: completed",
-    ),
-    connection_state.to_client(
-      session,
-      quest_log.quest_state_frame(
-        quest_id:,
-        state: completed_state,
-        objective_id: 0,
-      ),
-    ),
-    ..timers
-  ]
-  case connection_objective.settled(session:, now:) {
-    Error(ended) ->
-      client_connection.prepended(
-        handled: ended,
-        effects: list.append(written, before),
-      )
-    Ok(#(session, settled)) ->
-      Continue(
-        session,
-        list.flatten([
-          written,
-          before,
-          settled,
-          [line(session:, text: "quest " <> quest <> " completed")],
-        ]),
-      )
-  }
-}
-
-/// The state 0x35C gives a completed quest.
-const completed_state = 3
 
 /// A `!go`: the player placed at the destination when it is in their world, taken to
 /// the map of its world when it is in another (`crossed`), or one system line and
@@ -421,17 +305,7 @@ fn went(
               }
           }
       }
-    Summoning(..)
-    | MovingItem(..)
-    | Spending(..)
-    | Buying(..)
-    | Granting(..)
-    | Selling(..)
-    | TurningIn(..)
-    | SavingPlace(..)
-    | LeavingMap(..)
-    | EnteringWorld(..)
-    | NotPlaying ->
+    Waiting(..) | NotPlaying ->
       connection_state.end_for(
         session:,
         now:,

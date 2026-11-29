@@ -15,8 +15,11 @@
 //// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
+//// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
+////        ─ Left ─▶ character ─ UnitEnded(from) ─▶ Joins(place) ─ Join ─▶ map ─ Joined ─▶ Attached
 //// shell ─ Completing(facts), Drawn(entropy), Answered(outcome) ─▶ character
-//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount) ─▶ character
+//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount),
+////               QuestDone(facts, quest) ─▶ character
 //// ```
 
 import genesis_prime/game/character_ask.{type AfterSave, type Outcome}
@@ -26,6 +29,7 @@ import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/objective
 import genesis_prime/game/quest_advance.{type Advance}
 import genesis_prime/game/shown
+import genesis_prime/game/start_place.{type Place}
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/message/play_character.{type PlayCharacter}
@@ -82,8 +86,8 @@ pub type Message {
   /// copy that names `ref` answered. A spend of a unit that is not the attached one is dropped;
   /// an item the character no longer holds, or a write the store refuses, is answered with the
   /// true copy and charges nothing; a store that fails ends the connection with reason 8 and
-  /// leaves the charge. While another ask of the character is out the host holds the message
-  /// until its answer.
+  /// leaves the charge. While another ask of the character is out the message waits in the
+  /// connection's mailbox until its answer.
   Spend(from: UnitAddress, ref: Int, item_guid: Int, facts: shown.Facts)
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
@@ -93,6 +97,12 @@ pub type Message {
   /// (`objective.settle`) against the unit's `facts`, and gives the unit the gear the worn
   /// items now give when that changed.
   HeldChanged(facts: shown.Facts)
+  /// A development command's `!quest N done`: unless the log holds quest `quest_id` finished
+  /// (a Completed entry of the current period) the entry is made Completed at now, the client is
+  /// told state 3, the quest deadline timer moves with the log, what that opens is counted
+  /// against the unit's `facts` as `HeldChanged` counts it, and one system line says so; a quest
+  /// already done is answered with a line and nothing changes.
+  QuestDone(facts: shown.Facts, quest_id: Int)
   /// A timer of the character fired.
   Timer(timer: Timer)
   /// The end of one input of the connection, which the host sends where
@@ -113,8 +123,19 @@ pub type Message {
   Camped(from: UnitAddress, report: Report)
   /// The unit `from` saw its map end: its last report.
   MapEnded(from: UnitAddress, report: Report)
-  /// The unit `from` ended with no camp and no map end.
+  /// The unit `from` ended: after the map's `Left` this is the end the leave waits for (the camp
+  /// goes on to character select, a map change to its join); with no leave out it is an end
+  /// with no camp and no map end.
   UnitEnded(from: UnitAddress)
+  /// The unit `from` asks to move to `place`, in another world: the Holocrypt, a departures
+  /// terminal's landing, or a `!go`. `health` is the saved health the join enters at (`None` is
+  /// a full one) and `told` the system line written after the entry burst.
+  MapChange(
+    from: UnitAddress,
+    place: Place,
+    health: Option(Int),
+    told: Option(String),
+  )
   /// The connection asks the character to save the player's place now, then `then`: an end,
   /// the quest deadline's botch, the unit's camp.
   Save(then: AfterSave)

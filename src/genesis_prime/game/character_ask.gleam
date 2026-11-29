@@ -16,10 +16,25 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a spend: the charge stays, no copy is sent)
+//// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
+////             not running, ended, no answer in time
+////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
+//// LeavingMap  Left, not running, ended ─▶ ReadMap(Left)   the unit's end is next (`character_rule`)
+////             no answer in time       ─▶ Unanswered   reason 8 logged as a warning, nothing saved
+////                                                (the map drops the player by its watch)
+//// Loading     an answer of the store   ─▶ Read   (genesis_prime/game/world_entry)
+//// Joining     an answer of the map     ─▶ ReadMap (genesis_prime/game/world_entry)
+//// Loading, Joining
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Unanswered   reason 8 logged as a warning, nothing saved
 //// either      the server began stopping ─▶ Stopped
 ////             an answer none it asked   ─▶ NotAsked
 //// ```
 ////
+//// - **`end_saves`** says whether an end of the connection saves the place while a kind is out:
+////   not for a kind whose own request holds the place (a turn-in, a save), the kinds that leave
+////   the stay (`LeavingMap`) or hold no player yet (`Loading`, `Joining`). It replaces the
+////   connection's status list `holds_a_player`.
 //// - **The settle deadline is read from this table** at part 11a: each kind's longest wait.
 
 import genesis_prime/game/dev_command
@@ -27,11 +42,14 @@ import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
 import genesis_prime/game/quest_turn_in.{type TurnIn}
 import genesis_prime/game/shown
+import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_sale
+import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/step.{type LogLevel, LogWarning}
 import genesis_prime/store.{type HeldItem}
+import genesis_prime/table/id.{type Creature2Id}
 import gleam/int
 import gleam/option.{type Option, None, Some}
 
@@ -45,6 +63,18 @@ pub type AfterSave {
   /// The player camps: once the save is answered, whatever the answer, the map's run is asked
   /// to take the player out.
   Camped
+}
+
+/// What follows the map's answer to a leave (`LeavingMap`) and the end of the old unit that
+/// follows it.
+pub type AfterLeave {
+  /// The camp: 0x0594 and a new character select (`link_message.ToSelect`).
+  ToCharacterSelect
+  /// The Holocrypt, a departures terminal or a `!go` into another world: the map of `place`'s
+  /// world is asked to take the player there, with `health` as its saved health (`None` is a
+  /// full one), and its entry burst follows, then the system line `told` when there is one. The
+  /// old unit writes no burst for it.
+  JoinAt(place: Place, health: Option(Int), told: Option(String))
 }
 
 /// An ask the character has out. It is held in the state while it is out, and the next message
@@ -81,12 +111,27 @@ pub type Kind {
     spend: item_charge.Spend,
     facts: shown.Facts,
   )
+  /// The player's map is asked to start the creature of a `!summon` (`map_message.Summon`):
+  /// the player stays in the world, and the answer is told as one system line.
+  Summoning(creature2_id: Creature2Id, level: Option(Int))
+  /// The player's map is asked to take the player out (`map_message.Leave`), after the unit's
+  /// leave (`unit_message.Leave`): `then` goes on once the map says `Left` and the old unit
+  /// has ended. The camp's place is saved before the ask; a map change saves nothing.
+  LeavingMap(then: AfterLeave)
+  /// The store is asked for the character a play loads or fills (`world_entry` `LoadCharacter`,
+  /// `FillCharges`). The entry's own state is the host's (`Waiting`'s `Joining` case).
+  Loading
+  /// The map is asked to take the character in (`map_message.Join`): a play's, or a map
+  /// change's after the old unit's end. The entry's own state is the host's.
+  Joining
 }
 
 /// How an ask ended, as the shell tells the character.
 pub type Outcome {
   /// The store answered.
   Answered(answer: store.Answer)
+  /// The map answered.
+  Mapped(answer: map_message.Outgoing)
   /// A process the ask did not ask answered.
   Misdirected
   /// The asked process was not running.
@@ -103,6 +148,13 @@ pub type Outcome {
 pub type Next {
   /// The answer is the ask's own: the rule of the kind reads it.
   Read(answer: store.Answer)
+  /// The map's answer, which the rule of the kind reads (`Summoning`, `LeavingMap`, `Joining`).
+  ReadMap(answer: map_message.Outgoing)
+  /// No map holds the player (the map was not running, or ended before it answered): the leave
+  /// is done, as if the map had said `Left`.
+  NoMapHolds
+  /// A summon the map did not answer: one system line says why, and the player goes on.
+  NotAnswered(text: String)
   /// There is no answer to read and the player goes on, with this line first; what follows the
   /// ask (`AfterSave`) is as if it had answered.
   WarnsAndGoesOn(level: LogLevel, text: String)
@@ -110,6 +162,10 @@ pub type Next {
   /// the player's place, unless the ask's own request did (a turn-in's: a later save would carry
   /// the log from before it, and the store may be committing it).
   Lost(text: String)
+  /// A process the connection waits for did not answer (a leave, a load, a join): the connection
+  /// ends with reason 8, logged as a warning, since a process that is slow or gone is not by
+  /// itself a bug of the server. Nothing is saved: nothing is held, or the place was.
+  Unanswered(text: String)
   /// The server began stopping: the connection stops waiting.
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
@@ -126,14 +182,59 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Buying(..)
     | Selling(..)
     | Granting(..)
-    | Spending(..) -> None
+    | Spending(..)
+    | Summoning(..)
+    | LeavingMap(..)
+    | Loading
+    | Joining -> None
+  }
+}
+
+/// Whether an end of the connection while `kind` is out saves the player's place: the kinds
+/// whose own request holds the place (a turn-in, a save), that leave the stay or that hold no
+/// player yet do not, since the last save stands; every other kind is a player in the world.
+pub fn end_saves(kind kind: Kind) -> Bool {
+  case kind {
+    TurningIn(..) | SavingPlace(..) | LeavingMap(..) | Loading | Joining ->
+      False
+    MovingItem(..)
+    | Buying(..)
+    | Selling(..)
+    | Granting(..)
+    | Spending(..)
+    | Summoning(..) -> True
   }
 }
 
 /// What the ask `kind` does at `outcome`.
 pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
+  case kind {
+    Summoning(..) -> next_of_the_map_or_entry(kind:, ask: Summon, outcome:)
+    LeavingMap(..) -> next_of_the_map_or_entry(kind:, ask: Leave, outcome:)
+    Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
+    Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
+    TurningIn(..)
+    | SavingPlace(..)
+    | MovingItem(..)
+    | Buying(..)
+    | Selling(..)
+    | Granting(..)
+    | Spending(..) -> next_of_the_store(kind:, outcome:)
+  }
+}
+
+/// The four asks of the map and of world entry, the only kinds `next_of_the_map_or_entry` takes.
+type MapOrEntry {
+  Summon
+  Leave
+  Load
+  Join
+}
+
+fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case outcome {
     StoppedWaiting -> Stopped
+    Mapped(..) -> not_asked(kind:)
     Answered(answer:) ->
       case answer {
         store.Unavailable ->
@@ -160,6 +261,60 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
   }
 }
 
+/// What the asks of the map and of world entry do at `outcome`, as `summon_answered`,
+/// `leave_answered` and `entry_answered` did: a map that is not running or ended before it
+/// answered leaves a summon "not summoned" and a leave done, any other ask ends the connection,
+/// and an answer none the ask asked for is the server's bug.
+fn next_of_the_map_or_entry(
+  kind kind: Kind,
+  ask ask: MapOrEntry,
+  outcome outcome: Outcome,
+) -> Next {
+  let who = case ask {
+    Load -> "the store"
+    Summon | Leave | Join -> "the map"
+  }
+  let absent = fn(why) {
+    let text = who <> " " <> why
+    case ask {
+      Summon -> NotAnswered(text:)
+      Load | Join | Leave -> Unanswered(text:)
+    }
+  }
+  case outcome {
+    StoppedWaiting -> Stopped
+    NotRunning ->
+      case ask {
+        Leave -> NoMapHolds
+        Summon | Load | Join -> absent("was not running")
+      }
+    EndedBeforeAnswer ->
+      case ask {
+        Leave -> NoMapHolds
+        Summon | Load | Join -> absent("ended before it answered")
+      }
+    NoAnswerInTime -> absent("gave no answer in time")
+    Misdirected -> not_asked(kind:)
+    Answered(answer:) ->
+      case ask, answer {
+        Load, store.ForWorld(..) -> Read(answer:)
+        Load, store.Unavailable | Join, store.Unavailable ->
+          Unanswered(text: "the store is unavailable")
+        Summon, _ | Leave, _ | Load, _ | Join, _ -> not_asked(kind:)
+      }
+    Mapped(answer:) ->
+      case ask, answer {
+        Summon, map_message.Summoned(..)
+        | Summon, map_message.NotSummoned(..)
+        | Leave, map_message.Left
+        | Join, map_message.Joined(..)
+        | Join, map_message.NotJoined(..)
+        -> ReadMap(answer:)
+        Summon, _ | Leave, _ | Load, _ | Join, _ -> not_asked(kind:)
+      }
+  }
+}
+
 /// What the ask is called in a line: the turn-in of its quest, the save, or the change that was
 /// not saved.
 fn what(kind kind: Kind) -> String {
@@ -173,6 +328,11 @@ fn what(kind kind: Kind) -> String {
       "dev command !currency " <> int.to_string(grant.currency_type_id)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
+    Summoning(creature2_id:, ..) ->
+      "dev command !summon " <> int.to_string(creature2_id.value)
+    LeavingMap(..) -> "the map's leave"
+    Loading -> "the load of the character"
+    Joining -> "the map's join"
   }
 }
 
@@ -204,6 +364,11 @@ fn not_asked(kind kind: Kind) -> Next {
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     Spending(..) -> asked_for(kind:, asked: "a spend")
+    Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
+    LeavingMap(..) ->
+      NotAsked(text: "the answer is none the leave of the map asked for")
+    Loading | Joining ->
+      NotAsked(text: "the answer is none world entry asked for")
   }
 }
 

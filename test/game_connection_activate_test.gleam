@@ -627,29 +627,28 @@ pub fn a_cast_go_firing_while_the_place_is_saving_is_taken_once_the_save_is_answ
     )
   let assert option.Some(_) = support.asked(saves)
     as "the save timer asks the store to save the place"
-  let #(saving, fired) =
-    list.fold(pending, #(saving, []), fn(so_far, due) {
-      let #(state, steps) = so_far
-      let #(state, taken) =
-        connection_support.at(
-          state:,
-          ms: due.0,
-          event: step.OwnEvent(step.TimerFired(due.1)),
-        )
-      #(state, [taken, ..steps])
-    })
-  assert list.all(fired, fn(taken) {
-    !support.stops(taken)
-    && connection_support.written_ids(taken) == []
-    && support.logs_of(step: taken, level: step.LogError) == []
-  })
-    as "the cast's timers firing while the place saves end nothing and write nothing yet"
+  // The cast's two timers fire while the save is out: the shell takes neither, and they are
+  // taken after its answer, in the order they fired.
   let #(_, answered) =
-    connection_support.answer(
-      state: saving,
-      taken: saves,
-      outcome: connection_support.place_saved(),
+    connection_support.taken_after(
+      answered: connection_support.answer(
+        state: saving,
+        taken: saves,
+        outcome: connection_support.place_saved(),
+      ),
+      arrived: list.map(pending, fn(due) {
+        fn(state) {
+          connection_support.at(
+            state:,
+            ms: due.0,
+            event: step.OwnEvent(step.TimerFired(due.1)),
+          )
+        }
+      }),
     )
+  assert !support.stops(answered)
+    && support.logs_of(step: answered, level: step.LogError) == []
+    as "the cast's timers that fired while the place saved end nothing"
   assert connection_support.written_ids(answered) == [0x07F4, 0x07FE]
     as "once the save is answered the second go and the finish are written, as at 2999 and 3000 ms"
 }

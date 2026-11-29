@@ -670,12 +670,12 @@ pub fn leaving_cancels_the_timer_and_saves_no_item_time_test() -> Nil {
     as "leaving the world cancels the item expiry timer with the others"
 }
 
-pub fn a_firing_in_a_busy_status_is_held_until_it_ends_test() -> Nil {
+pub fn a_firing_that_arrives_while_the_connection_waits_on_the_store_is_taken_after_the_answer_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- with_timed_rows
   // The moment of g104 (a stack of 10 in slot 3) comes at 30,000 ms, while the connection waits
-  // on the store in each status that returns the player to the world: the firing is held, and
-  // taken once the answer has put the player back.
+  // on the store in each ask that returns the player to the world: the firing waits in the
+  // mailbox (`ask_test`) and is taken once the answer has put the player back.
   // SpendingCharge and TurningIn are tried in `game_connection_item_charges_test` and
   // `game_connection_quest_turn_in_test`, whose scenes they need.
   let stack =
@@ -694,26 +694,28 @@ pub fn a_firing_in_a_busy_status_is_held_until_it_ends_test() -> Nil {
     }
   }
   let held_while = fn(state, taken, answer, why) {
-    let #(state, firing) =
-      item_expiry_support.fired_at(
-        state:,
-        timer: item_expiry_support.timer,
-        after_ms: 30_000,
-      )
-    assert support.asked(firing) == None
-      && game_connection_support.written_ids(firing) == []
-      as { why <> ": the firing is held, so nothing is asked or written" }
     let #(_, answered) =
-      item_expiry_support.answered_at(
-        state:,
-        taken:,
-        outcome: answer,
-        after_ms: 30_500,
+      game_connection_support.taken_after(
+        answered: item_expiry_support.answered_at(
+          state:,
+          taken:,
+          outcome: answer,
+          after_ms: 30_500,
+        ),
+        arrived: [
+          fn(state) {
+            item_expiry_support.fired_at(
+              state:,
+              timer: item_expiry_support.timer,
+              after_ms: 30_500,
+            )
+          },
+        ],
       )
     assert delete_asked(answered)
       as {
         why
-        <> ": once the answer has returned the player to the world, the held firing asks for the delete"
+        <> ": the firing that arrived during the ask is taken after its answer and asks for the delete"
       }
   }
   // MovingItem: a split's ask is out.
