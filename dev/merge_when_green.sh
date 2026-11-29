@@ -15,15 +15,19 @@
 # work (untracked files are removed; ignored ones stay) and its build/ stays warm. A fresh
 # worktree builds cold, and ./check fast (its fast budget, which includes the gap tests) is
 # stopped as hung at 3 times that.
-# One run at a time uses it: the lock is a symlink beside it to the holder's pid, and a second
-# run waits for it (one line on stderr naming the holder), checking the pid with kill -0 and
-# taking the lock over when its run is gone, then runs its own list. A run changes no branch, file or worktree of the caller's, except that the fetch updates
-# origin/main and origin/<branch> in the caller's repository and the merge worktree is
+# One run at a time uses it: dev/merge_lock.py holds an flock on the file beside it for the
+# run's whole life (the operating system frees it when the run dies, SIGKILL included), and a
+# second run waits for it (a line on stderr naming the holder's pid), up to
+# MERGE_WHEN_GREEN_LOCK_SECONDS (default 3600), then stops naming the holder. Before it waits,
+# every listed pull request is read, so a closed or mistyped number fails at once. Each gh and git
+# call is stopped after MERGE_WHEN_GREEN_CALL_SECONDS (default 300). A run changes no branch, file or worktree of the caller's, except that the fetch updates
+# # origin/main and origin/<branch> in the caller's repository and the merge worktree is
 # registered in its .git. Then, until it merges or stops:
 #
 # For each pull request in turn:
 #
-#   0. A draft is marked ready (`gh pr ready P`) first.
+#   0. The pull request is read; once origin/<branch> is its head, a draft is marked ready
+#      (`gh pr ready P`), so a run that stops before that leaves a draft as it was.
 #   1. origin/main is fetched. A branch that holds origin/main has had CI on exactly that
 #      combination (CI tests the head merged with main), so nothing is merged in; otherwise
 #      origin/main is merged into the worktree's copy of the branch, `./check fast` runs
@@ -39,7 +43,7 @@
 # line lists them), and exit 1, in one of two states.
 #
 # Nothing of this run is pushed (the branch is as it was) when:
-#   - the pull request is not open on main, or origin/<branch> is not its head;
+#   - the pull request is not open on main, is listed twice, or origin/<branch> is not its head;
 #   - the merge of origin/main conflicts (the files are named; the merge is aborted);
 #   - `./check fast` fails after the merge of main;
 #   - the push is refused (the branch moved);
@@ -61,6 +65,7 @@ set -euo pipefail
 
 number=
 rest=
+is_draft=
 
 die() {
   echo "merge_when_green: ${number:+pull request $number: }$*${rest:+; not merged: $rest}" >&2
@@ -76,42 +81,54 @@ repository=$(cd "$here/.." && pwd)
 poll_seconds=${MERGE_WHEN_GREEN_POLL_SECONDS:-5}
 work=${MERGE_WHEN_GREEN_WORKTREE:-$HOME/.genesis-prime/merge-worktree}
 lock="$work.lock"
+lock_seconds=${MERGE_WHEN_GREEN_LOCK_SECONDS:-3600}
+call_seconds=${MERGE_WHEN_GREEN_CALL_SECONDS:-300}
 max_merges=3
 errors=
 
-# take_lock: makes the lock (a symlink to this run's pid, so its content appears with it),
-# waiting while another run's pid is alive; a lock whose run is gone is taken over.
-take_lock() {
-  local holder told=
-  mkdir -p "$(dirname "$work")"
-  until ln -s "$$" "$lock" 2>/dev/null; do
-    holder=$(readlink "$lock" || true)
-    if [[ -n $holder ]] && kill -0 "$holder" 2>/dev/null; then
-      [[ $holder == "$told" ]] || echo "merge_when_green: waiting for another run (pid $holder) to leave $work" >&2
-      told=$holder
-      sleep "$poll_seconds"
-    else
-      rm -f "$lock"
-    fi
-  done
+# bounded: runs a command, stopping it after call_seconds so a hung gh or git cannot hold the lock.
+bounded() {
+  local pid watcher status=0
+  "$@" &
+  pid=$!
+  { sleep "$call_seconds"; echo "merge_when_green: stopped after $call_seconds s: $*" >&2; kill "$pid"; } &
+  watcher=$!
+  wait "$pid" || status=$?
+  pkill -P "$watcher" 2>/dev/null || true
+  kill "$watcher" 2>/dev/null || true
+  wait "$watcher" 2>/dev/null || true
+  return "$status"
 }
+gh() { bounded command gh "$@"; }
+git() { bounded command git "$@"; }
 
-# open_pull_request: reads the pull request, and marks a draft ready.
-open_pull_request() {
+# read_pull_request: reads the pull request in $number into branch, head and is_draft.
+read_pull_request() {
   local view state base draft=
   view=$(gh pr view "$number" --json state,baseRefName,headRefName,headRefOid,isDraft \
     --jq '[.state, .baseRefName, .headRefName, .headRefOid, .isDraft] | join(" ")') \
     || die "gh pr view failed"
   read -r state base branch head draft <<<"$view"
   [[ $state == OPEN && $base == main ]] || die "it is $state on $base, not open on main"
-  if [[ $draft == true ]]; then
-    gh pr ready "$number" || die "gh pr ready failed"
-  fi
+  is_draft=$draft
+}
+
+# take_lock: runs this script again, holding the lock, after every listed pull request has been read.
+take_lock() {
+  local seen=" "
+  for number; do
+    [[ $seen != *" $number "* ]] || die "it is listed twice"
+    seen+="$number "
+    read_pull_request
+  done
+  mkdir -p "$(dirname "$work")"
+  MERGE_WHEN_GREEN_LOCKED=1 exec python3.13 -I "$here/merge_lock.py" "$lock" "$lock_seconds" "$poll_seconds" \
+    -- bash "${BASH_SOURCE[0]}" "$@"
 }
 
 cleanup() {
   pkill -P $$ 2>/dev/null || true
-  rm -f "$lock" ${errors:+"$errors"}
+  rm -f ${errors:+"$errors"}
 }
 
 fetch() {
@@ -191,11 +208,14 @@ prepare_worktree() {
 merge_one() {
   local up_to_date merges=0
   errors=
-  open_pull_request
+  read_pull_request
   fetch
   prepare_worktree
   [[ $(git -C "$work" rev-parse HEAD) == "$head" ]] \
     || die "origin/$branch is not its head; fetch again and rerun"
+  if [[ $is_draft == true ]]; then
+    gh pr ready "$number" || die "gh pr ready failed"
+  fi
 
   if holds_main; then up_to_date=true; else up_to_date=false; fi
   while true; do
@@ -216,7 +236,7 @@ merge_one() {
   echo "merge_when_green: pull request $number merged at head ${head:0:9}"
 }
 
-take_lock
+[[ -n ${MERGE_WHEN_GREEN_LOCKED:-} ]] || take_lock "$@"
 trap cleanup EXIT
 while (($# > 0)); do
   number=$1

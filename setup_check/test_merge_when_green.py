@@ -43,6 +43,7 @@ if str(HERE) not in sys.path:
 from plant_support import NEXT_LINE  # noqa: E402
 
 SCRIPT = HERE.parent / "dev" / "merge_when_green.sh"
+LOCK_HELPER = HERE.parent / "dev" / "merge_lock.py"
 
 RUNNABLE = shutil.which("bash") is not None and shutil.which("git") is not None
 
@@ -98,13 +99,14 @@ GH_STUB = """#!/bin/bash
 echo "gh $*" >> "$PLANT_DIR/calls"
 number=$3
 planted="$PLANT_DIR/prs/$number"
+[ -n "$PLANT_HANG" ] && exec sleep 30
 case "$1 $2" in
   "pr view")
     case "$*" in
       *baseRefName*)
         if [ -f "$planted" ]; then
-          read -r branch head draft < "$planted"
-          echo "OPEN main $branch $head $draft"
+          read -r branch head draft state < "$planted"
+          echo "${state:-OPEN} main $branch $head $draft"
         else
           echo "OPEN main $PLANT_BRANCH $(cat "$PLANT_DIR/head")"
         fi ;;
@@ -146,7 +148,7 @@ def steps(calls: list[str]) -> list[str]:
 @unittest.skipUnless(RUNNABLE, "merge_when_green.sh needs bash and git")
 class MergeWhenGreenTest(unittest.TestCase):
     def merge(
-        self, ancestry: list[str], *, existing: bool = False, lock_pid: int | None = None, **plant: str,
+        self, ancestry: list[str], *, existing: bool = False, **plant: str,
     ) -> subprocess.CompletedProcess:
         directory = tempfile.TemporaryDirectory(prefix="genesis-merge-when-green-")
         self.addCleanup(directory.cleanup)
@@ -160,12 +162,11 @@ class MergeWhenGreenTest(unittest.TestCase):
             worktree.mkdir()
             (worktree / ".git").touch()
             executable(worktree / "check", CHECK_STUB)
-        if lock_pid is not None:
-            os.symlink(str(lock_pid), root / "merge-worktree.lock")
         executable(root / "bin" / "git", GIT_STUB)
         executable(root / "bin" / "gh", GH_STUB)
         executable(root / "repository" / "dev" / "pr_wait.sh", PR_WAIT_STUB)
         shutil.copyfile(SCRIPT, root / "repository" / "dev" / "merge_when_green.sh")
+        shutil.copyfile(LOCK_HELPER, root / "repository" / "dev" / "merge_lock.py")
         environment = {
             "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "PLANT_DIR": str(state), "PLANT_BRANCH": BRANCH,
             "MERGE_WHEN_GREEN_POLL_SECONDS": "0", "MERGE_WHEN_GREEN_WORKTREE": str(worktree),
@@ -190,7 +191,6 @@ class MergeWhenGreenTest(unittest.TestCase):
         self.assertFalse(any("worktree remove" in c for c in done.calls), done.calls)
         self.assertTrue(done.worktree.exists())
         self.assertEqual(list(done.caller.iterdir()), [], "the caller's folder was touched")
-        self.assertFalse((done.root / "merge-worktree.lock").is_symlink(), "the lock was left")
         self.assertEqual(sorted(p.name for p in done.root.iterdir() if p.name.startswith("merge-when-green")), [])
 
     def test_a_branch_that_holds_main_and_has_green_ci_merges_without_a_merge_of_main(self):
@@ -268,14 +268,15 @@ class MergeWhenGreenTest(unittest.TestCase):
         self.assertFalse(any(c.startswith("gh pr merge") for c in done.calls), done.calls)
         self.assert_worktree_kept_and_reset(done)
 
-    def test_a_lock_left_by_a_run_that_is_gone_is_taken_over(self):
-        gone = subprocess.Popen(["true"])
-        gone.wait()
-        done = self.merge(["yes"], existing=True, lock_pid=gone.pid)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(steps(done.calls), ["reset", "wait", "merge"])
-        self.assert_worktree_kept_and_reset(done)
 
+HOLDER = """
+import fcntl, os, sys, time
+descriptor = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT)
+fcntl.flock(descriptor, fcntl.LOCK_EX)
+os.write(descriptor, f"{os.getpid()}\\n".encode())
+print("held", flush=True)
+time.sleep(120)
+"""
 
 QUEUE_WAIT_STUB = """#!/bin/bash
 echo "pr_wait $*" >> "$PLANT_DIR/calls"
@@ -320,17 +321,30 @@ class MergeWhenGreenQueueTest(unittest.TestCase):
         self.dev = self.root / "repository" / "dev"
         executable(self.dev / "pr_wait.sh", QUEUE_WAIT_STUB)
         shutil.copyfile(SCRIPT, self.dev / "merge_when_green.sh")
+        shutil.copyfile(LOCK_HELPER, self.dev / "merge_lock.py")
         self.environment = {
             "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "PLANT_DIR": str(self.state),
             "MERGE_WHEN_GREEN_POLL_SECONDS": "0",
             "MERGE_WHEN_GREEN_WORKTREE": str(self.root / "merge-worktree"), "TMPDIR": str(self.root),
         }
 
-    def plant(self, *numbers: int, draft: tuple[int, ...] = ()) -> None:
+    def plant(self, *numbers: int, draft: tuple[int, ...] = (), closed: tuple[int, ...] = ()) -> None:
         for number in numbers:
             (self.state / "prs" / str(number)).write_text(
-                f"jimd/{number}-step head-of-{number} {'true' if number in draft else 'false'}\n"
+                f"jimd/{number}-step head-of-{number} {'true' if number in draft else 'false'}"
+                f" {'CLOSED' if number in closed else 'OPEN'}\n"
             )
+
+    def hold_lock(self) -> subprocess.Popen:
+        """A live process holding the lock, as a run inside the worktree does."""
+        holder = subprocess.Popen(
+            [sys.executable, "-I", "-c", HOLDER, str(self.root / "merge-worktree.lock")],
+            stdout=subprocess.PIPE, text=True,
+        )
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        self.assertEqual(holder.stdout.readline().strip(), "held")
+        return holder
 
     def start(self, *numbers: int, **plant: str) -> subprocess.Popen:
         return subprocess.Popen(
@@ -372,7 +386,7 @@ class MergeWhenGreenQueueTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertEqual(self.words(), ["wait 1", "merge 1", "wait 2"])
         self.assertRegex(done.stderr, r"pull request 2\b.*unit-tests")
-        self.assertFalse(any(re.search(r" 3\b", call) for call in self.calls()), self.calls())
+        self.assertFalse(any(re.search(r"pr_wait 3|jimd/3-step|pr (merge|ready) 3", call) for call in self.calls()), self.calls())
 
     def test_a_draft_pull_request_is_marked_ready_before_it_is_merged(self):
         self.plant(1, 2, draft=(2,))
@@ -410,13 +424,76 @@ class MergeWhenGreenQueueTest(unittest.TestCase):
         second = self.start(2, MERGE_WHEN_GREEN_POLL_SECONDS="0.05")
         time.sleep(1)
         self.assertIsNone(second.poll(), "the second run ended while the first held the worktree")
-        self.assertFalse(any(re.search(r" 2\b", call) for call in self.calls()), self.calls())
+        self.assertFalse(any(re.search(r"pr_wait 2|jimd/2-step|pr (merge|ready) 2", call) for call in self.calls()), self.calls())
         (self.state / "hold").unlink()
         first_out, first_err = first.communicate(timeout=60)
         second_out, second_err = second.communicate(timeout=60)
         self.assertEqual(first.returncode, 0, first_err)
         self.assertEqual(second.returncode, 0, second_err)
         self.assertEqual(self.words(), ["wait 1", "merge 1", "wait 2", "merge 2"])
+
+    def test_runs_started_together_on_a_lock_whose_holder_was_killed_are_never_inside_together(self):
+        for trial in range(40):
+            self.plant(1, 2, 3)
+            shutil.rmtree(self.state / "waiting", ignore_errors=True)
+            (self.state / "overlaps").unlink(missing_ok=True)
+            holder = self.hold_lock()
+            holder.kill()
+            holder.wait()
+            runs = [self.start(number, MERGE_WHEN_GREEN_POLL_SECONDS="0.01") for number in (1, 2, 3)]
+            for run in runs:
+                _, err = run.communicate(timeout=60)
+                self.assertEqual(run.returncode, 0, f"trial {trial}: {err}")
+            self.assertFalse((self.state / "overlaps").exists(), f"trial {trial}: two runs inside at once")
+            self.assertEqual(sorted(w for w in self.words() if w.startswith("merge")), ["merge 1", "merge 2", "merge 3"])
+            (self.state / "calls").unlink()
+
+    def test_a_run_that_waits_for_the_lock_longer_than_its_limit_stops_and_names_the_holder(self):
+        self.plant(1)
+        holder = self.hold_lock()
+        done = self.run_list(1, MERGE_WHEN_GREEN_LOCK_SECONDS="1", MERGE_WHEN_GREEN_POLL_SECONDS="0.1")
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertRegex(done.stderr, rf"still held by pid {holder.pid} after 1 s")
+        self.assertNotIn("pr_wait 1", self.calls())
+
+    def test_a_gh_call_that_hangs_is_stopped_after_its_limit_so_the_lock_is_freed(self):
+        self.plant(1)
+        started = time.monotonic()
+        done = self.run_list(1, PLANT_HANG="1", MERGE_WHEN_GREEN_CALL_SECONDS="1")
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertIn("stopped after 1 s: command gh pr view", done.stderr)
+        self.assertNotIn("pr_wait 1", self.calls())
+
+    def test_a_closed_pull_request_fails_at_once_while_another_run_holds_the_lock(self):
+        self.plant(1, closed=(1,))
+        self.hold_lock()
+        done = self.run_list(1, MERGE_WHEN_GREEN_LOCK_SECONDS="3", MERGE_WHEN_GREEN_POLL_SECONDS="0.1")
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn("pull request 1: it is CLOSED on main", done.stderr)
+        self.assertNotIn("waiting for another run", done.stderr)
+
+    def test_a_number_listed_twice_fails_before_anything_is_merged(self):
+        self.plant(1, 2)
+        done = self.run_list(1, 2, 1)
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn("pull request 1: it is listed twice", done.stderr)
+        self.assertEqual(self.words(), [])
+
+    def test_a_later_pull_request_merges_main_in_checks_pushes_and_waits_again(self):
+        self.plant(1, 2)
+        (self.state / "ancestry").write_text("yes\nyes\nno\nyes\n")
+        done = self.run_list(1, 2)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        names = [
+            (r"^pr_wait (\d)$", r"wait \1"), (r"^gh pr merge (\d) ", r"merge \1"), (r" merge --no-edit ", "merge-main"),
+            (r"^check fast$", "check"), (r" push ", "push"),
+        ]
+        kept = [
+            re.sub(r"^.*$", word, call) if "\\" not in word else re.sub(pattern + r".*$", word, call)
+            for call in self.calls() for pattern, word in names if re.search(pattern, call)
+        ]
+        self.assertEqual(kept, ["wait 1", "merge 1", "merge-main", "check", "push", "wait 2", "merge 2"])
 
 
 GIT_ENVIRONMENT = {
@@ -481,6 +558,7 @@ class MergeWhenGreenOnRealGitTest(unittest.TestCase):
         executable(self.root / "bin" / "gh", REAL_GH_STUB)
         executable(self.clone / "dev" / "pr_wait.sh", PR_WAIT_STUB)
         shutil.copyfile(SCRIPT, self.clone / "dev" / "merge_when_green.sh")
+        shutil.copyfile(LOCK_HELPER, self.clone / "dev" / "merge_lock.py")
 
     def git(self, *args: str, cwd: Path) -> str:
         done = subprocess.run(
