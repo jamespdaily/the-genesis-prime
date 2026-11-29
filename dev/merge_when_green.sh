@@ -91,10 +91,15 @@ bounded() {
   local pid watcher status=0
   "$@" &
   pid=$!
-  { sleep "$call_seconds"; echo "merge_when_green: stopped after $call_seconds s: $*" >&2; kill "$pid"; } &
+  {
+    sleep "$call_seconds" &
+    trap 'kill $!; exit 0' TERM
+    wait $!
+    echo "merge_when_green: stopped after $call_seconds s: $*" >&3
+    kill "$pid"
+  } 3>&2 2>/dev/null &
   watcher=$!
   wait "$pid" || status=$?
-  pkill -P "$watcher" 2>/dev/null || true
   kill "$watcher" 2>/dev/null || true
   wait "$watcher" 2>/dev/null || true
   return "$status"

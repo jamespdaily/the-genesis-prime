@@ -422,7 +422,7 @@ class MergeWhenGreenQueueTest(unittest.TestCase):
             time.sleep(0.1)
         self.assertIn("pr_wait 1", self.calls(), "the first run never reached its wait")
         second = self.start(2, MERGE_WHEN_GREEN_POLL_SECONDS="0.05")
-        time.sleep(1)
+        self.assertIn("waiting for another run", second.stderr.readline(), "the second run never reached its wait")
         self.assertIsNone(second.poll(), "the second run ended while the first held the worktree")
         self.assertFalse(any(re.search(r"pr_wait 2|jimd/2-step|pr (merge|ready) 2", call) for call in self.calls()), self.calls())
         (self.state / "hold").unlink()
