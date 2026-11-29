@@ -234,6 +234,7 @@ genesis_prime/shared/quest_view shared
 genesis_prime/shared/random_stat_word shared
 genesis_prime/shared/rating shared
 genesis_prime/shared/server_proxy shared
+genesis_prime/shared/shield shared
 genesis_prime/shared/sight shared
 genesis_prime/shared/spell_area shared
 genesis_prime/shared/spell_effect shared
@@ -255,6 +256,7 @@ genesis_prime/shared/unit_state shared
 genesis_prime/shared/worn_visual shared
 genesis_prime/sitting root
 genesis_prime/step platform
+genesis_prime/step/asking platform
 genesis_prime/step/runtime platform
 genesis_prime/step/timer platform
 genesis_prime/step/watch platform

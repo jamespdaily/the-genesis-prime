@@ -240,6 +240,7 @@ import genesis_prime/shared/heal_parts
 import genesis_prime/shared/hit.{type Defence, type Rolls}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/rating.{type Formulas}
+import genesis_prime/shared/shield as shared_shield
 import genesis_prime/shared/strike_tell.{type Tell, Answered}
 import genesis_prime/shared/unit_news.{type News}
 import genesis_prime/shared/unit_properties.{type Properties}
@@ -291,21 +292,7 @@ pub type Regeneration {
     health_tick_ms: Int,
     /// The shield's, or none for a player with no shield item, whose shield has no
     /// clock.
-    shield: Option(ShieldRegeneration),
-  )
-}
-
-/// The numbers a shield regenerates by.
-pub type ShieldRegeneration {
-  ShieldRegeneration(
-    /// ShieldRegenPct: the share of the maximum shield a shield tick adds.
-    percent: Float,
-    /// ShieldRebootTime: the wait after a blow before the shield regenerates, in
-    /// milliseconds.
-    reboot_ms: Int,
-    /// ShieldTickTime (UnitProperty2 177): the time between shield ticks, in
-    /// milliseconds.
-    tick_ms: Int,
+    shield: Option(shared_shield.Regeneration),
   )
 }
 
@@ -496,8 +483,8 @@ pub fn regeneration(
 fn shield_regeneration(
   item item: item_property.Shield,
   properties properties: Properties,
-) -> ShieldRegeneration {
-  ShieldRegeneration(
+) -> shared_shield.Regeneration {
+  shared_shield.Regeneration(
     percent: item.regen_percent,
     reboot_ms: item.reboot_time_ms,
     tick_ms: shield_tick_ms(properties:),
@@ -534,7 +521,7 @@ pub fn properties_changed(
 ) -> #(Life, List(Effect)) {
   let shield =
     option.map(life.regeneration.shield, fn(shield) {
-      ShieldRegeneration(..shield, tick_ms: shield_tick_ms(properties:))
+      shared_shield.Regeneration(..shield, tick_ms: shield_tick_ms(properties:))
     })
   properties_followed(life:, properties:, shield:)
 }
@@ -569,7 +556,7 @@ pub fn gear_changed(
 fn properties_followed(
   life life: Life,
   properties properties: Properties,
-  shield shield: Option(ShieldRegeneration),
+  shield shield: Option(shared_shield.Regeneration),
 ) -> #(Life, List(Effect)) {
   let max_health =
     float.round(unit_properties.value(
@@ -577,7 +564,7 @@ fn properties_followed(
       property: unit_properties.base_health,
     ))
   let max_shield =
-    float.round(unit_properties.value(
+    shared_shield.maximum_of(property: unit_properties.value(
       properties:,
       property: unit_properties.shield_capacity_max,
     ))
@@ -1233,7 +1220,7 @@ fn shield_rebooted(life life: Life) -> #(Life, List(Effect)) {
     Idle -> []
   }
   case life.regeneration.shield, life.shield < life.max_shield {
-    Some(ShieldRegeneration(reboot_ms:, ..)), True -> #(
+    Some(shared_shield.Regeneration(reboot_ms:, ..)), True -> #(
       Life(..life, shield_clock: Running),
       list.append(cancel, [
         StartTimer(timer: shield_timer, after_ms: reboot_ms),
@@ -1265,13 +1252,14 @@ fn shield_ticked(life life: Life) -> #(Life, List(Effect)) {
 /// below its maximum.
 fn shield_gained(
   life life: Life,
-  regeneration regeneration: ShieldRegeneration,
+  regeneration regeneration: shared_shield.Regeneration,
 ) -> #(Life, List(Effect)) {
-  let share =
-    int.to_float(life.max_shield) *. regeneration.percent
-    |> float.truncate
-    |> int.max(1)
-  let shield = int.min(life.shield + share, life.max_shield)
+  let shield =
+    shared_shield.ticked(
+      shield: life.shield,
+      max_shield: life.max_shield,
+      percent: regeneration.percent,
+    )
   let life = Life(..life, shield:)
   let #(life, timers) = case shield < life.max_shield {
     True -> #(Life(..life, shield_clock: Running), [

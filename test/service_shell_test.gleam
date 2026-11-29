@@ -31,11 +31,11 @@ import genesis_prime/login/guid
 import genesis_prime/service
 import genesis_prime/service/shell as service_shell
 import genesis_prime/step.{
-  type Address, type Event, type NoAsk, type ServiceEffect, type ServiceEvent,
-  type ServiceInput, type Step, Asked, CallerId, Connection, ConnectionId,
-  Creature, CreatureNotStarted, Effects, Input, Now, OwnEffect, OwnEvent, Reply,
-  Rule, Send, ServiceTimerFired, Sessions, Started, Stop, Stopping, TimerId,
-  Told, WatchEnded, WatchId,
+  type Address, type Event, type NoAsk, type QuietServiceInput,
+  type ServiceEffect, type ServiceEvent, type Step, Asked, CallerId, Connection,
+  ConnectionId, Creature, CreatureNotStarted, Effects, Input, Now, OwnEffect,
+  OwnEvent, Reply, Rule, Send, ServiceTimerFired, Sessions, Started, Stop,
+  Stopping, TimerId, Told, WatchEnded, WatchId,
 }
 import genesis_prime/step/runtime
 import genesis_prime/store.{AccountId}
@@ -457,7 +457,7 @@ pub fn a_message_no_selector_takes_is_dropped_and_logged_by_its_kind_and_the_ser
 fn inputs_when_queued(
   first first: gate_rule.Message,
   then second: gate_rule.Message,
-) -> List(Event(ServiceEvent(gate_rule.Message))) {
+) -> List(Event(ServiceEvent(gate_rule.Message, step.NoAnswer))) {
   let gate = process.new_name("gate")
   let observed = process.new_subject()
   let tree =
@@ -543,7 +543,7 @@ fn hand_off_child(
   observed observed: Option(
     Subject(
       #(
-        Event(ServiceEvent(hand_off.Message)),
+        Event(ServiceEvent(hand_off.Message, step.NoAnswer)),
         Step(NoAsk, ServiceEffect(hand_off.Answer)),
       ),
     ),
@@ -554,6 +554,7 @@ fn hand_off_child(
   service_shell.supervised(
     name:,
     settings: service_shell.Settings(
+      directory: service.no_asks,
       rule: case observed {
         Some(observed) ->
           Rule(..rule, step: fn(state, input) {
@@ -587,10 +588,13 @@ fn unnamed_hand_off(
 ) -> service_shell.Settings(
   Nil,
   hand_off.State,
+  step.NoAsk,
   hand_off.Message,
+  step.NoAnswer,
   hand_off.Answer,
 ) {
   service_shell.Settings(
+    directory: service.no_asks,
     rule: hand_off.rule(),
     reach: service.watch_only(locate: fn(_address) { Error(Nil) }),
     shutdown_ms: 1000,
@@ -667,6 +671,7 @@ pub fn a_service_found_at_an_address_is_found_there_when_its_first_step_sends_te
   let sent = process.new_subject()
   let settings =
     service_shell.Settings(
+      directory: service.no_asks,
       rule: Rule(
         name: "found at",
         settings: Nil,
@@ -681,6 +686,7 @@ pub fn a_service_found_at_an_address_is_found_there_when_its_first_step_sends_te
             | OwnEvent(CreatureNotStarted(..))
             | OwnEvent(Asked(..))
             | OwnEvent(Told(..))
+            | OwnEvent(step.ServiceAnswered(..))
             | WatchEnded(..)
             | Stopping(..) -> #(state, Effects([]))
           }
@@ -720,7 +726,7 @@ pub fn a_service_found_at_an_address_is_found_there_when_its_first_step_sends_te
 
 /// What a service of the clock rule is asked, and what it answers with.
 type Clocked =
-  ServiceInput(clock_rule.Command)
+  QuietServiceInput(clock_rule.Command)
 
 /// A service of the clock rule that takes its time from `time`, tells `sink` each
 /// input it takes that is not an ask, finds a creature's address at `target` and
@@ -732,6 +738,7 @@ fn clocked(
 ) -> Subject(service.Call(clock_rule.Command, Clocked)) {
   let assert Ok(started) =
     service_shell.start_unnamed(service_shell.Settings(
+      directory: service.no_asks,
       rule: Rule(
         name: "clock",
         settings: Nil,
@@ -793,6 +800,7 @@ pub fn a_service_given_a_time_takes_each_inputs_now_from_it_test() -> Nil {
   let time =
     service_shell.ServiceTime(
       clock: fn() { the_clocks_now },
+      node_monotonic_ms: driven_time.service_time(driven).node_monotonic_ms,
       schedule: driven_time.service_time(driven).schedule,
     )
   let service = clocked(time:, sink:, target:)

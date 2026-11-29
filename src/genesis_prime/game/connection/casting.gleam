@@ -2197,6 +2197,12 @@ pub fn creature_news_frames(
         connection_frames.death_state_frame(unit_id:, dead: True),
       ),
     ]
+    unit_news.Shield(shield:) -> [
+      connection_state.to_client(
+        session,
+        connection_frames.shield_frame(unit_id:, shield:),
+      ),
+    ]
     unit_news.CameBack
     | unit_news.DeathLogged
     | unit_news.CameBackLogged
@@ -2217,7 +2223,6 @@ pub fn creature_news_frames(
     | unit_news.Targeting(..)
     | unit_news.Threat(..)
     | unit_news.CombatState(..)
-    | unit_news.Shield(..)
     | unit_news.CrowdControlApplied(..)
     | unit_news.CrowdControlEnded(..)
     | unit_news.CasterRestrictionApplied(..)

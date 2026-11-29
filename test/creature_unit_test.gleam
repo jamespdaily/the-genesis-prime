@@ -63,6 +63,7 @@ pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -
       spawn: beast,
       unit_id: 0x1001,
       health: 52,
+      shield: option.None,
       interrupt_armor: option.None,
       server_time_estimate_start: 0,
     )
@@ -96,6 +97,7 @@ pub fn a_turret_creature_is_created_as_unit_type_13_test() -> Nil {
       spawn: sim_turret,
       unit_id: 0x1001,
       health: 52,
+      shield: option.None,
       interrupt_armor: option.None,
       server_time_estimate_start: 0,
     )
@@ -128,6 +130,7 @@ pub fn a_turret_create_carries_stat_15_like_any_creature_test() -> Nil {
       spawn: sim_turret,
       unit_id: 0x1001,
       health: 52,
+      shield: option.None,
       interrupt_armor: option.None,
       server_time_estimate_start: 0,
     )
@@ -160,6 +163,7 @@ pub fn a_recorded_health_is_sent_as_stat_0_and_as_base_health_test() -> Nil {
       spawn: beast,
       unit_id: 0x1001,
       health: 300,
+      shield: option.None,
       interrupt_armor: option.None,
       server_time_estimate_start: 0,
     )
@@ -185,6 +189,7 @@ pub fn a_creatures_current_armor_is_stat_21_of_its_0x262_and_no_armor_adds_no_st
       spawn: beast,
       unit_id: 0x1001,
       health: 52,
+      shield: option.None,
       interrupt_armor: armor,
       server_time_estimate_start: 0,
     )
@@ -201,6 +206,41 @@ pub fn a_creatures_current_armor_is_stat_21_of_its_0x262_and_no_armor_adds_no_st
     as "a creature with no armor or infinite armor sends no stat 21"
 }
 
+pub fn a_creatures_current_shield_is_stat_20_of_its_0x262_and_no_shield_adds_no_stat_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `opcode.0x938`: the create's stat list sets stat 20, the same stat a 0x938 changes (the
+  // player's create sends it the same way, `unit_fields.shield_stat`). The client's own start is
+  // 0 (`creature.shield_max`), so a creature with a shield must send it.
+  let beast = spawn_support.battle_beast(number: 1, x: 0.0)
+  let create = fn(shield) {
+    creature_unit.create(
+      spawn: beast,
+      unit_id: 0x1001,
+      health: 52,
+      shield:,
+      interrupt_armor: option.None,
+      server_time_estimate_start: 0,
+    )
+  }
+  let read = fn(shield) {
+    let assert Ok(body) = unit_create_creature.encode(create(shield))
+      as "the creature's 0x262 encodes"
+    let assert Ok(decoded) = unit_create_creature.decode(body) as "and decodes"
+    decoded
+  }
+  assert unit_fields.stat(tail: read(option.Some(58)).tail, stat_id: 20)
+    == Ok(58)
+    as "a shield of 58 is stat 20"
+  assert unit_fields.stat(tail: read(option.Some(58)).tail, stat_id: 0)
+    == Ok(52)
+    as "health is still sent"
+  assert unit_fields.stat(tail: read(option.Some(0)).tail, stat_id: 20) == Ok(0)
+    as "a corpse of a creature with a shield sends stat 20 of 0"
+  assert unit_fields.stat(tail: create(option.None).tail, stat_id: 20)
+    == Error(Nil)
+    as "a creature with no shield adds no stat"
+}
+
 pub fn a_vendor_is_created_with_create_flag_4_test() -> Nil {
   use <- owned_test.run(5000)
   // `opcode.0x262.vendor_flag`: bit 4 of the flags byte marks a vendor, and the
@@ -213,6 +253,7 @@ pub fn a_vendor_is_created_with_create_flag_4_test() -> Nil {
       spawn:,
       unit_id: 0x1001,
       health: 52,
+      shield: option.None,
       interrupt_armor: option.None,
       server_time_estimate_start: 0,
     )

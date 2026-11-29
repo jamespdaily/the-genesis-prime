@@ -357,6 +357,7 @@ fn script_of(
 pub fn service_time(time: Time) -> ServiceTime {
   ServiceTime(
     clock: fn() { read(time) },
+    node_monotonic_ms: fn(_now) { runtime.monotonic_ms() },
     schedule: fn(subject, timer, reference, after_ms) {
       started(time:, subject:, timer:, reference:, after_ms:)
     },

@@ -36,7 +36,7 @@ const virtual_defense_dagun = 73_465
 fn ready(
   state state: State,
   connection connection: Int,
-) -> #(State, step.ServiceStep(map_message.Outgoing)) {
+) -> #(State, step.QuietServiceStep(map_message.Outgoing)) {
   map_spawn_support.feed(
     state:,
     at_ms: map_spawn_support.started_at_ms + 10,
@@ -74,7 +74,7 @@ fn ready_player_beside_a_dagun() -> #(State, step.CreatureStart, step.WatchId) {
 
 /// The `Approached` the step sends, with its place's x and its sequence number.
 fn approaches(
-  taken: step.ServiceStep(map_message.Outgoing),
+  taken: step.QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Float, Int)) {
   list.map(approaches_in_full(taken), fn(approach) { #(approach.2, approach.3) })
 }
@@ -281,7 +281,7 @@ pub fn a_player_ready_before_any_move_of_its_stay_is_approached_with_the_connect
 /// What the step sends creatures as `Approached`: the number of the player's address,
 /// its unit, the place's x and the move's sequence number, in the order sent.
 fn approaches_in_full(
-  taken: step.ServiceStep(map_message.Outgoing),
+  taken: step.QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, Int, Float, Int)) {
   list.filter_map(map_spawn_support.sends(taken), fn(sent) {
     case sent.1 {
@@ -315,7 +315,7 @@ fn stealth(
   state state: State,
   at_ms at_ms: Int,
   stealthed stealthed: Bool,
-) -> #(State, step.ServiceStep(map_message.Outgoing)) {
+) -> #(State, step.QuietServiceStep(map_message.Outgoing)) {
   map_spawn_support.stealth(state:, at_ms:, connection: 1, stealthed:)
 }
 
@@ -323,8 +323,10 @@ fn stealth(
 /// starts and ends, a death and a waking. The creature's ring is the same either way.
 type Hiding {
   Hiding(
-    hide: fn(State, Int) -> #(State, step.ServiceStep(map_message.Outgoing)),
-    show: fn(State, Int) -> #(State, step.ServiceStep(map_message.Outgoing)),
+    hide: fn(State, Int) ->
+      #(State, step.QuietServiceStep(map_message.Outgoing)),
+    show: fn(State, Int) ->
+      #(State, step.QuietServiceStep(map_message.Outgoing)),
   )
 }
 
@@ -346,7 +348,7 @@ fn life(
   state state: State,
   at_ms at_ms: Int,
   alive alive: Bool,
-) -> #(State, step.ServiceStep(map_message.Outgoing)) {
+) -> #(State, step.QuietServiceStep(map_message.Outgoing)) {
   map_spawn_support.life(state:, at_ms:, connection: 1, alive:)
 }
 

@@ -12,10 +12,11 @@ import genesis_prime/login/guid.{type Guid}
 import genesis_prime/step.{
   type Address, type Ask, type CallerId, type ConnectionEffect,
   type ConnectionStep, type Effect, type Event, type Input, type LogLevel,
-  type LogLine, type ServiceStep, type Step, type WatchId, CancelServiceTimer,
-  CancelTimer, Connection, ConnectionId, Effects, EffectsThenAsk, Input, Log,
-  Now, OwnEffect, Peer, Register, Reply, Send, StartCreature, StartServiceTimer,
-  StartTimer, Stop, Unit, Unregister, Unwatch, Watch, Write,
+  type LogLine, type QuietServiceStep, type Step, type WatchId,
+  CancelServiceTimer, CancelTimer, Connection, ConnectionId, Effects,
+  EffectsThenAsk, Input, Log, Now, OwnEffect, Peer, Register, Reply, Send,
+  StartCreature, StartServiceTimer, StartTimer, Stop, Unit, Unregister, Unwatch,
+  Watch, Write,
 }
 import genesis_prime/store.{type Account, Account, AccountId}
 import genesis_prime/world_map/unit_address
@@ -199,7 +200,7 @@ pub fn timers_cancelled(step: ConnectionStep(request)) -> List(step.TimerId) {
 /// The timers a service step starts and cancels, in order: a start carries its delay
 /// as `Some(after_ms)`, a cancel `None`.
 pub fn service_timers(
-  step: ServiceStep(outgoing),
+  step: QuietServiceStep(outgoing),
 ) -> List(#(step.TimerId, Option(Int))) {
   list.filter_map(effects_of(step), fn(effect) {
     case effect {
@@ -221,7 +222,7 @@ pub fn service_timers(
 
 /// The timers a service step starts, with their delays, in order.
 pub fn service_timers_started(
-  step: ServiceStep(outgoing),
+  step: QuietServiceStep(outgoing),
 ) -> List(#(step.TimerId, Int)) {
   list.filter_map(service_timers(step), fn(timer) {
     case timer {
@@ -261,7 +262,9 @@ pub fn written_frames(step: ConnectionStep(request)) -> List(Frame) {
 
 /// The answers the step gives its callers, each with the caller it is for, in
 /// order.
-pub fn replies(step: ServiceStep(outgoing)) -> List(#(CallerId, outgoing)) {
+pub fn replies(
+  step: QuietServiceStep(outgoing),
+) -> List(#(CallerId, outgoing)) {
   list.filter_map(effects_of(step), fn(effect) {
     case effect {
       OwnEffect(Reply(caller:, answer:)) -> Ok(#(caller, answer))
@@ -281,7 +284,7 @@ pub fn replies(step: ServiceStep(outgoing)) -> List(#(CallerId, outgoing)) {
 
 /// What the step sends to connections without waiting: the connection's number
 /// and the message, in order.
-pub fn sends(step: ServiceStep(outgoing)) -> List(#(Int, outgoing)) {
+pub fn sends(step: QuietServiceStep(outgoing)) -> List(#(Int, outgoing)) {
   list.filter_map(effects_of(step), fn(effect) {
     case effect {
       OwnEffect(Send(to: Connection(ConnectionId(number)), message:)) ->

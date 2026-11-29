@@ -35,10 +35,11 @@
 //// - A `WatchEnded` forgets the watch, and frees the slot if the slot names it.
 
 import genesis_prime/step.{
-  type CallerId, type ConnectionId, type ServiceInput, type ServiceRule,
-  type ServiceStep, type WatchId, Asked, Connection, ConnectionId,
-  CreatureNotStarted, Effects, OwnEffect, OwnEvent, Reply, Rule, Send,
-  ServiceTimerFired, Started, Stop, Stopping, Told, Watch, WatchEnded, WatchId,
+  type CallerId, type ConnectionId, type QuietServiceInput,
+  type QuietServiceRule, type QuietServiceStep, type WatchId, Asked, Connection,
+  ConnectionId, CreatureNotStarted, Effects, OwnEffect, OwnEvent, Reply, Rule,
+  Send, ServiceTimerFired, Started, Stop, Stopping, Told, Watch, WatchEnded,
+  WatchId,
 }
 import genesis_prime/store.{type AccountId}
 import gleam/dict.{type Dict}
@@ -85,7 +86,7 @@ pub opaque type State {
 }
 
 /// The rule as its service shell runs it.
-pub fn rule() -> ServiceRule(Nil, State, Message, Outgoing) {
+pub fn rule() -> QuietServiceRule(Nil, State, Message, Outgoing) {
   Rule(name: rule_name, settings: Nil, new:, step:)
 }
 
@@ -101,9 +102,11 @@ pub fn new(_settings: Nil) -> State {
 /// a watch this rule never opened, is a bug, and crashes the process.
 pub fn step(
   state state: State,
-  input input: ServiceInput(Message),
-) -> #(State, ServiceStep(Outgoing)) {
+  input input: QuietServiceInput(Message),
+) -> #(State, QuietServiceStep(Outgoing)) {
   case input.event {
+    OwnEvent(step.ServiceAnswered(..)) ->
+      panic as "Sessions makes no ask, so no outcome comes to it"
     OwnEvent(Started) -> #(state, Effects([]))
     Stopping(..) -> #(state, Effects([Stop]))
     OwnEvent(Asked(caller:, message: Claim(account:, connection:))) ->
@@ -125,7 +128,7 @@ fn claimed(
   caller caller: CallerId,
   account account: AccountId,
   connection connection: ConnectionId,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let held = dict.get(state.slots, account)
   let ConnectionId(claimer) = connection
   case held {
@@ -166,7 +169,7 @@ fn claimed(
 fn ended(
   state state: State,
   watch watch: WatchId,
-) -> #(State, ServiceStep(Outgoing)) {
+) -> #(State, QuietServiceStep(Outgoing)) {
   let assert Ok(account) = dict.get(state.watches, watch)
     as "a watch ends only if Sessions opened it and has not seen it end"
   let watches = dict.delete(state.watches, watch)

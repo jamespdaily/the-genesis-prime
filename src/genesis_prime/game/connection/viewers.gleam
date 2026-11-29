@@ -942,15 +942,13 @@ pub fn viewer_takes(
         ),
       ])
     }
-    unit_news.Shield(shield:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          connection_frames.shield_frame(unit_id:, shield:),
-        ),
-      ])
-    }
+    unit_news.Shield(shield:) ->
+      creature_news(
+        session:,
+        entered:,
+        unit_id:,
+        news: unit_news.Shield(shield:),
+      )
     unit_news.InterruptArmor(armor:) -> {
       use <- bool.guard(when: !shown, return: Continue(session, []))
       Continue(session, [
@@ -1399,7 +1397,7 @@ fn viewing_set(
   })
 }
 
-/// A creature's or a player's health or death news, for a unit this client shows: its picture
+/// A creature's or a player's health, shield or death news, for a unit this client shows: its picture
 /// marks the unit dead at once, which a selection reads, and a player's copy takes the health
 /// (genesis_prime/game/player_state), and the frame is
 /// written, or held until the go of the caster's own round that names the unit is

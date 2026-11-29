@@ -4,13 +4,14 @@
 
 import character_tables
 import genesis_prime/game/player_life.{
-  type Effect, type Life, CancelTimer, Regeneration, ShieldRegeneration,
-  StartTimer, ToClient, ToViewers,
+  type Effect, type Life, CancelTimer, Regeneration, StartTimer, ToClient,
+  ToViewers,
 }
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/shared/hit.{type Defence, type Offence, Rolls, Worked}
 import genesis_prime/shared/loadout
 import genesis_prime/shared/rating
+import genesis_prime/shared/shield
 import genesis_prime/shared/strike_tell
 import genesis_prime/step.{TimerId}
 import genesis_prime/table/id.{ClassId}
@@ -31,7 +32,7 @@ pub const regeneration =
     health_multiplier: 1.0,
     health_tick_ms: 500,
     shield: Some(
-      ShieldRegeneration(percent: 0.25, reboot_ms: 2500, tick_ms: 500),
+      shield.Regeneration(percent: 0.25, reboot_ms: 2500, tick_ms: 500),
     ),
   )
 

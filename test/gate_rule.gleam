@@ -10,7 +10,7 @@
 
 import genesis_prime/step.{
   type Address, type CallerId, type CreatureStart, type Effect,
-  type ServiceEffect, type ServiceInput, type ServiceStep, Asked,
+  type QuietServiceInput, type QuietServiceStep, type ServiceEffect, Asked,
   CancelServiceTimer, CreatureNotStarted, Effects, Input, OwnEffect, OwnEvent,
   Reply, Send, ServiceTimerFired, StartCreature, StartServiceTimer, Started,
   Stop, Stopping, TimerId, Told, Watch, WatchEnded, WatchId,
@@ -85,13 +85,14 @@ pub fn new(_settings: Nil) -> State {
 /// One input in, the new state and what the shell must do out.
 pub fn step(
   state state: State,
-  input input: ServiceInput(Message),
-) -> #(State, ServiceStep(Answer)) {
+  input input: QuietServiceInput(Message),
+) -> #(State, QuietServiceStep(Answer)) {
   let Input(event:, ..) = input
   case event {
     OwnEvent(Started) -> #(state, Effects([]))
     Stopping(..) -> #(state, Effects([Stop]))
     OwnEvent(Asked(caller:, message:)) -> asked(state:, caller:, message:)
+    OwnEvent(step.ServiceAnswered(..)) -> panic as "the gate makes no ask"
     OwnEvent(Told(..)) ->
       panic as "the gate takes Started, Asked and Stopping only; nothing tells it"
     OwnEvent(ServiceTimerFired(timer: TimerId(timer))) ->
@@ -106,7 +107,7 @@ fn asked(
   state state: State,
   caller caller: CallerId,
   message message: Message,
-) -> #(State, ServiceStep(Answer)) {
+) -> #(State, QuietServiceStep(Answer)) {
   case message {
     Echo(n) -> #(state, Effects([OwnEffect(Reply(caller, Echoed(n)))]))
     Await(key:) ->
@@ -197,7 +198,10 @@ fn asked(
 }
 
 /// A watch's end: the key of its number is opened, with no caller to answer.
-fn opened(state state: State, key key: Int) -> #(State, ServiceStep(Answer)) {
+fn opened(
+  state state: State,
+  key key: Int,
+) -> #(State, QuietServiceStep(Answer)) {
   let #(state, replies) = open(state:, key:)
   #(state, Effects(replies))
 }

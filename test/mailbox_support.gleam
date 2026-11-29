@@ -83,6 +83,11 @@ fn send_term(to: Pid, message: message) -> message
 @external(erlang, "mailbox_support_ffi", "waiting")
 pub fn waiting(pid: Pid) -> String
 
+/// The processes the process is linked to. A link ends when the process takes the
+/// exit signal of the other, so a link that is gone means the signal has arrived.
+@external(erlang, "mailbox_support_ffi", "linked")
+pub fn linked(pid: Pid) -> List(Pid)
+
 /// The processes the process holds a monitor on, one entry for each monitor.
 @external(erlang, "mailbox_support_ffi", "monitored")
 pub fn monitored(pid: Pid) -> List(Pid)

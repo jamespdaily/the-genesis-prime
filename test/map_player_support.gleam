@@ -14,7 +14,7 @@ import genesis_prime/shared/chat_tell.{type Said as ChatSaid}
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news.{type PeerNews, Appeared, Health, PeerNews}
-import genesis_prime/step.{type ServiceStep, OwnEvent, Told}
+import genesis_prime/step.{type QuietServiceStep, OwnEvent, Told}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map.{type State}
 import genesis_prime/world_map/map_id
@@ -34,7 +34,7 @@ pub fn empty() -> State {
 
 /// What the step sends to the connection `connection`, in order.
 pub fn sent_to(
-  taken taken: ServiceStep(map_message.Outgoing),
+  taken taken: QuietServiceStep(map_message.Outgoing),
   connection connection: Int,
 ) -> List(map_message.Outgoing) {
   support.sends(taken)
@@ -44,7 +44,7 @@ pub fn sent_to(
 
 /// What the step relays, each as the rank of the unit's address (its connection's number) and what is delivered.
 pub fn relayed(
-  taken taken: ServiceStep(map_message.Outgoing),
+  taken taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, map_message.Delivered)) {
   list.filter_map(support.sends(taken), fn(sent) {
     case sent.1 {
@@ -57,7 +57,7 @@ pub fn relayed(
 /// What a step sends as a notice (`Noticed`), each as the rank of the unit's address (its connection's number) it is
 /// sent to and the notice, in the order sent.
 pub fn notices(
-  taken taken: ServiceStep(map_message.Outgoing),
+  taken taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, map_message.Notice)) {
   list.filter_map(support.sends(taken), fn(sent) {
     case sent.1 {
@@ -69,7 +69,7 @@ pub fn notices(
 
 /// The notices the step sends to connection `connection`'s unit, in order.
 pub fn notices_to(
-  taken taken: ServiceStep(map_message.Outgoing),
+  taken taken: QuietServiceStep(map_message.Outgoing),
   connection connection: Int,
 ) -> List(map_message.Notice) {
   list.filter_map(notices(taken:), fn(sent) {
@@ -83,7 +83,7 @@ pub fn notices_to(
 /// The generation of the sight the map told the owner `owner` that the viewer `viewer`
 /// has of it (`SeenBy`), when the step tells one.
 pub fn sight_of(
-  taken taken: ServiceStep(map_message.Outgoing),
+  taken taken: QuietServiceStep(map_message.Outgoing),
   owner owner: Int,
   viewer viewer: Int,
 ) -> Option(Generation) {
@@ -103,7 +103,7 @@ pub fn sight_of(
 /// The generation the step gave the sight the viewer has of the owner, which it must
 /// tell.
 pub fn the_sight_of(
-  taken taken: ServiceStep(map_message.Outgoing),
+  taken taken: QuietServiceStep(map_message.Outgoing),
   owner owner: Int,
   viewer viewer: Int,
 ) -> Generation {
@@ -133,7 +133,7 @@ pub fn snapshot(
   viewer viewer: Int,
   generation generation: Generation,
   burst burst: List(PeerNews),
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   snapshot_as_told(state:, at_ms:, owner:, viewer:, generation:, burst: [
     appeared(owner:, generation:),
     ..burst
@@ -170,7 +170,7 @@ pub fn snapshot_as_told(
   viewer viewer: Int,
   generation generation: Generation,
   burst burst: List(PeerNews),
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   spawns.feed(
     state:,
     at_ms:,
@@ -191,7 +191,7 @@ pub fn broadcast(
   at_ms at_ms: Int,
   owner owner: Int,
   news news: PeerNews,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   spawns.feed(
     state:,
     at_ms:,
@@ -212,7 +212,7 @@ pub fn landing(
   from from: Int,
   to to: Int,
   landing landing: map_message.Landing,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   spawns.feed(
     state:,
     at_ms:,
@@ -254,7 +254,7 @@ pub fn say(
   at_ms at_ms: Int,
   speaker speaker: Int,
   said said: ChatSaid,
-) -> #(State, ServiceStep(map_message.Outgoing)) {
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   spawns.feed(
     state:,
     at_ms:,
@@ -303,7 +303,7 @@ pub fn joined(
   state state: State,
   connections connections: List(Int),
   from_ms from_ms: Int,
-) -> #(State, List(ServiceStep(map_message.Outgoing)), Int) {
+) -> #(State, List(QuietServiceStep(map_message.Outgoing)), Int) {
   list.fold(connections, #(state, [], from_ms), fn(so_far, connection) {
     let #(state, taken, at_ms) = so_far
     let #(state, step) =
