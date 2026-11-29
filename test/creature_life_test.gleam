@@ -739,6 +739,26 @@ pub fn after_the_reboot_each_tick_adds_5_percent_of_the_maximum_until_full_and_t
     as "a tick on a full shield changes nothing"
 }
 
+pub fn a_creature_whose_shield_never_refills_starts_no_shield_clock_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Five shielded Creature2 rows set ShieldRegenPct to 0 (Esper Alderblade, 22288, among
+  // them): their shield does not refill, so a blow starts no reboot and no tick follows.
+  let body =
+    Body(
+      ..shielded(health: 52, max_shield: 100),
+      regeneration: shield.Regeneration(
+        percent: 0.0,
+        reboot_ms: 10_000,
+        tick_ms: 500,
+      ),
+    )
+  assert after_blows(body:, damages: [18]).1.shield_timer == []
+    as "ShieldRegenPct 0: the blow lowered the shield but starts no reboot"
+  let lowered = after_blows(body:, damages: [18]).0
+  assert creature_life.shield_ticked(life: lowered, body:).shield_timer == []
+    as "and a stray tick starts no next one"
+}
+
 pub fn a_dead_creature_has_no_shield_clock_test() -> Nil {
   use <- owned_test.run(5000)
   let body = shielded(health: 52, max_shield: 100)

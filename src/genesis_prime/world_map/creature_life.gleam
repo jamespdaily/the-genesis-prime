@@ -193,7 +193,7 @@ pub fn shield_ticked(life life: Life, body body: Body) -> Moved {
       Moved(
         life: Alive(health:, shield: after),
         news: [Shield(shield: after)],
-        shield_timer: case after < body.max_shield {
+        shield_timer: case refills(body:) && after < body.max_shield {
           True -> [StartShieldTimer(after_ms: body.regeneration.tick_ms)]
           False -> []
         },
@@ -201,6 +201,12 @@ pub fn shield_ticked(life life: Life, body body: Body) -> Moved {
     }
     Alive(..) | Dead | Despawned -> Moved(life:, news: [], shield_timer: [])
   }
+}
+
+/// Whether the creature's shield refills: it has one, and its ShieldRegenPct (176) adds a
+/// share; five shielded Creature2 rows set it to 0 (22288 among them).
+fn refills(body body: Body) -> Bool {
+  body.max_shield > 0 && body.regeneration.percent >. 0.0
 }
 
 /// A leash restores the creature: full health and shield (a server guess, as the health is
@@ -350,9 +356,10 @@ pub fn struck(
             ]),
             corpse_for_ms: None,
             // A server guess, as the player's rule: the reboot wait restarts after a blow
-            // that lowered the shield or the health; a creature with no shield has no timer.
+            // that lowered the shield or the health; a creature whose shield never refills
+            // (no shield, or ShieldRegenPct 0) has no timer.
             shield_timer: case
-              body.max_shield > 0 && { kept < held || left < health }
+              refills(body:) && { kept < held || left < health }
             {
               True -> [
                 CancelShieldTimer,
