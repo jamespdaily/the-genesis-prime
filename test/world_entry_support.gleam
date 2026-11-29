@@ -29,6 +29,7 @@ import genesis_prime/store.{
 }
 import genesis_prime/table/id.{ClassId, Item2Id, RaceId}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns}
 import gleam/dict.{type Dict}
 import gleam/list
@@ -63,16 +64,16 @@ pub fn alternate_bases(class_id class_id: Int, level level: Int) -> List(Int) {
 }
 
 /// What the quest rules read of the content load when it holds nothing.
-/// The character's rule for the player `entered` on `tables`: the account 7, the realm
+/// The character's rule for the player `character` on `tables`: the account 7, the realm
 /// "Test Realm" and no development commands.
 pub fn character_rules(
-  entered entered: world_entry.Entered,
+  character character: character.State,
   tables tables: table_store.Tables,
 ) -> Rules {
   Rules(
     tables:,
     numbers: spawn_support.numbers,
-    loadout: entered.loadout,
+    loadout: character.loadout,
     account_id: AccountId(7),
     quests: quest_rules(),
     realm_name: "Test Realm",
@@ -193,7 +194,25 @@ pub fn entry_with_spawns(
   quests quests: List(QuestRow),
   spawns spawns: LoadedSpawns,
   unset unset: List(UnsetItem),
-) -> #(List(world_entry.Effect), List(world_entry.Effect), world_entry.Entered) {
+) -> #(List(world_entry.Effect), List(world_entry.Effect), unit_state.State) {
+  let #(load_effects, join_effects, _, entered) =
+    entry_with_spawns_played(tables:, character:, quests:, spawns:, unset:)
+  #(load_effects, join_effects, entered)
+}
+
+/// `entry_with_spawns` with the character the entry builds beside the unit.
+pub fn entry_with_spawns_played(
+  tables tables: table_store.Tables,
+  character character: Character,
+  quests quests: List(QuestRow),
+  spawns spawns: LoadedSpawns,
+  unset unset: List(UnsetItem),
+) -> #(
+  List(world_entry.Effect),
+  List(world_entry.Effect),
+  character.State,
+  unit_state.State,
+) {
   let #(_, loaded) =
     loaded_with_spawns(tables:, character:, quests:, spawns:, unset:)
   let #(load_effects, joining, join_effects) = case loaded {
@@ -211,7 +230,7 @@ pub fn entry_with_spawns(
     world_entry.Refused(..) | world_entry.Fault(..) ->
       panic as "the store holds the character and its place"
   }
-  let assert world_entry.InTheWorld(entered:, ..) =
+  let assert world_entry.InTheWorld(character: played, unit: entered, ..) =
     joined_state(
       state: joining,
       tables:,
@@ -220,7 +239,7 @@ pub fn entry_with_spawns(
       now: now(),
     )
     as "the map's answer to the join puts the player in the world"
-  #(load_effects, join_effects, entered)
+  #(load_effects, join_effects, played, entered)
 }
 
 /// What the store's answer to a play of the character leads to when the store holds
@@ -375,13 +394,29 @@ pub fn novice_items(character character: Character) -> List(HeldItem) {
 pub fn entering(
   class_id class_id: Int,
   level level: Int,
-) -> #(List(Frame), world_entry.Entered) {
-  let #(effects, entered) =
-    entry(
+) -> #(List(Frame), unit_state.State) {
+  let #(frames, _, entered) = entering_played(class_id:, level:)
+  #(frames, entered)
+}
+
+/// `entering` with the character the entry builds beside the unit.
+pub fn entering_played(
+  class_id class_id: Int,
+  level level: Int,
+) -> #(List(Frame), character.State, unit_state.State) {
+  let #(effects, played, entered) =
+    entry_at_played(
       tables: character_tables.shared(),
       character: character(class: class_id, faction: 166, level:),
+      items: novice_items(character: character(
+        class: class_id,
+        faction: 166,
+        level:,
+      )),
+      quests: [],
+      now: now(),
     )
-  #(frames_of(effects:), entered)
+  #(frames_of(effects:), played, entered)
 }
 
 /// The frames of the Holocrypt's join for a Dominion character of the class that entered at
@@ -392,39 +427,42 @@ pub fn rejoining(
   entered_at entered_at: Int,
   risen_to risen_to: Int,
 ) -> List(Frame) {
-  let #(_, entered) = entering(class_id:, level: entered_at)
+  let #(_, played, entered) = entering_played(class_id:, level: entered_at)
   rejoining_from(
-    entered: world_entry.Entered(
-      ..entered,
-      character: character.State(
-        ..entered.character,
-        loaded: Character(..entered.character.loaded, level: risen_to),
-      ),
+    character: character.State(
+      ..played,
+      loaded: Character(..played.loaded, level: risen_to),
     ),
+    entered:,
   )
 }
 
 /// The frames of the Holocrypt's join of this player on the committed rows: what it keeps of
 /// the stay it leaves is sent again.
-pub fn rejoining_from(entered entered: world_entry.Entered) -> List(Frame) {
-  frames_of(effects: rejoining_effects(entered:))
+pub fn rejoining_from(
+  character character: character.State,
+  entered entered: unit_state.State,
+) -> List(Frame) {
+  frames_of(effects: rejoining_effects(character:, entered:))
 }
 
 /// The effects of the Holocrypt's join of this player on the committed rows, in order.
 pub fn rejoining_effects(
-  entered entered: world_entry.Entered,
+  character character: character.State,
+  entered entered: unit_state.State,
 ) -> List(world_entry.Effect) {
-  let #(_, effects) = rejoined(entered:)
+  let #(_, _, effects) = rejoined(character:, entered:)
   effects
 }
 
 /// The player the Holocrypt's join of this player on the committed rows builds, and its
 /// effects, in order.
 pub fn rejoined(
-  entered entered: world_entry.Entered,
-) -> #(world_entry.Entered, List(world_entry.Effect)) {
+  character played: character.State,
+  entered entered: unit_state.State,
+) -> #(character.State, unit_state.State, List(world_entry.Effect)) {
   let tables = character_tables.shared()
-  let character = entered.character.loaded
+  let character = played.loaded
   let landing =
     place_support.at(
       world_id: 426,
@@ -435,7 +473,8 @@ pub fn rejoined(
     )
   let #(state, _) =
     world_entry.rejoining(
-      entered:,
+      character: played,
+      unit: entered,
       place: landing,
       health: None,
       told: None,
@@ -443,10 +482,22 @@ pub fn rejoined(
       tables:,
       visibility: dict.new(),
     )
-  let assert world_entry.InTheWorld(entered:, effects:, ..) =
-    joined_state(state:, tables:, character:, place: landing, now: now())
+  let assert world_entry.InTheWorld(
+    character: played,
+    unit: entered,
+    effects:,
+    ..,
+  ) = joined_state(state:, tables:, character:, place: landing, now: now())
     as "the map's answer to the rejoin puts the player in the world"
-  #(entered, effects)
+  #(played, entered, effects)
+}
+
+/// `entry` with the character the entry builds beside the unit.
+pub fn entry_played(
+  tables tables: table_store.Tables,
+  character character: Character,
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_holding_played(tables:, character:, items: novice_items(character:))
 }
 
 /// What a character's entry decides on these tables, with the Novice set its
@@ -454,7 +505,7 @@ pub fn rejoined(
 pub fn entry(
   tables tables: table_store.Tables,
   character character: Character,
-) -> #(List(world_entry.Effect), world_entry.Entered) {
+) -> #(List(world_entry.Effect), unit_state.State) {
   entry_holding(tables:, character:, items: novice_items(character:))
 }
 
@@ -464,8 +515,17 @@ pub fn entry_holding(
   tables tables: table_store.Tables,
   character character: Character,
   items items: List(HeldItem),
-) -> #(List(world_entry.Effect), world_entry.Entered) {
+) -> #(List(world_entry.Effect), unit_state.State) {
   entry_at(tables:, character:, items:, quests: [], now: now())
+}
+
+/// `entry_holding` with the character the entry builds beside the unit.
+pub fn entry_holding_played(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_at_played(tables:, character:, items:, quests: [], now: now())
 }
 
 /// What a character's entry decides on these tables when the store holds these
@@ -477,11 +537,28 @@ pub fn entry_at(
   items items: List(HeldItem),
   quests quests: List(QuestRow),
   now now: Now,
-) -> #(List(world_entry.Effect), world_entry.Entered) {
-  let assert world_entry.InTheWorld(entered:, effects:, ..) =
-    answered_at(tables:, character:, items:, quests:, now:)
-    as "the map's answer to the join puts the player in the world"
+) -> #(List(world_entry.Effect), unit_state.State) {
+  let #(effects, _, entered) =
+    entry_at_played(tables:, character:, items:, quests:, now:)
   #(effects, entered)
+}
+
+/// `entry_at` with the character the entry builds beside the unit.
+pub fn entry_at_played(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  quests quests: List(QuestRow),
+  now now: Now,
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  let assert world_entry.InTheWorld(
+    character: played,
+    unit: entered,
+    effects:,
+    ..,
+  ) = answered_at(tables:, character:, items:, quests:, now:)
+    as "the map's answer to the join puts the player in the world"
+  #(effects, played, entered)
 }
 
 /// What the rule makes of the map's answer to a join of the character on these tables
@@ -580,6 +657,13 @@ pub fn joined_state(
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
+      origin: world_entry.Origin(
+        play: 1,
+        move_seq: 0,
+        report_seq: 0,
+        unrelayed_logged: set.new(),
+        seed: <<0>>,
+      ),
       now:,
     )
     as "the map's answer to the join is the one world entry asked for"
@@ -630,17 +714,25 @@ pub fn character(
   )
 }
 
+/// The character of the player `entered_after` builds, for a status that holds both.
+pub fn a_character() -> character.State {
+  let #(_, played, _) =
+    entry_played(
+      tables: character_tables.shared(),
+      character: character(class: 4, faction: 167, level: 1),
+    )
+  played
+}
+
 /// A player that entered a map whose clock started at `clock_origin_ms` on the
 /// monotonic clock: what the frames of another unit's movement are written from.
-pub fn entered_after(
-  clock_origin_ms clock_origin_ms: Int,
-) -> world_entry.Entered {
+pub fn entered_after(clock_origin_ms clock_origin_ms: Int) -> unit_state.State {
   let #(_, entered) =
     entry(
       tables: character_tables.shared(),
       character: character(class: 4, faction: 167, level: 1),
     )
-  world_entry.Entered(..entered, clock_origin_ms:)
+  unit_state.State(..entered, clock_origin_ms:)
 }
 
 /// The `item_added` (0x0111) messages among the frames, decoded, in order.

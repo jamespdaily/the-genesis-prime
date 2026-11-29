@@ -30,7 +30,6 @@
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/movement
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/world_entry.{type Entered}
 import genesis_prime/message/bit_stream
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/message/client_control_withdrawn
@@ -43,6 +42,7 @@ import genesis_prime/shared/player_unit
 import genesis_prime/shared/server_clock
 import genesis_prime/step.{type Now}
 import genesis_prime/unit/readiness.{type Readiness}
+import genesis_prime/unit/state as unit_state
 
 /// The movement commands that place the player's unit at `place` at once: the kind 2 at
 /// its position and the kind 14 at its facing, which the 0x638 carries and the players
@@ -56,11 +56,11 @@ pub fn commands(place place: Place) -> List(RelayedMovement) {
 /// and its readiness is the fence, with the four frames to write, in order. `now` stamps
 /// the 0x638 from the map's clock (`server_clock.server_time`).
 pub fn begin(
-  entered entered: Entered,
+  entered entered: unit_state.State,
   place place: Place,
   echo_value echo_value: Int,
   now now: Now,
-) -> #(Entered, List(Frame)) {
+) -> #(unit_state.State, List(Frame)) {
   let unit_body =
     bit_stream.must(
       UnitMovement(
@@ -95,7 +95,7 @@ pub fn begin(
       client_control_withdrawn.encode,
     )
   #(
-    world_entry.Entered(
+    unit_state.State(
       ..entered,
       movement: movement.placed(state: entered.movement, place:),
       readiness: readiness.Placed(

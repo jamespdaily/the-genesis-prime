@@ -32,6 +32,14 @@ pub fn bytes(random random: Random, count count: Int) -> #(Random, BitArray) {
   #(Random(..random, counter: random.counter + blocks), wanted)
 }
 
+/// The seed of another stream, made from this source's seed and `label` and drawing no block
+/// from this source, so a unit's stream starts without changing what the connection's own
+/// stream gives next. The key is longer than a block's 8-byte counter, so no block of this
+/// source is a seed's block, and two labels give two seeds.
+pub fn sub_seed(random random: Random, label label: BitArray) -> BitArray {
+  crypto.hmac(<<"sub-seed":utf8, label:bits>>, crypto.Sha256, random.seed)
+}
+
 /// The fraction below 1 that a 32-bit number is, a multiple of 2^-32.
 pub fn fraction(number: Int) -> Float {
   int.to_float(number) /. 4_294_967_296.0

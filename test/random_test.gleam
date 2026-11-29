@@ -64,3 +64,26 @@ pub fn words_are_the_big_endian_32_bit_numbers_of_the_bytes_and_leftover_bytes_a
     as "4 bytes are one number, the high byte first; the 2 bytes left over are no number"
   assert random.words(bytes: <<>>) == [] as "no bytes, no number"
 }
+
+/// The unit's stream starts from a seed made of the connection's seed and a label: the HMAC of
+/// the seed under a key longer than a block's counter, so it is a pure function of the recorded
+/// seed, and the connection's own stream goes on at the block it was at.
+pub fn a_sub_seed_is_a_pure_function_of_the_seed_and_the_label_and_draws_no_block_test() -> Nil {
+  use <- owned_test.run(5000)
+  let source = random.new(seed: support.seed(first: 1))
+  let #(source, _) = random.bytes(random: source, count: 32)
+  let first = random.sub_seed(random: source, label: <<1, 2>>)
+  assert first == random.sub_seed(random: source, label: <<1, 2>>)
+    as "the same seed and label give the same seed"
+  assert first != random.sub_seed(random: source, label: <<1, 3>>)
+    as "another label gives another seed"
+  assert first
+    != random.sub_seed(random: random.new(seed: support.seed(first: 9)), label: <<
+      1,
+      2,
+    >>)
+    as "another seed gives another seed"
+  let #(_, next) = random.bytes(random: source, count: 32)
+  assert next == support.block(seed: support.seed(first: 1), counter: 1)
+    as "taking a sub-seed left the stream at block 1, where its one draw left it"
+}

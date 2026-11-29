@@ -1,24 +1,27 @@
 //// What a player's unit holds while it is in the world: the state the unit's rule takes and
-//// returns (the Design of #1483, 4.1 and 4.5). Types only.
+//// returns, beside the character's (genesis_prime/game/character `State`); the connection's
+//// status holds both (the Design of #1483, 4.1 and 4.5).
 ////
 //// ```
-//// character.State (the character's)     unit.State (this)
-//// items, currencies, quests, chat, ...  position, life, picture of other units, casts, ...
+//// character.State                        unit/state.State
+//// items, currencies, quests, chat, ...   position, life, picture of other units, casts, ...
 ////      ─ Copy(revision, change) ─▶ copies ─ Applied(revision) ─▶
 //// ```
 ////
-//// - The unit's own record is the 25 fields the held `Entered` has beside the character's:
-////   where it stands, its life, its properties and look, its picture of the units its client
-////   shows, the casts it holds and starts, the changes other casts hold on it, and what it
-////   tells its map.
+//// - The unit's own record is where it stands, its life, its properties and look, its picture
+////   of the units its client shows, the casts it holds and starts, the changes other casts
+////   hold on it, what it tells its map and the counters it numbers its moves and reports by.
 //// - `copies` is what the unit applies of the character's values and holds with the revision
 ////   it applied each at (genesis_prime/game/copies): the unit alone writes it, so it is the
 ////   unit's field, not the character's.
 //// - `identity` is what the character is, which the unit reads and never changes in a stay.
 ////   The level is the unit's stat 10 and moves with the character's `Level` copy.
+//// - `character` is the character the unit takes messages from (`unit/message.UnitStart`).
 //// - The chat speaker is not kept: the line the unit writes for a speaker it sees
 ////   (genesis_prime/game/chat `said`) reads the speaker's own fields, and from the player only
 ////   its map, its incarnation and its faction, which `address` and `identity` hold.
+//// - `random` is the unit's own stream, from the seed of its start; the unit's draws take the
+////   connection's stream.
 
 import genesis_prime/game/camp
 import genesis_prime/game/cast/state as cast_state
@@ -40,12 +43,14 @@ import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look
 import genesis_prime/shared/unit_properties
 import genesis_prime/table/id.{type PrerequisiteId}
-import genesis_prime/unit/message.{type Identity, type UnitStart}
+import genesis_prime/unit/message.{
+  type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
+}
 import genesis_prime/unit/readiness.{type Readiness}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
-import gleam/option.{type Option}
+import gleam/option.{type Option, None}
 import gleam/set.{type Set}
 
 /// A player's unit in the world: the one process's state, which is one stay.
@@ -140,6 +145,48 @@ pub type Derived {
 /// client in, and nothing else held: no viewers, no picture, no cast, no strike, no held
 /// change, no camp and no departure.
 pub fn new(start start: UnitStart, derived derived: Derived) -> State {
-  let _ = #(start, derived)
-  panic as "the unit's state is built from its start"
+  State(
+    character: start.character,
+    identity: start.identity,
+    move_seq: start.move_seq,
+    report_seq: start.report_seq,
+    unrelayed_logged: start.unrelayed_logged,
+    random: random.new(seed: start.seed),
+    copies: copies.entering(
+      bars: start.bars,
+      quests: start.quests,
+      items: start.items,
+      gear: start.gear,
+      answered: 0,
+      revisions: start.revisions,
+    ),
+    entered_at: start.place,
+    address: derived.address,
+    map: derived.map,
+    incarnation: derived.incarnation,
+    unit_id: derived.unit_id,
+    unit: derived.unit,
+    loadout: derived.loadout,
+    clock_origin_ms: derived.clock_origin_ms,
+    viewers: dict.new(),
+    shown: dict.new(),
+    client_casts: client_casts.new(),
+    gone: set.new(),
+    viewing: move_stamp.new(),
+    movement: derived.movement,
+    readiness: case start.arrival {
+      ArrivesFromPlay -> readiness.ClientLoading
+      ArrivesFromWorld -> readiness.InWorldLoading
+    },
+    life: derived.life,
+    properties: derived.properties,
+    look: derived.look,
+    held: held_changes.new(),
+    resources: derived.resources,
+    camp: camp.none(),
+    cast: cast_state.new(),
+    strike: strike.new(),
+    hidden: start.hidden,
+    departing: None,
+  )
 }

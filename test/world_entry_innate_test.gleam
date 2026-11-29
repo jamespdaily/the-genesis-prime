@@ -23,7 +23,6 @@ import game_connection_support
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/character
 import genesis_prime/game/connection/casting
 import genesis_prime/game/copies
 import genesis_prime/game/limited_action_set
@@ -39,6 +38,7 @@ import genesis_prime/shared/spell_plan
 import genesis_prime/step.{LogWarning}
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{ClassId}
+import genesis_prime/unit/state as unit_state
 
 import gleam/bit_array
 import gleam/dict
@@ -375,13 +375,8 @@ pub fn the_wanted_list_holds_the_amp_spells_of_set_0_in_id_order_after_the_worn_
       )
     let saved =
       limited_support.saved_with_amps(tables:, class_id:, level: 10, amps:)
-    world_entry.Entered(
+    unit_state.State(
       ..entered,
-      character: character.State(
-        ..entered.character,
-        gear: worn,
-        action_sets: saved,
-      ),
       // The unit reads the held AMPs from its copy of the bars and the worn items' spells from
       // its copy of the gear.
       copies: copies.Copies(
@@ -532,9 +527,8 @@ fn standing_frames(
   let saved =
     limited_support.saved_with_amps(tables:, class_id:, level: 10, amps:)
   let entered =
-    world_entry.Entered(
+    unit_state.State(
       ..entered,
-      character: character.State(..entered.character, action_sets: saved),
       // The unit reads the held AMPs from its copy of the bars (part 7a1).
       copies: copies.Copies(
         ..entered.copies,
@@ -724,13 +718,16 @@ pub fn the_entry_starts_the_equip_spell_of_each_worn_item_after_the_passive_and_
       }
     }
     // The Holocrypt's join builds a new cast state, which starts the spells again.
-    let #(_, entered) =
-      world_entry_support.entry_holding(
+    let #(_, played, entered) =
+      world_entry_support.entry_holding_played(
         tables: fixture_tables.shared(),
         character:,
         items: wearing_the_deflector(character:),
       )
-    assert list.last(world_entry_support.rejoining_effects(entered:))
+    assert list.last(world_entry_support.rejoining_effects(
+        character: played,
+        entered:,
+      ))
       == Ok(world_entry.StartStanding)
       as { name <> ": a rejoin asks for the standing spells again" }
   })
@@ -743,16 +740,20 @@ pub fn a_rejoin_builds_a_cast_state_with_nothing_logged_test() -> Nil {
   use <- owned_test.run(10_000)
   let character =
     world_entry_support.character(class: 2, faction: 166, level: 1)
-  let #(_, entered) =
-    world_entry_support.entry(tables: fixture_tables.shared(), character:)
+  let #(_, played, entered) =
+    world_entry_support.entry_played(
+      tables: fixture_tables.shared(),
+      character:,
+    )
   let #(logged, warned) =
     cast.standing_unbuilt(cast: cast_state.new(), spell4_ids: [82_308])
   assert list.length(warned) == 1
     as "the left-out spell is warned of the first time it is asked for"
   assert set.size(logged.logged) == 1 as "the player's cast state has logged it"
-  let #(rejoined, _) =
+  let #(_, rejoined, _) =
     world_entry_support.rejoined(
-      entered: world_entry.Entered(..entered, cast: logged),
+      character: played,
+      entered: unit_state.State(..entered, cast: logged),
     )
   assert set.size(rejoined.cast.logged) == 0
     as "the player the join builds has nothing logged, so the warning is written again once per stay"

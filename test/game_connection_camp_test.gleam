@@ -13,7 +13,6 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/effects as connection_effects
 import genesis_prime/game/connection/state.{Settings} as connection_state
 import genesis_prime/game/limited_action_set
-import genesis_prime/game/world_entry
 import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/hand_off.{NoHolder}
 import genesis_prime/link/exchange.{
@@ -40,6 +39,7 @@ import genesis_prime/store.{
   Select, Unavailable,
 }
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/state as unit_state
 import gleam/bit_array
 import gleam/dict
 import gleam/list
@@ -854,7 +854,7 @@ pub fn a_camp_tells_the_creatures_the_ends_of_its_holdings_in_the_step_that_star
       fired: False,
     )
   let holding =
-    world_entry.Entered(
+    unit_state.State(
       ..entered,
       cast: cast_state.State(
         ..entered.cast,
@@ -882,7 +882,8 @@ pub fn a_camp_tells_the_creatures_the_ends_of_its_holdings_in_the_step_that_star
   let session =
     game_connection_support.session_in(status: connection_state.InWorld(
       holder: game_connection_support.holder(),
-      entered: holding,
+      character: world_entry_support.a_character(),
+      unit: holding,
     ))
   let assert exchange.Asking(effects:, ask:, ..) =
     connection_effects.carry_out(

@@ -19,12 +19,12 @@
 ////   gain 0x1ac before 0x938); any frame the character writes after the unit's burst rides in
 ////   `Settled` (genesis_prime/link/message).
 //// - **`UnitStart` names the character** the unit is for (`CharacterAddress`), the one it takes
-////   messages from; the character's messages here carry no `from` yet. `Applied` names the unit
+////   messages from, and each of the character's messages names it. `Applied` names the unit
 ////   (genesis_prime/character/message), which is the pair the stale-sender rows need.
-//// - **`Message` is what the link and the character send the unit**; `Input` is everything the
-////   unit's rule takes: a `Message`, the client's own intents (`Intended`), what the map, the
+//// - **A message is typed by its sender**: `LinkMessage` is the link's, `CharacterMessage` the
+////   character's, and `Input` is everything the unit's rule takes, with what the map, the
 ////   peers and the other players send (`Sent`), its timers and the two watches' ends. The
-////   character's outputs hold a `Message`, so it cannot build a map notice.
+////   character's outputs hold a `CharacterMessage`, so it cannot build a map notice.
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/intent/character as intent_character
@@ -42,40 +42,51 @@ import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
 import gleam/set.{type Set}
 
-/// A message the unit takes.
-pub type Message {
+/// What the link sends the unit.
+pub type LinkMessage {
   /// A client intent the character decides after the unit has read the facts it needs
   /// (`CharacterAfterUnit` in genesis_prime/game/routing): the link numbered it `seq` and
   /// holds the client's next frame until the character settles that number. The unit reads
   /// the facts at the moment it takes it and forwards it (`Forwarded`).
   Client(seq: Int, intent: intent_character.Intent)
+}
+
+/// What the character sends the unit, each naming the character (`from`): the unit takes it
+/// only from the character it is attached to (`unit/state.State.character`).
+pub type CharacterMessage {
   /// The character's copy of one kind: applied only when `revision` is above the held one of
   /// that kind, after `before`, the character's frames that go first.
-  Copy(revision: Int, change: Change, before: List(Frame))
+  Copy(
+    from: CharacterAddress,
+    revision: Int,
+    change: Change,
+    before: List(Frame),
+  )
   /// Report the place and health now: the character saves the player and numbered the save
   /// `request` (genesis_prime/character/message `Reported`).
-  ReportNow(request: Int)
+  ReportNow(from: CharacterAddress, request: Int)
   /// The unit `unit_id` an objective counted is taken out of sight for everyone for the release
   /// time (`objective.ReleaseUnit`): the unit tells its map, after the frames before it.
-  Release(unit_id: Int)
+  Release(from: CharacterAddress, unit_id: Int)
   /// The unit leaves its stay: its viewers, casts, strikes, resource and life timers end (the
   /// chat groups and the stay's four timers are the character's, `connection/leave`), then the
   /// character asks the map to take the player out. A camp writes no frame of its own
   /// here: 0x0594 is the link's (`link_message.ToSelect`).
-  Leave
+  Leave(from: CharacterAddress)
   /// A line of local chat the character accepted: the unit tells its map, which relays it to
   /// each player that sees the unit (genesis_prime/shared/chat_tell `Said`).
-  Say(said: Said)
+  Say(from: CharacterAddress, said: Said)
 }
 
-/// One input of the unit's rule.
+/// One input of the unit's rule, by what sent it. A `Sent` input names no sender: the registry
+/// delivers it to the unit of its address and the host drops one for an earlier stay.
 pub type Input {
-  /// What the link or the character sent.
-  Received(message: Message)
+  FromLink(message: LinkMessage)
   /// A message of the client the unit decides itself: movement, camp, the casts, the
   /// activations, an item use, the choice at death, a replayed level, the innate and a dash
-  /// (`intent_unit.Intent`).
+  /// (`intent_unit.Intent`), which the host reads from the client's frame.
   Intended(intent: intent_unit.Intent)
+  FromCharacter(message: CharacterMessage)
   /// What the map or another unit sent it: the map's notices, the peers' news and moves, a
   /// relayed line, a creature's fight and a strike's answer, another player's tell and a kill's
   /// credit (`StaySent`).

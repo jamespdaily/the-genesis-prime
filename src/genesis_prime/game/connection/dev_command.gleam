@@ -92,12 +92,11 @@ import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{type Progress, Already, Lowering, Progress}
 import genesis_prime/game/start_place
-import genesis_prime/game/world_entry
-import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/exchange.{type Request, Asking, Continue, Done}
 import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import genesis_prime/table/id.{type Item2Id, CurrencyTypeId}
+import genesis_prime/unit/state as unit_state
 import gleam/float
 import gleam/int
 import gleam/list
@@ -240,7 +239,7 @@ fn completed(
   quest_id quest_id: Int,
 ) -> exchange.Handled(Session) {
   case session.status {
-    InWorld(entered:, ..) ->
+    InWorld(unit: entered, ..) ->
       connection_character.taken(
         session:,
         now:,
@@ -274,7 +273,7 @@ fn went(
   destination destination: dev_command.Destination,
 ) -> exchange.Handled(Session) {
   case session.status {
-    InWorld(holder:, entered:) ->
+    InWorld(unit: entered, ..) ->
       case facts.life.dead {
         True -> refused(session:, written:, text: dead_text)
         False ->
@@ -293,15 +292,7 @@ fn went(
               {
                 True -> placed(session:, now:, written:, place:)
                 False ->
-                  crossed(
-                    session:,
-                    now:,
-                    holder:,
-                    entered:,
-                    facts:,
-                    written:,
-                    place:,
-                  )
+                  crossed(session:, now:, entered:, facts:, written:, place:)
               }
           }
       }
@@ -389,8 +380,7 @@ fn trimmed_fraction(fraction fraction: String) -> String {
 fn crossed(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   place place: start_place.Place,
@@ -404,8 +394,7 @@ fn crossed(
   connection_world.leaving_to(
     session:,
     now:,
-    holder:,
-    entered: world_entry.Entered(..entered, departing: None),
+    entered: unit_state.State(..entered, departing: None),
     place:,
     health: Some(facts.life.saved_health),
     told: Some("moved to " <> described(place:)),
@@ -464,18 +453,18 @@ fn raised(
   named named: String,
   target target: experience.Target,
 ) -> exchange.Handled(Session) {
-  case connection_state.entered_of(session.status) {
+  case connection_state.character_of(session.status) {
     None ->
       connection_state.end_for(
         session:,
         now:,
         text: named <> " was run while the player was not in the world",
       )
-    Some(entered) -> {
+    Some(character) -> {
       let held =
         Progress(
-          experience: entered.character.experience,
-          level: entered.character.loaded.level,
+          experience: character.experience,
+          level: character.loaded.level,
         )
       case
         experience.raised(

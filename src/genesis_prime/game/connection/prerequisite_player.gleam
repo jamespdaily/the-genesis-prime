@@ -16,19 +16,22 @@ import genesis_prime/game/ability_book
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/movement
 import genesis_prime/game/start_place
-import genesis_prime/game/world_entry
 import genesis_prime/shared/prerequisite.{type Player}
 import genesis_prime/shared/unit_fields
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/state as unit_state
 
 /// The player the entered character is.
 pub fn of(
   tables tables: table_store.Tables,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
 ) -> Player {
   prerequisite.player_of(
     tables:,
-    character: entered.character.loaded,
+    race_id: entered.identity.race_id,
+    class_id: entered.identity.class_id,
+    path: entered.identity.path,
+    gender: entered.identity.gender,
     world_id: entered.map.world_id,
     zone: start_place.world_zone_id(movement.place(state: entered.movement)),
     level: formula_level(entered:),
@@ -38,9 +41,7 @@ pub fn of(
 /// What the entered character holds of its own: the items it holds, the abilities of its
 /// bag (all the ability book of the client's type 214 holds: the alternates the loadout
 /// lists after the bag are not in it) and the world difficulty the server tells it.
-pub fn checker_of(
-  entered entered: world_entry.Entered,
-) -> prerequisite.Checker {
+pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
   prerequisite.Checker(
     items: entered.copies.items,
     book: ability_book.bag(
@@ -52,7 +53,7 @@ pub fn checker_of(
 }
 
 /// The level the client's formulas read for the unit.
-fn formula_level(entered entered: world_entry.Entered) -> Int {
+fn formula_level(entered entered: unit_state.State) -> Int {
   case
     unit_fields.stat(
       tail: entered.unit.tail,

@@ -31,14 +31,13 @@ import genesis_prime/client_connection
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/character as connection_character
-import genesis_prime/game/connection/state.{type Session, InWorld, Session} as connection_state
+import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/copies
 import genesis_prime/game/inventory
-import genesis_prime/game/world_entry
-import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/shared/item_property
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -57,8 +56,7 @@ pub type Release =
 pub fn pressed(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   press press: cast_state.ItemPress,
   start start: cast_state.ActivationStart,
   release release: Release,
@@ -80,8 +78,9 @@ pub fn pressed(
     Some(copies.Predicted(copies:, ..)) -> copies
     None -> entered.copies
   }
-  let entered = world_entry.Entered(..entered, cast:, copies:)
-  let session = Session(..session, status: InWorld(holder:, entered:))
+  let entered = unit_state.State(..entered, cast:, copies:)
+  let session =
+    connection_state.with_entered(session:, change: fn(_) { entered })
   let first = case predicted {
     Some(copies.Predicted(frame:, ..)) -> [
       connection_state.to_client(session, frame),

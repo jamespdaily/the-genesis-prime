@@ -153,10 +153,11 @@ pub fn a_rejoin_sends_the_points_of_the_level_the_session_holds_test() -> Nil {
   )
   // A tier bought in the session is carried by the join: the bars and the tiers are rebuilt
   // from the saved rows, so Quick Draw is at tier 2 in set 0 and the point stays spent.
-  let #(_, entered) = world_entry_support.entering(class_id: 7, level: 10)
+  let #(_, played, entered) =
+    world_entry_support.entering_played(class_id: 7, level: 10)
   let #(spent, _) =
     limited.taken(
-      saved: entered.character.action_sets,
+      saved: played.action_sets,
       level: 10,
       body: limited.body_with(
         ids: limited.class_bar,
@@ -170,10 +171,8 @@ pub fn a_rejoin_sends_the_points_of_the_level_the_session_holds_test() -> Nil {
     as "the save in the session spent the point of level 10 on Quick Draw"
   let frames =
     world_entry_support.rejoining_from(
-      entered: world_entry.Entered(
-        ..entered,
-        character: character.State(..entered.character, action_sets: spent),
-      ),
+      character: character.State(..played, action_sets: spent),
+      entered:,
     )
   assert support.points_in(frames:) == [#(0, 1)]
     as "the join sends the level's point spent"
@@ -187,11 +186,12 @@ pub fn a_rejoin_sends_the_points_of_the_level_the_session_holds_test() -> Nil {
     as "and Quick Draw at tier 2 in set 0 with its alternate 52215, which shows the tier of the ability that names it, and every other ability at tier 1 in each set"
   // AMPs picked in the session are carried by the join the same way: the entry rebuilds them
   // from the saved rows and sends the list of set 0 after the points.
-  let #(_, stalker) = world_entry_support.entering(class_id: 5, level: 10)
+  let #(_, stalker, stalker_unit) =
+    world_entry_support.entering_played(class_id: 5, level: 10)
   let #(picked, _) =
     limited.taken_as(
       class_id: 5,
-      saved: stalker.character.action_sets,
+      saved: stalker.action_sets,
       level: 10,
       body: limited.amps_body(class_id: 5, amp_ids: [770, 771, 772, 863]),
     )
@@ -199,10 +199,8 @@ pub fn a_rejoin_sends_the_points_of_the_level_the_session_holds_test() -> Nil {
     as "the save in the session picked four AMPs"
   let frames =
     world_entry_support.rejoining_from(
-      entered: world_entry.Entered(
-        ..stalker,
-        character: character.State(..stalker.character, action_sets: picked),
-      ),
+      character: character.State(..stalker, action_sets: picked),
+      entered: stalker_unit,
     )
   assert limited.amp_lists_in(frames:) == [#(0, [770, 771, 772, 863])]
     as "the join sends the picked AMPs of set 0"
@@ -216,20 +214,18 @@ pub fn a_rejoin_sends_the_points_of_the_level_the_session_holds_test() -> Nil {
   let #(picked_at_11, _) =
     limited.taken_as(
       class_id: 5,
-      saved: stalker.character.action_sets,
+      saved: stalker.action_sets,
       level: 11,
       body: limited.amps_body(class_id: 5, amp_ids: [770, 771, 772, 774, 863]),
     )
   let frames =
     world_entry_support.rejoining_from(
-      entered: world_entry.Entered(
+      character: character.State(
         ..stalker,
-        character: character.State(
-          ..stalker.character,
-          loaded: store.Character(..stalker.character.loaded, level: 11),
-          action_sets: picked_at_11,
-        ),
+        loaded: store.Character(..stalker.loaded, level: 11),
+        action_sets: picked_at_11,
       ),
+      entered: stalker_unit,
     )
   assert limited.amp_lists_in(frames:) == [#(0, [770, 771, 772, 774, 863])]
     as "the join at level 11 keeps the 8 power picked at 11, which a judgement at 10 drops"

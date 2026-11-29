@@ -8,7 +8,7 @@
 ////   generation)` when a player comes to see it, `UnseenBy(by, generation)` when one
 ////   stops), and `Gone(unit)` when a player's connection has ended. The connection
 ////   keeps the connections that see its player as its viewers, each with its player's
-////   address and the generation of that sight, in the player's `Entered`, and sends its
+////   address and the generation of that sight, in the player's `unit/state.State`, and sends its
 ////   moves to them itself, as `SentByMove`; everything else about its unit reaches a
 ////   viewer from the map (`PlayerUnseen`, and the relays of its snapshot and its news):
 ////
@@ -32,7 +32,7 @@
 ////   starts with no viewers and no units shown, and the map's new join sends it a
 ////   `SeenBy` for each player in sight, whose owners then send it their 0x262s.
 //// - **What a viewer writes** is what its client can take, kept by the player's
-////   `Entered` for the current run of the map: `shown`, the units it has written
+////   `unit/state.State` for the current run of the map: `shown`, the units it has written
 ////   a 0x262 of and not a 0x355, and `gone`, the units the map reported `Gone`. A
 ////   0x262 is written for a unit not shown and not gone, and it is then shown (the
 ////   client keeps one unit per id until its 0x355, and a unit id 0 would be the
@@ -234,6 +234,7 @@ import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import genesis_prime/table/creature2_display_info
 import genesis_prime/table/id.{Creature2DisplayInfoId, Creature2Id, RaceId}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/spawn_id.{type SpawnId}
@@ -265,7 +266,7 @@ import gleam/set
 pub fn map_sent(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   notice notice: map_message.Notice,
 ) -> exchange.Handled(Session) {
   case notice {
@@ -340,7 +341,7 @@ pub fn map_sent(
       let session =
         marked_gone(
           session: connection_state.with_entered(session:, change: fn(entered) {
-            world_entry.Entered(..entered, life:, viewing:)
+            unit_state.State(..entered, life:, viewing:)
           }),
           unit_id:,
         )
@@ -452,7 +453,7 @@ fn player_place(
 /// its PvP flags and its group id.
 pub fn player_appeared(
   tables tables: table_store.Tables,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit unit: UnitCreatePlayer,
 ) -> PlayerState {
   let health =
@@ -515,7 +516,7 @@ pub fn player_appeared(
 pub fn viewer_takes(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   news news: unit_news.PeerNews,
 ) -> exchange.Handled(Session) {
   let unit_id = news.unit_id
@@ -602,7 +603,7 @@ pub fn viewer_takes(
         )
       let session =
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(
+          unit_state.State(
             ..entered,
             client_casts: casts_recorded(
               casts: entered.client_casts,
@@ -693,7 +694,7 @@ pub fn viewer_takes(
       )
       Continue(
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(
+          unit_state.State(
             ..entered,
             client_casts: client_casts.written(
               casts: entered.client_casts,
@@ -718,7 +719,7 @@ pub fn viewer_takes(
       )
       Continue(
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(
+          unit_state.State(
             ..entered,
             client_casts: client_casts.borrow(
               casts: entered.client_casts,
@@ -744,7 +745,7 @@ pub fn viewer_takes(
         Ok(casts) ->
           Continue(
             connection_state.with_entered(session:, change: fn(entered) {
-              world_entry.Entered(..entered, client_casts: casts)
+              unit_state.State(..entered, client_casts: casts)
             }),
             [
               connection_state.to_client(
@@ -1063,7 +1064,7 @@ pub fn viewer_takes(
 /// with a 0x355 (0x1403d9760, 0x1403d9590). `viewer_takes`, `ObjectsSeen` and
 /// `ObjectsUnseen` refuse such a unit and write nothing for it.
 fn names_own_unit(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
 ) -> Bool {
   unit_id == 0 || unit_id == entered.unit_id
@@ -1125,7 +1126,7 @@ fn refusal_logged(
 fn unit_left(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   logged logged: List(Effect(ConnectionEffect(Request))),
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
@@ -1157,7 +1158,7 @@ fn unit_left(
 fn unit_departed(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   generation generation: Generation,
 ) -> exchange.Handled(Session) {
@@ -1213,7 +1214,7 @@ fn viewer_unseen(
 pub fn move_sent(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   move move: move_stamp.Move,
 ) -> exchange.Handled(Session) {
   let #(viewing, verdict) = move_stamp.take(viewing: entered.viewing, move:)
@@ -1392,7 +1393,7 @@ fn viewing_set(
   viewing viewing: move_stamp.Viewing,
 ) -> Session {
   connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.Entered(..entered, viewing:)
+    unit_state.State(..entered, viewing:)
   })
 }
 
@@ -1405,7 +1406,7 @@ fn viewing_set(
 /// the news and the cast by two senders, which no order holds.
 fn creature_news(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   news news: unit_news.News,
 ) -> exchange.Handled(Session) {
@@ -1490,7 +1491,7 @@ fn creature_news(
 /// `CameBackLogged`. Dropped for a unit not shown.
 fn life_news(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   news news: unit_news.News,
 ) -> exchange.Handled(Session) {
@@ -1568,7 +1569,7 @@ fn life_news(
 fn written_cast_frame(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   cast_id cast_id: Int,
   frame frame: Frame,
   forgetting forgetting: Bool,
@@ -1589,7 +1590,7 @@ fn written_cast_frame(
 fn written_cast_frames(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   cast_id cast_id: Int,
   frames frames: List(Frame),
   forgetting forgetting: Bool,
@@ -1601,7 +1602,7 @@ fn written_cast_frames(
   let session = case forgetting {
     True ->
       connection_state.with_entered(session:, change: fn(entered) {
-        world_entry.Entered(
+        unit_state.State(
           ..entered,
           client_casts: client_casts.finished(
             casts: entered.client_casts,
@@ -1639,7 +1640,7 @@ pub type Removal {
 pub fn unit_removed(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   keeping keeping: List(Int),
 ) -> #(Session, Removal) {
@@ -1681,7 +1682,7 @@ pub fn unit_removed(
 /// (genesis_prime/game/connection/landing).
 fn finishes_of_forgotten_casts(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   keeping keeping: List(Int),
 ) -> List(Effect(ConnectionEffect(Request))) {
@@ -1698,7 +1699,7 @@ fn casts_orphaned(
   cast_ids cast_ids: List(Int),
 ) -> Session {
   connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.Entered(
+    unit_state.State(
       ..entered,
       client_casts: client_casts.orphaned(
         casts: entered.client_casts,
@@ -1798,7 +1799,7 @@ fn creature_casts_kept(
 /// casts and the casts other players' casts hold on it (`held_changes.cast_views`), in cast
 /// id order.
 fn appearance(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   now now: Now,
 ) -> UnitCreatePlayer {
   let unit =
@@ -1882,7 +1883,7 @@ fn viewers_changed(
     Dict(UnitAddress, player_address.Viewer),
 ) -> Session {
   connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.Entered(..entered, viewers: change(entered.viewers))
+    unit_state.State(..entered, viewers: change(entered.viewers))
   })
 }
 
@@ -1955,7 +1956,7 @@ fn shown_changed(
   change change: fn(shown.Picture) -> shown.Picture,
 ) -> Session {
   connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.Entered(..entered, shown: change(entered.shown))
+    unit_state.State(..entered, shown: change(entered.shown))
   })
 }
 
@@ -1965,7 +1966,7 @@ fn shown_changed(
 /// dropped.
 fn unit_forgotten(session session: Session, unit_id unit_id: Int) -> Session {
   connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.Entered(
+    unit_state.State(
       ..entered,
       shown: dict.delete(entered.shown, unit_id),
       client_casts: client_casts.unit_forgotten(
@@ -2007,6 +2008,6 @@ fn cast_loses_unit(
 /// `Gone` writes nothing.
 fn marked_gone(session session: Session, unit_id unit_id: Int) -> Session {
   connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.Entered(..entered, gone: set.insert(entered.gone, unit_id))
+    unit_state.State(..entered, gone: set.insert(entered.gone, unit_id))
   })
 }

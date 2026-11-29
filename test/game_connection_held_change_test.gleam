@@ -32,7 +32,6 @@ import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/held_changes
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{
   type Answer, type Message, type Request, TellBroadcast,
 }
@@ -73,6 +72,7 @@ import genesis_prime/step.{
 import genesis_prime/table/id.{
   type Spell4Id, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/unit_address
 import gleam/int
@@ -992,7 +992,7 @@ pub fn the_allys_ledger_clears_every_caster_at_its_death_test() -> Nil {
   list.each(rows, fn(row) {
     let #(reason, holds) = row
     let held_by_a_player_in_the_world =
-      world_entry.Entered(
+      unit_state.State(
         ..world_entry_support.entered_after(clock_origin_ms: 600),
         held: list.fold(holds, held_changes.new(), fn(ledger, hold) {
           held_changes.started(
@@ -1016,7 +1016,8 @@ pub fn the_allys_ledger_clears_every_caster_at_its_death_test() -> Nil {
       connection_landing.ended_at_death(
         session: support.session_in(status: connection_state.InWorld(
           holder: support.holder(),
-          entered: held_by_a_player_in_the_world,
+          character: world_entry_support.a_character(),
+          unit: held_by_a_player_in_the_world,
         )),
         now: step.Now(monotonic_ms: 0, filetime: 0),
       )

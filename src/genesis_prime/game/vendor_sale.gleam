@@ -68,7 +68,7 @@
 ////   a 0xBA that adds the entry to the buyback list (`opcode.0xba.price`), naming the
 ////   currency, the entry's id `buyback.next_id` and up. A worn item sold changes the worn
 ////   set, which the unit's copy of the gear sends on (genesis_prime/game/connection/copy).
-//// - **The list** is `Entered.buyback`, oldest first, each entry with the id it was added
+//// - **The list** is `character.State.buyback`, oldest first, each entry with the id it was added
 ////   with: a buy back (genesis_prime/game/vendor_purchase) takes one off, a vendor window
 ////   opening sends the whole of it (0xBC), and the Holocrypt's join keeps it
 ////   (`world_entry.Joining`). It lives in the connection: a play starts it empty.

@@ -19,7 +19,7 @@
 ////
 //// - **The player is kept as it is**: `JoinAt` carries the player's saved health
 ////   (`player_life.saved_health`), where the Holocrypt's join gives a full one, and the quest
-////   log, vendor buyback, items and currencies come with the earlier stay's `Entered`
+////   log, vendor buyback, items and currencies come with the earlier stay's character
 ////   (`world_entry.rejoining`).
 //// - **A timer that finds no departure does nothing** (the failure table of
 ////   genesis_prime/game/departures): the player has camped or left the world, is dead, or
@@ -35,16 +35,15 @@ import genesis_prime/game/connection/state.{
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/departures
 import genesis_prime/game/player_life
-import genesis_prime/game/world_entry
-import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, OwnEffect, StartTimer,
 }
+import genesis_prime/unit/state as unit_state
 import gleam/option.{None, Some}
 
 /// The departure timer fired: the leave of the tutorial map begins when the player is in
-/// the world, alive, with a landing kept in `Entered.departing`, and the landing is cleared
+/// the world, alive, with a landing kept in `State.departing`, and the landing is cleared
 /// either way. A connection that holds the player but waits to claim its account, with a landing
 /// kept, starts the timer again instead.
 pub fn due(
@@ -52,7 +51,7 @@ pub fn due(
   now now: Now,
 ) -> exchange.Handled(Session) {
   case connection_state.standing(session) {
-    Present(holder:, entered:) -> leaving(session:, now:, holder:, entered:)
+    Present(entered:, ..) -> leaving(session:, now:, entered:)
     Paused(..) -> Continue(session, again(session:))
     NoPlayer -> Continue(session, [])
   }
@@ -66,7 +65,7 @@ const retry_ms = 100
 /// not stand in the world, and nothing for one that holds none.
 fn again(session session: Session) -> List(Effect(ConnectionEffect(Request))) {
   case connection_state.entered_of(session.status) {
-    Some(world_entry.Entered(departing: Some(_), ..)) -> [
+    Some(unit_state.State(departing: Some(_), ..)) -> [
       OwnEffect(StartTimer(timer: departures.timer, after_ms: retry_ms)),
     ]
     Some(_) | None -> []
@@ -78,10 +77,9 @@ fn again(session session: Session) -> List(Effect(ConnectionEffect(Request))) {
 fn leaving(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
 ) -> exchange.Handled(Session) {
-  let cleared = world_entry.Entered(..entered, departing: None)
+  let cleared = unit_state.State(..entered, departing: None)
   let session =
     connection_state.with_entered(session:, change: fn(_) { cleared })
   case entered.departing, player_life.state(life: entered.life) {
@@ -90,7 +88,6 @@ fn leaving(
       connection_world.leaving_to(
         session:,
         now:,
-        holder:,
         entered: cleared,
         place:,
         health: Some(player_life.saved_health(life: entered.life)),

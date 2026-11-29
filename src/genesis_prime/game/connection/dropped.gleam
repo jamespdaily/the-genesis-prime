@@ -34,9 +34,8 @@ pub fn dropped_message(
 /// The id of the character the connection plays: none until it is in the world.
 fn own_character_id(session session: Session) -> Option(Int) {
   case connection_state.standing(session) {
-    connection_state.Present(entered:, ..) -> {
-      let character_id =
-        store.character_id_number(entered.character.character_id)
+    connection_state.Present(character:, ..) -> {
+      let character_id = store.character_id_number(character.character_id)
       Some(character_id)
     }
     connection_state.NoPlayer | connection_state.Paused(..) -> None

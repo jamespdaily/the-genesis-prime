@@ -27,7 +27,6 @@ import genesis_prime/game/objective.{SpawnedUnit}
 import genesis_prime/game/player_address.{PlayerAddress, Viewer}
 import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{FromMap, FromStore, SentByPeer, TellMoved}
 import genesis_prime/map/message.{
   Left, ObjectsSeen, ObjectsUnseen, SeenBy, UnseenBy,
@@ -88,6 +87,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/store.{Character, ForItems, ForSelect, ItemsSaved, Listed}
 import genesis_prime/table/id.{ClassId, Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_fight
 import genesis_prime/world_map/creature_unit
@@ -850,7 +850,7 @@ pub fn an_owners_clock_is_the_origin_joined_carried_mod_2_to_the_32_for_its_0x63
   use <- owned_test.run(10_000)
   let #(state, taken) = game_connection_support.joining()
   let assert map_message.Joined(
-    unit:,
+    unit: entered,
     loadout:,
     address:,
     incarnation:,
@@ -862,7 +862,7 @@ pub fn an_owners_clock_is_the_origin_joined_carried_mod_2_to_the_32_for_its_0x63
       taken:,
       outcome: step.Answer(
         FromMap(map_message.Joined(
-          unit:,
+          unit: entered,
           loadout:,
           address:,
           incarnation:,
@@ -1105,7 +1105,8 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
   let session =
     game_connection_support.session_in(status: connection_state.InWorld(
       holder: game_connection_support.holder(),
-      entered:,
+      character: world_entry_support.a_character(),
+      unit: entered,
     ))
   let now = step.Now(monotonic_ms: 0, filetime: 0)
   let place =
@@ -1491,7 +1492,7 @@ pub fn a_viewer_writes_the_creatures_kind_3_flight_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) = game_connection_support.joining()
   let assert map_message.Joined(
-    unit:,
+    unit: entered,
     loadout:,
     address:,
     incarnation:,
@@ -1503,7 +1504,7 @@ pub fn a_viewer_writes_the_creatures_kind_3_flight_test() -> Nil {
       taken:,
       outcome: step.Answer(
         FromMap(map_message.Joined(
-          unit:,
+          unit: entered,
           loadout:,
           address:,
           incarnation:,
@@ -2977,7 +2978,8 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
     take(
       game_connection_support.session_in(status: connection_state.InWorld(
         holder: game_connection_support.holder(),
-        entered:,
+        character: world_entry_support.a_character(),
+        unit: entered,
       )),
       9,
       Appeared(
@@ -3149,7 +3151,7 @@ fn viewer_of(scene scene: RemovedScene) -> connection_state.Session {
       ).0
     })
   let entered =
-    world_entry.Entered(
+    unit_state.State(
       ..entered,
       shown: case scene.shown {
         True ->
@@ -3165,7 +3167,8 @@ fn viewer_of(scene scene: RemovedScene) -> connection_state.Session {
     )
   game_connection_support.session_in(status: connection_state.InWorld(
     holder: game_connection_support.holder(),
-    entered:,
+    character: world_entry_support.a_character(),
+    unit: entered,
   ))
 }
 
@@ -3591,7 +3594,8 @@ fn move_of_unit_9(
 fn moving_viewer() -> connection_state.Session {
   game_connection_support.session_in(status: connection_state.InWorld(
     holder: game_connection_support.holder(),
-    entered: world_entry_support.entered_after(clock_origin_ms: 600),
+    character: world_entry_support.a_character(),
+    unit: world_entry_support.entered_after(clock_origin_ms: 600),
   ))
 }
 
@@ -3609,9 +3613,7 @@ fn taken_from(handled: exchange.Handled(connection_state.Session)) -> Taken {
   #(session, step.Effects(effects:))
 }
 
-fn entered_of(
-  session session: connection_state.Session,
-) -> world_entry.Entered {
+fn entered_of(session session: connection_state.Session) -> unit_state.State {
   let assert Some(entered) = connection_state.entered_of(session.status)
     as "the player is in the world"
   entered

@@ -20,17 +20,17 @@
 ////   link opens, and the move is of the press that was offered.
 
 import genesis_prime/game/connection/movement as connection_movement
-import genesis_prime/game/connection/state.{type Session, Session} as connection_state
+import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/in_world_move
 import genesis_prime/game/player_life
 import genesis_prime/game/projector
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/activate.{type Link}
 import genesis_prime/shared/hit_radius
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import genesis_prime/table/id.{type Creature2Id}
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -81,21 +81,19 @@ pub fn placed_at(
 fn placed(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   place place: Place,
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  let echo_value = session.move_seq + 1
+  let echo_value = entered.move_seq + 1
   let #(placed, frames) =
     in_world_move.begin(entered:, place:, echo_value:, now:)
+  let placed = unit_state.State(..placed, move_seq: echo_value)
   let session =
-    Session(
-      ..connection_state.with_entered(session:, change: fn(_) { placed }),
-      move_seq: echo_value,
-    )
+    connection_state.with_entered(session:, change: fn(_) { placed })
   let hit_radius =
     hit_radius.of_playing(
       tables: session.settings.tables,
-      race_id: placed.character.loaded.race_id,
+      race_id: placed.identity.race_id,
     )
   #(
     session,

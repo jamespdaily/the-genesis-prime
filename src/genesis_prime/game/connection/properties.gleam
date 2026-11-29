@@ -1,5 +1,5 @@
 //// The player's properties on the game connection (genesis_prime/game/connection):
-//// its rule (genesis_prime/shared/unit_properties) is kept in the player's `Entered`
+//// its rule (genesis_prime/shared/unit_properties) is kept in the player's `unit/state.State`
 //// beside its life and its cast, and this module turns what the cast rule decides
 //// into the rule's inputs and carries out what changed.
 ////
@@ -45,20 +45,20 @@
 ////   client is told, and a raised maximum starts the timer that fills it
 ////   (`class_resource.properties_followed`).
 //// - **A player not held in the world** (a save, a leave) takes no change: its
-////   properties go with its `Entered`.
+////   properties go with its `unit/state.State`.
 
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/player_life
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import genesis_prime/table/id.{type UnitProperty2Id}
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
@@ -134,7 +134,7 @@ pub fn rebased(
 
 /// The session with the properties changed by `change`, and for the entries it
 /// reports: the life taken to the new values by `follow`, 0x93a to the player's client
-/// and the news to each viewer, then what the life writes. The player's `Entered` is
+/// and the news to each viewer, then what the life writes. The player's `unit/state.State` is
 /// updated once.
 fn changed(
   session session: Session,
@@ -159,7 +159,7 @@ fn changed(
 fn changed_to(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   properties properties: unit_properties.Properties,
   entries entries: List(unit_properties.Changed),
   follow follow: fn(player_life.Life, unit_properties.Properties) ->
@@ -168,13 +168,13 @@ fn changed_to(
   case entries {
     [] -> #(
       connection_state.with_entered(session:, change: fn(entered) {
-        world_entry.Entered(..entered, properties:)
+        unit_state.State(..entered, properties:)
       }),
       [],
     )
     [_, ..] -> {
       let #(life, life_effects) = follow(entered.life, properties)
-      let updated = world_entry.Entered(..entered, properties:, life:)
+      let updated = unit_state.State(..entered, properties:, life:)
       let session =
         connection_state.with_entered(session:, change: fn(_) { updated })
       let #(session, focus) = connection_resource.properties_followed(session:)
@@ -194,7 +194,7 @@ fn changed_to(
 fn told(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   entries entries: List(unit_properties.Changed),
   life_effects life_effects: List(player_life.Effect),
 ) -> List(Effect(ConnectionEffect(Request))) {

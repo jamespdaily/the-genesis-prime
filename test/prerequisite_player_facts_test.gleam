@@ -16,11 +16,9 @@
 ////   which has no row; no row for 99999.
 
 import character_tables
-import genesis_prime/game/character
 import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/copies
 import genesis_prime/game/movement
-import genesis_prime/game/world_entry
 import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/shared/loadout
@@ -28,6 +26,7 @@ import genesis_prime/shared/prerequisite
 import genesis_prime/shared/unit_fields
 import genesis_prime/store.{HeldItem}
 import genesis_prime/table/id.{Item2Id, Spell4BaseId}
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None}
 import owned_test
@@ -36,7 +35,7 @@ import world_entry_support
 
 /// The entered character: race 1, class 4, a male on path 3 in World 3460 (the
 /// character `world_entry_support.character` makes).
-fn entered() -> world_entry.Entered {
+fn entered() -> unit_state.State {
   let #(_, entered) =
     world_entry_support.entry(
       tables: character_tables.shared(),
@@ -51,10 +50,10 @@ fn entered() -> world_entry.Entered {
 
 /// The entered character whose unit holds exactly these stats.
 fn with_stats(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   stats stats: List(#(Int, Int)),
-) -> world_entry.Entered {
-  world_entry.Entered(
+) -> unit_state.State {
+  unit_state.State(
     ..entered,
     unit: UnitCreatePlayer(
       ..entered.unit,
@@ -70,10 +69,10 @@ fn with_stats(
 
 /// The entered character standing in this zone.
 fn standing_in(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   zone zone: Int,
-) -> world_entry.Entered {
-  world_entry.Entered(
+) -> unit_state.State {
+  unit_state.State(
     ..entered,
     movement: movement.placed(
       state: entered.movement,
@@ -147,9 +146,8 @@ pub fn the_checker_comes_from_the_entered_player_test() -> Nil {
       ),
     )
   let entered =
-    world_entry.Entered(
+    unit_state.State(
       ..entered(),
-      character: character.State(..entered().character, items: [held]),
       copies: copies.Copies(..entered().copies, items: [held]),
       loadout: loadout.Loadout(
         ..entered().loadout,

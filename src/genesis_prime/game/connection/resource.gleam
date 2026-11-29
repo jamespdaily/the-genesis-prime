@@ -1,6 +1,6 @@
 //// The player's class resource on the game connection
 //// (genesis_prime/game/connection): its rule (genesis_prime/shared/class_resource)
-//// is kept in the player's `Entered` beside its life, and this module turns what
+//// is kept in the player's `unit/state.State` beside its life, and this module turns what
 //// reaches the connection into the rule's inputs and carries out its effects.
 ////
 //// ```
@@ -26,13 +26,13 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/player_life
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type TimerId, CancelTimer, OwnEffect,
   StartTimer,
 }
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -59,7 +59,7 @@ fn stepped(
         )
       let session =
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(
+          unit_state.State(
             ..entered,
             resources:,
             cast: cast.raised(cast: entered.cast, facts: [moved]),
@@ -74,7 +74,7 @@ fn stepped(
 /// unit to its own client, and its timers.
 fn carried(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   effects effects: List(class_resource.Effect),
 ) -> List(Effect(ConnectionEffect(Request))) {
   list.map(effects, fn(effect) {
@@ -201,7 +201,7 @@ pub fn life_effects(
 /// The player leaves its stay in the world: the rule's timers are cancelled.
 pub fn left(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
 ) -> List(Effect(ConnectionEffect(Request))) {
   carried(
     session:,

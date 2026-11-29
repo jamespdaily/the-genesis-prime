@@ -1,7 +1,7 @@
 //// What a player's worn items give: the properties, the item visuals and the weapon,
 //// worked out from the items held at location 0 and from nothing else. The connection
 //// works the gear out at entry and after each equip, unequip, swap or delete of a
-//// worn item, and writes it into its player's `Entered`
+//// worn item, and writes it into its player's `unit/state.State`
 //// (genesis_prime/game/world_entry). The module is pure.
 ////
 //// ```

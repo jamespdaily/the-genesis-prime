@@ -1,6 +1,6 @@
 //// The player's own character, as a stay keeps it: what the store loaded and what
 //// the play has since changed of it, apart from what the unit of the player holds
-//// (its place, life, look and casts, genesis_prime/game/world_entry `Entered`).
+//// (its place, life, look and casts, genesis_prime/unit/state `State`).
 ////
 //// ```
 //// the store's load ─▶ State ◀─ each feature of the connection that changes the
@@ -28,8 +28,10 @@ import genesis_prime/game/quest_turn_in
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_purchase
+import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/copy
 import genesis_prime/shared/gear.{type Gear}
+import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/store.{
@@ -69,6 +71,12 @@ pub type State {
     /// The unit the character is attached to: the only sender of an `Event` or `Applied` it
     /// takes (the Design of #1483, 4.2a).
     unit: UnitAddress,
+    /// The character as the unit knows it: the play the link numbered, which a message to the
+    /// unit names as its sender (the Design of #1483, 4.2a).
+    address: CharacterAddress,
+    /// The loadout of the character's class and faction, which its ability book, class bar and
+    /// bag read: the table data the map's answer to the join carries.
+    loadout: Loadout,
     /// What orders a client intent against the copies the unit applies
     /// (genesis_prime/game/barrier).
     barrier: Barrier,

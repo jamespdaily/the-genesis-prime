@@ -7,7 +7,7 @@
 ////   speed setting above 2) ends the
 ////   connection: an error line, the last good place saved, nothing written.
 
-import genesis_prime/game/connection/state.{type Session, InWorld, Session} as connection_state
+import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/in_world_move
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/move_stamp
@@ -16,7 +16,6 @@ import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
 import genesis_prime/game/zone_welcome
-import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/exchange.{type Request, Continue, TellMoved}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/player_movement.{type PlayerMovement}
@@ -27,6 +26,7 @@ import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, LogInfo, OwnEffect,
 }
 import genesis_prime/unit/readiness
+import genesis_prime/unit/state as unit_state
 import gleam/int
 import gleam/list
 import gleam/set
@@ -37,8 +37,7 @@ import gleam/set
 pub fn movement_message(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   movement movement: intent_unit.Movement,
   followed followed: ZoneFollowed,
 ) -> exchange.Handled(Session) {
@@ -58,7 +57,7 @@ pub fn movement_message(
     | intent_unit.TerrainReady(..), _, _
     | intent_unit.ImpactSeverityReported(..), _, _
     | intent_unit.FellBelowFloor(..), _, _
-    -> body_moving(session:, now:, holder:, entered:, movement:, followed:)
+    -> body_moving(session:, now:, entered:, movement:, followed:)
   }
 }
 
@@ -67,28 +66,26 @@ pub fn movement_message(
 /// above this module supplies it, since the character's host imports the unit's receivers that
 /// import this module.
 pub type ZoneFollowed =
-  fn(Session, Now, world_entry.Entered, Int, movement.ReportedBy) ->
+  fn(Session, Now, unit_state.State, Int, movement.ReportedBy) ->
     #(Session, List(Effect(ConnectionEffect(Request))))
 
 /// A movement message of the player's body, taken by the movement rule.
 fn body_moving(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   movement movement: intent_unit.Movement,
   followed followed: ZoneFollowed,
 ) -> exchange.Handled(Session) {
   case movement.take(state: entered.movement, movement:) {
     Ok(movement.Kept(state:)) ->
-      Continue(moving(session:, now:, holder:, entered:, state:), [])
+      Continue(moving(session:, now:, entered:, state:), [])
     Ok(movement.Echoed(state:, echo_value:)) ->
       Continue(
         moving(
           session:,
           now:,
-          holder:,
-          entered: world_entry.Entered(
+          entered: unit_state.State(
             ..entered,
             readiness: in_world_move.echoed(
               readiness: entered.readiness,
@@ -100,7 +97,7 @@ fn body_moving(
         [],
       )
     Ok(movement.Reported(state:, world_zone_id:, by:)) -> {
-      let session = moving(session:, now:, holder:, entered:, state:)
+      let session = moving(session:, now:, entered:, state:)
       let #(session, ready) = case
         by,
         readiness.told_ready(readiness: entered.readiness)
@@ -139,21 +136,26 @@ fn body_moving(
     Ok(movement.Relayed(state:, place:, commands:, unrelayed:)) -> {
       let new_kinds =
         list.filter(unrelayed, fn(kind) {
-          !set.contains(session.unrelayed_logged, kind)
+          !set.contains(entered.unrelayed_logged, kind)
         })
       let move_seq = case commands {
-        [] -> session.move_seq
-        [_, ..] -> session.move_seq + 1
+        [] -> entered.move_seq
+        [_, ..] -> entered.move_seq + 1
       }
       let session =
-        Session(
-          ..moving(session:, now:, holder:, entered:, state:),
-          move_seq:,
-          unrelayed_logged: list.fold(
-            new_kinds,
-            session.unrelayed_logged,
-            set.insert,
+        moving(
+          session:,
+          now:,
+          entered: unit_state.State(
+            ..entered,
+            move_seq:,
+            unrelayed_logged: list.fold(
+              new_kinds,
+              entered.unrelayed_logged,
+              set.insert,
+            ),
           ),
+          state:,
         )
       // A move that changed the position can reach a marker (the client sends nothing
       // for a place), so the objectives are settled against it.
@@ -204,7 +206,7 @@ fn body_moving(
                     seq: move_seq,
                     hit_radius: hit_radius.of_playing(
                       tables: session.settings.tables,
-                      race_id: entered.character.loaded.race_id,
+                      race_id: entered.identity.race_id,
                     ),
                   )
                 }),
@@ -236,7 +238,7 @@ fn changed_position(from from: Place, to to: Place) -> Bool {
 fn dropped_moving(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   moves moves: PlayerMovement,
 ) -> exchange.Handled(Session) {
   case movement.dropped_moved(state: entered.movement, moves:) {
@@ -251,30 +253,22 @@ fn dropped_moving(
 fn moving(
   session session: Session,
   now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   state state: movement.State,
 ) -> Session {
-  Session(
-    ..session,
-    status: InWorld(
-      holder:,
-      entered: world_entry.Entered(
-        ..world_entry.with_creatures_resolved(
-          entered:,
-          now_ms: now.monotonic_ms,
-        ),
-        movement: state,
-      ),
-    ),
-  )
+  connection_state.with_entered(session:, change: fn(_) {
+    unit_state.State(
+      ..world_entry.with_creatures_resolved(entered:, now_ms: now.monotonic_ms),
+      movement: state,
+    )
+  })
 }
 
 /// The tell to a creature that holds the player on its threat list of the place the
 /// player stands at, the move's sequence number and the hit radius of the player's race,
 /// through the player's map.
 pub fn tells_a_fighter_the_place(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   fighter fighter: #(Int, Int),
   place place: Place,
   seq seq: Int,
@@ -292,11 +286,11 @@ pub fn tells_a_fighter_the_place(
 /// creature may fight it from now on.
 fn tells_the_map_ready(
   session session: Session,
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
   #(
     connection_state.with_entered(session:, change: fn(entered) {
-      world_entry.Entered(
+      unit_state.State(
         ..entered,
         readiness: readiness.terrain_loaded(readiness: entered.readiness),
       )
@@ -306,7 +300,7 @@ fn tells_the_map_ready(
         entered:,
         request: exchange.TellReady(
           unit: entered.address,
-          seq: session.move_seq,
+          seq: entered.move_seq,
         ),
       ),
     ],
@@ -321,7 +315,7 @@ fn tells_the_map_ready(
 /// sees this one. This is the only place a move is told to a player
 /// (genesis_prime/game/move_stamp).
 pub fn sends_the_move_to_the_viewers(
-  entered entered: world_entry.Entered,
+  entered entered: unit_state.State,
   now now: Now,
   commands commands: List(RelayedMovement),
 ) -> List(Effect(ConnectionEffect(Request))) {

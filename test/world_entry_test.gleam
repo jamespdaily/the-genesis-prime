@@ -76,7 +76,8 @@ pub fn a_departure_rejoin_keeps_the_players_health_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let character = tutorial_character()
-  let #(_, entered) = world_entry_support.entry(tables:, character:)
+  let #(_, played, entered) =
+    world_entry_support.entry_played(tables:, character:)
   let full = player_life.health(life: entered.life)
   let landing =
     place_support.at(
@@ -89,7 +90,8 @@ pub fn a_departure_rejoin_keeps_the_players_health_test() -> Nil {
   let rejoin = fn(health) {
     let #(state, effects) =
       world_entry.rejoining(
-        entered:,
+        character: played,
+        unit: entered,
         place: landing,
         health:,
         told: None,
@@ -97,7 +99,7 @@ pub fn a_departure_rejoin_keeps_the_players_health_test() -> Nil {
         tables:,
         visibility: dict.new(),
       )
-    let assert world_entry.InTheWorld(entered: rejoined, ..) =
+    let assert world_entry.InTheWorld(unit: rejoined, ..) =
       world_entry_support.joined_state(
         state:,
         tables:,
@@ -140,8 +142,8 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
       count: 5,
       expires_at_unix_ms: None,
     )
-  let #(_, entered) =
-    world_entry_support.entry_at(
+  let #(_, played, entered) =
+    world_entry_support.entry_at_played(
       tables:,
       character:,
       items: list.append(world_entry_support.novice_items(character:), [
@@ -170,19 +172,16 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
         amount: 77,
       ),
     ])
-  let entered =
-    world_entry.Entered(
-      ..entered,
-      character: character.State(
-        ..entered.character,
-        experience: 2860,
-        buyback: sold,
-        completing: [10_528],
-        currencies: currency.with_amount(
-          currencies: entered.character.currencies,
-          currency_type_id: 1,
-          total: 5000,
-        ),
+  let played =
+    character.State(
+      ..played,
+      experience: 2860,
+      buyback: sold,
+      completing: [10_528],
+      currencies: currency.with_amount(
+        currencies: played.currencies,
+        currency_type_id: 1,
+        total: 5000,
       ),
     )
   let landing =
@@ -195,7 +194,8 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
     )
   let #(state, effects) =
     world_entry.rejoining(
-      entered:,
+      character: played,
+      unit: entered,
       place: landing,
       health: Some(1),
       told: None,
@@ -203,7 +203,7 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
       tables:,
       visibility: dict.new(),
     )
-  let assert world_entry.InTheWorld(entered: rejoined, ..) =
+  let assert world_entry.InTheWorld(character: rejoined, ..) =
     world_entry_support.joined_state(
       state:,
       tables:,
@@ -212,19 +212,17 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
       now: world_entry_support.now(),
     )
     as "the map's answer to the rejoin puts the player in the world"
-  assert list.contains(rejoined.character.items, bag_item)
-    && rejoined.character.items == entered.character.items
+  assert list.contains(rejoined.items, bag_item)
+    && rejoined.items == played.items
     as "the held items, bag and worn, are the stay's own"
-  assert rejoined.character.buyback == sold
+  assert rejoined.buyback == sold
     as "the Buyback list is the stay's own: the client keeps its tab across a world change"
-  assert rejoined.character.completing == [10_528]
+  assert rejoined.completing == [10_528]
     as "a quest waiting for the server to complete it is still waiting"
-  assert currency.credits(currencies: rejoined.character.currencies) == 5000
+  assert currency.credits(currencies: rejoined.currencies) == 5000
     as "the credits are the stay's own"
-  assert rejoined.character.quests == entered.character.quests
-    as "the quest log is the stay's own"
-  assert rejoined.character.experience == 2860
-    as "the experience is the stay's own"
+  assert rejoined.quests == played.quests as "the quest log is the stay's own"
+  assert rejoined.experience == 2860 as "the experience is the stay's own"
   assert asked_place(effects:) == landing
     as "the map of the landing's world is asked to take the player there"
 }
@@ -233,7 +231,8 @@ pub fn a_rejoin_starts_in_world_loading_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let character = tutorial_character()
-  let #(_, played) = world_entry_support.entry(tables:, character:)
+  let #(_, played_character, played) =
+    world_entry_support.entry_played(tables:, character:)
   assert played.readiness == readiness.ClientLoading
     as "a play's client loads the world it was told to"
   let landing =
@@ -246,7 +245,8 @@ pub fn a_rejoin_starts_in_world_loading_test() -> Nil {
     )
   let #(state, _) =
     world_entry.rejoining(
-      entered: played,
+      character: played_character,
+      unit: played,
       place: landing,
       health: None,
       told: None,
@@ -254,7 +254,7 @@ pub fn a_rejoin_starts_in_world_loading_test() -> Nil {
       tables:,
       visibility: dict.new(),
     )
-  let assert world_entry.InTheWorld(entered: rejoined, ..) =
+  let assert world_entry.InTheWorld(unit: rejoined, ..) =
     world_entry_support.joined_state(
       state:,
       tables:,

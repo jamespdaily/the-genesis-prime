@@ -5,7 +5,6 @@
 import character_tables
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/player_life
-import genesis_prime/game/world_entry
 import genesis_prime/random
 import genesis_prime/shared/character_address.{CharacterAddress}
 import genesis_prime/shared/cooldown
@@ -26,7 +25,7 @@ import world_entry_support
 
 /// A unit as the entry of a Dominion character of the class 4 builds it: the held record the
 /// start and the derived values are read from.
-fn entered() -> world_entry.Entered {
+fn entered() -> state.State {
   let #(_, entered) =
     world_entry_support.entry(
       tables: character_tables.shared(),
