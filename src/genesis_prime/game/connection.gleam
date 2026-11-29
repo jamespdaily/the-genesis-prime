@@ -87,18 +87,19 @@ import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/dash
 import genesis_prime/game/departures
 import genesis_prime/game/hello_reply
+import genesis_prime/game/intent/link as intent_link
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_life
 import genesis_prime/game/routing
 import genesis_prime/game/strike
 import genesis_prime/game/vendor_sale
-import genesis_prime/hand_off.{SessionKey, Take}
+import genesis_prime/game/world_entry
+import genesis_prime/hand_off.{type Holder, SessionKey, Take}
 import genesis_prime/login/guid
-import genesis_prime/message/bit_stream
 import genesis_prime/message/create_character
 import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/message/game_hello_reply
+import genesis_prime/message/game_hello_reply.{type GameHelloReply}
 import genesis_prime/message/world_message
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{
@@ -477,8 +478,9 @@ fn inner_message(
   }
 }
 
-/// A message in the client's wrapper at a stage, given to the feature the
-/// table names, or logged as unhandled when it has no row there.
+/// A message in the client's wrapper at a stage, given to the owner the table
+/// names, or logged as unhandled when it has no row there. Only the link's own
+/// messages arrive in the wrapper.
 fn routed(
   session session: Session,
   now now: Now,
@@ -486,42 +488,17 @@ fn routed(
   stage stage: routing.Stage,
 ) -> client_connection.Handled(Session) {
   case
-    routing.route(
+    routing.routed(
       stage:,
       arrival: routing.OnItsOwn,
       message_id: inner.message_id,
     )
   {
-    Ok(routing.Hello) -> hello_message(session:, now:, inner:)
-    Ok(routing.CharacterSelect(message:)) ->
-      connection_select.select_message(session:, now:, inner:, message:)
-    Ok(routing.WorldEntry) ->
-      connection_select.play_requested(session:, now:, inner:)
-    Ok(routing.WorldMessage) -> world_carried(session:, now:, inner:)
-    Ok(routing.Dropped(message:)) ->
-      connection_dropped.dropped_message(session:, now:, inner:, message:)
-    Ok(routing.Movement(..))
-    | Ok(routing.Camp(..))
-    | Ok(routing.Chat(..))
-    | Ok(routing.Cast(..))
-    | Ok(routing.Activation)
-    | Ok(routing.Shortcut)
-    | Ok(routing.UnitActivation)
-    | Ok(routing.ItemUse)
-    | Ok(routing.Life(..))
-    | Ok(routing.Innate(..))
-    | Ok(routing.LevelUp)
-    | Ok(routing.Dash)
-    | Ok(routing.DashPress)
-    | Ok(routing.LimitedActionSet)
-    | Ok(routing.Interaction(..))
-    | Ok(routing.Quest(..))
-    | Ok(routing.QuestTurnIn)
-    | Ok(routing.Inventory(..))
-    | Ok(routing.VendorPurchase)
-    | Ok(routing.VendorBuyback)
-    | Ok(routing.VendorSale)
-    | Ok(routing.VendorSellJunk) ->
+    Ok(routing.Routed(owner: routing.Link, ..)) ->
+      link_message(session:, now:, inner:)
+    Ok(routing.Routed(owner: routing.Unit, ..))
+    | Ok(routing.Routed(owner: routing.Character, ..))
+    | Ok(routing.Routed(owner: routing.CharacterAfterUnit, ..)) ->
       connection_state.misrouted(session:, now:, inner:)
     Error(Nil) ->
       case stage {
@@ -538,15 +515,57 @@ fn routed(
   }
 }
 
+/// A message of the link's own: its bytes are read into an intent
+/// (genesis_prime/game/intent/link), and a body the client's reader would refuse
+/// ends the connection.
+fn link_message(
+  session session: Session,
+  now now: Now,
+  inner inner: Frame,
+) -> client_connection.Handled(Session) {
+  case intent_link.decode(message_id: inner.message_id, body: inner.body) {
+    Error(refusal) ->
+      connection_state.end_for(
+        session:,
+        now:,
+        text: intent_link.describe(refusal:),
+      )
+    Ok(intent) -> link_intent(session:, now:, inner:, intent:)
+  }
+}
+
+/// What the link does with what the client asked of it.
+fn link_intent(
+  session session: Session,
+  now now: Now,
+  inner inner: Frame,
+  intent intent: intent_link.Intent,
+) -> client_connection.Handled(Session) {
+  case intent {
+    intent_link.HelloReplied(reply:) -> hello_message(session:, now:, reply:)
+    intent_link.WorldCarried(carried:) ->
+      world_carried(session:, now:, carried:)
+    intent_link.CharacterListAsked
+    | intent_link.CharacterCreateAsked(..)
+    | intent_link.CharacterDeleteAsked(..)
+    | intent_link.CharacterRenameAsked(..) ->
+      connection_select.select_message(session:, now:, inner:, intent:)
+    intent_link.PlayAsked(request:) ->
+      connection_select.play_requested(session:, now:, inner:, request:)
+    intent_link.Dropped(report:) ->
+      connection_dropped.dropped_message(session:, now:, report:)
+  }
+}
+
 /// The client's 0x058F: the first one is the hello's reply, and a second ends
 /// the connection.
 fn hello_message(
   session session: Session,
   now now: Now,
-  inner inner: Frame,
+  reply reply: GameHelloReply,
 ) -> client_connection.Handled(Session) {
   case connection_state.standing(session.status) {
-    Greeting -> hello_replied(session:, now:, inner:)
+    Greeting -> hello_replied(session:, now:, reply:)
     Selecting(..) | Present(..) | Busy(..) ->
       connection_state.end_for(
         session:,
@@ -600,7 +619,7 @@ fn procs_after_movement(
 
 /// The client's 0x038C: a 5-bit kind and one whole inner frame
 /// (opcode.0x38c), which is every message the client sends in the world. The
-/// routing table says which feature takes the inner message with the player in
+/// routing table says which owner takes the inner message with the player in
 /// the world (genesis_prime/game/routing), and any other is logged as unhandled
 /// under its own id. A kind the client never writes (genesis_prime/game/routing),
 /// a body that holds no whole frame, or bytes after it, are ones the client never
@@ -608,247 +627,304 @@ fn procs_after_movement(
 fn world_carried(
   session session: Session,
   now now: Now,
-  inner inner: Frame,
+  carried carried: world_message.WorldMessage,
 ) -> client_connection.Handled(Session) {
-  case world_message.decode(inner.body) {
-    Error(error) ->
+  case
+    routing.send_kind_written(send_kind: carried.send_kind),
+    frame.parse(carried.inner_frame)
+  {
+    Error(unwritten), _ ->
       connection_state.end_for(
         session:,
         now:,
-        text: client_connection.describe_undecoded(client_connection.Undecoded(
-          message_id: world_message.message_id,
-          error:,
-        )),
+        text: client_connection.describe_unwritten(unwritten:),
       )
-    Ok(carried) ->
-      case
-        routing.send_kind_written(send_kind: carried.send_kind),
-        frame.parse(carried.inner_frame)
-      {
-        Error(unwritten), _ ->
-          connection_state.end_for(
-            session:,
-            now:,
-            text: client_connection.describe_unwritten(unwritten:),
-          )
-        Ok(Nil), Error(error) ->
-          connection_state.end_for(
-            session:,
-            now:,
-            text: "0x038C holds no whole frame: " <> frame.describe(error),
-          )
-        Ok(Nil), Ok(whole) ->
-          case connection_state.standing(session.status) {
-            Present(holder:, entered:) ->
-              case
-                routing.route(
-                  stage: routing.AtWorld,
-                  arrival: routing.InsideWorldMessage,
-                  message_id: whole.message_id,
-                )
-              {
-                Ok(routing.Movement(message:)) ->
-                  procs_after_movement(
-                    now:,
-                    from: entered.movement,
-                    handled: connection_movement.movement_message(
-                      session:,
-                      now:,
-                      holder:,
-                      entered:,
-                      inner: whole,
-                      message:,
-                    ),
-                  )
-                Ok(routing.Camp(message:)) ->
-                  connection_world.camp_message(
-                    session:,
-                    now:,
-                    holder:,
-                    entered:,
-                    inner: whole,
-                    message:,
-                  )
-                Ok(routing.Chat(message:)) ->
-                  connection_dev_command.chat_message(
-                    session:,
-                    now:,
-                    entered:,
-                    inner: whole,
-                    message:,
-                  )
-                Ok(routing.Cast(message:)) ->
-                  connection_casting.cast_message(
-                    session:,
-                    now:,
-                    entered:,
-                    inner: whole,
-                    message:,
-                  )
-                Ok(routing.Activation) ->
-                  connection_casting.activate_message(
-                    session:,
-                    now:,
-                    entered:,
-                    inner: whole,
-                  )
-                Ok(routing.Shortcut) ->
-                  connection_casting.shortcut_message(
-                    session:,
-                    now:,
-                    entered:,
-                    inner: whole,
-                  )
-                Ok(routing.UnitActivation) ->
-                  connection_casting.activate_unit_message(
-                    session:,
-                    now:,
-                    entered:,
-                    inner: whole,
-                    use_targets: objective.use_targets(
-                      log: entered.quests,
-                      tables: session.settings.tables,
-                      scripts: session.settings.script_rows,
-                    ),
-                  )
-                Ok(routing.ItemUse) ->
-                  connection_casting.item_use_message(
-                    session:,
-                    now:,
-                    holder:,
-                    entered:,
-                    inner: whole,
-                  )
-                Ok(routing.Life(message:)) ->
-                  connection_life.life_message(
-                    session:,
-                    now:,
-                    holder:,
-                    entered:,
-                    inner: whole,
-                    message:,
-                  )
-                Ok(routing.Innate(message:)) ->
-                  connection_world.innate_message(
-                    session:,
-                    now:,
-                    entered:,
-                    inner: whole,
-                    message:,
-                  )
-                Ok(routing.LevelUp) ->
-                  connection_level_up.take_message(
-                    session:,
-                    now:,
-                    entered:,
-                    inner: whole,
-                  )
-                Ok(routing.Dash) ->
-                  connection_dash.take_message(
-                    session:,
-                    kind: dash.Knockdown,
-                    now:,
-                    entered:,
-                    inner: whole,
-                  )
-                Ok(routing.DashPress) ->
-                  connection_dash.take_message(
-                    session:,
-                    kind: dash.Press,
-                    now:,
-                    entered:,
-                    inner: whole,
-                  )
-                Ok(routing.LimitedActionSet) ->
-                  connection_limited_action_set.take_message(
-                    session:,
-                    now:,
-                    entered:,
-                    inner: whole,
-                  )
-                Ok(routing.Interaction(message:)) ->
-                  connection_interaction.interaction_message(
-                    session:,
-                    now:,
-                    entered:,
-                    inner: whole,
-                    message:,
-                  )
-                Ok(routing.Quest(message:)) ->
-                  connection_quest.quest_message(
-                    session:,
-                    now:,
-                    entered:,
-                    inner: whole,
-                    message:,
-                  )
-                Ok(routing.QuestTurnIn) ->
-                  connection_quest_turn_in.turn_in_message(
-                    session:,
-                    now:,
-                    holder:,
-                    entered:,
-                    inner: whole,
-                  )
-                Ok(routing.Inventory(message:)) ->
-                  connection_inventory.item_message(
-                    session:,
-                    now:,
-                    holder:,
-                    entered:,
-                    inner: whole,
-                    message:,
-                  )
-                Ok(routing.VendorPurchase) ->
-                  connection_vendor_purchase.purchase_message(
-                    session:,
-                    now:,
-                    holder:,
-                    entered:,
-                    inner: whole,
-                  )
-                Ok(routing.VendorBuyback) ->
-                  connection_vendor_purchase.buy_back_message(
-                    session:,
-                    now:,
-                    holder:,
-                    entered:,
-                    inner: whole,
-                  )
-                Ok(routing.VendorSale) ->
-                  connection_vendor_sale.sale_message(
-                    session:,
-                    now:,
-                    holder:,
-                    entered:,
-                    request: vendor_sale.SellStack(body: whole.body),
-                  )
-                Ok(routing.VendorSellJunk) ->
-                  connection_vendor_sale.sale_message(
-                    session:,
-                    now:,
-                    holder:,
-                    entered:,
-                    request: vendor_sale.SellJunk(body: whole.body),
-                  )
-                Ok(routing.Dropped(message:)) ->
-                  connection_dropped.dropped_message(
-                    session:,
-                    now:,
-                    inner: whole,
-                    message:,
-                  )
-                Ok(routing.Hello)
-                | Ok(routing.CharacterSelect(..))
-                | Ok(routing.WorldEntry)
-                | Ok(routing.WorldMessage) ->
-                  connection_state.misrouted(session:, now:, inner: whole)
-                Error(Nil) -> unhandled(session:, message_id: whole.message_id)
-              }
-            Greeting | Selecting(..) | Busy(..) ->
-              unhandled(session:, message_id: whole.message_id)
-          }
+    Ok(Nil), Error(error) ->
+      connection_state.end_for(
+        session:,
+        now:,
+        text: "0x038C holds no whole frame: " <> frame.describe(error),
+      )
+    Ok(Nil), Ok(whole) ->
+      case connection_state.standing(session.status) {
+        Present(holder:, entered:) ->
+          world_owned(session:, now:, holder:, entered:, whole:)
+        Greeting | Selecting(..) | Busy(..) ->
+          unhandled(session:, message_id: whole.message_id)
       }
+  }
+}
+
+/// A message inside 0x038C with the player in the world, given to the owner the
+/// table names: the link's own, the unit's, or the character's.
+fn world_owned(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  entered entered: world_entry.Entered,
+  whole whole: Frame,
+) -> client_connection.Handled(Session) {
+  case
+    routing.routed(
+      stage: routing.AtWorld,
+      arrival: routing.InsideWorldMessage,
+      message_id: whole.message_id,
+    )
+  {
+    Ok(routing.Routed(owner: routing.Link, ..)) ->
+      link_message(session:, now:, inner: whole)
+    Ok(routing.Routed(owner: routing.Unit, feature:, ..)) ->
+      world_unit_intent(session:, now:, holder:, entered:, whole:, feature:)
+    Ok(routing.Routed(owner: routing.Character, feature:, ..))
+    | Ok(routing.Routed(owner: routing.CharacterAfterUnit, feature:, ..)) ->
+      world_character_intent(
+        session:,
+        now:,
+        holder:,
+        entered:,
+        whole:,
+        feature:,
+      )
+    Error(Nil) -> unhandled(session:, message_id: whole.message_id)
+  }
+}
+
+/// A message of the unit's own, taken from the unit's state.
+fn world_unit_intent(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  entered entered: world_entry.Entered,
+  whole whole: Frame,
+  feature feature: routing.Feature,
+) -> client_connection.Handled(Session) {
+  case feature {
+    routing.Movement(message:) ->
+      procs_after_movement(
+        now:,
+        from: entered.movement,
+        handled: connection_movement.movement_message(
+          session:,
+          now:,
+          holder:,
+          entered:,
+          inner: whole,
+          message:,
+        ),
+      )
+    routing.Camp(message:) ->
+      connection_world.camp_message(
+        session:,
+        now:,
+        holder:,
+        entered:,
+        inner: whole,
+        message:,
+      )
+    routing.Cast(message:) ->
+      connection_casting.cast_message(
+        session:,
+        now:,
+        entered:,
+        inner: whole,
+        message:,
+      )
+    routing.Activation ->
+      connection_casting.activate_message(
+        session:,
+        now:,
+        entered:,
+        inner: whole,
+      )
+    routing.Shortcut ->
+      connection_casting.shortcut_message(
+        session:,
+        now:,
+        entered:,
+        inner: whole,
+      )
+    routing.UnitActivation ->
+      connection_casting.activate_unit_message(
+        session:,
+        now:,
+        entered:,
+        inner: whole,
+        use_targets: objective.use_targets(
+          log: entered.quests,
+          tables: session.settings.tables,
+          scripts: session.settings.script_rows,
+        ),
+      )
+    routing.ItemUse ->
+      connection_casting.item_use_message(
+        session:,
+        now:,
+        holder:,
+        entered:,
+        inner: whole,
+      )
+    routing.Life(message:) ->
+      connection_life.life_message(
+        session:,
+        now:,
+        holder:,
+        entered:,
+        inner: whole,
+        message:,
+      )
+    routing.Innate(message:) ->
+      connection_world.innate_message(
+        session:,
+        now:,
+        entered:,
+        inner: whole,
+        message:,
+      )
+    routing.Dash ->
+      connection_dash.take_message(
+        session:,
+        kind: dash.Knockdown,
+        now:,
+        entered:,
+        inner: whole,
+      )
+    routing.DashPress ->
+      connection_dash.take_message(
+        session:,
+        kind: dash.Press,
+        now:,
+        entered:,
+        inner: whole,
+      )
+    routing.Chat(..)
+    | routing.LevelUp
+    | routing.LimitedActionSet
+    | routing.Interaction(..)
+    | routing.Quest(..)
+    | routing.QuestTurnIn
+    | routing.Inventory(..)
+    | routing.VendorPurchase
+    | routing.VendorBuyback
+    | routing.VendorSale
+    | routing.VendorSellJunk
+    | routing.Hello
+    | routing.CharacterSelect(..)
+    | routing.WorldEntry
+    | routing.WorldMessage
+    | routing.Dropped(..) ->
+      connection_state.misrouted(session:, now:, inner: whole)
+  }
+}
+
+/// A message of the character's, with the unit's facts its row names.
+fn world_character_intent(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  entered entered: world_entry.Entered,
+  whole whole: Frame,
+  feature feature: routing.Feature,
+) -> client_connection.Handled(Session) {
+  case feature {
+    routing.Chat(message:) ->
+      connection_dev_command.chat_message(
+        session:,
+        now:,
+        entered:,
+        inner: whole,
+        message:,
+      )
+    routing.LevelUp ->
+      connection_level_up.take_message(session:, now:, entered:, inner: whole)
+    routing.LimitedActionSet ->
+      connection_limited_action_set.take_message(
+        session:,
+        now:,
+        entered:,
+        inner: whole,
+      )
+    routing.Interaction(message:) ->
+      connection_interaction.interaction_message(
+        session:,
+        now:,
+        entered:,
+        inner: whole,
+        message:,
+      )
+    routing.Quest(message:) ->
+      connection_quest.quest_message(
+        session:,
+        now:,
+        entered:,
+        inner: whole,
+        message:,
+      )
+    routing.QuestTurnIn ->
+      connection_quest_turn_in.turn_in_message(
+        session:,
+        now:,
+        holder:,
+        entered:,
+        inner: whole,
+      )
+    routing.Inventory(message:) ->
+      connection_inventory.item_message(
+        session:,
+        now:,
+        holder:,
+        entered:,
+        inner: whole,
+        message:,
+      )
+    routing.VendorPurchase ->
+      connection_vendor_purchase.purchase_message(
+        session:,
+        now:,
+        holder:,
+        entered:,
+        inner: whole,
+      )
+    routing.VendorBuyback ->
+      connection_vendor_purchase.buy_back_message(
+        session:,
+        now:,
+        holder:,
+        entered:,
+        inner: whole,
+      )
+    routing.VendorSale ->
+      connection_vendor_sale.sale_message(
+        session:,
+        now:,
+        holder:,
+        entered:,
+        request: vendor_sale.SellStack(body: whole.body),
+      )
+    routing.VendorSellJunk ->
+      connection_vendor_sale.sale_message(
+        session:,
+        now:,
+        holder:,
+        entered:,
+        request: vendor_sale.SellJunk(body: whole.body),
+      )
+    routing.Movement(..)
+    | routing.Camp(..)
+    | routing.Cast(..)
+    | routing.Activation
+    | routing.Shortcut
+    | routing.UnitActivation
+    | routing.ItemUse
+    | routing.Life(..)
+    | routing.Innate(..)
+    | routing.Dash
+    | routing.DashPress
+    | routing.Hello
+    | routing.CharacterSelect(..)
+    | routing.WorldEntry
+    | routing.WorldMessage
+    | routing.Dropped(..) ->
+      connection_state.misrouted(session:, now:, inner: whole)
   }
 }
 
@@ -858,51 +934,39 @@ fn world_carried(
 fn hello_replied(
   session session: Session,
   now now: Now,
-  inner inner: Frame,
+  reply reply: GameHelloReply,
 ) -> client_connection.Handled(Session) {
-  case game_hello_reply.decode(inner.body) {
-    Error(error) ->
+  case hello_reply.written(reply:) {
+    Error(refusal) ->
       connection_state.end_for(
         session:,
         now:,
-        text: "the game hello reply 0x058F does not decode: "
-          <> bit_stream.describe_decode(error:),
+        text: hello_reply.describe(refusal:),
       )
-    Ok(reply) ->
-      case hello_reply.written(reply:) {
-        Error(refusal) ->
+    Ok(Nil) -> {
+      let assert Ok(key) = guid.from_wire(reply.session_key)
+        as "the reply's session key is 16 bytes"
+      case rekeyed(session_key: reply.session_key) {
+        Error(error) ->
           connection_state.end_for(
             session:,
             now:,
-            text: hello_reply.describe(refusal:),
+            text: "the session key makes no cipher: "
+              <> describe_key_error(error),
           )
-        Ok(Nil) -> {
-          let assert Ok(key) = guid.from_wire(reply.session_key)
-            as "the reply's session key is 16 bytes"
-          case rekeyed(session_key: reply.session_key) {
-            Error(error) ->
-              connection_state.end_for(
-                session:,
-                now:,
-                text: "the session key makes no cipher: "
-                  <> describe_key_error(error),
-              )
-            Ok(keyed) ->
-              connection_state.ask(
-                session: Session(
-                  ..session,
-                  cipher: keyed,
-                  status: TakingSessionKey(account_id: AccountId(
-                    reply.account_id,
-                  )),
-                ),
-                now:,
-                request: AskHandOff(Take(SessionKey(key:))),
-                before: [],
-              )
-          }
-        }
+        Ok(keyed) ->
+          connection_state.ask(
+            session: Session(
+              ..session,
+              cipher: keyed,
+              status: TakingSessionKey(account_id: AccountId(reply.account_id)),
+            ),
+            now:,
+            request: AskHandOff(Take(SessionKey(key:))),
+            before: [],
+          )
       }
+    }
   }
 }
 

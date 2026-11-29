@@ -24,13 +24,14 @@ import genesis_prime/client_connection.{Unwritten}
 import genesis_prime/game/dropped.{
   EventNamesAnotherCharacter, EventTextTooLong, NotWritten,
 }
+import genesis_prime/game/intent/link
 import genesis_prime/message/statistic_event.{StatisticEvent}
 import genesis_prime/table/game_formula
 import genesis_prime/table/loader/store as table_store
 import gleam/bit_array
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import owned_test
 import planted_table
 
@@ -80,12 +81,28 @@ fn take(
   message message: dropped.Message,
   body body: BitArray,
 ) -> Result(Nil, dropped.Refusal) {
-  dropped.take(
+  take_with(
     message:,
     body:,
     tables: fixture_tables.shared(),
     character_id: Some(recorded_character_id),
   )
+}
+
+/// The body read into its report by the link's intent module, and the report
+/// taken for these tables and this character.
+fn take_with(
+  message message: dropped.Message,
+  body body: BitArray,
+  tables tables: table_store.Tables,
+  character_id character_id: Option(Int),
+) -> Result(Nil, dropped.Refusal) {
+  let assert Ok(#(message_id, _)) =
+    list.find(messages, fn(entry) { entry.1 == message })
+    as "the message has a row here"
+  let assert Ok(link.Dropped(report:)) = link.decode(message_id:, body:)
+    as "the body is one the client's reader takes"
+  dropped.take(report:, tables:, character_id:)
 }
 
 /// The recorded event with an empty text, with the character id it names
@@ -137,7 +154,7 @@ pub fn a_statistic_event_naming_another_character_is_refused_test() -> Nil {
     )
     == Error(EventNamesAnotherCharacter(named: 14, own: Some(13)))
     as "opcode.0x23d: the client names its own character, so another one is refused"
-  assert dropped.take(
+  assert take_with(
       message: dropped.StatisticEvent,
       body: statistic_event_of(character_id: 13),
       tables: fixture_tables.shared(),
@@ -183,14 +200,14 @@ pub fn values_the_client_would_not_send_are_refused_test() -> Nil {
     id: 2375,
     with: [#("dataint02", planted_table.Integer(5))],
     body: fn(tables) {
-      assert dropped.take(
+      assert take_with(
           message: dropped.StatisticEvent,
           body: statistic_event_with_text(units: 5),
           tables:,
           character_id: Some(recorded_character_id),
         )
         == Ok(Nil)
-      assert dropped.take(
+      assert take_with(
           message: dropped.StatisticEvent,
           body: statistic_event_with_text(units: 6),
           tables:,

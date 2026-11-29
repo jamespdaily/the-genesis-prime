@@ -36,9 +36,8 @@
 //// - **A signed 32-bit field of 0x23C** is read as unsigned 32 bits: the bits
 ////   are the same, and nothing is done with the value.
 
-import genesis_prime/client_connection.{type Undecoded, type Unwritten}
+import genesis_prime/client_connection.{type Unwritten}
 import genesis_prime/gap
-import genesis_prime/message/bit_stream
 import genesis_prime/message/client_option
 import genesis_prime/message/credd_exchange_request
 import genesis_prime/message/frame_time_report
@@ -97,11 +96,28 @@ pub type Message {
   InputKeySetRequest
 }
 
+/// A report or request the client sent, as its reader decoded it.
+pub type Report {
+  Watchdog(report: watchdog_report.WatchdogReport)
+  FrameTime(report: frame_time_report.FrameTimeReport)
+  Network(report: network_report.NetworkReport)
+  Graphics(report: graphics_report.GraphicsReport)
+  Statistic(event: statistic_event.StatisticEvent)
+  PreGame(activity: pre_game_activity.PreGameActivity)
+  Setting(option: client_option.ClientOption)
+  Scanbot(request: scanbot_request.ScanbotRequest)
+  OwnAuctions(request: own_auctions_request.OwnAuctionsRequest)
+  OwnCommodityOrders(
+    request: own_commodity_orders_request.OwnCommodityOrdersRequest,
+  )
+  CreddExchange(request: credd_exchange_request.CreddExchangeRequest)
+  Trade(cancel: trade_cancel.TradeCancel)
+  InputKeySet(request: input_key_set_request.InputKeySetRequest)
+}
+
 /// Why a message is refused: the client's own code never sends it. The
 /// connection ends.
 pub type Refusal {
-  /// A body the client's own reader would refuse.
-  NotDecoded(undecoded: Undecoded)
   /// An event text longer than the limit the client's sender holds.
   EventTextTooLong(units: Int, limit: Int)
   /// A statistics event that names a character other than the one the connection
@@ -114,79 +130,36 @@ pub type Refusal {
   NotWritten(unwritten: Unwritten)
 }
 
-/// The message taken: `Ok(Nil)` when the body is one the client sends, and the
-/// refusal for a body its reader refuses or a value its senders never write.
-/// `character_id` is the id of the character the connection plays, `None`
-/// while it has none in the world.
+/// The report taken: `Ok(Nil)` when its values are ones the client sends, and the
+/// refusal for a value its senders never write. `character_id` is the id of the
+/// character the connection plays, `None` while it has none in the world.
 pub fn take(
-  message message: Message,
-  body body: BitArray,
+  report report: Report,
   tables tables: table_store.Tables,
   character_id character_id: Option(Int),
 ) -> Result(Nil, Refusal) {
-  case message {
-    WatchdogReport ->
-      watchdog_report.decode(body)
-      |> decoded(watchdog_report.message_id)
-    FrameTimeReport ->
-      frame_time_report.decode(body)
-      |> decoded(frame_time_report.message_id)
-    NetworkReport ->
-      network_report.decode(body)
-      |> decoded(network_report.message_id)
-    GraphicsReport ->
-      graphics_report.decode(body)
-      |> decoded(graphics_report.message_id)
-    StatisticEvent ->
-      statistic_event.decode(body)
-      |> client_connection.decoded(message_id: statistic_event.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.try(fn(event) {
-        use Nil <- result.try(event_values_written(event))
-        use Nil <- result.try(event_names_own_character(
-          named: event.character_id,
-          own: character_id,
-        ))
-        event_text_within_limit(units: list.length(event.event_text), tables:)
-      })
-    PreGameActivity ->
-      pre_game_activity.decode(body)
-      |> decoded(pre_game_activity.message_id)
-    ClientOption ->
-      client_option.decode(body)
-      |> client_connection.decoded(message_id: client_option.message_id)
-      |> result.map_error(NotDecoded)
-      |> result.try(option_sent)
-    ScanbotRequest ->
-      scanbot_request.decode(body)
-      |> decoded(scanbot_request.message_id)
-    OwnAuctionsRequest ->
-      own_auctions_request.decode(body)
-      |> decoded(own_auctions_request.message_id)
-    OwnCommodityOrdersRequest ->
-      own_commodity_orders_request.decode(body)
-      |> decoded(own_commodity_orders_request.message_id)
-    CreddExchangeRequest ->
-      credd_exchange_request.decode(body)
-      |> decoded(credd_exchange_request.message_id)
-    TradeCancel ->
-      trade_cancel.decode(body)
-      |> decoded(trade_cancel.message_id)
-    InputKeySetRequest ->
-      input_key_set_request.decode(body)
-      |> decoded(input_key_set_request.message_id)
+  case report {
+    Statistic(event:) -> {
+      use Nil <- result.try(event_values_written(event))
+      use Nil <- result.try(event_names_own_character(
+        named: event.character_id,
+        own: character_id,
+      ))
+      event_text_within_limit(units: list.length(event.event_text), tables:)
+    }
+    Setting(option:) -> option_sent(option)
+    Watchdog(..)
+    | FrameTime(..)
+    | Network(..)
+    | Graphics(..)
+    | PreGame(..)
+    | Scanbot(..)
+    | OwnAuctions(..)
+    | OwnCommodityOrders(..)
+    | CreddExchange(..)
+    | Trade(..)
+    | InputKeySet(..) -> Ok(Nil)
   }
-}
-
-/// A body that decoded is taken, whatever its fields hold.
-fn decoded(
-  result result: Result(a, bit_stream.DecodeError),
-  message_id message_id: Int,
-) -> Result(Nil, Refusal) {
-  result
-  |> client_connection.decoded(message_id:)
-  |> result.map_error(NotDecoded)
-  |> result.replace(Nil)
 }
 
 /// The category and the two values the client's emitters always write as 0
@@ -290,7 +263,6 @@ fn written(
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
     EventTextTooLong(units:, limit:) ->
       "0x023D carries an event text of "
       <> int.to_string(units)
