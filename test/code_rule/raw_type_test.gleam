@@ -12,6 +12,7 @@
 import code_rule/planted
 import code_rule/raw_type.{Gap}
 import code_rule/repository
+import code_rule/rule_report
 import gleam/list
 import owned_test
 import unitest
@@ -330,7 +331,10 @@ pub fn every_site_is_a_known_gap_and_a_new_site_fails_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let files = repository.sources(["src"])
-  assert raw_type.breaches(files: files, gaps: raw_type.known_gaps) == []
+  rule_report.check_breaches(
+    rule: "raw_type",
+    breaches: raw_type.breaches(files: files, gaps: raw_type.known_gaps),
+  )
   // A site in a function with no listed gap, and one beyond a listed count,
   // each fail; the sites a gap lists do not.
   let planted_file =

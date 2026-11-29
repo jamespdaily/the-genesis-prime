@@ -37,7 +37,7 @@ A test proves the game, not the code. Four layers, most tests at the bottom:
 ## Time and order
 
 - Wait for an event, never a fixed time, and never rely on the order of messages from two senders: Erlang orders signals only per sender. Drive timers and the clock; time bounds belong in load runs.
-- Each test body runs in its own process inside `owned_test.run` (`test/code_rule/test_body.gleam`). Its deadline warns and does not end the test, so every wait ends by its own condition: a frame seen, an answer, a driven-clock step.
+- Each test body runs in its own process inside `owned_test.run` (`test/code_rule/real_time_rule.gleam`, row `TestBody`). Its deadline warns and does not end the test, so every wait ends by its own condition: a frame seen, an answer, a driven-clock step.
 - A test never runs under a production time limit (a shutdown, send or ask deadline, a database client's default query timeout): it passes settings that cannot expire.
 - Assert behaviour, never timing, a count that depends on a session's length, or how bytes were split into reads. A recorded value is checked by what it means, not how many there are.
 

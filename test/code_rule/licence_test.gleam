@@ -17,6 +17,7 @@
 ////   states its ISC licence only in its LICENSE file and on Hex).
 
 import code_rule/licence.{NoLicence, Unaccepted}
+import code_rule/rule_report
 import code_rule/source
 import envoy
 import gleam/list
@@ -150,7 +151,10 @@ pub fn every_package_in_the_manifest_has_an_accepted_licence_test() -> Nil {
   let project_file = source.read("gleam.toml")
   let accepted = licence.accepted(project_file)
   let packages = licence.with_declared(packages, licence.declared(project_file))
-  assert list.map(licence.refusals(packages, accepted), licence.describe) == []
+  rule_report.check(
+    rule: "licence",
+    breaches: list.map(licence.refusals(packages, accepted), licence.describe),
+  )
 }
 
 pub fn a_package_with_no_licence_passes_only_when_declared_test() -> Nil {

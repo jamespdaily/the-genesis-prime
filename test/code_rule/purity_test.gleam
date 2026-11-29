@@ -9,6 +9,7 @@
 import code_rule/planted
 import code_rule/purity.{Allowed}
 import code_rule/repository
+import code_rule/rule_report
 import code_rule/source.{SourceFile}
 import gleam/list
 import gleam/string
@@ -167,7 +168,10 @@ pub fn no_module_in_src_breaks_the_rule_with_the_real_project_file_test() -> Nil
     as "gleam.toml could not be read"
   let allowed = purity.allowed(project_file)
   let files = repository.sources(["src"])
-  assert list.flat_map(files, purity.breaches(_, allowed)) == []
+  rule_report.check_breaches(
+    rule: "purity",
+    breaches: list.flat_map(files, purity.breaches(_, allowed)),
+  )
 }
 
 /// The source files at these paths, which must all be found, with the real

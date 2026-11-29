@@ -13,6 +13,7 @@
 import code_rule/judged_count
 import code_rule/planted
 import code_rule/repository
+import code_rule/rule_report
 import code_rule/source.{type SourceFile}
 import code_rule/syntax
 import genesis_prime/load_judged
@@ -274,10 +275,18 @@ pub fn every_gate_line_of_the_load_runs_calls_the_judged_count_test() -> Nil {
     ])
     == [2]
     as "a delay guard computed but not passed to the judge's conditions is a breach, at the call"
-  list.each(gates, fn(gate) {
-    let assert [file] =
-      repository.sources(["dev"])
-      |> list.filter(fn(file) { file.path == gate.0 })
-    assert lines_of(file:, expected: gate.1, conditions: gate.2) == [] as gate.0
-  })
+  rule_report.check_breaches(
+    rule: "judged_count",
+    breaches: list.flat_map(gates, fn(gate) {
+      let assert [file] =
+        repository.sources(["dev"])
+        |> list.filter(fn(file) { file.path == gate.0 })
+      judged_count.breaches(
+        file:,
+        expected: gate.1,
+        conditions: gate.2,
+        printed: printed(),
+      )
+    }),
+  )
 }

@@ -1,25 +1,31 @@
-//// The client's real tables are loaded into persistent terms once per test
-//// run, by `test/client_tables.gleam`, and every test reads that load. A
-//// loaded table sits in the VM's literal area, a fixed 1 GB region, and the
-//// 384 tables take 609 MB of it, so a test that loads a real table again, even
-//// one table, puts its rows there beside them, and erased terms are freed only
-//// after a purge: a run then crashes with `literal_alloc: Cannot allocate`.
+//// The table-load rule: what a test does with the loader and its keys.
 ////
-//// A function of a test module is a breach when it gets the client's table
-//// folder (`client_tables.folder()`, or `genesis_prime.load_tables()`, which
-//// reads the same folder) and reaches a table load (`load` of
-//// `genesis_prime/table` or of the loader's store, `read`, `load_for_server`
-//// or `read_more`, `load_content_tables`, or `genesis_prime.load_tables()` or
-//// `genesis_prime.load_content()`, which loads the content-only tables from the
-//// same folder). Both may be one call
-//// away: a function of the same module that returns the folder, or that loads
-//// from its parameter, counts as the folder or the load. Only the lowest such
-//// function is reported, not the functions that call it. Modules are read one
-//// at a time, so a helper in another test module that loads from the folder
-//// it is given is not followed. `test/client_tables.gleam` itself is the one
-//// place allowed to load the client's folder, and `test/fixture_tables.gleam`
-//// the one place allowed to load the client's rows kept as files
-//// (`fixture_tables.folder`): a test reads either from the module's `shared()`.
+//// ```
+//// OwnedKeys    ──► a test makes its keys with `owned_key`, so `owned_test.run` fails
+////                  a body that ends with terms still stored under them
+//// SharedTables ──► no test loads the client's real tables again: one load is shared
+//// ```
+////
+//// A term left in the VM's literal area is room taken from every later test, and the area
+//// is a fixed region that a run fills (`literal_alloc: Cannot allocate`).
+////
+//// `OwnedKeys`:
+//// - every `store.new_key()` is a breach, whatever the module does with the key;
+//// - `reference.new()` is a breach in a module that loads tables or writes content with the
+////   store, where the reference is a load's key: a test's tables are a value on its own heap
+////   (`store.read`, `store.edit`);
+//// - every `store.store_under` is a breach: a stored load is held for the life of the VM, and
+////   only the shared modules (`client_tables`, `fixture_tables`, `character_tables`) make one,
+////   once for the run. `owned_key`, `owned_key_test` and `table_load_test` are not read for the
+////   rules on keys. Modules are read one at a time.
+////
+//// `SharedTables`: a function of a test module that gets the client's table folder
+//// (`client_tables.folder()`, or `genesis_prime.load_tables()`, which reads the same
+//// folder) and reaches a table load (`load`, `read`, `load_for_server`, `read_more`,
+//// `load_content_tables`, `genesis_prime.load_content()`) is a breach, one call away
+//// through a function of the same module counting too. Only the lowest such function is
+//// reported. `test/client_tables.gleam` is the one place allowed to load the client's
+//// folder and `test/fixture_tables.gleam` the one for the client's rows kept as files.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
@@ -27,7 +33,28 @@ import glance
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/order
 import gleam/set.{type Set}
+import gleam/string
+
+/// One row of the rule's table.
+pub type Rule {
+  /// The rules on the keys a test makes.
+  OwnedKeys
+  /// The rule on loading the client's real tables.
+  SharedTables
+}
+
+/// The breaches of the files under one row of the table, at their lines.
+pub fn breaches(
+  rule rule: Rule,
+  files files: List(SourceFile),
+) -> List(Breach) {
+  case rule {
+    OwnedKeys -> owned_key_breaches(files)
+    SharedTables -> shared_table_breaches(files)
+  }
+}
 
 /// The path of the one module that loads the client's real tables.
 pub const loader_path = "test/client_tables.gleam"
@@ -58,7 +85,7 @@ const real_load_functions = ["load_tables", "load_content"]
 /// `test/fixture_tables.gleam`, that gets the client's or the fixture's table
 /// folder and calls a table load, reported at the first load or call to a
 /// function that loads, in order of line.
-pub fn breaches(files: List(SourceFile)) -> List(Breach) {
+fn shared_table_breaches(files: List(SourceFile)) -> List(Breach) {
   files
   |> list.filter(fn(file) {
     file.path != loader_path && file.path != fixture_loader_path
@@ -206,4 +233,81 @@ fn grow(
     True -> reached
     False -> grow(calls, larger)
   }
+}
+
+const shared_paths = [
+  "test/client_tables.gleam", "test/fixture_tables.gleam",
+  "test/character_tables.gleam",
+]
+
+const key_exempt_paths = [
+  "test/owned_key.gleam", "test/owned_key_test.gleam",
+  "test/table_load_test.gleam",
+]
+
+const store_module = "genesis_prime/table/loader/store"
+
+/// Each reference to the store's `new_key`, each to `reference.new` in a module
+/// that loads tables or writes content terms with the store, and each to the
+/// store's `store_under`, at the line of the reference.
+fn owned_key_breaches(files: List(SourceFile)) -> List(Breach) {
+  list.append(key_breaches(files), stored_load_breaches(files))
+  |> list.sort(fn(first, second) {
+    string.compare(first.path, second.path)
+    |> order.break_tie(int.compare(first.line, second.line))
+  })
+}
+
+fn stored_load_breaches(files: List(SourceFile)) -> List(Breach) {
+  files
+  |> list.filter(fn(file) { !list.contains(shared_paths, file.path) })
+  |> list.flat_map(fn(file) {
+    syntax.references_to(syntax.parse(file), from: [store_module], named: [
+      "store_under",
+    ])
+    |> list.map(fn(reference) {
+      Breach(
+        path: file.path,
+        line: syntax.line_of(file.text, syntax.location_of(reference).start),
+        rule: "a test stores no load of its own: `store.read` and `store.edit` build its tables on its heap, and the shared modules (`client_tables`, `fixture_tables`, `character_tables`) store the values every test shares",
+      )
+    })
+  })
+}
+
+fn key_breaches(files: List(SourceFile)) -> List(Breach) {
+  files
+  |> list.filter(fn(file) {
+    !list.contains(shared_paths, file.path)
+    && !list.contains(key_exempt_paths, file.path)
+  })
+  |> list.flat_map(fn(file) {
+    let module = syntax.parse(file)
+    let loads =
+      syntax.references_to(
+        module,
+        from: loading_modules,
+        named: loading_functions,
+      )
+    let content =
+      syntax.references_to(module, from: [store_module], named: ["put_content"])
+    let references = case list.append(loads, content) {
+      [] -> []
+      [_, ..] ->
+        syntax.references_to(module, from: ["gleam/erlang/reference"], named: [
+          "new",
+        ])
+    }
+    list.append(
+      references,
+      syntax.references_to(module, from: [store_module], named: ["new_key"]),
+    )
+    |> list.map(fn(reference) {
+      Breach(
+        path: file.path,
+        line: syntax.line_of(file.text, syntax.location_of(reference).start),
+        rule: "a test makes its content keys with `owned_key.new_key()` or `owned_key.new_fixture_key()`, so a body that ends with terms under them fails, and makes no key for a load: `store.read` and `store.edit` build its tables on its heap",
+      )
+    })
+  })
 }

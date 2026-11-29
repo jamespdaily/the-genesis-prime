@@ -15,6 +15,7 @@
 
 import code_rule/planted
 import code_rule/repository
+import code_rule/rule_report
 import code_rule/supervision_setting
 import gleam/list
 import owned_test
@@ -229,7 +230,7 @@ pub fn every_supervisor_under_src_states_its_restart_limit_test() -> Nil {
   let breaches =
     repository.sources(["src"])
     |> list.flat_map(supervision_setting.missing_restart_limit)
-  assert breaches == []
+  rule_report.check_breaches(rule: "supervision_setting", breaches:)
 }
 
 // Rule 2: every worker states its shutdown time.
@@ -383,5 +384,5 @@ pub fn every_worker_under_src_states_its_shutdown_time_test() -> Nil {
   let breaches =
     repository.sources(["src"])
     |> list.flat_map(supervision_setting.missing_shutdown_time)
-  assert breaches == []
+  rule_report.check_breaches(rule: "supervision_setting", breaches:)
 }

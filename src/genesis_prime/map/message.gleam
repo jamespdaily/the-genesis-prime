@@ -3,7 +3,7 @@
 //// `NotSummoned`), and the payloads a creature and a player tell through it
 //// (`Payload`, `Delivered`, `Inbound`, `Landing`). Types only: the map's rules and state
 //// are in genesis_prime/world_map/map, and the checks the map makes of each payload's kind
-//// in genesis_prime/world_map/relay (`code_rule/message_module` holds the module to types).
+//// in genesis_prime/world_map/relay (`code_rule/import_rule`, row `MessageModule`, holds the module to types).
 ////
 //// ```
 //// connection, creature ─ Message ─▶ map ─ Outgoing ─▶ connection, creature

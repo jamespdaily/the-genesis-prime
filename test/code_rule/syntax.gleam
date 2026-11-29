@@ -437,6 +437,12 @@ pub fn enclosing(
   |> result.unwrap("")
 }
 
+/// Each line of the file with its number, counted from 1.
+pub fn numbered_lines(file file: SourceFile) -> List(#(Int, String)) {
+  string.split(file.text, "\n")
+  |> list.index_map(fn(line, index) { #(index + 1, line) })
+}
+
 /// The line, counted from 1, that holds the byte at the offset.
 pub fn line_of(text text: String, byte_offset byte_offset: Int) -> Int {
   let assert [line] = lines_of(text:, byte_offsets: [byte_offset])

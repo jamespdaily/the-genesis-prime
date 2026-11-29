@@ -10,6 +10,7 @@
 import code_rule/atom
 import code_rule/planted
 import code_rule/repository
+import code_rule/rule_report
 import gleam/list
 import gleam/string
 import owned_test
@@ -131,7 +132,10 @@ pub fn no_module_in_src_outside_the_listed_ones_makes_an_atom_or_reads_a_term_te
     as "gleam.toml could not be read"
   let allowed = atom.allowed(project_file)
   let files = repository.sources(["src"])
-  assert list.flat_map(files, atom.breaches(_, allowed)) == []
+  rule_report.check_breaches(
+    rule: "atom",
+    breaches: list.flat_map(files, atom.breaches(_, allowed)),
+  )
 }
 
 pub fn an_erlang_helper_that_reads_a_term_or_makes_an_atom_is_a_breach_test() -> Nil {
@@ -173,7 +177,10 @@ pub fn no_erlang_helper_in_src_outside_the_listed_ones_makes_an_atom_or_reads_a_
     as "gleam.toml could not be read"
   let allowed = atom.allowed(project_file)
   let files = repository.erlang_sources(under: ["src"])
-  assert list.flat_map(files, atom.erlang_breaches(_, allowed)) == []
+  rule_report.check_breaches(
+    rule: "atom",
+    breaches: list.flat_map(files, atom.erlang_breaches(_, allowed)),
+  )
 }
 
 pub fn an_erlang_helper_is_read_as_the_compiler_reads_it_test() -> Nil {
