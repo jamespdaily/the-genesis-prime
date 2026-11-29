@@ -4,17 +4,16 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
-import character_tables
 import driven_time
 import fight_bot
 import game_client
 import game_wire_support.{
   beast_place, bot_countdown_ms, entry_stat, new_player_at_level,
   on_rows_without_paralytic_surges_recharge, press_until_dead_reading, send_play,
+  supplier_ingavak,
 }
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/vendor
 import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/message/experience_gained
 import genesis_prime/message/float32
@@ -26,19 +25,13 @@ import genesis_prime/server
 import genesis_prime/step
 import genesis_prime/table/id.{XpPerLevelId}
 import genesis_prime/table/xp_per_level
-import genesis_prime/world_map/creature_faction
-import genesis_prime/world_map/spawn
-import genesis_prime/world_map/spawn_id
-import gleam/dict
 import gleam/dynamic/decode
 import gleam/int
 import gleam/list
-import gleam/set
 import item_bot
 import login_support
 import owned_test
 import pog
-import rating_support
 import spawn_support
 import vendor_support
 
@@ -73,35 +66,7 @@ pub fn credits_survive_a_relog_test() -> Nil {
       creature_ids: [28_739],
       items: vendor_support.ingavaks_items,
     )
-  let selection =
-    spawn.select(
-      rows: [
-        spawn.Row(
-          ..spawn_support.beast_row(number: 10_706),
-          creature_id: 28_739,
-          display_info_id: 29_772,
-          outfit_info_id: 9029,
-          faction_id: 171,
-          base_faction_id: 171,
-        ),
-      ],
-      tables: character_tables.content_tables(),
-      formulas: rating_support.formulas(),
-      kinds: spawn_support.kinds(),
-      vendor_creatures: set.from_list(vendor.creatures(vendors:)),
-      factions: creature_faction.none(),
-    )
-  assert selection.refusals == [] as "the row passes the spawn checks"
-  let assert Ok(spawns) = dict.get(selection.worlds, 3460)
-  let assert Ok(selected) = dict.get(spawns.by_id, spawn_id.SpawnId(10_706))
-  let ingavak =
-    spawn.Spawn(
-      ..selected,
-      place: beast_place(
-        x: 1.5,
-        z: 3.5 -. { 3.0 +. 1.2 +. selected.combat.hit_radius },
-      ),
-    )
+  let ingavak = supplier_ingavak(vendors:, ahead: True)
   let time = driven_time.new()
   let started =
     login_support.start_with(time:, change: fn(settings) {
@@ -227,35 +192,7 @@ pub fn a_bot_moves_splits_equips_deletes_buys_sells_buys_back_and_levels_up_and_
       creature_ids: [28_739],
       items: vendor_support.ingavaks_items,
     )
-  let selection =
-    spawn.select(
-      rows: [
-        spawn.Row(
-          ..spawn_support.beast_row(number: 10_706),
-          creature_id: 28_739,
-          display_info_id: 29_772,
-          outfit_info_id: 9029,
-          faction_id: 171,
-          base_faction_id: 171,
-        ),
-      ],
-      tables: character_tables.content_tables(),
-      formulas: rating_support.formulas(),
-      kinds: spawn_support.kinds(),
-      vendor_creatures: set.from_list(vendor.creatures(vendors:)),
-      factions: creature_faction.none(),
-    )
-  assert selection.refusals == [] as "the row passes the spawn checks"
-  let assert Ok(spawns) = dict.get(selection.worlds, 3460)
-  let assert Ok(selected) = dict.get(spawns.by_id, spawn_id.SpawnId(10_706))
-  let ingavak =
-    spawn.Spawn(
-      ..selected,
-      place: beast_place(
-        x: 1.5,
-        z: 3.5 +. { 3.0 +. 1.2 +. selected.combat.hit_radius },
-      ),
-    )
+  let ingavak = supplier_ingavak(vendors:, ahead: False)
   let started =
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
