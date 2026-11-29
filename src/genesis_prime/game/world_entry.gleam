@@ -1117,6 +1117,7 @@ pub fn joined(
                 )),
                 pulling: None,
                 asking: None,
+                leaving: None,
                 rolling: None,
                 logged: set.new(),
               ),

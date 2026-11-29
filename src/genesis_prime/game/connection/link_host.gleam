@@ -149,6 +149,7 @@ fn to_character(
     | character_message.Camped(..)
     | character_message.MapEnded(..)
     | character_message.UnitEnded(..)
+    | character_message.MapChange(..)
     | character_message.Save(..)
     | character_message.Applied(..)
     | character_message.Attached(..)

@@ -15,6 +15,8 @@
 //// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
+//// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
+////        ─ Left ─▶ character ─ UnitEnded(from) ─▶ Joins(place) ─ Join ─▶ map ─ Joined ─▶ Attached
 //// shell ─ Completing(facts), Drawn(entropy), Answered(outcome) ─▶ character
 //// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount) ─▶ character
 //// ```
@@ -26,6 +28,7 @@ import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/objective
 import genesis_prime/game/quest_advance.{type Advance}
 import genesis_prime/game/shown
+import genesis_prime/game/start_place.{type Place}
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/message/play_character.{type PlayCharacter}
@@ -113,8 +116,19 @@ pub type Message {
   Camped(from: UnitAddress, report: Report)
   /// The unit `from` saw its map end: its last report.
   MapEnded(from: UnitAddress, report: Report)
-  /// The unit `from` ended with no camp and no map end.
+  /// The unit `from` ended: after the map's `Left` this is the end the leave waits for (the camp
+  /// goes on to character select, a map change to its join); with no leave out it is an end
+  /// with no camp and no map end.
   UnitEnded(from: UnitAddress)
+  /// The unit `from` asks to move to `place`, in another world: the Holocrypt, a departures
+  /// terminal's landing, or a `!go`. `health` is the saved health the join enters at (`None` is
+  /// a full one) and `told` the system line written after the entry burst.
+  MapChange(
+    from: UnitAddress,
+    place: Place,
+    health: Option(Int),
+    told: Option(String),
+  )
   /// The connection asks the character to save the player's place now, then `then`: an end,
   /// the quest deadline's botch, the unit's camp.
   Save(then: AfterSave)

@@ -68,9 +68,10 @@ pub fn client(
     unit_message.Copy(..), _
     | unit_message.ReportNow(..), _
     | unit_message.Release(..), _
+    | unit_message.Leave, _
     | unit_message.Say(..), _
     ->
-      panic as "a copy, a report request, a release or a line come from the character, not the link"
+      panic as "a copy, a report request, a release, a leave or a line come from the character, not the link"
     unit_message.Client(..), None ->
       panic as "the link forwarded an intent with no player in the world"
   }
@@ -394,6 +395,14 @@ fn carried_out(
     }
     [ToUnit(unit_message.Client(..)), ..] ->
       panic as "the character does not send the unit a client intent"
+    [ToUnit(unit_message.Leave), ..] ->
+      panic as "not built: the unit's leave (today's `connection_effects.world_left` less the chat groups)"
+    [character_rule.AskMap(..), ..] ->
+      panic as "not built: the character's ask of the map, waited for in `Waiting`"
+    [character_rule.Joins(..), ..] ->
+      panic as "not built: the join that follows the old unit's end"
+    [character_rule.Unwatches, ..] ->
+      panic as "not built: the map watch dropped as the leave ends"
     [Draw(count:), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after its draw"

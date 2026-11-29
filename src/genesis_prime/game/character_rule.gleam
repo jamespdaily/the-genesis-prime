@@ -74,7 +74,7 @@ import genesis_prime/game/quest_log
 import genesis_prime/game/quest_turn_in
 import genesis_prime/game/reward_property
 import genesis_prime/game/shown
-import genesis_prime/game/start_place
+import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group
 import genesis_prime/game/tutorial.{type Chain}
 import genesis_prime/game/vendor.{type Vendors}
@@ -82,6 +82,7 @@ import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/vendor_trade
 import genesis_prime/link/message as link_message
+import genesis_prime/map/message as map_message
 import genesis_prime/message/action_set_save.{type ActionSetSave}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/quest_turn_in as quest_turn_in_message
@@ -180,6 +181,17 @@ pub type Out {
   /// The server began stopping while the periodic save was out: the player goes on in the world
   /// and takes no more of this step, and the stop that follows saves. It ends the step.
   WaitsForTheStop
+  /// The character's ask of the player's map (`Summon`, `Leave`): the host sends it to the map
+  /// and incarnation of the unit and waits for the answer, which is the next message
+  /// (`Answered`). It ends the step.
+  AskMap(message: map_message.Message, kind: character_ask.Kind)
+  /// The old unit has ended after a map change's leave: the host asks the map of `place`'s
+  /// world to take the player there (`world_entry.rejoining`: the unit's own movement is the
+  /// host's until part 8) and waits for the answer in `Joining`. It ends the step.
+  Joins(place: Place, health: Option(Int), told: Option(String))
+  /// The watch on the player's map is dropped: the player is in no map. The host carries it
+  /// out where `ToSelect` or `Joins` follows a leave.
+  Unwatches
   /// Start the timer that saves the player's place.
   StartsSaveTimer
   /// Start the timer that fires at the next quest reset, in `after_ms`.
@@ -266,15 +278,19 @@ pub fn step(
         warning: Some("the unit's map ended"),
       )
     character_message.UnitEnded(from:) ->
-      final(
-        state:,
-        rules:,
-        now:,
-        from:,
-        report: state.report,
-        then: character_ask.Leaving(notice: Some(LostUserServer)),
-        warning: Some("the unit ended with no camp"),
-      )
+      case state.leaving {
+        Some(leaving) if leaving.unit == from -> unit_gone(state:, leaving:)
+        Some(_) | None ->
+          final(
+            state:,
+            rules:,
+            now:,
+            from:,
+            report: state.report,
+            then: character_ask.Leaving(notice: Some(LostUserServer)),
+            warning: Some("the unit ended with no camp"),
+          )
+      }
     character_message.Applied(from:, kind:, revision:) ->
       case from == state.unit {
         False -> dropped(state:, what: "an Applied")
@@ -310,12 +326,52 @@ pub fn step(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
+    character_message.MapChange(from:, place:, health:, told:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a map change")
+        True -> map_change_taken(state:, rules:, place:, health:, told:)
+      }
     character_message.Start(..)
     | character_message.Stop(..)
     | character_message.Pause
     | character_message.Resume ->
       panic as "the connection's rest takes the link's messages until part 8"
   }
+}
+
+/// The unit asked to move to `place` in another world: the character's chat groups are left
+/// (`chat.left`), the unit leaves (`ToUnit(Leave)`), and the map is asked to take the player out
+/// (`AskMap(Leave, LeavingMap(JoinAt))`). Nothing is saved: the next stay's timer saves the new
+/// place. A player already leaving, or one with an ask out, never reaches here: the unit's
+/// message waits for the answer (the shell's selective receive) and its leave has begun by then.
+fn map_change_taken(
+  state _state: State,
+  rules _rules: Rules,
+  place _place: Place,
+  health _health: Option(Int),
+  told _told: Option(String),
+) -> #(State, List(Out)) {
+  panic as "not built: a map change's leave"
+}
+
+/// The map answered the leave (`Left`, not running, or ended): the character holds the leave
+/// (`State.leaving`) until the old unit's end, which the host delivers next (`UnitEnded`).
+fn left_answered(
+  state _state: State,
+  then _then: character_ask.AfterLeave,
+) -> #(State, List(Out)) {
+  panic as "not built: the map's answer to a leave"
+}
+
+/// The old unit ended after the map's `Left`: the camp ends with `ToSelect` and the map watch
+/// dropped, a map change goes on to `Joins`. An end of the unit before `Left` is answered waits
+/// for the answer (the unit's end follows its last message, and the answer comes first); a unit
+/// that ends with no leave out is `final`'s unexpected end.
+fn unit_gone(
+  state _state: State,
+  leaving _leaving: character.Leaving,
+) -> #(State, List(Out)) {
+  panic as "not built: the end of the unit that left"
 }
 
 /// The ask the character has out ended: the table says what next
@@ -333,6 +389,9 @@ fn answered(
       case character_ask.next(kind:, outcome:) {
         character_ask.Read(answer:) ->
           read(state:, rules:, now:, kind:, answer:)
+        character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
+        character_ask.NotAnswered(text: _) ->
+          panic as "not built: a summon the map did not answer"
         character_ask.WarnsAndGoesOn(..) as next
         | character_ask.Lost(..) as next
         | character_ask.Stopped as next
@@ -429,6 +488,35 @@ fn read(
         | store.Unavailable ->
           panic as "the table reads only a save's answer for a save"
       }
+    character_ask.Loading ->
+      panic as "not built: the character's load is the entry's own"
+    character_ask.Summoning(..)
+    | character_ask.LeavingMap(..)
+    | character_ask.Joining ->
+      panic as "the table reads a store's answer only for a kind that asks the store"
+  }
+}
+
+/// The map's answer that is the ask's own, read by the rule of its kind: a summon's is one
+/// system line, a leave's is `left_answered`.
+fn read_map(
+  state state: State,
+  kind kind: character_ask.Kind,
+  answer _answer: map_message.Outgoing,
+) -> #(State, List(Out)) {
+  case kind {
+    character_ask.LeavingMap(then:) -> left_answered(state:, then:)
+    character_ask.Summoning(..) | character_ask.Joining ->
+      panic as "not built: the map's answer to a summon or a join"
+    character_ask.TurningIn(..)
+    | character_ask.SavingPlace(..)
+    | character_ask.MovingItem(..)
+    | character_ask.Buying(..)
+    | character_ask.Selling(..)
+    | character_ask.Granting(..)
+    | character_ask.Spending(..)
+    | character_ask.Loading ->
+      panic as "the table reads a map's answer only for a kind that asks the map"
   }
 }
 
@@ -481,8 +569,10 @@ fn ended_without_reading(
         None ->
           panic as "only a save goes on with a warning when it has no answer"
       }
-    character_ask.Read(..) ->
+    character_ask.Read(..) | character_ask.ReadMap(..) ->
       panic as "an answer for the ask's own rule is read, not ended without"
+    character_ask.NotAnswered(..) ->
+      panic as "a summon the map did not answer is read, not ended without"
   }
 }
 

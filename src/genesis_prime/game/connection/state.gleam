@@ -10,7 +10,9 @@ import genesis_prime/client_connection.{
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
-import genesis_prime/game/character_ask.{type AfterSave, Playing}
+import genesis_prime/game/character_ask.{
+  type AfterLeave, type AfterSave, Playing,
+}
 import genesis_prime/game/character_rule
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/held_tier
@@ -23,7 +25,6 @@ import genesis_prime/game/player_life
 import genesis_prime/game/projector
 import genesis_prime/game/shortcut_spell
 import genesis_prime/game/shown
-import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/tutorial.{type Chain}
 import genesis_prime/game/vendor.{type Vendors}
 import genesis_prime/game/world_entry
@@ -409,15 +410,31 @@ pub type Status {
   LeavingMap(holder: Holder, entered: world_entry.Entered, then: AfterLeave)
 }
 
-/// What follows the map's answer to a leave.
-pub type AfterLeave {
-  /// The camp: 0x0594 and a new character select.
-  ToCharacterSelect
-  /// The Holocrypt, a departures terminal or a `!go` into another world: the map of
-  /// `place`'s world is asked to take the player there (`world_entry.rejoining`),
-  /// with `health` as its saved health (`None` is a full one), and its entry burst
-  /// follows, then the system line `told` when there is one.
-  JoinAt(place: Place, health: Option(Int), told: Option(String))
+/// What the one status that waits will hold (the Design of #1483, 4.9): `Waiting` replaces the
+/// ten statuses of an ask out (`EnteringWorld`, `Summoning`, `MovingItem`, `Spending`, `Buying`,
+/// `Granting`, `Selling`, `TurningIn`, `SavingPlace`, `LeavingMap`), each of which every status
+/// list (`holds_map_messages`, `holds_timer`, `saves_the_place`, `with_entered`,
+/// `holds_a_player`, `standing`, `asking`) named, so a status missing from one was a bug of its
+/// own. The held list (`Session.held`, `Held`) and `Standing`'s `Busy` go with them: while an ask
+/// is out the shell's selective receive takes no message but the answer, and what arrived is
+/// taken after it in arrival order.
+///
+/// ```
+/// Status   NotPlaying | InWorld(holder, entered) | Waiting(holder, waiting)
+/// Waiting  Asked(entered)         the character holds the player and has an ask out:
+///                                 `entered.character.asking` is its kind (TurningIn, SavingPlace,
+///                                 MovingItem, Buying, Selling, Granting, Spending, Summoning,
+///                                 LeavingMap), and `character_ask.end_saves` says whether an end
+///                                 of the connection saves the place meanwhile
+///          Entering(entry, from)  no player is held yet, or the old one is gone: world entry's
+///                                 own state waits for the store (`character_ask.Loading`) or
+///                                 the map (`character_ask.Joining`)
+/// ```
+pub type Waiting {
+  /// The character's ask is out (`entered.character.asking`).
+  Asked(entered: world_entry.Entered)
+  /// World entry's ask is out: a play's load, fill and join, or a map change's join.
+  Entering(entry: world_entry.State, from: EntryFrom)
 }
 
 /// Where an entry into the world started, for what its refusal does.
@@ -876,6 +893,11 @@ pub fn asking_character(
       character_ask.Selling(..) -> Selling(holder:, entered:)
       character_ask.Granting(..) -> Granting(holder:, entered:)
       character_ask.Spending(..) -> Spending(holder:, entered:)
+      character_ask.Summoning(..)
+      | character_ask.LeavingMap(..)
+      | character_ask.Loading
+      | character_ask.Joining ->
+        panic as "not built: the asks of the map are waited for in `Waiting`"
     }),
     now:,
     request: AskStore(request),

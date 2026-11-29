@@ -90,6 +90,10 @@ pub type State {
     /// The ask the character has out. While it is out the character's next message is its
     /// answer, the shell takes no other input.
     asking: Option(character_ask.Kind),
+    /// The leave the map has answered (`Left`), while the old unit's end is awaited: only then
+    /// does the camp end or the next join start (the Design of #1483, 4.7, R6). None at every
+    /// other time, and at each stay's start.
+    leaving: Option(Leaving),
     /// The turn-in the character asked the host to draw entropy for (`Draw`), with the facts it
     /// was taken against and the client's intent when a 0x035D asked it.
     rolling: Option(Rolling),
@@ -98,6 +102,12 @@ pub type State {
     /// (genesis_prime/game/interaction and genesis_prime/game/quest `Declined`).
     logged: Set(String),
   )
+}
+
+/// A leave the map answered: the unit that is leaving, whose end is the next thing the
+/// character takes, and what follows it.
+pub type Leaving {
+  Leaving(unit: UnitAddress, then: character_ask.AfterLeave)
 }
 
 /// A report the character asked the unit for (`ReportNow`): its number, which is the number the

@@ -250,7 +250,10 @@ fn carried(scene scene: Scene, outs outs: List(Out)) -> Scene {
       | character_rule.MovesQuestDeadline(..)
       | character_rule.Chatted(..)
       | character_rule.RunCommand(..)
-      | character_rule.MovesItemExpiry(..) -> scene
+      | character_rule.MovesItemExpiry(..)
+      | character_rule.AskMap(..)
+      | character_rule.Joins(..)
+      | character_rule.Unwatches -> scene
     }
   })
 }

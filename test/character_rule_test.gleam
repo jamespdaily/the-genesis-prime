@@ -696,7 +696,10 @@ fn is_log(out: Out) -> Bool {
     | character_rule.Chatted(..)
     | character_rule.RunCommand(..)
     | character_rule.MovesItemExpiry(..)
-    | character_rule.Breaks(..) -> False
+    | character_rule.Breaks(..)
+    | character_rule.AskMap(..)
+    | character_rule.Joins(..)
+    | character_rule.Unwatches -> False
   }
 }
 
@@ -2564,7 +2567,10 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.Chatted(..)
         | character_rule.RunCommand(..)
         | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..) -> []
+        | character_rule.Breaks(..)
+        | character_rule.AskMap(..)
+        | character_rule.Joins(..)
+        | character_rule.Unwatches -> []
       }
     }),
     said: list.filter_map(outs, fn(out) {
@@ -2585,7 +2591,10 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.Chatted(..)
         | character_rule.RunCommand(..)
         | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..) -> Error(Nil)
+        | character_rule.Breaks(..)
+        | character_rule.AskMap(..)
+        | character_rule.Joins(..)
+        | character_rule.Unwatches -> Error(Nil)
       }
     }),
     chatted: list.filter_map(outs, fn(out) {
@@ -2605,7 +2614,10 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.MovesQuestDeadline(..)
         | character_rule.RunCommand(..)
         | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..) -> Error(Nil)
+        | character_rule.Breaks(..)
+        | character_rule.AskMap(..)
+        | character_rule.Joins(..)
+        | character_rule.Unwatches -> Error(Nil)
       }
     }),
     command: list.any(outs, fn(out) {
@@ -2625,7 +2637,10 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.MovesQuestDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.MovesItemExpiry(..)
-        | character_rule.Breaks(..) -> False
+        | character_rule.Breaks(..)
+        | character_rule.AskMap(..)
+        | character_rule.Joins(..)
+        | character_rule.Unwatches -> False
       }
     }),
   )
