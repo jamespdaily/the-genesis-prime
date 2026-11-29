@@ -17,6 +17,16 @@ import genesis_prime/message/client_activate_unit.{type ClientActivateUnit}
 import genesis_prime/message/client_side_interaction_result
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/message/item_use.{type ItemUse}
+import gleam/bit_array
+
+/// The body with its last byte cut off: the client's reader refuses it when the
+/// body ends inside a field.
+pub fn cut_short(body: BitArray) -> BitArray {
+  let assert Ok(shorter) =
+    bit_array.slice(body, 0, bit_array.byte_size(body) - 1)
+    as "a body with a byte to cut"
+  shorter
+}
 
 fn intent(message_id message_id: Int, body body: BitArray) -> unit.Intent {
   let assert Ok(intent) = unit.decode(message_id:, body:)

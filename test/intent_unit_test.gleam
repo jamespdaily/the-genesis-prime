@@ -43,10 +43,10 @@ import genesis_prime/message/player_movement.{PlayerMovement}
 import genesis_prime/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
-import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/result
+import intent_support
 import owned_test
 
 /// What the body cut one byte short gives.
@@ -277,13 +277,6 @@ fn rows() -> List(Row) {
   ]
 }
 
-fn cut_short(body: BitArray) -> BitArray {
-  let assert Ok(shorter) =
-    bit_array.slice(body, 0, bit_array.byte_size(body) - 1)
-    as "a body with a byte to cut"
-  shorter
-}
-
 fn refused_as_undecoded(
   outcome: Result(unit.Intent, unit.Refusal),
   message_id: Int,
@@ -305,7 +298,10 @@ pub fn every_row_of_the_routing_table_the_unit_owns_decodes_to_its_intent_or_is_
       NothingToCut -> Nil
       Refused -> {
         assert refused_as_undecoded(
-          unit.decode(message_id: row.message_id, body: cut_short(row.body)),
+          unit.decode(
+            message_id: row.message_id,
+            body: intent_support.cut_short(row.body),
+          ),
           row.message_id,
         )
           as { named <> " cut short is refused under its own id" }
