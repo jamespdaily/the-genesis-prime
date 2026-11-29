@@ -4,6 +4,7 @@
 //// quest's new state, and keeps the log the rule returns, which the next save writes.
 
 import genesis_prime/client_connection.{Asking, Continue, Done}
+import genesis_prime/game/character
 import genesis_prime/game/connection/effects as connection_effects
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/prerequisite_player
@@ -30,7 +31,7 @@ pub fn asker(
       current: entered.unit.tail.faction_id,
       base: entered.unit.tail.base_faction_id,
     ),
-    log: entered.quests,
+    log: entered.character.quests,
     checker: prerequisite_player.checker_of(entered:),
   )
 }
@@ -52,7 +53,7 @@ pub fn quest_message(
       asked:,
       asker: asker(session:, entered:),
       standing: interaction.Player(
-        race_id: entered.character.race_id,
+        race_id: entered.character.loaded.race_id,
         faction:,
         place: movement.place(state: entered.movement),
       ),
@@ -67,13 +68,16 @@ pub fn quest_message(
       session: connection_state.with_entered(
         session: Session(..session, interaction_logged: taken.logged),
         change: fn(entered) {
-          world_entry.Entered(..entered, quests: taken.log)
+          world_entry.Entered(
+            ..entered,
+            character: character.State(..entered.character, quests: taken.log),
+          )
         },
       ),
       now:,
       effects: list.map(
         deadline_timer.moved(
-          before: quest_log.next_deadline(log: entered.quests),
+          before: quest_log.next_deadline(log: entered.character.quests),
           after: quest_log.next_deadline(log: taken.log),
           now_ms: now.monotonic_ms,
         ),

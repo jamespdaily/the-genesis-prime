@@ -1,0 +1,135 @@
+//// The player's own character, as a stay keeps it: what the store loaded and what
+//// the play has since changed of it, apart from what the unit of the player holds
+//// (its place, life, look and casts, genesis_prime/game/world_entry `Entered`).
+////
+//// ```
+//// the store's load ─▶ State ◀─ each feature of the connection that changes the
+//// character (items, currencies, vendor, buyback, experience, quests, bars, chat)
+//// the 60 s timer, a turn-in, a spend ─▶ Saves ─▶ the store's request, numbered
+//// ```
+////
+//// - **The saves** name the login's writes: the epoch is the one the login was told
+////   when it loaded the character (genesis_prime/store `SessionEpoch`); the sequence
+////   numbers the saves the login asks, from 1, so a save of one login that reaches
+////   the database after a newer one of its own, as a save cut short by a stop can,
+////   changes nothing.
+//// - **A save asked and never answered** keeps its number, so a late answer is never
+////   taken for a newer save's.
+
+import genesis_prime/game/chat
+import genesis_prime/game/currency.{type Currencies}
+import genesis_prime/game/gear.{type Gear}
+import genesis_prime/game/limited_action_set
+import genesis_prime/game/objective
+import genesis_prime/game/quest_log.{type QuestLog}
+import genesis_prime/game/start_place.{type Place}
+import genesis_prime/game/vendor
+import genesis_prime/store.{
+  type AccountId, type ActionSets, type Character, type CharacterId,
+  type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
+}
+import genesis_prime/table/id.{type Item2Id}
+import gleam/option.{type Option}
+import gleam/set.{type Set}
+
+/// What a character holds in a stay: the character as the store loaded it (which a join
+/// at the Holocrypt asks the map with again), its id, the items it holds as the store
+/// saved them (each with its own guid, its item2 id, where it is held and how many it
+/// stacks), what it holds of each currency, the vendor window it has open (which a
+/// purchase is made from, and a join of a world has none), what it has sold since it
+/// entered (the list the vendor window offers to buy back), its experience, its quest
+/// log, the bars it saved in the ability builder, the spell buttons its client holds for
+/// the open cast objectives of the log (what the connection last told it with 0x176),
+/// the quests the server completes for it once the connection is back in the world, what
+/// its worn items give, its chat, and the numbering of its saves.
+pub type State {
+  State(
+    loaded: Character,
+    character_id: CharacterId,
+    items: List(store.HeldItem),
+    currencies: Currencies,
+    vendor: Option(vendor.Opened),
+    buyback: Buyback,
+    experience: Int,
+    quests: QuestLog,
+    action_sets: limited_action_set.Saved,
+    buttons: Set(objective.Button),
+    completing: List(Int),
+    gear: Gear,
+    chat: chat.Chat,
+    saves: Saves,
+  )
+}
+
+/// What a character has sold to vendors since it entered, newest last: the id the
+/// next sale gets, which the client names an entry by, and each entry.
+pub type Buyback {
+  Buyback(next_id: Int, entries: List(BuybackEntry))
+}
+
+/// One sale on the buyback list: the id the client names it by, the Item2 sold,
+/// how many were sold, the words the sold stack held (the entry carries the random-stat word
+/// to the client, and a buy back gives the item all of them again: the countdown of a timed
+/// item does not stop while it is on the list) and what the vendor paid for them all:
+/// `amount` of the currency `currency_type_id` (a CurrencyType row's id), before the
+/// currency's cap.
+pub type BuybackEntry {
+  BuybackEntry(
+    buyback_id: Int,
+    item2_id: Item2Id,
+    quantity: Int,
+    words: store.ItemWords,
+    currency_type_id: Int,
+    amount: Int,
+  )
+}
+
+/// The epoch the login was told, which every store request of this login that
+/// writes the character is fenced by, and the number of the last save it asked: 0
+/// for a login that asked none.
+pub type Saves {
+  Saves(session_epoch: SessionEpoch, save_sequence: Int)
+}
+
+/// The saves after the next one, one above the last this login asked, and that
+/// number: for a request that carries the save's number itself.
+pub fn next_save(saves saves: Saves) -> #(Saves, Int) {
+  let save_sequence = saves.save_sequence + 1
+  #(Saves(..saves, save_sequence:), save_sequence)
+}
+
+/// The save of where the player stands now at `place`, named by the login's epoch and
+/// numbered one above the last save this login asked, and the saves that hold that
+/// number, with the `health` the player keeps (`player_life.saved_health`) and the
+/// `experience` and `level` it has and the `quests` rows of the quest log the player
+/// keeps (`quest_log.rows`) and the `action_sets` slots of the bars it has saved, the
+/// ability tiers and the AMPs it holds (`limited_action_set.rows`); the whole lists
+/// replace the stored rows, so a slot, tier or AMP the lists leave out is deleted.
+pub fn save(
+  saves saves: Saves,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  place place: Place,
+  health health: Option(Int),
+  experience experience: Int,
+  level level: Int,
+  quests quests: List(QuestRow),
+  action_sets action_sets: ActionSets,
+) -> #(Saves, MoveRequest) {
+  let #(saves, save_sequence) = next_save(saves:)
+  #(
+    saves,
+    SavePlace(
+      account_id:,
+      character_id:,
+      session_epoch: saves.session_epoch,
+      save_sequence:,
+      place:,
+      health:,
+      experience:,
+      level:,
+      quests:,
+      action_sets:,
+    ),
+  )
+}

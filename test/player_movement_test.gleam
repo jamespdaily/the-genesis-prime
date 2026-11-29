@@ -27,6 +27,7 @@
 
 import character_support
 import genesis_prime/client_connection.{Unwritten}
+import genesis_prime/game/character
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/movement.{
   type Command, type Refusal, type State, BelowTheWorld, Fault, Mode, Moves,
@@ -954,9 +955,10 @@ pub fn a_unit_id_that_is_no_32_bit_number_is_no_footing_test() -> Nil {
 
 pub fn each_save_names_the_logins_epoch_and_is_numbered_one_above_the_last_test() -> Nil {
   use <- owned_test.run(5000)
-  let #(state, first) =
-    movement.save(
-      state: character_support.entered(),
+  let #(saves, first) =
+    character.save(
+      saves: character_support.saves(),
+      place: movement.place(character_support.entered()),
       account_id: AccountId(7),
       character_id: store.character_id(42),
       health: Some(512),
@@ -979,10 +981,14 @@ pub fn each_save_names_the_logins_epoch_and_is_numbered_one_above_the_last_test(
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     )
     as "the save names the epoch the login was told (3 here) and is the login's first"
-  let state = kept(state:, commands: [position(x: 5.0, y: 6.0, z: 7.0)])
-  let #(state, second) =
-    movement.save(
-      state:,
+  let state =
+    kept(state: character_support.entered(), commands: [
+      position(x: 5.0, y: 6.0, z: 7.0),
+    ])
+  let #(saves, second) =
+    character.save(
+      saves:,
+      place: movement.place(state),
       account_id: AccountId(7),
       character_id: store.character_id(42),
       health: None,
@@ -1007,8 +1013,9 @@ pub fn each_save_names_the_logins_epoch_and_is_numbered_one_above_the_last_test(
     as "the next save carries the place the moves since put the player at, numbered 2: the store keeps only a newer save of a login"
   assert at(state) == #(5.0, 6.0, 7.0)
   let #(_, third) =
-    movement.save(
-      state:,
+    character.save(
+      saves:,
+      place: movement.place(state),
       account_id: AccountId(7),
       character_id: store.character_id(42),
       health: Some(1),

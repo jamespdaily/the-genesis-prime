@@ -1,14 +1,14 @@
 //// The player's movement in the world, a feature of the game connection's rule
 //// (genesis_prime/game/connection) as character select and world entry are:
 //// where the connection last heard the client say the player stands, which of
-//// the client's commands it refuses, and the save of that place. The rule
+//// the client's commands it refuses, and what the store's answer to the save of that place says. The rule
 //// turns its effects into the store's ask and log lines.
 ////
 //// ```
 //// 0x637, 0x63A, 0xD5, 0x63B, 0xF2, 0xFB, 0xFC, 0x635, inside 0x38C
 ////                         ─▶ take         ─▶ the new state, or a refusal that ends the connection
 //// 0x637, decoded          ─▶ moves, moved ─▶ the place kept, or a refusal that ends the connection
-//// the 60 s timer          ─▶ save         ─▶ Ask store SavePlace(account, character, epoch, sequence, place, health, quests, action_sets)
+//// the 60 s timer          ─▶ genesis_prime/game/character `save` ─▶ Ask store SavePlace(account, character, epoch, sequence, place, health, quests, action_sets)
 //// the store's answer      ─▶ saved        ─▶ a log line when nothing was saved
 //// ```
 ////
@@ -46,11 +46,6 @@
 ////   client reports (0xF2, and 0x63A's new id) becomes the place's zone as
 ////   reported, so the saved zone is the last one the client reported; zone chat
 ////   takes it too (genesis_prime/game/chat `world_zone_reported`).
-//// - **The epoch and the sequence** name the login's saves. The epoch is the
-////   one the login was told when it loaded the character
-////   (genesis_prime/store `SessionEpoch`); the sequence numbers the saves the
-////   login asks, from 1, so a save of one login that reaches the database after
-////   a newer one of its own, as a save cut short by a stop can, changes nothing.
 //// - **What a crash or a takeover can lose.** A save every `save_period_ms`
 ////   bounds what a connection that cannot save loses. A takeover saves the older
 ////   login's place at its own epoch: when the newer login's load comes first the
@@ -77,16 +72,13 @@ import genesis_prime/message/player_movement.{type PlayerMovement}
 import genesis_prime/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/store.{
-  type AccountId, type ActionSets, type CharacterId, type MoveAnswer,
-  type MoveRequest, type QuestRow, type SessionEpoch, ActionSetRefused,
-  ExperienceRefused, HealthRefused, NothingSaved, PlaceRefused, PlaceSaved,
-  QuestLogRefused, SavePlace,
+  type MoveAnswer, ActionSetRefused, ExperienceRefused, HealthRefused,
+  NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
 }
 import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
 import gleam/result
 
 /// What the store's answer to a save says, for the game connection's rule to
@@ -119,16 +111,9 @@ pub fn footing(unit_id unit_id: Int) -> Result(Footing, Nil) {
 
 /// Where the player stands and how it is held: the last place the client's
 /// commands put it, in the world's own frame, the frame the client's later
-/// commands are in, the epoch its login was told, the number of the last
-/// save it asked and whether its last state flags said it was moving.
+/// commands are in and whether its last state flags said it was moving.
 pub opaque type State {
-  State(
-    place: Place,
-    footing: Footing,
-    session_epoch: SessionEpoch,
-    save_sequence: Int,
-    moving: Bool,
-  )
+  State(place: Place, footing: Footing, moving: Bool)
 }
 
 /// One command of a 0x637 the rule acts on. The floats are the 32 bits the
@@ -209,24 +194,14 @@ pub type Refusal {
 /// save fails, or that crashes, loses at most this much movement.
 pub const save_period_ms = 60_000
 
-/// The movement of a player that enters the world at `place` as the login whose
-/// epoch is `session_epoch`: in the world's own frame, with no save asked yet.
-pub fn entered(
-  place place: Place,
-  session_epoch session_epoch: SessionEpoch,
-) -> State {
-  State(
-    place:,
-    footing: OnTheWorld,
-    session_epoch:,
-    save_sequence: 0,
-    moving: False,
-  )
+/// The movement of a player that enters the world at `place`: in the world's own
+/// frame.
+pub fn entered(place place: Place) -> State {
+  State(place:, footing: OnTheWorld, moving: False)
 }
 
 /// The movement of a player placed at `place` by the server, in the world's own
-/// frame, as the same login: its epoch and the number of its last save stay, so
-/// the next save is numbered after every earlier one (the Holocrypt).
+/// frame (the Holocrypt).
 pub fn placed(state state: State, place place: Place) -> State {
   State(..state, place:, footing: OnTheWorld)
 }
@@ -248,12 +223,6 @@ fn in_zone(state state: State, world_zone_id world_zone_id: Int) -> State {
 /// it faced.
 pub fn place(state state: State) -> Place {
   state.place
-}
-
-/// The epoch the player's login was told, which every store request of this
-/// login that writes the character is fenced by.
-pub fn session_epoch(state state: State) -> SessionEpoch {
-  state.session_epoch
 }
 
 /// The way the player last faced in the world's own frame.
@@ -669,49 +638,6 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> ", which the client never sends"
     NotWritten(unwritten:) -> client_connection.describe_unwritten(unwritten:)
   }
-}
-
-/// The state that numbers the next save, one above the last this login asked, and that
-/// number: for a request that carries the save's number itself.
-pub fn next_save(state state: State) -> #(State, Int) {
-  let save_sequence = state.save_sequence + 1
-  #(State(..state, save_sequence:), save_sequence)
-}
-
-/// The save of where the player stands now, named by the login's epoch and
-/// numbered one above the last save this login asked, and the state that holds
-/// that number, with the `health` the player keeps (`player_life.saved_health`)
-/// and the `experience` and `level` it has and the `quests` rows of the quest
-/// log the player keeps (`quest_log.rows`) and the `action_sets` slots of the bars
-/// it has saved, the ability tiers and the AMPs it holds (`limited_action_set.rows`); the whole
-/// lists replace the stored rows, so a slot, tier or AMP the lists leave out is deleted. A save asked and never answered
-/// keeps its number, so a late answer is never taken for a newer save's.
-pub fn save(
-  state state: State,
-  account_id account_id: AccountId,
-  character_id character_id: CharacterId,
-  health health: Option(Int),
-  experience experience: Int,
-  level level: Int,
-  quests quests: List(QuestRow),
-  action_sets action_sets: ActionSets,
-) -> #(State, MoveRequest) {
-  let save_sequence = state.save_sequence + 1
-  #(
-    State(..state, save_sequence:),
-    SavePlace(
-      account_id:,
-      character_id:,
-      session_epoch: state.session_epoch,
-      save_sequence:,
-      place: state.place,
-      health:,
-      experience:,
-      level:,
-      quests:,
-      action_sets:,
-    ),
-  )
 }
 
 /// What the store's answer to the save says: nothing for a saved place, a note

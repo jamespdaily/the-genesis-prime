@@ -241,10 +241,16 @@ pub fn world_left(
       entered: world_entry.Entered(..entered, cast: left),
     )
   #(
-    Session(..session, next_whisper: chat.next_whisper(chat: entered.chat)),
+    Session(
+      ..session,
+      next_whisper: chat.next_whisper(chat: entered.character.chat),
+    ),
     world_entry.Entered(..entered, cast: compared),
     list.flatten([
-      connection_chat.chat_effects(session:, effects: chat.left(entered.chat)).1,
+      connection_chat.chat_effects(
+        session:,
+        effects: chat.left(entered.character.chat),
+      ).1,
       connection_casting.cast_effects(session:, now:, effects: ended).1,
       told,
       connection_casting.carry_strike(

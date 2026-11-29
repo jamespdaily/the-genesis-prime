@@ -49,7 +49,7 @@ genesis_prime/game/dev_command module The development chat commands: a Say line 
 genesis_prime/game/experience module A player's experience and level, and what a kill's credit does to them: the pure 43
 genesis_prime/game/interaction module The player's request to talk to a unit: the client's 0x07EA, which it sends when 73
 genesis_prime/game/limited_action_set item The bars a player has from the rows the store loaded, judged as at entry: a saved 22
-genesis_prime/game/movement module The player's movement in the world, a feature of the game connection's rule 60
+genesis_prime/game/movement module The player's movement in the world, a feature of the game connection's rule 56
 genesis_prime/game/objective item The `Script` of the objective at `index` of the quest. A type 5 objective 11
 genesis_prime/game/objective item The log and the messages after what the player holds, the zones they stand in and 34
 genesis_prime/game/objective item The quest's stand-in scripts (`script_of`), a held one left open: 17
@@ -71,7 +71,7 @@ genesis_prime/game/strike item What a go strikes: the units, in the area row's o
 genesis_prime/game/strike module A player's strikes, a feature of the game connection's rule as the cast rule 161
 genesis_prime/game/vendor_purchase module The player's buy from the open vendor, the client's 0x00BE, and buy back of an entry of 84
 genesis_prime/game/vendor_sale module The player's sale to the open vendor: the client's 0x0166 (one stack, or part of one) 88
-genesis_prime/game/world_entry item A player in the world: its character as the store loaded it (which a join at 23
+genesis_prime/game/world_entry item A player in the world: its character and what the character holds 20
 genesis_prime/game/world_entry item The map is asked to take the character at `place`, with the movement it 21
 genesis_prime/game/world_entry item The store's answer to `take`'s ask: the map is asked to take the 11
 genesis_prime/game/world_entry module Entering the world: the client's request to play a character, from the 150

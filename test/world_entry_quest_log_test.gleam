@@ -77,7 +77,7 @@ pub fn the_play_entry_sends_the_quest_log_after_the_character_state_and_a_holocr
   assert quest_log_of(frames:)
     == quest_message.QuestLog(completed: [], known: [], active: [], reset_time:)
     as "the empty log is three empty lists and the latest reset time"
-  assert quest_log.told_reset(entered.quests) == reset_time
+  assert quest_log.told_reset(entered.character.quests) == reset_time
     as "the log the connection keeps remembers the time the client was told"
   // A character with quests is sent each in its list, in quest id order. Quest 2347's
   // three objectives are collects of one each (objectives 2709 to 2711, items 4857 to
@@ -236,7 +236,8 @@ pub fn login_sends_the_log_with_the_held_count_test() -> Nil {
     as "0x035F carries the held count (one), the done bit cleared and the quest Accepted, as the client's own accept check counts (0x140552550)"
   assert !list.contains(cast_support.ids(frames:), 0x0361)
     as "the whole log is one message, so no 0x361 follows at login"
-  assert quest_log.stored_state(log: entered.quests, quest_id: 1854) == 1
+  assert quest_log.stored_state(log: entered.character.quests, quest_id: 1854)
+    == 1
     as "the log the connection keeps is the one sent"
 }
 
@@ -281,7 +282,8 @@ pub fn the_log_sent_at_login_counts_a_quest_finished_before_test() -> Nil {
     as "0x035F carries progress 1 for objective 0 and its done bit (flags 4: the done mask 1 shifted by 2); 6305 has no repeat period, so its completed bit is clear"
   assert !list.contains(cast_support.ids(frames:), 0x0361)
     as "the whole log is one message, so no 0x361 follows at login"
-  assert quest_log.stored_state(log: entered.quests, quest_id: 7540) == 1
+  assert quest_log.stored_state(log: entered.character.quests, quest_id: 7540)
+    == 1
     as "the log the connection keeps is the one sent, with the quest still Accepted"
 }
 
@@ -312,7 +314,7 @@ pub fn entering_the_world_sends_a_button_for_each_open_cast_objective_test() -> 
   assert world_entry_support.only_frame(frames:, message_id: 0x0176).body
     == button_body()
     as "opcode.0x176 {40471, kind 2, objective 13884, add 1}"
-  assert entered.buttons
+  assert entered.character.buttons
     == set.from_list([
       objective.Button(spell4_id: Spell4Id(40_471), objective_id: 13_884),
     ])
@@ -348,7 +350,7 @@ pub fn entering_the_world_sends_no_button_for_a_done_cast_objective_test() -> Ni
   assert world_entry_support.only_frame(frames:, message_id: 0x0176).body
     == message_support.packed([#(18, 33_300), #(3, 2), #(32, 9768), #(1, 1)])
     as "opcode.0x176: one button, for the open objective 9768; the done 9771 and the waiting 9770 get none"
-  assert entered.buttons
+  assert entered.character.buttons
     == set.from_list([
       objective.Button(spell4_id: Spell4Id(33_300), objective_id: 9768),
     ])
@@ -415,7 +417,7 @@ pub fn a_play_entry_with_an_achieved_quest_no_creature_receives_queues_its_compl
       ],
       now: world_entry_support.now(),
     )
-  assert entered.completing == [1857]
+  assert entered.character.completing == [1857]
     as "the quest the server completes is queued, the one a creature receives is not"
   let achieved =
     list.map(
@@ -442,7 +444,7 @@ pub fn a_play_entry_with_an_accepted_quest_queues_nothing_test() -> Nil {
       ],
       now: world_entry_support.now(),
     )
-  assert entered.completing == []
+  assert entered.character.completing == []
     as "an Accepted quest and a Completed one wait for no completion"
 }
 
@@ -490,7 +492,7 @@ pub fn a_used_spawn_the_loaded_world_lacks_is_dropped_at_load_and_reported_test(
         unset:,
       )
     assert quest_support.used_of(
-        log: entered.quests,
+        log: entered.character.quests,
         quest_id: quest_support.one_time,
       )
       == [#(0, 5), #(2, 7), #(2, placed)]

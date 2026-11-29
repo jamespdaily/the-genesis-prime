@@ -80,6 +80,7 @@
 import genesis_prime/client_connection.{
   type Answer, type Request, Asking, Continue, Done,
 }
+import genesis_prime/game/character
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/chat as connection_chat
@@ -191,7 +192,7 @@ fn granting(
     InWorld(holder:, entered:) -> {
       let held =
         currency.held(
-          currencies: entered.currencies,
+          currencies: entered.character.currencies,
           currency_type_id: type_number,
         )
       let logged =
@@ -216,8 +217,8 @@ fn granting(
         request: client_connection.AskStore(
           store.Items(store.SetCurrency(
             account_id: holder.account_id,
-            character_id: entered.character_id,
-            session_epoch: movement.session_epoch(state: entered.movement),
+            character_id: entered.character.character_id,
+            session_epoch: entered.character.saves.session_epoch,
             currency_type_id: type_number,
             held:,
             after: amount,
@@ -368,10 +369,13 @@ fn set(
   let entered =
     world_entry.Entered(
       ..entered,
-      currencies: currency.with_amount(
-        currencies: entered.currencies,
-        currency_type_id: grant.currency_type_id,
-        total: amount,
+      character: character.State(
+        ..entered.character,
+        currencies: currency.with_amount(
+          currencies: entered.character.currencies,
+          currency_type_id: grant.currency_type_id,
+          total: amount,
+        ),
       ),
     )
   let session = Session(..session, status: InWorld(holder:, entered:))
@@ -415,7 +419,7 @@ fn completed(
     Some(entered) ->
       case
         quest_log.finished(
-          log: entered.quests,
+          log: entered.character.quests,
           quest_id:,
           tables: session.settings.tables,
           numbers: session.settings.numbers,
@@ -451,18 +455,21 @@ fn completion(
 ) -> client_connection.Handled(Session) {
   let log =
     quest_log.complete(
-      log: entered.quests,
+      log: entered.character.quests,
       quest_id:,
       at_seconds: step.unix_milliseconds(now:) / 1000,
     )
   let session =
     connection_state.with_entered(session:, change: fn(entered) {
-      world_entry.Entered(..entered, quests: log)
+      world_entry.Entered(
+        ..entered,
+        character: character.State(..entered.character, quests: log),
+      )
     })
   let timers =
     list.map(
       deadline_timer.moved(
-        before: quest_log.next_deadline(log: entered.quests),
+        before: quest_log.next_deadline(log: entered.character.quests),
         after: quest_log.next_deadline(log:),
         now_ms: now.monotonic_ms,
       ),
@@ -747,7 +754,10 @@ fn raised(
       )
     Some(entered) -> {
       let held =
-        Progress(experience: entered.experience, level: entered.character.level)
+        Progress(
+          experience: entered.character.experience,
+          level: entered.character.loaded.level,
+        )
       case
         experience.raised(
           progress: held,

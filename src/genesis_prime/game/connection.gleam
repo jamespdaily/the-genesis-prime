@@ -679,7 +679,7 @@ fn world_unit_intent(
         entered:,
         activation:,
         use_targets: objective.use_targets(
-          log: entered.quests,
+          log: entered.character.quests,
           tables: session.settings.tables,
           scripts: session.settings.script_rows,
         ),
@@ -1334,7 +1334,7 @@ fn watch_ended(
     session.status
   {
     True, InWorld(entered:, ..) ->
-      case chat.watch_ended(chat: entered.chat, watch:) {
+      case chat.watch_ended(chat: entered.character.chat, watch:) {
         Ok(#(updated, effects)) ->
           connection_chat.carry_chat(
             session: connection_chat.with_chat(session:, chat: updated),

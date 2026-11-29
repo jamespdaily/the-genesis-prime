@@ -32,6 +32,7 @@
 import genesis_prime/client_connection.{
   type Answer, type Request, AskMapRun, Continue, FromMap, TellChat, TellSay,
 }
+import genesis_prime/game/character
 import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{
   type Session, Buying, EnteringWorld, Granting, InWorld, LeavingMap, MovingItem,
@@ -83,7 +84,7 @@ pub fn chat_message(
 ) -> Taken {
   let #(updated, effects) =
     chat.take(
-      chat: entered.chat,
+      chat: entered.character.chat,
       asked:,
       realm_name: session.settings.realm_name,
       connection: client_connection.connection(session.link),
@@ -220,7 +221,7 @@ pub fn said_sent(
   entered entered: world_entry.Entered,
   said said: chat_tell.Said,
 ) -> client_connection.Handled(Session) {
-  carry_chat(session:, effects: chat.said(chat: entered.chat, said:))
+  carry_chat(session:, effects: chat.said(chat: entered.character.chat, said:))
 }
 
 /// What another player's connection told this one about chat
@@ -233,7 +234,7 @@ pub fn chat_sent(
 ) -> client_connection.Handled(Session) {
   case connection_state.held_in_the_world(session) {
     Some(#(_, entered)) -> {
-      let #(updated, effects) = chat.told(chat: entered.chat, tell:)
+      let #(updated, effects) = chat.told(chat: entered.character.chat, tell:)
       carry_chat(session: with_chat(session:, chat: updated), effects:)
     }
     None ->
@@ -254,7 +255,10 @@ pub fn chat_sent(
 /// The session with the chat of the player in the world replaced.
 pub fn with_chat(session session: Session, chat chat: chat.Chat) -> Session {
   connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.Entered(..entered, chat:)
+    world_entry.Entered(
+      ..entered,
+      character: character.State(..entered.character, chat:),
+    )
   })
 }
 

@@ -151,7 +151,7 @@ pub fn entry_of(
     as "the map takes the player"
   Entry(
     asked:,
-    items: entered.items,
+    items: entered.character.items,
     frames: world_entry_support.frames_of(effects:),
   )
 }

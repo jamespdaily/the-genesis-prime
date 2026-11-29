@@ -9,6 +9,7 @@ import genesis_prime/client_connection.{
 }
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/character
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/dev_command
 import genesis_prime/game/held_tier
@@ -169,7 +170,7 @@ pub fn held_plans_of(
       tier_plans: spell_plan.tier_plans(tables),
       tiers: spell_tier.tiers(tables),
       held: limited_action_set.held_tiers(
-        saved: entered.action_sets,
+        saved: entered.character.action_sets,
         set: limited_action_set.set_number(set: limited_action_set.first_set()),
       ),
     ),
@@ -180,7 +181,7 @@ pub fn held_plans_of(
 /// The quest log of a player in the world as the read-only view the cast and unit rules
 /// read quests through (genesis_prime/shared/quest_view).
 pub fn quests_of(entered entered: world_entry.Entered) -> QuestView {
-  quest_log.view(log: entered.quests)
+  quest_log.view(log: entered.character.quests)
 }
 
 /// The activate spells' plans and prerequisites the cast rule reads
@@ -810,7 +811,7 @@ pub fn with_entered_in_any_status(
 }
 
 /// Asks the store to save where the player stands, after the effects `before`,
-/// with `within_ms` to be answered: the movement numbers the save, and the
+/// with `within_ms` to be answered: the character numbers the save, and the
 /// connection waits in `SavingPlace` for the answer.
 pub fn saving(
   session session: Session,
@@ -821,23 +822,30 @@ pub fn saving(
   before before: List(Effect(ConnectionEffect(Request))),
   within_ms within_ms: Int,
 ) -> client_connection.Handled(Session) {
-  let #(state, request) =
-    movement.save(
-      state: entered.movement,
+  let #(saves, request) =
+    character.save(
+      saves: entered.character.saves,
       account_id: holder.account_id,
-      character_id: entered.character_id,
+      character_id: entered.character.character_id,
+      place: movement.place(state: entered.movement),
       health: Some(player_life.saved_health(life: entered.life)),
-      experience: entered.experience,
-      level: entered.character.level,
-      quests: quest_log.rows(log: entered.quests, now_ms: now.monotonic_ms),
-      action_sets: limited_action_set.rows(saved: entered.action_sets),
+      experience: entered.character.experience,
+      level: entered.character.loaded.level,
+      quests: quest_log.rows(
+        log: entered.character.quests,
+        now_ms: now.monotonic_ms,
+      ),
+      action_sets: limited_action_set.rows(saved: entered.character.action_sets),
     )
   ask_within(
     session: Session(
       ..session,
       status: SavingPlace(
         holder:,
-        entered: world_entry.Entered(..entered, movement: state),
+        entered: world_entry.Entered(
+          ..entered,
+          character: character.State(..entered.character, saves:),
+        ),
         then:,
       ),
     ),
@@ -1008,7 +1016,11 @@ pub fn about_of(session: Session) -> About {
       account_id: game_link.account_id(session.linking),
     )
   case entered_of(session.status) {
-    Some(world_entry.Entered(character_id: id, map:, ..)) ->
+    Some(world_entry.Entered(
+      character: character.State(character_id: id, ..),
+      map:,
+      ..,
+    )) ->
       About(
         ..about,
         character_id: Some(store.character_id_number(id)),

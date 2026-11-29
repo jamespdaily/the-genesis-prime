@@ -49,6 +49,7 @@ genesis_prime/game/cast/press_target unit
 genesis_prime/game/cast/proc unit
 genesis_prime/game/cast/state unit
 genesis_prime/game/cast/tick unit
+genesis_prime/game/character character
 genesis_prime/game/character_creation character
 genesis_prime/game/character_name character
 genesis_prime/game/character_select link

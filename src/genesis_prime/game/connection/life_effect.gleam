@@ -58,7 +58,7 @@ pub fn life_effects(
           seq: session.move_seq,
           hit_radius: hit_radius.of_playing(
             tables: session.settings.tables,
-            race_id: entered.character.race_id,
+            race_id: entered.character.loaded.race_id,
           ),
         ),
       ]

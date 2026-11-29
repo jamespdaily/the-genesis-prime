@@ -24,6 +24,7 @@
 ////   change what it shows.
 
 import genesis_prime/client_connection.{type Answer, Continue, FromStore}
+import genesis_prime/game/character
 import genesis_prime/game/character_state
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/look as connection_look
@@ -36,7 +37,6 @@ import genesis_prime/game/connection/state.{
 import genesis_prime/game/equip_requirement
 import genesis_prime/game/gear
 import genesis_prime/game/inventory
-import genesis_prime/game/movement
 import genesis_prime/game/reward_property
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
@@ -72,7 +72,7 @@ pub fn item_message(
 ) -> client_connection.Handled(Session) {
   case
     inventory.take(
-      items: entered.items,
+      items: entered.character.items,
       life: entered.life,
       tables: session.settings.tables,
       wearer: wearer_of(tables: session.settings.tables, entered:),
@@ -97,8 +97,8 @@ pub fn item_message(
         request: client_connection.AskStore(inventory.request(
           moving:,
           account_id: holder.account_id,
-          character_id: entered.character_id,
-          session_epoch: movement.session_epoch(state: entered.movement),
+          character_id: entered.character.character_id,
+          session_epoch: entered.character.saves.session_epoch,
         )),
         before: [],
       )
@@ -119,7 +119,7 @@ fn wearer_of(
   tables tables: table_store.Tables,
   entered entered: world_entry.Entered,
 ) -> equip_requirement.Wearer {
-  let character = entered.character
+  let character = entered.character.loaded
   equip_requirement.Wearer(
     faction_id: character.faction_id,
     level: connection_state.level_of(entered:),
@@ -144,7 +144,7 @@ pub fn move_answered(
   outcome outcome: Outcome(Answer),
   standing standing: Standing,
 ) -> client_connection.Handled(Session) {
-  let before = entered.items
+  let before = entered.character.items
   answered(
     session:,
     now:,
@@ -156,12 +156,16 @@ pub fn move_answered(
     saved: fn(session, answer) {
       let #(items, effects) =
         inventory.answered(
-          items: entered.items,
+          items: entered.character.items,
           moving:,
           answer:,
           now_unix_ms: step.unix_milliseconds(now:),
         )
-      let entered = world_entry.Entered(..entered, items:)
+      let entered =
+        world_entry.Entered(
+          ..entered,
+          character: character.State(..entered.character, items:),
+        )
       let session = Session(..session, status: InWorld(holder:, entered:))
       let #(session, settled) = connection_objective.settled(session:, now:)
       let handled =
@@ -260,9 +264,9 @@ pub fn regeared(
 ) -> client_connection.Handled(Session) {
   let tables = session.settings.tables
   let level = connection_state.level_of(entered:)
-  let worn = gear.of_items(tables:, items: entered.items, level:)
+  let worn = gear.of_items(tables:, items: entered.character.items, level:)
   use <- bool.guard(
-    when: worn == entered.gear,
+    when: worn == entered.character.gear,
     return: Continue(session, moved),
   )
   case
@@ -279,19 +283,26 @@ pub fn regeared(
       let unit =
         player_unit.with_gear(
           record: entered.unit,
-          replacing: entered.gear.visuals,
+          replacing: entered.character.gear.visuals,
           item_visuals: worn.visuals,
           bases:,
           defaults: unit_properties.defaults(tables:),
           shield: gear.shield_capacity(gear: worn),
         )
       let warnings =
-        list.map(gear.warnings(gear: worn, known: Some(entered.gear)), fn(text) {
-          connection_state.log(session:, level: step.LogWarning, text:)
-        })
+        list.map(
+          gear.warnings(gear: worn, known: Some(entered.character.gear)),
+          fn(text) {
+            connection_state.log(session:, level: step.LogWarning, text:)
+          },
+        )
       let session =
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(..entered, gear: worn, unit:)
+          world_entry.Entered(
+            ..entered,
+            unit:,
+            character: character.State(..entered.character, gear: worn),
+          )
         })
       let #(session, look_told) =
         connection_look.rebased(session:, base: unit.tail.item_visuals)

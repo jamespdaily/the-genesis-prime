@@ -7,6 +7,7 @@
 import genesis_prime/client_connection.{Continue}
 import genesis_prime/game/ability_book
 import genesis_prime/game/ability_points
+import genesis_prime/game/character
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/limited_action_set
@@ -25,12 +26,12 @@ pub fn take_message(
   entered entered: world_entry.Entered,
   save save: ActionSetSave,
 ) -> client_connection.Handled(Session) {
-  let level = entered.character.level
+  let level = entered.character.loaded.level
   let amps = amp_spec.specs(tables: session.settings.tables)
   let player =
     limited_action_set.Player(
       level:,
-      class_id: entered.character.class_id,
+      class_id: entered.character.loaded.class_id,
       points_total: ability_points.total(
         tables: session.settings.tables,
         level:,
@@ -49,7 +50,7 @@ pub fn take_message(
       tiers: spell_tier.tiers(tables: session.settings.tables),
       amps:,
       player:,
-      saved: entered.action_sets,
+      saved: entered.character.action_sets,
       class_bar: entered.loadout.abilities,
       save:,
     )
@@ -63,12 +64,15 @@ pub fn take_message(
     })
   let session =
     connection_state.with_entered(session:, change: fn(entered) {
-      world_entry.Entered(..entered, action_sets: saved)
+      world_entry.Entered(
+        ..entered,
+        character: character.State(..entered.character, action_sets: saved),
+      )
     })
   let set = limited_action_set.set_number(set: limited_action_set.first_set())
   case
     limited_action_set.held_amps(saved:, set:)
-    == limited_action_set.held_amps(saved: entered.action_sets, set:)
+    == limited_action_set.held_amps(saved: entered.character.action_sets, set:)
   {
     True -> Continue(session, answered)
     False -> {

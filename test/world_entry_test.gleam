@@ -9,6 +9,7 @@
 ////   whose choice objectives are QuestObjective 21328 and 21329 of Quest2 10528.
 
 import character_tables
+import genesis_prime/game/character
 import genesis_prime/game/currency
 import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
@@ -157,8 +158,8 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
       now: world_entry_support.now(),
     )
   let sold =
-    world_entry.Buyback(next_id: 4, entries: [
-      world_entry.BuybackEntry(
+    character.Buyback(next_id: 4, entries: [
+      character.BuybackEntry(
         buyback_id: 3,
         item2_id: Item2Id(20_791),
         quantity: 2,
@@ -170,13 +171,16 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
   let entered =
     world_entry.Entered(
       ..entered,
-      experience: 2860,
-      buyback: sold,
-      completing: [10_528],
-      currencies: currency.with_amount(
-        currencies: entered.currencies,
-        currency_type_id: 1,
-        total: 5000,
+      character: character.State(
+        ..entered.character,
+        experience: 2860,
+        buyback: sold,
+        completing: [10_528],
+        currencies: currency.with_amount(
+          currencies: entered.character.currencies,
+          currency_type_id: 1,
+          total: 5000,
+        ),
       ),
     )
   let landing =
@@ -206,17 +210,19 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
       now: world_entry_support.now(),
     )
     as "the map's answer to the rejoin puts the player in the world"
-  assert list.contains(rejoined.items, bag_item)
-    && rejoined.items == entered.items
+  assert list.contains(rejoined.character.items, bag_item)
+    && rejoined.character.items == entered.character.items
     as "the held items, bag and worn, are the stay's own"
-  assert rejoined.buyback == sold
+  assert rejoined.character.buyback == sold
     as "the Buyback list is the stay's own: the client keeps its tab across a world change"
-  assert rejoined.completing == [10_528]
+  assert rejoined.character.completing == [10_528]
     as "a quest waiting for the server to complete it is still waiting"
-  assert currency.credits(currencies: rejoined.currencies) == 5000
+  assert currency.credits(currencies: rejoined.character.currencies) == 5000
     as "the credits are the stay's own"
-  assert rejoined.quests == entered.quests as "the quest log is the stay's own"
-  assert rejoined.experience == 2860 as "the experience is the stay's own"
+  assert rejoined.character.quests == entered.character.quests
+    as "the quest log is the stay's own"
+  assert rejoined.character.experience == 2860
+    as "the experience is the stay's own"
   assert asked_place(effects:) == landing
     as "the map of the landing's world is asked to take the player there"
 }

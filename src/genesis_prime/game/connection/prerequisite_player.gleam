@@ -28,7 +28,7 @@ pub fn of(
 ) -> Player {
   prerequisite.player_of(
     tables:,
-    character: entered.character,
+    character: entered.character.loaded,
     world_id: entered.map.world_id,
     zone: start_place.world_zone_id(movement.place(state: entered.movement)),
     level: formula_level(entered:),
@@ -42,10 +42,10 @@ pub fn checker_of(
   entered entered: world_entry.Entered,
 ) -> prerequisite.Checker {
   prerequisite.Checker(
-    items: entered.items,
+    items: entered.character.items,
     book: ability_book.bag(
       loadout: entered.loadout,
-      level: entered.character.level,
+      level: entered.character.loaded.level,
     ),
     world_difficulty: world_entry.world_difficulty,
   )

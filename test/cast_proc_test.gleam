@@ -27,7 +27,6 @@
 //// holder.
 
 import cast_support as support
-import character_support
 import client_tables
 import crowd_control_support
 import genesis_prime/game/cast
@@ -4258,11 +4257,7 @@ pub fn proc_moving_fires_test() -> Nil {
   // the client sends flag 0x1 when the velocity is near zero with no move asked and 0x2
   // when a move is asked and the velocity is not near zero, so 0x2 is moving; 0x100 is on
   // the ground.
-  let entered =
-    movement.entered(
-      place: place_support.live_character_place(),
-      session_epoch: character_support.epoch(3),
-    )
+  let entered = movement.entered(place: place_support.live_character_place())
   let still = moving_with(state: entered, flags: 0x1)
   let moving = moving_with(state: still, flags: 0x2)
   let moving_on_ground = moving_with(state: moving, flags: 0x102)

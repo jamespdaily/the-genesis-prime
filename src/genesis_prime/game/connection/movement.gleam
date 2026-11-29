@@ -107,10 +107,14 @@ fn body_moving(
       }
       let #(updated, effects) = case by {
         movement.ReportedByTerrainReady ->
-          chat.terrain_ready(chat: entered.chat, world_zone_id:, top_zones:)
+          chat.terrain_ready(
+            chat: entered.character.chat,
+            world_zone_id:,
+            top_zones:,
+          )
         movement.ReportedByZoneChanged(..) ->
           chat.world_zone_reported(
-            chat: entered.chat,
+            chat: entered.character.chat,
             world_zone_id:,
             top_zones:,
           )
@@ -212,7 +216,7 @@ fn body_moving(
                     seq: move_seq,
                     hit_radius: hit_radius.of_playing(
                       tables: session.settings.tables,
-                      race_id: entered.character.race_id,
+                      race_id: entered.character.loaded.race_id,
                     ),
                   )
                 }),

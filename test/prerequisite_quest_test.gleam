@@ -30,6 +30,7 @@ import character_support
 import character_tables
 import fixture_tables
 import genesis_prime/game/cast/state.{type Caster, type Effect} as cast_state
+import genesis_prime/game/character
 import genesis_prime/game/connection/casting
 import genesis_prime/game/quest_log
 import genesis_prime/game/world_entry
@@ -740,12 +741,15 @@ pub fn a_cast_gate_reads_the_caster_quest_log_test() -> Nil {
     )
   assert casting.caster_of(
       tables: character_tables.shared(),
-      entered: world_entry.Entered(..entered, quests: in_log),
+      entered: world_entry.Entered(
+        ..entered,
+        character: character.State(..entered.character, quests: in_log),
+      ),
     ).quests
     == quest_log.view(log: in_log)
     as "the caster carries the quest log of the entered player"
   assert casting.caster_of(tables: character_tables.shared(), entered:).quests
-    == quest_log.view(log: entered.quests)
+    == quest_log.view(log: entered.character.quests)
     as "and the log it holds when none was changed"
   // A caster-side gate.
   let accepted_caster =

@@ -56,7 +56,7 @@
 ////   "Bought <item>" (Vendor.lua OnItemAdded l.733, `ktVendorRespondEvent`).
 //// - **The buy back, 0x00BB {buyback id}**, is taken under the conditions of 0xBE
 ////   (`opcode.0xbb`), so checks 1 to 4, 7 and 8 and their codes are the buy's. The entry is
-////   one of the player's buyback list (`world_entry.Buyback`), not of a vendor's stock: an id
+////   one of the player's buyback list (`character.Buyback`), not of a vendor's stock: an id
 ////   the list does not hold is 14 Vendor_UnknownItem, and the entry's Item2 is returned for
 ////   the amount the sale paid, in the currency it paid, at whichever vendor is open. The
 ////   answer is the buy's, with
@@ -81,6 +81,7 @@
 //// | the store changes nothing or refuses a place | 0x106 5, a warning, items and credits as before |
 //// | the connection ends while the store works | the store finishes or rolls back; the next login loads whichever |
 
+import genesis_prime/game/character.{type Buyback, Buyback}
 import genesis_prime/game/chat
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction
@@ -94,7 +95,6 @@ import genesis_prime/game/vendor_sale
 import genesis_prime/game/vendor_trade.{
   type Effect, type Refusal, NoItemRow, Refuse, Send,
 }
-import genesis_prime/game/world_entry.{type Buyback, Buyback}
 import genesis_prime/gap
 import genesis_prime/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/message/vendor_purchase.{type VendorPurchase} as vendor_purchase_message

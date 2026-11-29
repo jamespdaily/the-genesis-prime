@@ -38,6 +38,7 @@
 import genesis_prime/client_connection
 import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
+import genesis_prime/game/character
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/properties as connection_properties
 import genesis_prime/game/connection/state.{type Session} as connection_state
@@ -73,8 +74,8 @@ pub fn credited(
     entered:,
     credited: experience.credited(
       progress: Progress(
-        experience: entered.experience,
-        level: entered.character.level,
+        experience: entered.character.experience,
+        level: entered.character.loaded.level,
       ),
       credit:,
       tables: session.settings.tables,
@@ -94,7 +95,12 @@ pub fn gained(
 ) -> client_connection.Handled(Session) {
   let Credited(progress:, effects:) = credited
   let tables = session.settings.tables
-  let worn = gear.of_items(tables:, items: entered.items, level: progress.level)
+  let worn =
+    gear.of_items(
+      tables:,
+      items: entered.character.items,
+      level: progress.level,
+    )
   case
     gear.bases(
       tables:,
@@ -110,10 +116,14 @@ pub fn gained(
         connection_state.with_entered(session:, change: fn(entered) {
           world_entry.Entered(
             ..entered,
-            experience: progress.experience,
-            character: store.Character(
+            character: character.State(
               ..entered.character,
-              level: progress.level,
+              loaded: store.Character(
+                ..entered.character.loaded,
+                level: progress.level,
+              ),
+              experience: progress.experience,
+              gear: worn,
             ),
             unit: player_unit.with_gear(
               record: player_unit.with_integer_stat(
@@ -121,13 +131,12 @@ pub fn gained(
                 stat_id: unit_fields.level_stat,
                 value: progress.level,
               ),
-              replacing: entered.gear.visuals,
+              replacing: entered.character.gear.visuals,
               item_visuals: worn.visuals,
               bases:,
               defaults: unit_properties.defaults(tables:),
               shield: gear.shield_capacity(gear: worn),
             ),
-            gear: worn,
             properties: unit_properties.at_level(
               properties: entered.properties,
               level: progress.level,
@@ -163,7 +172,7 @@ fn carried_out(
     ]
     LevelRose(level:) -> {
       let character_number =
-        store.character_id_number(entered.character.character_id)
+        store.character_id_number(entered.character.loaded.character_id)
       let tables = session.settings.tables
       list.flatten([
         [
@@ -175,11 +184,11 @@ fn carried_out(
         list.map(
           ability_points.after_rise(
             tables:,
-            from_level: entered.character.level,
+            from_level: entered.character.loaded.level,
             to_level: level,
             spent: limited_action_set.points_spent(
               tiers: spell_tier.tiers(tables:),
-              saved: entered.action_sets,
+              saved: entered.character.action_sets,
             ),
           ),
           connection_state.to_client(session, _),
@@ -189,7 +198,7 @@ fn carried_out(
             character_number:,
             loadout: entered.loadout,
             plans: spell_plan.plans_with_later(tables:),
-            from_level: entered.character.level,
+            from_level: entered.character.loaded.level,
             to_level: level,
           ),
           connection_state.to_client(session, _),
