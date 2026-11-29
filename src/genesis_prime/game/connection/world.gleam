@@ -215,15 +215,11 @@ pub fn save_due(
   now now: Now,
 ) -> client_connection.Handled(Session) {
   case connection_state.in_the_world(session.status) {
-    option.Some(#(holder, entered)) ->
-      connection_state.saving(
+    option.Some(_) ->
+      connection_character.taken(
         session:,
         now:,
-        holder:,
-        entered:,
-        then: Playing,
-        before: [connection_effects.start_save_timer()],
-        within_ms: session.settings.ask_deadline_ms,
+        message: character_message.Timer(timer: character_message.SaveTimer),
       )
     option.None -> outside_the_world(session:, now:)
   }

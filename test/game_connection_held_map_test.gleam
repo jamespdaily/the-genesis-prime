@@ -524,6 +524,97 @@ pub fn a_connection_that_ends_while_holding_map_messages_takes_none_test() -> Ni
     as "0x036A reason 8"
 }
 
+pub fn a_kill_during_the_periodic_save_counts_once_the_save_is_answered_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use state <- with_the_beast_quest
+  let #(state, taken) =
+    connection_support.feed(
+      state:,
+      event: step.OwnEvent(step.TimerFired(connection_state.save_timer)),
+    )
+  let assert client_connection.AskStore(store.Move(store.SavePlace(..))) =
+    connection_support.ask_request(taken)
+    as "the save timer asks the store to save the place"
+  let #(state, held) =
+    connection_support.feed(
+      state:,
+      event: kill_of(
+        unit_id: experience_support.creature_unit_id,
+        address: connection_support.own_address(),
+      ),
+    )
+  assert connection_support.written_ids(held) == []
+    as "nothing is written before the store has saved the place"
+  let #(_, answered) =
+    connection_support.answer(
+      state:,
+      taken:,
+      outcome: connection_support.place_saved(),
+    )
+  assert connection_support.written_ids(answered) == [0x01AC, 0x0361, 0x035C]
+    as "the kill's experience, then objective 0 of quest 1857 at 1 of 1 and the quest Achieved"
+  assert kill_sources(taken: answered) == [experience_support.creature_unit_id]
+    as "one experience, for the unit that was killed"
+}
+
+pub fn a_held_kill_that_achieves_a_quest_leaves_the_next_held_message_for_the_completion_answer_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 1857 (no creature receives it) is Achieved by the kill of unit 7, held during the
+  // buy; the kill of unit 8 is held behind it. The server completes the quest right after
+  // the first kill is taken, so the second waits for the completion's answer.
+  use state, taken <- buying
+  let #(state, _) =
+    connection_support.feed(
+      state:,
+      event: kill_of(
+        unit_id: experience_support.creature_unit_id,
+        address: connection_support.own_address(),
+      ),
+    )
+  let #(state, _) =
+    connection_support.feed(
+      state:,
+      event: kill_of(unit_id: 8, address: connection_support.own_address()),
+    )
+  let #(state, bought) =
+    connection_support.answer(state:, taken:, outcome: buy_saved())
+  assert list.drop_while(connection_support.written_ids(bought), fn(id) {
+      id != 0x0111
+    })
+    == [0x0111, 0x01AC, 0x0361, 0x035C]
+    as "the buy's frames and the first kill's; the second kill is not taken while the completion waits"
+  assert kill_sources(taken: bought) == [experience_support.creature_unit_id]
+  let assert client_connection.AskStore(store.Items(store.TurnInQuest(
+    quests:,
+    credits_held:,
+    credits_after:,
+    ..,
+  ))) = connection_support.ask_request(bought)
+    as "the quest no creature receives is completed by the server: the store is asked"
+  assert list.map(quests, fn(row) {
+      #(row.quest_id, quest_support.state_of(row))
+    })
+    == [#(1857, 3)]
+    as "the log is saved with the quest Completed"
+  assert credits_held == 33
+    as "the credits the buy left, which the completion's answer adds to"
+  let #(_, completed) =
+    connection_support.answer(
+      state:,
+      taken: bought,
+      outcome: step.Answer(
+        FromStore(
+          store.ForItems(store.TurnedIn(credits: credits_after, made: [])),
+        ),
+      ),
+    )
+  let ids = connection_support.written_ids(completed)
+  assert list.drop(ids, list.length(ids) - 2) == [0x035C, 0x01AC]
+    as "the completion's frames end with the quest's state, then the held kill is taken"
+  assert list.last(kill_sources(taken: completed)) == Ok(8)
+    as "the experience of the second kill is the last frame"
+}
+
 // ---- timers that fire while the connection waits ----
 
 /// A FILETIME of 2025-04-28 10:00:00 UTC, a Monday: a daily reset, passed since the
@@ -741,6 +832,33 @@ pub fn a_save_timer_firing_while_a_buy_waits_saves_the_place_once_the_buy_is_ans
   expect_the_place_save_asked(taken: answered)
   assert restarts_the_save_timer(taken: answered)
     as "the save timer, which fired, starts again with the save"
+}
+
+pub fn a_save_timer_firing_while_a_turn_in_waits_keeps_the_connection_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use state, taken <- turning_in
+  let #(state, fired) =
+    connection_support.fired_at(
+      state:,
+      timer: connection_state.save_timer,
+      ms: 2000,
+    )
+  assert stays_open(taken: fired)
+    as "a save timer that fires during the turn-in does not end the connection"
+  assert support.asked(fired) == None
+    as "no second save is asked: the turn-in's own request saves the place"
+  assert restarts_the_save_timer(taken: fired)
+    as "the save timer that fired starts again at once"
+  let #(_, answered) =
+    connection_support.answer(
+      state:,
+      taken:,
+      outcome: connection_support.turn_in_saved(taken:),
+    )
+  assert stays_open(taken: answered) && support.asked(answered) == None
+    as "the answer returns the player to the world with nothing more to save"
+  assert !restarts_the_save_timer(taken: answered)
+    as "the timer already runs, so it is not started a second time"
 }
 
 pub fn a_quest_deadline_passing_while_a_sale_waits_botches_the_quest_once_the_sale_is_answered_test() -> Nil {

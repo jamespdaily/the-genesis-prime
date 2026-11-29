@@ -546,18 +546,20 @@ fn unhandled(
 
 /// What the player's movement message gave, with the procs the movement raised fired
 /// (`connection_casting.moved`, from the movement before the message) when the
-/// connection goes on; a message that asks or ends the connection fires none.
+/// connection goes on; a message that asks or ends the connection fires none. What the move
+/// left for the character is taken first, so the objective frames (0x361) come before the procs'.
 fn procs_after_movement(
   now now: Now,
   from from: movement.State,
   handled handled: client_connection.Handled(Session),
 ) -> client_connection.Handled(Session) {
-  case handled {
+  let taken = connection_character.delivered(handled:, now:)
+  case taken {
     Continue(session, written) -> {
       let #(session, fired) = connection_casting.moved(session:, now:, from:)
       Continue(session, list.append(written, fired))
     }
-    client_connection.Asking(..) | client_connection.Done(..) -> handled
+    client_connection.Asking(..) | client_connection.Done(..) -> taken
   }
 }
 
