@@ -22,9 +22,9 @@ import connection_rule_support as support
 import departures_support
 import game_client
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{AskStore, FromMap}
 import genesis_prime/game/departures
 import genesis_prime/game/start_place
+import genesis_prime/link/exchange.{AskStore, FromMap}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/message/enter_world
 import genesis_prime/message/float32
@@ -62,7 +62,7 @@ const refused_start = [0x07FC]
 /// The frames of the step that are quest messages, decoded: the progress of each
 /// objective and the states.
 fn quest_news(
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> #(List(QuestObjectiveProgress), List(QuestState)) {
   let frames = connection_support.written(taken:)
   #(

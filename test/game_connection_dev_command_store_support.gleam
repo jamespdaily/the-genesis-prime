@@ -2,7 +2,7 @@
 //// ask made the stored character's own and answered by the store.
 
 import account_store_support.{type Stored}
-import genesis_prime/client_connection
+import genesis_prime/link/exchange
 import genesis_prime/store.{
   CharacterLoaded, ForWorld, Items, LoadCharacter, Move, SavePlace, World,
 }
@@ -55,10 +55,7 @@ pub fn currencies_found(stored stored: Stored) -> List(store.HeldCurrency) {
 }
 
 /// The store request of an ask of the store.
-pub fn store_request(
-  request request: client_connection.Request,
-) -> store.Request {
-  let assert client_connection.AskStore(request) = request
-    as "the ask is the store's"
+pub fn store_request(request request: exchange.Request) -> store.Request {
+  let assert exchange.AskStore(request) = request as "the ask is the store's"
   request
 }

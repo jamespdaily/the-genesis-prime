@@ -16,9 +16,9 @@
 ////   (genesis_prime/shared/player_life).
 //// - **A player not held in the world** (a save, a leave) takes no heal.
 
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/state.{type Session}
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/player_life
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}

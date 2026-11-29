@@ -25,13 +25,13 @@ import fixture_tables
 import game_connection_dev_command_support as dev_support
 import game_connection_support
 import genesis_prime/account_session.{Claimed}
-import genesis_prime/client_connection.{
-  type Request, AskStore, FromMap, FromSessions, FromStore,
-}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings} as connection_state
 import genesis_prime/game/movement
+import genesis_prime/link/exchange.{
+  type Request, AskStore, FromMap, FromSessions, FromStore,
+}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/item_delete
@@ -56,7 +56,7 @@ import planted_table.{Integer}
 import vendor_support
 import world_entry_support
 
-fn saved() -> Outcome(client_connection.Answer) {
+fn saved() -> Outcome(exchange.Answer) {
   step.Answer(FromStore(ForItems(ItemsSaved)))
 }
 

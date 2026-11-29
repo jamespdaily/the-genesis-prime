@@ -17,8 +17,8 @@
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/hit.{Worked}
 import genesis_prime/shared/strike_tell
@@ -86,10 +86,7 @@ fn amounts_told(
     list.flat_map(support.effects_of(taken), fn(effect) {
       case effect {
         OwnEffect(step.Tell(
-          request: client_connection.TellCreature(
-            payload: map_message.Strike(tell:),
-            ..,
-          ),
+          request: exchange.TellCreature(payload: map_message.Strike(tell:), ..),
           ..,
         )) -> list.map(tell.offence.blows, fn(blow) { blow.damage })
         OwnEffect(_)

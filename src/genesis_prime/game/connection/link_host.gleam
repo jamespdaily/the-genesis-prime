@@ -9,12 +9,13 @@
 //// its delivery here.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{type Request, Asking, Continue, Done}
+import genesis_prime/client_connection
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/state.{type Session, NotPlaying, Session} as connection_state
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/link as game_link
+import genesis_prime/link/exchange.{type Request, Asking, Continue, Done}
 import genesis_prime/link/message as link_message
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now, Stop}
 import gleam/list
@@ -24,7 +25,7 @@ pub fn taken(
   session session: Session,
   now now: Now,
   input input: game_link.Input,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(linking, outs) = game_link.step(session.linking, now, input)
   carried_out(session: Session(..session, linking:), now:, outs:, written: [])
 }
@@ -37,7 +38,7 @@ pub fn carried_out(
   now now: Now,
   outs outs: List(game_link.Out),
   written written: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case outs {
     [] -> finished(session:, written:)
     [game_link.Do(effect:), ..rest] ->
@@ -124,7 +125,7 @@ fn to_character(
   session session: Session,
   now now: Now,
   message message: character_message.Message,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case message {
     character_message.Start(holder:, request:) ->
       connection_entry.started(session:, now:, holder:, request:)
@@ -166,7 +167,7 @@ fn to_character(
 fn finished(
   session session: Session,
   written written: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let effects = list.reverse(written)
   assert !game_link.unsettled(session.linking)
     as "a step ended with a client intent unsettled: the unit never applied a copy it was sent, and the link would hold the client's frames for good"
@@ -180,9 +181,9 @@ fn finished(
 /// `Session.to_link`, oldest first, after the step's own effects. A step that asks sent
 /// none, and one that ends the connection sent only `Ended`.
 pub fn delivered(
-  handled handled: client_connection.Handled(Session),
+  handled handled: exchange.Handled(Session),
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case handled {
     Continue(session, effects) ->
       case session.to_link {
@@ -221,8 +222,8 @@ pub fn delivered(
 /// player (`game_link.playing`) exactly when the rest is not `NotPlaying`, so an input is
 /// never routed by one key to the wrong side. Checked at the end of every input.
 pub fn agreed(
-  handled handled: client_connection.Handled(Session),
-) -> client_connection.Handled(Session) {
+  handled handled: exchange.Handled(Session),
+) -> exchange.Handled(Session) {
   let session = case handled {
     Continue(session, ..) | Asking(session, ..) | Done(session, ..) -> session
   }

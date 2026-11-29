@@ -7,9 +7,9 @@
 import cast_support
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/client_connection
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
+import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/combat_result
 import genesis_prime/message/damage_type
@@ -345,7 +345,7 @@ type Fissure {
     /// The connection after the child's landing.
     state: game_connection.State,
     /// The step of the child's landing, whose go leaves the node on the Beast.
-    landed: step.ConnectionStep(client_connection.Request),
+    landed: step.ConnectionStep(exchange.Request),
     /// The Medic's unit.
     unit_id: Int,
     /// The cast id the child was started under, read from its 0x7ff.
@@ -360,7 +360,7 @@ const go_elsewhere = "!go 870 1227 -7700 -941 -659"
 
 /// The Beast's life in the strikes the step tells creatures.
 fn struck_lives(
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> List(Int) {
   list.filter_map(game_connection_support.creature_tells(taken), fn(tell) {
     case tell {
@@ -448,7 +448,7 @@ fn fissure_pressed() -> Fissure {
 /// the creature takes the tell as from its map (`creature.told_by_map`), the connection's the
 /// sender.
 fn views_told(
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> List(#(Int, Int, creature.Message)) {
   list.filter_map(game_connection_support.creature_tells(taken), fn(tell) {
     let #(unit_id, life, payload) = tell
@@ -467,7 +467,7 @@ fn views_told(
 
 /// The Beast's 0x355, as its process sends it when the Medic stops seeing it.
 fn beast_removed() -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
+  step.ConnectionEvent(exchange.Message, exchange.Answer),
 ) {
   game_connection_support.sent_by_a_peer(game_connection_support.news_of(
     unit_id: 40,
@@ -608,9 +608,7 @@ pub fn a_change_told_by_the_step_before_a_step_that_asks_is_told_once_test() -> 
       answered: game_connection_support.answer(
         state: summoning,
         taken: summon,
-        outcome: step.Answer(
-          client_connection.FromMap(map_message.Summoned(unit_id: 9)),
-        ),
+        outcome: step.Answer(exchange.FromMap(map_message.Summoned(unit_id: 9))),
       ),
       arrived: [
         fn(state) { game_connection_support.feed(state, beast_removed()) },

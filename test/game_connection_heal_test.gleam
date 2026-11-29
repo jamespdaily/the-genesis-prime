@@ -21,7 +21,6 @@ import client_tables
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
@@ -29,6 +28,7 @@ import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/start_place
 import genesis_prime/game/strike
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/cast_result
 import genesis_prime/message/damage_type
@@ -68,9 +68,7 @@ import world_entry_support
 /// A creature's blow of `damage` on the player, before its armor and shield.
 fn a_strike_of(
   damage damage: Int,
-) -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
-) {
+) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   connection_support.foe(
     strike_tell.Attacks(
       tell: strike_tell.Strike(

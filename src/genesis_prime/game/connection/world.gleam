@@ -58,10 +58,7 @@
 ////   the world, and the stop that follows saves.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{
-  type Answer, type Request, Continue, Done, FromHandOff, FromMap, FromSessions,
-  FromStore,
-}
+import genesis_prime/client_connection
 import genesis_prime/game/camp
 import genesis_prime/game/character
 import genesis_prime/game/character_ask.{Camped, Leaving, Playing}
@@ -86,6 +83,10 @@ import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/exchange.{
+  type Answer, type Request, Continue, Done, FromHandOff, FromMap, FromSessions,
+  FromStore,
+}
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
@@ -110,7 +111,7 @@ pub fn camp_message(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   asked asked: intent_unit.Camp,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case
     camp.take(
       camp: entered.camp,
@@ -144,7 +145,7 @@ pub fn innate_message(
   now now: Now,
   entered entered: world_entry.Entered,
   chosen chosen: InnateIndexChosen,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case innate_choice.take(innate: entered.loadout.innate, chosen:) {
     Ok(effects) ->
       Continue(
@@ -171,7 +172,7 @@ pub fn innate_message(
 fn outside_the_world(
   session session: Session,
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case session.status {
     Waiting(on: Asked(entered:), ..) ->
       case entered.character.asking {
@@ -210,7 +211,7 @@ fn outside_the_world(
 pub fn save_due(
   session session: Session,
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_state.in_the_world(session.status) {
     option.Some(_) ->
       connection_character.taken(
@@ -227,9 +228,9 @@ pub fn save_due(
 /// the client was last told and the reset timer started for the next one. A step that asks or
 /// ends the connection has nothing after it.
 fn reset_decided(
-  handled handled: client_connection.Handled(Session),
+  handled handled: exchange.Handled(Session),
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case handled {
     Continue(session, effects) ->
       connection_character.taken(
@@ -240,16 +241,16 @@ fn reset_decided(
         ),
       )
       |> client_connection.prepended(effects:)
-    client_connection.Asking(..) | client_connection.Done(..) -> handled
+    exchange.Asking(..) | exchange.Done(..) -> handled
   }
 }
 
 /// The effects `decided` carried out after what `handled` wrote.
 fn then_carried(
-  handled handled: client_connection.Handled(Session),
+  handled handled: exchange.Handled(Session),
   now now: Now,
   decided decided: List(Decided),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case handled {
     Continue(session, effects) ->
       connection_effects.carry_out(
@@ -258,7 +259,7 @@ fn then_carried(
         effects: decided,
         written: list.reverse(effects),
       )
-    client_connection.Asking(..) | client_connection.Done(..) -> handled
+    exchange.Asking(..) | exchange.Done(..) -> handled
   }
 }
 
@@ -269,7 +270,7 @@ fn then_carried(
 pub fn quest_reset_due(
   session session: Session,
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_state.in_the_world(session.status) {
     option.Some(_) ->
       connection_character.taken(
@@ -291,7 +292,7 @@ pub fn quest_reset_due(
 pub fn quest_deadline_due(
   session session: Session,
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_state.in_the_world(session.status) {
     option.Some(_) ->
       connection_character.taken(
@@ -351,7 +352,7 @@ fn item_expiry_started(
 pub fn item_expiry_due(
   session session: Session,
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_state.in_the_world(session.status) {
     option.Some(#(_, entered)) ->
       connection_character.taken(
@@ -373,7 +374,7 @@ pub fn item_expiry_due(
 pub fn paused(
   session session: Session,
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_state.in_the_world(session.status) {
     option.Some(_) if !session.paused ->
       Continue(
@@ -399,7 +400,7 @@ pub fn map_watch_ended(
   session session: Session,
   now now: Now,
   watch watch: WatchId,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case session.status, watch {
     InWorld(..), id if id == connection_state.map_watch ->
       connection_state.told(
@@ -426,7 +427,7 @@ pub fn map_watch_ended(
 pub fn claimed_again(
   session session: Session,
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_state.in_the_world(session.status) {
     option.Some(#(holder, entered)) if session.paused ->
       resumed(session:, now:, holder:, entered:)
@@ -446,7 +447,7 @@ fn resumed(
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   connection_effects.carry_out(
     session: Session(
       ..session,
@@ -472,7 +473,7 @@ pub fn save_answered(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let then = connection_state.after_save(entered:)
   case connection_character.answered(session:, now:, outcome:) {
     Continue(session, lines) ->
@@ -489,7 +490,7 @@ pub fn save_answered(
         Camped ->
           panic as "a camp's save goes on to the map's leave inside the character"
       }
-    client_connection.Asking(..) as ended | Done(..) as ended -> ended
+    exchange.Asking(..) as ended | Done(..) as ended -> ended
   }
 }
 
@@ -515,7 +516,7 @@ pub fn leaving_to(
   health health: Option(Int),
   told told: Option(String),
   before before: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   connection_character.taken(
     session: connection_state.with_entered(session:, change: fn(_) { entered }),
     now:,
@@ -539,10 +540,9 @@ pub fn ask_answered(
   now now: Now,
   holder holder: Holder,
   outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_character.answered_step(session:, now:, outcome:) {
-    connection_chat.Taken(handled: client_connection.Asking(..) as asked) ->
-      asked
+    connection_chat.Taken(handled: exchange.Asking(..) as asked) -> asked
     connection_chat.Taken(handled: Done(..) as ended) -> ended
     connection_chat.Taken(handled: Continue(session, effects)) ->
       case connection_state.entered_of(session.status) {
@@ -571,7 +571,7 @@ fn unit_ended(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   before before: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case entered.character.leaving {
     option.Some(character.Leaving(unit:, left: True, ended: False, ..)) -> {
       // The player is in no map now: the watch on it is dropped with the leave's answer.
@@ -618,7 +618,7 @@ fn rejoin(
   health health: Option(Int),
   told told: Option(String),
   written written: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(entry, effects) =
     world_entry.rejoining(
       entered:,
@@ -651,7 +651,7 @@ pub fn entry_answered(
   entry entry: world_entry.State,
   from from: EntryFrom,
   outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case outcome {
     step.Answer(FromStore(store.ForWorld(answer))) -> {
       case
@@ -749,7 +749,7 @@ fn entry_not_answered(
   now now: Now,
   entry entry: world_entry.State,
   outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let kind = case world_entry.awaiting(entry) {
     world_entry.AwaitingStore -> character_ask.Loading
     world_entry.AwaitingMap -> character_ask.Joining
@@ -793,7 +793,7 @@ fn entry_not_answered(
 fn in_character_select(
   session session: Session,
   written written: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   Continue(
     Session(
       ..session,
@@ -809,10 +809,7 @@ fn in_character_select(
 
 /// An answer that is none world entry asked for: a bug, so the client is told
 /// the server failed.
-fn entry_unasked(
-  session: Session,
-  now: Now,
-) -> client_connection.Handled(Session) {
+fn entry_unasked(session: Session, now: Now) -> exchange.Handled(Session) {
   connection_state.told(
     session:,
     now:,
@@ -828,7 +825,7 @@ fn refused(
   session session: Session,
   character_id character_id: Int,
   warning warning: String,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   Continue(
     Session(
       ..session,
@@ -852,7 +849,7 @@ fn in_the_world(
   entered entered: world_entry.Entered,
   effects effects: List(world_entry.Effect),
   told told: Option(String),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(updated, burst) =
     chat.entered_world(
       chat: entered.character.chat,
@@ -893,10 +890,10 @@ fn in_the_world(
 /// unit it left and the barrier it kept (`world_entry.rejoining`), and the new unit's start
 /// ends every wait on the old one (`Attached`). A play is made attached to its own unit.
 fn attached(
-  handled handled: client_connection.Handled(Session),
+  handled handled: exchange.Handled(Session),
   now now: Now,
   entered entered: world_entry.Entered,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case handled, entered.character.unit == entered.address {
     Continue(session, effects), False ->
       case
@@ -915,12 +912,10 @@ fn attached(
         )
       {
         Continue(session, told) -> Continue(session, list.append(effects, told))
-        client_connection.Asking(..) | client_connection.Done(..) ->
+        exchange.Asking(..) | exchange.Done(..) ->
           panic as "the character asked or ended the connection on Attached"
       }
-    Continue(..), True
-    | client_connection.Asking(..), _
-    | client_connection.Done(..), _
-    -> handled
+    Continue(..), True | exchange.Asking(..), _ | exchange.Done(..), _ ->
+      handled
   }
 }

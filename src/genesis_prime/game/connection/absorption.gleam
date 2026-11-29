@@ -25,9 +25,9 @@
 //// - **A player not held in the world** (a save, a leave) takes no pool: the life goes with
 ////   its `Entered`.
 
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/state.{type Session}
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/player_life
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}

@@ -25,9 +25,9 @@ import cast_support
 import connection_rule_support
 import fixture_tables
 import game_connection_support as support
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message.{SeenBy}
 import genesis_prime/message/float32
 import genesis_prime/message/player_health

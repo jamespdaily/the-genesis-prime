@@ -26,10 +26,11 @@
 ////   token kept at LoginFinish, the refusals and the out-of-order cases.
 
 import connection_rule_support as support
-import genesis_prime/client_connection.{
+import genesis_prime/client_connection
+import genesis_prime/hand_off.{AlreadyHeld, GameToken, Holder, Kept, Put}
+import genesis_prime/link/exchange.{
   type Answer, type Request, AskHandOff, AskStore, FromHandOff, FromStore,
 }
-import genesis_prime/hand_off.{AlreadyHeld, GameToken, Holder, Kept, Put}
 import genesis_prime/login/guid
 import genesis_prime/login/rc4
 import genesis_prime/login/srp

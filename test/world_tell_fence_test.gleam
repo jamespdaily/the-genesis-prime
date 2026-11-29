@@ -14,10 +14,10 @@
 import code_rule/source
 import crowd_control_support
 import driven_time
-import genesis_prime/client_connection.{
+import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{
   type Message, ForUnit, SentByFoe, SentByMap, SentByPeer, SentByTarget,
 }
-import genesis_prime/game/start_place.{type Place}
 import genesis_prime/shared/strike_tell.{Answered, Landed}
 import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_news.{CreatureAppeared, PeerNews}
@@ -235,7 +235,7 @@ fn described(message: Message) -> String {
     ForUnit(sent: SentByTarget(..), ..) -> "answer to a strike"
     ForUnit(sent: SentByMap(notice), ..) -> named(value: notice)
     ForUnit(..) -> "another message to a stay"
-    client_connection.SentBySessions(..) | client_connection.SentByChat(..) ->
+    exchange.SentBySessions(..) | exchange.SentByChat(..) ->
       "a message not for a stay"
   }
 }

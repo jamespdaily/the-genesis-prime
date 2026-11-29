@@ -27,7 +27,6 @@
 ////
 //// Gaps for the coverage measure: `gaps()`.
 
-import genesis_prime/client_connection.{type Request, Continue}
 import genesis_prime/game/cast/frame as cast_frame
 import genesis_prime/game/client_casts
 import genesis_prime/game/connection/absorption as connection_absorption
@@ -39,6 +38,7 @@ import genesis_prime/game/held_changes
 import genesis_prime/game/movement
 import genesis_prime/game/world_entry
 import genesis_prime/gap
+import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/player_change
 import genesis_prime/shared/player_life
@@ -60,7 +60,7 @@ pub fn struck(
   now now: Now,
   entered entered: world_entry.Entered,
   strike strike: strike_tell.PlayerStrike,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(life, outcome, effects) =
     player_life.heals_taken(
       life: entered.life,
@@ -124,7 +124,7 @@ pub fn changed(
   now now: Now,
   entered entered: world_entry.Entered,
   change change: player_change.PlayerChange,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case change {
     player_change.PlayerChangeStarts(
       from:,
@@ -195,7 +195,7 @@ fn cast_went(
   entered entered: world_entry.Entered,
   from from: UnitAddress,
   cast_id cast_id: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   use <- bool.guard(
     when: !held_changes.holds_cast_from(held: entered.held, cast_id:, by: from),
     return: Continue(session, []),

@@ -38,10 +38,10 @@
 ////   creatures started in any second; and the time the creatures took to end.
 
 import argv
-import genesis_prime/client_connection.{type Message, ForUnit, SentByPeer}
 import genesis_prime/connection/registry
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/start_place
+import genesis_prime/link/exchange.{type Message, ForUnit, SentByPeer}
 import genesis_prime/load_moves
 import genesis_prime/load_queue
 import genesis_prime/load_run

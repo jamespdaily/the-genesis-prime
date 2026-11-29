@@ -17,8 +17,8 @@
 import character_tables
 import fixture_tables
 import game_connection_support
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/float32
 import genesis_prime/message/item_place
 import genesis_prime/message/unit_float_stat_changed.{

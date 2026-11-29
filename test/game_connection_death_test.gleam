@@ -9,13 +9,13 @@ import connection_rule_support as support
 import fixture_tables
 import game_client
 import game_connection_support.{Appears}
-import genesis_prime/client_connection.{
-  type Request, AskMap, AskStore, FromMap, TellMoved,
-}
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/start_place
+import genesis_prime/link/exchange.{
+  type Request, AskMap, AskStore, FromMap, TellMoved,
+}
 import genesis_prime/map/message.{Join, Left, SeenBy} as map_message
 import genesis_prime/message/cast_result
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
@@ -1420,18 +1420,14 @@ pub fn a_player_struck_to_0_tells_its_map_life_changed_false_before_its_stealths
   let #(state, killed) = game_connection_support.killed(state)
   assert game_connection_support.told_the_map_decisions(killed)
     == [
-      game_connection_support.map_tell(
-        request: client_connection.TellLifeChanged(
-          unit: game_connection_support.own_address(),
-          alive: False,
-        ),
-      ),
-      game_connection_support.map_tell(
-        request: client_connection.TellStealthChanged(
-          unit: game_connection_support.own_address(),
-          stealthed: False,
-        ),
-      ),
+      game_connection_support.map_tell(request: exchange.TellLifeChanged(
+        unit: game_connection_support.own_address(),
+        alive: False,
+      )),
+      game_connection_support.map_tell(request: exchange.TellStealthChanged(
+        unit: game_connection_support.own_address(),
+        stealthed: False,
+      )),
     ]
     as "the death tells the map False before the stealth's end that the casts' end tells last (cast.died)"
   let #(_, refused) =
@@ -1452,12 +1448,10 @@ pub fn wake_here_tells_the_map_life_changed_true_after_the_coming_backs_frames_a
     game_connection_support.read(state, game_connection_support.wake_here())
   assert game_connection_support.told_the_map_decisions(woke)
     == [
-      game_connection_support.map_tell(
-        request: client_connection.TellLifeChanged(
-          unit: game_connection_support.own_address(),
-          alive: True,
-        ),
-      ),
+      game_connection_support.map_tell(request: exchange.TellLifeChanged(
+        unit: game_connection_support.own_address(),
+        alive: True,
+      )),
     ]
     as "Wake Here tells the map True once"
   assert game_connection_support.writes_or_viewer_tells_after_the_map_tell(
@@ -1510,7 +1504,7 @@ pub fn a_killing_blow_tells_the_map_the_answer_before_the_death_test() -> Nil {
     list.map(game_connection_support.told_the_map(killed), fn(effect) {
       case effect {
         OwnEffect(step.Tell(
-          request: client_connection.TellCreature(
+          request: exchange.TellCreature(
             unit_id:,
             life:,
             payload: map_message.StrikeAnswered(..),
@@ -1523,10 +1517,10 @@ pub fn a_killing_blow_tells_the_map_the_answer_before_the_death_test() -> Nil {
           <> " of life "
           <> int.to_string(life)
         OwnEffect(step.Tell(
-          request: client_connection.TellLifeChanged(alive: False, ..),
+          request: exchange.TellLifeChanged(alive: False, ..),
           ..,
         )) -> "the death"
-        OwnEffect(step.Tell(request: client_connection.TellBroadcast(..), ..)) ->
+        OwnEffect(step.Tell(request: exchange.TellBroadcast(..), ..)) ->
           "news for the viewers"
         _ -> "another tell"
       }

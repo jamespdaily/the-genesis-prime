@@ -13,7 +13,7 @@
 
 import fixture_tables
 import game_connection_support as support
-import genesis_prime/client_connection.{type Request}
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/heal_parts.{Split}
@@ -39,12 +39,7 @@ fn snapshots_told(
   list.filter_map(support.told_the_map(taken), fn(effect) {
     case effect {
       step.OwnEffect(step.Tell(
-        request: client_connection.TellSnapshot(
-          viewer:,
-          generation:,
-          burst:,
-          ..,
-        ),
+        request: exchange.TellSnapshot(viewer:, generation:, burst:, ..),
         ..,
       )) -> Ok(#(viewer, generation, burst))
       _ -> Error(Nil)
@@ -55,9 +50,7 @@ fn snapshots_told(
 /// The map's `SeenBy` of the sight the viewer `viewer` has of the tests' player.
 fn seen_by(
   viewer viewer: Int,
-) -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
-) {
+) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   support.sent_by_the_map(map_message.SeenBy(
     by: support.viewer_address(viewer),
     unit_id: support.viewer_unit_id(viewer),
@@ -186,16 +179,16 @@ pub fn a_heals_answer_precedes_the_targets_own_news_in_the_maps_stream_test() ->
   let own = support.own_address()
   assert support.told_the_map_but_creatures(taken)
     == [
-      support.map_tell(client_connection.TellLanding(
+      support.map_tell(exchange.TellLanding(
         unit: own,
         to: map_support.address(number: 3),
         landing: map_message.HealAnswer(answered:),
       )),
-      support.map_tell(client_connection.TellBroadcast(
+      support.map_tell(exchange.TellBroadcast(
         unit: own,
         news: support.told(news: unit_news.Shield(shield: 450)),
       )),
-      support.map_tell(client_connection.TellBroadcast(
+      support.map_tell(exchange.TellBroadcast(
         unit: own,
         news: support.told(news: unit_news.Health(health: 736, dead: False)),
       )),
@@ -218,7 +211,7 @@ pub fn a_snapshot_names_the_players_own_address_test() -> Nil {
   assert list.map(support.told_the_map(taken), fn(effect) {
       case effect {
         step.OwnEffect(step.Tell(
-          request: client_connection.TellSnapshot(unit:, viewer:, ..),
+          request: exchange.TellSnapshot(unit:, viewer:, ..),
           ..,
         )) -> Ok(#(unit, viewer))
         _ -> Error(Nil)

@@ -14,7 +14,7 @@
 //// owner is named, and the shared list is the only place that names it: each
 //// owner's module holds its intent types, not a list of the others' messages.
 
-import genesis_prime/client_connection
+import genesis_prime/connection/client_refusal
 import genesis_prime/game/chat
 import genesis_prime/game/dash as dash_rule
 import genesis_prime/game/dropped
@@ -107,7 +107,7 @@ fn read(
     Error(client_message.UnknownMessage(message_id:)) ->
       Error(NotTheOwners(owner:, message_id:))
     Error(client_message.Malformed(message_id:, error:)) ->
-      Error(NotDecoded(client_connection.Undecoded(message_id:, error:)))
+      Error(NotDecoded(client_refusal.Undecoded(message_id:, error:)))
     Ok(message) -> Ok(taken(message:))
   }
 }

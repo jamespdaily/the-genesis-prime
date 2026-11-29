@@ -12,8 +12,8 @@
 import cast_support
 import connection_rule_support as support
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{AskStore}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{AskStore}
 import genesis_prime/step
 import genesis_prime/store.{Move, SavePlace}
 import gleam/int

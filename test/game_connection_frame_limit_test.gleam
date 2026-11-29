@@ -8,9 +8,9 @@
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/step.{
   type ConnectionStep, LogError, LogWarning, OwnEvent, WatchEnded, WatchId,
 }

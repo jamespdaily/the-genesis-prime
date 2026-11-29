@@ -19,9 +19,9 @@
 
 import departures_support
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{AskStore, FromMap}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
+import genesis_prime/link/exchange.{AskStore, FromMap}
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/quest_log as quest_log_message
 import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
@@ -53,7 +53,7 @@ fn exile() -> store.Character {
 fn joining(
   character character: store.Character,
   quests quests: List(QuestRow),
-) -> #(game_connection.State, step.ConnectionStep(client_connection.Request)) {
+) -> #(game_connection.State, step.ConnectionStep(exchange.Request)) {
   joining_on(tables: connection_support.settings().tables, character:, quests:)
 }
 
@@ -62,7 +62,7 @@ fn joining_on(
   tables tables: store_tables.Tables,
   character character: store.Character,
   quests quests: List(QuestRow),
-) -> #(game_connection.State, step.ConnectionStep(client_connection.Request)) {
+) -> #(game_connection.State, step.ConnectionStep(exchange.Request)) {
   let fresh =
     connection_support.accepted(
       connection_state.Settings(
@@ -84,7 +84,7 @@ fn joining_on(
 /// map of World 3460.
 fn entered(
   quests quests: List(QuestRow),
-) -> #(game_connection.State, step.ConnectionStep(client_connection.Request)) {
+) -> #(game_connection.State, step.ConnectionStep(exchange.Request)) {
   let #(state, taken) = joining(character: exile(), quests:)
   connection_support.answer(
     state:,
@@ -98,7 +98,7 @@ fn entered(
 fn entered_elsewhere(
   tables tables: store_tables.Tables,
   quests quests: List(QuestRow),
-) -> #(game_connection.State, step.ConnectionStep(client_connection.Request)) {
+) -> #(game_connection.State, step.ConnectionStep(exchange.Request)) {
   let elsewhere =
     Character(
       ..exile(),
@@ -128,7 +128,7 @@ fn entered_elsewhere(
 
 /// Every 0x35c the step wrote, in order.
 fn states_written(
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> List(QuestState) {
   connection_support.decoded(
     connection_support.written(taken:),
@@ -139,7 +139,7 @@ fn states_written(
 
 /// The quest ids the 0x35F the step wrote holds as active.
 fn active_in_log(
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> List(Int) {
   let assert [log] =
     connection_support.decoded(

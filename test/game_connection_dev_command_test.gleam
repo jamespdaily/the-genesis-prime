@@ -28,13 +28,13 @@ import experience_support
 import game_client
 import game_connection_dev_command_support as dev_support
 import game_connection_support as support
-import genesis_prime/client_connection.{
-  type Answer, type Request, AskMap, AskStore, FromStore, TellMoved,
-}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/dev_command as connection_dev_command
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{
+  type Answer, type Request, AskMap, AskStore, FromStore, TellMoved,
+}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/message/disconnect_reason.{
@@ -220,8 +220,8 @@ fn asked_for(
   item2_id item2_id: Int,
   held held: Int,
   make make: List(store.NewStack),
-) -> client_connection.Request {
-  client_connection.AskStore(
+) -> exchange.Request {
+  exchange.AskStore(
     store.Items(store.BuyFromVendor(
       account_id: store.AccountId(7),
       character_id: store.character_id(42),
@@ -251,7 +251,7 @@ pub fn an_item_answer_updates_the_items_and_writes_the_frames_and_one_line_test(
       state:,
       taken:,
       outcome: step.Answer(
-        client_connection.FromStore(
+        exchange.FromStore(
           store.ForItems(
             store.Bought(amount: 0, made: [
               item_expiry_support.held(
@@ -275,10 +275,8 @@ pub fn an_item_answer_updates_the_items_and_writes_the_frames_and_one_line_test(
   assert item_expiry_support.times_left(taken: answered) == [#(900, 1_800_000)]
     as "opcode.0x111.time_left: the new item is sent with its whole lifetime"
   let #(_, next) = dev_support.said(state:, text: "!item 90021")
-  let assert client_connection.AskStore(Items(store.BuyFromVendor(
-    make: [second],
-    ..,
-  ))) = support.ask_request(next)
+  let assert exchange.AskStore(Items(store.BuyFromVendor(make: [second], ..))) =
+    support.ask_request(next)
     as "the next item is asked for"
   assert second.bag_index == 1
     as "the connection holds the new stack in slot 0, so the next one goes to slot 1"
@@ -890,7 +888,7 @@ pub fn a_kill_after_a_go_to_another_world_still_gives_experience_test() -> Nil {
     support.answer(
       state:,
       taken: joining,
-      outcome: step.Answer(client_connection.FromMap(answer)),
+      outcome: step.Answer(exchange.FromMap(answer)),
     )
   let #(_, killed) =
     experience_support.credited_in(
@@ -1033,7 +1031,7 @@ pub fn an_old_map_that_is_gone_lets_the_join_go_on_test() -> Nil {
 
 type Ending {
   Ending(
-    event: Event(ConnectionEvent(client_connection.Message, Answer)),
+    event: Event(ConnectionEvent(exchange.Message, Answer)),
     notice: Option(DisconnectReason),
     why: String,
   )

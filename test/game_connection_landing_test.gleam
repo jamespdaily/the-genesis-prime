@@ -16,7 +16,7 @@
 
 import connection_rule_support as rule_support
 import game_connection_support as support
-import genesis_prime/client_connection.{type Request}
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/player_health.{type PlayerHealth, PlayerHealth}
 import genesis_prime/message/unit_stat_change
@@ -124,7 +124,7 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
     as "one answer, to the caster's connection for the caster's stay, with the key unchanged and each row's split"
   assert list.first(rule_support.effects_of(taken))
     == Ok(
-      support.map_tell(client_connection.TellLanding(
+      support.map_tell(exchange.TellLanding(
         unit: support.own_address(),
         to: map_support.address(number: 3),
         landing: map_message.HealAnswer(answered:),
@@ -190,7 +190,7 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
       state: hurt,
       event: support.for_unit(
         address: support.own_address(),
-        sent: client_connection.SentByPlayer(tell: client_connection.Strike(
+        sent: exchange.SentByPlayer(tell: exchange.Strike(
           strike: strike_tell.PlayerStrike(
             ..strike_support.heal_strike(
               from: map_support.address(number: 5),

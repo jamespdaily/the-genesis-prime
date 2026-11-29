@@ -16,6 +16,7 @@ import game_connection_support as connection_support
 import genesis_prime/client_connection
 import genesis_prime/game/move_stamp
 import genesis_prime/game/strike
+import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/movement_mode
 import genesis_prime/message/relayed_movement
@@ -873,7 +874,7 @@ fn c_tells_t_a_move(
   let assert Ok(message) =
     client_connection.told_to_a_connection(
       to: step.Unit(address),
-      request: client_connection.TellMove(move:),
+      request: exchange.TellMove(move:),
     )
     as "a move is a tell to a connection"
   scene.Scene(
@@ -1387,8 +1388,8 @@ pub fn a_heal_the_map_accepted_before_its_caster_left_sight_is_applied_and_one_f
       state: scene.connection_state(scene: world, connection: 1),
       event: connection_support.for_unit(
         address: map_support.address_in(incarnation: 0, number: 1),
-        sent: client_connection.SentByPlayer(
-          tell: client_connection.Strike(
+        sent: exchange.SentByPlayer(
+          tell: exchange.Strike(
             strike: strike_support.heal_strike(
               from: map_support.unit(state: world.map, connection: 2),
               cast_id: 100,

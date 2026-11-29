@@ -29,13 +29,13 @@ import game_client
 import game_connection_dev_command_support as dev_support
 import game_connection_support as connection_support
 import genesis_prime/account_session.{Claimed}
-import genesis_prime/client_connection.{
-  type Answer, type Message, type Request, FromMap, FromSessions, FromStore,
-  SentByKill,
-}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/departures
+import genesis_prime/link/exchange.{
+  type Answer, type Message, type Request, FromMap, FromSessions, FromStore,
+  SentByKill,
+}
 import genesis_prime/map/message.{Left}
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/message/currency_changed.{CurrencyChanged}
@@ -269,10 +269,8 @@ pub fn a_creature_strike_during_a_turn_in_is_taken_after_the_answer_test() -> Ni
     ])
   let #(state, taken) =
     connection_support.read(state:, bytes: turn_in_of(quest_id: 5859))
-  let assert client_connection.AskStore(store.Items(store.TurnInQuest(
-    placed:,
-    ..,
-  ))) = connection_support.ask_request(taken)
+  let assert exchange.AskStore(store.Items(store.TurnInQuest(placed:, ..))) =
+    connection_support.ask_request(taken)
     as "the accepted turn-in is the store's ask"
   let made =
     list.index_map(placed, fn(one, index) {
@@ -348,8 +346,8 @@ pub fn a_proc_event_for_another_address_fires_no_row_of_the_caster_test() -> Nil
   let blow_for = fn(address) {
     connection_support.for_unit(
       address:,
-      sent: client_connection.SentByPlayer(
-        tell: client_connection.Event(
+      sent: exchange.SentByPlayer(
+        tell: exchange.Event(
           event: strike_tell.PlayerEvent(unit_id: 9, events: [
             proc_event.Event(
               trigger: spell_plan.TakesDamage,
@@ -512,7 +510,7 @@ fn moving_an_item() -> #(game_connection.State, step.ConnectionStep(Request)) {
 fn expect_the_place_save_asked(
   taken taken: step.ConnectionStep(Request),
 ) -> Nil {
-  let assert client_connection.AskStore(store.Move(store.SavePlace(..))) =
+  let assert exchange.AskStore(store.Move(store.SavePlace(..))) =
     connection_support.ask_request(taken)
     as "the step ends in the store's ask to save the place"
   Nil

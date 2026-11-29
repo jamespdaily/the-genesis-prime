@@ -12,11 +12,7 @@ import connection_rule_support as support
 import fixture_tables
 import game_client
 import genesis_prime/account_session.{Claim, Claimed, TakenOver}
-import genesis_prime/client_connection.{
-  type Answer, type Message, type Request, AskHandOff, AskMap, AskMapRun,
-  AskSessions, AskStore, ForUnit, FromHandOff, FromMap, FromSessions, FromStore,
-  SentByMap, SentByPeer, SentBySessions, TellChat, TellMoved,
-}
+import genesis_prime/client_connection
 import genesis_prime/connection/cipher.{type Cipher}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/ability_book
@@ -33,6 +29,11 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor.{type Vendors}
 import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/hand_off.{Holder, NoHolder, Taken}
+import genesis_prime/link/exchange.{
+  type Answer, type Message, type Request, AskHandOff, AskMap, AskMapRun,
+  AskSessions, AskStore, ForUnit, FromHandOff, FromMap, FromSessions, FromStore,
+  SentByMap, SentByPeer, SentBySessions, TellChat, TellMoved,
+}
 import genesis_prime/login/guid
 import genesis_prime/map/message.{Join, Leave, Left, SeenBy, Summon} as map_message
 import genesis_prime/message/bit_stream
@@ -1567,10 +1568,8 @@ pub fn news_sent_by_a_peer(
 pub fn snapshot_items(taken: ConnectionStep(Request)) -> List(PeerNews) {
   list.flat_map(told_the_map(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(
-        request: client_connection.TellSnapshot(burst:, ..),
-        ..,
-      )) -> burst
+      OwnEffect(step.Tell(request: exchange.TellSnapshot(burst:, ..), ..)) ->
+        burst
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> []
     }
   })
@@ -1663,17 +1662,17 @@ pub fn mapped_logging(
     | AskHandOff(..)
     | AskSessions(..)
     | TellMoved(..)
-    | client_connection.TellReady(..)
-    | client_connection.TellStealthChanged(..)
-    | client_connection.TellVisibilityChanged(..)
-    | client_connection.TellLifeChanged(..)
-    | client_connection.TellReleased(..)
-    | client_connection.TellMove(..)
-    | client_connection.TellCreature(..)
-    | client_connection.TellBroadcast(..)
-    | client_connection.TellSnapshot(..)
-    | client_connection.TellLanding(..)
-    | client_connection.TellSay(..)
+    | exchange.TellReady(..)
+    | exchange.TellStealthChanged(..)
+    | exchange.TellVisibilityChanged(..)
+    | exchange.TellLifeChanged(..)
+    | exchange.TellReleased(..)
+    | exchange.TellMove(..)
+    | exchange.TellCreature(..)
+    | exchange.TellBroadcast(..)
+    | exchange.TellSnapshot(..)
+    | exchange.TellLanding(..)
+    | exchange.TellSay(..)
     | TellChat(..) ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, or a tell, is none"
   }
@@ -1690,7 +1689,7 @@ pub fn mapped_logging(
 /// A message sent to the unit `address` of the tests' player.
 pub fn for_unit(
   address address: UnitAddress,
-  sent sent: client_connection.StaySent,
+  sent sent: exchange.StaySent,
 ) -> Event(ConnectionEvent(Message, Answer)) {
   OwnEvent(Woken(ForUnit(address:, sent:)))
 }
@@ -1798,7 +1797,7 @@ pub fn moved_for(
 pub fn sent_by_a_mover(
   move: move_stamp.Move,
 ) -> Event(ConnectionEvent(Message, Answer)) {
-  for_unit(address: own_address(), sent: client_connection.SentByMove(move))
+  for_unit(address: own_address(), sent: exchange.SentByMove(move))
 }
 
 /// The kind of each tell of a step that is a move to a viewer or the map's place, in order.
@@ -1806,7 +1805,7 @@ pub fn move_order(taken taken: ConnectionStep(Request)) -> List(String) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(request: TellMoved(..), ..)) -> Ok("the map's place")
-      OwnEffect(step.Tell(request: client_connection.TellMove(..), ..)) ->
+      OwnEffect(step.Tell(request: exchange.TellMove(..), ..)) ->
         Ok("a viewer's move")
       _ -> Error(Nil)
     }
@@ -1836,7 +1835,7 @@ pub fn move_tells(
     case effect {
       OwnEffect(step.Tell(
         to: step.Unit(address:),
-        request: client_connection.TellMove(move:),
+        request: exchange.TellMove(move:),
       )) -> Ok(#(unit_address.number(address:), move))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -1953,7 +1952,7 @@ pub fn broadcasts(
     case effect {
       OwnEffect(step.Tell(
         to: Map(..),
-        request: client_connection.TellBroadcast(unit:, news:),
+        request: exchange.TellBroadcast(unit:, news:),
       )) -> Ok(#(unit, news))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -1974,10 +1973,8 @@ pub fn tells_to_players_but_moves(
 ) -> List(#(Int, Request)) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(
-        to: step.Unit(_),
-        request: client_connection.TellMove(..),
-      )) -> Error(Nil)
+      OwnEffect(step.Tell(to: step.Unit(_), request: exchange.TellMove(..))) ->
+        Error(Nil)
       OwnEffect(step.Tell(to: step.Connection(ConnectionId(viewer)), request:)) ->
         Ok(#(viewer, request))
       OwnEffect(step.Tell(to: step.Unit(address:), request:)) ->
@@ -2018,8 +2015,7 @@ pub fn told_the_map_decisions(
 ) -> List(step.Effect(step.ConnectionEffect(Request))) {
   list.filter(told_the_map_but_creatures(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: client_connection.TellBroadcast(..), ..)) ->
-        False
+      OwnEffect(step.Tell(request: exchange.TellBroadcast(..), ..)) -> False
       _ -> True
     }
   })
@@ -2032,8 +2028,7 @@ pub fn told_the_map_but_creatures(
 ) -> List(step.Effect(step.ConnectionEffect(Request))) {
   list.filter(told_the_map(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: client_connection.TellCreature(..), ..)) ->
-        False
+      OwnEffect(step.Tell(request: exchange.TellCreature(..), ..)) -> False
       _ -> True
     }
   })
@@ -2348,10 +2343,8 @@ fn is_the_map_tell(
   effect: step.Effect(step.ConnectionEffect(Request)),
 ) -> Bool {
   case effect {
-    OwnEffect(step.Tell(
-      to: Map(..),
-      request: client_connection.TellBroadcast(..),
-    )) -> False
+    OwnEffect(step.Tell(to: Map(..), request: exchange.TellBroadcast(..))) ->
+      False
     OwnEffect(step.Tell(to: Map(..), ..)) -> True
     OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> False
   }
@@ -2369,10 +2362,8 @@ pub fn writes_or_viewer_tells_after_the_map_tell(
     case effect {
       OwnEffect(step.Write(..))
       | OwnEffect(step.Tell(to: step.Connection(..), ..))
-      | OwnEffect(step.Tell(
-          to: Map(..),
-          request: client_connection.TellBroadcast(..),
-        )) -> True
+      | OwnEffect(step.Tell(to: Map(..), request: exchange.TellBroadcast(..))) ->
+        True
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> False
     }
   })
@@ -2408,7 +2399,7 @@ pub fn news_told_after_the_map_tell(
     case effect {
       OwnEffect(step.Tell(
         to: Map(..),
-        request: client_connection.TellBroadcast(news: PeerNews(news:, ..), ..),
+        request: exchange.TellBroadcast(news: PeerNews(news:, ..), ..),
       )) -> Ok(news)
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -2783,10 +2774,7 @@ pub fn answered(
 ) -> Event(ConnectionEvent(Message, Answer)) {
   for_unit(
     address: own_address(),
-    sent: client_connection.SentByTarget(answered: strike_tell.Answered(
-      key:,
-      outcome:,
-    )),
+    sent: exchange.SentByTarget(answered: strike_tell.Answered(key:, outcome:)),
   )
 }
 
@@ -2848,7 +2836,7 @@ pub fn fighter() -> step.Address {
 pub fn foe(
   fight: strike_tell.Fight,
 ) -> Event(ConnectionEvent(Message, Answer)) {
-  for_unit(address: own_address(), sent: client_connection.SentByFoe(fight:))
+  for_unit(address: own_address(), sent: exchange.SentByFoe(fight:))
 }
 
 /// The tells of a step to creatures, as the creature's unit and what the map is told to pass
@@ -2867,7 +2855,7 @@ pub fn creature_tells(
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: client_connection.TellCreature(unit_id:, life:, payload:, ..),
+        request: exchange.TellCreature(unit_id:, life:, payload:, ..),
         ..,
       )) -> Ok(#(unit_id, life, payload))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
@@ -2934,9 +2922,9 @@ pub fn a_player_strike(
   cast_id cast_id: Int,
   outgoing outgoing: Float,
   heals heals: List(#(effect_kind.Vital, Int)),
-) -> client_connection.StaySent {
-  client_connection.SentByPlayer(
-    tell: client_connection.Strike(strike: strike_support.heal_strike(
+) -> exchange.StaySent {
+  exchange.SentByPlayer(
+    tell: exchange.Strike(strike: strike_support.heal_strike(
       from: viewer_address(from),
       cast_id:,
       unit_id: own_unit_id,
@@ -2952,9 +2940,9 @@ pub fn an_answer_from_a_player(
   cast_id cast_id: Int,
   unit_id unit_id: Int,
   outcome outcome: strike_tell.PlayerOutcome,
-) -> client_connection.StaySent {
-  client_connection.SentByPlayer(
-    tell: client_connection.Answer(answered: strike_tell.PlayerAnswered(
+) -> exchange.StaySent {
+  exchange.SentByPlayer(
+    tell: exchange.Answer(answered: strike_tell.PlayerAnswered(
       key: strike_tell.Key(
         cast_id:,
         occasion: strike_tell.AtGo(phase: 0),
@@ -2983,11 +2971,8 @@ pub fn player_strikes(
 ) -> List(#(step.Address, strike_tell.PlayerStrike)) {
   list.filter_map(tells(taken), fn(told) {
     case told.1 {
-      client_connection.TellLanding(
-        to:,
-        landing: map_message.HealStrike(strike:),
-        ..,
-      ) -> Ok(#(step.Unit(to), strike))
+      exchange.TellLanding(to:, landing: map_message.HealStrike(strike:), ..) ->
+        Ok(#(step.Unit(to), strike))
       _ -> Error(Nil)
     }
   })
@@ -3000,11 +2985,8 @@ pub fn player_answers(
 ) -> List(#(Int, strike_tell.PlayerAnswered)) {
   list.filter_map(tells(taken), fn(told) {
     case told.1 {
-      client_connection.TellLanding(
-        to:,
-        landing: map_message.HealAnswer(answered:),
-        ..,
-      ) -> Ok(#(unit_address.number(address: to), answered))
+      exchange.TellLanding(to:, landing: map_message.HealAnswer(answered:), ..) ->
+        Ok(#(unit_address.number(address: to), answered))
       _ -> Error(Nil)
     }
   })
@@ -3431,7 +3413,7 @@ pub fn at(
   state state: game_connection.State,
   ms ms: Int,
   event event: step.Event(
-    step.ConnectionEvent(client_connection.Message, client_connection.Answer),
+    step.ConnectionEvent(exchange.Message, exchange.Answer),
   ),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   game_connection.step(state, support.input_at_ms(ms:, event:))

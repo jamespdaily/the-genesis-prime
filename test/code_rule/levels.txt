@@ -5,6 +5,7 @@ genesis_prime/character/message character
 genesis_prime/client_archive platform
 genesis_prime/client_connection link
 genesis_prime/connection/cipher platform
+genesis_prime/connection/client_refusal platform
 genesis_prime/connection/closer platform
 genesis_prime/connection/encrypted_frame platform
 genesis_prime/connection/frame platform
@@ -113,7 +114,7 @@ genesis_prime/game/held_tier character
 genesis_prime/game/hello_reply link
 genesis_prime/game/in_world_move unit
 genesis_prime/game/innate_choice unit
-genesis_prime/game/intent link
+genesis_prime/game/intent host
 genesis_prime/game/intent/character character
 genesis_prime/game/intent/link link
 genesis_prime/game/intent/reader link
@@ -150,7 +151,7 @@ genesis_prime/game/quest_turn_in character
 genesis_prime/game/random_stat character
 genesis_prime/game/resurrection unit
 genesis_prime/game/reward_property character
-genesis_prime/game/routing character
+genesis_prime/game/routing host
 genesis_prime/game/shortcut_spell unit
 genesis_prime/game/shown unit
 genesis_prime/game/spell_surge unit
@@ -170,6 +171,7 @@ genesis_prime/game_settings platform
 genesis_prime/gap data
 genesis_prime/group_registry platform
 genesis_prime/hand_off platform
+genesis_prime/link/exchange link
 genesis_prime/link/message link
 genesis_prime/login/auth_connection platform
 genesis_prime/login/guid platform

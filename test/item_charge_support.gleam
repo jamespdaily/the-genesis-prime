@@ -8,10 +8,10 @@
 import character_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange
 import genesis_prime/map/message.{ObjectsSeen}
 import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/message/item_use.{ItemUse}
@@ -321,9 +321,9 @@ pub fn press(
 
 /// The store's items request the step ends in.
 pub fn spend_asked(
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> store.ItemsRequest {
-  let assert client_connection.AskStore(store.Items(request)) =
+  let assert exchange.AskStore(store.Items(request)) =
     connection_support.ask_request(taken)
     as "the step ends in an ask of the store's items"
   request

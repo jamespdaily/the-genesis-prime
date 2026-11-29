@@ -7,7 +7,6 @@
 ////   speed setting above 2) ends the
 ////   connection: an error line, the last good place saved, nothing written.
 
-import genesis_prime/client_connection.{type Request, Continue, TellMoved}
 import genesis_prime/game/connection/state.{type Session, InWorld, Session} as connection_state
 import genesis_prime/game/in_world_move
 import genesis_prime/game/intent/unit as intent_unit
@@ -17,6 +16,7 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
 import genesis_prime/game/zone_welcome
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/exchange.{type Request, Continue, TellMoved}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/player_movement.{type PlayerMovement}
 import genesis_prime/message/relayed_movement.{type RelayedMovement}
@@ -40,7 +40,7 @@ pub fn movement_message(
   entered entered: world_entry.Entered,
   movement movement: intent_unit.Movement,
   followed followed: ZoneFollowed,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case movement, player_life.state(life: entered.life), entered.readiness {
     intent_unit.PlayerMoved(moves:), player_life.Dead, _
     | intent_unit.PlayerMoved(moves:),
@@ -77,7 +77,7 @@ fn body_moving(
   entered entered: world_entry.Entered,
   movement movement: intent_unit.Movement,
   followed followed: ZoneFollowed,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case movement.take(state: entered.movement, movement:) {
     Ok(movement.Kept(state:)) ->
       Continue(moving(session:, now:, holder:, entered:, state:), [])
@@ -237,7 +237,7 @@ fn dropped_moving(
   now now: Now,
   entered entered: world_entry.Entered,
   moves moves: PlayerMovement,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case movement.dropped_moved(state: entered.movement, moves:) {
     Ok(Nil) -> Continue(session, [])
     Error(refusal) ->
@@ -303,7 +303,7 @@ fn tells_the_map_ready(
     [
       connection_state.tells_the_map(
         entered:,
-        request: client_connection.TellReady(
+        request: exchange.TellReady(
           unit: entered.address,
           seq: session.move_seq,
         ),
@@ -340,7 +340,7 @@ pub fn sends_the_move_to_the_viewers(
       fn(move) {
         OwnEffect(step.Tell(
           to: step.Unit(viewer.0),
-          request: client_connection.TellMove(move:),
+          request: exchange.TellMove(move:),
         ))
       },
     )

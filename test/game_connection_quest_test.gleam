@@ -23,8 +23,8 @@
 import cast_support
 import fixture_tables
 import game_connection_support
-import genesis_prime/client_connection.{AskStore}
 import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/link/exchange.{AskStore}
 import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/quest_accept.{QuestAccept}
 import genesis_prime/message/quest_log as quest_log_message

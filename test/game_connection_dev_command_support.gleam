@@ -6,12 +6,12 @@ import character_support
 import connection_rule_support as rule_support
 import departures_support
 import game_connection_support as support
-import genesis_prime/client_connection.{
-  type Answer, type Request, AskMap, AskStore, FromMap, FromStore, SentByMap,
-}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{
+  type Answer, type Request, AskMap, AskStore, FromMap, FromStore, SentByMap,
+}
 import genesis_prime/map/message as map_message
 import genesis_prime/step.{type ConnectionStep, type Outcome, OwnEvent}
 import genesis_prime/store
@@ -79,7 +79,7 @@ pub fn in_world_holding_currencies(
   support.answer(
     state:,
     taken:,
-    outcome: step.Answer(client_connection.FromMap(support.map_answer(taken))),
+    outcome: step.Answer(exchange.FromMap(support.map_answer(taken))),
   ).0
 }
 
@@ -286,7 +286,7 @@ pub fn saved_place(state state: game_connection.State) -> Place {
       state:,
       event: OwnEvent(step.TimerFired(connection_state.save_timer)),
     )
-  let assert client_connection.AskStore(store.Move(store.SavePlace(place:, ..))) =
+  let assert exchange.AskStore(store.Move(store.SavePlace(place:, ..))) =
     support.ask_request(taken)
     as "the save timer asks the store to save the place"
   place

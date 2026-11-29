@@ -19,8 +19,8 @@
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/client_connection.{FromStore}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{FromStore}
 import genesis_prime/map/message.{SeenBy}
 import genesis_prime/message/float32
 import genesis_prime/message/player_health.{PlayerHealth}
@@ -58,14 +58,14 @@ fn dead() -> game_connection.State {
 /// The step after the 60 s timer fired.
 fn timer_fired(
   state: game_connection.State,
-) -> ConnectionStep(client_connection.Request) {
+) -> ConnectionStep(exchange.Request) {
   game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(2)))).1
 }
 
 /// The step after the client camped: its request, then its finish.
 fn camp_finished(
   state: game_connection.State,
-) -> ConnectionStep(client_connection.Request) {
+) -> ConnectionStep(exchange.Request) {
   let #(state, _) =
     game_connection_support.read(
       state:,
@@ -78,9 +78,7 @@ fn camp_finished(
 }
 
 /// The step after the client's socket closed.
-fn dropped(
-  state: game_connection.State,
-) -> ConnectionStep(client_connection.Request) {
+fn dropped(state: game_connection.State) -> ConnectionStep(exchange.Request) {
   game_connection_support.feed(state, OwnEvent(PeerClosed)).1
 }
 

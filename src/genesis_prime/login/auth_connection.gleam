@@ -50,15 +50,18 @@
 
 import genesis_prime/client_archive
 import genesis_prime/client_connection.{
-  type Answer, type Bucket, type Link, type Request, AskHandOff, Asking, Bytes,
-  Connect, Continue, Done, FromHandOff, FromMap, FromSessions, FromStore,
-  Otherwise,
+  type Bucket, type Link, Bytes, Connect, Otherwise,
 }
 import genesis_prime/connection/cipher
+import genesis_prime/connection/client_refusal
 import genesis_prime/connection/encrypted_frame.{AuthWrapper}
 import genesis_prime/connection/frame.{type Frame, type FrameError, Frame}
 import genesis_prime/connection/hello
 import genesis_prime/hand_off.{type Holder, GameToken, Put, SessionKey, Take}
+import genesis_prime/link/exchange.{
+  type Answer, type Request, AskHandOff, Asking, Continue, Done, FromHandOff,
+  FromMap, FromSessions, FromStore,
+}
 import genesis_prime/login/guid.{type Guid}
 import genesis_prime/message/bit_stream.{type Endpoint}
 import genesis_prime/message/game_server_handoff.{GameServerHandoff}
@@ -280,7 +283,7 @@ fn bare_hello(realm: Realm) -> BitArray {
 
 /// A frame in the auth wrapper, under the client's base key.
 fn wrapped(inner: Frame) -> BitArray {
-  client_connection.wrapped(AuthWrapper, inner, cipher.base())
+  encrypted_frame.must_wrap(AuthWrapper, inner, cipher.base())
 }
 
 /// How the rule takes the client's frames, at the time of an input.
@@ -313,7 +316,7 @@ fn handle(
   session session: Session,
   now now: Now,
   frame whole: Frame,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case
     client_connection.open(
       session:,
@@ -365,10 +368,7 @@ pub fn taken_message_ids() -> List(Int) {
 
 /// A whole frame of a message the rule does not take: logged, and the
 /// connection goes on.
-fn unhandled(
-  session: Session,
-  message_id: Int,
-) -> client_connection.Handled(Session) {
+fn unhandled(session: Session, message_id: Int) -> exchange.Handled(Session) {
   client_connection.unhandled(
     session:,
     about: about_of(session),
@@ -386,14 +386,14 @@ fn login_requested(
   session session: Session,
   now now: Now,
   request request: login_request.LoginRequest,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case session.status {
     AwaitingLoginRequest ->
       case request.build == build {
         False -> refuse(session:, reason: reason_version_mismatch, before: [])
         True ->
           case
-            client_connection.written(
+            client_refusal.written(
               message_id: login_request.message_id,
               field: "the word",
               value: request.unset_word,
@@ -401,7 +401,7 @@ fn login_requested(
             )
           {
             Error(unwritten) ->
-              end_for(session, client_connection.describe_unwritten(unwritten:))
+              end_for(session, client_refusal.describe_unwritten(unwritten:))
             Ok(Nil) -> {
               let assert Ok(user_id) = guid.from_wire(request.user_id)
                 as "the request's UserId is 16 bytes"
@@ -425,7 +425,7 @@ fn ask(
   session session: Session,
   now now: Now,
   request request: Request,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(link, made) =
     client_connection.ask(
       session.link,
@@ -442,7 +442,7 @@ fn refuse(
   session session: Session,
   reason reason: Int,
   before before: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let body =
     bit_stream.must(
       LoginRefused(reason:, value: 0, suspension_duration: 0),
@@ -462,7 +462,7 @@ fn refuse(
 fn timed_out(
   session session: Session,
   what what: String,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   refuse(session:, reason: reason_service_timeout, before: [
     log(
       session:,
@@ -474,10 +474,7 @@ fn timed_out(
 
 /// The client broke the protocol: an error log line and the end of the
 /// connection.
-fn end_for(
-  session: Session,
-  text: String,
-) -> client_connection.Handled(Session) {
+fn end_for(session: Session, text: String) -> exchange.Handled(Session) {
   client_connection.end_for(session:, about: about_of(session), text:)
 }
 
@@ -486,7 +483,7 @@ fn answered(
   session session: Session,
   now now: Now,
   outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case session.status {
     TakingToken(user_id:) -> taken(session:, now:, user_id:, outcome:)
     KeepingSessionKey(holder:, session_key:) ->
@@ -503,7 +500,7 @@ fn taken(
   now now: Now,
   user_id user_id: Guid,
   outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case outcome {
     step.Answer(FromHandOff(hand_off.Taken(holder:))) ->
       case holder.game_account_id == user_id {
@@ -553,7 +550,7 @@ fn kept(
   holder holder: Holder,
   session_key session_key: Guid,
   outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case outcome {
     step.Answer(FromHandOff(hand_off.Kept)) ->
       handed_off(session:, holder:, session_key:)
@@ -583,7 +580,7 @@ fn handed_off(
   session session: Session,
   holder holder: Holder,
   session_key session_key: Guid,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let realm = session.settings.realm
   let store.AccountId(account_id) = holder.account_id
   let accepted =

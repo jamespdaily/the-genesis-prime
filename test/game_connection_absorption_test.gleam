@@ -22,8 +22,8 @@
 ////   (`support.settings()`): the innate of the Esper, Spell4 58586, at bag index 3.
 
 import game_connection_support as support
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_stat_absorption.{UnitStatAbsorption}
 import genesis_prime/message/unit_stat_change

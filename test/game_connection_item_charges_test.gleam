@@ -31,10 +31,10 @@ import character_support
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Answer, type Request, FromStore}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
+import genesis_prime/link/exchange.{type Answer, type Request, FromStore}
 import genesis_prime/message/cast_result
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/item_added
@@ -535,8 +535,7 @@ pub fn a_map_message_and_a_timer_during_the_spend_are_taken_in_order_after_its_a
     as "the strike is taken after the answer, its health the last frame: a heal pressed before a killing blow acts first"
   let assert Some(ask) = support.asked(answered)
     as "the save timer is taken after the strike"
-  let assert client_connection.AskStore(store.Move(store.SavePlace(..))) =
-    ask.request
+  let assert exchange.AskStore(store.Move(store.SavePlace(..))) = ask.request
     as "its ask saves the player's place"
   Nil
 }

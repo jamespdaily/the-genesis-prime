@@ -18,12 +18,10 @@
 import account_store_support.{type Stored}
 import connection_rule_support as support
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{
-  type Request, AskStore, FromMap, FromStore,
-}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/link/exchange.{type Request, AskStore, FromMap, FromStore}
 import genesis_prime/message/item_added
 import genesis_prime/message/item_flags_changed
 import genesis_prime/message/item_place

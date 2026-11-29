@@ -20,10 +20,10 @@ import ability_points_support
 import cast_support
 import connection_rule_support as support
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{AskStore}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/limited_action_set
+import genesis_prime/link/exchange.{AskStore}
 import genesis_prime/shared/strike_tell
 import genesis_prime/step.{OwnEvent, TimerFired, TimerId, WatchEnded, WatchId}
 import genesis_prime/store.{Move, SavePlace}
@@ -65,7 +65,7 @@ fn sent(
   body body: BitArray,
 ) -> #(
   game_connection.State,
-  step.ConnectionStep(client_connection.Request),
+  step.ConnectionStep(exchange.Request),
   List(Frame),
 ) {
   let #(state, taken) = connection_support.read(state:, bytes: saved(body:))
@@ -379,7 +379,7 @@ pub fn a_0xb1_before_the_world_is_logged_unhandled_and_the_connection_goes_on_te
 
 /// The action slots the place save a step asks the store for carries.
 fn action_sets_asked(
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> store.ActionSets {
   let assert AskStore(Move(SavePlace(action_sets:, ..))) =
     connection_support.ask_request(taken)
@@ -390,7 +390,7 @@ fn action_sets_asked(
 /// The state after the 60 s timer fires and the save is asked.
 fn timer_save(
   state state: game_connection.State,
-) -> #(game_connection.State, step.ConnectionStep(client_connection.Request)) {
+) -> #(game_connection.State, step.ConnectionStep(exchange.Request)) {
   connection_support.feed(state:, event: OwnEvent(TimerFired(TimerId(2))))
 }
 

@@ -180,7 +180,6 @@
 ////   sent one: a send to a process that has ended is dropped, and one for a unit
 ////   the viewer does not show is dropped by it.
 
-import genesis_prime/client_connection.{type Request, Continue}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/cast/frame as cast_frame
 import genesis_prime/game/cast/proc as cast_proc
@@ -200,6 +199,7 @@ import genesis_prime/game/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/strike
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
 import genesis_prime/message/crowd_control_state.{type CrowdControlState}
@@ -267,7 +267,7 @@ pub fn map_sent(
   now now: Now,
   entered entered: world_entry.Entered,
   notice notice: map_message.Notice,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case notice {
     map_message.SeenBy(by:, unit_id:, generation:) ->
       Continue(
@@ -279,7 +279,7 @@ pub fn map_sent(
         [
           connection_state.tells_the_map(
             entered:,
-            request: client_connection.TellSnapshot(
+            request: exchange.TellSnapshot(
               unit: entered.address,
               viewer: by,
               generation:,
@@ -517,7 +517,7 @@ pub fn viewer_takes(
   now now: Now,
   entered entered: world_entry.Entered,
   news news: unit_news.PeerNews,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let unit_id = news.unit_id
   let shown = dict.has_key(entered.shown, unit_id)
   let creates_or_removes = case news.news {
@@ -1160,7 +1160,7 @@ fn unit_departed(
   entered entered: world_entry.Entered,
   unit_id unit_id: Int,
   generation generation: Generation,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(viewing, dropped) =
     move_stamp.departed(viewing: entered.viewing, unit_id:, generation:)
   let session = viewing_set(session:, viewing:)
@@ -1196,7 +1196,7 @@ fn viewer_unseen(
   session session: Session,
   now now: Now,
   by by: UnitAddress,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(session, ended) =
     connection_landing.caster_unseen(
       session: viewers_changed(session:, change: dict.delete(_, by)),
@@ -1215,7 +1215,7 @@ pub fn move_sent(
   now now: Now,
   entered entered: world_entry.Entered,
   move move: move_stamp.Move,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(viewing, verdict) = move_stamp.take(viewing: entered.viewing, move:)
   let session = viewing_set(session:, viewing:)
   case verdict {
@@ -1261,8 +1261,8 @@ fn snapshot_taken(
     Nil,
   ),
   next next: fn(#(move_stamp.Viewing, List(move_stamp.Move), Int)) ->
-    client_connection.Handled(Session),
-) -> client_connection.Handled(Session) {
+    exchange.Handled(Session),
+) -> exchange.Handled(Session) {
   case snapshot {
     Ok(taken) -> next(taken)
     Error(Nil) ->
@@ -1408,7 +1408,7 @@ fn creature_news(
   entered entered: world_entry.Entered,
   unit_id unit_id: Int,
   news news: unit_news.News,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   use <- bool.guard(
     when: !dict.has_key(entered.shown, unit_id),
     return: Continue(session, []),
@@ -1493,7 +1493,7 @@ fn life_news(
   entered entered: world_entry.Entered,
   unit_id unit_id: Int,
   news news: unit_news.News,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   use <- bool.guard(
     when: !dict.has_key(entered.shown, unit_id),
     return: Continue(session, []),
@@ -1572,7 +1572,7 @@ fn written_cast_frame(
   cast_id cast_id: Int,
   frame frame: Frame,
   forgetting forgetting: Bool,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   written_cast_frames(
     session:,
     now:,
@@ -1593,7 +1593,7 @@ fn written_cast_frames(
   cast_id cast_id: Int,
   frames frames: List(Frame),
   forgetting forgetting: Bool,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   use <- bool.guard(
     when: !client_casts.is_written(casts: entered.client_casts, cast_id:),
     return: Continue(session, []),
@@ -1915,7 +1915,7 @@ fn control_applied(
   unit_id unit_id: Int,
   state state: CrowdControlState,
   instance_id instance_id: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let session =
     shown_changed(session:, change: fn(picture) {
       shown.with_held_applied(picture:, unit_id:, state:, instance_id:)
@@ -1936,7 +1936,7 @@ fn control_ended(
   state state: CrowdControlState,
   cast_id cast_id: Int,
   instance_id instance_id: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let session =
     shown_changed(session:, change: fn(picture) {
       shown.with_held_ended(picture:, unit_id:, instance_id:)

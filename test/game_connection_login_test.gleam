@@ -28,14 +28,12 @@ import character_tables
 import connection_rule_support as support
 import game_client
 import game_connection_support
-import genesis_prime/client_connection.{
-  AskHandOff, AskStore, FromHandOff, FromStore,
-}
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/hand_off.{
   AlreadyHeld, Kept, NoHolder, SessionKey, Take, Taken,
 }
+import genesis_prime/link/exchange.{AskHandOff, AskStore, FromHandOff, FromStore}
 import genesis_prime/message/account_entitlements.{AccountEntitlements}
 import genesis_prime/message/character_list.{CharacterList}
 import genesis_prime/message/character_list_entry.{CharacterListEntry}

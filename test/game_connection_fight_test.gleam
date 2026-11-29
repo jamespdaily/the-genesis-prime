@@ -11,13 +11,13 @@ import creature_path_support as path_support
 import fixture_tables
 import game_client
 import game_connection_support
-import genesis_prime/client_connection.{
-  type Answer, type Message, type Request, ForUnit, FromMap, SentBySessions,
-}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{
+  type Answer, type Message, type Request, ForUnit, FromMap, SentBySessions,
+}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/message/cast_result
 import genesis_prime/message/float32
@@ -604,7 +604,7 @@ pub fn the_stays_first_0xf2_tells_the_map_the_player_is_ready_and_a_second_does_
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: client_connection.TellReady(
+        request: exchange.TellReady(
           unit: game_connection_support.own_address(),
           seq: 0,
         ),
@@ -771,7 +771,7 @@ pub fn a_stay_entered_again_before_any_move_tells_the_map_ready_with_the_connect
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: client_connection.TellReady(
+        request: exchange.TellReady(
           unit: game_connection_support.own_address(),
           seq: 2,
         ),
@@ -1886,9 +1886,8 @@ pub fn a_medic_and_a_beast_striking_each_other_at_one_instant_both_get_their_ans
   let #(started, held_attack) =
     list.partition(to_the_medic(ticked), fn(message) {
       case message {
-        ForUnit(sent: client_connection.SentByFoe(..), ..) -> False
-        ForUnit(..) | SentBySessions(..) | client_connection.SentByChat(..) ->
-          True
+        ForUnit(sent: exchange.SentByFoe(..), ..) -> False
+        ForUnit(..) | SentBySessions(..) | exchange.SentByChat(..) -> True
       }
     })
   let #(medic, _, _) = medic_takes(medic, started)
@@ -2731,7 +2730,7 @@ pub fn the_creature_tell_names_the_map_run_of_the_players_stay_with_its_sender_a
   assert state.tells_the_creature(entered:, unit_id: 7, life: 3, payload:)
     == OwnEffect(step.Tell(
       to: Map(map: entered.map, incarnation: entered.incarnation),
-      request: client_connection.TellCreature(
+      request: exchange.TellCreature(
         from: entered.address,
         unit_id: 7,
         life: 3,

@@ -26,11 +26,9 @@
 
 import genesis_prime/account_session
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{
-  type Answer, type Request, AskHandOff, AskSessions, AskStore, FromHandOff,
-  FromMap, FromSessions, FromStore,
-}
+import genesis_prime/client_connection
 import genesis_prime/connection/cipher.{type Cipher}
+import genesis_prime/connection/client_refusal
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/connection/hello
@@ -43,6 +41,10 @@ import genesis_prime/game/intent/link as intent_link
 import genesis_prime/game/intent/reader as intent_reader
 import genesis_prime/game/routing
 import genesis_prime/hand_off.{type Holder, SessionKey, Take}
+import genesis_prime/link/exchange.{
+  type Answer, type Request, AskHandOff, AskSessions, AskStore, FromHandOff,
+  FromMap, FromSessions, FromStore,
+}
 import genesis_prime/link/message as link_message
 import genesis_prime/login/guid
 import genesis_prime/message/bit_stream
@@ -237,7 +239,7 @@ pub fn accepted(
     [
       Do(
         OwnEffect(
-          Write(client_connection.wrapped(
+          Write(encrypted_frame.must_wrap(
             GameWrapper,
             hello.frame(realm_id: settings.realm_id),
             base,
@@ -398,7 +400,7 @@ fn select_intent(
 /// Why 0x038C holds no frame the client could have sent.
 pub type Unopened {
   /// A kind the client never writes (opcode.0x38c.send_kind).
-  KindNeverWritten(unwritten: client_connection.Unwritten)
+  KindNeverWritten(unwritten: client_refusal.Unwritten)
   /// A body that holds no whole frame.
   HoldsNoWholeFrame(error: frame.FrameError)
 }
@@ -407,7 +409,7 @@ pub type Unopened {
 pub fn describe_unopened(unopened unopened: Unopened) -> String {
   case unopened {
     KindNeverWritten(unwritten:) ->
-      client_connection.describe_unwritten(unwritten:)
+      client_refusal.describe_unwritten(unwritten:)
     HoldsNoWholeFrame(error:) ->
       "0x038C holds no whole frame: " <> frame.describe(error)
   }
@@ -456,7 +458,7 @@ fn select_out(
 fn write(state state: State, frame frame: Frame) -> Out {
   Do(
     OwnEffect(
-      Write(client_connection.wrapped(GameWrapper, frame, state.cipher)),
+      Write(encrypted_frame.must_wrap(GameWrapper, frame, state.cipher)),
     ),
   )
 }

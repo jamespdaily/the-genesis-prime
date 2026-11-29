@@ -28,11 +28,11 @@
 import connection_rule_support as support
 import game_connection_support
 import genesis_prime/account_session.{Claimed}
-import genesis_prime/client_connection.{
-  type Answer, type Message, type Request, FromSessions,
-}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{
+  type Answer, type Message, type Request, FromSessions,
+}
 import genesis_prime/message/quest_periodic_reset.{
   type QuestPeriodicReset, QuestPeriodicReset,
 }

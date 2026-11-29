@@ -18,12 +18,12 @@
 ////                                                      Tell(map, TellVisibilityChanged(c, hidden))
 //// ```
 
-import genesis_prime/client_connection.{Continue, Done}
 import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/visibility
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{Continue, Done}
 import genesis_prime/step
 import gleam/bool
 import gleam/dict
@@ -36,8 +36,8 @@ import gleam/result
 /// the player's map. A step that asks (`Asking`) or ends the connection (`Done`), or of
 /// a connection with no player in the world, is as it was: the next input checks it.
 pub fn rechecked(
-  handled handled: client_connection.Handled(Session),
-) -> client_connection.Handled(Session) {
+  handled handled: exchange.Handled(Session),
+) -> exchange.Handled(Session) {
   case handled {
     Continue(session:, effects:) ->
       case checked(session:) {
@@ -45,7 +45,7 @@ pub fn rechecked(
           Continue(session, list.append(effects, [tell]))
         None -> handled
       }
-    Done(..) | client_connection.Asking(..) -> handled
+    Done(..) | exchange.Asking(..) -> handled
   }
 }
 
@@ -54,7 +54,7 @@ pub fn rechecked(
 fn checked(
   session session: Session,
 ) -> option.Option(
-  #(Session, step.Effect(step.ConnectionEffect(client_connection.Request))),
+  #(Session, step.Effect(step.ConnectionEffect(exchange.Request))),
 ) {
   use #(_, entered) <- option.then(connection_state.held_in_the_world(session))
   let prerequisites =
@@ -79,10 +79,7 @@ fn checked(
     }),
     connection_state.tells_the_map(
       entered:,
-      request: client_connection.TellVisibilityChanged(
-        unit: entered.address,
-        hidden:,
-      ),
+      request: exchange.TellVisibilityChanged(unit: entered.address, hidden:),
     ),
   ))
 }

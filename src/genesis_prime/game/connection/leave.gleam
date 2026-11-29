@@ -12,7 +12,6 @@
 ////   life. The stay's messages are dropped while the map's leave is out
 ////   (`connection.unit_sent`), so no creature's news reaches the cast state again.
 
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting as connection_casting
@@ -20,6 +19,7 @@ import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session, Session}
 import genesis_prime/game/strike
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/player_life
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, CancelTimer, OwnEffect,

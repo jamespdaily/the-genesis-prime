@@ -7,11 +7,11 @@ import ask_support
 import character_tables
 import driven_time
 import genesis_prime/account_session
-import genesis_prime/client_connection.{
-  type Message, ForUnit, SentByChat, SentBySessions,
-}
 import genesis_prime/connection/registry.{type Registry}
 import genesis_prime/group_registry
+import genesis_prime/link/exchange.{
+  type Message, ForUnit, SentByChat, SentBySessions,
+}
 import genesis_prime/map/message as map_message
 import genesis_prime/server
 import genesis_prime/service

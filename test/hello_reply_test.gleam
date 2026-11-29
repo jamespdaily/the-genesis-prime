@@ -10,7 +10,7 @@
 ////   logins of this server's sittings the reply holds account id 1, 0 and 3
 ////   (sitting 2026-11-05-main, sequence 30, and the others).
 
-import genesis_prime/client_connection.{Unwritten}
+import genesis_prime/connection/client_refusal.{Unwritten}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/hello_reply.{AccountNotHandedOff, NotWritten}
 import genesis_prime/hand_off.{Holder}

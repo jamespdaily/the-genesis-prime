@@ -3,13 +3,13 @@
 //// message), and the connection waits in `Waiting(Entering)` for the store's answer,
 //// then the map's (genesis_prime/game/connection/world `entry_answered`).
 
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection/effects as connection_effects
 import genesis_prime/game/connection/state.{
   type EntryFrom, type Session, Entering, FromCharacterSelect, Session, Waiting,
 }
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/play_character.{type PlayCharacter}
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import gleam/list
@@ -21,7 +21,7 @@ pub fn started(
   now now: Now,
   holder holder: Holder,
   request request: PlayCharacter,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(entry, effects) =
     world_entry.take(
       account_id: holder.account_id,
@@ -49,7 +49,7 @@ pub fn entering_world(
   from from: EntryFrom,
   effects effects: List(world_entry.Effect),
   written written: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   connection_effects.carry_out(
     session: Session(
       ..session,

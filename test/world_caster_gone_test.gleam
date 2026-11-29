@@ -14,7 +14,7 @@
 
 import crowd_control_support
 import driven_time
-import genesis_prime/client_connection.{type Message, ForUnit, SentByPeer}
+import genesis_prime/link/exchange.{type Message, ForUnit, SentByPeer}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/shared/strike_tell
@@ -57,9 +57,8 @@ fn heard(
           Ok(PropertiesWritten)
         ForUnit(sent: SentByPeer(PeerNews(news: CrowdControlEnded(..), ..)), ..) ->
           Ok(ControlEnded)
-        ForUnit(..)
-        | client_connection.SentBySessions(..)
-        | client_connection.SentByChat(..) -> Error(Nil)
+        ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+          Error(Nil)
       }
     },
   )

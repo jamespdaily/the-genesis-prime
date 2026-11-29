@@ -173,7 +173,7 @@ pub type Effect {
   /// Write a message to the caster's client.
   Send(frame: Frame)
   /// Tell the news of a cast to the map once, which relays it to each player whose relation
-  /// with the caster relays (`client_connection.TellBroadcast`).
+  /// with the caster relays (`exchange.TellBroadcast`).
   Broadcast(news: News)
   StartTimer(timer: TimerId, after_ms: Int)
   CancelTimer(timer: TimerId)

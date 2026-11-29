@@ -42,8 +42,7 @@
 import genesis_prime/account_session
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{
-  type Answer, type Message, type Request, Broken, Bytes, Connect, Continue,
-  ForUnit, Inside, Otherwise, SentByChat, SentBySessions, Settled,
+  Broken, Bytes, Connect, Inside, Otherwise, Settled,
 }
 import genesis_prime/connection/frame.{type Frame, type FrameError}
 import genesis_prime/game/cast/state as cast_state
@@ -82,6 +81,10 @@ import genesis_prime/game/routing
 import genesis_prime/game/strike
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/exchange.{
+  type Answer, type Message, type Request, Continue, ForUnit, SentByChat,
+  SentBySessions,
+}
 import genesis_prime/message/create_character
 import genesis_prime/message/world_message
 import genesis_prime/shared/class_resource
@@ -307,7 +310,7 @@ fn heard(
 /// What an input decided, carried out as the rule takes the client's frames at
 /// the time of the input.
 fn settled(
-  handled handled: client_connection.Handled(Session),
+  handled handled: exchange.Handled(Session),
   now now: Now,
 ) -> #(State, ConnectionStep(Request)) {
   client_connection.settle(
@@ -323,9 +326,9 @@ fn settled(
 /// on it, the sight rechecked and the turn-in completed. The two that follow change no cast
 /// state, so nothing after the tell changes a node.
 fn input_settled(
-  handled handled: client_connection.Handled(Session),
+  handled handled: exchange.Handled(Session),
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   connection_link_host.agreed(handled: connection_character.completing(
     handled: visibility_check.rechecked(
       handled: connection_casting.creatures_told(
@@ -393,7 +396,7 @@ fn handle(
   session session: Session,
   now now: Now,
   frame whole: Frame,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case
     client_connection.open(
       session:,
@@ -418,7 +421,7 @@ fn inner_message(
   session session: Session,
   now now: Now,
   inner inner: Frame,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case game_link.playing(session.linking) {
     False ->
       connection_link_host.taken(
@@ -452,7 +455,7 @@ fn routed(
   session session: Session,
   now now: Now,
   inner inner: Frame,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case
     routing.routed(
       stage: routing.AtWorld,
@@ -477,7 +480,7 @@ fn link_message(
   session session: Session,
   now now: Now,
   inner inner: Frame,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case intent.for_link(message_id: inner.message_id, body: inner.body) {
     Error(refusal) ->
       connection_state.end_for(
@@ -498,7 +501,7 @@ fn link_intent(
   now now: Now,
   inner inner: Frame,
   intent intent: intent_link.Intent,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case intent {
     intent_link.WorldCarried(carried:) ->
       world_carried(session:, now:, carried:)
@@ -526,7 +529,7 @@ fn unhandled(
   session session: Session,
   now now: Now,
   message_id message_id: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   connection_link_host.taken(
     session:,
     now:,
@@ -541,15 +544,15 @@ fn unhandled(
 fn procs_after_movement(
   now now: Now,
   from from: movement.State,
-  handled handled: client_connection.Handled(Session),
-) -> client_connection.Handled(Session) {
+  handled handled: exchange.Handled(Session),
+) -> exchange.Handled(Session) {
   let taken = connection_character.delivered(handled:, now:)
   case taken {
     Continue(session, written) -> {
       let #(session, fired) = connection_casting.moved(session:, now:, from:)
       Continue(session, list.append(written, fired))
     }
-    client_connection.Asking(..) | client_connection.Done(..) -> taken
+    exchange.Asking(..) | exchange.Done(..) -> taken
   }
 }
 
@@ -564,7 +567,7 @@ fn world_carried(
   session session: Session,
   now now: Now,
   carried carried: world_message.WorldMessage,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case game_link.world_inner(carried:) {
     Error(unopened) ->
       connection_state.end_for(
@@ -590,7 +593,7 @@ fn world_owned(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   whole whole: Frame,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case
     routing.routed(
       stage: routing.AtWorld,
@@ -618,7 +621,7 @@ fn world_unit_message(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   whole whole: Frame,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case intent.for_unit(message_id: whole.message_id, body: whole.body) {
     Error(refusal) ->
       connection_state.end_for(
@@ -637,7 +640,7 @@ fn world_unit_intent(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   intent intent: intent_unit.Intent,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case intent {
     intent_unit.Moving(movement:) ->
       procs_after_movement(
@@ -730,7 +733,7 @@ fn zone_followed(
     )
   {
     Continue(session, written) -> #(session, written)
-    client_connection.Asking(..) | client_connection.Done(..) ->
+    exchange.Asking(..) | exchange.Done(..) ->
       panic as "the character asked or ended the connection on a zone report"
   }
 }
@@ -744,7 +747,7 @@ fn world_character_intent(
   now now: Now,
   entered entered: world_entry.Entered,
   whole whole: Frame,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case intent.for_character(message_id: whole.message_id, body: whole.body) {
     Error(intent_reader.NotTheOwners(..)) ->
       connection_state.misrouted(session:, now:, inner: whole)
@@ -769,7 +772,7 @@ fn character_intent(
   now now: Now,
   facts facts: unit_facts.Facts,
   intent intent: intent_character.Intent,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case intent {
     intent_character.Chat(asked:) ->
       connection_dev_command.chat_message(session:, now:, facts:, asked:)
@@ -828,7 +831,7 @@ fn answered(
   session session: Session,
   now now: Now,
   outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   use <- bool.lazy_guard(
     when: !game_link.playing(session.linking),
     return: fn() {
@@ -889,37 +892,37 @@ fn unit_sent(
   session session: Session,
   now now: Now,
   address address: UnitAddress,
-  sent sent: client_connection.StaySent,
-) -> client_connection.Handled(Session) {
+  sent sent: exchange.StaySent,
+) -> exchange.Handled(Session) {
   case connection_state.held_in_the_world(session) {
     Some(#(holder, entered)) if entered.address == address ->
       case sent {
-        client_connection.SentByMap(notice:) ->
+        exchange.SentByMap(notice:) ->
           connection_viewers.map_sent(session:, now:, entered:, notice:)
-        client_connection.SentByPeer(news:) ->
+        exchange.SentByPeer(news:) ->
           connection_viewers.viewer_takes(session:, now:, entered:, news:)
-        client_connection.SentByMove(move:) ->
+        exchange.SentByMove(move:) ->
           connection_viewers.move_sent(session:, now:, entered:, move:)
-        client_connection.SentByLine(said:) ->
+        exchange.SentByLine(said:) ->
           connection_chat.said_sent(session:, entered:, said:)
-        client_connection.SentByFoe(fight:) ->
+        exchange.SentByFoe(fight:) ->
           connection_life.foe_taken(session:, now:, holder:, entered:, fight:)
-        client_connection.SentByTarget(answered:) ->
+        exchange.SentByTarget(answered:) ->
           connection_casting.target_taken(session:, now:, entered:, answered:)
-        client_connection.SentByPlayer(tell:) ->
+        exchange.SentByPlayer(tell:) ->
           case tell {
-            client_connection.Strike(strike:) ->
+            exchange.Strike(strike:) ->
               connection_landing.struck(session:, now:, entered:, strike:)
-            client_connection.Change(change:) ->
+            exchange.Change(change:) ->
               connection_landing.changed(session:, now:, entered:, change:)
-            client_connection.Answer(answered:) ->
+            exchange.Answer(answered:) ->
               connection_casting.player_taken(
                 session:,
                 now:,
                 entered:,
                 answered:,
               )
-            client_connection.Event(event:) ->
+            exchange.Event(event:) ->
               connection_casting.ally_event_taken(
                 session:,
                 now:,
@@ -927,7 +930,7 @@ fn unit_sent(
                 event:,
               )
           }
-        client_connection.SentByKill(credit:) ->
+        exchange.SentByKill(credit:) ->
           // The experience first, then the kill's objectives, in the character's one step; a
           // connection the experience ended counts nothing.
           connection_character.taken(
@@ -949,7 +952,7 @@ fn timer_fired(
   session session: Session,
   now now: Now,
   timer timer: TimerId,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case timer == game_link.claim_timer {
     True -> claim_wait_over(session:, now:, timer:)
     False -> timer_fired_in_the_stay(session:, now:, timer:)
@@ -962,7 +965,7 @@ fn timer_fired_in_the_stay(
   session session: Session,
   now now: Now,
   timer timer: TimerId,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   use <- bool.lazy_guard(
     when: connection_state.stay_timer_fired_paused(session:, timer:),
     return: fn() {
@@ -983,7 +986,7 @@ fn timer_due(
   session session: Session,
   now now: Now,
   timer timer: TimerId,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case timer {
     _ if timer == connection_state.save_timer ->
       connection_world.save_due(session:, now:)
@@ -1004,7 +1007,7 @@ fn other_timer_fired(
   session session: Session,
   now now: Now,
   timer timer: TimerId,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case
     cast_state.owns(timer),
     strike.owns(timer),
@@ -1034,7 +1037,7 @@ fn claim_wait_over(
   session session: Session,
   now now: Now,
   timer timer: TimerId,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   connection_link_host.taken(session:, now:, input: game_link.TimerDue(timer:))
 }
 
@@ -1048,7 +1051,7 @@ fn watch_ended(
   session session: Session,
   now now: Now,
   watch watch: WatchId,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case
     game_link.playing(session.linking) && watch != game_link.sessions_watch,
     session.status
@@ -1074,7 +1077,7 @@ fn sessions_sent(
   session session: Session,
   now now: Now,
   message message: account_session.Outgoing,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   connection_link_host.taken(
     session:,
     now:,
@@ -1088,7 +1091,7 @@ fn broken(
   session session: Session,
   now now: Now,
   text text: String,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   connection_link_host.taken(
     session:,
     now:,

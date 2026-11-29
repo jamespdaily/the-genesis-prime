@@ -16,9 +16,9 @@
 
 import connection_rule_support as support
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Request, FromStore}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{type Request, FromStore}
 import genesis_prime/map/message.{ObjectsSeen}
 import genesis_prime/message/cast_result
 import genesis_prime/message/item_place.{ItemPlace}

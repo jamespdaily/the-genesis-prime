@@ -15,13 +15,14 @@ import fixed_seed
 import game_connection_support
 import genesis_prime
 import genesis_prime/add_account/sql
-import genesis_prime/client_connection.{type Bucket, type Request}
+import genesis_prime/client_connection.{type Bucket}
 import genesis_prime/connection/listener
 import genesis_prime/connection/registry
 import genesis_prime/connection/script.{type Scripts}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/group_registry
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/login/auth_connection
 import genesis_prime/login/guid
 import genesis_prime/login/sts_connection

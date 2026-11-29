@@ -20,12 +20,12 @@
 ////   run. A `!summon` is the character's own ask of the player's map
 ////   (`character_rule`), whose refusal is written by `not_summoned_text`'s words.
 
-import genesis_prime/client_connection.{type Request, Continue, TellChat}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/dev_command
 import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Request, Continue, TellChat}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/chat_channel
 import genesis_prime/shared/chat_tell
@@ -41,7 +41,7 @@ import gleam/set
 /// What taking a chat message decided.
 pub type Taken {
   /// The message is taken: its effects are carried out or its ask is made.
-  Taken(handled: client_connection.Handled(Session))
+  Taken(handled: exchange.Handled(Session))
   /// A development command line the tables allow, to be run by
   /// genesis_prime/game/connection/dev_command: the session holds the chat the
   /// line left, and `written` holds the effects that come before the command
@@ -80,7 +80,7 @@ pub fn said_sent(
   session session: Session,
   entered entered: world_entry.Entered,
   said said: chat_tell.Said,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   carry_chat(session:, effects: chat.said(chat: entered.character.chat, said:))
 }
 
@@ -90,7 +90,7 @@ pub fn said_sent(
 fn carry_chat(
   session session: Session,
   effects effects: List(chat.Effect),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(session, written) = chat_effects(session:, effects:)
   Continue(session, written)
 }

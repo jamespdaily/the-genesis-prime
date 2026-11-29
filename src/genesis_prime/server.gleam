@@ -100,14 +100,7 @@
 ////   that each give their connections `connection_shutdown_ms`.
 
 import genesis_prime/account_session
-import genesis_prime/client_connection.{
-  type Answer, type Message, type Request, AskHandOff, AskMap, AskMapRun,
-  AskSessions, AskStore, ForUnit, FromHandOff, FromMap, FromSessions, FromStore,
-  SentByChat, SentByFoe, SentByKill, SentByLine, SentByMap, SentByPeer,
-  SentByPlayer, SentBySessions, SentByTarget, TellBroadcast, TellChat,
-  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
-  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
-}
+import genesis_prime/client_connection
 import genesis_prime/connection/closer
 import genesis_prime/connection/listener.{Listener}
 import genesis_prime/connection/registry.{type Registry}
@@ -119,6 +112,14 @@ import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/connection as game_connection
 import genesis_prime/group_registry.{type Scope}
 import genesis_prime/hand_off
+import genesis_prime/link/exchange.{
+  type Answer, type Message, type Request, AskHandOff, AskMap, AskMapRun,
+  AskSessions, AskStore, ForUnit, FromHandOff, FromMap, FromSessions, FromStore,
+  SentByChat, SentByFoe, SentByKill, SentByLine, SentByMap, SentByPeer,
+  SentByPlayer, SentBySessions, SentByTarget, TellBroadcast, TellChat,
+  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
+  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
+}
 import genesis_prime/login/auth_connection
 import genesis_prime/login/sts_connection
 import genesis_prime/map/message as map_message

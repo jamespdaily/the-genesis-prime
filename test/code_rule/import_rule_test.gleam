@@ -196,9 +196,11 @@ pub fn the_real_tree_imports_no_level_its_matrix_row_forbids_test() -> Nil {
     )
     == [
       "genesis_prime/login/auth_connection",
+      "genesis_prime/login/auth_connection",
+      "genesis_prime/login/sts_connection",
       "genesis_prime/login/sts_connection",
     ]
-    as "the list of allowed imports holds only the two login rows"
+    as "the list of allowed imports holds only the login rules' rows"
 }
 
 pub fn the_list_of_allowed_imports_reads_its_rows_by_line_test() -> Nil {

@@ -25,9 +25,9 @@
 
 import character_tables
 import game_connection_support as support
-import genesis_prime/client_connection.{type Request, FromMap}
 import genesis_prime/game/ability_book
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{type Request, FromMap}
 import genesis_prime/map/message.{SeenBy, UnseenBy} as map_message
 import genesis_prime/message/item_place
 import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}

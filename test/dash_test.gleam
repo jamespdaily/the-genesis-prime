@@ -6,7 +6,7 @@
 
 import class_resource_support
 import fixture_tables
-import genesis_prime/client_connection.{Unwritten}
+import genesis_prime/connection/client_refusal.{Unwritten}
 import genesis_prime/game/dash
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/player_life

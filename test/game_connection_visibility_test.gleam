@@ -7,13 +7,13 @@
 ////   comparison 2.
 //// - The Stalker's Stealth (`game_connection_stealth_test`): the press at bag index 3
 ////   makes the player stealthed, and a second press cancels it.
-//// - The tell is the map's `VisibilityChanged` (`client_connection.TellVisibilityChanged`),
+//// - The tell is the map's `VisibilityChanged` (`exchange.TellVisibilityChanged`),
 ////   told once per change, so a step of a move that changes nothing tells nothing.
 
 import game_connection_support as support
-import genesis_prime/client_connection.{TellVisibilityChanged}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
+import genesis_prime/link/exchange.{TellVisibilityChanged}
 import genesis_prime/message/item_delete
 import genesis_prime/message/item_place
 import genesis_prime/step.{type ConnectionStep, OwnEffect}
@@ -46,7 +46,7 @@ fn settings() -> game_connection.Settings {
 
 /// The hidden sets the step tells its map, in order, as prerequisite numbers.
 fn visibility_told(
-  taken taken: ConnectionStep(client_connection.Request),
+  taken taken: ConnectionStep(exchange.Request),
 ) -> List(List(Int)) {
   list.filter_map(support.told_the_map(taken), fn(effect) {
     case effect {

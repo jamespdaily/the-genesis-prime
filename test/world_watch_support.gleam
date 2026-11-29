@@ -6,11 +6,9 @@ import ask_support
 import cast_support
 import driven_time
 import event_wait
-import genesis_prime/client_connection.{
-  type Message, ForUnit, SentByMap, SentByPeer,
-}
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{type Message, ForUnit, SentByMap, SentByPeer}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/service
@@ -168,9 +166,8 @@ pub fn moved(message: Message) -> Result(Path, Nil) {
   case message {
     ForUnit(sent: SentByPeer(PeerNews(news: CreatureMoved(path:), ..)), ..) ->
       Ok(path)
-    ForUnit(..)
-    | client_connection.SentBySessions(..)
-    | client_connection.SentByChat(..) -> Error(Nil)
+    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+      Error(Nil)
   }
 }
 
@@ -300,9 +297,8 @@ pub fn appeared_news(message: Message) -> Result(PeerNews, Nil) {
       sent: SentByPeer(PeerNews(news: CreatureAppeared(..), ..) as news),
       ..,
     ) -> Ok(news)
-    ForUnit(..)
-    | client_connection.SentBySessions(..)
-    | client_connection.SentByChat(..) -> Error(Nil)
+    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+      Error(Nil)
   }
 }
 
@@ -368,15 +364,11 @@ pub fn left_sight(
 pub fn strike_told(message: Message) -> Result(strike_tell.Key, Nil) {
   case message {
     ForUnit(
-      sent: client_connection.SentByFoe(strike_tell.Attacks(tell: Strike(
-        key:,
-        ..,
-      ))),
+      sent: exchange.SentByFoe(strike_tell.Attacks(tell: Strike(key:, ..))),
       ..,
     ) -> Ok(key)
-    ForUnit(..)
-    | client_connection.SentBySessions(..)
-    | client_connection.SentByChat(..) -> Error(Nil)
+    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+      Error(Nil)
   }
 }
 
@@ -387,12 +379,11 @@ pub fn answer_to(
   cast_id cast_id: Int,
 ) -> Result(strike_tell.Outcome, Nil) {
   case message {
-    ForUnit(sent: client_connection.SentByTarget(answered:), ..)
+    ForUnit(sent: exchange.SentByTarget(answered:), ..)
       if answered.key.cast_id == cast_id
     -> Ok(answered.outcome)
-    ForUnit(..)
-    | client_connection.SentBySessions(..)
-    | client_connection.SentByChat(..) -> Error(Nil)
+    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+      Error(Nil)
   }
 }
 
@@ -531,9 +522,7 @@ pub fn is_removal(message: Message) -> Bool {
   case message {
     ForUnit(sent: SentByPeer(PeerNews(news: unit_news.Removed, ..)), ..) -> True
     ForUnit(sent: SentByMap(map_message.UnitUnseen(..)), ..) -> True
-    ForUnit(..)
-    | client_connection.SentBySessions(..)
-    | client_connection.SentByChat(..) -> False
+    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) -> False
   }
 }
 
@@ -555,9 +544,8 @@ pub fn removals_waiting(received received: Subject(Message)) -> Int {
 pub fn gone_unit(message: Message) -> Result(Int, Nil) {
   case message {
     ForUnit(sent: SentByMap(map_message.Gone(unit_id:)), ..) -> Ok(unit_id)
-    ForUnit(..)
-    | client_connection.SentBySessions(..)
-    | client_connection.SentByChat(..) -> Error(Nil)
+    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+      Error(Nil)
   }
 }
 

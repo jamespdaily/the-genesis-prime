@@ -77,7 +77,7 @@
 ////   frames it takes and everything else), and the casts it ends are written after what
 ////   the input wrote itself.
 
-import genesis_prime/client_connection.{type Request, Continue}
+import genesis_prime/client_connection
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/ability_book
 import genesis_prime/game/cast
@@ -103,6 +103,7 @@ import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
 import genesis_prime/game/item_use
+import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/activate
 import genesis_prime/shared/area
@@ -176,7 +177,7 @@ pub fn cast_message(
   now now: Now,
   entered entered: world_entry.Entered,
   asked asked: intent_unit.Cast,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let WorldCast(caster:, target_of:, ..) = world_cast(session:, now:, entered:)
   case
     cast.take(
@@ -207,7 +208,7 @@ pub fn activate_message(
   now now: Now,
   entered entered: world_entry.Entered,
   press press: CastActivate,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let WorldCast(caster:, caster_radius:, target_of:) =
     world_cast(session:, now:, entered:)
   case
@@ -244,7 +245,7 @@ pub fn item_use_message(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   press press: item_use_message.ItemUse,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let tables = session.settings.tables
   let WorldCast(caster:, caster_radius:, target_of:) =
     world_cast(session:, now:, entered:)
@@ -328,7 +329,7 @@ pub fn shortcut_message(
   now now: Now,
   entered entered: world_entry.Entered,
   press press: CastObjectiveAbility,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let tables = session.settings.tables
   let WorldCast(caster:, caster_radius:, target_of:) =
     world_cast(session:, now:, entered:)
@@ -417,7 +418,7 @@ pub fn activate_unit_message(
   activation activation: ClientActivateUnit,
   use_targets use_targets: fn(target_group.Unit, Int, objective.SpawnedUnit) ->
     Bool,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let tables = session.settings.tables
   let caster = caster_of(tables:, entered:)
   // The player's Race row is in the tables (the load fails otherwise), so a missing one
@@ -723,7 +724,7 @@ pub fn target_taken(
   now now: Now,
   entered entered: world_entry.Entered,
   answered answered: Answered,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(updated, effects) =
     strike.answered(strike: entered.strike, answer: answered, now:)
   round_carried(session:, now:, updated:, effects:)
@@ -737,7 +738,7 @@ pub fn player_taken(
   now now: Now,
   entered entered: world_entry.Entered,
   answered answered: PlayerAnswered,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(updated, effects) =
     strike.player_answered(strike: entered.strike, answer: answered, now:)
   round_carried(session:, now:, updated:, effects:)
@@ -753,7 +754,7 @@ pub fn ally_event_taken(
   now now: Now,
   entered entered: world_entry.Entered,
   event event: PlayerEvent,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(session, fired) =
     raised(
       session: with_cast(
@@ -775,7 +776,7 @@ fn round_carried(
   now now: Now,
   updated updated: strike.State,
   effects effects: List(strike.Effect),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(session, written) =
     carry_strike(
       session: with_strike(session:, strike: updated),
@@ -790,7 +791,7 @@ fn round_carried(
 pub fn strike_due(
   session session: Session,
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_state.held_in_the_world(session) {
     None -> Continue(session, [])
     Some(#(_, entered)) -> {
@@ -812,7 +813,7 @@ pub fn cast_due(
   session session: Session,
   now now: Now,
   timer timer: TimerId,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_state.held_in_the_world(session) {
     None -> Continue(session, [])
     Some(#(_, entered)) -> {
@@ -834,9 +835,9 @@ pub fn cast_due(
 /// cast whose spell has a persistence column, it changes nothing. The input's effects
 /// come first, as the server writes them in order.
 pub fn persisted(
-  handled handled: client_connection.Handled(Session),
+  handled handled: exchange.Handled(Session),
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case handled {
     Continue(session:, effects:) ->
       case connection_state.held_in_the_world(session) {
@@ -861,7 +862,7 @@ pub fn persisted(
           }
         None -> handled
       }
-    client_connection.Asking(..) | client_connection.Done(..) -> handled
+    exchange.Asking(..) | exchange.Done(..) -> handled
   }
 }
 
@@ -873,8 +874,8 @@ pub fn persisted(
 /// status. An input that ends in an ask is told at the end of the next input that goes on,
 /// the compare being against what each creature was told.
 pub fn creatures_told(
-  handled handled: client_connection.Handled(Session),
-) -> client_connection.Handled(Session) {
+  handled handled: exchange.Handled(Session),
+) -> exchange.Handled(Session) {
   case handled {
     Continue(session:, effects:) ->
       case connection_state.entered_of(session.status) {
@@ -892,7 +893,7 @@ pub fn creatures_told(
         }
         None -> handled
       }
-    client_connection.Asking(..) | client_connection.Done(..) -> handled
+    exchange.Asking(..) | exchange.Done(..) -> handled
   }
 }
 
@@ -1193,7 +1194,7 @@ fn carry_cast(
   session session: Session,
   now now: Now,
   effects effects: List(cast_state.Effect),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(session, written) = cast_effects(session:, now:, effects:)
   Continue(session, written)
 }
@@ -1636,7 +1637,7 @@ fn carried_out(
           [
             connection_state.tells_the_map(
               entered:,
-              request: client_connection.TellStealthChanged(
+              request: exchange.TellStealthChanged(
                 unit: entered.address,
                 stealthed:,
               ),

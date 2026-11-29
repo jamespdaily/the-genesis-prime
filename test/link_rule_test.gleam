@@ -14,11 +14,9 @@ import game_client
 import game_connection_support as connection_support
 import genesis_prime/account_session.{Claimed, TakenOver}
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{
-  AskHandOff, AskSessions, AskStore, FromHandOff, FromMap, FromSessions,
-  FromStore,
-}
+import genesis_prime/client_connection
 import genesis_prime/connection/cipher.{type Cipher}
+import genesis_prime/connection/client_refusal
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/character_select
@@ -36,6 +34,10 @@ import genesis_prime/game/link.{
 } as game_link
 import genesis_prime/game/routing
 import genesis_prime/hand_off.{type Holder, Holder, Kept}
+import genesis_prime/link/exchange.{
+  AskHandOff, AskSessions, AskStore, FromHandOff, FromMap, FromSessions,
+  FromStore,
+}
 import genesis_prime/link/message as link_message
 import genesis_prime/login/guid
 import genesis_prime/map/message as map_message
@@ -171,7 +173,7 @@ fn name_of(stage: Stage) -> String {
 // ---- what the rule writes ----
 
 fn wrote(frame: Frame, cipher: Cipher) -> Out {
-  Do(OwnEffect(Write(client_connection.wrapped(GameWrapper, frame, cipher))))
+  Do(OwnEffect(Write(encrypted_frame.must_wrap(GameWrapper, frame, cipher))))
 }
 
 fn notice(reason: DisconnectReason, cipher: Cipher) -> Out {
@@ -418,7 +420,7 @@ pub fn the_hand_off_answer_rows_test() -> Nil {
   use <- owned_test.run(10_000)
   let stage = TakingSessionKey(AccountId(7))
   let other = Holder(..holder(), account_id: AccountId(8))
-  let own = fn(who: String, outcome: step.Outcome(client_connection.Answer)) {
+  let own = fn(who: String, outcome: step.Outcome(exchange.Answer)) {
     told(
       stage: stage,
       reason: LostUserServer,
@@ -1106,7 +1108,7 @@ pub fn the_frames_of_character_select_rows_test() -> Nil {
       selecting(),
       {
         let assert Error(unwritten) = routing.send_kind_written(send_kind: 4)
-        ended_for(client_connection.describe_unwritten(unwritten:))
+        ended_for(client_refusal.describe_unwritten(unwritten:))
       },
     ),
     at_select(

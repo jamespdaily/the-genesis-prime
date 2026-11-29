@@ -14,13 +14,13 @@ import cast_support
 import connection_rule_support as support
 import game_client
 import game_connection_support
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/connection/cipher
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/float32
 import genesis_prime/message/unit_float_stat_changed.{
   type UnitFloatStatChanged, UnitFloatStatChanged,

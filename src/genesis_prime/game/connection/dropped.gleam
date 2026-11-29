@@ -3,9 +3,9 @@
 //// connection goes on with no log line and nothing written. A refusal ends the
 //// connection with the sentence the feature gives.
 
-import genesis_prime/client_connection.{Continue}
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/dropped
+import genesis_prime/link/exchange.{Continue}
 import genesis_prime/step.{type Now}
 import genesis_prime/store
 import gleam/option.{type Option, None, Some}
@@ -17,7 +17,7 @@ pub fn dropped_message(
   session session: Session,
   now now: Now,
   report report: dropped.Report,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case
     dropped.take(
       report:,

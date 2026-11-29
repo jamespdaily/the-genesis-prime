@@ -111,15 +111,15 @@
 //// above its minimum. The longest queue is printed beside them.
 
 import argv
-import genesis_prime/client_connection.{
-  type Message, type StaySent, ForUnit, SentByFoe, SentByMap, SentByPeer,
-  SentByTarget,
-}
 import genesis_prime/connection/registry
 import genesis_prime/content/creature_kind as content_creature_kind
 import genesis_prime/content/game_number as content_game_number
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{
+  type Message, type StaySent, ForUnit, SentByFoe, SentByMap, SentByPeer,
+  SentByTarget,
+}
 import genesis_prime/load_deadline
 import genesis_prime/load_judged.{Judged}
 import genesis_prime/load_move_delay

@@ -22,9 +22,10 @@ import client_tables
 import connection_rule_support as rule_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Request, SentByPlayer}
+import genesis_prime/client_connection
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/link/exchange.{type Request, SentByPlayer}
 import genesis_prime/map/message.{SeenBy}
 import genesis_prime/message/spell_go.{type SpellGo}
 import genesis_prime/message/spell_started.{type SpellStarted}
@@ -141,7 +142,7 @@ fn news_as_seen(news news: News, sender sender: Int) -> News {
 type Told {
   Broadcast(news: unit_news.PeerNews)
   Snapshot(to: Int, news: unit_news.PeerNews)
-  Change(to: Int, change: client_connection.PlayerTell)
+  Change(to: Int, change: exchange.PlayerTell)
 }
 
 fn told_in(
@@ -152,10 +153,7 @@ fn told_in(
     list.flat_map(rule_support.effects_of(taken), fn(effect) {
       case effect {
         OwnEffect(step.Tell(
-          request: client_connection.TellBroadcast(
-            news: PeerNews(news:, ..),
-            ..,
-          ),
+          request: exchange.TellBroadcast(news: PeerNews(news:, ..), ..),
           ..,
         )) -> [
           Broadcast(news: PeerNews(
@@ -164,7 +162,7 @@ fn told_in(
           )),
         ]
         OwnEffect(step.Tell(
-          request: client_connection.TellSnapshot(viewer:, burst:, ..),
+          request: exchange.TellSnapshot(viewer:, burst:, ..),
           ..,
         )) ->
           list.map(burst, fn(item) {
@@ -177,7 +175,7 @@ fn told_in(
             )
           })
         OwnEffect(step.Tell(
-          request: client_connection.TellLanding(to:, landing:, ..),
+          request: exchange.TellLanding(to:, landing:, ..),
           ..,
         )) -> [
           Change(
@@ -195,7 +193,7 @@ fn told_in(
 /// tells it `change`, and the connection after it.
 fn ally_taking(
   ally ally: game_connection.State,
-  change change: client_connection.PlayerTell,
+  change change: exchange.PlayerTell,
 ) -> #(game_connection.State, List(unit_news.PeerNews)) {
   let #(ally, taken) =
     connection_support.feed(

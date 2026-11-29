@@ -25,10 +25,8 @@ import cast_support
 import creature_news_support
 import driven_time
 import event_wait
-import genesis_prime/client_connection.{
-  type Message, ForUnit, SentByMap, SentByPeer,
-}
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/link/exchange.{type Message, ForUnit, SentByMap, SentByPeer}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/combat_result
 import genesis_prime/message/damage_type
@@ -408,9 +406,8 @@ pub fn a_summoned_creature_that_crashes_under_its_supervisor_is_gone_to_the_play
         case message {
           ForUnit(sent: SentByMap(map_message.Gone(unit_id:)), ..) ->
             Ok(unit_id)
-          ForUnit(..)
-          | client_connection.SentBySessions(..)
-          | client_connection.SentByChat(..) -> Error(Nil)
+          ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+            Error(Nil)
         }
       },
     )
@@ -741,9 +738,8 @@ fn next_cast_started(
           sent: SentByPeer(PeerNews(news: unit_news.CastStarted(start:), ..)),
           ..,
         ) -> Ok(start)
-        ForUnit(..)
-        | client_connection.SentBySessions(..)
-        | client_connection.SentByChat(..) -> Error(Nil)
+        ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+          Error(Nil)
       }
     },
   )
@@ -754,9 +750,8 @@ fn cast_went(message: Message) -> Result(spell_go.SpellGo, Nil) {
   case message {
     ForUnit(sent: SentByPeer(PeerNews(news: unit_news.CastWent(go:), ..)), ..) ->
       Ok(go)
-    ForUnit(..)
-    | client_connection.SentBySessions(..)
-    | client_connection.SentByChat(..) -> Error(Nil)
+    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+      Error(Nil)
   }
 }
 

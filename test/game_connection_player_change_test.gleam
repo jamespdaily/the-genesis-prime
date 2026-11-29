@@ -13,13 +13,13 @@
 ////   `Entered`; the ally is connection 2 in the stay `map_support.stay(count: 2)`.
 
 import game_connection_support as support
-import genesis_prime/client_connection
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/state.{type Session, InWorld}
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/lasting
 import genesis_prime/shared/player_change.{
@@ -93,7 +93,7 @@ fn in_the_world() -> Session {
 /// map, for the ally's connection and stay, with the caster's own connection and stay.
 fn told_to_the_ally(
   change change: player_change.PlayerChange,
-) -> Effect(step.ConnectionEffect(client_connection.Request)) {
+) -> Effect(step.ConnectionEffect(exchange.Request)) {
   let landing = case change {
     PlayerChangeStarts(..) -> map_message.ChangeStart(change:)
     PlayerChangeEnds(..) -> map_message.ChangeEnd(change:)
@@ -101,7 +101,7 @@ fn told_to_the_ally(
   }
   OwnEffect(step.Tell(
     to: step.Map(map: entered().map, incarnation: entered().incarnation),
-    request: client_connection.TellLanding(
+    request: exchange.TellLanding(
       unit: entered().address,
       to: address().address,
       landing:,
@@ -112,7 +112,7 @@ fn told_to_the_ally(
 fn carried(
   session session: Session,
   effects effects: List(cast_state.Effect),
-) -> List(Effect(step.ConnectionEffect(client_connection.Request))) {
+) -> List(Effect(step.ConnectionEffect(exchange.Request))) {
   casting.cast_effects(
     session:,
     now: Now(monotonic_ms: 0, filetime: 0),
@@ -244,7 +244,7 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
   let left = list.append(left_by_the_unit, state.stay_timers_cancelled())
   let tell = told_to_the_ally(change: PlayerChangeEnds(from:, source: source()))
   let index_of = fn(
-    wanted: fn(Effect(step.ConnectionEffect(client_connection.Request))) -> Bool,
+    wanted: fn(Effect(step.ConnectionEffect(exchange.Request))) -> Bool,
   ) {
     list.index_map(left, fn(effect, index) { #(effect, index) })
     |> list.find(fn(entry) { wanted(entry.0) })

@@ -31,12 +31,12 @@
 import character_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{
-  type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,
-}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/cast/frame as cast_frame
 import genesis_prime/game/start_place
+import genesis_prime/link/exchange.{
+  type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,
+}
 import genesis_prime/load_deadline.{type Closure, type Deadline, Deadline}
 import genesis_prime/load_judged.{type Judged, Judged, Respawns}
 import genesis_prime/load_move_delay.{Probed}

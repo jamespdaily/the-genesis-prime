@@ -36,12 +36,13 @@ import cast_support
 import connection_rule_support as support
 import creature_news_support
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Answer, type Message}
+import genesis_prime/client_connection
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{type Answer, type Message}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/spell_finished
 import genesis_prime/message/spell_go
@@ -117,7 +118,7 @@ pub type Scene {
     taken: List(Taken),
     frames: Dict(Int, List(Frame)),
     timers: List(#(Int, Int, TimerId)),
-    asking: Dict(Int, step.Ask(client_connection.Request)),
+    asking: Dict(Int, step.Ask(exchange.Request)),
   )
 }
 
@@ -194,8 +195,7 @@ pub fn enter(
       saved_health: None,
     )
   let message = case connection_support.ask_request(asked) {
-    client_connection.AskMap(message:, ..)
-    | client_connection.AskMapRun(message:, ..) -> message
+    exchange.AskMap(message:, ..) | exchange.AskMapRun(message:, ..) -> message
     _ -> panic as "the connection's step ends in an ask of the map"
   }
   let #(map_state, joined) =
@@ -213,7 +213,7 @@ pub fn enter(
       state:,
       taken: asked,
       outcome: step.Answer(
-        client_connection.FromMap(connection_support.with_the_tables_loadout(
+        exchange.FromMap(connection_support.with_the_tables_loadout(
           joined: outgoing,
           tables: scene.tables,
           class_id:,
@@ -256,7 +256,7 @@ fn timers_after(
   timers timers: List(#(Int, Int, TimerId)),
   connection connection: Int,
   now_ms now_ms: Int,
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> List(#(Int, Int, TimerId)) {
   let effects = support.effects_of(taken)
   let cancelled =
@@ -488,12 +488,9 @@ fn answers_of_the_map(
     let assert Ok(ask) = dict.get(scene.asking, number)
       as "a reply of the map names a connection that waits for it"
     let answer = case ask.request, outgoing {
-      client_connection.AskMap(message: map_message.Join(character:, ..), ..),
+      exchange.AskMap(message: map_message.Join(character:, ..), ..),
         map_message.Joined(..)
-      | client_connection.AskMapRun(
-          message: map_message.Join(character:, ..),
-          ..,
-        ),
+      | exchange.AskMapRun(message: map_message.Join(character:, ..), ..),
         map_message.Joined(..)
       -> {
         let ClassId(class_id) = character.class_id
@@ -511,7 +508,7 @@ fn answers_of_the_map(
       input: ToConnection(
         OwnEvent(step.Answered(
           ask: ask.ask,
-          outcome: step.Answer(client_connection.FromMap(answer)),
+          outcome: step.Answer(exchange.FromMap(answer)),
         )),
       ),
       name: "map answers " <> int_name(number) <> ": " <> answer_name(answer:),
@@ -532,13 +529,13 @@ fn answer_name(answer answer: map_message.Outgoing) -> String {
 /// order, and the ask of the map it ends in, as mail of the connection's queues.
 pub fn mail_of_the_connection(
   connection connection: Int,
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> List(Mail) {
   list.append(
     tells_of_the_connection(connection:, taken:),
     case support.asked(taken) {
-      Some(step.Ask(request: client_connection.AskMap(message:, ..), ..))
-      | Some(step.Ask(request: client_connection.AskMapRun(message:, ..), ..)) -> [
+      Some(step.Ask(request: exchange.AskMap(message:, ..), ..))
+      | Some(step.Ask(request: exchange.AskMapRun(message:, ..), ..)) -> [
         order_explorer.Mail(
           to: MapProcess,
           from: FromConnection(connection),
@@ -548,7 +545,7 @@ pub fn mail_of_the_connection(
           name: "ask of " <> int_name(connection) <> ": " <> ask_name(message:),
         ),
       ]
-      Some(step.Ask(request: client_connection.AskStore(..), ..)) | None -> []
+      Some(step.Ask(request: exchange.AskStore(..), ..)) | None -> []
       Some(step.Ask(request:, ..)) ->
         panic as {
           "a connection of the scene asks the map or the store; it asked "
@@ -569,7 +566,7 @@ fn ask_name(message message: map_message.Message) -> String {
 
 fn tells_of_the_connection(
   connection connection: Int,
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> List(Mail) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
@@ -629,27 +626,27 @@ fn tells_of_the_connection(
 }
 
 /// The name of a request, as the mail's name says it.
-pub fn request_name(request request: client_connection.Request) -> String {
+pub fn request_name(request request: exchange.Request) -> String {
   case request {
-    client_connection.TellMoved(..) -> "Moved"
-    client_connection.TellMove(..) -> "TellMove"
-    client_connection.TellBroadcast(news:, ..) ->
+    exchange.TellMoved(..) -> "Moved"
+    exchange.TellMove(..) -> "TellMove"
+    exchange.TellBroadcast(news:, ..) ->
       "TellBroadcast " <> unit_news_name(news: news.news)
-    client_connection.TellSnapshot(..) -> "TellSnapshot"
-    client_connection.TellLanding(..) -> "TellLanding"
-    client_connection.TellSay(..) -> "TellSay"
-    client_connection.TellChat(..) -> "TellChat"
-    client_connection.TellReady(..) -> "TellReady"
-    client_connection.TellStealthChanged(..) -> "TellStealthChanged"
-    client_connection.TellLifeChanged(..) -> "TellLifeChanged"
-    client_connection.TellVisibilityChanged(..) -> "TellVisibilityChanged"
-    client_connection.TellReleased(..) -> "TellReleased"
-    client_connection.TellCreature(..) -> "TellCreature"
-    client_connection.AskStore(..)
-    | client_connection.AskHandOff(..)
-    | client_connection.AskSessions(..)
-    | client_connection.AskMap(..)
-    | client_connection.AskMapRun(..) -> "an ask"
+    exchange.TellSnapshot(..) -> "TellSnapshot"
+    exchange.TellLanding(..) -> "TellLanding"
+    exchange.TellSay(..) -> "TellSay"
+    exchange.TellChat(..) -> "TellChat"
+    exchange.TellReady(..) -> "TellReady"
+    exchange.TellStealthChanged(..) -> "TellStealthChanged"
+    exchange.TellLifeChanged(..) -> "TellLifeChanged"
+    exchange.TellVisibilityChanged(..) -> "TellVisibilityChanged"
+    exchange.TellReleased(..) -> "TellReleased"
+    exchange.TellCreature(..) -> "TellCreature"
+    exchange.AskStore(..)
+    | exchange.AskHandOff(..)
+    | exchange.AskSessions(..)
+    | exchange.AskMap(..)
+    | exchange.AskMapRun(..) -> "an ask"
   }
 }
 
@@ -861,7 +858,7 @@ fn connection_stepped(
   scene scene: Scene,
   connection connection: Int,
   state state: game_connection.State,
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
   now_ms now_ms: Int,
 ) -> Scene {
   let #(state, steps) = store_answered(state:, taken:, now_ms:, steps: [taken])
@@ -895,15 +892,12 @@ fn connection_stepped(
 /// that took the answers, after `steps`.
 fn store_answered(
   state state: game_connection.State,
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
   now_ms now_ms: Int,
-  steps steps: List(step.ConnectionStep(client_connection.Request)),
-) -> #(
-  game_connection.State,
-  List(step.ConnectionStep(client_connection.Request)),
-) {
+  steps steps: List(step.ConnectionStep(exchange.Request)),
+) -> #(game_connection.State, List(step.ConnectionStep(exchange.Request))) {
   case support.asked(taken) {
-    Some(step.Ask(request: client_connection.AskStore(request:), ask:, ..)) -> {
+    Some(step.Ask(request: exchange.AskStore(request:), ask:, ..)) -> {
       let #(state, answered) =
         connection_support.feed_at(
           state:,

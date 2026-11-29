@@ -27,7 +27,6 @@
 ////   new level, and a change of the worn items is a copy of its own, written as the look, the
 ////   properties, the warnings and the standing spells, in that order.
 
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/look as connection_look
@@ -36,6 +35,7 @@ import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/copies.{Applied, Stale}
 import genesis_prime/game/item_charge
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/copy.{
   type Bars, type Change, BarsChanged, GearChanged, ItemsChanged, LevelChanged,

@@ -8,10 +8,6 @@ import connection_rule_support as support
 import game_client
 import game_connection_support
 import genesis_prime/account_session.{Claimed}
-import genesis_prime/client_connection.{
-  type Answer, type Message, AskStore, FromHandOff, FromMap, FromSessions,
-  FromStore,
-}
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/effects as connection_effects
@@ -20,6 +16,10 @@ import genesis_prime/game/limited_action_set
 import genesis_prime/game/world_entry
 import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/hand_off.{NoHolder}
+import genesis_prime/link/exchange.{
+  type Answer, type Message, AskStore, FromHandOff, FromMap, FromSessions,
+  FromStore,
+}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/message/camp_countdown
 import genesis_prime/message/character_list
@@ -884,7 +884,7 @@ pub fn a_camp_tells_the_creatures_the_ends_of_its_holdings_in_the_step_that_star
       holder: game_connection_support.holder(),
       entered: holding,
     ))
-  let assert client_connection.Asking(effects:, ask:, ..) =
+  let assert exchange.Asking(effects:, ask:, ..) =
     connection_effects.carry_out(
       session:,
       now: step.Now(monotonic_ms: 0, filetime: 0),

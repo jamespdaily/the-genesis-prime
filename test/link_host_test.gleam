@@ -2,13 +2,13 @@
 //// run as the pure function it is: a session and its `to_link` in, the session and the effects out.
 
 import game_connection_support as support
-import genesis_prime/client_connection.{Continue}
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/character_select
 import genesis_prime/game/connection/link_host
 import genesis_prime/game/connection/state.{NotPlaying, Session}
 import genesis_prime/game/link.{InCharacterSelect}
+import genesis_prime/link/exchange.{Continue}
 import genesis_prime/link/message as link_message
 import genesis_prime/step.{ConnectionId, Now, OwnEffect, Write}
 import owned_test
@@ -44,10 +44,10 @@ pub fn the_link_takes_every_message_queued_for_it_in_one_step_test() -> Nil {
   assert effects
     == [
       OwnEffect(
-        Write(client_connection.wrapped(GameWrapper, first, support.keyed())),
+        Write(encrypted_frame.must_wrap(GameWrapper, first, support.keyed())),
       ),
       OwnEffect(
-        Write(client_connection.wrapped(GameWrapper, second, support.keyed())),
+        Write(encrypted_frame.must_wrap(GameWrapper, second, support.keyed())),
       ),
     ]
     as "both messages were written, the first queued first"

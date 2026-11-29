@@ -156,7 +156,7 @@ pub fn message_levels(level: Level) -> List(Level) {
 /// talking to it may import.
 pub fn contract(level: Level) -> List(String) {
   case level {
-    Link -> ["genesis_prime/link/message"]
+    Link -> ["genesis_prime/link/exchange", "genesis_prime/link/message"]
     Character -> ["genesis_prime/character/message"]
     Unit -> ["genesis_prime/unit/message"]
     Map -> ["genesis_prime/map/message"]
