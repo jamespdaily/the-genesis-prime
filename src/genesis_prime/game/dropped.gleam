@@ -36,7 +36,7 @@
 //// - **A signed 32-bit field of 0x23C** is read as unsigned 32 bits: the bits
 ////   are the same, and nothing is done with the value.
 
-import genesis_prime/client_connection.{type Unwritten}
+import genesis_prime/connection/client_refusal.{type Unwritten}
 import genesis_prime/gap
 import genesis_prime/message/client_option
 import genesis_prime/message/credd_exchange_request
@@ -225,7 +225,7 @@ fn written(
   value value: Int,
   only only: List(Int),
 ) -> Result(Nil, Refusal) {
-  client_connection.written(message_id:, field:, value:, only:)
+  client_refusal.written(message_id:, field:, value:, only:)
   |> result.map_error(NotWritten)
 }
 
@@ -246,7 +246,7 @@ pub fn describe(refusal refusal: Refusal) -> String {
         Some(own) -> "the connection plays character " <> int.to_string(own)
         None -> "the connection has no character in the world"
       }
-    NotWritten(unwritten:) -> client_connection.describe_unwritten(unwritten:)
+    NotWritten(unwritten:) -> client_refusal.describe_unwritten(unwritten:)
   }
 }
 

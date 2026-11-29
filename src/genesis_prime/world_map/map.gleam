@@ -763,11 +763,15 @@ import genesis_prime/shared/appearance
 import genesis_prime/shared/chat_tell.{type Said as ChatSaid}
 import genesis_prime/shared/creature_combat.{type Hostile}
 import genesis_prime/shared/creature_kind.{type Kinds}
+import genesis_prime/shared/creature_spawn.{type Spawn}
+import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/player_unit.{type PlayerUnit}
+import genesis_prime/shared/server_clock
 import genesis_prime/shared/sight
 import genesis_prime/shared/strike_tell
+import genesis_prime/shared/unit_id_range
 import genesis_prime/shared/unit_news.{type PeerNews, Appeared, PeerNews}
 import genesis_prime/step.{
   type CallerId, type ConnectionId, type Effect, type QuietServiceInput,
@@ -785,7 +789,7 @@ import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/relay
-import genesis_prime/world_map/spawn.{type Spawn, type WorldSpawns}
+import genesis_prime/world_map/spawn.{type WorldSpawns}
 import genesis_prime/world_map/spawn_cell
 import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/world_map/spawn_source
@@ -802,15 +806,6 @@ import gleam/set.{type Set}
 
 /// The rule's name: its module path.
 const rule_name = "genesis_prime/world_map/map"
-
-/// The clock's 32 bits: the server time of 0x638 and the estimate start of
-/// 0x262 are 32 bits wide (opcode.0x638).
-const server_time_modulus = 4_294_967_296
-
-/// The most unit ids a map gives: 2^20 (the cast id of a unit is built from its
-/// id, in 2^20 values below the client's 32 bits, `0x140561c30`). Ids 1 up to
-/// but not including this one are given.
-const unit_id_limit = 1_048_576
 
 /// The sweep timer: it fires every `sweep_ms` and retires the creatures idle for
 /// `idle_stop_ms`. A spawn's restart timer is the spawn's number, which starts at
@@ -1264,7 +1259,7 @@ fn summoned(
 fn standing_for_players(
   state state: State,
   spawn spawn: SpawnId,
-  run_spawn run_spawn: spawn.Spawn,
+  run_spawn run_spawn: creature_spawn.Spawn,
 ) -> State {
   let range = state.settings.numbers.aggro_range
   State(
@@ -1890,7 +1885,7 @@ fn started(state: State) -> #(State, QuietServiceStep(Outgoing)) {
 /// players' connections; the next run starts from 1.
 fn take_unit_id(state: State) -> #(State, Int) {
   let unit_id = state.next_unit_id
-  case unit_id < unit_id_limit {
+  case unit_id < unit_id_range.unit_id_limit {
     True -> #(State(..state, next_unit_id: unit_id + 1), unit_id)
     False -> panic as "a map has given every unit id below 2^20"
   }
@@ -1913,16 +1908,6 @@ fn issue_address(
       rank: joiner_number,
     ),
   )
-}
-
-/// The unit id of the ghost of the player whose unit is `unit_id`: `unit_id_limit`
-/// plus the player's id, so it is never an id a map gives (all are below the
-/// limit), each player has one, and no map is asked for it. The server's choice:
-/// the client takes any 32-bit id for a ghost's 0x262
-/// (`0x140096970`), and a ghost never casts, so its id need not fit the cast id's
-/// 2^20 (`0x140561c30`).
-pub fn ghost_unit_id(unit_id unit_id: Int) -> Int {
-  unit_id_limit + unit_id
 }
 
 /// A creature told it expired: a live spawn of that unit and life becomes `Respawning`,
@@ -2705,7 +2690,7 @@ fn objects_decided(
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   use <- bool.guard(when: was == now, return: #(state, []))
   let server_time_estimate_start =
-    server_time(origin_ms: state.started_ms, monotonic_ms: now_ms)
+    server_clock.server_time(origin_ms: state.started_ms, monotonic_ms: now_ms)
   let #(state, entered) =
     list.map_fold(in_order(set.difference(now, was)), state, fn(state, spawn) {
       let #(state, unit_id) = unit_of(state:, spawn:)
@@ -2940,25 +2925,6 @@ fn tell_creature(
     ),
     message:,
   ))
-}
-
-/// The map's server time at monotonic time `monotonic_ms`, for a map started at
-/// `origin_ms` on the same clock: milliseconds on the map's own clock, which
-/// started at 0 when the map started (the monotonic time of `Started`), taken mod
-/// 2^32 because the client's fields hold 32 bits (opcode.0x638). A player's
-/// connection stamps its unit's 0x262 and 0x638s with it from the origin
-/// `Joined` carries, in the order it takes its inputs, so they share one clock
-/// and for a viewer only go forward. It only goes forward until the map is 49.7
-/// days old, when it
-/// counts from 0 again: the client takes a time sample only when its signed
-/// 32-bit difference from the last is at least half the send interval, and
-/// ignores one that is not (FitServerTime 0x14079ab90); its fit across the wrap
-/// is not read.
-pub fn server_time(
-  origin_ms origin_ms: Int,
-  monotonic_ms monotonic_ms: Int,
-) -> Int {
-  { monotonic_ms - origin_ms } % server_time_modulus
 }
 
 /// The relation of a sight that has begun: its generation, awaiting the owner's snapshot of
@@ -3406,7 +3372,7 @@ fn rings_holding(state state: State, player player: Player) -> Set(SpawnId) {
   let place = player_unit.place(player.unit)
   let range = state.settings.numbers.aggro_range
   let faction_id = player_unit.faction_id(player.unit)
-  let holds = fn(found: spawn.Spawn) {
+  let holds = fn(found: creature_spawn.Spawn) {
     in_ring(spawn: found, place:, faction_id:, range:)
     && shown(visibility: found.visibility, hidden: player.hidden)
   }
@@ -3446,7 +3412,7 @@ fn noticeable_by_rings(player player: Player) -> Bool {
 /// spawn is hostile to the faction and the place is within `range` of the spawn's
 /// place, in three dimensions.
 fn in_ring(
-  spawn spawn: spawn.Spawn,
+  spawn spawn: creature_spawn.Spawn,
   place place: Place,
   faction_id faction_id: Int,
   range range: Float,
@@ -3457,13 +3423,16 @@ fn in_ring(
 }
 
 /// Whether a creature's `hostile_to` holds for a player of the faction: Exile's and
-/// Dominion's by their Faction2 ids (`spawn.exile_faction`, `spawn.dominion_faction`),
+/// Dominion's by their Faction2 ids (`faction_level.exile_faction`, `faction_level.dominion_faction`),
 /// and no other faction is a player's.
 pub fn hostile_to_player_faction(
   hostile_to hostile_to: Hostile,
   faction_id faction_id: Int,
 ) -> Bool {
-  case faction_id == spawn.exile_faction, faction_id == spawn.dominion_faction {
+  case
+    faction_id == faction_level.exile_faction,
+    faction_id == faction_level.dominion_faction
+  {
     True, _ -> hostile_to.exile
     _, True -> hostile_to.dominion
     False, False -> False
@@ -3472,7 +3441,10 @@ pub fn hostile_to_player_faction(
 
 /// Whether the spawn's creature fights a player of the faction on sight: it takes part in
 /// combat (`Combat.fights`) and its faction is Hostile to the player's.
-fn hostile(spawn spawn: spawn.Spawn, faction_id faction_id: Int) -> Bool {
+fn hostile(
+  spawn spawn: creature_spawn.Spawn,
+  faction_id faction_id: Int,
+) -> Bool {
   spawn.combat.fights
   && hostile_to_player_faction(hostile_to: spawn.combat.hostile_to, faction_id:)
 }

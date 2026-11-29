@@ -29,7 +29,6 @@
 ////   while a landing is kept; `due` leaves only for a player in the world. A firing that
 ////   comes while an ask is out waits in the mailbox until the answer (`ask_test`).
 
-import genesis_prime/client_connection.{type Request, Continue}
 import genesis_prime/game/connection/state.{
   type Session, NoPlayer, Paused, Present,
 } as connection_state
@@ -38,6 +37,7 @@ import genesis_prime/game/departures
 import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, OwnEffect, StartTimer,
 }
@@ -50,7 +50,7 @@ import gleam/option.{None, Some}
 pub fn due(
   session session: Session,
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_state.standing(session) {
     Present(holder:, entered:) -> leaving(session:, now:, holder:, entered:)
     Paused(..) -> Continue(session, again(session:))
@@ -80,7 +80,7 @@ fn leaving(
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let cleared = world_entry.Entered(..entered, departing: None)
   let session =
     connection_state.with_entered(session:, change: fn(_) { cleared })

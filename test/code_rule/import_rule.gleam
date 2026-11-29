@@ -156,7 +156,7 @@ pub fn message_levels(level: Level) -> List(Level) {
 /// talking to it may import.
 pub fn contract(level: Level) -> List(String) {
   case level {
-    Link -> ["genesis_prime/link/message"]
+    Link -> ["genesis_prime/link/exchange", "genesis_prime/link/message"]
     Character -> ["genesis_prime/character/message"]
     Unit -> ["genesis_prime/unit/message"]
     Map -> ["genesis_prime/map/message"]
@@ -596,7 +596,7 @@ pub const unit_fact_features = [
   #("movement", [0x0637, 0x063A, 0x00D5, 0x063B, 0x00F2, 0x00FB, 0x00FC, 0x0635]),
   #("camp", [0x00BF, 0x00C0]),
   #("cast", [0x009A, 0x04DB, 0x0801, 0x0805, 0x0097, 0x009D, 0x00B3, 0x0943]),
-  #("player_life", [0x015A]),
+  #("resurrection", [0x015A]),
   #("dash", [0x015C, 0x00DE]),
   #("innate_choice", [0x016F]),
   #("chat", [0x01C3, 0x01D4]),
@@ -1009,7 +1009,7 @@ pub fn no_decode_modules(owner owner: routing.Owner) -> List(String) {
     ]
     routing.Unit -> [
       "level_up", "connection/level_up", "movement", "camp", "dash", "cast",
-      "cast/state", "cast/frame", "player_life", "innate_choice",
+      "cast/state", "cast/frame", "resurrection", "innate_choice",
       "connection/movement", "connection/casting", "connection/dash",
       "connection/life", "connection/world",
     ]

@@ -31,16 +31,15 @@ import experience_support
 import facts_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{
-  type Answer, type Message, AskStore, FromStore,
-}
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/interaction
-import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_sale
+import genesis_prime/link/exchange.{
+  type Answer, type Message, AskStore, FromStore,
+}
 import genesis_prime/message/buyback_list.{BuybackList}
 import genesis_prime/message/buyback_removed
 import genesis_prime/message/currency_changed.{CurrencyChanged}
@@ -60,6 +59,7 @@ import genesis_prime/message/vendor_items.{VendorItems}
 import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
 import genesis_prime/shared/creature_combat.{type Hostile, Hostile}
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
+import genesis_prime/shared/player_faction
 import genesis_prime/shared/random_stat_word
 import genesis_prime/shared/unit_news.{
   CreatureAppeared, LookChanged, PropertiesChanged,
@@ -647,7 +647,7 @@ fn window_after(
       asked: character_intent_support.interaction(message_id:, body:),
       player: interaction.Player(
         race_id: id.RaceId(1),
-        faction: shown.Dominion,
+        faction: player_faction.Dominion,
         place: connection_support.entry_place(),
       ),
       facts: facts_support.at(
@@ -836,7 +836,7 @@ fn sale_asked(
   held held: Int,
   quantity quantity: Int,
   credits_held credits_held: Int,
-) -> client_connection.Request {
+) -> exchange.Request {
   AskStore(
     store.Items(
       store.SellToVendor(

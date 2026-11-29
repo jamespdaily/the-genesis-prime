@@ -270,7 +270,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   let fought_by = fn(player: Int, started: List(#(Int, Int)), pane: List(Int)) {
     list.any(started, fn(one) {
       list.contains(pane, one.0)
-      && !spawn.friendly_to(levels:, player:, unit: one.1)
+      && !faction_level.friendly_to(levels:, player:, unit: one.1)
     })
   }
   // A click row leaves the stand-in only when its rule can fire: for each player faction its

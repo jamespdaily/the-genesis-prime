@@ -8,7 +8,6 @@
 //// the shell takes no send or timer, so they wait in the mailbox for its answer (`ask_test`).
 
 import game_connection_support
-import genesis_prime/client_connection.{Asking, Continue, Done}
 import genesis_prime/game/character_select
 import genesis_prime/game/connection/state.{
   type Session, Entering, FromCharacterSelect, InWorld, NotPlaying, Session,
@@ -19,6 +18,7 @@ import genesis_prime/game/link.{ClaimingSession, Playing, WaitingToClaim} as gam
 import genesis_prime/game/movement
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/exchange.{Asking, Continue, Done}
 import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/step.{
   CancelTimer, ConnectionId, LogError, OwnEffect, StartTimer, TimerId,
@@ -183,7 +183,7 @@ pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
 }
 
 /// How many error lines the step's effects log: a bug ends the connection with one.
-fn errors_logged(handled: client_connection.Handled(Session)) -> Int {
+fn errors_logged(handled: exchange.Handled(Session)) -> Int {
   let effects = case handled {
     Continue(effects:, ..) | Asking(effects:, ..) | Done(effects:, ..) ->
       effects

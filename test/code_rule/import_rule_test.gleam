@@ -60,13 +60,12 @@ pub fn every_hand_written_module_is_in_the_levels_table_once_test() -> Nil {
   assert list.map(table, fn(row) { row.module }) == tree_modules
     as "the table's modules differ from the files of src"
   // The modules the map level reads from the unit and character levels are shared
-  // vocabulary, and the two table readers only the map and the root read are map.
+  // vocabulary, and the table reader only the map and the root read is map.
   list.each(
     [
       #(Shared, shared_by_the_map_split),
       #(Map, [
         "genesis_prime/map/message",
-        "genesis_prime/world_map/creature_columns",
         "genesis_prime/world_map/creature_faction",
       ]),
     ],
@@ -197,9 +196,11 @@ pub fn the_real_tree_imports_no_level_its_matrix_row_forbids_test() -> Nil {
     )
     == [
       "genesis_prime/login/auth_connection",
+      "genesis_prime/login/auth_connection",
+      "genesis_prime/login/sts_connection",
       "genesis_prime/login/sts_connection",
     ]
-    as "the list of allowed imports holds only the two login rows"
+    as "the list of allowed imports holds only the login rules' rows"
 }
 
 pub fn the_list_of_allowed_imports_reads_its_rows_by_line_test() -> Nil {

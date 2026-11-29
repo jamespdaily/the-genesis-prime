@@ -356,7 +356,7 @@ pub type CreatureStart {
     /// (genesis_prime/world_map/spawn_source).
     spawn: SpawnSource,
     /// The monotonic time the map's clock started at, from which the creature
-    /// stamps its 0x262 (genesis_prime/world_map/map `server_time`).
+    /// stamps its 0x262 (genesis_prime/shared/server_clock `server_time`).
     clock_origin_ms: Int,
     /// The players who see the spawn as it starts, by their unit's address and the
     /// generation the map gave the pair, in the order of their connections: the

@@ -39,6 +39,7 @@ import genesis_prime/game/target_group
 import genesis_prime/message/interaction_request.{InteractionRequest}
 import genesis_prime/shared/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/player_faction
 import genesis_prime/step.{LogWarning}
 import genesis_prime/store.{type QuestRow}
 import genesis_prime/table/creature2
@@ -146,7 +147,7 @@ fn taken_in(
     asked: interaction.RequestAsked(InteractionRequest(unit_id: unit, kind: 37)),
     player: interaction.Player(
       race_id: id.RaceId(3),
-      faction: shown.Exile,
+      faction: player_faction.Exile,
       place: connection_support.entry_place(),
     ),
     facts: facts_support.at(picture:, now_ms: 0),

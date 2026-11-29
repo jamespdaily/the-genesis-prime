@@ -15,12 +15,10 @@ import character_support
 import character_tables
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/client_connection.{
-  type Request, AskStore, FromMap, FromStore,
-}
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/limited_action_set
+import genesis_prime/link/exchange.{type Request, AskStore, FromMap, FromStore}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/character_list
 import genesis_prime/message/create_character.{CreateCharacter}

@@ -78,7 +78,7 @@
 //// - **A `!go` refuses while the player is dead**, as the departures' move does.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{type Request, Asking, Continue, Done}
+import genesis_prime/client_connection
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/character as connection_character
@@ -91,11 +91,11 @@ import genesis_prime/game/connection/state.{
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{type Progress, Already, Lowering, Progress}
-import genesis_prime/game/player_life
-import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/exchange.{type Request, Asking, Continue, Done}
+import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import genesis_prime/table/id.{type Item2Id, CurrencyTypeId}
 import gleam/float
@@ -111,7 +111,7 @@ pub fn chat_message(
   now now: Now,
   facts facts: Facts,
   asked asked: chat.Asked,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_character.chatted(session:, now:, asked:) {
     connection_chat.Taken(handled:) -> handled
     connection_chat.Command(session:, written:, command:) ->
@@ -129,7 +129,7 @@ fn run(
   facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   command command: dev_command.Command,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case command {
     dev_command.Summon(..) ->
       panic as "the character asks the map for a `!summon` itself and hands none back"
@@ -172,7 +172,7 @@ fn granting(
   written written: List(Effect(ConnectionEffect(Request))),
   type_number type_number: Int,
   amount amount: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case session.status {
     InWorld(..) ->
       connection_character.taken(
@@ -204,7 +204,7 @@ fn given(
   written written: List(Effect(ConnectionEffect(Request))),
   item2_id item2_id: Item2Id,
   count count: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case session.status {
     InWorld(..) ->
       connection_character.taken(
@@ -238,7 +238,7 @@ fn completed(
   now now: Now,
   written written: List(Effect(ConnectionEffect(Request))),
   quest_id quest_id: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case session.status {
     InWorld(entered:, ..) ->
       connection_character.taken(
@@ -272,12 +272,12 @@ fn went(
   facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   destination destination: dev_command.Destination,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case session.status {
     InWorld(holder:, entered:) ->
-      case player_life.state(life: facts.life) {
-        player_life.Dead -> refused(session:, written:, text: dead_text)
-        player_life.Alive ->
+      case facts.life.dead {
+        True -> refused(session:, written:, text: dead_text)
+        False ->
           case
             dev_command.place_of(
               destination:,
@@ -394,7 +394,7 @@ fn crossed(
   facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   place place: start_place.Place,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let logged =
     connection_state.log(
       session:,
@@ -407,7 +407,7 @@ fn crossed(
     holder:,
     entered: world_entry.Entered(..entered, departing: None),
     place:,
-    health: Some(player_life.saved_health(life: facts.life)),
+    health: Some(facts.life.saved_health),
     told: Some("moved to " <> described(place:)),
     before: list.append(written, [logged]),
   )
@@ -421,7 +421,7 @@ fn placed(
   now now: Now,
   written written: List(Effect(ConnectionEffect(Request))),
   place place: start_place.Place,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let logged =
     connection_state.log(
       session:,
@@ -450,7 +450,7 @@ fn refused(
   session session: Session,
   written written: List(Effect(ConnectionEffect(Request))),
   text text: String,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   Continue(session, list.append(written, [line(session:, text:)]))
 }
 
@@ -463,7 +463,7 @@ fn raised(
   written written: List(Effect(ConnectionEffect(Request))),
   named named: String,
   target target: experience.Target,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case connection_state.entered_of(session.status) {
     None ->
       connection_state.end_for(
@@ -519,7 +519,7 @@ fn gained(
   named named: String,
   held held: Progress,
   credited credited: experience.Credited,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let reached = credited.progress
   let logged =
     connection_state.log(

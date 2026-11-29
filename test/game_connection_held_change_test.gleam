@@ -27,15 +27,15 @@ import cast_support
 import connection_rule_support as rule_support
 import fixture_tables
 import game_connection_support as support
-import genesis_prime/client_connection.{
-  type Answer, type Message, type Request, TellBroadcast,
-}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/held_changes
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{
+  type Answer, type Message, type Request, TellBroadcast,
+}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/float32
 import genesis_prime/message/spell_finished
@@ -227,7 +227,7 @@ fn starts(hold hold: Hold) -> PlayerChange {
 fn tell(change: PlayerChange) -> Event(ConnectionEvent(Message, Answer)) {
   support.for_unit(
     address: support.own_address(),
-    sent: client_connection.SentByPlayer(tell: client_connection.Change(change:)),
+    sent: exchange.SentByPlayer(tell: exchange.Change(change:)),
   )
 }
 
@@ -1641,7 +1641,7 @@ fn tells_a_held_cast_ended(
 ) -> Bool {
   case effect {
     OwnEffect(step.Tell(
-      request: client_connection.TellBroadcast(
+      request: exchange.TellBroadcast(
         news: unit_news.PeerNews(news: HeldCastEnded(..), ..),
         ..,
       ),
@@ -1951,11 +1951,7 @@ fn events_told(
     case told {
       #(
         _,
-        client_connection.TellLanding(
-          to:,
-          landing: map_message.AllyEvent(event:),
-          ..,
-        ),
+        exchange.TellLanding(to:, landing: map_message.AllyEvent(event:), ..),
       ) -> Ok(#(unit_address.number(address: to), event))
       _ -> Error(Nil)
     }
@@ -2213,10 +2209,7 @@ pub fn a_creatures_blow_on_a_player_tells_each_caster_among_its_viewers_the_even
     list.filter(rule_support.effects_of(taken), fn(effect) {
       case effect {
         OwnEffect(step.Tell(
-          request: client_connection.TellLanding(
-            landing: map_message.AllyEvent(..),
-            ..,
-          ),
+          request: exchange.TellLanding(landing: map_message.AllyEvent(..), ..),
           ..,
         )) -> False
         _ -> True

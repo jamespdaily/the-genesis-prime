@@ -6,7 +6,7 @@
 //// The values are made by `genesis_prime/game/intent`, which reads a message's
 //// bytes and holds the one list of who takes each message.
 
-import genesis_prime/client_connection
+import genesis_prime/connection/client_refusal
 import genesis_prime/connection/frame
 import genesis_prime/game/dropped
 import genesis_prime/game/intent/reader
@@ -55,7 +55,7 @@ pub fn create_asked(
     Error(reader.CarrierHolds(message_id: whole.message_id)),
   )
   create_character.decode(whole.body)
-  |> client_connection.decoded(message_id: create_character.message_id)
+  |> client_refusal.decoded(message_id: create_character.message_id)
   |> result.map_error(fn(undecoded) { reader.NotDecoded(undecoded:) })
   |> result.map(fn(request) { CharacterCreateAsked(request:) })
 }

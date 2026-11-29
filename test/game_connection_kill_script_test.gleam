@@ -16,9 +16,9 @@
 
 import experience_support
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/objective
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/step.{type ConnectionStep}
 import gleam/list
 import gleam/set

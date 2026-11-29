@@ -6,10 +6,10 @@
 //// message to the same process arriving without it: a sender's messages arrive in order.
 
 import game_connection_support
-import genesis_prime/client_connection.{
+import genesis_prime/connection/registry.{type Registry}
+import genesis_prime/link/exchange.{
   ForUnit, SentByChat, SentByMove, TellChat, TellMove,
 }
-import genesis_prime/connection/registry.{type Registry}
 import genesis_prime/server
 import genesis_prime/shared/chat_tell
 import genesis_prime/step

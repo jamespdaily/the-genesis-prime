@@ -98,8 +98,6 @@ import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
 import genesis_prime/game/item_price
-import genesis_prime/game/player_life.{type Life}
-import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_trade.{
   type Effect, type Refusal, Declined, NoItemRow, Refuse, Send,
@@ -115,6 +113,7 @@ import genesis_prime/message/item_place.{type ItemPlace}
 import genesis_prime/message/vendor_sale.{type VendorSale} as vendor_sale_message
 import genesis_prime/message/vendor_sell_junk.{type VendorSellJunk} as vendor_sell_junk_message
 import genesis_prime/shared/item_property
+import genesis_prime/shared/unit_facts.{type Facts, type OwnLife}
 import genesis_prime/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
   type SessionEpoch, HeldItem, ItemsNotSaved, SaveRefused, Sold,
@@ -270,7 +269,7 @@ pub fn take(
   items items: List(HeldItem),
   currencies currencies: Currencies,
   opened opened: Option(vendor.Opened),
-  life life: Life,
+  life life: OwnLife,
   player player: interaction.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
@@ -384,8 +383,11 @@ fn in_range(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
-  let assert Ok(shown.Creature(talkable: shown.Talkable(place:, hit_radius:, ..))) =
-    dict.get(facts.units, window.unit_id)
+  let assert Ok(unit_facts.Creature(talkable: unit_facts.Talkable(
+    place:,
+    hit_radius:,
+    ..,
+  ))) = dict.get(facts.units, window.unit_id)
     as "vendor_trade.opened passed, so the vendor's unit is a shown creature"
   interaction.within(
     player:,

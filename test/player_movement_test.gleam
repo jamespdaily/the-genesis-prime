@@ -26,7 +26,7 @@
 ////   2.0 is 0x40000000 and -3.0 is 0xC0400000.
 
 import character_support
-import genesis_prime/client_connection.{Unwritten}
+import genesis_prime/connection/client_refusal.{Unwritten}
 import genesis_prime/game/character
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/movement.{

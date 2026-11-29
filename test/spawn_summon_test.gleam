@@ -24,12 +24,13 @@ import client_tables
 import fixture_tables
 import genesis_prime/game/start_place.{Facing}
 import genesis_prime/shared/creature_combat
+import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/rating
 import genesis_prime/shared/unit_fields
 import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/table/loader/store
 import genesis_prime/world_map/creature_faction
-import genesis_prime/world_map/spawn.{type Spawn, Spawn}
+import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/spawn_source.{Summoned}
 import gleam/dict

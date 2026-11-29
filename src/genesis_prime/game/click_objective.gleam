@@ -43,7 +43,6 @@ import genesis_prime/table/id.{Creature2Id, Quest2Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/quest2
 import genesis_prime/table/spell4_effects
-import genesis_prime/world_map/spawn
 import gleam/dict
 import gleam/list
 import gleam/set.{type Set}
@@ -110,7 +109,7 @@ fn players_of(
   let assert Ok(row) = quest2.get(tables:, id: Quest2Id(quest_id))
     as "a quest an objective is listed in has its Quest2 row"
   list.map(quest.allowed_factions(quest: row), fn(faction) {
-    case faction == spawn.exile_faction {
+    case faction == faction_level.exile_faction {
       True -> #(faction, "Exile")
       False -> #(faction, "Dominion")
     }

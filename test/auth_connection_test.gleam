@@ -22,14 +22,14 @@
 import connection_rule_support as support
 import frame_reader
 import game_client
-import genesis_prime/client_connection.{
-  type Answer, type Request, AskHandOff, FromHandOff,
-}
 import genesis_prime/connection/cipher
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/coverage/sent_message
 import genesis_prime/hand_off.{
   AlreadyHeld, GameToken, Holder, Kept, NoHolder, Put, SessionKey, Take, Taken,
+}
+import genesis_prime/link/exchange.{
+  type Answer, type Request, AskHandOff, FromHandOff,
 }
 import genesis_prime/login/auth_connection.{Settings}
 import genesis_prime/login/guid

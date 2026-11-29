@@ -53,10 +53,10 @@
 ////   the overlay in the 0x262 is built when `SeenBy` is taken, so a later change arrives
 ////   after it.
 
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/item_visual.{type ItemVisual}
 import genesis_prime/shared/look
 import genesis_prime/shared/unit_news

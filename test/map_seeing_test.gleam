@@ -21,6 +21,7 @@
 import connection_rule_support as support
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/map/message.{Join, Joined, Leave, Moved, SeenBy, UnseenBy} as map_message
+import genesis_prime/shared/server_clock
 import genesis_prime/shared/sight
 import genesis_prime/step.{
   type QuietServiceStep, Asked, CallerId, ConnectionId, LogError, OwnEvent,
@@ -418,7 +419,10 @@ pub fn joined_carries_the_origin_of_the_maps_clock_test() -> Nil {
   let assert [#(_, Joined(clock_origin_ms:, ..))] = support.replies(first)
   assert clock_origin_ms == started_at_ms
     as "the origin is the monotonic time the map started at, from which a connection stamps its unit's 0x262 and 0x638s"
-  assert map.server_time(origin_ms: clock_origin_ms, monotonic_ms: 5000 + 250)
+  assert server_clock.server_time(
+      origin_ms: clock_origin_ms,
+      monotonic_ms: 5000 + 250,
+    )
     == 250
     as "a connection reads the same clock from the origin"
 }
@@ -429,9 +433,15 @@ pub fn a_clock_past_2_to_the_32_ms_is_written_mod_2_to_the_32_test() -> Nil {
   // (opcode.0x638, schema.toml); a map 2^32 ms old is 49.7 days of one map's
   // life, and its clock then counts from 0 again.
   let wrap_ms = 4_294_967_296
-  assert map.server_time(origin_ms: 5000, monotonic_ms: 5000 + wrap_ms + 900)
+  assert server_clock.server_time(
+      origin_ms: 5000,
+      monotonic_ms: 5000 + wrap_ms + 900,
+    )
     == 900
-  assert map.server_time(origin_ms: 5000, monotonic_ms: 5000 + wrap_ms - 1)
+  assert server_clock.server_time(
+      origin_ms: 5000,
+      monotonic_ms: 5000 + wrap_ms - 1,
+    )
     == wrap_ms - 1
 }
 

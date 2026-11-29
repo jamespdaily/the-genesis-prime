@@ -6,10 +6,10 @@
 import ability_book_support
 import experience_support
 import game_connection_support as support
-import genesis_prime/client_connection.{type Request, FromMap}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/link/exchange.{type Request, FromMap}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/ability_points
 import genesis_prime/shared/loadout

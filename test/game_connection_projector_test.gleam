@@ -22,12 +22,10 @@ import connection_rule_support as support
 import departures_support
 import game_client
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{
-  type Request, AskStore, FromStore, TellMoved,
-}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{type Request, AskStore, FromStore, TellMoved}
 import genesis_prime/map/message.{ObjectsUnseen} as map_message
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/client_control_echoed.{ClientControlEchoed}
@@ -307,7 +305,7 @@ pub fn the_combat_projector_moves_the_player_to_warfare_woods_at_the_casts_end_t
     as "WorldLocation2 51615: the unit stands at Warfare Woods"
   assert told_the_map(steps:)
     == [
-      connection_support.map_tell(client_connection.TellReleased(
+      connection_support.map_tell(exchange.TellReleased(
         unit_id: departures_support.terminal_unit,
       )),
       connection_support.map_tell(TellMoved(
@@ -539,7 +537,7 @@ pub fn the_entrys_0x635_is_taken_without_a_warning_test() -> Nil {
 pub fn a_move_before_the_clients_terrain_is_ready_still_tells_the_map_ready_test() -> Nil {
   use <- owned_test.run(60_000)
   let expected = [
-    connection_support.map_tell(client_connection.TellReady(
+    connection_support.map_tell(exchange.TellReady(
       unit: connection_support.own_address(),
       seq: 1,
     )),

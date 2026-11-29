@@ -4,9 +4,7 @@
 //// the tells of news to the players who see the player.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{
-  type Bucket, type Link, type Request, AskStore, Asking, Done,
-}
+import genesis_prime/client_connection.{type Bucket, type Link}
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
@@ -29,6 +27,7 @@ import genesis_prime/game/world_entry
 import genesis_prime/game/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/game_settings.{type GameSettings}
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/exchange.{type Request, AskStore, Asking, Done}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message.{type Inbound} as map_message
 import genesis_prime/message/disconnect_reason.{
@@ -41,6 +40,7 @@ import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
+import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_report
@@ -172,11 +172,11 @@ pub fn held_plans_of(
 }
 
 /// What the character's rules read of the unit of `entered` at `now`: its picture, its life
-/// and its place (genesis_prime/game/shown `Facts`).
+/// and its place (genesis_prime/shared/unit_facts `Facts`).
 pub fn facts_of(
   entered entered: world_entry.Entered,
   now now: Now,
-) -> shown.Facts {
+) -> unit_facts.Facts {
   shown.facts(
     picture: entered.shown,
     life: entered.life,
@@ -192,7 +192,7 @@ pub fn event_facts_of(
   session session: Session,
   entered entered: world_entry.Entered,
   now now: Now,
-) -> shown.Facts {
+) -> unit_facts.Facts {
   case
     objective.reads_units(
       view: entered.copies.quests.view,
@@ -201,9 +201,9 @@ pub fn event_facts_of(
   {
     True -> facts_of(entered:, now:)
     False ->
-      shown.Facts(
+      unit_facts.Facts(
         units: dict.new(),
-        life: entered.life,
+        life: player_life.own(life: entered.life),
         place: movement.place(state: entered.movement),
       )
   }
@@ -433,7 +433,7 @@ pub fn to_client(
   inner inner: Frame,
 ) -> Effect(ConnectionEffect(Request)) {
   OwnEffect(
-    Write(client_connection.wrapped(
+    Write(encrypted_frame.must_wrap(
       GameWrapper,
       inner,
       game_link.cipher(session.linking),
@@ -474,7 +474,7 @@ pub fn misrouted(
   session session: Session,
   now now: Now,
   inner inner: Frame,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   end_for(session:, now:, text: game_link.misrouted_text(inner:))
 }
 
@@ -500,7 +500,7 @@ pub fn ask(
   now now: Now,
   request request: Request,
   before before: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   ask_within(
     session:,
     now:,
@@ -518,7 +518,7 @@ fn ask_within(
   request request: Request,
   before before: List(Effect(ConnectionEffect(Request))),
   within_ms within_ms: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(link, made) =
     client_connection.ask(session.link, now:, deadline_ms: within_ms, request:)
   Asking(Session(..session, link:), before, made)
@@ -576,7 +576,7 @@ pub fn broadcast(
 ) -> Effect(ConnectionEffect(Request)) {
   tells_the_map(
     entered:,
-    request: client_connection.TellBroadcast(
+    request: exchange.TellBroadcast(
       unit: entered.address,
       news: unit_news.PeerNews(unit_id: entered.unit_id, news:),
     ),
@@ -594,7 +594,7 @@ pub fn tells_the_landing(
 ) -> Effect(ConnectionEffect(Request)) {
   tells_the_map(
     entered:,
-    request: client_connection.TellLanding(unit: entered.address, to:, landing:),
+    request: exchange.TellLanding(unit: entered.address, to:, landing:),
   )
 }
 
@@ -624,7 +624,7 @@ pub fn tells_the_creature(
 ) -> Effect(ConnectionEffect(Request)) {
   tells_the_map(
     entered:,
-    request: client_connection.TellCreature(
+    request: exchange.TellCreature(
       from: entered.address,
       unit_id:,
       life:,
@@ -718,7 +718,7 @@ pub fn asking_character(
   request request: store.Request,
   before before: List(Effect(ConnectionEffect(Request))),
   within_ms within_ms: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   ask_within(
     session: Session(..session, status: Waiting(holder:, on: Asked(entered:))),
     now:,
@@ -737,11 +737,11 @@ pub fn asking_map(
   entered entered: world_entry.Entered,
   message message: map_message.Message,
   before before: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   ask(
     session: Session(..session, status: Waiting(holder:, on: Asked(entered:))),
     now:,
-    request: client_connection.AskMapRun(
+    request: exchange.AskMapRun(
       map: entered.map,
       incarnation: entered.incarnation,
       message:,
@@ -762,7 +762,7 @@ pub fn saving(
   then then: AfterSave,
   before before: List(Effect(ConnectionEffect(Request))),
   within_ms within_ms: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let rules = character_rules(session:, holder:, entered:)
   let #(state, pulled) =
     character_rule.step(
@@ -805,7 +805,7 @@ pub fn left(
   session session: Session,
   lines lines: List(Effect(ConnectionEffect(Request))),
   notice told: Option(DisconnectReason),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   Done(
     Session(
       ..session,
@@ -828,7 +828,7 @@ pub fn end_with(
   now now: Now,
   ending ending: character_message.Ending,
   within_ms within_ms: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let reason_line = case ending.log {
     Some(#(level, text)) -> [log(session:, level:, text:)]
     None -> []
@@ -889,7 +889,7 @@ pub fn told(
   reason reason: DisconnectReason,
   level level: step.LogLevel,
   text text: String,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   end_with(
     session:,
     now:,
@@ -906,7 +906,7 @@ pub fn told(
 pub fn stopped(
   session session: Session,
   now now: Now,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   end_with(
     session:,
     now:,
@@ -921,7 +921,7 @@ pub fn end_for(
   session session: Session,
   now now: Now,
   text text: String,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   end_with(
     session:,
     now:,

@@ -54,6 +54,7 @@ import genesis_prime/message/item_removed.{ItemRemoved}
 import genesis_prime/message/vendor_sale as vendor_sale_message
 import genesis_prime/message/vendor_sell_junk
 import genesis_prime/shared/creature_combat.{type Hostile, Hostile}
+import genesis_prime/shared/player_faction
 import genesis_prime/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/store.{type HeldItem, HeldItem}
 import genesis_prime/table/game_formula
@@ -199,10 +200,10 @@ fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
     items: scene.items,
     currencies: scene.credits,
     opened: scene.opened,
-    life: scene.life,
+    life: player_life.own(life: scene.life),
     player: Player(
       race_id: id.RaceId(1),
-      faction: shown.Dominion,
+      faction: player_faction.Dominion,
       place: connection_support.entry_place(),
     ),
     facts: facts_support.at(picture: scene.picture, now_ms: 0),

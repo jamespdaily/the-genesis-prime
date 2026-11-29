@@ -168,7 +168,7 @@ fn taken_with(
 ) -> Result(Taken, inventory.Refusal) {
   inventory.take(
     items: items,
-    life: life,
+    life: player_life.own(life:),
     tables: fixture_tables.shared(),
     wearer: wearer,
     bag_slots: bag_slots,
@@ -690,7 +690,7 @@ fn split_taken(
 ) -> Result(Taken, inventory.Refusal) {
   inventory.take(
     items: items,
-    life: life,
+    life: player_life.own(life:),
     tables: fixture_tables.shared(),
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,
@@ -707,7 +707,7 @@ fn delete_taken(
 ) -> Result(Taken, inventory.Refusal) {
   inventory.take(
     items: items,
-    life: player_life_support.alive(),
+    life: player_life.own(life: player_life_support.alive()),
     tables: fixture_tables.shared(),
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,
@@ -1364,7 +1364,7 @@ pub fn a_prerequisite_row_the_tables_lack_ends_the_move_and_the_log_names_it_tes
   let assert Error(refusal) =
     inventory.take(
       items: with_spare(77_689),
-      life: player_life_support.alive(),
+      life: player_life.own(life: player_life_support.alive()),
       tables: tables_without(table: "Prerequisite", id: 39_240),
       wearer: equip_requirement_support.engineer(),
       bag_slots: 0,

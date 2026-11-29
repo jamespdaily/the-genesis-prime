@@ -47,13 +47,13 @@
 //// - **A player not held in the world** (a save, a leave) takes no change: its
 ////   properties go with its `Entered`.
 
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties

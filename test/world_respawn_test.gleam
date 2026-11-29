@@ -15,8 +15,8 @@
 
 import ask_support
 import driven_time
-import genesis_prime/client_connection.{ForUnit, SentByFoe}
 import genesis_prime/game/start_place
+import genesis_prime/link/exchange.{ForUnit, SentByFoe}
 import genesis_prime/map/message as map_message
 import genesis_prime/service
 import genesis_prime/shared/creature_path
@@ -252,9 +252,8 @@ pub fn two_ring_players_are_both_aggroed_by_the_life_that_replaces_their_killed_
       list.filter_map(heard, fn(message) {
         case message {
           ForUnit(sent: SentByFoe(Threatened(unit_id:, ..)), ..) -> Ok(unit_id)
-          ForUnit(..)
-          | client_connection.SentBySessions(..)
-          | client_connection.SentByChat(..) -> Error(Nil)
+          ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+            Error(Nil)
         }
       })
     assert threatened == [beast.unit_id]

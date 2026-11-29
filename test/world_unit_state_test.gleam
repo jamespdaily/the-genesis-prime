@@ -25,11 +25,11 @@
 import driven_time
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Message, ForUnit, SentByPeer}
 
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/start_place
+import genesis_prime/link/exchange.{type Message, ForUnit, SentByPeer}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/message/cast_result
@@ -195,9 +195,8 @@ fn state_news(unit_id unit_id: Int) -> fn(Message) -> Result(StateNews, Nil) {
       )
         if from == unit_id
       -> Ok(Ended(number:))
-      ForUnit(..)
-      | client_connection.SentBySessions(..)
-      | client_connection.SentByChat(..) -> Error(Nil)
+      ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+        Error(Nil)
     }
   }
 }

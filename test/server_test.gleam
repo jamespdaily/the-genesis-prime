@@ -20,7 +20,7 @@
 
 import ask_support
 import driven_time
-import genesis_prime/client_connection.{AskMap, TellChat, TellMoved}
+import genesis_prime/link/exchange.{AskMap, TellChat, TellMoved}
 import genesis_prime/map/message as map_message
 import genesis_prime/server
 import genesis_prime/service

@@ -16,7 +16,7 @@
 ////   id must put the key and the holder of the id the client keeps.
 //// - **The account name** is read and not compared (`gaps`).
 
-import genesis_prime/client_connection.{type Unwritten}
+import genesis_prime/connection/client_refusal.{type Unwritten}
 import genesis_prime/gap
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/game_hello_reply.{type GameHelloReply}
@@ -39,7 +39,7 @@ pub type Refusal {
 /// writes, before the hand-off is asked.
 pub fn written(reply reply: GameHelloReply) -> Result(Nil, Refusal) {
   use Nil <- result.try(
-    client_connection.written(
+    client_refusal.written(
       message_id: game_hello_reply.message_id,
       field: "the 64-bit value",
       value: reply.zero,
@@ -47,7 +47,7 @@ pub fn written(reply reply: GameHelloReply) -> Result(Nil, Refusal) {
     )
     |> result.map_error(NotWritten),
   )
-  client_connection.written(
+  client_refusal.written(
     message_id: game_hello_reply.message_id,
     field: "the last value",
     value: reply.three,
@@ -69,7 +69,7 @@ pub fn names_handed_off(
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
-    NotWritten(unwritten:) -> client_connection.describe_unwritten(unwritten:)
+    NotWritten(unwritten:) -> client_refusal.describe_unwritten(unwritten:)
     AccountNotHandedOff(
       named: store.AccountId(named),
       handed_off: store.AccountId(handed_off),

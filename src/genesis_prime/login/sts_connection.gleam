@@ -66,11 +66,13 @@
 ////   in the state and are taken once the answer comes.
 
 import genesis_prime/client_connection.{
-  type Answer, type Bucket, type Link, type Request, AskHandOff, AskStore,
-  Asking, Bytes, Connect, Continue, Done, FromHandOff, FromMap, FromSessions,
-  FromStore, Otherwise,
+  type Bucket, type Link, Bytes, Connect, Otherwise,
 }
 import genesis_prime/hand_off.{GameToken, Holder, Put}
+import genesis_prime/link/exchange.{
+  type Answer, type Request, AskHandOff, AskStore, Asking, Continue, Done,
+  FromHandOff, FromMap, FromSessions, FromStore,
+}
 import genesis_prime/login/guid.{type Guid}
 import genesis_prime/login/rc4
 import genesis_prime/login/srp
@@ -336,7 +338,7 @@ fn handle(
   session session: Session,
   now now: Now,
   request request: sts_wire.Request,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case sts_message.decode(request) {
     Error(UnknownCommand(protocol:, command:)) ->
       Continue(session, [
@@ -362,7 +364,7 @@ fn transact(
   now now: Now,
   sequence sequence: Int,
   transaction transaction: sts_message.Transaction,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case session.status, transaction {
     AwaitingLoginStart, LoginStart(login_name:, ..) ->
       ask(
@@ -482,10 +484,7 @@ fn request_name(transaction: sts_message.Transaction) -> String {
 }
 
 /// A request the client never sends at that point ends the connection.
-fn out_of_order(
-  session: Session,
-  name: String,
-) -> client_connection.Handled(Session) {
+fn out_of_order(session: Session, name: String) -> exchange.Handled(Session) {
   Done(session, [
     log(
       session:,
@@ -518,7 +517,7 @@ fn ask(
   session session: Session,
   now now: Now,
   request request: Request,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(link, made) =
     client_connection.ask(
       session.link,
@@ -538,7 +537,7 @@ fn prove(
   account account: Account,
   challenge challenge: srp.Challenge,
   key_data key_data: BitArray,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case srp.prove(challenge:, key_data:) {
     Ok(srp.Proven(session_key:, server_key_data:)) ->
       case session.pending {
@@ -587,10 +586,7 @@ fn prove(
   }
 }
 
-fn end_for(
-  session: Session,
-  reason: String,
-) -> client_connection.Handled(Session) {
+fn end_for(session: Session, reason: String) -> exchange.Handled(Session) {
   Done(session, [log(session:, level: LogError, text: reason), Stop])
 }
 
@@ -602,7 +598,7 @@ fn refusal(sequence: Int, code: Int) -> BitArray {
 fn answered(
   session session: Session,
   outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case session.status {
     FindingAccount(sequence:) -> found(session:, sequence:, outcome:)
     Proven(account:, ciphers:, stage: KeepingToken(sequence:, token:)) ->
@@ -622,7 +618,7 @@ fn found(
   session session: Session,
   sequence sequence: Int,
   outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case outcome {
     step.Answer(FromStore(ForLogin(AccountFound(account:)))) -> {
       let #(link, secret) = client_connection.draw(session.link, 32)
@@ -695,7 +691,7 @@ fn timed_out(
   session session: Session,
   sequence sequence: Int,
   what what: String,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   Continue(Session(..session, status: AwaitingLoginStart), [
     log(
       session:,
@@ -717,7 +713,7 @@ fn kept(
   token token: Guid,
   ciphers ciphers: Ciphers,
   outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let timed_out = fn(what) {
     // Error 42, "finish timeout", ciphered, and a warning; the client may
     // send LoginFinish again.

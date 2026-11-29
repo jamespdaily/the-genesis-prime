@@ -24,9 +24,9 @@
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support
-import genesis_prime/client_connection.{type Answer, type Message, type Request}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/link/exchange.{type Answer, type Message, type Request}
 import genesis_prime/message/float32
 import genesis_prime/message/player_health.{PlayerHealth}
 import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}

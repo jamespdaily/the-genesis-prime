@@ -19,7 +19,7 @@
 ////   `Asked`).
 //// - **A row has one owner** (the link, the unit, the character, or the
 ////   character after the unit), and the owner is the one the intents' shared
-////   list gives the message (genesis_prime/game/intent/reader `owner_of`; the
+////   list gives the message (genesis_prime/game/intent `owner_of`; the
 ////   routing test reads every row against it).
 //// - **The stages** are where the connection is when a message is taken: before
 ////   the hello reply, in character select, or with the player in the world. In
@@ -35,7 +35,7 @@
 ////   player in the world, and 0x241 on its own in character select and in the
 ////   world.
 
-import genesis_prime/client_connection
+import genesis_prime/connection/client_refusal
 import genesis_prime/game/quest_turn_in
 import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_sale
@@ -197,7 +197,7 @@ pub type Owner {
   /// The unit's rule, from the unit's own state.
   Unit
   /// The character's rule. The connection gives every character rule the facts of the unit
-  /// as they stand (`shown.Facts`: the units, the player's life and its place), so a row's
+  /// as they stand (`unit_facts.Facts`: the units, the player's life and its place), so a row's
   /// `reads` names what the rule may read and a code rule checks it (`code_rule/import_rule`, row `UnitFacts`).
   Character
   /// The character's rule for a message that reads the unit's facts: the unit takes it
@@ -744,8 +744,8 @@ const send_kinds = [3, 11, 19]
 /// connection, so one set serves both stages.
 pub fn send_kind_written(
   send_kind send_kind: Int,
-) -> Result(Nil, client_connection.Unwritten) {
-  client_connection.written(
+) -> Result(Nil, client_refusal.Unwritten) {
+  client_refusal.written(
     message_id: world_message.message_id,
     field: "the kind",
     value: send_kind,

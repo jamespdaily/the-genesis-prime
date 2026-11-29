@@ -17,7 +17,6 @@
 ////   taken in `connection`); `Completing` is the one that asks, at the end of each input.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{type Handled, type Request}
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/departures
@@ -25,6 +24,7 @@ import genesis_prime/game/objective
 import genesis_prime/game/quest_advance
 import genesis_prime/game/target_group
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Handled, type Request}
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, OwnEffect, StartTimer,
 }

@@ -20,7 +20,7 @@ import code_rule/source.{type SourceFile}
 import gleam/list
 import gleam/string
 
-const connection = "genesis_prime/client_connection"
+const connection = "genesis_prime/link/exchange"
 
 const news = "genesis_prime/shared/unit_news"
 

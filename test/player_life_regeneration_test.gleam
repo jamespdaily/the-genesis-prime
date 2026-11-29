@@ -29,6 +29,7 @@ import genesis_prime/game/player_life.{
   type Effect, type Life, CancelTimer, OwnCombatState, OwnHealth, OwnShield,
   Regeneration, StartTimer, ToClient, ToViewers,
 }
+import genesis_prime/game/resurrection
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{TimerId}
@@ -221,7 +222,7 @@ pub fn the_dead_regenerate_neither_and_coming_back_arms_nothing_test() -> Nil {
     player_life.timer_fired(life: dead, timer: player_life_support.shield_timer)
   assert still == dead && none == [] as "nor does a shield tick"
   let assert Ok(#(alive, back)) =
-    player_life.take(
+    resurrection.take(
       life: dead,
       chosen: intent_support.resurrection(body: message_support.choice_body(
         unit_id: player_life_support.own_unit,

@@ -1,7 +1,7 @@
 //// What a player's worn items give, as a value both the character and the unit hold
 //// (the Design of #1483, 4.3): the character works it out from the held items
-//// (genesis_prime/game/gear `of_items`) and the unit holds the copy it reads. Types only:
-//// the rules that make and read it are genesis_prime/game/gear's.
+//// (genesis_prime/shared/gear `of_items`) and the unit holds the copy it reads. Types only:
+//// the rules that make and read it are genesis_prime/shared/gear's.
 
 import genesis_prime/message/item_visual.{type ItemVisual}
 import genesis_prime/shared/item_property.{

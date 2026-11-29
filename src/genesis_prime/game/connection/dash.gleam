@@ -5,13 +5,13 @@
 //// rule gives. The client moves itself and reports the move in 0x637, so no viewer is
 //// told here.
 
-import genesis_prime/client_connection.{Continue}
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/dash
 import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{Continue}
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{type Now, LogWarning}
 
@@ -22,7 +22,7 @@ pub fn take_message(
   now now: Now,
   entered entered: world_entry.Entered,
   direction direction: Int,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case
     dash.take(
       dashes: dash.dashes(tables: session.settings.tables),

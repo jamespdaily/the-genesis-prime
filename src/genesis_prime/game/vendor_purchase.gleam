@@ -87,9 +87,7 @@ import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
 import genesis_prime/game/item_expiry
-import genesis_prime/game/player_life.{type Life}
 import genesis_prime/game/random_stat
-import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor.{type Vendors}
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/vendor_trade.{
@@ -99,6 +97,7 @@ import genesis_prime/gap
 import genesis_prime/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/message/vendor_purchase.{type VendorPurchase} as vendor_purchase_message
 import genesis_prime/shared/item_property
+import genesis_prime/shared/unit_facts.{type Facts, type OwnLife}
 import genesis_prime/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
   type SessionEpoch, ItemsNotSaved, SaveRefused,
@@ -212,7 +211,7 @@ pub fn take(
   items items: List(HeldItem),
   currencies currencies: Currencies,
   opened opened: Option(vendor.Opened),
-  life life: Life,
+  life life: OwnLife,
   player player: interaction.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
@@ -258,7 +257,7 @@ pub fn take_back(
   currencies currencies: Currencies,
   opened opened: Option(vendor.Opened),
   buyback buyback: Buyback,
-  life life: Life,
+  life life: OwnLife,
   player player: interaction.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,

@@ -26,11 +26,11 @@ import connection_rule_support as support
 import departures_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/routing
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message.{ObjectsSeen}
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/cast_result
@@ -324,9 +324,7 @@ fn survivor_appears(
   unit_id unit_id: Int,
   gap gap: Float,
   hostile_to hostile_to: creature_combat.Hostile,
-) -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
-) {
+) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   connection_support.creature_appears(
     unit_id:,
     creature_id: survivor,
@@ -373,7 +371,7 @@ fn pressed(
   state state: game_connection.State,
   unit_id unit_id: Int,
   at ms: Int,
-) -> step.ConnectionStep(client_connection.Request) {
+) -> step.ConnectionStep(exchange.Request) {
   connection_support.at(
     state:,
     ms:,

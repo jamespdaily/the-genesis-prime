@@ -9,9 +9,8 @@
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/interaction
-import genesis_prime/game/player_life
-import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor
+import genesis_prime/shared/unit_facts.{type Facts, type OwnLife}
 import genesis_prime/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/table/id.{type Item2Id}
 import genesis_prime/table/loader/store as table_store
@@ -79,7 +78,7 @@ pub fn opened(
   trade trade: Trade,
   label label: String,
   opened opened: Option(vendor.Opened),
-  life life: player_life.Life,
+  life life: OwnLife,
   player player: interaction.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
@@ -177,12 +176,12 @@ pub fn refused_when_dead(
   key key: String,
   text text: String,
   code code: Int,
-  life life: player_life.Life,
+  life life: OwnLife,
   logged logged: Set(String),
 ) -> Result(Nil, Declined) {
-  case player_life.state(life:) {
-    player_life.Alive -> Ok(Nil)
-    player_life.Dead -> {
+  case life.dead {
+    False -> Ok(Nil)
+    True -> {
       let #(level, logged) = interaction.log_level(key:, logged:)
       Error(Declined(effects: [Log(level:, text:), Refuse(code:)], logged:))
     }

@@ -14,10 +14,10 @@
 import cast_struck_support
 import driven_time
 import game_connection_support
-import genesis_prime/client_connection.{
+import genesis_prime/game/strike
+import genesis_prime/link/exchange.{
   type Message, ForUnit, SentByKill, SentByPeer, SentByTarget,
 }
-import genesis_prime/game/strike
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell.{type Answered, Landed, Refused}
@@ -74,9 +74,8 @@ fn heard_kind(message: Message) -> Result(String, Nil) {
       Ok("health")
     ForUnit(sent: SentByPeer(PeerNews(news: unit_news.Died, ..)), ..) ->
       Ok("death")
-    ForUnit(..)
-    | client_connection.SentBySessions(..)
-    | client_connection.SentByChat(..) -> Error(Nil)
+    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+      Error(Nil)
   }
 }
 
@@ -84,9 +83,8 @@ fn heard_kind(message: Message) -> Result(String, Nil) {
 fn answered_of(message: Message) -> Result(Answered, Nil) {
   case message {
     ForUnit(sent: SentByTarget(answered:), ..) -> Ok(answered)
-    ForUnit(..)
-    | client_connection.SentBySessions(..)
-    | client_connection.SentByChat(..) -> Error(Nil)
+    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+      Error(Nil)
   }
 }
 

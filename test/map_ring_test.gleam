@@ -18,9 +18,9 @@ import connection_rule_support as support
 import genesis_prime/game/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/creature_combat.{Hostile}
+import genesis_prime/shared/creature_spawn.{Spawn}
 import genesis_prime/step.{LogError, OwnEvent, Told}
 import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/spawn.{Spawn}
 import genesis_prime/world_map/unit_address
 import gleam/list
 import inbound_support

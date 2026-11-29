@@ -6,11 +6,11 @@
 
 import connection_rule_support as rule_support
 import game_connection_support as support
-import genesis_prime/client_connection.{
+import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{
   ForUnit, FromMap, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
   SentByPeer,
 }
-import genesis_prime/game/connection as game_connection
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/message/item_visual.{ItemVisual}
 import genesis_prime/server
@@ -104,7 +104,7 @@ fn kinds() -> List(#(String, map_message.Outgoing)) {
 }
 
 /// The address a message was sent to, as the host's message names it.
-fn named(message: client_connection.Message) -> Result(UnitAddress, Nil) {
+fn named(message: exchange.Message) -> Result(UnitAddress, Nil) {
   case message {
     ForUnit(address:, ..) -> Ok(address)
     _ -> Error(Nil)
@@ -138,11 +138,7 @@ pub fn a_delivered_message_names_the_address_it_was_sent_to_for_each_kind_test()
 /// One kind of what a connection is sent (`StaySent`): its name, the messages sent first for
 /// the player's present address to show what the kind acts on, and the message.
 type Kind {
-  Kind(
-    name: String,
-    first: List(client_connection.StaySent),
-    sent: client_connection.StaySent,
-  )
+  Kind(name: String, first: List(exchange.StaySent), sent: exchange.StaySent)
 }
 
 /// A kind of each of the `StaySent` messages a connection takes, for a player that is unit
@@ -551,7 +547,7 @@ pub fn a_connection_takes_its_address_from_joined_and_drops_a_message_for_anothe
         answered: support.answer(
           state: waiting,
           taken: joining,
-          outcome: step.Answer(client_connection.FromMap(answer)),
+          outcome: step.Answer(exchange.FromMap(answer)),
         ),
         arrived: [fn(state) { support.feed(state, event) }],
       )
@@ -561,7 +557,7 @@ pub fn a_connection_takes_its_address_from_joined_and_drops_a_message_for_anothe
     support.answer(
       state: waiting,
       taken: joining,
-      outcome: step.Answer(client_connection.FromMap(answer)),
+      outcome: step.Answer(exchange.FromMap(answer)),
     )
   let for_another_address =
     entered_with(support.for_unit(

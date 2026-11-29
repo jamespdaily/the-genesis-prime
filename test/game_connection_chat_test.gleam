@@ -8,14 +8,14 @@ import connection_rule_support as support
 import creature_news_support
 import game_client
 import game_connection_support
-import genesis_prime/client_connection.{
-  type Answer, type Message, type Request, ForUnit, FromMap, FromStore,
-  SentByPeer,
-}
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/limited_action_set
+import genesis_prime/link/exchange.{
+  type Answer, type Message, type Request, ForUnit, FromMap, FromStore,
+  SentByPeer,
+}
 import genesis_prime/map/message.{
   CreatureRefused, Left, NoPlayerHere, NotSummoned, SeenBy, Summoned,
 } as map_message
@@ -69,7 +69,7 @@ fn chat_tells(
 ) -> List(#(step.Address, chat_tell.Tell)) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(to:, request: client_connection.TellChat(tell:))) ->
+      OwnEffect(step.Tell(to:, request: exchange.TellChat(tell:))) ->
         Ok(#(to, tell))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -86,7 +86,7 @@ fn said_to_the_map(
     case effect {
       OwnEffect(step.Tell(
         to: step.Map(..),
-        request: client_connection.TellSay(unit:, said:),
+        request: exchange.TellSay(unit:, said:),
       )) -> Ok(#(unit, said))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -202,7 +202,7 @@ pub fn a_said_tell_writes_a_0x1c8_with_the_player_in_the_world_test() -> Nil {
       game_connection_support.in_world(),
       game_connection_support.for_unit(
         game_connection_support.own_address(),
-        client_connection.SentByLine(said),
+        exchange.SentByLine(said),
       ),
     )
   assert game_connection_support.written_ids(taken) == [0x01C8]
@@ -232,7 +232,7 @@ pub fn a_line_queued_across_a_same_run_re_entry_is_dropped_by_the_stay_fence_tes
         again,
         game_connection_support.for_unit(
           address,
-          client_connection.SentByLine(a_said_line()),
+          exchange.SentByLine(a_said_line()),
         ),
       )
     game_connection_support.written_ids(taken)
@@ -276,7 +276,7 @@ pub fn a_line_for_the_viewers_stay_that_arrives_during_the_place_save_is_written
             state,
             game_connection_support.for_unit(
               game_connection_support.own_address(),
-              client_connection.SentByLine(a_said_line()),
+              exchange.SentByLine(a_said_line()),
             ),
           )
         },
@@ -292,13 +292,13 @@ pub fn a_chat_tell_with_no_player_in_the_world_is_dropped_and_the_connection_goe
     [
       #(
         "a zone line sent as a chat tell",
-        OwnEvent(Woken(client_connection.SentByChat(a_zone_line()))),
+        OwnEvent(Woken(exchange.SentByChat(a_zone_line()))),
       ),
       #(
         "a Said line sent for the stay",
         game_connection_support.for_unit(
           game_connection_support.own_address(),
-          client_connection.SentByLine(a_said_line()),
+          exchange.SentByLine(a_said_line()),
         ),
       ),
     ],
@@ -573,7 +573,7 @@ pub fn a_zone_line_told_to_a_connection_after_its_camp_writes_nothing_test() -> 
   let #(_, taken) =
     game_connection_support.feed(
       left,
-      OwnEvent(Woken(client_connection.SentByChat(tell))),
+      OwnEvent(Woken(exchange.SentByChat(tell))),
     )
   assert game_connection_support.written_ids(taken) == []
     && chat_tells(taken) == []
@@ -650,7 +650,7 @@ fn whisper_message(
 fn incoming_whisper(whisper: Int) -> Event(ConnectionEvent(Message, Answer)) {
   OwnEvent(
     Woken(
-      client_connection.SentByChat(chat_tell.Whisper(
+      exchange.SentByChat(chat_tell.Whisper(
         whisper:,
         speaker: chat_tell.Speaker(
           realm_id: 1,
@@ -697,7 +697,7 @@ pub fn a_0x1d4_in_the_world_watches_the_targets_name_and_tells_through_that_watc
     Watch(watch, target),
     OwnEffect(step.TellWatched(
       watch: told_through,
-      request: client_connection.TellChat(chat_tell.Whisper(
+      request: exchange.TellChat(chat_tell.Whisper(
         whisper: 1,
         from: ConnectionId(1),
         ..,
@@ -1118,7 +1118,7 @@ pub fn a_level_the_map_refused_is_a_system_line_naming_it_and_the_player_goes_on
       game_connection_support.in_world_with_dev_commands(),
       game_connection_support.chat_line_message(4, "!summon 73465 102"),
     )
-  let assert client_connection.AskMapRun(map: _, message:, ..) =
+  let assert exchange.AskMapRun(map: _, message:, ..) =
     game_connection_support.ask_request(taken)
   let #(map_state, _) =
     game_connection_support.mapped(
@@ -1379,7 +1379,7 @@ pub fn with_the_setting_on_a_summon_line_starts_the_creature_at_the_players_plac
   assert game_connection_support.ask_request(asked)
     == game_connection_support.summon_asked(73_465, None)
     as "the line asks the player's map run, as one"
-  let assert client_connection.AskMapRun(message:, ..) =
+  let assert exchange.AskMapRun(message:, ..) =
     game_connection_support.ask_request(asked)
   let #(map_state, summoned) =
     map.step(

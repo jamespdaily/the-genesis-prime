@@ -26,7 +26,7 @@
 //// - **The unit** is the map's: it builds the player's unit when it takes the
 ////   player (genesis_prime/world_map/map), with the body's visuals and the loadout,
 ////   and answers 0x262's record and the typed loadout. `joined` works out the gear
-////   from the items the character holds at location 0 (genesis_prime/game/gear), which
+////   from the items the character holds at location 0 (genesis_prime/shared/gear), which
 ////   `Entered` keeps, writes its item visuals and properties into the record, and sends
 ////   it with the health the player enters at as stat 0. A level the tables have no Base
 ////   Health row for is `GearFault`: the connection is ended with an error. A play enters at the health its last save kept,
@@ -155,7 +155,6 @@ import genesis_prime/game/copies
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/departures
 import genesis_prime/game/experience
-import genesis_prime/game/gear.{type Gear}
 import genesis_prime/game/held_changes
 import genesis_prime/game/inventory
 import genesis_prime/game/limited_action_set
@@ -189,6 +188,7 @@ import genesis_prime/shared/amp_spec
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/copy.{Revisions}
+import genesis_prime/shared/gear.{type Gear}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look

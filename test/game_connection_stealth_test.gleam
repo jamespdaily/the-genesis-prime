@@ -27,9 +27,9 @@
 import cast_support
 import connection_rule_support
 import game_connection_support as support
-import genesis_prime/client_connection.{type Request, FromMap, FromStore}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{type Request, FromMap, FromStore}
 import genesis_prime/map/message.{Left, SeenBy}
 import genesis_prime/message/combat_log
 import genesis_prime/message/combat_log_entry
@@ -108,7 +108,7 @@ fn assert_the_change_comes_before_the_map_tell(
 fn stealth_told(
   stealthed stealthed: Bool,
 ) -> step.Effect(step.ConnectionEffect(Request)) {
-  support.map_tell(request: client_connection.TellStealthChanged(
+  support.map_tell(request: exchange.TellStealthChanged(
     unit: support.own_address(),
     stealthed:,
   ))
@@ -211,7 +211,7 @@ pub fn a_go_that_ends_the_stealth_writes_0x811_then_0x8f5_and_tells_each_viewer_
 /// A creature's strike of 0 on the tests' player, a blow that lowers neither its health
 /// nor its shield.
 fn harmless_strike() -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
+  step.ConnectionEvent(exchange.Message, exchange.Answer),
 ) {
   support.foe(
     strike_tell.Attacks(

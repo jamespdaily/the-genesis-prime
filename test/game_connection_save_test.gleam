@@ -6,10 +6,10 @@
 import connection_rule_support as support
 import game_client
 import game_connection_support
-import genesis_prime/client_connection.{type Answer, type Message, FromStore}
 import genesis_prime/connection/frame
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/start_place.{Facing}
+import genesis_prime/link/exchange.{type Answer, type Message, FromStore}
 import genesis_prime/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }

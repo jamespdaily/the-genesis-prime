@@ -4,7 +4,7 @@
 //// world and the save timer.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{type Request, AskMap, AskStore, Continue}
+import genesis_prime/client_connection
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/camp
 import genesis_prime/game/character_ask.{Camped, Playing}
@@ -18,6 +18,7 @@ import genesis_prime/game/deadline_timer
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Request, AskMap, AskStore, Continue}
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type TimerId, LogWarning,
   OwnEffect, StartTimer, Watch,
@@ -90,7 +91,7 @@ pub fn carry_out(
   now now: Now,
   effects effects: List(Decided),
   written written: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case effects {
     [] -> Continue(session, list.reverse(written))
     [ToClient(frame:), ..rest] ->

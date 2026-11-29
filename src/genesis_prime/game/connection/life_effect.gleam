@@ -5,13 +5,13 @@
 //// a change of the player's properties by genesis_prime/game/connection/properties;
 //// both turn the life's effects into the connection's here.
 
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/hit_radius
 import genesis_prime/step.{

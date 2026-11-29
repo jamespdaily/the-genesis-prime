@@ -3,10 +3,8 @@
 //// expected values are in the tests, each from the client's rows.
 
 import game_connection_support as support
-import genesis_prime/client_connection.{
-  type Request, AskStore, FromMap, SentByKill,
-}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{type Request, AskStore, FromMap, SentByKill}
 import genesis_prime/map/message.{Left}
 import genesis_prime/message/experience_gained.{type ExperienceGained}
 import genesis_prime/message/unit_stat_change

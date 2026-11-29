@@ -12,8 +12,8 @@
 ////   the map holds in sight of it.
 
 import driven_time
-import genesis_prime/client_connection.{type Message, ForUnit, SentByMap}
 import genesis_prime/connection/registry
+import genesis_prime/link/exchange.{type Message, ForUnit, SentByMap}
 import genesis_prime/map/message as map_message
 import genesis_prime/server
 import genesis_prime/step
@@ -28,9 +28,8 @@ fn seen_by(messages: List(Message)) -> List(UnitAddress) {
   list.filter_map(messages, fn(message) {
     case message {
       ForUnit(sent: SentByMap(map_message.SeenBy(by:, ..)), ..) -> Ok(by)
-      ForUnit(..)
-      | client_connection.SentBySessions(..)
-      | client_connection.SentByChat(..) -> Error(Nil)
+      ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+        Error(Nil)
     }
   })
 }

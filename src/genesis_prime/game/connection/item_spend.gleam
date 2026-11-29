@@ -27,7 +27,7 @@
 ////   casting), which this module cannot import: casting asks this module to start the spend.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{type Request, Continue}
+import genesis_prime/client_connection
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/character as connection_character
@@ -36,6 +36,7 @@ import genesis_prime/game/copies
 import genesis_prime/game/inventory
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/shared/item_property
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import gleam/list
@@ -61,7 +62,7 @@ pub fn pressed(
   press press: cast_state.ItemPress,
   start start: cast_state.ActivationStart,
   release release: Release,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let tables = session.settings.tables
   let assert Ok(item) =
     inventory.held_at(items: entered.copies.items, place: press.place)

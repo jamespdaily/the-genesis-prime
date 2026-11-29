@@ -20,21 +20,21 @@ import cast_support
 import client_tables
 import fixture_tables
 import game_connection_support
-import genesis_prime/client_connection.{type Request, FromMap}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/character
 import genesis_prime/game/connection/casting
 import genesis_prime/game/copies
-import genesis_prime/game/gear
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Request, FromMap}
 import genesis_prime/message/ability_tier.{AbilityTier}
 import genesis_prime/message/ability_tiers
 import genesis_prime/message/action_set
 import genesis_prime/message/action_shortcut.{ActionShortcut}
 import genesis_prime/message/innate_index_set.{InnateIndexSet}
+import genesis_prime/shared/gear
 import genesis_prime/shared/spell_plan
 import genesis_prime/step.{LogWarning}
 import genesis_prime/store.{type HeldItem}

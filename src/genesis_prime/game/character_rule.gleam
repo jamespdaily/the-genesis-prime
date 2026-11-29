@@ -58,7 +58,6 @@ import genesis_prime/game/equip_requirement
 import genesis_prime/game/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
-import genesis_prime/game/gear
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
@@ -67,13 +66,11 @@ import genesis_prime/game/item_expiry
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/movement
 import genesis_prime/game/objective.{type ScriptRows}
-import genesis_prime/game/player_life
 import genesis_prime/game/quest
 import genesis_prime/game/quest_advance
 import genesis_prime/game/quest_log
 import genesis_prime/game/quest_turn_in
 import genesis_prime/game/reward_property
-import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group
 import genesis_prime/game/tutorial.{type Chain}
@@ -94,13 +91,16 @@ import genesis_prime/shared/copy.{
   BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
   QuestsChanged,
 }
+import genesis_prime/shared/gear
 import genesis_prime/shared/item_property
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/loadout.{type Loadout}
+import genesis_prime/shared/player_faction
 import genesis_prime/shared/prerequisite.{Factions}
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
 import genesis_prime/shared/top_zone
+import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report
 import genesis_prime/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
@@ -888,7 +888,7 @@ fn forwarded(
   now now: Now,
   seq seq: Int,
   intent intent: intent_character.Intent,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   case intent {
     intent_character.ActionSetSaved(save:) ->
@@ -920,7 +920,7 @@ fn bars_saved(
   rules rules: Rules,
   seq seq: Int,
   save save: ActionSetSave,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   let tables = rules.tables
   let level = state.loaded.level
@@ -930,8 +930,8 @@ fn bars_saved(
       class_id: state.loaded.class_id,
       points_total: ability_points.total(tables:, level:),
       book: ability_book.book(tables:, loadout: rules.loadout, level:),
-      dead: player_life.state(life: facts.life) == player_life.Dead,
-      in_combat: player_life.in_combat(life: facts.life),
+      dead: facts.life.dead,
+      in_combat: facts.life.in_combat,
     )
   let #(saved, effects) =
     limited_action_set.take(
@@ -1193,7 +1193,7 @@ fn event_taken(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   event event: character_message.Event,
 ) -> #(State, List(Out)) {
   case event {
@@ -1313,7 +1313,7 @@ fn counted_by(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   event event: objective.Event,
 ) -> #(State, Told) {
   advanced_by(state:, rules:, now:, facts:, advancing: fn(log) {
@@ -1333,7 +1333,7 @@ fn advanced_by(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   advancing advancing: fn(quest_log.QuestLog) -> objective.Advanced,
 ) -> #(State, Told) {
   let advanced = advancing(state.quests)
@@ -1355,7 +1355,7 @@ fn held_changed(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   let #(state, told) = settled_by(state:, rules:, now:, facts:)
   let #(state, outs) = event_outs(state:, told:)
@@ -1372,7 +1372,7 @@ fn quest_done(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   quest_id quest_id: Int,
 ) -> #(State, List(Out)) {
   let quest = int.to_string(quest_id)
@@ -1437,7 +1437,7 @@ fn settled_by(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
 ) -> #(State, Told) {
   told(
     state:,
@@ -1451,7 +1451,7 @@ fn settle(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   log log: quest_log.QuestLog,
 ) -> objective.Advanced {
   let tables = rules.tables
@@ -1532,7 +1532,8 @@ fn standing_of(
   state state: State,
   place place: start_place.Place,
 ) -> interaction.Player {
-  let assert Ok(faction) = shown.faction_of(faction_id: state.loaded.faction_id)
+  let assert Ok(faction) =
+    player_faction.faction_of(faction_id: state.loaded.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
   interaction.Player(race_id: state.loaded.race_id, faction:, place:)
 }
@@ -1566,7 +1567,7 @@ fn talked(
   rules rules: Rules,
   now now: Now,
   seq seq: Int,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   asked asked: interaction.Asked,
 ) -> #(State, List(Out)) {
   let tables = rules.tables
@@ -1656,7 +1657,7 @@ fn quest_asked(
   rules rules: Rules,
   now now: Now,
   seq seq: Int,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   asked asked: quest.Asked,
 ) -> #(State, List(Out)) {
   let taken =
@@ -1717,7 +1718,7 @@ fn turn_in_asked(
   rules rules: Rules,
   now now: Now,
   seq seq: Int,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   message message: quest_turn_in_message.QuestTurnIn,
 ) -> #(State, List(Out)) {
   let tables = rules.tables
@@ -1775,7 +1776,7 @@ fn completing(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   case state.completing, state.asking, state.rolling {
     [quest_id, ..rest], None, None -> {
@@ -1831,7 +1832,7 @@ fn start_turn_in(
   now now: Now,
   turn_in turn_in: quest_turn_in.TurnIn,
   effects effects: List(vendor_trade.Effect),
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   seq seq: Option(Int),
 ) -> #(State, List(Out)) {
   let #(logs, frames) = trade_effects(effects:)
@@ -1909,13 +1910,13 @@ fn ask_turn_in(
   rules rules: Rules,
   now now: Now,
   turn_in turn_in: quest_turn_in.TurnIn,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   seq seq: Option(Int),
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
   let turn_in = quest_turn_in.rolled(turn_in:, tables: rules.tables, entropy:)
   let #(saves, save_sequence) = character.next_save(saves: state.saves)
-  let health = Some(player_life.saved_health(life: facts.life))
+  let health = Some(facts.life.saved_health)
   let request =
     quest_turn_in.request(
       turn_in:,
@@ -1967,7 +1968,7 @@ fn turn_in_answered(
   rules rules: Rules,
   now now: Now,
   turn_in turn_in: quest_turn_in.TurnIn,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   seq seq: Option(Int),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
@@ -2150,7 +2151,7 @@ fn moved(
   state state: State,
   rules rules: Rules,
   seq seq: Int,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   asked asked: inventory.Asked,
 ) -> #(State, List(Out)) {
   let tables = rules.tables
@@ -2201,7 +2202,7 @@ fn bought(
   rules rules: Rules,
   now now: Now,
   seq seq: Int,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   buy buy: vendor_purchase_message.VendorPurchase,
 ) -> #(State, List(Out)) {
   purchase_decided(
@@ -2232,7 +2233,7 @@ fn bought_back(
   rules rules: Rules,
   now now: Now,
   seq seq: Int,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   back back: vendor_buyback.VendorBuyback,
 ) -> #(State, List(Out)) {
   purchase_decided(
@@ -2265,7 +2266,7 @@ fn given(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   item2_id item2_id: Item2Id,
   count count: Int,
   logged_as logged_as: String,
@@ -2293,7 +2294,7 @@ fn given(
 fn purchase_decided(
   state state: State,
   rules rules: Rules,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   seq seq: Option(Int),
   before before: List(Out),
   taken taken: Result(vendor_purchase.Taken, vendor_trade.Refusal),
@@ -2338,7 +2339,7 @@ fn ask_purchase(
   state state: State,
   rules rules: Rules,
   purchase purchase: vendor_purchase.Purchase,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   seq seq: Option(Int),
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
@@ -2361,7 +2362,7 @@ fn sold(
   state state: State,
   rules rules: Rules,
   seq seq: Int,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   asked asked: vendor_sale.Asked,
 ) -> #(State, List(Out)) {
   case
@@ -2449,7 +2450,7 @@ fn expiring(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   case
     item_expiry.due(
@@ -2548,7 +2549,7 @@ fn spend_taken(
   rules rules: Rules,
   ref ref: Int,
   item_guid item_guid: Int,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   let held = inventory.held_with_guid(items: state.items, guid: item_guid)
   case ref > state.spend_answered, held {
@@ -2578,7 +2579,7 @@ fn spend_asked(
   rules rules: Rules,
   ref ref: Int,
   item item: HeldItem,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   let tables = rules.tables
   let limits =
@@ -2655,7 +2656,7 @@ fn spend_answered(
   ref ref: Int,
   item item: HeldItem,
   spend spend: item_charge.Spend,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let what =
@@ -2719,7 +2720,7 @@ fn items_left(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   seq seq: Option(Int),
   left left: ItemsLeft,
 ) -> #(State, List(Out)) {
@@ -2790,7 +2791,7 @@ fn move_answered(
   rules rules: Rules,
   now now: Now,
   moving moving: inventory.Moving,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   seq seq: Option(Int),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
@@ -2852,7 +2853,7 @@ fn buy_answered(
   rules rules: Rules,
   now now: Now,
   purchase purchase: vendor_purchase.Purchase,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   seq seq: Option(Int),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
@@ -2891,7 +2892,7 @@ fn sale_answered(
   rules rules: Rules,
   now now: Now,
   sale sale: vendor_sale.Sale,
-  facts facts: shown.Facts,
+  facts facts: unit_facts.Facts,
   seq seq: Int,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {

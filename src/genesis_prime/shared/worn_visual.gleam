@@ -176,7 +176,7 @@ pub type Worn {
 }
 
 /// The visuals of worn items, in slot order. One rule for the world, which
-/// sends them in 0x262 (`game/gear`), and the character list.
+/// sends them in 0x262 (`shared/gear`), and the character list.
 pub fn of_items(
   tables tables: table_store.Tables,
   item2_ids item2_ids: List(Item2Id),

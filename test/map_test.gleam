@@ -500,7 +500,7 @@ pub fn a_joined_unit_carries_the_body_of_its_look_and_no_worn_item_for_every_set
       as {
         "the map's unit of CharacterCreation row "
         <> int.to_string(set.creation_id)
-        <> " holds the body of its look (slots 24 to 39) and no worn item: the held items are the only source of gear, put in by the connection's entry (genesis_prime/game/gear)"
+        <> " holds the body of its look (slots 24 to 39) and no worn item: the held items are the only source of gear, put in by the connection's entry (genesis_prime/shared/gear)"
       }
   })
 }

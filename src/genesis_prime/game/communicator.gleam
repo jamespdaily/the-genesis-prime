@@ -33,6 +33,7 @@
 
 import genesis_prime/game/quest
 import genesis_prime/gap
+import genesis_prime/shared/creature_quest
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view.{type QuestView}
@@ -41,7 +42,6 @@ import genesis_prime/table/creature2
 import genesis_prime/table/id.{Quest2Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/quest2.{type Quest2}
-import genesis_prime/world_map/spawn
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -115,7 +115,7 @@ fn build(tables tables: table_store.Tables) -> Communicator {
       |> in_order,
     receivers: creatures
       |> list.flat_map(fn(creature) {
-        spawn.received_quest_ids(creature)
+        creature_quest.received_quest_ids(creature)
         |> list.filter(fn(quest_id) { quest_id != 0 })
         |> list.unique
         |> list.map(fn(quest_id) {

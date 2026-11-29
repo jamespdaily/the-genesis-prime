@@ -40,6 +40,7 @@
 ////   (`player_combat_bases`), the server's guess (`player.base_combat_properties`).
 
 import genesis_prime/gap
+import genesis_prime/shared/creature_columns
 import genesis_prime/shared/equip_spell
 import genesis_prime/shared/item_property.{
   type ItemProperties, type ItemPropertyError, Shield,
@@ -54,7 +55,6 @@ import genesis_prime/table/id.{
   type Item2Id, type UnitProperty2Id, CreatureLevelId, UnitProperty2Id,
 }
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/creature_columns
 import gleam/dict
 import gleam/float
 import gleam/int

@@ -18,6 +18,7 @@ import character_support
 import equip_requirement_support
 import fixture_tables
 import genesis_prime/game/inventory
+import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
 import genesis_prime/message/item_split
 import genesis_prime/store.{AccountId, FillCharges, ItemFill, ItemMade, Placed}
@@ -225,7 +226,7 @@ pub fn a_migrated_stack_grows_and_splits_with_its_rows_charges_test() -> Nil {
   let assert Ok(inventory.Asks(moving:)) =
     inventory.take(
       items: entry.items,
-      life: player_life_support.alive(),
+      life: player_life.own(life: player_life_support.alive()),
       tables: tables,
       wearer: equip_requirement_support.engineer(),
       bag_slots: 0,

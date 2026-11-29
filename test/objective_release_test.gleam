@@ -2,7 +2,7 @@
 //// come from these places.
 //// - A creature that gives or receives a quest none of whose objectives counts it stays:
 ////   Creature2's questIdGiven00 to 24 and questIdReceive00 to 24 name them
-////   (`spawn.quest_ids`), and no client code makes a person vanish when an objective
+////   (`creature_quest.quest_ids`), and no client code makes a person vanish when an objective
 ////   counts it (the server's choice). A creature that gives and receives only quests whose
 ////   objectives count it is those quests' own object and is released as before (the
 ////   coordinator, 2026-11-21); the rescue cage 38508 gives 7732 and 7733 and both count it.
@@ -21,13 +21,13 @@ import genesis_prime/game/objective_kind
 import genesis_prime/game/objective_units
 import genesis_prime/game/quest_log
 import genesis_prime/game/target_group
+import genesis_prime/shared/creature_quest
 import genesis_prime/shared/quest_row
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/path_soldier_activate
 import genesis_prime/table/quest2
-import genesis_prime/world_map/spawn
 import gleam/int
 import gleam/list
 import gleam/set
@@ -81,7 +81,7 @@ pub fn a_quest_giver_counted_by_a_use_is_not_released_test() -> Nil {
   use tables <- quest_support.with_objectives(edits: [])
   let assert Ok(row) = creature2.get(tables, Creature2Id(dorian))
     as "Dorian's row is in the tables"
-  assert list.contains(spawn.given_quest_ids(row), 10_525)
+  assert list.contains(creature_quest.given_quest_ids(row), 10_525)
     as "Creature2 73491 gives quest 10525"
 
   let giver_used =
@@ -120,7 +120,7 @@ pub fn a_rescue_cage_that_gives_both_factions_copies_of_its_quest_is_released_te
   let scripts = click_scripts()
   let assert Ok(row) = creature2.get(tables, Creature2Id(cage))
     as "the cage's row is in the tables"
-  assert list.filter(spawn.given_quest_ids(row), fn(id) { id != 0 })
+  assert list.filter(creature_quest.given_quest_ids(row), fn(id) { id != 0 })
     |> list.sort(int.compare)
     == [7732, 7733]
     as "Creature2 38508 gives Explorer Extraction and Blown Cover"
@@ -326,7 +326,7 @@ fn names_a_quest(
   creature_id creature_id: id.Creature2Id,
 ) -> Bool {
   case creature2.get(tables, creature_id) {
-    Ok(row) -> list.any(spawn.quest_ids(row), fn(id) { id != 0 })
+    Ok(row) -> list.any(creature_quest.quest_ids(row), fn(id) { id != 0 })
     Error(Nil) -> False
   }
 }

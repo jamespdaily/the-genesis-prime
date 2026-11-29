@@ -7,9 +7,9 @@
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support
-import genesis_prime/client_connection.{type Request, AskStore}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{type Request, AskStore}
 import genesis_prime/message/item_added
 import genesis_prime/step.{
   type ConnectionStep, type Outcome, CancelTimer, Input, Now, OwnEffect,
@@ -168,7 +168,7 @@ pub fn at(
   state state: game_connection.State,
   after_ms after_ms: Int,
   event event: step.Event(
-    step.ConnectionEvent(client_connection.Message, client_connection.Answer),
+    step.ConnectionEvent(exchange.Message, exchange.Answer),
   ),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   game_connection.step(state, Input(now: clock(after_ms:), event:))
@@ -196,7 +196,7 @@ pub fn fired_at(
 pub fn answered_at(
   state state: game_connection.State,
   taken taken: ConnectionStep(Request),
-  outcome outcome: Outcome(client_connection.Answer),
+  outcome outcome: Outcome(exchange.Answer),
   after_ms after_ms: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let assert Some(ask) = support.asked(taken) as "the step ends in an ask"

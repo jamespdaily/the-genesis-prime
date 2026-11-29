@@ -24,7 +24,7 @@
 ////   the log (`an_unhandled_message_id_is_a_warning_the_first_time_on_a_connection_and_a_debug_line_after_test`).
 
 import client_message_test
-import genesis_prime/client_connection.{Unwritten}
+import genesis_prime/connection/client_refusal.{Unwritten}
 import genesis_prime/game/intent
 import genesis_prime/game/intent/reader
 import genesis_prime/game/routing.{
@@ -294,7 +294,7 @@ pub fn send_kinds_the_client_writes_are_taken_and_every_other_is_refused_test() 
 pub fn the_refusal_says_the_kind_test() -> Nil {
   use <- owned_test.run(5000)
   let assert Error(unwritten) = routing.send_kind_written(send_kind: 4)
-  assert client_connection.describe_unwritten(unwritten:)
+  assert client_refusal.describe_unwritten(unwritten:)
     == "0x038C holds the kind 4 (0x4), which the client never writes"
 }
 

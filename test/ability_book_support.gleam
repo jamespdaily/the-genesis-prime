@@ -7,9 +7,9 @@ import cast_support
 import experience_support
 import fixture_tables
 import game_connection_support as support
-import genesis_prime/client_connection.{type Request, FromMap}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{type Request, FromMap}
 import genesis_prime/message/ability_tier.{type AbilityTier}
 import genesis_prime/message/ability_tiers
 import genesis_prime/message/item_added

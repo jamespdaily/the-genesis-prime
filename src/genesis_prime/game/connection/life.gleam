@@ -66,7 +66,7 @@
 ////     changes nothing; the connection sends none, and a map that is not running is the
 ////     tell's dropped send, as for `Moved`.
 
-import genesis_prime/client_connection.{type Request, Continue}
+import genesis_prime/client_connection
 import genesis_prime/game/cast
 import genesis_prime/game/cast/proc as cast_proc
 import genesis_prime/game/cast/state as cast_state
@@ -78,9 +78,11 @@ import genesis_prime/game/connection/state.{type Session, Session} as connection
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
+import genesis_prime/game/resurrection
 import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
+import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/shared/hit
 import genesis_prime/shared/proc_event
@@ -102,7 +104,7 @@ pub fn foe_taken(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   fight fight: strike_tell.Fight,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(session, life, effects) = case fight {
     strike_tell.Threatened(unit_id:, life: creature_life) -> {
       let #(life, effects) =
@@ -153,7 +155,7 @@ pub fn regeneration_due(
   session session: Session,
   now now: Now,
   timer timer: TimerId,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(session, effects) =
     life_effect.life_changed(session:, now:, change: fn(entered) {
       player_life.timer_fired(life: entered.life, timer:)
@@ -170,8 +172,10 @@ pub fn life_message(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   chosen chosen: ChooseResurrection,
-) -> client_connection.Handled(Session) {
-  case player_life.take(life: entered.life, chosen:, unit_id: entered.unit_id) {
+) -> exchange.Handled(Session) {
+  case
+    resurrection.take(life: entered.life, chosen:, unit_id: entered.unit_id)
+  {
     Ok(#(life, effects)) ->
       life_carried(
         session: connection_state.with_entered(session:, change: fn(entered) {
@@ -186,7 +190,7 @@ pub fn life_message(
         connection_state.log(
           session:,
           level: LogWarning,
-          text: player_life.describe(refusal:),
+          text: resurrection.describe(refusal:),
         ),
       ])
   }
@@ -204,7 +208,7 @@ fn life_carried(
   now now: Now,
   holder holder: Holder,
   effects effects: List(player_life.Effect),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let #(session, written, to_the_holocrypt) = carried(session:, now:, effects:)
   case to_the_holocrypt, connection_state.entered_of(session.status) {
     True, Some(entered) ->
@@ -281,7 +285,7 @@ pub fn carried(
               list.append(written, [
                 connection_state.tells_the_map(
                   entered:,
-                  request: client_connection.TellLifeChanged(
+                  request: exchange.TellLifeChanged(
                     unit: entered.address,
                     alive:,
                   ),
@@ -444,7 +448,7 @@ fn leaving_for_the_holocrypt(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   before before: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   let place =
     start_place.holocrypt(
       tables: session.settings.tables,

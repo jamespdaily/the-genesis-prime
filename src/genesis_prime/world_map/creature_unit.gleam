@@ -43,6 +43,7 @@ import genesis_prime/message/unit_create_creature.{
 }
 import genesis_prime/message/unit_create_static.{UnitCreateStatic}
 import genesis_prime/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/shared/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature_unit_type.{
   type CreatureUnitType, NonPlayer, Turret,
 }
@@ -50,7 +51,6 @@ import genesis_prime/shared/player_unit
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties.{type Properties}
 import genesis_prime/table/id.{Creature2Id}
-import genesis_prime/world_map/spawn.{type Spawn}
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
@@ -60,7 +60,7 @@ const vendor_flag = 4
 
 /// Message 0x262 for the creature at `spawn` as unit `unit_id` with `health` and its
 /// current Interrupt Armor when it has any above 0, stamped with `server_time_estimate_start`, the map's server time
-/// (`map.server_time`). It carries the sheathed stat (`unit_fields.sheathed`), in a fight
+/// (`server_clock.server_time`). It carries the sheathed stat (`unit_fields.sheathed`), in a fight
 /// as at rest: a viewer's 0x89A of 1 draws the weapon.
 pub fn create(
   spawn spawn: Spawn,

@@ -7,19 +7,19 @@ import ask_support
 import character_tables
 import driven_time
 import genesis_prime/account_session
-import genesis_prime/client_connection.{
-  type Message, ForUnit, SentByChat, SentBySessions,
-}
 import genesis_prime/connection/registry.{type Registry}
 import genesis_prime/group_registry
+import genesis_prime/link/exchange.{
+  type Message, ForUnit, SentByChat, SentBySessions,
+}
 import genesis_prime/map/message as map_message
 import genesis_prime/server
 import genesis_prime/service
+import genesis_prime/shared/creature_spawn.{type Spawn}
 import genesis_prime/step.{type Address, Connection, ConnectionId}
 import genesis_prime/world_map/creature_registry.{type CreatureRegistry}
 import genesis_prime/world_map/creature_supervisor
 import genesis_prime/world_map/registry as world_map_registry
-import genesis_prime/world_map/spawn.{type Spawn}
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/function
 import gleam/list

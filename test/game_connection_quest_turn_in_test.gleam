@@ -20,9 +20,9 @@ import character_tables
 import connection_rule_support as support
 import experience_support
 import game_connection_support
-import genesis_prime/client_connection.{AskStore, FromStore}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
+import genesis_prime/link/exchange.{AskStore, FromStore}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/experience_gained.{ExperienceGained}
 import genesis_prime/message/generic_error.{GenericError}
@@ -61,7 +61,7 @@ fn turn_in_of(quest_id quest_id: Int) -> BitArray {
 
 /// The store's ask for a turn-in, the pieces a test checks.
 fn asked_turn_in(
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> store.ItemsRequest {
   let assert AskStore(Items(request)) =
     game_connection_support.ask_request(taken)
@@ -745,7 +745,7 @@ fn with_the_beast_quest(
 /// The Beast killed in the player's own stay.
 fn the_beast_killed(
   state state: game_connection.State,
-) -> #(game_connection.State, step.ConnectionStep(client_connection.Request)) {
+) -> #(game_connection.State, step.ConnectionStep(exchange.Request)) {
   experience_support.credited(state:, creature_id: beast, level: 1)
 }
 
@@ -756,7 +756,7 @@ fn saved_states(rows rows: List(QuestRow)) -> List(#(Int, Int)) {
 
 /// The state the 0x35c frame last written says the quest is in.
 fn last_state_written(
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> quest_state.QuestState {
   let assert Ok(frame) = list.last(game_connection_support.written(taken))
     as "a frame is written"

@@ -19,7 +19,7 @@
 ////   within `settle_us` of the walkers' end is not owed one, since the corpse timer and the
 ////   next life are still to come.
 
-import genesis_prime/client_connection.{
+import genesis_prime/link/exchange.{
   type StaySent, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
   SentByPeer, SentByPlayer, SentByTarget,
 }

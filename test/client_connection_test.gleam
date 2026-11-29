@@ -17,8 +17,9 @@ import character_tables
 import envoy
 import genesis_prime
 import genesis_prime/client_connection.{
-  AskStore, BurstBelowOne, BurstBelowWait, Continue, Done, PerSecondBelowOne,
+  BurstBelowOne, BurstBelowWait, PerSecondBelowOne,
 }
+import genesis_prime/link/exchange.{AskStore, Continue, Done}
 import genesis_prime/server
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, Ask, AskId, Effects, EffectsThenAsk, Log,
@@ -328,7 +329,7 @@ fn byte_flow() -> client_connection.Flow(BitArray, Int, Nil, Nil) {
     taking: fn(_bytes, byte, rest) {
       case byte {
         1 -> Continue(rest, [a_line("first"), a_line("second")])
-        2 -> client_connection.Asking(rest, [a_line("own")], an_ask())
+        2 -> exchange.Asking(rest, [a_line("own")], an_ask())
         _ -> Done(rest, [a_line("own"), Stop])
       }
     },
@@ -338,11 +339,11 @@ fn byte_flow() -> client_connection.Flow(BitArray, Int, Nil, Nil) {
   )
 }
 
-fn a_line(text: String) -> Effect(ConnectionEffect(client_connection.Request)) {
+fn a_line(text: String) -> Effect(ConnectionEffect(exchange.Request)) {
   Log(LogLine(level: LogInfo, text:, about: step.no_one))
 }
 
-fn an_ask() -> step.Ask(client_connection.Request) {
+fn an_ask() -> step.Ask(exchange.Request) {
   Ask(
     ask: AskId(1),
     request: AskStore(store.Login(store.FindAccount("an-account"))),

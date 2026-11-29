@@ -24,16 +24,17 @@
 import cast_support
 import character_tables
 import fixture_tables
-import genesis_prime/game/gear
 import genesis_prime/game/player_life.{
   Answer, CancelTimer, ControlBody, ControlGhost, ControlGiven, EndCasts,
   GhostCreated, GhostRemoved, GoToHolocrypt, OwnCameBackLogged, OwnCombatState,
   OwnDeathLogged, OwnDeathState, OwnHealth, OwnInterruptArmor,
   OwnResurrectionWindow, OwnShield, StartTimer, StreamTo, ToClient, ToViewers,
 }
+import genesis_prime/game/resurrection
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/message/float32
 import genesis_prime/message/unit_property.{UnitProperty}
+import genesis_prime/shared/gear
 import genesis_prime/shared/hit
 import genesis_prime/shared/item_property
 import genesis_prime/shared/loadout
@@ -567,8 +568,8 @@ fn a_dead_warrior() -> #(player_life.Life, List(player_life.Effect)) {
 fn chosen(
   life: player_life.Life,
   body: BitArray,
-) -> Result(#(player_life.Life, List(player_life.Effect)), player_life.Refusal) {
-  player_life.take(
+) -> Result(#(player_life.Life, List(player_life.Effect)), resurrection.Refusal) {
+  resurrection.take(
     life:,
     chosen: intent_support.resurrection(body:),
     unit_id: player_life_support.own_unit,
@@ -660,13 +661,13 @@ pub fn a_choice_for_another_unit_one_not_offered_a_nonzero_value_or_one_while_al
       dead,
       message_support.choice_body(unit_id: 21, choice: 1, value: 0),
     )
-    == Error(player_life.NotThePlayer(unit_id: 21))
+    == Error(resurrection.NotThePlayer(unit_id: 21))
     as "another unit"
   assert chosen(
       dead,
       message_support.choice_body(unit_id: 1_048_596, choice: 1, value: 0),
     )
-    == Error(player_life.NotThePlayer(unit_id: 1_048_596))
+    == Error(resurrection.NotThePlayer(unit_id: 1_048_596))
     as "the ghost's own id, 2^20 + 20 (the server's choice of a ghost id): the Death addon names the player's unit"
   assert chosen(
       dead,
@@ -676,7 +677,9 @@ pub fn a_choice_for_another_unit_one_not_offered_a_nonzero_value_or_one_while_al
         value: 0,
       ),
     )
-    == Error(player_life.NotOffered(choice: player_life.OtherChoice(value: 4)))
+    == Error(
+      resurrection.NotOffered(choice: resurrection.OtherChoice(value: 4)),
+    )
     && chosen(
       dead,
       message_support.choice_body(
@@ -685,7 +688,9 @@ pub fn a_choice_for_another_unit_one_not_offered_a_nonzero_value_or_one_while_al
         value: 0,
       ),
     )
-    == Error(player_life.NotOffered(choice: player_life.OtherChoice(value: 32)))
+    == Error(
+      resurrection.NotOffered(choice: resurrection.OtherChoice(value: 32)),
+    )
     && chosen(
       dead,
       message_support.choice_body(
@@ -694,7 +699,9 @@ pub fn a_choice_for_another_unit_one_not_offered_a_nonzero_value_or_one_while_al
         value: 0,
       ),
     )
-    == Error(player_life.NotOffered(choice: player_life.OtherChoice(value: 0)))
+    == Error(
+      resurrection.NotOffered(choice: resurrection.OtherChoice(value: 0)),
+    )
     as "a caster's resurrection (4), Exit Instance (32) and 0: the window offered only 1 and 2"
   assert chosen(
       dead,
@@ -704,7 +711,7 @@ pub fn a_choice_for_another_unit_one_not_offered_a_nonzero_value_or_one_while_al
         value: 5,
       ),
     )
-    == Error(player_life.NonzeroValue(value: 5))
+    == Error(resurrection.NonzeroValue(value: 5))
     as "the Death addon always sends 0"
   assert chosen(
       player_life.new(
@@ -718,7 +725,7 @@ pub fn a_choice_for_another_unit_one_not_offered_a_nonzero_value_or_one_while_al
         value: 0,
       ),
     )
-    == Error(player_life.NotDead)
+    == Error(resurrection.NotDead)
     as "the living come back from nothing"
   Nil
 }
@@ -743,7 +750,7 @@ pub fn a_second_choice_is_refused_unchanged_test() -> Nil {
         value: 0,
       ),
     )
-    == Error(player_life.NotDead)
+    == Error(resurrection.NotDead)
     as "the first choice brought the player back: the second finds it alive"
 }
 
@@ -936,7 +943,7 @@ pub fn a_player_that_entered_dead_refuses_a_strike_takes_no_threat_and_comes_bac
   assert threatened == dead && effects == []
     as "no combat flag, no stream: a dead player is fought by no one"
   let assert Ok(#(alive, came_back)) =
-    player_life.take(
+    resurrection.take(
       life: dead,
       chosen: intent_support.resurrection(body: message_support.choice_body(
         unit_id: 5,

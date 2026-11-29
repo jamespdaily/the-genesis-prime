@@ -46,6 +46,8 @@ import genesis_prime/readiness
 import genesis_prime/shared/activate
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/creature_kind
+import genesis_prime/shared/creature_spawn
+import genesis_prime/shared/faction_level
 import genesis_prime/shared/server_proxy
 import genesis_prime/shared/spell_plan
 import genesis_prime/table/id.{ClassId, Creature2Id, Spell4Id}
@@ -83,7 +85,7 @@ fn bad_row(row row: Int, creature creature: Int) -> String {
 
 /// How many of the spawns stand a creature of this Creature2 id.
 fn count_of(
-  spawns spawns: dict.Dict(a, spawn.Spawn),
+  spawns spawns: dict.Dict(a, creature_spawn.Spawn),
   creature creature: Int,
 ) -> Int {
   list.count(dict.values(spawns), fn(one) {
@@ -794,14 +796,14 @@ pub fn the_projector_landings_load_from_the_migration_test() -> Nil {
     start_place.world_zone_id(place)
   }
   assert [
-      zone_of(73_735, spawn.exile_faction),
-      zone_of(73_735, spawn.dominion_faction),
-      zone_of(73_741, spawn.exile_faction),
-      zone_of(73_741, spawn.dominion_faction),
-      zone_of(73_743, spawn.exile_faction),
-      zone_of(73_743, spawn.dominion_faction),
-      zone_of(73_745, spawn.exile_faction),
-      zone_of(73_745, spawn.dominion_faction),
+      zone_of(73_735, faction_level.exile_faction),
+      zone_of(73_735, faction_level.dominion_faction),
+      zone_of(73_741, faction_level.exile_faction),
+      zone_of(73_741, faction_level.dominion_faction),
+      zone_of(73_743, faction_level.exile_faction),
+      zone_of(73_743, faction_level.dominion_faction),
+      zone_of(73_745, faction_level.exile_faction),
+      zone_of(73_745, faction_level.dominion_faction),
     ]
     == [5967, 5967, 5969, 5969, 5968, 5968, 5998, 5999]
     as "WorldLocation2 51615, 51617, 51616 and the Exile's 51658 and the Dominion's 51657: the Combat, Housing, Mission and Cryo projectors' zones"

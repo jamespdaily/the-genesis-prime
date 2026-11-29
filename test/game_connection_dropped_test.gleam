@@ -17,10 +17,10 @@ import character_support
 import connection_rule_support as support
 import dropped_support.{type Recorded, Recorded}
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{FromHandOff, FromMap, FromStore}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/limited_action_set
 import genesis_prime/hand_off.{Taken}
+import genesis_prime/link/exchange.{FromHandOff, FromMap, FromStore}
 import genesis_prime/step.{LogError}
 import genesis_prime/store.{
   Character, CharacterLoaded, ForSelect, ForWorld, Listed,

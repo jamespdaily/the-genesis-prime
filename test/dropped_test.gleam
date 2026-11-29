@@ -20,7 +20,7 @@
 
 import dropped_support
 import fixture_tables
-import genesis_prime/client_connection.{Unwritten}
+import genesis_prime/connection/client_refusal.{Unwritten}
 import genesis_prime/game/dropped.{
   EventNamesAnotherCharacter, EventTextTooLong, NotWritten,
 }

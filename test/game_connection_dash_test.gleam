@@ -16,8 +16,8 @@
 
 import connection_rule_support as support
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Request, AskStore}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{type Request, AskStore}
 import genesis_prime/message/float32
 import genesis_prime/message/unit_float_stat_changed.{UnitFloatStatChanged}
 import genesis_prime/shared/class_resource

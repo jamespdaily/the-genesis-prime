@@ -58,6 +58,7 @@ import genesis_prime/shared/cooldown
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/lasting
+import genesis_prime/shared/player_faction
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_plan.{type Spell}
 import genesis_prime/shared/unit_properties
@@ -1052,7 +1053,7 @@ fn caster_of_the_go(unit_id unit_id: Int) -> strike.Attacker {
     ),
     move_seq: 1,
     hit_radius: place_support.player_hit_radius,
-    faction: shown.Exile,
+    faction: player_faction.Exile,
     stats: attacker_support.novice(),
     vitals: attacker_support.novice_vitals(),
     properties: properties_support.fresh(level: 1),

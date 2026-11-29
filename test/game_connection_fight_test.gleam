@@ -11,13 +11,13 @@ import creature_path_support as path_support
 import fixture_tables
 import game_client
 import game_connection_support
-import genesis_prime/client_connection.{
-  type Answer, type Message, type Request, ForUnit, FromMap, SentBySessions,
-}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{
+  type Answer, type Message, type Request, ForUnit, FromMap, SentBySessions,
+}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/message/cast_result
 import genesis_prime/message/float32
@@ -53,6 +53,7 @@ import genesis_prime/message/unit_threat.{UnitThreat}
 import genesis_prime/server
 import genesis_prime/shared/creature_kind.{Kind}
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/creature_spawn
 import genesis_prime/shared/creature_turn
 import genesis_prime/shared/loadout
 import genesis_prime/shared/strike_tell
@@ -71,7 +72,6 @@ import genesis_prime/table/spell4_effects
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id
 import genesis_prime/world_map/spawn_source
 import gleam/bit_array
@@ -604,7 +604,7 @@ pub fn the_stays_first_0xf2_tells_the_map_the_player_is_ready_and_a_second_does_
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: client_connection.TellReady(
+        request: exchange.TellReady(
           unit: game_connection_support.own_address(),
           seq: 0,
         ),
@@ -771,7 +771,7 @@ pub fn a_stay_entered_again_before_any_move_tells_the_map_ready_with_the_connect
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: client_connection.TellReady(
+        request: exchange.TellReady(
           unit: game_connection_support.own_address(),
           seq: 2,
         ),
@@ -1327,7 +1327,7 @@ fn a_beast_for_the_medic() -> #(
 /// started for connection 1, whose player is unit 5, at 1000 ms on the monotonic
 /// clock.
 fn a_beast_of(
-  spawn: spawn.Spawn,
+  spawn: creature_spawn.Spawn,
 ) -> #(creature.State, step.QuietServiceStep(creature.Outgoing)) {
   let state =
     creature.new(creature.Settings(
@@ -1886,9 +1886,8 @@ pub fn a_medic_and_a_beast_striking_each_other_at_one_instant_both_get_their_ans
   let #(started, held_attack) =
     list.partition(to_the_medic(ticked), fn(message) {
       case message {
-        ForUnit(sent: client_connection.SentByFoe(..), ..) -> False
-        ForUnit(..) | SentBySessions(..) | client_connection.SentByChat(..) ->
-          True
+        ForUnit(sent: exchange.SentByFoe(..), ..) -> False
+        ForUnit(..) | SentBySessions(..) | exchange.SentByChat(..) -> True
       }
     })
   let #(medic, _, _) = medic_takes(medic, started)
@@ -1940,7 +1939,7 @@ pub fn a_medic_and_a_beast_striking_each_other_at_one_instant_both_get_their_ans
 /// The Battle Beast with its blow raised to 2000: a planted creature, since the
 /// Beast's own 12 takes some 400 ticks to kill a level-1 player and the fight is
 /// about the death, not the number.
-fn a_lethal_beast() -> spawn.Spawn {
+fn a_lethal_beast() -> creature_spawn.Spawn {
   spawn_support.spawn_dealing(
     spawn: spawn_support.beast_at(number: 1, place: beast_spawn_place()),
     damage: 2000,
@@ -1952,7 +1951,7 @@ fn a_lethal_beast() -> spawn.Spawn {
 /// attack tick, and the frames the player's client was written.
 fn aggroed(
   player player: game_connection.State,
-  spawn spawn: spawn.Spawn,
+  spawn spawn: creature_spawn.Spawn,
 ) -> #(
   game_connection.State,
   creature.State,
@@ -2256,7 +2255,7 @@ fn fight_scene(
   tables tables: table_store.Tables,
   class_id class_id: Int,
   bases bases: List(Int),
-  beast_spawn beast_spawn: spawn.Spawn,
+  beast_spawn beast_spawn: creature_spawn.Spawn,
 ) -> #(game_connection.State, creature.State, List(Int)) {
   let #(player, _) =
     game_connection_support.entered_with(
@@ -2299,7 +2298,7 @@ fn electrocute_frames(tables tables: table_store.Tables) -> List(Frame) {
       tables:,
       class_id: 2,
       bases: [26_468, 25_473],
-      beast_spawn: spawn.Spawn(
+      beast_spawn: creature_spawn.Spawn(
         ..spawn_support.beast_at(number: 1, place: beast_spawn_place()),
         health: 5000,
       ),
@@ -2385,7 +2384,7 @@ fn discharge_frames(tables tables: table_store.Tables) -> List(Frame) {
       tables:,
       class_id: 4,
       bases: [38_201],
-      beast_spawn: spawn.Spawn(
+      beast_spawn: creature_spawn.Spawn(
         ..spawn_support.beast_without_deflect_at(
           number: 1,
           place: beast_spawn_place(),
@@ -2731,7 +2730,7 @@ pub fn the_creature_tell_names_the_map_run_of_the_players_stay_with_its_sender_a
   assert state.tells_the_creature(entered:, unit_id: 7, life: 3, payload:)
     == OwnEffect(step.Tell(
       to: Map(map: entered.map, incarnation: entered.incarnation),
-      request: client_connection.TellCreature(
+      request: exchange.TellCreature(
         from: entered.address,
         unit_id: 7,
         life: 3,

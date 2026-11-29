@@ -156,7 +156,7 @@ import genesis_prime/game/cast/state.{
 } as cast_state
 import genesis_prime/game/heal_split
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
-import genesis_prime/game/shown.{type Picture, type PlayerFaction}
+import genesis_prime/game/shown.{type Picture}
 import genesis_prime/game/start_place
 import genesis_prime/gap
 import genesis_prime/shared/area.{type Pose}
@@ -165,6 +165,7 @@ import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/forced_move
 import genesis_prime/shared/hit
+import genesis_prime/shared/player_faction.{type PlayerFaction}
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/rating.{type Formulas}
 import genesis_prime/shared/spell_area.{type Areas}

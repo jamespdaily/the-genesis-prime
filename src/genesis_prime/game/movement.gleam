@@ -52,7 +52,7 @@
 ////   save changes nothing, and the older login loses at most the movement since
 ////   its last save, within `save_period_ms`.
 
-import genesis_prime/client_connection
+import genesis_prime/connection/client_refusal
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/start_place.{type Facing, type Place, Facing}
 import genesis_prime/gap
@@ -186,7 +186,7 @@ pub type Refusal {
   /// A value the client's own code never writes in a kind it does send; its
   /// field names the kind (opcode.0x637.kinds_3_to_6, opcode.0x637.kinds_10_13,
   /// opcode.0x637.kind_18, opcode.0x637.kind_20, opcode.0x637.kind_25).
-  NotWritten(unwritten: client_connection.Unwritten)
+  NotWritten(unwritten: client_refusal.Unwritten)
 }
 
 /// How long after the player enters the world, and after each save, the
@@ -570,7 +570,7 @@ fn written(
   value value: Int,
   only only: List(Int),
 ) -> Result(Nil, Refusal) {
-  client_connection.written(
+  client_refusal.written(
     message_id: player_movement.message_id,
     field: "kind " <> int.to_string(kind) <> "'s " <> field,
     value:,
@@ -636,7 +636,7 @@ pub fn describe(refusal refusal: Refusal) -> String {
       "0x0637 holds a command of kind "
       <> int.to_string(kind)
       <> ", which the client never sends"
-    NotWritten(unwritten:) -> client_connection.describe_unwritten(unwritten:)
+    NotWritten(unwritten:) -> client_refusal.describe_unwritten(unwritten:)
   }
 }
 

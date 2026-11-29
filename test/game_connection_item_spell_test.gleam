@@ -20,7 +20,7 @@
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Request}
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/cast_result
 import genesis_prime/message/item_count_changed
 import genesis_prime/message/item_place.{ItemPlace}
@@ -75,7 +75,7 @@ fn press(client_cast_id client_cast_id: Int) -> BitArray {
 
 /// A creature's blow of 1000 on the player, before its armor and shield.
 fn a_strike() -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
+  step.ConnectionEvent(exchange.Message, exchange.Answer),
 ) {
   connection_support.foe(
     strike_tell.Attacks(
@@ -206,7 +206,7 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
           event: OwnEvent(step.Answered(
             ask: ask.ask,
             outcome: step.Answer(
-              client_connection.FromStore(store.ForItems(store.ItemsSaved)),
+              exchange.FromStore(store.ForItems(store.ItemsSaved)),
             ),
           )),
         )

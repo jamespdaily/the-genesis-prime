@@ -13,10 +13,10 @@ import connection_rule_support as rule_support
 import game_connection_dev_command_store_support as store_support
 import game_connection_dev_command_support as dev_support
 import game_connection_support as support
-import genesis_prime/client_connection.{type Request, AskStore, FromStore}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{type Request, AskStore, FromStore}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/item_added
 import genesis_prime/step.{type ConnectionStep}
@@ -200,8 +200,8 @@ fn connected_to(
 /// The store's answer to the ask `taken` ends with, as an outcome of the connection.
 fn stored_answer(
   stored stored: account_store_support.Stored,
-  taken taken: step.ConnectionStep(client_connection.Request),
-) -> step.Outcome(client_connection.Answer) {
+  taken taken: step.ConnectionStep(exchange.Request),
+) -> step.Outcome(exchange.Answer) {
   step.Answer(
     FromStore(store_support.through_the_store(
       stored:,

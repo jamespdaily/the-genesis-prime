@@ -111,15 +111,15 @@
 //// above its minimum. The longest queue is printed beside them.
 
 import argv
-import genesis_prime/client_connection.{
-  type Message, type StaySent, ForUnit, SentByFoe, SentByMap, SentByPeer,
-  SentByTarget,
-}
 import genesis_prime/connection/registry
 import genesis_prime/content/creature_kind as content_creature_kind
 import genesis_prime/content/game_number as content_game_number
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/link/exchange.{
+  type Message, type StaySent, ForUnit, SentByFoe, SentByMap, SentByPeer,
+  SentByTarget,
+}
 import genesis_prime/load_deadline
 import genesis_prime/load_judged.{Judged}
 import genesis_prime/load_move_delay
@@ -138,6 +138,7 @@ import genesis_prime/service
 import genesis_prime/service/shell as service_shell
 import genesis_prime/shared/creature_kind.{Kind, Kinds}
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/creature_spawn.{type Spawn}
 import genesis_prime/shared/crowd_control
 import genesis_prime/shared/hit
 import genesis_prime/shared/hit_radius
@@ -152,7 +153,6 @@ import genesis_prime/table/id.{ClassId, Creature2Id, RaceId}
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/registry as world_map_registry
-import genesis_prime/world_map/spawn.{type Spawn}
 import genesis_prime/world_map/spawn_id.{type SpawnId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool

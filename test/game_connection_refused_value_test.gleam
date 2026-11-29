@@ -17,9 +17,9 @@ import connection_rule_support as support
 import dropped_support
 import game_client
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{FromHandOff}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/hand_off.{Taken}
+import genesis_prime/link/exchange.{FromHandOff}
 import genesis_prime/message/game_hello_reply.{GameHelloReply}
 import genesis_prime/message/statistic_event.{StatisticEvent}
 import genesis_prime/step.{LogError}

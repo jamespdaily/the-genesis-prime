@@ -18,13 +18,13 @@ import connection_rule_support as support
 import game_client
 import game_connection_support
 import genesis_prime/account_session.{Claimed}
-import genesis_prime/client_connection.{
-  AskMap, AskStore, FromHandOff, FromMap, FromSessions, FromStore,
-}
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/start_place.{Facing}
 import genesis_prime/hand_off.{Kept}
+import genesis_prime/link/exchange.{
+  AskMap, AskStore, FromHandOff, FromMap, FromSessions, FromStore,
+}
 import genesis_prime/map/message.{Join}
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/message/disconnect_reason.{
@@ -139,7 +139,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
         // The entry's passive cast tells the map each cast's news; the map relays it to the
         // viewers (none here), and the cast's own tests hold it. Any other broadcast stays.
         OwnEffect(step.Tell(
-          request: client_connection.TellBroadcast(
+          request: exchange.TellBroadcast(
             news: unit_news.PeerNews(news:, ..),
             ..,
           ),

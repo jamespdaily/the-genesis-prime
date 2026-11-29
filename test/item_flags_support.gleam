@@ -9,6 +9,7 @@ import fixture_tables
 import game_connection_support
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/inventory.{type Effect, type Moving, type Taken, Send}
+import genesis_prime/game/player_life
 import genesis_prime/message/item_move.{ItemMove}
 import genesis_prime/message/item_place
 import genesis_prime/store.{type HeldItem, HeldItem}
@@ -93,7 +94,7 @@ pub fn take(
 ) -> Result(Taken, inventory.Refusal) {
   inventory.take(
     items:,
-    life: player_life_support.alive(),
+    life: player_life.own(life: player_life_support.alive()),
     tables:,
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,

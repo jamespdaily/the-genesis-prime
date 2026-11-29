@@ -25,7 +25,6 @@ import genesis_prime/game/copies.{type Copies, Applied, Copies, Stale}
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
-import genesis_prime/game/gear
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
@@ -57,8 +56,10 @@ import genesis_prime/shared/copy.{
   type Kind, type Revisions, BarsChanged, BarsKind, GearKind, ItemsKind,
   LevelChanged, LevelKind, QuestsKind, Revisions,
 }
+import genesis_prime/shared/gear
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/top_zone
+import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report
 import genesis_prime/shared/worn_gear
 import genesis_prime/step.{ConnectionId, LogDebug, LogWarning}
@@ -2438,7 +2439,7 @@ pub fn a_fallback_save_never_writes_a_place_older_than_one_already_saved_test() 
   let unit = entered.address
   let here = entered.entered_at
   let there = moved_to(place: here, x: 100.0)
-  let facts = shown.Facts(..facts_support.none(), place: there)
+  let facts = unit_facts.Facts(..facts_support.none(), place: there)
   // The save timer's report put the player at `here`; then a turn-in saved `there`.
   let #(state, _) =
     steps(
@@ -2503,7 +2504,7 @@ fn outs_draw(state state: character.State) -> option.Option(Int) {
 
 /// A player at Dorian Walker (Creature2 74812) holding quest 10520 Achieved, with his facts: the
 /// scene the turn-in tests share (`quest_turn_in_support`).
-fn a_player_at_dorian() -> #(world_entry.Entered, Rules, shown.Facts) {
+fn a_player_at_dorian() -> #(world_entry.Entered, Rules, unit_facts.Facts) {
   let tables = character_tables.shared()
   let character =
     store.Character(

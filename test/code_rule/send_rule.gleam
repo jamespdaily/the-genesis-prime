@@ -263,7 +263,7 @@ pub fn breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
     MoveTold ->
       references_in_functions(
         file:,
-        from: "genesis_prime/client_connection",
+        from: "genesis_prime/link/exchange",
         named: ["TellMove"],
       )
     MoveImport -> list.map(imports_a_move(file:), fn(module) { #(1, module) })
@@ -562,7 +562,7 @@ fn creature_told(file file: SourceFile) -> List(#(Int, String)) {
       Some(request) ->
         syntax.calls_variant(
           request,
-          qualifier: "client_connection",
+          qualifier: "exchange",
           name: "TellCreature",
         )
       None -> False

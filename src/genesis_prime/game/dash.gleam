@@ -31,7 +31,7 @@
 ////   (type 2) has no reader in the client, and no event of the cast rule fires a dash's
 ////   procs (`gaps`).
 
-import genesis_prime/client_connection.{type Unwritten}
+import genesis_prime/connection/client_refusal.{type Unwritten}
 import genesis_prime/game/cast/cost
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/player_life
@@ -206,7 +206,7 @@ pub fn take(
   use costs <- result.try(
     costs_of(dashes:, kind:, direction:)
     |> result.replace_error(
-      UnknownDirection(client_connection.Unwritten(
+      UnknownDirection(client_refusal.Unwritten(
         message_id: message_id_of(kind:),
         field: "the direction",
         value: direction,
@@ -260,7 +260,7 @@ pub fn describe_dropped(kind kind: Kind, reason reason: Dropped) -> String {
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
   let UnknownDirection(unwritten:) = refusal
-  client_connection.describe_unwritten(unwritten:)
+  client_refusal.describe_unwritten(unwritten:)
 }
 
 /// What the dash leaves undone, for the coverage measure.

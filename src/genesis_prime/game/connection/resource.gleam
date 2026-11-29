@@ -21,13 +21,13 @@
 //// StartTimer, CancelTimer ─▶ the connection's own timers, as the cast rule's are
 //// ```
 
-import genesis_prime/client_connection.{type Request}
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type TimerId, CancelTimer, OwnEffect,

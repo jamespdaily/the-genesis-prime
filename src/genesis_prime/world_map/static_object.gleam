@@ -264,7 +264,7 @@ fn float_of(bits bits: Int) -> Result(Float, Nil) {
 }
 
 /// Message 0x262 for the object as unit `unit_id`, stamped with
-/// `server_time_estimate_start`, the map's server time (`map.server_time`).
+/// `server_time_estimate_start`, the map's server time (`server_clock.server_time`).
 pub fn create(
   object object: StaticObject,
   unit_id unit_id: Int,

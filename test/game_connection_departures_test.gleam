@@ -22,9 +22,9 @@ import connection_rule_support as support
 import departures_support
 import game_client
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{AskStore, FromMap}
 import genesis_prime/game/departures
 import genesis_prime/game/start_place
+import genesis_prime/link/exchange.{AskStore, FromMap}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/message/enter_world
 import genesis_prime/message/float32
@@ -35,12 +35,12 @@ import genesis_prime/message/quest_objective_progress.{
   type QuestObjectiveProgress, QuestObjectiveProgress,
 }
 import genesis_prime/message/quest_state.{type QuestState, QuestState}
+import genesis_prime/shared/faction_level
 import genesis_prime/step
 import genesis_prime/store.{
   AccountId, Character, ListCharacters, SavePlace, Select,
 }
 import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/spawn
 import gleam/list
 import gleam/option.{Some}
 import owned_test
@@ -62,7 +62,7 @@ const refused_start = [0x07FC]
 /// The frames of the step that are quest messages, decoded: the progress of each
 /// objective and the states.
 fn quest_news(
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> #(List(QuestObjectiveProgress), List(QuestState)) {
   let frames = connection_support.written(taken:)
   #(
@@ -485,7 +485,7 @@ pub fn a_relog_after_the_move_enters_at_the_landing_test() -> Nil {
   let saved =
     Character(
       ..connection_support.world_character(),
-      faction_id: spawn.exile_faction,
+      faction_id: faction_level.exile_faction,
       place: Some(place),
     )
   let #(state, joining) =
@@ -599,7 +599,7 @@ pub fn a_relog_between_the_yes_and_the_move_enters_at_the_landing_test() -> Nil 
   let saved =
     Character(
       ..connection_support.world_character(),
-      faction_id: spawn.exile_faction,
+      faction_id: faction_level.exile_faction,
       place: Some(place),
     )
   let #(state, joining) =

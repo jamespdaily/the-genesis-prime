@@ -2,7 +2,7 @@
 //// tests that read what a viewer was sent.
 
 import connection_rule_support as support
-import genesis_prime/client_connection.{type Message, ForUnit, SentByPeer}
+import genesis_prime/link/exchange.{type Message, ForUnit, SentByPeer}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/creature_turn
 import genesis_prime/shared/strike_tell.{
@@ -89,9 +89,8 @@ pub fn named_among(
           False -> Error(Nil)
         }
       }
-      ForUnit(..)
-      | client_connection.SentBySessions(..)
-      | client_connection.SentByChat(..) -> Error(Nil)
+      ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
+        Error(Nil)
     }
   }
 }

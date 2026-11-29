@@ -3,7 +3,7 @@
 //// gives each message of the client its owner, and of the intent modules of the
 //// link, the unit and the character (`link`, `unit`, `character`).
 
-import genesis_prime/client_connection.{type Undecoded}
+import genesis_prime/connection/client_refusal.{type Undecoded}
 import genesis_prime/connection/frame.{type FrameError}
 
 /// Who takes a message of the client.
@@ -35,7 +35,7 @@ pub type Refusal {
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
+    NotDecoded(undecoded:) -> client_refusal.describe_undecoded(undecoded:)
     NotTheOwners(owner:, message_id:) ->
       frame.message_text(message_id:)
       <> " is not a message of the "

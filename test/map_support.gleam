@@ -4,12 +4,13 @@
 import character_support
 import character_tables
 import genesis_prime/shared/creature_kind.{type Kinds, Kind, Kinds}
+import genesis_prime/shared/creature_spawn.{type Spawn}
 import genesis_prime/step.{ConnectionId}
 import genesis_prime/store.{type Character, Character}
 import genesis_prime/table/id.{Spell4Id}
 import genesis_prime/world_map/map.{type State}
 import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/spawn.{type Spawn}
+import genesis_prime/world_map/spawn
 import genesis_prime/world_map/static_object.{type StaticObject}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict

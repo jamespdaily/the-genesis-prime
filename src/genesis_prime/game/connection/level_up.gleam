@@ -5,12 +5,12 @@
 //// writes a debug line for a level with no fanfare. A refusal ends the connection with the
 //// sentence the rule gives.
 
-import genesis_prime/client_connection.{Continue}
 import genesis_prime/game/cast
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/level_up
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{Continue}
 import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/step.{type Now, LogDebug}
 
@@ -20,7 +20,7 @@ pub fn take_message(
   now now: Now,
   entered entered: world_entry.Entered,
   asked asked: ReplayLevelUp,
-) -> client_connection.Handled(Session) {
+) -> exchange.Handled(Session) {
   case
     level_up.take(
       fanfares: connection_state.level_ups_of(session:),

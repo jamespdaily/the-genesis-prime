@@ -63,7 +63,6 @@
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
-import genesis_prime/game/shown.{type Facts, type PlayerFaction}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group.{type Unit, Unit}
 import genesis_prime/game/vendor.{type Vendor, type Vendors}
@@ -72,12 +71,14 @@ import genesis_prime/message/dialog_responses_shown.{type DialogResponsesShown}
 import genesis_prime/message/interaction_request.{type InteractionRequest}
 import genesis_prime/shared/area
 import genesis_prime/shared/creature_combat.{type Hostile}
+import genesis_prime/shared/creature_quest
 import genesis_prime/shared/hit_radius
+import genesis_prime/shared/player_faction.{type PlayerFaction}
+import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type LogLevel, LogDebug, LogWarning}
 import genesis_prime/table/creature2.{type Creature2}
 import genesis_prime/table/id.{type Creature2Id, type RaceId, Faction2Id}
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/spawn
 import gleam/bool
 import gleam/dict
 import gleam/float
@@ -329,10 +330,11 @@ fn talked_to(
     dict.get(facts.units, unit_id) |> result.replace_error(NotShown(unit_id:)),
   )
   use talkable <- result.try(case fact {
-    shown.Creature(talkable:) | shown.Object(talkable:) -> Ok(talkable)
-    shown.AnotherPlayer -> Error(NotACreature(unit_id:))
+    unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
+      Ok(talkable)
+    unit_facts.AnotherPlayer -> Error(NotACreature(unit_id:))
   })
-  let shown.Talkable(
+  let unit_facts.Talkable(
     creature_id:,
     faction_id:,
     checklist_index:,
@@ -356,7 +358,8 @@ fn talked_to(
     )
   let target = talk_targets(unit, checklist_index)
   use <- bool.guard(
-    when: !target && !list.any(spawn.quest_ids(row), fn(id) { id != 0 }),
+    when: !target
+      && !list.any(creature_quest.quest_ids(row), fn(id) { id != 0 }),
     return: Error(NoQuest(unit_id:, creature_id:)),
   )
   use <- bool.guard(
@@ -380,8 +383,8 @@ pub fn hostile_to_player(
   hostile_to hostile_to: Hostile,
 ) -> Bool {
   case player.faction {
-    shown.Exile -> hostile_to.exile
-    shown.Dominion -> hostile_to.dominion
+    player_faction.Exile -> hostile_to.exile
+    player_faction.Dominion -> hostile_to.dominion
   }
 }
 
@@ -443,14 +446,14 @@ pub fn vendor_opened(
     )),
   )
   case fact {
-    shown.AnotherPlayer | shown.Object(..) ->
+    unit_facts.AnotherPlayer | unit_facts.Object(..) ->
       Error(VendorRefusal(
         unit_id:,
         code: vendor_not_a_vendor,
         reason: VendorNotACreature,
         why: "which is not a creature",
       ))
-    shown.Creature(talkable: shown.Talkable(
+    unit_facts.Creature(talkable: unit_facts.Talkable(
       creature_id:,
       place:,
       alive:,

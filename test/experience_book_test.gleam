@@ -21,10 +21,10 @@
 import ability_book_support as support
 import character_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{FromMap, FromStore}
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/link/exchange.{FromMap, FromStore}
 import genesis_prime/message/cast_result.{SpellUnknown}
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_plan

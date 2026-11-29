@@ -13,9 +13,6 @@ import game_connection_support.{
   type Step, Appears, AppearsLater, MapSaysGone, Moves, MovesLater, Removes,
 }
 import game_wire_support
-import genesis_prime/client_connection.{
-  FromMap, FromStore, SentByPeer, TellMoved,
-}
 import genesis_prime/connection/cipher
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/client_casts
@@ -31,6 +28,7 @@ import genesis_prime/game/player_address.{PlayerAddress, Viewer}
 import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
+import genesis_prime/link/exchange.{FromMap, FromStore, SentByPeer, TellMoved}
 import genesis_prime/map/message.{
   Left, ObjectsSeen, ObjectsUnseen, SeenBy, UnseenBy,
 } as map_message
@@ -1119,7 +1117,7 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
       z: -40.0,
     )
   let beast = spawn_support.beast_at(number: 31, place:)
-  let assert client_connection.Continue(session:, ..) =
+  let assert exchange.Continue(session:, ..) =
     viewers.viewer_takes(
       session:,
       now:,
@@ -1149,7 +1147,7 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
     as "a viewer takes the creature's 0x262 news"
   let assert Some(entered) = connection_state.entered_of(session.status)
     as "the player is in the world"
-  let assert client_connection.Continue(session:, ..) =
+  let assert exchange.Continue(session:, ..) =
     viewers.map_sent(
       session:,
       now:,
@@ -1709,7 +1707,7 @@ type Written {
 }
 
 fn written_of(
-  taken taken: step.ConnectionStep(client_connection.Request),
+  taken taken: step.ConnectionStep(exchange.Request),
 ) -> List(Written) {
   list.map(
     game_connection_support.heard(taken, game_connection_support.keyed()),
@@ -1745,9 +1743,7 @@ fn written_of(
 fn from_unit(
   unit_id unit_id: Int,
   news news: unit_news.News,
-) -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
-) {
+) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   game_connection_support.sent_by_a_peer(game_connection_support.news_of(
     unit_id:,
     news:,
@@ -1771,9 +1767,7 @@ fn created_listing(
 /// The create of the player unit `unit_id` that lists no cast, as its owner sends it.
 fn appears(
   unit_id unit_id: Int,
-) -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
-) {
+) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   from_unit(unit_id:, news: created_listing(unit_id:, casts: []))
 }
 
@@ -1782,9 +1776,7 @@ fn lists(
   unit_id unit_id: Int,
   cast_id cast_id: Int,
   caster caster: Int,
-) -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
-) {
+) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   from_unit(
     unit_id:,
     news: created_listing(unit_id:, casts: [
@@ -1798,9 +1790,7 @@ fn the_allys_start(
   unit_id unit_id: Int,
   cast_id cast_id: Int,
   caster caster: Int,
-) -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
-) {
+) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   from_unit(
     unit_id:,
     news: game_connection_support.held_cast_started(cast_id:, caster:),
@@ -1811,9 +1801,7 @@ fn the_allys_start(
 fn the_allys_end(
   unit_id unit_id: Int,
   cast_id cast_id: Int,
-) -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
-) {
+) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   from_unit(unit_id:, news: unit_news.HeldCastEnded(cast_id:))
 }
 
@@ -1821,9 +1809,7 @@ fn the_allys_end(
 fn the_casters_finish(
   unit_id unit_id: Int,
   cast_id cast_id: Int,
-) -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
-) {
+) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   from_unit(unit_id:, news: CastFinished(cast_id:))
 }
 
@@ -1831,9 +1817,7 @@ fn the_casters_finish(
 fn the_casters_start(
   cast_id cast_id: Int,
   caster caster: Int,
-) -> step.Event(
-  step.ConnectionEvent(client_connection.Message, client_connection.Answer),
-) {
+) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   from_unit(
     unit_id: caster,
     news: unit_news.CastStarted(start: game_connection_support.spell_started_of(
@@ -1963,22 +1947,8 @@ fn check_written_rows(
   rows rows: List(
     #(
       String,
-      List(
-        step.Event(
-          step.ConnectionEvent(
-            client_connection.Message,
-            client_connection.Answer,
-          ),
-        ),
-      ),
-      List(
-        step.Event(
-          step.ConnectionEvent(
-            client_connection.Message,
-            client_connection.Answer,
-          ),
-        ),
-      ),
+      List(step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer))),
+      List(step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer))),
       List(List(Written)),
     ),
   ),
@@ -2012,9 +1982,7 @@ fn orphan_caster_unit() -> Int {
 /// A viewer that holds a kept change of a cast from another player's connection 3 and was
 /// told the cast by its caster, whose unit then leaves: the cast `orphan_id` is held with no caster.
 fn orphaned_by_its_caster_leaving() -> List(
-  step.Event(
-    step.ConnectionEvent(client_connection.Message, client_connection.Answer),
-  ),
+  step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)),
 ) {
   let orphan_caster = orphan_caster_unit()
   let kept_source =
@@ -2030,8 +1998,8 @@ fn orphaned_by_its_caster_leaving() -> List(
     )),
     game_connection_support.for_unit(
       address: game_connection_support.own_address(),
-      sent: client_connection.SentByPlayer(
-        client_connection.Change(change: player_change.PlayerChangeStarts(
+      sent: exchange.SentByPlayer(
+        exchange.Change(change: player_change.PlayerChangeStarts(
           from: map_support.address(number: 3),
           source: kept_source,
           change: player_change.Applies(player_change.Absorb(
@@ -2983,7 +2951,7 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
   ) {
     let assert Some(entered) = connection_state.entered_of(session.status)
       as "the player is in the world"
-    let assert client_connection.Continue(session:, ..) =
+    let assert exchange.Continue(session:, ..) =
       viewers.viewer_takes(
         session:,
         now: step.Now(monotonic_ms: 0, filetime: 0),
@@ -3309,7 +3277,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
       let now = step.Now(monotonic_ms: 0, filetime: 0)
       let #(session, effects, ended) = case remover {
         ByRemovedNews -> {
-          let assert client_connection.Continue(session:, effects:) =
+          let assert exchange.Continue(session:, effects:) =
             viewers.viewer_takes(
               session:,
               now:,
@@ -3320,7 +3288,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
           #(session, effects, [])
         }
         ByMapsGone -> {
-          let assert client_connection.Continue(session:, effects:) =
+          let assert exchange.Continue(session:, effects:) =
             viewers.map_sent(
               session:,
               now:,
@@ -3331,7 +3299,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
           #(session, effects, [])
         }
         ByObjectsUnseen -> {
-          let assert client_connection.Continue(session:, effects:) =
+          let assert exchange.Continue(session:, effects:) =
             viewers.map_sent(
               session:,
               now:,
@@ -3342,7 +3310,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
           #(session, effects, [])
         }
         ByUnitUnseen -> {
-          let assert client_connection.Continue(session:, effects:) =
+          let assert exchange.Continue(session:, effects:) =
             viewers.map_sent(
               session:,
               now:,
@@ -3394,7 +3362,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
     let session = viewer_of(scene:)
     let assert Some(entered) = connection_state.entered_of(session.status)
       as "the player is in the world"
-    let assert client_connection.Continue(session:, ..) =
+    let assert exchange.Continue(session:, ..) =
       viewers.map_sent(
         session:,
         now: step.Now(monotonic_ms: 0, filetime: 0),
@@ -3629,19 +3597,14 @@ fn moving_viewer() -> connection_state.Session {
 
 /// What a viewer's function of a message about a unit does.
 type Done =
-  step.Step(
-    client_connection.Request,
-    step.ConnectionEffect(client_connection.Request),
-  )
+  step.Step(exchange.Request, step.ConnectionEffect(exchange.Request))
 
 /// The session after a message about a unit, and what it does.
 type Taken =
   #(connection_state.Session, Done)
 
-fn taken_from(
-  handled: client_connection.Handled(connection_state.Session),
-) -> Taken {
-  let assert client_connection.Continue(session:, effects:) = handled
+fn taken_from(handled: exchange.Handled(connection_state.Session)) -> Taken {
+  let assert exchange.Continue(session:, effects:) = handled
     as "the viewer continues"
   #(session, step.Effects(effects:))
 }

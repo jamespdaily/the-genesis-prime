@@ -27,9 +27,9 @@
 
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Answer, type Message}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/link/exchange.{type Answer, type Message}
 import genesis_prime/map/message.{ObjectsUnseen}
 import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/message/cast_result

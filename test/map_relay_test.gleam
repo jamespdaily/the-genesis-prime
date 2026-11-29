@@ -13,6 +13,7 @@
 
 import connection_rule_support as support
 import genesis_prime/map/message as map_message
+import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/strike_tell.{
   Answered, Attacks, Key, Refused, Released, Threatened,
@@ -26,7 +27,6 @@ import genesis_prime/table/id.{Creature2Id, Faction2Id, PrerequisiteId}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/spawn.{type Spawn, Spawn}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/unit_address
 import gleam/int
