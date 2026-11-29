@@ -92,7 +92,10 @@ bounded() {
   "$@" &
   pid=$!
   {
-    sleep "$call_seconds" &
+    # The sleep closes fd 3 and writes nowhere: if this subshell is killed before its trap is set
+    # (a call that ends at once), the sleep outlives it, and any pipe it held would keep a
+    # `$(gh ...)` of ours reading, with the lock held, until it ended.
+    sleep "$call_seconds" >/dev/null 2>&1 3>&- &
     trap 'kill $!; exit 0' TERM
     wait $!
     echo "merge_when_green: stopped after $call_seconds s: $*" >&3

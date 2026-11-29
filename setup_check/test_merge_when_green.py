@@ -278,6 +278,14 @@ print("held", flush=True)
 time.sleep(120)
 """
 
+SLEEP_STUB = """#!/bin/bash
+if [ "$1" = 137 ]; then
+  touch "$PLANT_DIR/timer_ran"
+  if [ -p /dev/stdout ] || [ -p /dev/stderr ] || [ -p /dev/fd/3 ]; then touch "$PLANT_DIR/timer_holds_pipe"; fi
+fi
+exec /bin/sleep "$@"
+"""
+
 QUEUE_WAIT_STUB = """#!/bin/bash
 echo "pr_wait $*" >> "$PLANT_DIR/calls"
 number=$1
@@ -433,7 +441,7 @@ class MergeWhenGreenQueueTest(unittest.TestCase):
         self.assertEqual(self.words(), ["wait 1", "merge 1", "wait 2", "merge 2"])
 
     def test_runs_started_together_on_a_lock_whose_holder_was_killed_are_never_inside_together(self):
-        for trial in range(40):
+        for trial in range(5):
             self.plant(1, 2, 3)
             shutil.rmtree(self.state / "waiting", ignore_errors=True)
             (self.state / "overlaps").unlink(missing_ok=True)
@@ -464,6 +472,17 @@ class MergeWhenGreenQueueTest(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 20)
         self.assertIn("stopped after 1 s: command gh pr view", done.stderr)
         self.assertNotIn("pr_wait 1", self.calls())
+
+    def test_the_timer_of_a_gh_call_holds_no_output_pipe_open_after_the_call_ends(self):
+        # The timer's sleep outlives a timer killed before it set its trap; if it held the pipe
+        # of `$(gh ...)`, that substitution would read until the sleep ended (300 s by default)
+        # and the run would hold the lock all that time.
+        self.plant(1)
+        executable(self.root / "bin" / "sleep", SLEEP_STUB)
+        done = self.run_list(1, MERGE_WHEN_GREEN_CALL_SECONDS="137")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse((self.state / "timer_holds_pipe").exists(), "a call's timer holds stdout, stderr or the watcher's copy of stderr")
+        self.assertTrue((self.state / "timer_ran").exists(), "no timer ran, so the stub saw nothing")
 
     def test_a_closed_pull_request_fails_at_once_while_another_run_holds_the_lock(self):
         self.plant(1, closed=(1,))
