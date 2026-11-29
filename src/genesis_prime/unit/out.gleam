@@ -4,21 +4,23 @@
 //// ```
 //// unit rule: state, input ─▶ #(state, List(Out))
 //// Out ─ Write ─────────────▶ the client, through the link
-////     ─ TellMap, TellUnit ─▶ the map's run, or a viewer's unit, with no answer awaited
+////     ─ TellMap, TellMove ─▶ the map's run, or a viewer's unit, with no answer awaited
 ////     ─ StartTimer, CancelTimer, Log
 ////     ─ ToCharacter ───────▶ the character
 ////     ─ End ───────────────▶ the connection ends, with the text logged as an error
 //// ```
 ////
-//// - The unit asks nothing and waits for nothing: no constructor here asks, and no state
-////   holds a wait. A tell is the whole of what it sends another process.
-//// - The tells are the `Tell…` requests of genesis_prime/link/exchange `Request`: the unit
-////   tells the run of its map (`TellMap`: its moves, readiness, stealth, life, visibility,
-////   broadcasts, snapshots, landings, chat lines and creature tells) and a viewer's unit
-////   (`TellUnit`: its move chunks); the host turns each into the effect that sends it.
+//// - The unit asks nothing and waits for nothing: a tell is the whole of what it sends another
+////   process, and no state holds a wait. `TellMap` holds a `Request` of genesis_prime/link/exchange
+////   so the map's twelve tells are listed once; only its `Tell…` constructors may be built, and
+////   the host turns a `TellMap` of any other into `End`.
+//// - The unit tells the run of its map (`TellMap`: its moves, readiness, stealth, life,
+////   visibility, broadcasts, snapshots, landings, chat lines and creature tells) and a
+////   viewer's unit (`TellMove`: a chunk of its move, the one tell between units).
 
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/move_stamp.{type Move}
 import genesis_prime/link/exchange.{type Request}
 import genesis_prime/step.{type LogLevel, type TimerId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
@@ -29,8 +31,9 @@ pub type Out {
   Write(frame: Frame)
   /// A `Tell…` request for the run of the unit's map.
   TellMap(request: Request)
-  /// A `Tell…` request for the unit of a viewer.
-  TellUnit(to: UnitAddress, request: Request)
+  /// A chunk of the unit's move for the unit of a viewer, stamped with the generation of the
+  /// sight (genesis_prime/game/move_stamp).
+  TellMove(to: UnitAddress, move: Move)
   StartTimer(timer: TimerId, after_ms: Int)
   CancelTimer(timer: TimerId)
   Log(level: LogLevel, text: String)

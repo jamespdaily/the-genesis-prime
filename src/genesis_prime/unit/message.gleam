@@ -27,17 +27,20 @@
 ////   character's outputs hold a `Message`, so it cannot build a map notice.
 
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/copies.{type Copies}
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/link/exchange.{type StaySent}
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/chat_tell.{type Said}
-import genesis_prime/shared/copy.{type Change}
+import genesis_prime/shared/copy.{
+  type Bars, type Change, type Quests, type Revisions,
+}
+import genesis_prime/shared/gear.{type Gear}
 import genesis_prime/step.{type TimerId}
-import genesis_prime/unit/state.{type Identity}
-import gleam/option.{type Option}
+import genesis_prime/store.{type HeldItem}
+import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
+import gleam/set.{type Set}
 
 /// A message the unit takes.
 pub type Message {
@@ -96,22 +99,57 @@ pub type Timer {
   DeparturesTimer
 }
 
-/// What the map starts a player's unit with, in the same step as its answer to the join: the
-/// unit is born whole, so the first message it takes finds its state. Its life, properties,
-/// look and picture are worked out from these and the tables.
+/// What the character is, as the unit's rules read it: its race, class and faction (the
+/// client's formulas, the prerequisites and the cast's targets read them), its gender and
+/// path (the prerequisites). It is the same for the unit's life.
+pub type Identity {
+  Identity(
+    race_id: RaceId,
+    class_id: ClassId,
+    faction_id: Int,
+    gender: Int,
+    path: Int,
+  )
+}
+
+/// Which way the player comes into a world: a play from character select, or a join from
+/// inside the world (the Holocrypt, a departures landing, a `!go`), which leaves the client's
+/// ghost moving until the join's 0xAD reaches it (`readiness`).
+pub type Arrival {
+  ArrivesFromPlay
+  ArrivesFromWorld
+}
+
+/// What the character gives the unit it asks the map to start. The map adds its own answer
+/// (the unit's record, the loadout, the address, the incarnation and the clock origin), and the
+/// life, properties, look, resources and movement come from the tables: the unit takes them as
+/// `unit/state.Derived` from the host, which works them out in `world_entry.joined`. The link's
+/// address is not here: a unit has one link for its life and no stale link can reach it.
 pub type UnitStart {
   UnitStart(
     /// The character the unit is for, and the only one it takes a message from.
     character: CharacterAddress,
     identity: Identity,
-    /// The level the character has at the join: the unit's stat 10 afterwards, which the
-    /// character's `Level` copy moves.
-    level: Int,
-    /// The place the unit enters at, and the health it enters with (`None` is a full one).
+    arrival: Arrival,
+    /// The place the unit enters at.
     place: Place,
-    saved_health: Option(Int),
-    /// The character's values the unit reads, each at the revision the character holds: a copy
-    /// the character sent an earlier unit leaves no barrier waiting.
-    copies: Copies,
+    /// The visibility prerequisites of the world that fail for the character as it enters.
+    hidden: Set(PrerequisiteId),
+    /// The character's values the unit reads, at the revisions the character holds: a copy the
+    /// character sent an earlier unit leaves no barrier waiting. The unit starts with none
+    /// unconfirmed (genesis_prime/game/copies `entering`).
+    bars: Bars,
+    quests: Quests,
+    items: List(HeldItem),
+    gear: Gear,
+    revisions: Revisions,
+    /// The counters of the connection's life the unit goes on from: the move sequence
+    /// number, the number of its last report and the movement kinds already logged as not
+    /// relayed.
+    move_seq: Int,
+    report_seq: Int,
+    unrelayed_logged: Set(Int),
+    /// The seed of the unit's random stream (the Design of #1483, 6.5).
+    seed: BitArray,
   )
 }

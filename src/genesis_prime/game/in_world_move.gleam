@@ -13,7 +13,7 @@
 ////   position and a kind 14 rotation with their blend bits clear, which place the unit at
 ////   once) and the control given back (0x636, reset 1, carrying `echo_value`)
 ////   (`opcode.0x83c`, `opcode.0x639`, `opcode.0x638`, `opcode.0x636`).
-//// - **The fence** is `world_entry.Placed(echo_value, before)`: a 0x637 the client sent from
+//// - **The fence** is `readiness.Placed(echo_value, before)`: a 0x637 the client sent from
 ////   the old place before it took the placement is decoded, checked and dropped, as a
 ////   ghost's is. The client's 0x635 gives the value of the 0x636 back; the one that gives
 ////   `echo_value` back lifts the fence and returns the readiness the move replaced, an
@@ -30,7 +30,7 @@
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/movement
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/world_entry.{type Entered, type Readiness}
+import genesis_prime/game/world_entry.{type Entered}
 import genesis_prime/message/bit_stream
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/message/client_control_withdrawn
@@ -42,6 +42,7 @@ import genesis_prime/message/world_loading_screen_shown
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/server_clock
 import genesis_prime/step.{type Now}
+import genesis_prime/unit/readiness.{type Readiness}
 
 /// The movement commands that place the player's unit at `place` at once: the kind 2 at
 /// its position and the kind 14 at its facing, which the 0x638 carries and the players
@@ -97,9 +98,9 @@ pub fn begin(
     world_entry.Entered(
       ..entered,
       movement: movement.placed(state: entered.movement, place:),
-      readiness: world_entry.Placed(
+      readiness: readiness.Placed(
         echo_value:,
-        before: world_entry.before_the_move(entered.readiness),
+        before: readiness.before_the_move(entered.readiness),
       ),
     ),
     [
@@ -122,11 +123,11 @@ pub fn echoed(
   echo_value echo_value: Int,
 ) -> Readiness {
   case readiness {
-    world_entry.Placed(echo_value: placed, before:) if placed == echo_value ->
+    readiness.Placed(echo_value: placed, before:) if placed == echo_value ->
       before
-    world_entry.Placed(..)
-    | world_entry.ClientLoading
-    | world_entry.InWorldLoading
-    | world_entry.ClientReady -> readiness
+    readiness.Placed(..)
+    | readiness.ClientLoading
+    | readiness.InWorldLoading
+    | readiness.ClientReady -> readiness
   }
 }

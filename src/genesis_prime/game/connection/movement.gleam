@@ -26,6 +26,7 @@ import genesis_prime/shared/server_clock
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, LogInfo, OwnEffect,
 }
+import genesis_prime/unit/readiness
 import gleam/int
 import gleam/list
 import gleam/set
@@ -45,11 +46,11 @@ pub fn movement_message(
     intent_unit.PlayerMoved(moves:), player_life.Dead, _
     | intent_unit.PlayerMoved(moves:),
       player_life.Alive,
-      world_entry.InWorldLoading
-    | intent_unit.PlayerMoved(moves:), player_life.Alive, world_entry.Placed(..)
+      readiness.InWorldLoading
+    | intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.Placed(..)
     -> dropped_moving(session:, now:, entered:, moves:)
-    intent_unit.PlayerMoved(..), player_life.Alive, world_entry.ClientLoading
-    | intent_unit.PlayerMoved(..), player_life.Alive, world_entry.ClientReady
+    intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientLoading
+    | intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientReady
     | intent_unit.ControlEchoed(..), _, _
     | intent_unit.ZoneChanged(..), _, _
     | intent_unit.WorldEntryOptionsSent(..), _, _
@@ -102,7 +103,7 @@ fn body_moving(
       let session = moving(session:, now:, holder:, entered:, state:)
       let #(session, ready) = case
         by,
-        world_entry.told_ready(readiness: entered.readiness)
+        readiness.told_ready(readiness: entered.readiness)
       {
         movement.ReportedByTerrainReady, False ->
           tells_the_map_ready(session:, entered:)
@@ -228,7 +229,7 @@ fn changed_position(from from: Place, to to: Place) -> Bool {
 
 /// A 0x637 that is not the body's to take: while the player is dead it moves its ghost,
 /// the client's controlled unit, and before the client has taken the server's move of
-/// its player (`world_entry.Placed`) it comes from the old place. It is checked as the
+/// its player (`readiness.Placed`) it comes from the old place. It is checked as the
 /// body's and dropped (`movement.dropped_moved`), so the body's place,
 /// the map, the viewers and the fighters are told nothing and the move sequence number
 /// does not grow. A command its code never sends ends the connection.
@@ -297,7 +298,7 @@ fn tells_the_map_ready(
     connection_state.with_entered(session:, change: fn(entered) {
       world_entry.Entered(
         ..entered,
-        readiness: world_entry.terrain_loaded(readiness: entered.readiness),
+        readiness: readiness.terrain_loaded(readiness: entered.readiness),
       )
     }),
     [

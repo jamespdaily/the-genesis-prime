@@ -19,6 +19,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/step.{ConnectionId}
 import genesis_prime/store.{type Character, type QuestRow, Character}
 import genesis_prime/table/id.{Item2Id}
+import genesis_prime/unit/readiness
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -233,7 +234,7 @@ pub fn a_rejoin_starts_in_world_loading_test() -> Nil {
   let tables = character_tables.shared()
   let character = tutorial_character()
   let #(_, played) = world_entry_support.entry(tables:, character:)
-  assert played.readiness == world_entry.ClientLoading
+  assert played.readiness == readiness.ClientLoading
     as "a play's client loads the world it was told to"
   let landing =
     place_support.at(
@@ -262,7 +263,7 @@ pub fn a_rejoin_starts_in_world_loading_test() -> Nil {
       now: world_entry_support.now(),
     )
     as "the map's answer to the rejoin puts the player in the world"
-  assert rejoined.readiness == world_entry.InWorldLoading
+  assert rejoined.readiness == readiness.InWorldLoading
     as "opcode.0x637: the client moves the old unit until the join's 0xAD reaches it"
 }
 

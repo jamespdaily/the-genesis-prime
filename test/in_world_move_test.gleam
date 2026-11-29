@@ -8,7 +8,7 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/in_world_move
 import genesis_prime/game/movement
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/world_entry.{ClientLoading, ClientReady, Placed}
+import genesis_prime/game/world_entry
 import genesis_prime/message/client_control_granted
 import genesis_prime/message/client_control_withdrawn
 import genesis_prime/message/movement_rotation.{MovementRotation}
@@ -17,6 +17,7 @@ import genesis_prime/message/unit_movement
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/message/world_loading_screen_shown
 import genesis_prime/step.{Now}
+import genesis_prime/unit/readiness.{ClientLoading, ClientReady, Placed}
 import gleam/list
 import owned_test
 import place_support

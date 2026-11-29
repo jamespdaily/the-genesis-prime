@@ -32,36 +32,43 @@ import genesis_prime/game/player_life
 import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/strike
-import genesis_prime/game/world_entry.{type Readiness}
 import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/random.{type Random}
+import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look
 import genesis_prime/shared/unit_properties
-import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
+import genesis_prime/table/id.{type PrerequisiteId}
+import genesis_prime/unit/message.{type Identity}
+import genesis_prime/unit/readiness.{type Readiness}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
-/// What the character is, as the unit's rules read it: its race, class and faction (the
-/// client's formulas, the prerequisites and the cast's targets read them), its gender and
-/// path (the prerequisites). It is the same for the unit's life.
-pub type Identity {
-  Identity(
-    race_id: RaceId,
-    class_id: ClassId,
-    faction_id: Int,
-    gender: Int,
-    path: Int,
-  )
-}
-
 /// A player's unit in the world: the one process's state, which is one stay.
 pub type State {
   State(
+    /// The character the unit is attached to: the only sender of a character's message it
+    /// takes (the Design of #1483, 4.2a).
+    character: CharacterAddress,
     identity: Identity,
+    /// The sequence number of the last 0x637 the unit's player's connection accepted and told:
+    /// it counts for the connection's life, through a camp and the next entry, so a creature
+    /// never takes a move of an earlier stay for a newer one
+    /// (genesis_prime/world_map/creature_fight). The next unit starts at the last value.
+    move_seq: Int,
+    /// The number of the last report the unit gave the character
+    /// (genesis_prime/shared/unit_report), counted through a camp and the next entry so a
+    /// report of an earlier stay is never above a newer one.
+    report_seq: Int,
+    /// The kinds of movement command already named in a log line as not relayed to other
+    /// players.
+    unrelayed_logged: Set(Int),
+    /// The unit's random stream, from the seed of its start.
+    random: Random,
     /// What the unit holds of the character's values it reads, each with the revision it was
     /// applied at (genesis_prime/game/copies).
     copies: copies.Copies,

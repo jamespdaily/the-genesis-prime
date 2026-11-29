@@ -204,6 +204,7 @@ import genesis_prime/table/id.{
   type PrerequisiteId, type Spell4BaseId, type UnitProperty2Id,
 }
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/readiness
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/map
 import genesis_prime/world_map/map_id.{type MapId, MapId}
@@ -400,7 +401,7 @@ pub type Entered {
     /// with the stay (genesis_prime/game/move_stamp).
     viewing: move_stamp.Viewing,
     movement: movement.State,
-    readiness: Readiness,
+    readiness: readiness.Readiness,
     life: player_life.Life,
     /// The player's properties, each with its base and value
     /// (genesis_prime/shared/unit_properties): the connection owns them beside the life
@@ -430,29 +431,6 @@ pub type Entered {
   )
 }
 
-/// Whether the player's client has finished loading the world: the connection
-/// tells its map `Ready` once, at the stay's first 0xF2 (`opcode.0xf2`), so no
-/// creature fights a loading player.
-pub type Readiness {
-  ClientLoading
-  /// Loading after the Holocrypt's join. The client moved its ghost until the
-  /// join's 0xAD reached it, which removes every unit and its control
-  /// (`opcode.0x637`, 0x1403b6de0): a ghost's 0x637 sent before it arrives is
-  /// taken in this stay, and is dropped as the ghost's until the stay's first
-  /// 0xF2. A body's 0x637 before that 0xF2 is dropped too; the body stands at
-  /// the Holocrypt place the join gave, and its next move is taken.
-  InWorldLoading
-  /// The server moved the player inside its world with 0x83c, 0x639, 0x638 and a 0x636
-  /// whose value is `echo_value` (`in_world_move`): the client's 0x637 sent before it has taken
-  /// the placement came from the old place and is dropped, as a ghost's is. The 0x635 that
-  /// echoes `echo_value` lifts it and returns the player to `before`, the readiness the move
-  /// replaced (`ClientLoading`, `InWorldLoading` or `ClientReady`, never `Placed`), so a
-  /// player whose terrain was not ready still has its map told when it is; the entry's 0x635
-  /// echoes 0, which does not lift it.
-  Placed(echo_value: Int, before: Readiness)
-  ClientReady
-}
-
 /// The player's own unit and where it stands, which a creature that faces the player is
 /// turned toward (genesis_prime/game/shown `pose_of`).
 pub fn viewer(entered entered: Entered) -> shown.Viewer {
@@ -477,34 +455,6 @@ pub fn with_creatures_resolved(
       viewer: viewer(entered:),
     ),
   )
-}
-
-/// The readiness a move replaces: a placed player's own `before`, any other as it is, so
-/// a move before the echo of another keeps the readiness before both.
-pub fn before_the_move(readiness readiness: Readiness) -> Readiness {
-  case readiness {
-    Placed(before:, ..) -> before
-    ClientLoading | InWorldLoading | ClientReady -> readiness
-  }
-}
-
-/// Whether the map has been told the player is ready, which the stay's first 0xF2 does.
-pub fn told_ready(readiness readiness: Readiness) -> Bool {
-  case readiness {
-    ClientReady -> True
-    ClientLoading | InWorldLoading -> False
-    Placed(before:, ..) -> told_ready(readiness: before)
-  }
-}
-
-/// The readiness once the stay's first 0xF2 is taken: ready, and a placed player is
-/// ready for when its placement is taken.
-pub fn terrain_loaded(readiness readiness: Readiness) -> Readiness {
-  case readiness {
-    Placed(echo_value:, before:) ->
-      Placed(echo_value:, before: terrain_loaded(readiness: before))
-    ClientLoading | InWorldLoading | ClientReady -> ClientReady
-  }
 }
 
 /// 0x636 for the body of a player that enters alive. A player that enters dead
@@ -1336,10 +1286,10 @@ fn with_saved_bars(
 /// What the player's client does until its stay's first 0xF2: a play loads the
 /// world as it was told to, and the Holocrypt's join leaves the ghost moving
 /// until the join's 0xAD reaches it (`InWorldLoading`).
-fn readiness_of(entry entry: Entry) -> Readiness {
+fn readiness_of(entry entry: Entry) -> readiness.Readiness {
   case entry {
-    PlayEntry(..) -> ClientLoading
-    InWorldEntry(..) -> InWorldLoading
+    PlayEntry(..) -> readiness.ClientLoading
+    InWorldEntry(..) -> readiness.InWorldLoading
   }
 }
 

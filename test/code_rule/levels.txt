@@ -293,6 +293,7 @@ genesis_prime/table/loader/tbl_file data
 genesis_prime/terrain data
 genesis_prime/unit/message unit
 genesis_prime/unit/out unit
+genesis_prime/unit/readiness unit
 genesis_prime/unit/state unit
 genesis_prime/wire_recording platform
 genesis_prime/wire_recording/fixture platform
