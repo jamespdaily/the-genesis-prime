@@ -41,9 +41,6 @@ pub type Decided {
   WatchesMap(map: MapId, incarnation: Int)
   /// Start the timer that saves the player's place (`save_timer`).
   StartsSaveTimer
-  /// Start the timer that fires at the next quest reset (`quest_reset_timer`), in
-  /// this many milliseconds.
-  StartsQuestResetTimer(after_ms: Int)
   /// Start or cancel a deadline timer: `quest_deadline_timer` fires when the earliest
   /// running quest's time runs out, `item_expiry_timer` when the earliest held timed item
   /// runs out.
@@ -155,14 +152,6 @@ pub fn carry_out(
     [StartsSaveTimer, ..rest] ->
       carry_out(session:, now:, effects: rest, written: [
         start_save_timer(),
-        ..written
-      ])
-    [StartsQuestResetTimer(after_ms:), ..rest] ->
-      carry_out(session:, now:, effects: rest, written: [
-        OwnEffect(StartTimer(
-          timer: connection_state.quest_reset_timer,
-          after_ms:,
-        )),
         ..written
       ])
     [MovesDeadlineTimer(timer:, move:), ..rest] ->
