@@ -8,8 +8,6 @@
 ////   connection: an error line, the last good place saved, nothing written.
 
 import genesis_prime/client_connection.{type Request, Continue, TellMoved}
-import genesis_prime/game/chat
-import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/state.{type Session, InWorld, Session} as connection_state
 import genesis_prime/game/in_world_move
@@ -25,7 +23,6 @@ import genesis_prime/map/message as map_message
 import genesis_prime/message/player_movement.{type PlayerMovement}
 import genesis_prime/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/shared/hit_radius
-import genesis_prime/shared/top_zone
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, LogInfo, OwnEffect,
 }
@@ -43,6 +40,7 @@ pub fn movement_message(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   movement movement: intent_unit.Movement,
+  followed followed: ZoneFollowed,
 ) -> client_connection.Handled(Session) {
   case movement, player_life.state(life: entered.life), entered.readiness {
     intent_unit.PlayerMoved(moves:), player_life.Dead, _
@@ -60,9 +58,17 @@ pub fn movement_message(
     | intent_unit.TerrainReady(..), _, _
     | intent_unit.ImpactSeverityReported(..), _, _
     | intent_unit.FellBelowFloor(..), _, _
-    -> body_moving(session:, now:, holder:, entered:, movement:)
+    -> body_moving(session:, now:, holder:, entered:, movement:, followed:)
   }
 }
+
+/// What the host does when the client reports its zone: the character takes the unit's report
+/// of `world_zone_id` and decides what the zone channel writes and whom it tells. The host
+/// above this module supplies it, since the character's host imports the unit's receivers that
+/// import this module.
+pub type ZoneFollowed =
+  fn(Session, Now, world_entry.Entered, Int, movement.ReportedBy) ->
+    #(Session, List(Effect(ConnectionEffect(Request))))
 
 /// A movement message of the player's body, taken by the movement rule.
 fn body_moving(
@@ -71,6 +77,7 @@ fn body_moving(
   holder holder: Holder,
   entered entered: world_entry.Entered,
   movement movement: intent_unit.Movement,
+  followed followed: ZoneFollowed,
 ) -> client_connection.Handled(Session) {
   case movement.take(state: entered.movement, movement:) {
     Ok(movement.Kept(state:)) ->
@@ -94,7 +101,6 @@ fn body_moving(
       )
     Ok(movement.Reported(state:, world_zone_id:, by:)) -> {
       let session = moving(session:, now:, holder:, entered:, state:)
-      let top_zones = top_zone.top_zones(session.settings.tables)
       let #(session, ready) = case
         by,
         world_entry.told_ready(readiness: entered.readiness)
@@ -105,25 +111,8 @@ fn body_moving(
         | movement.ReportedByZoneChanged(..), _
         -> #(session, [])
       }
-      let #(updated, effects) = case by {
-        movement.ReportedByTerrainReady ->
-          chat.terrain_ready(
-            chat: entered.character.chat,
-            world_zone_id:,
-            top_zones:,
-          )
-        movement.ReportedByZoneChanged(..) ->
-          chat.world_zone_reported(
-            chat: entered.character.chat,
-            world_zone_id:,
-            top_zones:,
-          )
-      }
       let #(session, written) =
-        connection_chat.chat_effects(
-          session: connection_chat.with_chat(session:, chat: updated),
-          effects:,
-        )
+        followed(session, now, entered, world_zone_id, by)
       let welcomes = session.settings.zone_welcomes
       let welcome = case by {
         movement.ReportedByTerrainReady ->

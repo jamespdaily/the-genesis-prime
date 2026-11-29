@@ -8,12 +8,14 @@
 //// unit it is attached to (4.2a). The character has no address of its own until part 8, so
 //// no message to the unit names it.
 
+import genesis_prime/game/chat
 import genesis_prime/game/experience.{type Credited}
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/shown
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/message/play_character.{type PlayCharacter}
+import genesis_prime/shared/chat_tell.{type Tell}
 import genesis_prime/shared/copy
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/step.{type LogLevel}
@@ -49,12 +51,26 @@ pub type Message {
   /// The map made the unit `address` the player's, made with the character's revisions: a
   /// copy sent to the unit before it leaves no barrier waiting.
   Attached(address: UnitAddress, revisions: copy.Revisions)
+  /// The client's chat line (0x01C3) or whisper (0x01D4), read: the character answers it,
+  /// tells it and joins no other process's work to it.
+  Chatted(asked: chat.Asked)
+  /// What another connection told this one: a zone line to the zone channel the player is in,
+  /// or a whisper and its replies to the name group (genesis_prime/shared/chat_tell). Both
+  /// arrive as one mailbox message, so the character tells them apart by the tell.
+  Told(tell: Tell)
 }
 
 /// What the unit tells the character happened, in the order the unit made it.
 pub type Event {
   /// A creature the player's blow killed gave `credit` (a kill's experience).
   Killed(credit: Credit)
+  /// The client reported the WorldZone the player stands in (0x00F2 after the first, or
+  /// 0x063A): the zone channel follows it.
+  ZoneChanged(world_zone_id: Int)
+  /// The client reported its terrain loaded (the first 0x00F2 of a stay) in WorldZone
+  /// `world_zone_id`: the zone channel follows it, and the first report of the stay writes
+  /// the zone channel's 0x01BC again.
+  TerrainReady(world_zone_id: Int)
 }
 
 /// What an end writes and logs, besides the save of the player's place: a log

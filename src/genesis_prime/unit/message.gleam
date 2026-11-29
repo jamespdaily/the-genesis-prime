@@ -21,6 +21,7 @@
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/intent/character as intent_character
+import genesis_prime/shared/chat_tell.{type Said}
 import genesis_prime/shared/copy.{type Change}
 
 /// A message the unit takes.
@@ -33,4 +34,7 @@ pub type Message {
   /// The character's copy of one kind: applied only when `revision` is above the held one of
   /// that kind, after `before`, the character's frames that go first.
   Copy(revision: Int, change: Change, before: List(Frame))
+  /// A line of local chat the character accepted: the unit tells its map, which relays it to
+  /// each player that sees the unit (genesis_prime/shared/chat_tell `Said`).
+  Say(said: Said)
 }

@@ -29,7 +29,9 @@ import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
 import genesis_prime/game/barrier.{type Release, Settled, Wait}
 import genesis_prime/game/character.{type State, State}
+import genesis_prime/game/chat
 import genesis_prime/game/connection/frames as connection_frames
+import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
@@ -41,11 +43,13 @@ import genesis_prime/game/shown
 import genesis_prime/link/message as link_message
 import genesis_prime/message/action_set_save.{type ActionSetSave}
 import genesis_prime/shared/amp_spec
+import genesis_prime/shared/chat_tell
 import genesis_prime/shared/copy.{BarsChanged, BarsKind, LevelChanged, LevelKind}
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
-import genesis_prime/step.{type LogLevel, LogDebug}
+import genesis_prime/shared/top_zone
+import genesis_prime/step.{type ConnectionId, type LogLevel, LogDebug}
 import genesis_prime/store
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
@@ -57,7 +61,17 @@ import gleam/option.{None, Some}
 /// loadout the character entered with (the bag slots the abilities of a level go into),
 /// none of which a step changes.
 pub type Rules {
-  Rules(tables: table_store.Tables, numbers: GameNumbers, loadout: Loadout)
+  Rules(
+    tables: table_store.Tables,
+    numbers: GameNumbers,
+    loadout: Loadout,
+    /// The realm's name, the one a whisper's realm name must equal.
+    realm_name: String,
+    /// The connection a whisper's replies are told to.
+    connection: ConnectionId,
+    /// Whether a `!` line is a development command.
+    dev_commands: Bool,
+  )
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -68,6 +82,13 @@ pub type Out {
   ToUnit(message: unit_message.Message)
   /// A log line; the host says whom it is about.
   Log(level: LogLevel, text: String)
+  /// A tell, watch, group join or log of the chat that the host carries out as it does for the
+  /// entry's and the camp's. Never a `Send` (a frame goes to the link), a `TellSay` (it goes to
+  /// the unit as `Say`) or a `RunCommand` (it is `RunCommand` here).
+  Chatted(effect: chat.Effect)
+  /// A development command line the tables allow, to be run by the host after what came
+  /// before it; always the last out of its step.
+  RunCommand(command: dev_command.Command)
 }
 
 /// One message in, the new state and what to carry out, in order.
@@ -79,23 +100,44 @@ pub fn step(
   case message {
     character_message.Forwarded(seq:, intent:, facts:) ->
       forwarded(state:, rules:, seq:, intent:, facts:)
-    character_message.Event(from:, event: character_message.Killed(credit:)) ->
+    character_message.Event(from:, event:) ->
       case from == state.unit {
         False -> dropped(state:, what: "an event")
         True ->
-          gained(
-            state:,
-            rules:,
-            credited: experience.credited(
-              progress: Progress(
-                experience: state.experience,
-                level: state.loaded.level,
-              ),
-              credit:,
-              tables: rules.tables,
-              numbers: rules.numbers,
-            ),
-          )
+          case event {
+            character_message.Killed(credit:) ->
+              gained(
+                state:,
+                rules:,
+                credited: experience.credited(
+                  progress: Progress(
+                    experience: state.experience,
+                    level: state.loaded.level,
+                  ),
+                  credit:,
+                  tables: rules.tables,
+                  numbers: rules.numbers,
+                ),
+              )
+            character_message.ZoneChanged(world_zone_id:) -> {
+              let #(chat, effects) =
+                chat.world_zone_reported(
+                  chat: state.chat,
+                  world_zone_id:,
+                  top_zones: top_zone.top_zones(rules.tables),
+                )
+              chat_decided(state:, chat:, effects:)
+            }
+            character_message.TerrainReady(world_zone_id:) -> {
+              let #(chat, effects) =
+                chat.terrain_ready(
+                  chat: state.chat,
+                  world_zone_id:,
+                  top_zones: top_zone.top_zones(rules.tables),
+                )
+              chat_decided(state:, chat:, effects:)
+            }
+          }
       }
     character_message.Credited(credited:) -> gained(state:, rules:, credited:)
     character_message.Applied(from:, kind:, revision:) ->
@@ -112,11 +154,92 @@ pub fn step(
         barrier.reattached(barrier: state.barrier, revisions:)
       #(State(..state, unit: address, barrier:), released(release:))
     }
+    character_message.Chatted(asked:) -> {
+      let #(chat, effects) =
+        chat.take(
+          chat: state.chat,
+          asked:,
+          realm_name: rules.realm_name,
+          connection: rules.connection,
+          tables: rules.tables,
+          dev_commands: rules.dev_commands,
+        )
+      chat_decided(state:, chat:, effects:)
+    }
+    character_message.Told(tell:) -> {
+      let #(chat, effects) = chat.told(chat: state.chat, tell:)
+      chat_decided(state:, chat:, effects:)
+    }
     character_message.Start(..)
     | character_message.Stop(..)
     | character_message.Pause
     | character_message.Resume ->
       panic as "the connection's rest takes the link's messages until part 8"
+  }
+}
+
+/// The end of the watch a whisper's target is found through: the speaker is answered 0x1d9 and
+/// the whisper forgotten. `Error(Nil)` when the watch is none of the chat's.
+pub fn watch_ended(
+  state state: State,
+  watch watch: step.WatchId,
+) -> Result(#(State, List(Out)), Nil) {
+  case chat.watch_ended(chat: state.chat, watch:) {
+    Ok(#(chat, effects)) -> Ok(chat_decided(state:, chat:, effects:))
+    Error(Nil) -> Error(Nil)
+  }
+}
+
+/// The chat's new state and what it decided, as outs in the order made: a write is the
+/// character's own frame (held while a level is unapplied), a line for the map goes to the
+/// unit, a command is the last out for the host to run, and the rest is the chat's effects for
+/// the host to carry out.
+fn chat_decided(
+  state state: State,
+  chat chat: chat.Chat,
+  effects effects: List(chat.Effect),
+) -> #(State, List(Out)) {
+  let state = State(..state, chat:)
+  let #(barrier, outs) =
+    list.fold(effects, #(state.barrier, []), fn(so_far, effect) {
+      let #(barrier, outs) = so_far
+      case effect {
+        chat.Send(frame:) -> {
+          let #(barrier, now) = barrier.own_frames(barrier:, frames: [frame])
+          case now {
+            [] -> #(barrier, outs)
+            frames -> #(barrier, [ToLink(link_message.Frames(frames:)), ..outs])
+          }
+        }
+        chat.TellSay(said:) -> #(barrier, [
+          ToUnit(unit_message.Say(said:)),
+          ..outs
+        ])
+        chat.RunCommand(command:) -> #(barrier, [RunCommand(command:), ..outs])
+        chat.Tell(..)
+        | chat.TellWatched(..)
+        | chat.UnknownZone(..)
+        | chat.Watch(..)
+        | chat.Unwatch(..)
+        | chat.JoinGroup(..)
+        | chat.LeaveGroup(..)
+        | chat.Unhandled(..) -> #(barrier, [Chatted(effect:), ..outs])
+      }
+    })
+  #(State(..state, barrier:), list.reverse(outs))
+}
+
+/// What the connection does with a tell when it holds no player in the world: a whisper is
+/// answered `NotHeard`, any other tell is dropped.
+pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
+  case tell {
+    chat_tell.Whisper(whisper:, from:, ..) -> [
+      Chatted(effect: chat.Tell(
+        to: step.Connection(from),
+        tell: chat_tell.NotHeard(whisper:),
+      )),
+    ]
+    chat_tell.ZoneLine(..) | chat_tell.Heard(..) | chat_tell.NotHeard(..) -> []
   }
 }
 

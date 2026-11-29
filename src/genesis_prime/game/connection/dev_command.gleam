@@ -118,16 +118,15 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 
-/// What the chat messages do (genesis_prime/game/connection/chat), with a
-/// command line the chat hands back carried out here.
+/// What the chat messages do, decided by the character (genesis_prime/game/character_rule),
+/// with a command line it hands back carried out here.
 pub fn chat_message(
   session session: Session,
   now now: Now,
-  entered entered: world_entry.Entered,
   facts facts: Facts,
   asked asked: chat.Asked,
 ) -> client_connection.Handled(Session) {
-  case connection_chat.chat_message(session:, entered:, asked:) {
+  case connection_character.chatted(session:, now:, asked:) {
     connection_chat.Taken(handled:) -> handled
     connection_chat.Command(session:, written:, command:) ->
       run(session:, now:, facts:, written:, command:)
