@@ -35,6 +35,7 @@ import genesis_prime/step.{TimerId}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import intent_support
 import message_support
 import owned_test
 import player_life_support
@@ -222,12 +223,11 @@ pub fn the_dead_regenerate_neither_and_coming_back_arms_nothing_test() -> Nil {
   let assert Ok(#(alive, back)) =
     player_life.take(
       life: dead,
-      message: player_life.ResurrectionChosen,
-      body: message_support.choice_body(
+      chosen: intent_support.resurrection(body: message_support.choice_body(
         unit_id: player_life_support.own_unit,
         choice: 1,
         value: 0,
-      ),
+      )),
       unit_id: player_life_support.own_unit,
     )
   assert player_life.health(life: alive) == 736

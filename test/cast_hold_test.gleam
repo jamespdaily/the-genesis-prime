@@ -21,6 +21,7 @@ import genesis_prime/step.{LogWarning}
 import genesis_prime/table/id.{Spell4Id}
 import gleam/list
 import gleam/option.{None}
+import intent_support
 import owned_test
 
 /// Bag indexes in `cast_support.abilities`: Telekinetic Strike (Spell4 32893, cast
@@ -135,8 +136,11 @@ pub fn a_held_press_the_rule_refuses_gets_0x7fc_with_client_cast_id_0_and_no_hol
     cast.take(
       target_of: support.nothing_shown,
       cast: cast_state.new(),
-      message: cast_state.KeyHeld,
-      body: support.hold_body(bag_index: 9, target: 0, held: 1),
+      asked: intent_support.held(body: support.hold_body(
+        bag_index: 9,
+        target: 0,
+        held: 1,
+      )),
       caster: unarmed,
       plans: support.plans(),
       now: support.at(ms: 1000),
@@ -599,24 +603,6 @@ pub fn a_held_press_of_a_method_the_rule_does_not_cast_is_refused_285_and_logged
     key(state:, bag_index: support.unbuilt_bag_index, held: 1, at: 1100)
   assert support.logs(effects: again) == []
     as "the coverage log is once for each spell"
-}
-
-pub fn a_hold_body_the_clients_reader_refuses_ends_the_connection_test() -> Nil {
-  use <- owned_test.run(5000)
-  let valid = support.hold_body(bag_index: 2, target: 0x12345, held: 1)
-  list.each([<<valid:bits, 0>>, <<1, 2, 3>>, <<>>], fn(body) {
-    let assert Error(cast_state.NotDecoded(..)) =
-      cast.take(
-        target_of: support.nothing_shown,
-        cast: cast_state.new(),
-        message: cast_state.KeyHeld,
-        body:,
-        caster: support.caster(),
-        plans: support.plans(),
-        now: support.at(ms: 1000),
-      )
-      as "opcode.0x4db: the body is 16 + 32 + 1 bits, read to its end; a longer or shorter body is one the client's reader refuses"
-  })
 }
 
 pub fn a_bag_index_with_no_ability_is_refused_0x7fc_with_spell_id_0_and_result_4_test() -> Nil {

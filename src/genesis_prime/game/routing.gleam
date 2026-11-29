@@ -7,8 +7,8 @@
 //// whole frame in the client's wrapper 0x0244 ─▶ route(stage, OnItsOwn, id)
 ////                                                 ─▶ Hello, CharacterSelect(message), WorldEntry or WorldMessage
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
-////                                                 ─▶ Movement(message), Camp(message), Chat(message), Cast(message),
-////                                                    Activation, Shortcut, UnitActivation, ItemUse, Life(message), Innate(message), LevelUp, Dash, DashPress, LimitedActionSet, Interaction(message), Quest(message),
+////                                                 ─▶ Movement, Camp, Chat(message), Cast,
+////                                                    Activation, Shortcut, UnitActivation, ItemUse, Life, Innate, LevelUp, Dash, DashPress, LimitedActionSet, Interaction(message), Quest(message),
 ////                                                    QuestTurnIn, Inventory(message), VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk or Dropped(message)
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
@@ -17,8 +17,10 @@
 ////   dispatch is a case in the feature, over its own type
 ////   (genesis_prime/game/character_select, genesis_prime/game/movement,
 ////   genesis_prime/game/camp).
-//// - **A row names the message's owner** (the link, the unit, the character, or the
-////   character after the unit) and the unit facts its rule reads.
+//// - **A feature has one owner** (the link, the unit, the character, or the
+////   character after the unit), given by `owner_of` over the feature, so a row
+////   cannot name an owner other than its feature's; a row names the unit facts
+////   its rule reads.
 //// - **The stages** are where the connection is when a message is taken: before
 ////   the hello reply, in character select, or with the player in the world. In
 ////   any other state, with an ask out or a claim waiting, no frame is taken.
@@ -34,16 +36,11 @@
 ////   world.
 
 import genesis_prime/client_connection
-import genesis_prime/game/camp
-import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/character_select
 import genesis_prime/game/chat
 import genesis_prime/game/dropped
-import genesis_prime/game/innate_choice
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
-import genesis_prime/game/movement
-import genesis_prime/game/player_life
 import genesis_prime/game/quest
 import genesis_prime/game/quest_turn_in
 import genesis_prime/game/vendor_purchase
@@ -120,13 +117,15 @@ pub type Feature {
   WorldEntry
   /// 0x038C, which carries every message the client sends in the world.
   WorldMessage
-  Movement(message: movement.Message)
-  Camp(message: camp.Message)
+  /// The player's movement messages (genesis_prime/game/movement).
+  Movement
+  /// The camp messages (genesis_prime/game/camp).
+  Camp
   /// A chat line or a whisper (genesis_prime/game/chat).
   Chat(message: chat.Message)
   /// The press or hold of an ability or the cancel of a cast
   /// (genesis_prime/game/cast).
-  Cast(message: cast_state.Message)
+  Cast
   /// The right-click of a unit, the client's cast of its activate spell
   /// (genesis_prime/game/cast `activate`).
   Activation
@@ -140,9 +139,9 @@ pub type Feature {
   ItemUse
   /// The player's choice of how to come back from death
   /// (genesis_prime/game/player_life).
-  Life(message: player_life.Message)
+  Life
   /// The player's choice of an innate (genesis_prime/game/innate_choice).
-  Innate(message: innate_choice.Message)
+  Innate
   /// The client's request for the fanfare of a level, 0x07A5 (genesis_prime/game/level_up).
   LevelUp
   /// The player's dash out of a knockdown, 0x015C (genesis_prime/game/dash).
@@ -223,14 +222,13 @@ pub type Routed {
   Routed(feature: Feature, owner: Owner, reads: List(Fact))
 }
 
-/// One row: a message id, how it arrives, the feature that takes it, its owner
-/// and the unit facts the feature's rule reads, and the stages it is taken in.
+/// One row: a message id, how it arrives, the feature that takes it, the unit
+/// facts the feature's rule reads, and the stages it is taken in.
 type Row {
   Row(
     message_id: Int,
     arrival: Arrival,
     feature: Feature,
-    owner: Owner,
     reads: List(Fact),
     taken_in: List(Stage),
   )
@@ -244,7 +242,6 @@ const table = [
     game_hello_reply.message_id,
     OnItsOwn,
     Hello,
-    Link,
     [],
     [BeforeHelloReply, AtCharacterSelect, AtWorld],
   ),
@@ -252,7 +249,6 @@ const table = [
     character_select_start.message_id,
     OnItsOwn,
     CharacterSelect(character_select.Started),
-    Link,
     [],
     [AtCharacterSelect],
   ),
@@ -260,23 +256,14 @@ const table = [
     create_character_carrier.message_id,
     OnItsOwn,
     CharacterSelect(character_select.CreateAsked),
-    Link,
     [],
     [AtCharacterSelect],
   ),
-  Row(
-    play_character.message_id,
-    OnItsOwn,
-    WorldEntry,
-    Link,
-    [],
-    [AtCharacterSelect],
-  ),
+  Row(play_character.message_id, OnItsOwn, WorldEntry, [], [AtCharacterSelect]),
   Row(
     delete_character.message_id,
     OnItsOwn,
     CharacterSelect(character_select.DeleteAsked),
-    Link,
     [],
     [AtCharacterSelect],
   ),
@@ -284,7 +271,6 @@ const table = [
     rename_character.message_id,
     OnItsOwn,
     CharacterSelect(character_select.RenameAsked),
-    Link,
     [],
     [AtCharacterSelect],
   ),
@@ -292,71 +278,38 @@ const table = [
     world_message.message_id,
     OnItsOwn,
     WorldMessage,
-    Link,
     [],
     [AtCharacterSelect, AtWorld],
   ),
-  Row(
-    player_movement.message_id,
-    InsideWorldMessage,
-    Movement(movement.PlayerMoved),
-    Unit,
-    [],
-    [AtWorld],
-  ),
+  Row(player_movement.message_id, InsideWorldMessage, Movement, [], [AtWorld]),
   Row(
     world_zone_changed.message_id,
     InsideWorldMessage,
-    Movement(movement.ZoneChanged),
-    Unit,
+    Movement,
     [],
     [AtWorld],
   ),
   Row(
     world_entry_options.message_id,
     InsideWorldMessage,
-    Movement(movement.WorldEntryOptionsSent),
-    Unit,
+    Movement,
     [],
     [AtWorld],
   ),
   Row(
     move_speed_setting.message_id,
     InsideWorldMessage,
-    Movement(movement.SpeedChosen),
-    Unit,
+    Movement,
     [],
     [AtWorld],
   ),
-  Row(
-    terrain_loaded.message_id,
-    InsideWorldMessage,
-    Movement(movement.TerrainReady),
-    Unit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    impact_severity.message_id,
-    InsideWorldMessage,
-    Movement(movement.ImpactSeverityReported),
-    Unit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    fell_below_floor.message_id,
-    InsideWorldMessage,
-    Movement(movement.FellBelowFloor),
-    Unit,
-    [],
-    [AtWorld],
-  ),
+  Row(terrain_loaded.message_id, InsideWorldMessage, Movement, [], [AtWorld]),
+  Row(impact_severity.message_id, InsideWorldMessage, Movement, [], [AtWorld]),
+  Row(fell_below_floor.message_id, InsideWorldMessage, Movement, [], [AtWorld]),
   Row(
     client_control_echoed.message_id,
     InsideWorldMessage,
-    Movement(movement.ControlEchoed),
-    Unit,
+    Movement,
     [],
     [AtWorld],
   ),
@@ -364,7 +317,6 @@ const table = [
     send_chat_line.message_id,
     InsideWorldMessage,
     Chat(chat.LineSent),
-    Character,
     [],
     [AtWorld],
   ),
@@ -372,31 +324,15 @@ const table = [
     send_whisper.message_id,
     InsideWorldMessage,
     Chat(chat.WhisperSent),
-    Character,
     [],
     [AtWorld],
   ),
-  Row(
-    cast_ability.message_id,
-    InsideWorldMessage,
-    Cast(cast_state.Pressed),
-    Unit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    cast_activate.message_id,
-    InsideWorldMessage,
-    Activation,
-    Unit,
-    [],
-    [AtWorld],
-  ),
+  Row(cast_ability.message_id, InsideWorldMessage, Cast, [], [AtWorld]),
+  Row(cast_activate.message_id, InsideWorldMessage, Activation, [], [AtWorld]),
   Row(
     cast_objective_ability.message_id,
     InsideWorldMessage,
     Shortcut,
-    Unit,
     [],
     [AtWorld],
   ),
@@ -404,66 +340,28 @@ const table = [
     client_activate_unit.message_id,
     InsideWorldMessage,
     UnitActivation,
-    Unit,
     [],
     [AtWorld],
   ),
-  Row(item_use.message_id, InsideWorldMessage, ItemUse, Unit, [], [AtWorld]),
-  Row(
-    ability_hold.message_id,
-    InsideWorldMessage,
-    Cast(cast_state.KeyHeld),
-    Unit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    cancel_cast.message_id,
-    InsideWorldMessage,
-    Cast(cast_state.Cancelled),
-    Unit,
-    [],
-    [AtWorld],
-  ),
+  Row(item_use.message_id, InsideWorldMessage, ItemUse, [], [AtWorld]),
+  Row(ability_hold.message_id, InsideWorldMessage, Cast, [], [AtWorld]),
+  Row(cancel_cast.message_id, InsideWorldMessage, Cast, [], [AtWorld]),
   Row(
     client_side_interaction_result.message_id,
     InsideWorldMessage,
-    Cast(cast_state.Answered),
-    Unit,
+    Cast,
     [],
     [AtWorld],
   ),
-  Row(
-    choose_resurrection.message_id,
-    InsideWorldMessage,
-    Life(player_life.ResurrectionChosen),
-    Unit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    innate_index_chosen.message_id,
-    InsideWorldMessage,
-    Innate(innate_choice.IndexChosen),
-    Unit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    replay_level_up.message_id,
-    InsideWorldMessage,
-    LevelUp,
-    Character,
-    [],
-    [AtWorld],
-  ),
-  Row(dash.message_id, InsideWorldMessage, Dash, Unit, [], [AtWorld]),
-  Row(dash_press.message_id, InsideWorldMessage, DashPress, Unit, [], [AtWorld]),
+  Row(choose_resurrection.message_id, InsideWorldMessage, Life, [], [AtWorld]),
+  Row(innate_index_chosen.message_id, InsideWorldMessage, Innate, [], [AtWorld]),
+  Row(replay_level_up.message_id, InsideWorldMessage, LevelUp, [], [AtWorld]),
+  Row(dash.message_id, InsideWorldMessage, Dash, [], [AtWorld]),
+  Row(dash_press.message_id, InsideWorldMessage, DashPress, [], [AtWorld]),
   Row(
     action_set_save.message_id,
     InsideWorldMessage,
     LimitedActionSet,
-    CharacterAfterUnit,
     [LifeFact],
     [AtWorld],
   ),
@@ -471,7 +369,6 @@ const table = [
     interaction_request.message_id,
     InsideWorldMessage,
     Interaction(interaction.Requested),
-    CharacterAfterUnit,
     [PictureFact, PlaceFact],
     [AtWorld],
   ),
@@ -479,7 +376,6 @@ const table = [
     dialog_responses_shown.message_id,
     InsideWorldMessage,
     Interaction(interaction.ResponsesShown),
-    CharacterAfterUnit,
     [PictureFact, PlaceFact],
     [AtWorld],
   ),
@@ -487,7 +383,6 @@ const table = [
     quest_accept.message_id,
     InsideWorldMessage,
     Quest(quest.Accept),
-    CharacterAfterUnit,
     [PictureFact, PlaceFact],
     [AtWorld],
   ),
@@ -495,7 +390,6 @@ const table = [
     quest_retry.message_id,
     InsideWorldMessage,
     Quest(quest.Retry),
-    CharacterAfterUnit,
     [PictureFact, PlaceFact],
     [AtWorld],
   ),
@@ -503,7 +397,6 @@ const table = [
     quest_abandon.message_id,
     InsideWorldMessage,
     Quest(quest.Abandon),
-    Character,
     [],
     [AtWorld],
   ),
@@ -511,7 +404,6 @@ const table = [
     quest_mention.message_id,
     InsideWorldMessage,
     Quest(quest.Mention),
-    Character,
     [],
     [AtWorld],
   ),
@@ -519,7 +411,6 @@ const table = [
     quest_track.message_id,
     InsideWorldMessage,
     Quest(quest.Track),
-    Character,
     [],
     [AtWorld],
   ),
@@ -527,7 +418,6 @@ const table = [
     quest_ignore.message_id,
     InsideWorldMessage,
     Quest(quest.Ignore),
-    Character,
     [],
     [AtWorld],
   ),
@@ -535,7 +425,6 @@ const table = [
     item_move.message_id,
     InsideWorldMessage,
     Inventory(inventory.MoveAsked),
-    CharacterAfterUnit,
     [LifeFact],
     [AtWorld],
   ),
@@ -543,7 +432,6 @@ const table = [
     item_split.message_id,
     InsideWorldMessage,
     Inventory(inventory.SplitAsked),
-    CharacterAfterUnit,
     [LifeFact],
     [AtWorld],
   ),
@@ -551,7 +439,6 @@ const table = [
     item_delete.message_id,
     InsideWorldMessage,
     Inventory(inventory.DeleteAsked),
-    CharacterAfterUnit,
     [LifeFact],
     [AtWorld],
   ),
@@ -559,7 +446,6 @@ const table = [
     quest_turn_in.message_id,
     InsideWorldMessage,
     QuestTurnIn,
-    CharacterAfterUnit,
     [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
@@ -567,7 +453,6 @@ const table = [
     vendor_purchase.message_id,
     InsideWorldMessage,
     VendorPurchase,
-    CharacterAfterUnit,
     [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
@@ -575,7 +460,6 @@ const table = [
     vendor_purchase.buy_back_message_id,
     InsideWorldMessage,
     VendorBuyback,
-    CharacterAfterUnit,
     [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
@@ -583,7 +467,6 @@ const table = [
     vendor_sale.sale_message_id,
     InsideWorldMessage,
     VendorSale,
-    CharacterAfterUnit,
     [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
@@ -591,31 +474,15 @@ const table = [
     vendor_sale.junk_message_id,
     InsideWorldMessage,
     VendorSellJunk,
-    CharacterAfterUnit,
     [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
-  Row(
-    camp_request.message_id,
-    InsideWorldMessage,
-    Camp(camp.CampAsked),
-    Unit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    camp_finished.message_id,
-    InsideWorldMessage,
-    Camp(camp.CampOver),
-    Unit,
-    [],
-    [AtWorld],
-  ),
+  Row(camp_request.message_id, InsideWorldMessage, Camp, [], [AtWorld]),
+  Row(camp_finished.message_id, InsideWorldMessage, Camp, [], [AtWorld]),
   Row(
     watchdog_report.message_id,
     InsideWorldMessage,
     Dropped(dropped.WatchdogReport),
-    Link,
     [],
     [AtWorld],
   ),
@@ -623,7 +490,6 @@ const table = [
     frame_time_report.message_id,
     InsideWorldMessage,
     Dropped(dropped.FrameTimeReport),
-    Link,
     [],
     [AtWorld],
   ),
@@ -631,7 +497,6 @@ const table = [
     network_report.message_id,
     InsideWorldMessage,
     Dropped(dropped.NetworkReport),
-    Link,
     [],
     [AtWorld],
   ),
@@ -639,7 +504,6 @@ const table = [
     graphics_report.message_id,
     InsideWorldMessage,
     Dropped(dropped.GraphicsReport),
-    Link,
     [],
     [AtWorld],
   ),
@@ -647,7 +511,6 @@ const table = [
     statistic_event.message_id,
     InsideWorldMessage,
     Dropped(dropped.StatisticEvent),
-    Link,
     [],
     [AtWorld],
   ),
@@ -655,7 +518,6 @@ const table = [
     client_option.message_id,
     InsideWorldMessage,
     Dropped(dropped.ClientOption),
-    Link,
     [],
     [AtWorld],
   ),
@@ -663,7 +525,6 @@ const table = [
     scanbot_request.message_id,
     InsideWorldMessage,
     Dropped(dropped.ScanbotRequest),
-    Link,
     [],
     [AtWorld],
   ),
@@ -671,7 +532,6 @@ const table = [
     own_auctions_request.message_id,
     InsideWorldMessage,
     Dropped(dropped.OwnAuctionsRequest),
-    Link,
     [],
     [AtWorld],
   ),
@@ -679,7 +539,6 @@ const table = [
     own_commodity_orders_request.message_id,
     InsideWorldMessage,
     Dropped(dropped.OwnCommodityOrdersRequest),
-    Link,
     [],
     [AtWorld],
   ),
@@ -687,7 +546,6 @@ const table = [
     credd_exchange_request.message_id,
     InsideWorldMessage,
     Dropped(dropped.CreddExchangeRequest),
-    Link,
     [],
     [AtWorld],
   ),
@@ -695,7 +553,6 @@ const table = [
     trade_cancel.message_id,
     InsideWorldMessage,
     Dropped(dropped.TradeCancel),
-    Link,
     [],
     [AtWorld],
   ),
@@ -703,7 +560,6 @@ const table = [
     input_key_set_request.message_id,
     InsideWorldMessage,
     Dropped(dropped.InputKeySetRequest),
-    Link,
     [],
     [AtWorld],
   ),
@@ -711,7 +567,6 @@ const table = [
     pre_game_activity.message_id,
     OnItsOwn,
     Dropped(dropped.PreGameActivity),
-    Link,
     [],
     [AtCharacterSelect, AtWorld],
   ),
@@ -762,8 +617,47 @@ fn find(
   })
 }
 
+/// The owner of a feature: where the decision its message starts lives. Every
+/// feature is listed, so a feature added is a compile error until its owner is
+/// named.
+fn owner_of(feature feature: Feature) -> Owner {
+  case feature {
+    Hello | CharacterSelect(..) | WorldEntry | WorldMessage | Dropped(..) ->
+      Link
+    Movement
+    | Camp
+    | Cast
+    | Activation
+    | Shortcut
+    | UnitActivation
+    | ItemUse
+    | Life
+    | Innate
+    | Dash
+    | DashPress -> Unit
+    Chat(..) | LevelUp -> Character
+    Quest(message:) ->
+      case message {
+        quest.Accept | quest.Retry -> CharacterAfterUnit
+        quest.Abandon | quest.Mention | quest.Track | quest.Ignore -> Character
+      }
+    LimitedActionSet
+    | Interaction(..)
+    | QuestTurnIn
+    | Inventory(..)
+    | VendorPurchase
+    | VendorBuyback
+    | VendorSale
+    | VendorSellJunk -> CharacterAfterUnit
+  }
+}
+
 fn placed_of(row: Row) -> Routed {
-  Routed(feature: row.feature, owner: row.owner, reads: row.reads)
+  Routed(
+    feature: row.feature,
+    owner: owner_of(feature: row.feature),
+    reads: row.reads,
+  )
 }
 
 /// The ids of the messages that arrive this way, in the table's order, whatever

@@ -10,11 +10,12 @@
 //// ```
 ////
 //// A rule takes the one kind of value it decides (`Movement` for
-//// genesis_prime/game/movement, `Camp`, `Cast`, `Dashing`), so a feature cannot
+//// genesis_prime/game/movement, `Camp`, `Cast`), so a feature cannot
 //// be given another feature's message.
 
-import genesis_prime/client_connection.{type Undecoded}
+import genesis_prime/client_connection.{type Undecoded, Undecoded}
 import genesis_prime/connection/frame
+import genesis_prime/game/dash.{type Kind} as dash_rule
 import genesis_prime/message/ability_hold.{type AbilityHold}
 import genesis_prime/message/camp_finished.{type CampFinished}
 import genesis_prime/message/camp_request.{type CampRequest}
@@ -25,11 +26,10 @@ import genesis_prime/message/cast_objective_ability.{type CastObjectiveAbility}
 import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/message/client_activate_unit.{type ClientActivateUnit}
 import genesis_prime/message/client_control_echoed.{type ClientControlEchoed}
+import genesis_prime/message/client_message
 import genesis_prime/message/client_side_interaction_result.{
   type ClientSideInteractionResult,
 }
-import genesis_prime/message/dash.{type Dash}
-import genesis_prime/message/dash_press.{type DashPress}
 import genesis_prime/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
@@ -57,7 +57,9 @@ pub type Intent {
   ResurrectionChosen(choice: ChooseResurrection)
   /// 0x016F, the choice of an innate.
   InnateChosen(chosen: InnateIndexChosen)
-  Dashing(dash: Dashing)
+  /// 0x015C, the dash out of a knockdown, or 0x00DE, the dash key press: both
+  /// name a direction.
+  Dashing(kind: Kind, direction: Int)
 }
 
 /// The messages of the player's movement, which the client sends inside 0x038C.
@@ -101,14 +103,6 @@ pub type Cast {
   Answered(answer: ClientSideInteractionResult)
 }
 
-/// The messages of the player's dash.
-pub type Dashing {
-  /// 0x015C, the dash out of a knockdown.
-  Knockdown(dash: Dash)
-  /// 0x00DE, the dash key press.
-  Press(press: DashPress)
-}
-
 /// Why a body is not an intent of the unit.
 pub type Refusal {
   /// A body the client's own reader would refuse.
@@ -124,9 +118,112 @@ pub fn decode(
   message_id message_id: Int,
   body body: BitArray,
 ) -> Result(Intent, Refusal) {
-  let _ = message_id
-  let _ = body
-  todo as "stub"
+  case client_message.decode(message_id:, body:) {
+    Error(client_message.UnknownMessage(message_id:)) ->
+      Error(NotTheUnits(message_id:))
+    Error(client_message.Malformed(message_id:, error:)) ->
+      Error(NotDecoded(Undecoded(message_id:, error:)))
+    Ok(message) -> intent_of(message:)
+  }
+}
+
+/// The intent of a message that decoded, or the refusal when the unit does not
+/// take it. The messages of the other owners are listed, so a message added to
+/// the client's set is a compile error here until its owner is named.
+fn intent_of(
+  message message: client_message.ClientMessage,
+) -> Result(Intent, Refusal) {
+  case message {
+    client_message.PlayerMovement(message: moves) ->
+      Ok(Moving(PlayerMoved(moves:)))
+    client_message.WorldZoneChanged(message: change) ->
+      Ok(Moving(ZoneChanged(change:)))
+    client_message.WorldEntryOptions(message: options) ->
+      Ok(Moving(WorldEntryOptionsSent(options:)))
+    client_message.MoveSpeedSetting(message: setting) ->
+      Ok(Moving(SpeedChosen(setting:)))
+    client_message.TerrainLoaded(message: loaded) ->
+      Ok(Moving(TerrainReady(loaded:)))
+    client_message.ImpactSeverity(message: impact) ->
+      Ok(Moving(ImpactSeverityReported(impact:)))
+    client_message.FellBelowFloor(message: fall) ->
+      Ok(Moving(FellBelowFloor(fall:)))
+    client_message.ClientControlEchoed(message: echoed) ->
+      Ok(Moving(ControlEchoed(echoed:)))
+    client_message.CampRequest(message: request) ->
+      Ok(Camping(CampAsked(request:)))
+    client_message.CampFinished(message: finished) ->
+      Ok(Camping(CampOver(finished:)))
+    client_message.CastAbility(message: press) -> Ok(Casting(Pressed(press:)))
+    client_message.AbilityHold(message: hold) -> Ok(Casting(KeyHeld(hold:)))
+    client_message.CancelCast(message: cancel) ->
+      Ok(Casting(Cancelled(cancel:)))
+    client_message.ClientSideInteractionResult(message: answer) ->
+      Ok(Casting(Answered(answer:)))
+    client_message.CastActivate(message: press) -> Ok(Activating(press:))
+    client_message.CastObjectiveAbility(message: press) ->
+      Ok(ShortcutPressed(press:))
+    client_message.ClientActivateUnit(message: activation) ->
+      Ok(UnitActivated(activation:))
+    client_message.ItemUse(message: request) -> Ok(ItemUsed(request:))
+    client_message.ChooseResurrection(message: choice) ->
+      Ok(ResurrectionChosen(choice:))
+    client_message.InnateIndexChosen(message: chosen) ->
+      Ok(InnateChosen(chosen:))
+    client_message.Dash(message: dash) ->
+      Ok(Dashing(kind: dash_rule.Knockdown, direction: dash.direction))
+    client_message.DashPress(message: press) ->
+      Ok(Dashing(kind: dash_rule.Press, direction: press.direction))
+    client_message.Ping(..)
+    | client_message.Pong(..)
+    | client_message.CloseNotice(..)
+    | client_message.LoginRequest(..)
+    | client_message.GameHelloReply(..)
+    | client_message.CharacterSelectStart(..)
+    | client_message.RealmSelectStart(..)
+    | client_message.ClientWrapper(..)
+    | client_message.WorldMessage(..)
+    | client_message.CreateCharacter(..)
+    | client_message.CreateCharacterCarrier(..)
+    | client_message.PlayCharacter(..)
+    | client_message.DeleteCharacter(..)
+    | client_message.RenameCharacter(..)
+    | client_message.ChooseRealm(..)
+    | client_message.QuestAccept(..)
+    | client_message.QuestTurnIn(..)
+    | client_message.QuestRetry(..)
+    | client_message.QuestAbandon(..)
+    | client_message.QuestMention(..)
+    | client_message.QuestIgnore(..)
+    | client_message.QuestTrack(..)
+    | client_message.SendChatLine(..)
+    | client_message.SendWhisper(..)
+    | client_message.ItemMove(..)
+    | client_message.ItemSplit(..)
+    | client_message.ItemDelete(..)
+    | client_message.ActionSetSave(..)
+    | client_message.ReplayLevelUp(..)
+    | client_message.WatchdogReport(..)
+    | client_message.FrameTimeReport(..)
+    | client_message.NetworkReport(..)
+    | client_message.GraphicsReport(..)
+    | client_message.StatisticEvent(..)
+    | client_message.PreGameActivity(..)
+    | client_message.ClientOption(..)
+    | client_message.ScanbotRequest(..)
+    | client_message.OwnAuctionsRequest(..)
+    | client_message.OwnCommodityOrdersRequest(..)
+    | client_message.CreddExchangeRequest(..)
+    | client_message.TradeCancel(..)
+    | client_message.InputKeySetRequest(..)
+    | client_message.InteractionRequest(..)
+    | client_message.DialogResponsesShown(..)
+    | client_message.VendorPurchase(..)
+    | client_message.VendorSale(..)
+    | client_message.VendorBuyback(..)
+    | client_message.VendorSellJunk(..) ->
+      Error(NotTheUnits(message_id: client_message.message_id(message)))
+  }
 }
 
 /// A sentence that says what the client sent that is refused, for the log.

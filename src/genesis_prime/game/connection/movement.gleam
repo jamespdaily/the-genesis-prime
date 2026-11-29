@@ -3,17 +3,17 @@
 //// from inside 0x038C, the tells to the map and to the creatures that fight the
 //// player, and the move sent to the players who see it.
 ////
-//// - **A refused message** (a command the client's own code never sends, a move
-////   speed setting above 2, or a body the client's reader would refuse) ends the
+//// - **A refused message** (a command the client's own code never sends, or a move
+////   speed setting above 2) ends the
 ////   connection: an error line, the last good place saved, nothing written.
 
 import genesis_prime/client_connection.{type Request, Continue, TellMoved}
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/state.{type Session, InWorld, Session} as connection_state
 import genesis_prime/game/in_world_move
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/move_stamp
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
@@ -22,6 +22,7 @@ import genesis_prime/game/world_entry
 import genesis_prime/game/zone_welcome
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/map/message as map_message
+import genesis_prime/message/player_movement.{type PlayerMovement}
 import genesis_prime/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/top_zone
@@ -41,24 +42,25 @@ pub fn movement_message(
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
-  message message: movement.Message,
+  movement movement: intent_unit.Movement,
 ) -> client_connection.Handled(Session) {
-  case message, player_life.state(life: entered.life), entered.readiness {
-    movement.PlayerMoved, player_life.Dead, _
-    | movement.PlayerMoved, player_life.Alive, world_entry.InWorldLoading
-    | movement.PlayerMoved, player_life.Alive, world_entry.Placed(..)
-    -> dropped_moving(session:, now:, entered:, body: inner.body)
-    movement.PlayerMoved, player_life.Alive, world_entry.ClientLoading
-    | movement.PlayerMoved, player_life.Alive, world_entry.ClientReady
-    | movement.ControlEchoed, _, _
-    | movement.ZoneChanged, _, _
-    | movement.WorldEntryOptionsSent, _, _
-    | movement.SpeedChosen, _, _
-    | movement.TerrainReady, _, _
-    | movement.ImpactSeverityReported, _, _
-    | movement.FellBelowFloor, _, _
-    -> body_moving(session:, now:, holder:, entered:, inner:, message:)
+  case movement, player_life.state(life: entered.life), entered.readiness {
+    intent_unit.PlayerMoved(moves:), player_life.Dead, _
+    | intent_unit.PlayerMoved(moves:),
+      player_life.Alive,
+      world_entry.InWorldLoading
+    | intent_unit.PlayerMoved(moves:), player_life.Alive, world_entry.Placed(..)
+    -> dropped_moving(session:, now:, entered:, moves:)
+    intent_unit.PlayerMoved(..), player_life.Alive, world_entry.ClientLoading
+    | intent_unit.PlayerMoved(..), player_life.Alive, world_entry.ClientReady
+    | intent_unit.ControlEchoed(..), _, _
+    | intent_unit.ZoneChanged(..), _, _
+    | intent_unit.WorldEntryOptionsSent(..), _, _
+    | intent_unit.SpeedChosen(..), _, _
+    | intent_unit.TerrainReady(..), _, _
+    | intent_unit.ImpactSeverityReported(..), _, _
+    | intent_unit.FellBelowFloor(..), _, _
+    -> body_moving(session:, now:, holder:, entered:, movement:)
   }
 }
 
@@ -68,10 +70,9 @@ fn body_moving(
   now now: Now,
   holder holder: Holder,
   entered entered: world_entry.Entered,
-  inner inner: Frame,
-  message message: movement.Message,
+  movement movement: intent_unit.Movement,
 ) -> client_connection.Handled(Session) {
-  case movement.take(entered.movement, message, inner.body) {
+  case movement.take(state: entered.movement, movement:) {
     Ok(movement.Kept(state:)) ->
       Continue(moving(session:, now:, holder:, entered:, state:), [])
     Ok(movement.Echoed(state:, echo_value:)) ->
@@ -237,18 +238,17 @@ fn changed_position(from from: Place, to to: Place) -> Bool {
 
 /// A 0x637 that is not the body's to take: while the player is dead it moves its ghost,
 /// the client's controlled unit, and before the client has taken the server's move of
-/// its player (`world_entry.Placed`) it comes from the old place. It is decoded,
-/// checked as the body's and dropped (`movement.dropped_moved`), so the body's place,
+/// its player (`world_entry.Placed`) it comes from the old place. It is checked as the
+/// body's and dropped (`movement.dropped_moved`), so the body's place,
 /// the map, the viewers and the fighters are told nothing and the move sequence number
-/// does not grow. A body the client's reader refuses, or a command its code never
-/// sends, ends the connection.
+/// does not grow. A command its code never sends ends the connection.
 fn dropped_moving(
   session session: Session,
   now now: Now,
   entered entered: world_entry.Entered,
-  body body: BitArray,
+  moves moves: PlayerMovement,
 ) -> client_connection.Handled(Session) {
-  case movement.dropped_moved(state: entered.movement, body:) {
+  case movement.dropped_moved(state: entered.movement, moves:) {
     Ok(Nil) -> Continue(session, [])
     Error(refusal) ->
       connection_state.end_for(session:, now:, text: movement.describe(refusal))

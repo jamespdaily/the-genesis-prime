@@ -7,12 +7,11 @@
 ////   accept for the SpellCoolDown time, the spell's own where its method says
 ////   (`spell_plan.CooldownStart`, `0x14053e5a0`), the child casts none (kind 3).
 
-import genesis_prime/client_connection
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/cast/state.{
   type Aimed, type Caster, type CreatureEffect, type Effect, type Listed,
   type Refusal, type State, type Struck, Deflected, Hit, Immune, NoClientCastId,
-  NoInteractionWaits, NoItemSpell, NotDecoded, NotSentByClient, Send, StateEnd,
+  NoInteractionWaits, NoItemSpell, NotSentByClient, Send, StateEnd,
   UnknownAnswer, UnknownCancel, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/game/start_place.{type Place}
@@ -663,7 +662,6 @@ pub fn stack_removed_frame(removed removed: SpellStackRemoved) -> Frame {
 /// A sentence that says what the client sent that is refused, for the log.
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
-    NotDecoded(undecoded:) -> client_connection.describe_undecoded(undecoded:)
     NoClientCastId ->
       "0x009A, 0x0097 or 0x009D names the client's cast id 0, which its counter never gives"
     UnknownCancel(reason:, bit:) ->
