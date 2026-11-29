@@ -99,6 +99,7 @@ import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
+import genesis_prime/game/heal_split
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
@@ -110,7 +111,6 @@ import genesis_prime/shared/area
 import genesis_prime/shared/damage
 import genesis_prime/shared/forced_move
 import genesis_prime/shared/gear
-import genesis_prime/shared/heal_split
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/innate
 import genesis_prime/shared/item_property
@@ -119,6 +119,7 @@ import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/passed_in_value
 import genesis_prime/game/player_address
+import genesis_prime/game/player_life
 import genesis_prime/game/shown
 import genesis_prime/game/spell_surge
 import genesis_prime/game/strike
@@ -137,7 +138,6 @@ import genesis_prime/shared/creature_path
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/player_change
 import genesis_prime/shared/player_faction
-import genesis_prime/shared/player_life
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/rating
 import genesis_prime/shared/spell_area

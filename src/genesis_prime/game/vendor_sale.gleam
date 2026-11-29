@@ -113,8 +113,7 @@ import genesis_prime/message/item_place.{type ItemPlace}
 import genesis_prime/message/vendor_sale.{type VendorSale} as vendor_sale_message
 import genesis_prime/message/vendor_sell_junk.{type VendorSellJunk} as vendor_sell_junk_message
 import genesis_prime/shared/item_property
-import genesis_prime/shared/player_life.{type Life}
-import genesis_prime/shared/unit_facts.{type Facts}
+import genesis_prime/shared/unit_facts.{type Facts, type OwnLife}
 import genesis_prime/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
   type SessionEpoch, HeldItem, ItemsNotSaved, SaveRefused, Sold,
@@ -270,7 +269,7 @@ pub fn take(
   items items: List(HeldItem),
   currencies currencies: Currencies,
   opened opened: Option(vendor.Opened),
-  life life: Life,
+  life life: OwnLife,
   player player: interaction.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,

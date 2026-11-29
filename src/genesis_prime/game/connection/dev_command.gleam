@@ -95,7 +95,6 @@ import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/exchange.{type Request, Asking, Continue, Done}
-import genesis_prime/shared/player_life
 import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import genesis_prime/table/id.{type Item2Id, CurrencyTypeId}
@@ -276,9 +275,9 @@ fn went(
 ) -> exchange.Handled(Session) {
   case session.status {
     InWorld(holder:, entered:) ->
-      case player_life.state(life: facts.life) {
-        player_life.Dead -> refused(session:, written:, text: dead_text)
-        player_life.Alive ->
+      case facts.life.dead {
+        True -> refused(session:, written:, text: dead_text)
+        False ->
           case
             dev_command.place_of(
               destination:,
@@ -408,7 +407,7 @@ fn crossed(
     holder:,
     entered: world_entry.Entered(..entered, departing: None),
     place:,
-    health: Some(player_life.saved_health(life: facts.life)),
+    health: Some(facts.life.saved_health),
     told: Some("moved to " <> described(place:)),
     before: list.append(written, [logged]),
   )

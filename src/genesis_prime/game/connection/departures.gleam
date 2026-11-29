@@ -34,10 +34,10 @@ import genesis_prime/game/connection/state.{
 } as connection_state
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/departures
+import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/exchange.{type Request, Continue}
-import genesis_prime/shared/player_life
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, OwnEffect, StartTimer,
 }

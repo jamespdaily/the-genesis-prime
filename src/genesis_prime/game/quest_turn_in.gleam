@@ -100,10 +100,9 @@ import genesis_prime/gap
 import genesis_prime/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/shared/creature_quest
 import genesis_prime/shared/item_property
-import genesis_prime/shared/player_life
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view
-import genesis_prime/shared/unit_facts.{type Facts}
+import genesis_prime/shared/unit_facts.{type Facts, type OwnLife}
 import genesis_prime/step.{LogError, LogWarning}
 import genesis_prime/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
@@ -266,7 +265,7 @@ pub fn take(
   progress progress: experience.Progress,
   currencies currencies: Currencies,
   item_proficiencies item_proficiencies: Int,
-  life life: player_life.Life,
+  life life: OwnLife,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
   unix_ms unix_ms: Int,
@@ -384,7 +383,7 @@ pub fn completed_by_server(
 /// server answers 57 (Player_CantDoWhileDead) as it does a buy. Otherwise `next` decides.
 fn refused_when_dead(
   message message: quest_turn_in_message.QuestTurnIn,
-  life life: player_life.Life,
+  life life: OwnLife,
   logged logged: Set(String),
   next next: fn() -> Taken,
 ) -> Taken {

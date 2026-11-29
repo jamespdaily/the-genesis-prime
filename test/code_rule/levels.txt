@@ -107,6 +107,7 @@ genesis_prime/game/dropped link
 genesis_prime/game/effect_row_read unit
 genesis_prime/game/equip_requirement character
 genesis_prime/game/experience character
+genesis_prime/game/heal_split unit
 genesis_prime/game/held_changes unit
 genesis_prime/game/held_objective unit
 genesis_prime/game/held_state unit
@@ -140,6 +141,7 @@ genesis_prime/game/objective_units character
 genesis_prime/game/passed_in_value unit
 genesis_prime/game/place_objective character
 genesis_prime/game/player_address unit
+genesis_prime/game/player_life unit
 genesis_prime/game/player_state unit
 genesis_prime/game/proc unit
 genesis_prime/game/projector unit
@@ -225,7 +227,6 @@ genesis_prime/shared/focus shared
 genesis_prime/shared/forced_move shared
 genesis_prime/shared/gear shared
 genesis_prime/shared/heal_parts shared
-genesis_prime/shared/heal_split shared
 genesis_prime/shared/hit shared
 genesis_prime/shared/hit_radius shared
 genesis_prime/shared/innate shared
@@ -240,7 +241,6 @@ genesis_prime/shared/look shared
 genesis_prime/shared/objective_link shared
 genesis_prime/shared/player_change shared
 genesis_prime/shared/player_faction shared
-genesis_prime/shared/player_life shared
 genesis_prime/shared/player_unit shared
 genesis_prime/shared/prerequisite shared
 genesis_prime/shared/proc_event shared

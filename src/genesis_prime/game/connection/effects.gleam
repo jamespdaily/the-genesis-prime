@@ -16,9 +16,9 @@ import genesis_prime/game/connection/life_effect as connection_life_effect
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/movement
+import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request, AskMap, AskStore, Continue}
-import genesis_prime/shared/player_life
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type TimerId, LogWarning,
   OwnEffect, StartTimer, Watch,
@@ -49,7 +49,7 @@ pub type Decided {
   /// on playing once the store answers.
   SavesPlace
   /// What the life of the player the connection holds decided
-  /// (genesis_prime/shared/player_life), carried out as a fight's are
+  /// (genesis_prime/game/player_life), carried out as a fight's are
   /// (genesis_prime/game/connection/life_effect).
   Lives(effects: List(player_life.Effect))
   /// Start the player's standing spells that do not stand and end those no longer wanted

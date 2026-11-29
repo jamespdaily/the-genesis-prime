@@ -5,7 +5,6 @@
 
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/shared/creature_combat.{type Hostile}
-import genesis_prime/shared/player_life.{type Life}
 import genesis_prime/table/id.{type Creature2Id}
 import gleam/dict.{type Dict}
 
@@ -42,9 +41,15 @@ pub type Fact {
   AnotherPlayer
 }
 
+/// What the rules of the character read of the player's own life: whether it is dead,
+/// whether it is in a fight, and the health a save would write.
+pub type OwnLife {
+  OwnLife(dead: Bool, in_combat: Bool, saved_health: Int)
+}
+
 /// What the rules of the character read of the unit, as it stands at one time: the
 /// units of its picture by unit id, and the player's own life and place (which holds the
 /// way it faces, `start_place.facing`).
 pub type Facts {
-  Facts(units: Dict(Int, Fact), life: Life, place: Place)
+  Facts(units: Dict(Int, Fact), life: OwnLife, place: Place)
 }

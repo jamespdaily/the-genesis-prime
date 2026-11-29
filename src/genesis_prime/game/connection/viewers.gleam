@@ -172,7 +172,7 @@
 ////   | the owner's notice of a sight older than the one held or ended, or of a unit the map reported gone | nothing is written; a stale one is an error line, and a gone unit's held moves are dropped with one warning that counts them |
 //// - **A unit's 0x638 and 0x262** are stamped with the map's clock: the connection
 ////   holds the origin `Joined` carried and takes the time of the input from it
-////   (`world_map/map.server_time`, mod 2^32), in the order it takes its inputs, so
+////   (`shared/server_clock.server_time`, mod 2^32), in the order it takes its inputs, so
 ////   for a viewer the times of one unit only go forward. More than 31 commands are sent as several 0x638s
 ////   in order, each of at most 31 (its count is 5 bits, opcode.0x638). A move with
 ////   no viewer sends none, and one with nothing to relay sends none and tells the
@@ -194,6 +194,7 @@ import genesis_prime/game/held_changes
 import genesis_prime/game/move_stamp
 import genesis_prime/game/movement
 import genesis_prime/game/player_address
+import genesis_prime/game/player_life
 import genesis_prime/game/player_state.{type PlayerState, PlayerState}
 import genesis_prime/game/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/game/start_place.{type Place}
@@ -225,7 +226,6 @@ import genesis_prime/shared/class_resource
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit_radius
-import genesis_prime/shared/player_life
 import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news

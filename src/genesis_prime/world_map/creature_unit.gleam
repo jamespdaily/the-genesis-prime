@@ -60,7 +60,7 @@ const vendor_flag = 4
 
 /// Message 0x262 for the creature at `spawn` as unit `unit_id` with `health` and its
 /// current Interrupt Armor when it has any above 0, stamped with `server_time_estimate_start`, the map's server time
-/// (`map.server_time`). It carries the sheathed stat (`unit_fields.sheathed`), in a fight
+/// (`server_clock.server_time`). It carries the sheathed stat (`unit_fields.sheathed`), in a fight
 /// as at rest: a viewer's 0x89A of 1 draws the weapon.
 pub fn create(
   spawn spawn: Spawn,

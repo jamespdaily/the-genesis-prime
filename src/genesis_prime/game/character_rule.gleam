@@ -96,7 +96,6 @@ import genesis_prime/shared/item_property
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/player_faction
-import genesis_prime/shared/player_life
 import genesis_prime/shared/prerequisite.{Factions}
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
@@ -931,8 +930,8 @@ fn bars_saved(
       class_id: state.loaded.class_id,
       points_total: ability_points.total(tables:, level:),
       book: ability_book.book(tables:, loadout: rules.loadout, level:),
-      dead: player_life.state(life: facts.life) == player_life.Dead,
-      in_combat: player_life.in_combat(life: facts.life),
+      dead: facts.life.dead,
+      in_combat: facts.life.in_combat,
     )
   let #(saved, effects) =
     limited_action_set.take(
@@ -1917,7 +1916,7 @@ fn ask_turn_in(
 ) -> #(State, List(Out)) {
   let turn_in = quest_turn_in.rolled(turn_in:, tables: rules.tables, entropy:)
   let #(saves, save_sequence) = character.next_save(saves: state.saves)
-  let health = Some(player_life.saved_health(life: facts.life))
+  let health = Some(facts.life.saved_health)
   let request =
     quest_turn_in.request(
       turn_in:,

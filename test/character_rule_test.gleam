@@ -30,6 +30,7 @@ import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
 import genesis_prime/game/movement
 import genesis_prime/game/objective
+import genesis_prime/game/player_life
 import genesis_prime/game/quest_log
 import genesis_prime/game/quest_turn_in
 import genesis_prime/game/shown
@@ -57,7 +58,6 @@ import genesis_prime/shared/copy.{
 }
 import genesis_prime/shared/gear
 import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/player_life
 import genesis_prime/shared/top_zone
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report

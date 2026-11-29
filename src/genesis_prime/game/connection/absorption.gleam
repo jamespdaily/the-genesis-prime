@@ -1,7 +1,7 @@
 //// The player's own absorb pools on the game connection (genesis_prime/game/connection):
 //// what the cast rule's `CasterChangeStarts` of an `Absorb` and its `CasterChangeEnds`
 //// ask, carried out on the player's life, which holds the pools
-//// (genesis_prime/shared/player_life).
+//// (genesis_prime/game/player_life).
 ////
 //// ```
 //// the cast rule's CasterChangeStarts(source, Absorb(amount, mask))
@@ -21,14 +21,14 @@
 ////   life keeps the pool, spends it by the hit rule (genesis_prime/shared/hit) and drops it
 ////   when it is used up, at its end and at the player's death.
 //// - **A pool that moves nothing** (a dead player, an amount of 0, an end for a source not
-////   held) writes nothing (genesis_prime/shared/player_life).
+////   held) writes nothing (genesis_prime/game/player_life).
 //// - **A player not held in the world** (a save, a leave) takes no pool: the life goes with
 ////   its `Entered`.
 
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/state.{type Session}
+import genesis_prime/game/player_life
 import genesis_prime/link/exchange.{type Request}
-import genesis_prime/shared/player_life
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 

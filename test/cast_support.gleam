@@ -20,6 +20,7 @@ import genesis_prime/game/cast/press as cast_press
 import genesis_prime/game/cast/proc as cast_proc
 import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/game/cast/tick as cast_tick
+import genesis_prime/game/heal_split
 import genesis_prime/game/quest_advance
 import genesis_prime/game/start_place
 import genesis_prime/message/cancel_cast.{CancelCast}
@@ -55,7 +56,6 @@ import genesis_prime/shared/area.{type Pose}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
-import genesis_prime/shared/heal_split
 import genesis_prime/shared/hit
 import genesis_prime/shared/lasting.{LastingRow}
 import genesis_prime/shared/lasts

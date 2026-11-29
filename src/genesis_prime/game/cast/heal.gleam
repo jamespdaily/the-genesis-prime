@@ -11,7 +11,7 @@
 ////   before the go's own effects (genesis_prime/shared/damage `amount_on_caster`: Energize
 ////   is 0.3 of the missing shield), and lands at the go plus the row's delay as
 ////   `CasterChangeStarts` with a `Heal` change carrying the vital, for the connection to
-////   raise the player's health or shield by (genesis_prime/shared/player_life `healed`): in
+////   raise the player's health or shield by (genesis_prime/game/player_life `healed`): in
 ////   the go's step, after its 0x7f4, with no delay, else on a timer. A heal gives the
 ////   caster's node a life of its delay, so the 0x7fe waits for it; when the node's end and
 ////   a pending heal are due in the same millisecond the end lands the heal first. A node
@@ -40,6 +40,7 @@ import genesis_prime/game/cast/state.{
   Deflected, Described, Heal, Healed, Healing, Hit, HitCaster, HitCreature,
   HitOtherPlayer, HitPlayer, Immune, Log, ModifierStart, Plain, TickingOn,
 } as cast_state
+import genesis_prime/game/heal_split
 import genesis_prime/gap
 import genesis_prime/message/combat_result
 import genesis_prime/message/damage_type
@@ -49,7 +50,6 @@ import genesis_prime/message/spell_damage_description.{
 import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/heal_parts
-import genesis_prime/shared/heal_split
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell
@@ -238,7 +238,7 @@ fn not_landed_log(
 /// What a heal of the formula's `amount` comes to for the caster's `vital`: the amount
 /// after its heal multipliers, what the shield and the health each take and the overheal
 /// the vitals' room leaves, by the very function the life raises the vital by
-/// (genesis_prime/shared/player_life `healed`), so the 0x7f4 tells what the health does,
+/// (genesis_prime/game/player_life `healed`), so the 0x7f4 tells what the health does,
 /// which the client's heal log reads as nHealAmount and nOverheal
 /// (`spell.heal_result_log`). The room is that of the vitals before the go, so two heal
 /// rows of one go, or a heal that lands after a delay, each measure it from there and not

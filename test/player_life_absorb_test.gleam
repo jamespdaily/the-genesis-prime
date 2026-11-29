@@ -1,4 +1,4 @@
-//// The absorb pools of a player's life (`genesis_prime/shared/player_life` `absorb_started`,
+//// The absorb pools of a player's life (`genesis_prime/game/player_life` `absorb_started`,
 //// `absorb_ended`, `struck`), as the pure rule it is. Expected values come from these
 //// places.
 //// - `opcode.0x938` and `0x14064fb40`: stat 22 of 0x938 is the unit's absorption, written
@@ -20,11 +20,11 @@
 //// A Magic blow here has no mitigation: the defence is `hit.unprotected` with the shield's
 //// 0.625.
 
-import genesis_prime/shared/hit.{type Defence, Defence}
-import genesis_prime/shared/player_life.{
+import genesis_prime/game/player_life.{
   type Effect, type Life, OwnAbsorption, OwnDeathState, OwnHealth, OwnShield,
   StartTimer, ToClient, ToViewers,
 }
+import genesis_prime/shared/hit.{type Defence, Defence}
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties.{Source}

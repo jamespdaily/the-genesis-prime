@@ -33,7 +33,7 @@
 ////   capped at the maximum, and at full health when none was kept; the
 ////   Holocrypt's join enters at full health (`player_life.entering`; the
 ////   server's choice). A play that enters below its maximum health starts the
-////   health tick (genesis_prime/shared/player_life), the one timer entry starts. The place the map is given, and 0xAD and 0x262 carry, is
+////   health tick (genesis_prime/game/player_life), the one timer entry starts. The place the map is given, and 0xAD and 0x262 carry, is
 ////   bounded (below).
 //// - **A player saved dead** (saved health 0, `player_life.entering`) enters
 ////   dead: its own 0x262 carries stat 0 = 0, which the client creates dead and
@@ -162,6 +162,7 @@ import genesis_prime/game/move_stamp
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_address
+import genesis_prime/game/player_life
 import genesis_prime/game/quest_log.{type QuestLog}
 import genesis_prime/game/reward_property
 import genesis_prime/game/shown
@@ -191,7 +192,6 @@ import genesis_prime/shared/gear.{type Gear}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look
-import genesis_prime/shared/player_life
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell_tier
@@ -363,7 +363,7 @@ pub type Joined {
 /// sees it, the units its own client shows, the casts of other units its client
 /// has been sent the start of, where it stands
 /// (genesis_prime/game/movement), whether its client has sent the stay's first 0xF2, its
-/// health, shield and the creatures it fights (genesis_prime/shared/player_life),
+/// health, shield and the creatures it fights (genesis_prime/game/player_life),
 /// and whether it is camping
 /// (genesis_prime/game/camp), its casts (genesis_prime/game/cast) and the rounds of
 /// its strikes (genesis_prime/game/strike), which the rule keeps up to date. A player that has

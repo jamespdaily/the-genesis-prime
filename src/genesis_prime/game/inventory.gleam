@@ -60,7 +60,7 @@ import genesis_prime/message/item_split
 import genesis_prime/message/items_swapped.{ItemsSwapped}
 import genesis_prime/message/shared_item.{SharedItem}
 import genesis_prime/shared/item_property
-import genesis_prime/shared/player_life.{type Life}
+import genesis_prime/shared/unit_facts.{type OwnLife}
 import genesis_prime/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemMove,
@@ -247,7 +247,7 @@ const first_location_never_deleted = 300
 /// equipped 17 to 20, a bag may be moved into.
 pub fn take(
   items items: List(HeldItem),
-  life life: Life,
+  life life: OwnLife,
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
   bag_slots bag_slots: Int,
@@ -458,7 +458,7 @@ fn without(items items: List(HeldItem), guid guid: Int) -> List(HeldItem) {
 /// What a 0x0182 is answered with.
 fn take_move(
   items items: List(HeldItem),
-  life life: Life,
+  life life: OwnLife,
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
   bag_slots bag_slots: Int,
@@ -602,7 +602,7 @@ pub fn held_at(
 /// The item the move moves, or the first check the move breaks, in the client's
 /// order (this module's doc).
 fn checked(
-  life life: Life,
+  life life: OwnLife,
   items items: List(HeldItem),
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
@@ -613,10 +613,7 @@ fn checked(
 ) -> Result(HeldItem, Stop) {
   let from = move.from
   let to = move.to
-  use <- bool.guard(
-    when: player_life.state(life:) == player_life.Dead,
-    return: Error(Code(cant_do_while_dead)),
-  )
+  use <- bool.guard(when: life.dead, return: Error(Code(cant_do_while_dead)))
   use <- bool.guard(
     when: to.location >= 100 && to.location <= 299,
     return: Error(Code(item_locked)),
@@ -630,7 +627,7 @@ fn checked(
     return: Error(Code(params)),
   )
   use <- bool.guard(
-    when: player_life.in_combat(life:)
+    when: life.in_combat
       && { from.location == equipped || to.location == equipped },
     return: Error(Code(cannot_while_in_combat)),
   )

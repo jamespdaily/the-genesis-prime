@@ -1,11 +1,11 @@
 //// What the client's 0x15a does to a dead player: the player's own unit, a choice the last
 //// 0x1b3 offered and 0 bring it back at full health and full shield where its body lies
-//// (genesis_prime/shared/player_life `came_back`); the Holocrypt choice also asks the
+//// (genesis_prime/game/player_life `came_back`); the Holocrypt choice also asks the
 //// connection to move it. Anything else is refused with no change
 //// (`opcode.0x15a`, `death.server_choices`).
 
+import genesis_prime/game/player_life.{type Effect, type Life, Alive}
 import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
-import genesis_prime/shared/player_life.{type Effect, type Life, Alive}
 import gleam/bool
 import gleam/int
 import gleam/list

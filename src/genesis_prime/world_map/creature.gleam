@@ -120,7 +120,7 @@
 ////
 //// - **The unit** is `creature_unit.create(spawn, unit_id, time)`, stamped with
 ////   the map's server time at the moment it is sent, from the clock origin the
-////   map gave (`map.server_time`).
+////   map gave (`server_clock.server_time`).
 //// - **Retire** is the map's word that no player has seen the creature for the
 ////   idle stop, so it ends cleanly: the map's watch on it ends, and the spawn is
 ////   dormant with its unit id kept. A creature takes `Retire` once and has no

@@ -49,6 +49,7 @@
 ////   which is part of its address (genesis_prime/step `Creature`).
 
 import genesis_prime/game/held_state.{type HeldState}
+import genesis_prime/game/player_life.{type Life}
 import genesis_prime/game/player_state.{type PlayerState, PlayerState}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group.{type Unit, Unit}
@@ -62,7 +63,6 @@ import genesis_prime/shared/creature_path.{type Path}
 import genesis_prime/shared/creature_turn.{type Face}
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/player_faction.{type PlayerFaction, Dominion, Exile}
-import genesis_prime/shared/player_life.{type Life}
 import genesis_prime/shared/prerequisite.{
   type FirstUnit, NonPlayer, OtherPlayer, TheChecker,
 }
@@ -277,7 +277,7 @@ pub fn facts(
 ) -> Facts {
   Facts(
     units: dict.map_values(picture, fn(_, shown) { fact_of(shown:, now_ms:) }),
-    life:,
+    life: player_life.own(life:),
     place:,
   )
 }

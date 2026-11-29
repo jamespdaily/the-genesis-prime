@@ -229,17 +229,18 @@
 //// | a heal another player told reaches P during an ask (a save, a purchase, a turn-in) | waits in the connection's mailbox and is applied after the ask's answer, in arrival order, possibly after the caster's round closed | `a_heal_another_player_told_during_a_buy_is_applied_after_the_answer_to_the_life_the_strike_left_test` (the rule's side), `messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_arrival_order_test` (the shell's order) |
 //// | a heal another player told is waiting in the mailbox when P's connection ends | never taken: the process ends with the rest of its mailbox, no row is applied and no answer is told | `a_stop_during_an_ask_ends_the_wait_at_once_and_stopping_counts_from_the_stops_arrival_test` |
 
+import genesis_prime/game/heal_split
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/heal_parts
-import genesis_prime/shared/heal_split
 import genesis_prime/shared/hit.{type Defence, type Rolls}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/rating.{type Formulas}
 import genesis_prime/shared/shield as shared_shield
 import genesis_prime/shared/strike_tell.{type Tell, Answered}
+import genesis_prime/shared/unit_facts.{type OwnLife, OwnLife}
 import genesis_prime/shared/unit_news.{type News}
 import genesis_prime/shared/unit_properties.{type Properties}
 import genesis_prime/step.{type TimerId, TimerId}
@@ -1158,7 +1159,7 @@ fn shield_gained(
 }
 
 /// A heal of the player's own `vital` by `amount` (genesis_prime/game/cast `Heal`), worked
-/// out by genesis_prime/shared/heal_split `split` from the player's own `properties`, which
+/// out by genesis_prime/game/heal_split `split` from the player's own `properties`, which
 /// is the one function the cast rule's go also tells the client its amount and overheal
 /// by: the amount times HealingMultiplierOutgoing (162) and HealingMultiplierIncoming
 /// (163), both the player's own because it heals only itself, and for a health heal the
@@ -1366,4 +1367,14 @@ pub fn vitals(life life: Life) -> damage.Vitals {
 /// Whether the player is in combat: a creature holds it on its threat list.
 pub fn in_combat(life life: Life) -> Bool {
   !dict.is_empty(life.fighters)
+}
+
+/// The three things the rules of the character read of the player's life, which they
+/// cannot import this module for.
+pub fn own(life life: Life) -> OwnLife {
+  OwnLife(
+    dead: state(life:) == Dead,
+    in_combat: in_combat(life:),
+    saved_health: saved_health(life:),
+  )
 }

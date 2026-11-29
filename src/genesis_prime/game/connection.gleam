@@ -77,6 +77,7 @@ import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/objective
+import genesis_prime/game/player_life
 import genesis_prime/game/routing
 import genesis_prime/game/strike
 import genesis_prime/game/world_entry
@@ -88,7 +89,6 @@ import genesis_prime/link/exchange.{
 import genesis_prime/message/create_character
 import genesis_prime/message/world_message
 import genesis_prime/shared/class_resource
-import genesis_prime/shared/player_life
 import genesis_prime/shared/unit_facts
 import genesis_prime/step.{
   type ConnectionEffect, type ConnectionEvent, type ConnectionInput,

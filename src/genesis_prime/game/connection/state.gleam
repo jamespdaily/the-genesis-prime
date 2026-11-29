@@ -17,6 +17,7 @@ import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_address
+import genesis_prime/game/player_life
 import genesis_prime/game/projector
 import genesis_prime/game/shortcut_spell
 import genesis_prime/game/shown
@@ -34,7 +35,6 @@ import genesis_prime/message/disconnect_reason.{
 }
 import genesis_prime/shared/activate
 import genesis_prime/shared/class_resource
-import genesis_prime/shared/player_life
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
@@ -101,7 +101,7 @@ pub type Settings {
     vendors: Vendors,
     /// The numbers the server chose, from the content load
     /// (genesis_prime/content/game_number), of which a player entering the world
-    /// reads its health regeneration (genesis_prime/shared/player_life).
+    /// reads its health regeneration (genesis_prime/game/player_life).
     numbers: GameNumbers,
     /// The loaded visibility prerequisites of each world, from the content load
     /// (genesis_prime/content/spawn `visibility`): the prerequisites the started
@@ -172,7 +172,7 @@ pub fn held_plans_of(
 }
 
 /// What the character's rules read of the unit of `entered` at `now`: its picture, its life
-/// and its place (genesis_prime/game/shown `Facts`).
+/// and its place (genesis_prime/shared/unit_facts `Facts`).
 pub fn facts_of(
   entered entered: world_entry.Entered,
   now now: Now,
@@ -203,7 +203,7 @@ pub fn event_facts_of(
     False ->
       unit_facts.Facts(
         units: dict.new(),
-        life: entered.life,
+        life: player_life.own(life: entered.life),
         place: movement.place(state: entered.movement),
       )
   }

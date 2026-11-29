@@ -38,6 +38,7 @@ import genesis_prime/game/buyback.{Buyback, BuybackEntry}
 import genesis_prime/game/connection/frames
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction.{Player}
+import genesis_prime/game/player_life.{type Life}
 import genesis_prime/game/shown
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_sale.{type Taken, Asks, Refused, Sale, SoldItem}
@@ -54,7 +55,6 @@ import genesis_prime/message/vendor_sale as vendor_sale_message
 import genesis_prime/message/vendor_sell_junk
 import genesis_prime/shared/creature_combat.{type Hostile, Hostile}
 import genesis_prime/shared/player_faction
-import genesis_prime/shared/player_life.{type Life}
 import genesis_prime/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/store.{type HeldItem, HeldItem}
 import genesis_prime/table/game_formula
@@ -200,7 +200,7 @@ fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
     items: scene.items,
     currencies: scene.credits,
     opened: scene.opened,
-    life: scene.life,
+    life: player_life.own(life: scene.life),
     player: Player(
       race_id: id.RaceId(1),
       faction: player_faction.Dominion,

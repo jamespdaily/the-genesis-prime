@@ -134,7 +134,7 @@ pub type Feature {
   /// The use of an item that casts a spell, 0x0943 (genesis_prime/game/cast `use_item`).
   ItemUse
   /// The player's choice of how to come back from death
-  /// (genesis_prime/shared/player_life).
+  /// (genesis_prime/game/player_life).
   Life
   /// The player's choice of an innate (genesis_prime/game/innate_choice).
   Innate

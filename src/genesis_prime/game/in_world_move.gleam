@@ -53,7 +53,7 @@ pub fn commands(place place: Place) -> List(RelayedMovement) {
 
 /// The player placed at `place` for the 0x636 value `echo_value`: its movement keeps the place
 /// and its readiness is the fence, with the four frames to write, in order. `now` stamps
-/// the 0x638 from the map's clock (`map.server_time`).
+/// the 0x638 from the map's clock (`server_clock.server_time`).
 pub fn begin(
   entered entered: Entered,
   place place: Place,

@@ -26,6 +26,7 @@ import channel_support
 import genesis_prime/game/cast
 import genesis_prime/game/cast/frame as cast_frame
 import genesis_prime/game/cast/state.{type Caster, type Effect} as cast_state
+import genesis_prime/game/heal_split
 import genesis_prime/message/damage_type
 import genesis_prime/message/spell_effect_info.{
   type SpellEffectInfo, SpellEffectInfo,
@@ -33,7 +34,6 @@ import genesis_prime/message/spell_effect_info.{
 import genesis_prime/message/spell_go
 import genesis_prime/shared/damage.{Formula, Parameter}
 import genesis_prime/shared/effect_kind
-import genesis_prime/shared/heal_split
 import genesis_prime/shared/lasting
 import genesis_prime/shared/lasts
 import genesis_prime/shared/player_change

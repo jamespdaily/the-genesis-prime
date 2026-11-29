@@ -1,5 +1,5 @@
 //// A player's class resource, a feature of the game connection's rule
-//// (genesis_prime/game/connection) kept beside its life (genesis_prime/shared/player_life):
+//// (genesis_prime/game/connection) kept beside its life (genesis_prime/game/player_life):
 //// the one resource slot its class's bar shows, and a healer's Focus, as the client
 //// holds them, what a cast pays from them, and their refill over time. The client
 //// changes no slot itself (`0x140454380`): the server sets each by the 0x262's stats and
@@ -1257,7 +1257,7 @@ pub fn properties_followed(
   #(resources, list.append(focus_effects, dash_effects))
 }
 
-/// The player's combat flag changed (genesis_prime/shared/player_life): in combat the
+/// The player's combat flag changed (genesis_prime/game/player_life): in combat the
 /// Medic's refill and the Esper's empty wait no longer; out of it, `refills` starts
 /// them.
 pub fn combat_changed(
