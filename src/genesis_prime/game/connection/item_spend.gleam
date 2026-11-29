@@ -17,6 +17,10 @@
 ////   the cast is made at the press's time: a healing item pressed before a killing blow acts
 ////   first, and a press after it is judged with the cast started.
 //// - **The inventory frame is written before the cast's frames** (`item_charge`'s header).
+//// - **The use's own event goes to the character at the press**, inside `release`, before
+////   `Spend`; what waits for the answer is the end-of-input work, because each of its steps
+////   passes an `Asking` connection by unchanged: the `Moved` events, the save, the creatures'
+////   news and the recheck. For the creatures this is the moment the cast was made on main.
 //// - **The objectives the spend opens, and the item expiry timer, are the character's at the
 ////   store's answer**; this module decides neither.
 //// - **The cast's effects are carried out by the caller's `release`** (the connection's

@@ -1058,7 +1058,8 @@ pub fn joined(
             |> with_shield_stat(worn:, shield: player_life.shield(life:))
           let unit_id = unit.unit_id
           let #(carried_unit, carried) = attachment(previous:, address:)
-          // A play starts with no spend answered: the unit numbers its spends from 1.
+          // Each join starts a unit that numbers its spends from 1, and an earlier unit's spends are
+          // dropped by address, so no spend is answered at a join.
           let spend_answered = 0
           let character_id_number =
             store.character_id_number(character.character_id)

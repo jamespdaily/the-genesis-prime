@@ -2161,7 +2161,7 @@ fn spend_taken(
   item_guid item_guid: Int,
   facts facts: shown.Facts,
 ) -> #(State, List(Out)) {
-  let held = list.find(state.items, fn(item) { item.item_guid == item_guid })
+  let held = inventory.held_with_guid(items: state.items, guid: item_guid)
   case ref > state.spend_answered, held {
     False, _ -> #(state, [
       Breaks(
@@ -2171,7 +2171,7 @@ fn spend_taken(
         <> int.to_string(state.spend_answered),
       ),
     ])
-    True, Error(Nil) ->
+    True, None ->
       spend_unwritten(
         state:,
         ref:,
@@ -2179,7 +2179,7 @@ fn spend_taken(
           <> int.to_string(item_guid)
           <> ": its use is not charged",
       )
-    True, Ok(item) -> spend_asked(state:, rules:, ref:, item:, facts:)
+    True, Some(item) -> spend_asked(state:, rules:, ref:, item:, facts:)
   }
 }
 
@@ -2270,23 +2270,23 @@ fn spend_answered(
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let what =
-    character_ask.what(kind: character_ask.Spending(ref:, item:, spend:, facts:))
+    "the spend of a charge of the item " <> int.to_string(item.item_guid)
   let answered = fn(items, logs) {
-    let held_before = state.items
-    let state = State(..state, items:, spend_answered: ref)
-    let #(state, copied, _) = items_copied(state:, items:, before: [])
-    let #(state, told) = settled_by(state:, rules:, now:, facts:)
-    let #(state, objectives) = event_outs(state:, told:)
-    let #(state, geared, _) = gear_copied(state:, rules:)
-    #(
-      state,
-      list.flatten([
-        logs,
-        copied,
-        objectives,
-        geared,
-        items_timer(before: held_before, after: items, now:),
-      ]),
+    items_left(
+      state:,
+      rules:,
+      now:,
+      facts:,
+      seq: None,
+      left: ItemsLeft(
+        logs:,
+        frames: [],
+        items:,
+        currencies: state.currencies,
+        buyback: state.buyback,
+        spend_answered: Some(ref),
+        timer: fn(held) { items_timer(before: state.items, after: held, now:) },
+      ),
     )
   }
   case answer {
@@ -2338,9 +2338,12 @@ fn items_left(
       items: left.items,
       currencies: left.currencies,
       buyback: left.buyback,
+      spend_answered: option.unwrap(left.spend_answered, state.spend_answered),
     )
   let changed = left.items != held_before
-  let #(state, copied, copy_waits) = case changed {
+  let #(state, copied, copy_waits) = case
+    changed || left.spend_answered != None
+  {
     True -> items_copied(state:, items: left.items, before: left.frames)
     False -> #(state, [], [])
   }
@@ -2373,7 +2376,8 @@ fn items_left(
 
 /// What a store's answer left of the held items: their log lines and frames, the items, the
 /// currencies and the buyback list, and the moves of the item expiry timer for the items it
-/// leaves.
+/// leaves. `spend_answered` is the `ref` of the spend this answers: the unit is given a copy
+/// naming it even when no item changed.
 type ItemsLeft {
   ItemsLeft(
     logs: List(Out),
@@ -2381,6 +2385,7 @@ type ItemsLeft {
     items: List(HeldItem),
     currencies: currency.Currencies,
     buyback: Buyback,
+    spend_answered: Option(Int),
     timer: fn(List(HeldItem)) -> List(Out),
   )
 }
@@ -2443,6 +2448,7 @@ fn move_answered(
       items:,
       currencies: state.currencies,
       buyback: state.buyback,
+      spend_answered: None,
       timer:,
     ),
   )
@@ -2481,6 +2487,7 @@ fn buy_answered(
       items:,
       currencies:,
       buyback:,
+      spend_answered: None,
       timer: fn(held) { items_timer(before: held_before, after: held, now:) },
     ),
   )
@@ -2518,6 +2525,7 @@ fn sale_answered(
       items:,
       currencies:,
       buyback:,
+      spend_answered: None,
       timer: fn(held) { items_timer(before: held_before, after: held, now:) },
     ),
   )

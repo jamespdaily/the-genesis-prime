@@ -162,7 +162,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
 
 /// What the ask is called in a line: the turn-in of its quest, the save, or the change that was
 /// not saved.
-pub fn what(kind kind: Kind) -> String {
+fn what(kind kind: Kind) -> String {
   case kind {
     TurningIn(turn_in:, ..) -> quest_turn_in.not_turned_in(turn_in:)
     SavingPlace(..) -> "the save of the player's place"

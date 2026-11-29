@@ -253,7 +253,7 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
         answered_at(state:, taken:, outcome: saved(), at: 0)
       let counted = list.drop(ids(taken:), 4)
       assert counted != [] && list.all(counted, fn(id) { id == 0x0361 })
-        as "opcode.0x361: the count of quest 4743's objectives, which the go raised, comes last of the press: after the inventory frame and the cast's frames, as the use event the unit gives the character is taken at the end of the input"
+        as "opcode.0x361: the count of quest 4743's objectives, which the go raised, comes last of the press: after the inventory frame and the cast's frames, as the use event goes to the character inside the release, before the spend, and the end-of-input work (the moves, the save, the creatures) waits for the answer"
       assert ids(taken: answered) == []
         as "the answer writes nothing: the unit's copy already agrees with the store, so no true frame follows, and the spend opens no objective the press did not"
       let #(_, again) =
@@ -770,37 +770,74 @@ fn entry_of_item(
 /// The frames that say a cast or an item changed.
 const use_frames = [0x07FD, 0x07F4, 0x07FE, 0x017F, 0x00CA, 0x0148]
 
-/// The connection that ends while the spend's ask is out writes no cast frame and no item
-/// frame, whichever kind of spend is out. The store was never asked, so its rows stay as they
-/// were by construction: what the client keeps after the crash is what it held before the
-/// press, and the next login's 0x111 sends the stored charges
-/// (`a_crash_after_the_spend_commits_resyncs_the_client_on_reload_test` for the commit).
-pub fn a_crash_before_the_spend_commits_leaves_no_effect_and_the_charge_test() -> Nil {
-  use <- owned_test.run(10_000)
+/// The press writes the cast's frames and the inventory frame before the store is asked, so
+/// the connection that ends while the spend's ask is out has already shown the client the
+/// spend. The closing step writes none of them; the store was never asked, so the next login's
+/// 0x111 sends the charges it held before the press, the client's count after the crash being
+/// resynced (`a_crash_after_the_spend_commits_resyncs_the_client_on_reload_test` for the commit).
+pub fn a_crash_before_the_spend_commits_shows_the_press_and_the_next_login_resyncs_test() -> Nil {
+  use <- owned_test.run(60_000)
   use tables <- support_items.with_charged_rows
   list.each(
     [
-      #(support_items.single(charges: 3), single_place, "a lowered charge"),
       #(
-        support_items.single(charges: 1),
+        bag_item(
+          item2: support_items.grenade,
+          bag_index: 0,
+          count: 1,
+          charges: 3,
+        ),
         single_place,
+        #(1, 3),
+        "a lowered charge",
+      ),
+      #(
+        bag_item(
+          item2: support_items.grenade,
+          bag_index: 0,
+          count: 1,
+          charges: 1,
+        ),
+        single_place,
+        #(1, 1),
         "the last charge, a delete",
       ),
-      #(support_items.stack(count: 5), stack_place, "a lowered stack"),
+      #(
+        bag_item(item2: the_stack_row, bag_index: 1, count: 5, charges: 1),
+        stack_place,
+        #(5, 1),
+        "a lowered stack",
+      ),
     ],
     fn(row) {
-      let #(item, place, why) = row
-      let state = support_items.seeing_a_shack(tables:, items: [item])
+      let #(item, place, entry, why) = row
+      let stored = stored_holding(items: [item])
+      let #(_, rows) = loaded(stored:)
+      let state = support_items.seeing_a_shack(tables:, items: rows)
       let #(state, taken) = pressed(state:, client_cast_id: 9, place:, at: 0)
       assert support.asked(taken) != None
         as "the use asks the store to save the spend"
+      assert list.contains(ids(taken:), 0x07FD)
+        && list.any(ids(taken:), fn(id) {
+          id == 0x017F || id == 0x00CA || id == 0x0148
+        })
+        as { "the press wrote the cast and the inventory frame for " <> why }
       let #(_, closing) =
         connection_support.feed(state, OwnEvent(step.PeerClosed))
       assert list.filter(ids(taken: closing), fn(id) {
           list.contains(use_frames, id)
         })
         == []
-        as { "no cast frame and no item frame is written for " <> why }
+        as {
+          "the closing step writes no cast frame and no item frame for " <> why
+        }
+      let assert [held] = rows as "the store holds the item"
+      assert entry_of_item(tables:, stored:, guid: held.item_guid) == [entry]
+        as {
+          "the next login sends the stored charge, not the predicted one, for "
+          <> why
+        }
+      account_store_support.stop(stored.store)
     },
   )
 }

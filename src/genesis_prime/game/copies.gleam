@@ -32,6 +32,7 @@
 ////   after the copy's own (`item_charge.trued`). An item that ran out meets no second 0x148.
 
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
 import genesis_prime/shared/copy.{
   type Bars, type Change, type Quests, type Revisions, BarsChanged, GearChanged,
@@ -192,7 +193,7 @@ fn items_taken(
     list.filter(before.unconfirmed, fn(spend) { spend.ref > answered })
   let final =
     list.fold(remaining, items, fn(items, spend) {
-      case find(items:, guid: spend.item_guid) {
+      case inventory.held_with_guid(items:, guid: spend.item_guid) {
         None -> items
         Some(item) ->
           item_charge.spent(
@@ -213,17 +214,16 @@ fn items_taken(
         list.any(before.unconfirmed, fn(spend) {
           spend.item_guid == guid && spend.ref <= answered
         })
-      let told = find(items: before.items, guid:)
-      let now = find(items: final, guid:)
-      case now != find(items:, guid:) || { was_answered && now != told } {
+      let told = inventory.held_with_guid(items: before.items, guid:)
+      let now = inventory.held_with_guid(items: final, guid:)
+      case
+        now != inventory.held_with_guid(items:, guid:)
+        || { was_answered && now != told }
+      {
         True -> Ok(Correction(predicted: told, held: now))
         False -> Error(Nil)
       }
     })
   let copies = Copies(..before, items: final, unconfirmed: remaining, answered:)
   Applied(copies:, change: ItemsChanged(items:, answered:), corrections:)
-}
-
-fn find(items items: List(HeldItem), guid guid: Int) -> Option(HeldItem) {
-  list.find(items, fn(item) { item.item_guid == guid }) |> option.from_result
 }
