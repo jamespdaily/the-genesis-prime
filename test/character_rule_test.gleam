@@ -3250,16 +3250,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
     steps(state: after, rules:, messages: [
       character_message.QuestDone(facts:, quest_id: 5972),
     ])
-  assert list.length(frames_of(outs)) == 2 && list.length(frames_of(again)) == 1
+  let line = chat.system_line_frame(text: "").message_id
+  assert written_ids(outs) == [0x035C, line] && written_ids(again) == [line]
     as "a quest not done writes 0x35C and a line, and one already done writes the line alone"
-}
-
-/// The frames the outs write to the client, in order.
-fn frames_of(outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Frames(frames:)) -> frames
-      _ -> []
-    }
-  })
 }
