@@ -797,27 +797,19 @@ fn world_character_intent(
         now:,
         text: intent_reader.describe(refusal:),
       )
-    Ok(intent) ->
-      case list.contains(reads, routing.PictureFact) {
-        False ->
-          character_intent(
-            session:,
-            now:,
-            holder:,
-            entered:,
-            facts: dict.new(),
-            intent:,
-          )
-        True ->
-          character_intent(
-            session:,
-            now:,
-            holder:,
-            entered:,
-            facts: shown.facts(picture: entered.shown, now_ms: now.monotonic_ms),
-            intent:,
-          )
+    Ok(intent) -> {
+      // A feature that takes facts is given the units as they stand, never an
+      // empty stand-in. A row names the picture when its rule reads it; the
+      // quest's rule takes the facts for all six messages (it reads them for the
+      // two that start a quest), so it is given them whatever the row says. The
+      // other features that read nothing do not take the facts at all.
+      let facts = case intent, list.contains(reads, routing.PictureFact) {
+        intent_character.Quest(..), _ | _, True ->
+          shown.facts(picture: entered.shown, now_ms: now.monotonic_ms)
+        _, False -> dict.new()
       }
+      character_intent(session:, now:, holder:, entered:, facts:, intent:)
+    }
   }
 }
 

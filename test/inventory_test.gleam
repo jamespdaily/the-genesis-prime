@@ -43,8 +43,8 @@ import game_connection_support
 import genesis_prime/game/ability_book_frame
 import genesis_prime/game/equip_requirement.{type Wearer, Wearer}
 import genesis_prime/game/inventory.{
-  type Effect, type Moving, type Taken, Asks, DeleteAsked, EquipCheckBroken, Log,
-  MoveAsked, NoItemRow, Refused, Send, SplitAsked,
+  type Effect, type Moving, type Taken, Asks, EquipCheckBroken, Log, NoItemRow,
+  Refused, Send,
 }
 import genesis_prime/game/player_life.{type Life}
 import genesis_prime/message/item_action_failed.{ItemActionFailed}
@@ -52,9 +52,11 @@ import genesis_prime/message/item_added
 import genesis_prime/message/item_count_changed.{ItemCountChanged}
 import genesis_prime/message/item_delete.{ItemDelete}
 import genesis_prime/message/item_flags_changed.{ItemFlagsChanged}
+import genesis_prime/message/item_move
 import genesis_prime/message/item_moved.{ItemMoved}
 import genesis_prime/message/item_place
 import genesis_prime/message/item_removed.{ItemRemoved}
+import genesis_prime/message/item_split
 import genesis_prime/message/items_swapped.{ItemsSwapped}
 import genesis_prime/step
 import genesis_prime/store.{
@@ -171,7 +173,7 @@ fn taken_with(
     wearer: wearer,
     bag_slots: bag_slots,
     asked: character_intent_support.inventory(
-      message: MoveAsked,
+      message_id: item_move.message_id,
       body: move_body(from:, to:),
     ),
   )
@@ -693,7 +695,7 @@ fn split_taken(
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,
     asked: character_intent_support.inventory(
-      message: SplitAsked,
+      message_id: item_split.message_id,
       body: character_support.split_body(guid:, to:, count:),
     ),
   )
@@ -710,7 +712,7 @@ fn delete_taken(
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,
     asked: character_intent_support.inventory(
-      message: DeleteAsked,
+      message_id: item_delete.message_id,
       body: body_of_delete(at:),
     ),
   )
@@ -1367,7 +1369,7 @@ pub fn a_prerequisite_row_the_tables_lack_ends_the_move_and_the_log_names_it_tes
       wearer: equip_requirement_support.engineer(),
       bag_slots: 0,
       asked: character_intent_support.inventory(
-        message: MoveAsked,
+        message_id: item_move.message_id,
         body: move_body(from: #(1, 1), to: #(0, 2)),
       ),
     )

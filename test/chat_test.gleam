@@ -108,22 +108,22 @@ fn hello(type_id: Int) -> BitArray {
 }
 
 fn take(
-  message message: chat.Message,
+  message_id message_id: Int,
   chat chat: Chat,
   body body: BitArray,
 ) -> #(Chat, List(chat.Effect)) {
-  take_with(message:, chat:, body:, dev_commands: False)
+  take_with(message_id:, chat:, body:, dev_commands: False)
 }
 
 fn take_with(
-  message message: chat.Message,
+  message_id message_id: Int,
   chat chat: Chat,
   body body: BitArray,
   dev_commands dev_commands: Bool,
 ) -> #(Chat, List(chat.Effect)) {
   chat.take(
     chat:,
-    asked: character_intent_support.chat(message:, body:),
+    asked: character_intent_support.chat(message_id:, body:),
     realm_name: "Test Realm",
     connection: ConnectionId(1),
     tables: character_tables.shared(),
@@ -255,7 +255,11 @@ pub fn an_accepted_say_yell_or_emote_gets_one_0x1c2_with_the_slot_the_name_the_u
   use <- owned_test.run(5000)
   list.each([4, 5, 8], fn(type_id) {
     let #(_, effects) =
-      take(message: chat.LineSent, chat: a_chat(), body: hello(type_id))
+      take(
+        message_id: send_chat_line.message_id,
+        chat: a_chat(),
+        body: hello(type_id),
+      )
     assert accepted(effects)
       == ChatLineAccepted(
         chat_message_id: 1,
@@ -272,7 +276,7 @@ pub fn an_accepted_say_yell_or_emote_gets_one_0x1c2_with_the_slot_the_name_the_u
 pub fn the_speaker_gets_no_0x1c8_for_its_own_line_test() -> Nil {
   use <- owned_test.run(5000)
   let #(_, effects) =
-    take(message: chat.LineSent, chat: a_chat(), body: hello(4))
+    take(message_id: send_chat_line.message_id, chat: a_chat(), body: hello(4))
   assert list.filter(frames_of(effects), fn(frame) {
       frame.message_id == chat_line.message_id
     })
@@ -284,7 +288,11 @@ pub fn the_speaker_tells_its_map_the_line_once_on_its_own_channel_type_test() ->
   use <- owned_test.run(5000)
   list.each([4, 5, 8], fn(type_id) {
     let #(_, effects) =
-      take(message: chat.LineSent, chat: a_chat(), body: hello(type_id))
+      take(
+        message_id: send_chat_line.message_id,
+        chat: a_chat(),
+        body: hello(type_id),
+      )
     let assert [Said(speaker: told, line:)] = said_to_the_map(effects)
       as "one tell to the map, which relays it to the players that see the speaker (design C: one sender for each pair)"
     assert told == speaker()
@@ -425,7 +433,7 @@ fn assert_refused(
   because because: String,
 ) -> Nil {
   let #(after, effects) =
-    take(message: chat.LineSent, chat: a_chat(), body: bytes)
+    take(message_id: send_chat_line.message_id, chat: a_chat(), body: bytes)
   assert refused(effects)
     == ChatResult(
       channel_type: type_id,
@@ -451,7 +459,11 @@ pub fn a_line_of_501_units_is_taken_and_502_is_refused_with_result_17_test() -> 
   }
   list.each([499, 500, 501], fn(count) {
     let #(_, effects) =
-      take(message: chat.LineSent, chat: a_chat(), body: long(count))
+      take(
+        message_id: send_chat_line.message_id,
+        chat: a_chat(),
+        body: long(count),
+      )
     assert accepted(effects).chat_message_id == 3
       as "chat.sent_text_length: the cut at 499 runs once for each pass, so a link or waypoint tag at 498 units sends a text of 500 or 501 units"
   })
@@ -488,7 +500,7 @@ pub fn an_unclosed_type_1_or_2_format_goes_with_end_65535_and_other_ranges_are_c
   list.each([unclosed_1, unclosed_2, closed_empty], fn(format) {
     let #(_, effects) =
       take(
-        message: chat.LineSent,
+        message_id: send_chat_line.message_id,
         chat: a_chat(),
         body: body(
           type_id: 4,
@@ -586,7 +598,7 @@ pub fn a_character_parsechattext_drops_is_refused_and_0xa0_is_taken_test() -> Ni
   )
   let #(_, effects) =
     take(
-      message: chat.LineSent,
+      message_id: send_chat_line.message_id,
       chat: a_chat(),
       body: body(
         type_id: 4,
@@ -647,7 +659,7 @@ pub fn a_format_whose_start_is_past_its_end_or_whose_end_is_past_the_text_is_ref
   )
   let #(_, effects) =
     take(
-      message: chat.LineSent,
+      message_id: send_chat_line.message_id,
       chat: a_chat(),
       body: body(
         type_id: 4,
@@ -670,7 +682,7 @@ pub fn a_format_range_counts_utf_16_units_not_characters_test() -> Nil {
   }
   let #(_, effects) =
     take(
-      message: chat.LineSent,
+      message_id: send_chat_line.message_id,
       chat: a_chat(),
       body: body(
         type_id: 4,
@@ -703,7 +715,7 @@ pub fn a_lone_surrogate_is_relayed_as_the_client_sent_it_test() -> Nil {
   let text = [0x61, 0xD800, 0x62]
   let #(_, effects) =
     take(
-      message: chat.LineSent,
+      message_id: send_chat_line.message_id,
       chat: a_chat(),
       body: body(type_id: 4, channel_id: 0, text:, formats: [], message_id: 7),
     )
@@ -809,7 +821,11 @@ pub fn support_and_instance_are_refused_with_result_3_and_named_as_unhandled_tes
     [#(19, chat_channel.Support), #(32, chat_channel.Instance)],
     fn(channel) {
       let #(_, effects) =
-        take(message: chat.LineSent, chat: a_chat(), body: hello(channel.0))
+        take(
+          message_id: send_chat_line.message_id,
+          chat: a_chat(),
+          body: hello(channel.0),
+        )
       assert refused(effects)
         == ChatResult(
           channel_type: channel.0,
@@ -834,7 +850,7 @@ pub fn text_and_formats_reach_readers_as_sent_with_no_format_added_and_no_word_r
   ]
   let #(_, effects) =
     take(
-      message: chat.LineSent,
+      message_id: send_chat_line.message_id,
       chat: a_chat(),
       body: body(type_id: 4, channel_id: 0, text:, formats:, message_id: 1),
     )
@@ -879,7 +895,7 @@ pub fn every_0x1c3_gets_exactly_one_answer_test() -> Nil {
   use #(type_id, channel_id, text, message_id) <- qcheck.given(generator)
   let #(_, effects) =
     take(
-      message: chat.LineSent,
+      message_id: send_chat_line.message_id,
       chat: a_chat(),
       body: body(type_id:, channel_id:, text:, formats: [], message_id:),
     )
@@ -908,7 +924,7 @@ fn say_taken(
   dev_commands dev_commands: Bool,
 ) -> List(chat.Effect) {
   take_with(
-    message: chat.LineSent,
+    message_id: send_chat_line.message_id,
     chat: a_chat(),
     body: body(
       type_id: 4,
@@ -1156,7 +1172,7 @@ pub fn a_bang_line_on_another_channel_is_a_line_of_that_channel_with_the_setting
       list.each([5, 8], fn(type_id) {
         let #(_, effects) =
           take_with(
-            message: chat.LineSent,
+            message_id: send_chat_line.message_id,
             chat: a_chat(),
             body: body(
               type_id:,
@@ -1213,7 +1229,7 @@ pub fn every_0x1c3_with_a_bang_line_gets_exactly_one_0x1c2_test() -> Nil {
   use #(dev_commands, word, tail, message_id) <- qcheck.given(generator)
   let #(_, effects) =
     take_with(
-      message: chat.LineSent,
+      message_id: send_chat_line.message_id,
       chat: a_chat(),
       body: body(
         type_id: 4,
@@ -1243,7 +1259,7 @@ pub fn a_bang_line_with_chat_message_id_0_is_refused_not_run_as_a_command_test()
   use <- owned_test.run(5000)
   let #(_, effects) =
     take_with(
-      message: chat.LineSent,
+      message_id: send_chat_line.message_id,
       chat: a_chat(),
       body: body(
         type_id: 4,
@@ -1413,7 +1429,7 @@ fn unknown_zones_of(effects: List(chat.Effect)) -> List(Int) {
 
 fn zone_line(chat: Chat, message_id: Int) -> #(Chat, List(chat.Effect)) {
   take(
-    message: chat.LineSent,
+    message_id: send_chat_line.message_id,
     chat:,
     body: body(
       type_id: 9,
@@ -1704,7 +1720,7 @@ pub fn a_zone_line_on_channel_1_is_taken_and_one_before_its_0x1bc_or_on_the_worl
   use <- owned_test.run(5000)
   let send = fn(chat, channel_id) {
     take(
-      message: chat.LineSent,
+      message_id: send_chat_line.message_id,
       chat:,
       body: body(
         type_id: 9,
@@ -1809,7 +1825,7 @@ fn whisper_body(
 }
 
 fn whisper(chat chat: Chat, body body: BitArray) -> #(Chat, List(chat.Effect)) {
-  take(message: chat.WhisperSent, chat:, body:)
+  take(message_id: send_whisper.message_id, chat:, body:)
 }
 
 /// A whisper "Hi" to the target, with slot 3.
@@ -2340,7 +2356,7 @@ pub fn the_formats_the_clients_text_makes_are_taken_test() -> Nil {
   list.each(made, fn(format) {
     let #(_, effects) =
       take(
-        message: chat.LineSent,
+        message_id: send_chat_line.message_id,
         chat: a_chat(),
         body: body(
           type_id: 4,

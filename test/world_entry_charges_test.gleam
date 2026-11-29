@@ -19,6 +19,7 @@ import equip_requirement_support
 import fixture_tables
 import genesis_prime/game/inventory
 import genesis_prime/game/world_entry
+import genesis_prime/message/item_split
 import genesis_prime/store.{AccountId, FillCharges, ItemFill, ItemMade, Placed}
 import genesis_prime/table/id.{Item2Id}
 import gleam/int
@@ -229,7 +230,7 @@ pub fn a_migrated_stack_grows_and_splits_with_its_rows_charges_test() -> Nil {
       wearer: equip_requirement_support.engineer(),
       bag_slots: 0,
       asked: character_intent_support.inventory(
-        message: inventory.SplitAsked,
+        message_id: item_split.message_id,
         body: character_support.split_body(guid: 20, to: #(1, 2), count: 2),
       ),
     )

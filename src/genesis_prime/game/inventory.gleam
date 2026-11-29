@@ -76,17 +76,6 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
 
-/// The inventory message of the player in the world, which the client sends
-/// inside 0x038C (genesis_prime/game/routing says which id is which).
-pub type Message {
-  /// 0x0182, the player moves an item to a place.
-  MoveAsked
-  /// 0x017D, the player splits a stack onto an empty place.
-  SplitAsked
-  /// 0x0149, the player destroys the item at a place.
-  DeleteAsked
-}
-
 /// An inventory message of the client, read.
 pub type Asked {
   /// 0x0182.

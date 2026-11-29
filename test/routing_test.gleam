@@ -25,10 +25,7 @@
 
 import client_message_test
 import genesis_prime/client_connection.{Unwritten}
-import genesis_prime/game/character_select
-import genesis_prime/game/dropped
 import genesis_prime/game/intent/reader
-import genesis_prime/game/interaction
 import genesis_prime/game/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, Character, CharacterAfterUnit,
   InsideWorldMessage, LifeFact, Link, OnItsOwn, PictureFact, PlaceFact, Unit,
@@ -91,13 +88,13 @@ pub fn the_messages_in_the_clients_wrapper_are_rows_with_the_stages_that_take_th
   use <- owned_test.run(5000)
   assert routing.route(BeforeHelloReply, OnItsOwn, 0x058F) == Ok(routing.Hello)
   assert routing.route(AtCharacterSelect, OnItsOwn, 0x07E0)
-    == Ok(routing.CharacterSelect(character_select.Started))
+    == Ok(routing.CharacterSelect)
   assert routing.route(AtCharacterSelect, OnItsOwn, 0x025C)
-    == Ok(routing.CharacterSelect(character_select.CreateAsked))
+    == Ok(routing.CharacterSelect)
   assert routing.route(AtCharacterSelect, OnItsOwn, 0x0352)
-    == Ok(routing.CharacterSelect(character_select.DeleteAsked))
+    == Ok(routing.CharacterSelect)
   assert routing.route(AtCharacterSelect, OnItsOwn, 0x0786)
-    == Ok(routing.CharacterSelect(character_select.RenameAsked))
+    == Ok(routing.CharacterSelect)
   assert routing.route(AtCharacterSelect, OnItsOwn, 0x07DD)
     == Ok(routing.WorldEntry)
   assert routing.route(AtWorld, OnItsOwn, 0x07DD) == Error(Nil)
@@ -215,18 +212,14 @@ pub fn the_innate_choice_is_a_row_taken_inside_0x038c_with_the_player_in_the_wor
     as "it is not taken outside 0x038C"
 }
 
-const interaction_rows = [
-  #(0x07EA, interaction.Requested),
-  #(0x0356, interaction.ResponsesShown),
-]
+const interaction_ids = [0x07EA, 0x0356]
 
 pub fn interaction_messages_route_to_interaction_test() -> Nil {
   use <- owned_test.run(5000)
-  list.each(interaction_rows, fn(row) {
-    let #(id, message) = row
+  list.each(interaction_ids, fn(id) {
     let label = "0x" <> int.to_base16(id)
     assert routing.route(AtWorld, InsideWorldMessage, id)
-      == Ok(routing.Interaction(message:))
+      == Ok(routing.Interaction)
       as {
         label
         <> " is an interaction row inside 0x038C in the world (opcode.0x7ea, opcode.0x356: the client sends both through SendWorldMessage)"
@@ -243,28 +236,16 @@ pub fn interaction_messages_route_to_interaction_test() -> Nil {
   })
 }
 
-const dropped_world_rows = [
-  #(0x023C, dropped.WatchdogReport),
-  #(0x0240, dropped.FrameTimeReport),
-  #(0x023F, dropped.NetworkReport),
-  #(0x023E, dropped.GraphicsReport),
-  #(0x023D, dropped.StatisticEvent),
-  #(0x012B, dropped.ClientOption),
-  #(0x0180, dropped.ScanbotRequest),
-  #(0x03ED, dropped.OwnAuctionsRequest),
-  #(0x03EC, dropped.OwnCommodityOrdersRequest),
-  #(0x0269, dropped.CreddExchangeRequest),
-  #(0x018F, dropped.TradeCancel),
-  #(0x0570, dropped.InputKeySetRequest),
+const dropped_world_ids = [
+  0x023C, 0x0240, 0x023F, 0x023E, 0x023D, 0x012B, 0x0180, 0x03ED, 0x03EC, 0x0269,
+  0x018F, 0x0570,
 ]
 
 pub fn each_report_and_window_request_is_taken_at_its_stages_test() -> Nil {
   use <- owned_test.run(5000)
-  list.each(dropped_world_rows, fn(row) {
-    let #(id, message) = row
+  list.each(dropped_world_ids, fn(id) {
     let label = "0x" <> int.to_base16(id)
-    assert routing.route(AtWorld, InsideWorldMessage, id)
-      == Ok(routing.Dropped(message:))
+    assert routing.route(AtWorld, InsideWorldMessage, id) == Ok(routing.Dropped)
       as { label <> " is a dropped row inside 0x038C in the world" }
     assert routing.route(AtCharacterSelect, InsideWorldMessage, id)
       == Error(Nil)
@@ -277,10 +258,9 @@ pub fn each_report_and_window_request_is_taken_at_its_stages_test() -> Nil {
     })
   })
   assert routing.route(AtCharacterSelect, OnItsOwn, 0x0241)
-    == Ok(routing.Dropped(message: dropped.PreGameActivity))
+    == Ok(routing.Dropped)
     as "0x0241 is taken on its own in character select (opcode.0x241)"
-  assert routing.route(AtWorld, OnItsOwn, 0x0241)
-    == Ok(routing.Dropped(message: dropped.PreGameActivity))
+  assert routing.route(AtWorld, OnItsOwn, 0x0241) == Ok(routing.Dropped)
     as "and in the world, where a 0x0241 read during the store's ask is taken once it is answered"
   assert routing.route(BeforeHelloReply, OnItsOwn, 0x0241) == Error(Nil)
     as "not before the hello reply"
