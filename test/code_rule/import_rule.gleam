@@ -685,7 +685,7 @@ pub fn breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
   case rule {
     MessageModule(types:) -> message_module_breaches(file:, types:)
     UnitRef ->
-      numbered_lines(file:)
+      syntax.numbered_lines(file:)
       |> list.filter(fn(numbered) { string.contains(numbered.1, "UnitRef") })
       |> list.map(fn(numbered) {
         Breach(
@@ -724,11 +724,6 @@ pub fn breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
       })
       |> list.sort(fn(first, second) { int.compare(first.line, second.line) })
   }
-}
-
-fn numbered_lines(file file: SourceFile) -> List(#(Int, String)) {
-  string.split(file.text, "\n")
-  |> list.index_map(fn(line, index) { #(index + 1, line) })
 }
 
 // ── The message module ──────────────────────────────────────────────────────
@@ -1005,7 +1000,7 @@ fn decode_references(file file: SourceFile) -> List(Breach) {
 
 /// A line of code that names `DecodeError` or `describe_decode`.
 fn error_mentions(file file: SourceFile) -> List(Breach) {
-  numbered_lines(file:)
+  syntax.numbered_lines(file:)
   |> list.filter_map(fn(numbered) {
     let #(number, line) = numbered
     let code = case string.split_once(line, "//") {

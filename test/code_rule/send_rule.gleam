@@ -296,14 +296,9 @@ pub fn breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
 
 // ── Lines of words ──────────────────────────────────────────────────────────
 
-fn numbered_lines(file file: SourceFile) -> List(#(Int, String)) {
-  string.split(file.text, "\n")
-  |> list.index_map(fn(line, index) { #(index + 1, line) })
-}
-
 /// The lines of the file that say one of the words, in any case.
 fn lines_naming(file file: SourceFile, words words: List(String)) -> List(Int) {
-  numbered_lines(file:)
+  syntax.numbered_lines(file:)
   |> list.filter(fn(numbered) {
     list.any(words, string.contains(string.lowercase(numbered.1), _))
   })
@@ -315,7 +310,7 @@ fn lines_naming_as_a_name(
   file file: SourceFile,
   words words: List(String),
 ) -> List(Int) {
-  numbered_lines(file:)
+  syntax.numbered_lines(file:)
   |> list.filter(fn(numbered) {
     list.any(words, fn(word) { names_word(text: numbered.1, word:) })
   })
