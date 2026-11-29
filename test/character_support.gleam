@@ -231,7 +231,7 @@ pub fn mark_for_rename(pool pool: pog.Connection, name name: String) -> Nil {
 /// at that place sees the place it was given and not the saved one.
 pub fn character(number number: Int) -> store.Character {
   store.Character(
-    character_id: store.CharacterId(number),
+    character_id: store.character_id(number),
     name: "Roxo Stompstone",
     gender: 0,
     race_id: RaceId(1),

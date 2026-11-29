@@ -147,7 +147,7 @@ import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{ConnectionId}
 import genesis_prime/step/runtime
-import genesis_prime/store.{Character, CharacterId, NameStands}
+import genesis_prime/store.{Character, NameStands}
 import genesis_prime/table/id.{ClassId, Creature2Id, RaceId}
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/map_id.{MapId}
@@ -1221,7 +1221,7 @@ fn step_from(
 
 fn character(id: Int) -> store.Character {
   Character(
-    character_id: CharacterId(id),
+    character_id: store.character_id(id),
     name: "Walker",
     gender: 0,
     race_id: RaceId(1),

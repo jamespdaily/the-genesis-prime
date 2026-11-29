@@ -53,9 +53,9 @@ import genesis_prime/step.{
   StoppedWaiting, TimerFired, TimerId, Unwatch, Watch, WatchEnded, WatchId,
 }
 import genesis_prime/store.{
-  AccountId, Character, CharacterId, CharacterLoaded, ChargesFilled, FillCharges,
-  ForSelect, ForWorld, ItemFill, ItemsNotSaved, ItemsSaved, ListCharacters,
-  Listed, LoadCharacter, NotTheAccounts, Select, Unavailable, UnsetItem, World,
+  AccountId, Character, CharacterLoaded, ChargesFilled, FillCharges, ForSelect,
+  ForWorld, ItemFill, ItemsNotSaved, ItemsSaved, ListCharacters, Listed,
+  LoadCharacter, NotTheAccounts, Select, Unavailable, UnsetItem, World,
 }
 import genesis_prime/table/id.{Item2Id}
 import gleam/list
@@ -73,7 +73,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     == AskStore(
       World(LoadCharacter(
         AccountId(7),
-        CharacterId(42),
+        store.character_id(42),
         support.unix_ms_of_filetime(game_connection_support.filetime),
       )),
     )
@@ -196,7 +196,7 @@ pub fn a_load_with_an_unset_item_asks_the_store_to_fill_it_before_the_map_is_ask
       World(
         FillCharges(
           account_id: AccountId(7),
-          character_id: CharacterId(42),
+          character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
           fills: [ItemFill(item_guid: 21, charges: 99)],
         ),

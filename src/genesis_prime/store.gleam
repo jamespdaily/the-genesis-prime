@@ -33,9 +33,22 @@ pub type Account {
   )
 }
 
-/// A character, keyed by the character table's id.
-pub type CharacterId {
+/// A character, keyed by the character table's id. Only the store's rows and
+/// a recorded value make one, through `character_id`.
+pub opaque type CharacterId {
   CharacterId(Int)
+}
+
+/// The id with this number: the character table's id from a row, or a
+/// recorded or test value.
+pub fn character_id(number number: Int) -> CharacterId {
+  CharacterId(number)
+}
+
+/// The id's number, as the database holds it.
+pub fn character_id_number(id id: CharacterId) -> Int {
+  let CharacterId(number) = id
+  number
 }
 
 /// How many logins have taken a character: the character's `session_epoch`.

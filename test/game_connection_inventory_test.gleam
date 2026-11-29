@@ -57,8 +57,8 @@ import genesis_prime/step.{
   OwnEffect, OwnEvent, StartTimer, TimerId, Unwatch, Watch,
 }
 import genesis_prime/store.{
-  type HeldItem, AccountId, CharacterId, ForItems, HeldItem, ItemMade, ItemMove,
-  ItemPlace, Items, ItemsNotSaved, ItemsSaved, MoveItems, SaveRefused, SplitItem,
+  type HeldItem, AccountId, ForItems, HeldItem, ItemMade, ItemMove, ItemPlace,
+  Items, ItemsNotSaved, ItemsSaved, MoveItems, SaveRefused, SplitItem,
 }
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/loader/store as table_store
@@ -100,7 +100,7 @@ fn move_asked() -> client_connection.Request {
     Items(
       MoveItems(
         account_id: AccountId(7),
-        character_id: CharacterId(42),
+        character_id: store.character_id(42),
         session_epoch: character_support.epoch(1),
         moves: [
           ItemMove(
@@ -260,7 +260,7 @@ pub fn a_split_answer_comes_before_the_frames_after_it_test() -> Nil {
     == AskStore(
       Items(SplitItem(
         account_id: AccountId(7),
-        character_id: CharacterId(42),
+        character_id: store.character_id(42),
         session_epoch: character_support.epoch(1),
         source: stack(),
         count: 3,
@@ -286,7 +286,7 @@ pub fn a_split_answer_comes_before_the_frames_after_it_test() -> Nil {
       Items(
         MoveItems(
           account_id: AccountId(7),
-          character_id: CharacterId(42),
+          character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
           moves: [
             ItemMove(
@@ -390,7 +390,7 @@ pub fn an_equip_is_checked_against_the_entered_character_test() -> Nil {
       Items(
         MoveItems(
           account_id: AccountId(7),
-          character_id: CharacterId(42),
+          character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
           moves: [
             ItemMove(
@@ -860,7 +860,7 @@ pub fn a_move_the_store_refuses_binds_nothing_and_sends_no_0x567_test() -> Nil {
       Items(
         MoveItems(
           account_id: AccountId(7),
-          character_id: CharacterId(42),
+          character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
           moves: [
             ItemMove(

@@ -1064,8 +1064,12 @@ pub fn about_of(session: Session) -> About {
       account_id: account_id_of(session.status),
     )
   case entered_of(session.status) {
-    Some(world_entry.Entered(character_id: store.CharacterId(id), map:, ..)) ->
-      About(..about, character_id: Some(id), map: Some(map))
+    Some(world_entry.Entered(character_id: id, map:, ..)) ->
+      About(
+        ..about,
+        character_id: Some(store.character_id_number(id)),
+        map: Some(map),
+      )
     None -> about
   }
 }

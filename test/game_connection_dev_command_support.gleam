@@ -199,7 +199,7 @@ pub fn currency_asked(
   AskStore(
     store.Items(store.SetCurrency(
       account_id: store.AccountId(7),
-      character_id: store.CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       currency_type_id:,
       held:,

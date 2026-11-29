@@ -7,7 +7,7 @@ import genesis_prime/client_connection.{Continue}
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/dropped
 import genesis_prime/step.{type Now}
-import genesis_prime/store.{CharacterId}
+import genesis_prime/store
 import gleam/option.{type Option, None, Some}
 
 /// What a dropped message does, taken from inside 0x038C or, for 0x0241, on its
@@ -35,7 +35,7 @@ pub fn dropped_message(
 fn own_character_id(session session: Session) -> Option(Int) {
   case connection_state.standing(session.status) {
     connection_state.Present(entered:, ..) -> {
-      let CharacterId(character_id) = entered.character_id
+      let character_id = store.character_id_number(entered.character_id)
       Some(character_id)
     }
     connection_state.Greeting

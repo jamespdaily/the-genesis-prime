@@ -57,8 +57,8 @@ import genesis_prime/message/vendor_buyback
 import genesis_prime/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/store.{
-  type HeldItem, AccountId, Bought, CharacterId, HeldItem, ItemsNotSaved,
-  NewStack, SaveRefused, StackGrowth,
+  type HeldItem, AccountId, Bought, HeldItem, ItemsNotSaved, NewStack,
+  SaveRefused, StackGrowth,
 }
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/loader/store as table_store
@@ -285,12 +285,12 @@ pub fn a_buy_at_the_shown_price_asks_the_store_to_take_the_price_and_add_the_ite
   assert vendor_purchase.request(
       purchase: asked(scene:),
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
     == store.Items(store.BuyFromVendor(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       currency_type_id: 1,
       held: 100,
@@ -711,12 +711,12 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
   assert vendor_purchase.request(
       purchase:,
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
     == store.Items(store.BuyFromVendor(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       currency_type_id: 1,
       held: 100,
@@ -1238,12 +1238,12 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
   assert vendor_purchase.request(
       purchase:,
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
     == store.Items(store.BuyFromVendor(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       currency_type_id: 7,
       held: 80,

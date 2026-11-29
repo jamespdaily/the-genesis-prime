@@ -100,9 +100,9 @@ import genesis_prime/step.{
   TimerId, Unwatch, Watch, WatchEnded, WatchId, Woken,
 }
 import genesis_prime/store.{
-  AccountId, Character, CharacterId, CharacterLoaded, ForMove, ForSelect,
-  ForWorld, HeldCurrency, Listed, Move, NameStands, NotTheAccounts, PlaceSaved,
-  SavePlace, Unavailable,
+  AccountId, Character, CharacterLoaded, ForMove, ForSelect, ForWorld,
+  HeldCurrency, Listed, Move, NameStands, NotTheAccounts, PlaceSaved, SavePlace,
+  Unavailable,
 }
 import genesis_prime/table/id.{
   ClassId, Creature2Id, RaceId, Spell4BaseId, Spell4Id,
@@ -439,7 +439,7 @@ pub fn character(
   seed seed: Int,
 ) -> store.Character {
   Character(
-    character_id: CharacterId(id),
+    character_id: store.character_id(id),
     name:,
     gender: 2 + seed % 2,
     race_id: RaceId(1 + seed % 30),
@@ -522,7 +522,7 @@ pub fn playing_from(
 /// (opcode.0x25b.counts).
 pub fn world_character() -> store.Character {
   Character(
-    character_id: CharacterId(42),
+    character_id: store.character_id(42),
     name: "Ab Cd",
     gender: 0,
     race_id: RaceId(1),
@@ -1242,7 +1242,7 @@ pub fn save_asked_keeping(
   AskStore(
     Move(SavePlace(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       save_sequence: sequence,
       place:,

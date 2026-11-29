@@ -30,9 +30,8 @@ import genesis_prime/message/quest_state.{QuestState}
 import genesis_prime/shared/random_stat_word
 import genesis_prime/step
 import genesis_prime/store.{
-  type QuestRow, AccountId, Character, CharacterId, CompletedRow, ForItems,
-  HeldItem, Items, ItemsNotSaved, Move, NewStack, SavePlace, SaveRefused,
-  TurnInQuest, TurnedIn,
+  type QuestRow, AccountId, Character, CompletedRow, ForItems, HeldItem, Items,
+  ItemsNotSaved, Move, NewStack, SavePlace, SaveRefused, TurnInQuest, TurnedIn,
 }
 import genesis_prime/table/id.{ClassId, Item2Id}
 import gleam/list
@@ -93,7 +92,7 @@ pub fn turned_in_answer_sends_rewards_then_state_test() -> Nil {
     ..,
   ) = asked_turn_in(taken:)
     as "a TurnInQuest"
-  assert account_id == AccountId(7) && character_id == CharacterId(42)
+  assert account_id == AccountId(7) && character_id == store.character_id(42)
   assert save_sequence == 1 as "the first save of the connection"
   assert experience == 1055 && level == 2
     as "the override 1055 from 0 is level 2's range"

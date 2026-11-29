@@ -70,8 +70,8 @@ import genesis_prime/message/movement_velocity.{MovementVelocity}
 import genesis_prime/message/player_movement.{PlayerMovement}
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/store.{
-  AccountId, ActionSetRefused, CharacterId, ExperienceRefused, HealthRefused,
-  NothingSaved, PlaceRefused, PlaceSaved, SavePlace,
+  AccountId, ActionSetRefused, ExperienceRefused, HealthRefused, NothingSaved,
+  PlaceRefused, PlaceSaved, SavePlace,
 }
 import gleam/int
 import gleam/list
@@ -958,7 +958,7 @@ pub fn each_save_names_the_logins_epoch_and_is_numbered_one_above_the_last_test(
     movement.save(
       state: character_support.entered(),
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       health: Some(512),
       experience: 1234,
       level: 3,
@@ -968,7 +968,7 @@ pub fn each_save_names_the_logins_epoch_and_is_numbered_one_above_the_last_test(
   assert first
     == SavePlace(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(3),
       save_sequence: 1,
       place: movement.place(character_support.entered()),
@@ -984,7 +984,7 @@ pub fn each_save_names_the_logins_epoch_and_is_numbered_one_above_the_last_test(
     movement.save(
       state:,
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       health: None,
       experience: 1300,
       level: 3,
@@ -994,7 +994,7 @@ pub fn each_save_names_the_logins_epoch_and_is_numbered_one_above_the_last_test(
   assert second
     == SavePlace(
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       session_epoch: character_support.epoch(3),
       save_sequence: 2,
       place: movement.place(state),
@@ -1010,7 +1010,7 @@ pub fn each_save_names_the_logins_epoch_and_is_numbered_one_above_the_last_test(
     movement.save(
       state:,
       account_id: AccountId(7),
-      character_id: CharacterId(42),
+      character_id: store.character_id(42),
       health: Some(1),
       experience: 1,
       level: 1,
