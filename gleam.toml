@@ -142,6 +142,7 @@ pure_erlang = [
   "erlang:term_to_binary",
   "math:fmod",
   "genesis_prime_step_runtime_ffi:unix_milliseconds",
+  "gleam_stdlib:identity",
 ]
 # Modules that may make an atom from a string or read a term from bytes.
 atom_or_term = []

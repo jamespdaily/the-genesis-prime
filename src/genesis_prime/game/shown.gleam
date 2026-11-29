@@ -319,18 +319,15 @@ pub fn facts(picture picture: Picture, now_ms now_ms: Int) -> Facts {
 }
 
 /// The line that says how big the facts are: how many units they hold and how many
-/// words they take copied whole to another heap, which the load run reads to size what
-/// each message of the character's carries (`erts_debug:flat_size`).
-pub fn describe_size(facts facts: Facts) -> String {
+/// words (`words`) they take copied whole to another heap, which the load run reads
+/// to size what each message of the character's carries. The shell counts the words.
+pub fn describe_size(facts facts: Facts, words words: Int) -> String {
   "facts of "
   <> int.to_string(dict.size(facts))
   <> " units hold "
-  <> int.to_string(flat_size(facts))
+  <> int.to_string(words)
   <> " words"
 }
-
-@external(erlang, "erts_debug", "flat_size")
-fn flat_size(value: Facts) -> Int
 
 /// The faction of a character, by its Faction2 id (Dominion 166, Exile 167), or
 /// `Error(Nil)` for any other.

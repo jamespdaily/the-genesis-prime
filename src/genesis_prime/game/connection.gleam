@@ -819,10 +819,11 @@ fn world_character_intent(
               facts:,
               intent:,
             ),
-            effect: connection_state.log(
+            effect: connection_state.log_weighed(
               session:,
               level: LogDebug,
-              text: shown.describe_size(facts:),
+              value: step.erased(facts),
+              text: fn(words) { shown.describe_size(facts:, words:) },
             ),
           )
         }
@@ -1066,6 +1067,7 @@ fn superseded_dropped(
         | OwnEffect(step.LeaveGroup(..))
         | step.Watch(..)
         | step.Unwatch(..)
+        | OwnEffect(step.LogWeighed(..))
         | step.Log(..)
         | step.Stop -> Error(Nil)
       }
