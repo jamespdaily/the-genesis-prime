@@ -30,6 +30,7 @@ import genesis_prime/store.{
   type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
 }
 import genesis_prime/table/id.{type Item2Id}
+import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
@@ -59,6 +60,9 @@ pub type State {
     gear: Gear,
     chat: chat.Chat,
     saves: Saves,
+    /// The unit the character is attached to: the only sender of an `Event` or `Applied` it
+    /// takes (the Design of #1483, 4.2a).
+    unit: UnitAddress,
     /// What orders a client intent against the copies the unit applies
     /// (genesis_prime/game/barrier).
     barrier: Barrier,

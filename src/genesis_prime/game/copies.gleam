@@ -37,7 +37,6 @@ pub fn entering(bars bars: Bars, revisions revisions: Revisions) -> Copies {
   Copies(bars:, revisions:)
 }
 
-// nolint: unused_exports -- a stub of the shape commit; its tests call it in phase 2
 /// One copy taken: applied only above the held revision of its kind.
 pub fn take(
   copies _copies: Copies,

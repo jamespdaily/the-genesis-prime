@@ -26,7 +26,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/game/character.{type State}
 import genesis_prime/link/message as link_message
 import genesis_prime/shared/loadout.{type Loadout}
-import genesis_prime/step.{type LogLevel, type Now}
+import genesis_prime/step.{type LogLevel}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
 import genesis_prime/world_map/game_number.{type GameNumbers}
@@ -48,11 +48,9 @@ pub type Out {
   Log(level: LogLevel, text: String)
 }
 
-// nolint: unused_exports -- a stub of the shape commit; its tests call it in phase 2
 /// One message in, the new state and what to carry out, in order.
 pub fn step(
   state _state: State,
-  now _now: Now,
   rules _rules: Rules,
   message _message: character_message.Message,
 ) -> #(State, List(Out)) {

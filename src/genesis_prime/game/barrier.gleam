@@ -8,29 +8,29 @@
 ////     no wait and no Level unapplied ─▶ Release(Settled(seq, frames))        at once
 ////     else                           ─▶ unsettled until each Wait is Applied, then Settled
 //// Level sent ─▶ level_wait = its revision ─▶ every later frame of the character is held
-//// Applied(from, kind, revision) ─▶ from is the attached unit, and revision is at least the wait
+//// Applied(kind, revision) ─▶ revision is at least the wait (the character checked the sender)
 ////     ─▶ the wait is done; the held frames go out oldest first, then the Settled
 //// ```
 ////
-//// - **The unit is the one that applied.** An `Applied` from another address is dropped (4.2a).
+//// - **The unit is the one that applied.** The character keeps the attached unit's address
+////   (`character.State.unit`) and drops a message from another (4.2a) before it reaches here.
 //// - **An `Applied` at or above a wait's revision ends it**: the unit applies a kind's copies in
 ////   revision order and never lowers its revision, so a later one says the earlier one was applied.
 //// - **A new unit ends every wait.** It is made with the character's revisions, so what was sent to
 ////   the unit that left is in its start (`reattached`); a late `Applied` of the old unit is dropped
-////   by the address, whichever of the two comes first.
+////   by the address, whichever of the two comes first. The `before` frames of a copy the old unit
+////   never applied go out with the release, so the client still gets the answer to its request:
+////   they ride in the copy, and a copy to a unit that left is lost with them.
 //// - **One intent is unsettled at a time**: the link holds the client's next frame until `Settled`.
 //// - **Held frames keep their order** and go out before the `Settled` that follows the `Applied`.
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/shared/copy.{type Kind, type Revisions}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
 
 /// What the character holds for the barrier.
 pub type Barrier {
   Barrier(
-    /// The unit the character is attached to: the only sender of an `Applied` it takes.
-    unit: UnitAddress,
     /// The last revision sent of each kind.
     sent: Revisions,
     /// The client intent the link waits on, if any.
@@ -47,15 +47,16 @@ pub type Unsettled {
   Unsettled(seq: Int, waiting: List(Wait), frames: List(Frame))
 }
 
-/// The unit's application of one kind at a revision, which an intent waits for.
+/// The unit's application of one kind at a revision, which an intent waits for, and the frames
+/// the copy carried for the unit to write first.
 pub type Wait {
-  Wait(kind: Kind, revision: Int)
+  Wait(kind: Kind, revision: Int, before: List(Frame))
 }
 
-/// The link's release of an intent: the `Settled` it writes, and the frames the character
-/// had held that go out before it.
+/// What a step of the barrier lets go: the frames to write now, oldest first, and the `Settled`
+/// that follows them when the intent is met.
 pub type Release {
-  Release(held: List(Frame), settled: Option(Settled))
+  Release(frames: List(Frame), settled: Option(Settled))
 }
 
 /// The end of one client intent: its number and the frames after the unit's burst.
@@ -63,13 +64,9 @@ pub type Settled {
   Settled(seq: Int, frames: List(Frame))
 }
 
-/// The barrier of a character attached to the unit `unit`, made with `revisions`.
-pub fn attached(
-  unit unit: UnitAddress,
-  revisions revisions: Revisions,
-) -> Barrier {
+/// The barrier of a character whose unit was made with `revisions`.
+pub fn new(revisions revisions: Revisions) -> Barrier {
   Barrier(
-    unit:,
     sent: revisions,
     unsettled: option.None,
     level_wait: option.None,
@@ -77,14 +74,12 @@ pub fn attached(
   )
 }
 
-// nolint: unused_exports -- a stub of the shape commit; its tests call it in phase 2
 /// The next revision of `kind`, which the copy the character is about to send carries. A
 /// `LevelKind` revision also holds the character's frames until the unit applies it.
 pub fn sent(barrier _barrier: Barrier, kind _kind: Kind) -> #(Barrier, Int) {
   panic as "part 7a1, phase 2"
 }
 
-// nolint: unused_exports -- a stub of the shape commit; its tests call it in phase 2
 /// The client intent `seq` is decided: `waits` are the copies it changed and `frames` are the
 /// frames it writes after the unit's burst. It settles at once with no wait and no level
 /// unapplied; otherwise when the last `Applied` comes.
@@ -97,7 +92,6 @@ pub fn intent_decided(
   panic as "part 7a1, phase 2"
 }
 
-// nolint: unused_exports -- a stub of the shape commit; its tests call it in phase 2
 /// Frames the character writes with no intent behind them: the frames to write now, none
 /// while a level is unapplied (they are held until its `Applied`).
 pub fn own_frames(
@@ -107,23 +101,19 @@ pub fn own_frames(
   panic as "part 7a1, phase 2"
 }
 
-// nolint: unused_exports -- a stub of the shape commit; its tests call it in phase 2
-/// The unit `from` applied `kind` at `revision`.
+/// The attached unit applied `kind` at `revision`.
 pub fn applied(
   barrier _barrier: Barrier,
-  from _from: UnitAddress,
   kind _kind: Kind,
   revision _revision: Int,
 ) -> #(Barrier, Release) {
   panic as "part 7a1, phase 2"
 }
 
-// nolint: unused_exports -- a stub of the shape commit; its tests call it in phase 2
-/// The map attached the unit `unit`, made with `revisions`: every wait on the unit that left
-/// is met by the new unit's start.
+/// The map attached a new unit, made with `revisions`: every wait on the unit that left is met
+/// by the new unit's start.
 pub fn reattached(
   barrier _barrier: Barrier,
-  unit _unit: UnitAddress,
   revisions _revisions: Revisions,
 ) -> #(Barrier, Release) {
   panic as "part 7a1, phase 2"

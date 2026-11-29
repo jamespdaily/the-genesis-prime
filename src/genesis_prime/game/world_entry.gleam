@@ -143,7 +143,7 @@ import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/ability_book
 import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
-import genesis_prime/game/barrier
+import genesis_prime/game/barrier.{type Barrier}
 import genesis_prime/game/camp
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/character.{
@@ -190,7 +190,7 @@ import genesis_prime/message/unit_is_player.{UnitIsPlayer}
 import genesis_prime/shared/amp_spec
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/class_resource
-import genesis_prime/shared/copy.{type Revisions, Revisions}
+import genesis_prime/shared/copy.{Revisions}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look
@@ -292,10 +292,10 @@ pub opaque type State {
     place: Place,
     movement: movement.State,
     saves: character.Saves,
-    /// The last revision the character sent of each copy the unit reads: zero at a play,
-    /// the stay's own at the Holocrypt's join, which the new unit is made with
-    /// (genesis_prime/game/copies).
-    revisions: Revisions,
+    /// At the Holocrypt's join, the unit the character leaves and its barrier, which the
+    /// character keeps (a held frame, an intent unsettled) until the new unit is attached
+    /// (`Attached`); a play has none and starts a barrier of its own.
+    previous: Option(#(UnitAddress, Barrier)),
     saved_health: Option(Int),
     experience: Int,
     items: List(store.HeldItem),
@@ -923,7 +923,7 @@ fn joining_a_play(
           place:,
           movement:,
           saves: Saves(session_epoch:, save_sequence: 0),
-          revisions: Revisions(bars: 0, level: 0),
+          previous: None,
           saved_health:,
           experience:,
           items:,
@@ -972,7 +972,7 @@ pub fn joined(
       place:,
       movement:,
       saves:,
-      revisions:,
+      previous:,
       saved_health:,
       experience:,
       items:,
@@ -1058,6 +1058,7 @@ pub fn joined(
             )
             |> with_shield_stat(worn:, shield: player_life.shield(life:))
           let unit_id = unit.unit_id
+          let #(carried_unit, carried) = attachment(previous:, address:)
           let character_id_number =
             store.character_id_number(character.character_id)
           let #(quests, buttons, completing, quest_effects) =
@@ -1103,11 +1104,12 @@ pub fn joined(
                   next_whisper:,
                 ),
                 saves:,
-                barrier: barrier.attached(unit: address, revisions:),
+                unit: carried_unit,
+                barrier: carried,
               ),
               copies: copies.entering(
                 bars: limited_action_set.held_bars(saved: action_sets),
-                revisions:,
+                revisions: carried.sent,
               ),
               entered_at: place,
               address:,
@@ -1470,7 +1472,7 @@ pub fn rejoining(
     place:,
     movement: movement.placed(state: entered.movement, place:),
     saves: entered.character.saves,
-    revisions: entered.character.barrier.sent,
+    previous: Some(#(entered.character.unit, entered.character.barrier)),
     saved_health: health,
     experience: entered.character.experience,
     items: entered.character.items,
@@ -1494,7 +1496,7 @@ fn joining(
   place place: Place,
   movement movement: movement.State,
   saves saves: character.Saves,
-  revisions revisions: Revisions,
+  previous previous: Option(#(UnitAddress, Barrier)),
   saved_health saved_health: Option(Int),
   experience experience: Int,
   items items: List(store.HeldItem),
@@ -1524,7 +1526,7 @@ fn joining(
       place:,
       movement:,
       saves:,
-      revisions:,
+      previous:,
       saved_health:,
       experience:,
       items:,
@@ -1782,4 +1784,17 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "that the reward properties (0x92C) belong right after the player's creation (0x19B): the client's code does not show it, so the place is the server's",
     ),
   ]
+}
+
+/// The unit the character is attached to and its barrier as it enters: at a play the new
+/// unit with a barrier made with no copy sent, at the Holocrypt's join the unit it leaves and
+/// the barrier it keeps, until `Attached` names the new one.
+fn attachment(
+  previous previous: Option(#(UnitAddress, Barrier)),
+  address address: UnitAddress,
+) -> #(UnitAddress, Barrier) {
+  case previous {
+    Some(#(left, kept)) -> #(left, kept)
+    None -> #(address, barrier.new(revisions: Revisions(bars: 0, level: 0)))
+  }
 }
