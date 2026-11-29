@@ -4,6 +4,7 @@
 
 import database_support
 import envoy
+import genesis_home
 import genesis_prime/table
 import genesis_prime/table/loader/server_table
 import genesis_prime/table/loader/store
@@ -23,15 +24,7 @@ pub fn present() -> Bool {
 pub fn folder() -> String {
   case envoy.get("GENESIS_TABLE_DIR") {
     Ok(folder) -> folder
-    Error(Nil) ->
-      case envoy.get("GENESIS_HOME") {
-        Ok(home) -> home <> "/tables"
-        Error(Nil) -> {
-          let assert Ok(home) = envoy.get("HOME")
-            as "neither GENESIS_TABLE_DIR, GENESIS_HOME nor HOME is set"
-          home <> "/.genesis-prime/tables"
-        }
-      }
+    Error(Nil) -> genesis_home.folder("tables")
   }
 }
 
@@ -98,30 +91,40 @@ pub fn saved_server_tables(
 ) -> store.Tables {
   let assert Ok(digest) = store.digest_folder(folder())
     as "the client's table files could not be digested"
-  saved_as("server", directory:, digest:, roots: [server_table_module], build:)
+  saved_as("server", directory:, digest:, build:)
 }
 
-/// The module of the server's load and the one of the client's table list, the roots
-/// the compiled code of a load is digested from (`table_cache.code_digest`).
-const server_table_module = "genesis_prime@table@loader@server_table"
-
-const table_module = "genesis_prime@table"
+/// The test modules that decide what a load reads, beside the server's own code:
+/// this one (which tables, with which requirements) and the cache's.
+const reading_modules = ["client_tables", "table_cache"]
 
 /// The tables `build` parses, or the saved form of them (`table_cache`) when the
-/// client's files and the compiled code of `roots` are the ones it was saved for.
+/// client's files, the compiled code of the server and of `reading_modules`, and
+/// the packages' versions are the ones it was saved for.
 fn saved_as(
   name: String,
   directory directory: String,
   digest digest: String,
-  roots roots: List(String),
   build build: fn() -> store.Tables,
 ) -> store.Tables {
   table_cache.load(
     name:,
     in: directory,
-    key: [digest, table_cache.code_digest(roots)],
+    key: [
+      digest,
+      table_cache.code_digest(extra_modules: reading_modules),
+      packages(),
+    ],
     build:,
   )
+}
+
+/// The package versions the code was built with (`manifest.toml`), part of the
+/// key: a package's code is outside the digest of the server's own.
+fn packages() -> String {
+  let assert Ok(manifest) = simplifile.read("manifest.toml")
+    as "manifest.toml is read from the project folder"
+  manifest
 }
 
 /// The server's tables (`shared`) and the content tables the server's start adds to them.
@@ -168,29 +171,23 @@ fn the_other_tables() -> store.Tables {
         !list.contains(server_files, store.file(entry))
       })
     let digest = store.digest(shared())
-    saved_as(
-      "other",
-      directory: table_cache.directory(),
-      digest:,
-      roots: [server_table_module, table_module],
-      build: fn() {
-        case
-          store.read(
-            from: folder(),
-            entries: others,
-            requirements: [],
-            derivations: [],
-          )
-        {
-          Ok(tables) -> tables
-          Error(error) ->
-            panic as {
-              "the client's 384 tables did not all load: "
-              <> store.describe(error)
-            }
-        }
-      },
-    )
+    saved_as("other", directory: table_cache.directory(), digest:, build: fn() {
+      case
+        store.read(
+          from: folder(),
+          entries: others,
+          requirements: [],
+          derivations: [],
+        )
+      {
+        Ok(tables) -> tables
+        Error(error) ->
+          panic as {
+            "the client's 384 tables did not all load: "
+            <> store.describe(error)
+          }
+      }
+    })
     |> store.store_under
   })
 }

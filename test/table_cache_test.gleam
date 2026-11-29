@@ -126,3 +126,49 @@ fn planted_class_tables_of(files: List(#(String, BitArray))) -> store.Tables {
   use folder <- planted_table.in_folder(files)
   planted_class_tables(folder)
 }
+
+@external(erlang, "table_cache_ffi", "plant_module")
+fn plant_module(folder: String, name: String, source: String) -> Nil
+
+pub fn a_changed_module_reached_only_through_a_passed_function_changes_the_code_digest_test() -> Nil {
+  // Deadline: compiles four small modules and digests them, well under 1 s.
+  use <- owned_test.run(10_000)
+  use folder <- planted_table.with_folder("/tmp")
+  // `genesis_prime@a` passes `genesis_prime@b:f` as a value and never calls it,
+  // so no import names it.
+  plant_module(
+    folder,
+    "genesis_prime@a",
+    "-export([a/0]). a() -> lists:map(fun 'genesis_prime@b':f/1, [1]).",
+  )
+  plant_module(folder, "genesis_prime@b", "-export([f/1]). f(X) -> X + 1.")
+  plant_module(folder, "other_module", "-export([f/1]). f(X) -> X + 1.")
+  let digest = fn(extra) {
+    table_cache.code_digest_in(folder:, extra_modules: extra)
+  }
+  let before = digest([])
+  assert digest([]) == before
+  plant_module(folder, "genesis_prime@b", "-export([f/1]). f(X) -> X + 2.")
+  let after = digest([])
+  assert after != before
+  // A module that is not the project's counts only when it is named.
+  plant_module(folder, "other_module", "-export([f/1]). f(X) -> X + 3.")
+  assert digest([]) == after
+  let named = digest(["other_module"])
+  assert named != after
+}
+
+pub fn only_the_newest_saves_of_a_name_stay_test() -> Nil {
+  // Deadline: six loads of one planted table, well under 1 s.
+  use <- owned_test.run(10_000)
+  use directory <- planted_table.with_folder("/tmp")
+  let files = class_file([1])
+  use folder <- planted_table.in_folder(files)
+  list.each(["1", "2", "3", "4", "5", "6"], fn(code) {
+    table_cache.load(name: "class", in: directory, key: [code], build: fn() {
+      planted_class_tables(folder)
+    })
+  })
+  let assert Ok(saved) = simplifile.read_directory(directory)
+  assert list.length(saved) == 3
+}

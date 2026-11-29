@@ -13,13 +13,12 @@
 //// save. The tests' start-up uses it (`client_tables`); the server's own load
 //// never does.
 
-import envoy
 import filepath
+import genesis_home
 import genesis_prime/table/loader/store
 import gleam/bit_array
 import gleam/bool
 import gleam/crypto
-import gleam/erlang/atom.{type Atom}
 import gleam/int
 import gleam/io
 import gleam/list
@@ -27,29 +26,35 @@ import gleam/result
 import gleam/string
 import simplifile
 
-/// How long a save of another key stays before it is deleted: a branch that built
-/// its own saves a moment ago still has them.
-const unused_seconds = 86_400
+/// How many saves of one name stay: the newest by use. A key in steady use (main's,
+/// a branch's) outlives the saves of keys that were edited past.
+const kept_saves = 3
 
 /// The folder the saved tables are kept in, outside the repository: `table_cache`
 /// under `GENESIS_HOME`, else under `~/.genesis-prime`.
 pub fn directory() -> String {
-  case envoy.get("GENESIS_HOME") {
-    Ok(home) -> home <> "/table_cache"
-    Error(Nil) -> {
-      let assert Ok(home) = envoy.get("HOME")
-        as "neither GENESIS_HOME nor HOME is set"
-      home <> "/.genesis-prime/table_cache"
-    }
-  }
+  genesis_home.folder("table_cache")
 }
 
-/// The digest of the compiled code of the modules `roots` name (as the VM knows
-/// them, `genesis_prime@table@loader@server_table`) and of every module of the
-/// project they call, followed through each module's imports: it changes when
-/// any of that code does and not when other code does.
+/// The digest of the compiled code of every module of the project (`genesis_prime`
+/// and `genesis_prime@...`) and of the test modules `extra_modules` name: it
+/// changes when any of that code does. Every module counts, not only those a load
+/// calls, because a function passed as a value (`list.map(rows, row.parse)`) calls
+/// into a module without naming it where a reader of the code can follow.
+pub fn code_digest(extra_modules extra: List(String)) -> String {
+  code_digest_in(folder: project_folder(), extra_modules: extra)
+}
+
+/// `code_digest` over the compiled files of `folder`.
 @external(erlang, "table_cache_ffi", "code_digest")
-pub fn code_digest(roots roots: List(String)) -> String
+pub fn code_digest_in(
+  folder folder: String,
+  extra_modules extra: List(String),
+) -> String
+
+/// The folder the project's compiled files are in.
+@external(erlang, "table_cache_ffi", "project_folder")
+fn project_folder() -> String
 
 /// The tables `build` gives, from the file saved under `name` in `directory` when
 /// that file was saved for this `key`; otherwise `build` runs and its tables are
@@ -100,11 +105,13 @@ fn saved(
       bit_array.byte_size(bytes) - string.byte_size(key_digest) - 1,
     )
     as "the file is longer than its key line"
-  decode(saved) |> result.map(store.from_saved)
+  use saved <- result.map(decode(saved))
+  touch(file)
+  store.from_saved(saved)
 }
 
 /// Writes the file whole through one of its own and renames it into place, then
-/// deletes the saves of this name that were not used for a day. A save that
+/// deletes the saves of this name but the newest few. A save that
 /// cannot be written is not an error: the next VM builds again.
 fn save(
   tables tables: store.Tables,
@@ -113,7 +120,7 @@ fn save(
   name name: String,
   directory directory: String,
 ) -> Nil {
-  let own = file <> "." <> int.to_string(unique()) <> ".part"
+  let own = file <> "." <> unique() <> ".part"
   let written = {
     use _ <- result.try(simplifile.create_directory_all(directory))
     use _ <- result.try(simplifile.write_bits(
@@ -140,41 +147,43 @@ fn save(
 }
 
 /// Deletes a file; one that is not there or cannot be deleted stays, which only
-/// leaves a file the cache's next save removes after a day.
+/// leaves a file the cache's next save removes.
 fn delete(path: String) -> Nil {
   simplifile.delete(path) |> result.unwrap(Nil)
 }
 
+/// Deletes the saves of this name but the `kept_saves` used last (a load touches
+/// its file), never `keep`.
 fn remove_unused(
   name name: String,
   directory directory: String,
   keep keep: String,
 ) -> Nil {
-  let now = now_seconds()
   let assert Ok(names) = simplifile.read_directory(directory)
     as "the table cache folder was just written to"
-  list.each(names, fn(other) {
-    let path = filepath.join(directory, other)
-    let unused =
-      simplifile.file_info(path)
-      |> result.map(fn(info) { now - info.mtime_seconds > unused_seconds })
-      |> result.unwrap(False)
-    case path != keep && string.starts_with(other, name <> "-") && unused {
-      True -> delete(path)
-      False -> Nil
-    }
-  })
+  let saves =
+    list.filter_map(names, fn(other) {
+      let path = filepath.join(directory, other)
+      case string.starts_with(other, name <> "-") && path != keep {
+        False -> Error(Nil)
+        True ->
+          simplifile.file_info(path)
+          |> result.map(fn(info) { #(info.mtime_seconds, path) })
+          |> result.replace_error(Nil)
+      }
+    })
+  saves
+  |> list.sort(fn(a, b) { int.compare(b.0, a.0) })
+  |> list.drop(kept_saves - 1)
+  |> list.each(fn(save) { delete(save.1) })
 }
 
 @external(erlang, "table_cache_ffi", "unique")
-fn unique() -> Int
+fn unique() -> String
 
-@external(erlang, "os", "system_time")
-fn system_time(unit: Atom) -> Int
-
-fn now_seconds() -> Int {
-  system_time(atom.create("second"))
-}
+/// Sets the file's time of use to now, which is what `remove_unused` orders by.
+@external(erlang, "table_cache_ffi", "touch")
+fn touch(file: String) -> Nil
 
 @external(erlang, "table_cache_ffi", "encode")
 fn encode(saved: store.Saved) -> BitArray
