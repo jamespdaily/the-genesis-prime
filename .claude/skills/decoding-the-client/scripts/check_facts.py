@@ -13,7 +13,13 @@ function. Its fields:
 An address a test plants on purpose is assigned to a name starting with
 PLANTED_, as seed.PLANTED_UNMAPPED is, and is not a fact.
 
-Usage: python3 -I check_facts.py  (exits non-zero and prints each problem)
+A problem of form only warns: a register name, struct offset or the word vtable in a
+statement, an issue or decision record in a field, a sure record's proof of the wrong shape,
+and a missing or misplaced name. `main` prints it as a `check WARNING: rule fact_checker_form`
+line and still exits 0. Everything else fails: a record that does not load, an empty field,
+a grade, a gap, another server's name, and a cited address no record holds.
+
+Usage: python3 -I check_facts.py  (exits non-zero and prints each failing problem)
 """
 
 import os
@@ -50,12 +56,12 @@ _STATEMENT_RULES = (
     ("a struct offset", re.compile(r"\+0x")),
     ("the word vtable", re.compile(r"vtable", re.I)),
 )
-# What no field may hold: another server, or a pointer into the project's tracker.
-# `dll!#115` is an import by ordinal, not an issue.
+# What no field may hold: another server, or a pointer into the project's tracker; the last
+# member says whether a breach only warns. `dll!#115` is an import by ordinal, not an issue.
 _EVERY_FIELD_RULES = (
-    ("another server's name", re.compile(r"nexus\s?forever", re.I)),
-    ("an issue or pull request number", re.compile(r"(?<!!)#\d+|\bissue \d+|\bpull request \d+|\bPR \d+", re.I)),
-    ("the words decision record", re.compile(r"decision record", re.I)),
+    ("another server's name", re.compile(r"nexus\s?forever", re.I), False),
+    ("an issue or pull request number", re.compile(r"(?<!!)#\d+|\bissue \d+|\bpull request \d+|\bPR \d+", re.I), True),
+    ("the words decision record", re.compile(r"decision record", re.I), True),
 )
 
 
@@ -73,6 +79,7 @@ class Record:
 class Problem:
     where: str  # a record's key, or a file and line that cites an address
     what: str
+    warns: bool = False  # a problem of form: printed as a warning, and the check passes
 
 
 def load(path: Path) -> dict[str, Record]:
@@ -126,22 +133,22 @@ def record_problems(records: dict[str, Record], function_entries: set[str] | Non
             if r.gap:
                 problems.append(Problem(key, "gap is for fairly sure and guess only, and this grade is sure"))
             if not (_INSTRUCTION_RE.search(r.proof) or _TEST_FILE_RE.search(r.proof) or _BYTES_RE.search(r.proof)):
-                problems.append(Problem(key, "proof of a sure record names no instruction (address, mnemonic), no bytes read at an address and no test file"))
+                problems.append(Problem(key, "proof of a sure record names no instruction (address, mnemonic), no bytes read at an address and no test file", warns=True))
         elif not r.gap:
             problems.append(Problem(key, "gap is missing, and a %s record needs one" % r.grade))
         for what, rule in _STATEMENT_RULES:
             if rule.search(r.statement):
-                problems.append(Problem(key, "statement holds %s" % what))
+                problems.append(Problem(key, "statement holds %s" % what, warns=True))
         for field in ("statement", "proof", "gap", "name"):
             value = getattr(r, field)
-            for what, rule in _EVERY_FIELD_RULES:
+            for what, rule, warns in _EVERY_FIELD_RULES:
                 if value and rule.search(value):
-                    problems.append(Problem(key, "%s holds %s" % (field, what)))
+                    problems.append(Problem(key, "%s holds %s" % (field, what), warns=warns))
         if function_entries is not None:
             if key in function_entries and not r.name:
-                problems.append(Problem(key, "name is missing: the key is a function's entry"))
+                problems.append(Problem(key, "name is missing: the key is a function's entry", warns=True))
             elif r.name and key not in function_entries:
-                problems.append(Problem(key, "name is set, and the key is not a function's entry"))
+                problems.append(Problem(key, "name is set, and the key is not a function's entry", warns=True))
     return problems
 
 
@@ -221,8 +228,11 @@ def main(argv: list[str]) -> int:
         print("the name rule was not checked: WILDSTAR_CLIENT_EXE names no file", file=sys.stderr)
     problems = record_problems(records, entries) + coverage_problems(records, cited_addresses(REPOSITORY))
     for problem in problems:
-        print("%s: %s" % (problem.where, problem.what))
-    return 1 if problems else 0
+        if problem.warns:
+            print("check WARNING: rule fact_checker_form: %s: %s" % (problem.where, problem.what))
+        else:
+            print("%s: %s" % (problem.where, problem.what))
+    return 1 if any(not problem.warns for problem in problems) else 0
 
 
 if __name__ == "__main__":

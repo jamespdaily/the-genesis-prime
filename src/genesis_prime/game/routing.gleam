@@ -198,7 +198,7 @@ pub type Owner {
   Unit
   /// The character's rule. The connection gives every character rule the facts of the unit
   /// as they stand (`shown.Facts`: the units, the player's life and its place), so a row's
-  /// `reads` names what the rule may read and a code rule checks it (`code_rule/unit_facts`).
+  /// `reads` names what the rule may read and a code rule checks it (`code_rule/import_rule`, row `UnitFacts`).
   Character
   /// The character's rule for a message that reads the unit's facts: the unit takes it
   /// first, reads the facts at that moment and forwards it with them (`Forwarded`).

@@ -483,6 +483,49 @@ class MainTest(unittest.TestCase):
                 self.assertIn(problem.where, printed)
                 self.assertIn(problem.what, printed)
 
+    def test_a_form_problem_only_warns_and_the_check_exits_zero(self):
+        # the docstring of check_facts.py: form problems (an offset in a statement) warn, a bad grade fails
+        with tempfile.TemporaryDirectory() as d:
+            facts = toml_text(
+                PLANTED_A, statement="Reads the level at +0x1678.", proof=INSTRUCTION_PROOF, grade="sure"
+            )
+            repository = plant_repository(Path(d) / "repository", {str(FACT_FILE_RELATIVE): facts})
+            fact_file = repository / FACT_FILE_RELATIVE
+            env = {k: v for k, v in os.environ.items() if k != "WILDSTAR_CLIENT_EXE"}
+            with (
+                mock.patch.dict(os.environ, env, clear=True),
+                mock.patch.object(check_facts, "REPOSITORY", repository),
+                mock.patch.object(check_facts, "FACT_FILE", fact_file),
+            ):
+                code, printed = self.run_main()
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(
+            printed, "check WARNING: rule fact_checker_form: %s: statement holds a struct offset\n" % PLANTED_A
+        )
+
+    def test_each_problem_of_form_warns_and_each_other_one_fails(self):
+        warns = {
+            "statement holds a struct offset": dict(statement="At +0x10."),
+            "an issue": dict(statement="See #16."),
+            "a decision record": dict(proof=TEST_PROOF + " decision record"),
+            "a sure proof of no instruction": dict(proof="it just does"),
+        }
+        fails = {
+            "empty statement": dict(statement=" "),
+            "unknown grade": dict(grade="certain"),
+            "gap on a sure record": dict(gap="not read"),
+            "another server": dict(statement="Matches NexusForever."),
+            "a fairly sure record with no gap": dict(grade="fairly sure"),
+        }
+        for what, fields in warns.items():
+            with self.subTest(what=what):
+                found = problems_of(record(**fields))
+                self.assertTrue(found and all(p.warns for p in found), found)
+        for what, fields in fails.items():
+            with self.subTest(what=what):
+                found = problems_of(record(**fields))
+                self.assertTrue(any(not p.warns for p in found), found)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -11,6 +11,7 @@
 import code_rule/catch_all
 import code_rule/planted
 import code_rule/repository
+import code_rule/rule_report
 import gleam/list
 import owned_test
 import unitest
@@ -188,5 +189,8 @@ pub fn no_case_in_src_has_a_catch_all_beside_a_growing_type_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let files = repository.sources(["src"])
-  assert list.flat_map(files, catch_all.breaches) == []
+  rule_report.check_breaches(
+    rule: "catch_all",
+    breaches: list.flat_map(files, catch_all.breaches),
+  )
 }

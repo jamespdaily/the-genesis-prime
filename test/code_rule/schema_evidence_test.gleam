@@ -7,6 +7,7 @@
 //// runs; the last tests read the real schema and the real fact file.
 
 import code_rule/repository
+import code_rule/rule_report
 import code_rule/schema_evidence
 import code_rule/source.{SourceFile}
 import genesis_prime/message_schema
@@ -841,12 +842,16 @@ pub fn the_real_schema_has_no_untraced_field_or_unclassified_tag_test() -> Nil {
   use <- unitest.tag("code_rule")
   let assert Ok(text) = simplifile.read("src/genesis_prime/message/schema.toml")
     as "the schema file could not be read"
-  assert schema_evidence.breaches(
+  rule_report.check_breaches(
+    rule: "schema_evidence",
+    breaches: schema_evidence.breaches(
       file: SourceFile(path: "src/genesis_prime/message/schema.toml", text:),
       fact_keys: repository.fact_keys(),
-    )
-    == []
-    as "CLAUDE.md: every field of a message the server sends is traced or open, in the three messages no module builds as in the rest, and every union kind is a traced variant, a never tag or an open tag; each key a never tag or an open tag names is a fact"
+    ),
+  )
+  // CLAUDE.md: every field of a message the server sends is traced or open, in the three
+  // messages no module builds as in the rest, and every union kind is a traced variant, a
+  // never tag or an open tag; each key a never tag or an open tag names is a fact.
 }
 
 pub fn no_message_the_client_sends_holds_an_unmarked_placeholder_test() -> Nil {
@@ -856,8 +861,12 @@ pub fn no_message_the_client_sends_holds_an_unmarked_placeholder_test() -> Nil {
     as "the schema file could not be read"
   let assert Ok(schema) = message_schema.parse(text)
     as "the schema file is not a schema"
-  assert schema_evidence.unmarked_placeholders(schema) == []
-    as "CLAUDE.md: every field of a message the client sends is named by what the client's code writes into it, or open with its question; none keeps its position as its name"
+  // CLAUDE.md: every field of a message the client sends is named by what the client's
+  // code writes into it, or open with its question; none keeps its position as its name.
+  rule_report.check(
+    rule: "schema_evidence",
+    breaches: schema_evidence.unmarked_placeholders(schema),
+  )
 }
 
 // ---- the combat log and stat unions ----

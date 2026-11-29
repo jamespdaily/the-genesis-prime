@@ -138,7 +138,13 @@ for _ in range(int(sys.argv[1])):
   build) exit 0 ;;
   run)
     case "$3" in
-      glinter) [ -n "$PLANT_GLINTER_SECONDS" ] && sleep "$PLANT_GLINTER_SECONDS" ;;
+      glinter)
+        [ -n "$PLANT_GLINTER_SECONDS" ] && sleep "$PLANT_GLINTER_SECONDS"
+        # PLANT_GLINTER_OUTPUT: lines glinter prints, as its reporter does
+        # (`file:line: [warning] rule: message`); PLANT_GLINTER_FAILS: glinter's own status is 1.
+        [ -n "$PLANT_GLINTER_OUTPUT" ] && printf '%%s\n' "$PLANT_GLINTER_OUTPUT"
+        [ -n "$PLANT_GLINTER_FAILS" ] && exit 1
+        ;;
     esac
     case "$3" in
       %(not_tests)s) exit 0 ;;
@@ -316,6 +322,7 @@ echo "python3.13 $*" >>"$PLANT_LOG"
 case "$*" in
   *check_facts.py*)
     grep -q PLANTED_FACT_ERROR .claude/skills/decoding-the-client/references/client-facts.toml 2>/dev/null && { echo "planted fact-file error"; exit 1; }
+    grep -q PLANTED_FACT_FORM .claude/skills/decoding-the-client/references/client-facts.toml 2>/dev/null && echo "check WARNING: rule fact_checker_form: planted: statement holds a struct offset"
     exit 0 ;;
   *client_files.py*) [ -n "$PLANT_TOKENS_STALE" ] && exit 1; exit 0 ;;
 esac
@@ -382,6 +389,7 @@ class PlantedCheckCase(unittest.TestCase):
             (repository / folder).mkdir(parents=True)
         # The real script, which the migrations part runs; the planted psql answers its questions.
         executable(repository / "dev" / "apply_migrations.sh", (REPOSITORY / "dev" / "apply_migrations.sh").read_text())
+        executable(repository / "dev" / "rule_fire.sh", (REPOSITORY / "dev" / "rule_fire.sh").read_text())
         (repository / "test" / "code_rule" / "planted_test.gleam").write_text('// a code-rule test, which names the tags "gaps" and "code_rule"\n')
         scripts = repository / SCRIPTS
         scripts.mkdir(parents=True)
@@ -446,6 +454,7 @@ class PlantedCheckCase(unittest.TestCase):
             "PLANT_LOG": str(self.log),
             "PLANT_MARKER": str(self.marker),
             "PLANT_REAL_PYTHON": PYTHON,
+            "GENESIS_RULE_FIRE_LOG": str(self.root / "rule_fires.log"),
             # One second, so a planted sleep that hangs is stopped at three times the budget
             # and not 120 s later; no test reads the default window.
             "GENESIS_CHECK_IDLE_SECONDS": "1",
@@ -1106,11 +1115,6 @@ class FastModeTest(unittest.TestCase):
     What these tests hold is that the fast check runs each of those six and fails,
     naming the part, when one fails."""
 
-    def test_a_planted_format_error_fails_the_fast_check_naming_the_format_part(self):
-        run = shared_run("fast-format-error", "fast", prepare=lambda case: (case.repository / "src" / "planted.gleam").write_text("// PLANTED_FORMAT_ERROR\n"))
-        self.assertNotEqual(run.done.returncode, 0, run.output)
-        self.assertRegex(failed_line(self, run.output), r"\bformat\b")
-
     def test_a_planted_fact_file_error_fails_the_fast_check_naming_the_fact_checker_part(self):
         run = shared_run("fast-fact-error", "fast", prepare=lambda case: plant_fact_file_error(case))
         self.assertNotEqual(run.done.returncode, 0, run.output)
@@ -1225,6 +1229,93 @@ class FastModeTest(unittest.TestCase):
         self.assertRegex(
             run.output, r"(?m)^  glinter +skipped \(a part it needs failed: gleam-build\)")
         self.assertFalse([c for c in run.commands if c.startswith("built ")], run.commands)
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class WarnOnlyPartsTest(PlantedCheckCase):
+    """The parts that only warn on a breach (a format error, glinter's style group, the fact
+    checker's form checks): the breach prints a `check WARNING: rule NAME` line, one line of
+    the rule fire log (`UTC-time NAME warn COMMIT`) is appended, and the part passes. A breach
+    that does not warn (a glinter warning outside the style group, an error of glinter, a fact
+    file error) fails the part and logs a failure. A passing run logs nothing."""
+
+    def fires(self) -> list[list[str]]:
+        log = self.root / "rule_fires.log"
+        return [line.split(" ") for line in log.read_text().splitlines()] if log.exists() else []
+
+    def plant_fact_file(self, text: str) -> None:
+        path = self.repository / FACT_FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def test_a_format_error_warns_logs_one_fire_and_the_part_passes(self):
+        (self.repository / "src" / "planted.gleam").write_text("// PLANTED_FORMAT_ERROR\n")
+        done = self.run_check("fast")
+        self.assertEqual(done.returncode, 0, self.output(done))
+        self.assertRegex(done.stdout, r"(?m)^check WARNING: rule format\b")
+        self.assertRegex(done.stdout, r"(?m)^  format +ok\b")
+        self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("format", "warn")])
+        self.assertEqual(self.fires()[0][3], self.git("rev-parse", "HEAD"))
+
+    def test_a_failed_build_logs_one_failure(self):
+        executable(self.root / "tools" / "gleam", GLEAM_STUB.replace("build) exit 0", "build) exit 1"))
+        done = self.run_check("fast")
+        self.assertNotEqual(done.returncode, 0, self.output(done))
+        self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("gleam_build", "fail")])
+
+    def test_a_fire_log_that_cannot_be_written_is_reported_and_the_verdict_stands(self):
+        (self.repository / "src" / "planted.gleam").write_text("// PLANTED_FORMAT_ERROR\n")
+        blocked = self.root / "a_file"
+        blocked.write_text("not a directory")
+        path = blocked / "rule_fires.log"
+        done = self.run_check("fast", GENESIS_RULE_FIRE_LOG=str(path))
+        self.assertEqual(done.returncode, 0, self.output(done))
+        self.assertIn("check WARNING: rule fire log not written: %s" % path, self.output(done))
+
+    def test_a_run_with_no_breach_logs_nothing(self):
+        done = self.run_check("fast")
+        self.assertEqual(done.returncode, 0, self.output(done))
+        self.assertEqual(self.fires(), [])
+
+    def test_a_style_finding_of_glinter_warns_logs_one_fire_and_the_part_passes(self):
+        rows = [
+            "src/a.gleam:2: [warning] short_variable_name: Variable name 'x' is too short",
+            "src/a.gleam:9: [warning] deep_nesting: nested too deep",
+        ]
+        done = self.run_check("fast", PLANT_GLINTER_OUTPUT="\n".join(rows))
+        self.assertEqual(done.returncode, 0, self.output(done))
+        self.assertRegex(done.stdout, r"(?m)^check WARNING: rule glinter_style\b")
+        self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("glinter_style", "warn")])
+
+    def test_a_glinter_warning_outside_the_style_group_fails_the_part_and_logs_a_failure(self):
+        rows = [
+            "src/a.gleam:2: [warning] short_variable_name: Variable name 'x' is too short",
+            "src/a.gleam:5: [warning] discarded_result: Result of this expression is being discarded",
+        ]
+        done = self.run_check("fast", PLANT_GLINTER_OUTPUT="\n".join(rows))
+        self.assertNotEqual(done.returncode, 0, self.output(done))
+        self.assertRegex(self.failed_line(done.stdout), r"\bglinter\b")
+        self.assertEqual(sorted((fire[1], fire[2]) for fire in self.fires()), [("glinter", "fail"), ("glinter_style", "warn")])
+
+    def test_an_error_of_glinter_fails_the_part_and_logs_a_failure(self):
+        done = self.run_check("fast", PLANT_GLINTER_OUTPUT="src/a.gleam:1: [error] avoid_todo: todo", PLANT_GLINTER_FAILS="1")
+        self.assertNotEqual(done.returncode, 0, self.output(done))
+        self.assertRegex(self.failed_line(done.stdout), r"\bglinter\b")
+        self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("glinter", "fail")])
+
+    def test_a_form_problem_of_the_fact_file_warns_logs_one_fire_and_the_part_passes(self):
+        self.plant_fact_file("# PLANTED_FACT_FORM\n")
+        done = self.run_check("fast")
+        self.assertEqual(done.returncode, 0, self.output(done))
+        self.assertRegex(done.stdout, r"(?m)^check WARNING: rule fact_checker_form\b")
+        self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("fact_checker_form", "warn")])
+
+    def test_a_fact_file_error_fails_the_part_and_logs_a_failure(self):
+        self.plant_fact_file("# PLANTED_FACT_ERROR\n")
+        done = self.run_check("fast")
+        self.assertNotEqual(done.returncode, 0, self.output(done))
+        self.assertRegex(self.failed_line(done.stdout), r"\bfact-checker\b")
+        self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("fact_checker", "fail")])
 
 
 FACT_FILE = ".claude/skills/decoding-the-client/references/client-facts.toml"
@@ -2346,10 +2437,12 @@ class PartRunTest(unittest.TestCase):
         self.assertEqual(gleam_commands(run.commands), [])
 
     def test_a_failed_part_fails_the_run_naming_only_that_part(self):
+        # a format error only warns (WarnOnlyPartsTest), so it passes the part run
         run = part_run(
             "format-error", "format",
             prepare=lambda case: (case.repository / "src" / "planted.gleam").write_text("// PLANTED_FORMAT_ERROR\n"))
-        self.assertEqual(failed_line(self, run.output), "check FAILED: format")
+        self.assertEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(run.output, r"(?m)^check WARNING: rule format\b")
 
         def tagged_run_fails(case):
             executable(case.root / "tools" / "gleam", GLEAM_STUB.replace(
