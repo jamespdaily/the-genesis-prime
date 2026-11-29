@@ -18,7 +18,8 @@
 //// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
 ////        ─ Left ─▶ character ─ UnitEnded(from) ─▶ Joins(place) ─ Join ─▶ map ─ Joined ─▶ Attached
 //// shell ─ Completing(facts), Drawn(entropy), Answered(outcome) ─▶ character
-//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount) ─▶ character
+//// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount),
+////               QuestDone(facts, quest) ─▶ character
 //// ```
 
 import genesis_prime/game/character_ask.{type AfterSave, type Outcome}
@@ -96,6 +97,12 @@ pub type Message {
   /// (`objective.settle`) against the unit's `facts`, and gives the unit the gear the worn
   /// items now give when that changed.
   HeldChanged(facts: shown.Facts)
+  /// A development command's `!quest N done`: unless the log holds quest `quest_id` finished
+  /// (a Completed entry of the current period) the entry is made Completed at now, the client is
+  /// told state 3, the quest deadline timer moves with the log, what that opens is counted
+  /// against the unit's `facts` as `HeldChanged` counts it, and one system line says so; a quest
+  /// already done is answered with a line and nothing changes.
+  QuestDone(facts: shown.Facts, quest_id: Int)
   /// A timer of the character fired.
   Timer(timer: Timer)
   /// The end of one input of the connection, which the host sends where

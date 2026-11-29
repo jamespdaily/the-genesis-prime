@@ -3176,10 +3176,9 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
   let unit = entered.address
   let there = moved_to(place: entered.entered_at, x: 500.0)
   // Message in, the last word of what the character does, and who it asks. The character owns
-  // what the commands change (items, currencies, experience, the place of another world's
-  // leave) and asks the store or the map itself; the host carries out only what is the unit's
-  // (`!go` in the player's world) and what the character hands back (the `!quest` log's change).
-  // Source: `dev_command.gleam:74-100`.
+  // what the commands change (items, currencies, experience, the quest log, the place of another
+  // world's leave) and asks the store or the map itself; the host carries out only what is the
+  // unit's (`!go` in the player's world). Source: `dev_command.gleam:74-100`.
   let rows = [
     #(
       "!summon asks the map through the character",
@@ -3200,6 +3199,11 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
       "!currency asks the store through the character",
       character_message.CurrencySet(currency_type_id: 1, amount: 9),
       "asks the store",
+    ),
+    #(
+      "!quest N done is completed in the character's log, which it counts and tells",
+      character_message.QuestDone(facts:, quest_id: 5972),
+      "other",
     ),
     #(
       "!go into another world is the character's leave",
@@ -3224,5 +3228,38 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
       }
     })
       as { name <> ": nothing is handed back" }
+  })
+  // `!quest 5972 done` (a quest with no entry): the entry is Completed in the character's own log,
+  // the client is told state 3 (0x35C) before the one system line (0x1C2), and the quest
+  // deadline timer moves with the log (`dev_command.gleam` `CompleteQuest`).
+  let #(after, outs) =
+    steps(state:, rules:, messages: [
+      character_message.QuestDone(facts:, quest_id: 5972),
+    ])
+  assert after.quests != state.quests
+    as "the log is the character's: the entry is made"
+  assert quest_log.finished(
+    log: after.quests,
+    quest_id: 5972,
+    tables: rules.tables,
+    numbers: rules.numbers,
+    unix_ms: step.unix_milliseconds(now: world_entry_support.now()),
+  )
+    as "the quest is Completed in the current period"
+  let #(_, again) =
+    steps(state: after, rules:, messages: [
+      character_message.QuestDone(facts:, quest_id: 5972),
+    ])
+  assert list.length(frames_of(outs)) == 2 && list.length(frames_of(again)) == 1
+    as "a quest not done writes 0x35C and a line, and one already done writes the line alone"
+}
+
+/// The frames the outs write to the client, in order.
+fn frames_of(outs: List(Out)) -> List(Frame) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Frames(frames:)) -> frames
+      _ -> []
+    }
   })
 }

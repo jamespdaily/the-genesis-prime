@@ -266,6 +266,7 @@ fn sent_by(
     | character_message.CurrencySet(..)
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
+    | character_message.QuestDone(..)
     | character_message.Timer(..)
     | character_message.Completing(..)
     | character_message.Drawn(..)
@@ -305,12 +306,10 @@ fn taken(
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, credited:, told: None)
-    character_message.HeldChanged(facts:) -> {
-      let #(state, told) = settled_by(state:, rules:, now:, facts:)
-      let #(state, outs) = event_outs(state:, told:)
-      let #(state, geared, _) = gear_copied(state:, rules:)
-      #(state, list.append(outs, geared))
-    }
+    character_message.HeldChanged(facts:) ->
+      held_changed(state:, rules:, now:, facts:)
+    character_message.QuestDone(facts:, quest_id:) ->
+      quest_done(state:, rules:, now:, facts:, quest_id:)
     character_message.Timer(timer:) -> timer_fired(state:, rules:, now:, timer:)
     character_message.Completing(facts:) ->
       completing(state:, rules:, now:, facts:)
@@ -1348,6 +1347,89 @@ fn advanced_by(
       effects: list.append(advanced.effects, settled.effects),
     ),
   )
+}
+
+/// What the player holds changed in a way the connection still decides: what that opens is
+/// counted, and the unit gets the gear the worn items now give when that changed.
+fn held_changed(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: shown.Facts,
+) -> #(State, List(Out)) {
+  let #(state, told) = settled_by(state:, rules:, now:, facts:)
+  let #(state, outs) = event_outs(state:, told:)
+  let #(state, geared, _) = gear_copied(state:, rules:)
+  #(state, list.append(outs, geared))
+}
+
+/// A development command's `!quest N done`, in the order its frames are written: the info line,
+/// 0x35C state 3, the quest deadline timer moved from the log before to the log after, what the
+/// completion opens counted (a quest that waits on this one finishes, and a finished quest no
+/// creature receives is completed by the server at the end of the input), and one system line.
+/// A quest the log holds finished writes one system line and changes nothing.
+fn quest_done(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: shown.Facts,
+  quest_id quest_id: Int,
+) -> #(State, List(Out)) {
+  let quest = int.to_string(quest_id)
+  let unix_ms = step.unix_milliseconds(now:)
+  case
+    quest_log.finished(
+      log: state.quests,
+      quest_id:,
+      tables: rules.tables,
+      numbers: rules.numbers,
+      unix_ms:,
+    )
+  {
+    True ->
+      writing(state:, frames: [
+        chat.system_line_frame(text: "quest " <> quest <> " is already done"),
+      ])
+    False -> {
+      let log =
+        quest_log.complete(
+          log: state.quests,
+          quest_id:,
+          at_seconds: unix_ms / 1000,
+        )
+      let moves =
+        deadline_timer.moved(
+          before: quest_log.next_deadline(log: state.quests),
+          after: quest_log.next_deadline(log:),
+          now_ms: now.monotonic_ms,
+        )
+      let state = State(..state, quests: log)
+      let #(state, told) =
+        writing(state:, frames: [
+          quest_log.quest_state_frame(quest_id:, state: 3, objective_id: 0),
+        ])
+      let #(state, settled) = held_changed(state:, rules:, now:, facts:)
+      let #(state, said) =
+        writing(state:, frames: [
+          chat.system_line_frame(text: "quest " <> quest <> " completed"),
+        ])
+      #(
+        state,
+        list.flatten([
+          [
+            Log(
+              level: LogInfo,
+              text: "dev command !quest " <> quest <> " done: completed",
+            ),
+          ],
+          told,
+          list.map(moves, fn(move) { MovesQuestDeadline(move:) }),
+          settled,
+          said,
+        ]),
+      )
+    }
+  }
 }
 
 /// What the player holds or the place they stand at opens, counted.
