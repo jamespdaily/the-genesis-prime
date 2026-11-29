@@ -164,10 +164,9 @@ pub fn innate_message(
 }
 
 /// A save, quest reset or quest deadline timer fired while the player is not in the
-/// world. The three run only while the player is in the world, and a wait that returns
-/// the player there holds the firing (genesis_prime/game/connection `timer_fired`), so
-/// one that reaches here in a status of a stay that is ending is a firing that was
-/// already on its way when the leave or camp cancelled the timers, and is dropped. A
+/// world. The three run only while the player is in the world, and the shell takes no timer
+/// while an ask is out, so one that reaches here in a status of a stay that is ending is a firing
+/// that was already on its way when the leave or camp cancelled the timers, and is dropped. A
 /// firing in any other status is a bug.
 fn outside_the_world(
   session session: Session,
@@ -207,8 +206,7 @@ fn outside_the_world(
 
 /// The save timer fired: the player's place is saved and the timer started
 /// again, and the player goes on playing once the store answers. The timer
-/// runs only while the player is in the world; a firing during a wait that returns
-/// the player there is held until the wait ends.
+/// runs only while the player is in the world.
 pub fn save_due(
   session session: Session,
   now now: Now,
@@ -267,8 +265,7 @@ fn then_carried(
 /// The quest reset timer fired: the quest log says whether a reset passed
 /// (genesis_prime/game/quest_log `reset_due`); a reset sends 0x362, and the timer
 /// starts again for the next one. The timer runs only while the player is in the
-/// world; a firing during a wait that returns the player there is held until the
-/// wait ends.
+/// world.
 pub fn quest_reset_due(
   session session: Session,
   now now: Now,
@@ -290,8 +287,7 @@ pub fn quest_reset_due(
 /// (genesis_prime/game/quest_log `expire`), the client is told of each with 0x35C
 /// state 4, the timer starts again for the next deadline, and the log is saved so
 /// the botch outlasts the connection. A firing before the earliest deadline only
-/// starts the timer again. The timer runs only while the player is in the world; a
-/// firing during a wait that returns the player there is held until the wait ends.
+/// starts the timer again. The timer runs only while the player is in the world.
 pub fn quest_deadline_due(
   session session: Session,
   now now: Now,
@@ -351,8 +347,7 @@ fn item_expiry_started(
 /// The item expiry timer fired: the first held item whose moment has come is deleted as the
 /// player's own delete is, with the reason Expired (genesis_prime/game/item_expiry), and the
 /// answer moves the timer on to the next moment. A firing before the earliest moment, or after
-/// the item left, only starts the timer again. A firing during a wait that returns the player to
-/// the world is held until the wait ends.
+/// the item left, only starts the timer again.
 pub fn item_expiry_due(
   session session: Session,
   now now: Now,
@@ -372,8 +367,7 @@ pub fn item_expiry_due(
 }
 
 /// The link paused the character because Sessions went away: the player's save, quest
-/// reset, quest deadline and item expiry timers are cancelled, and what other processes
-/// send for the stay and the connection's other timers are held until `Resume`. Only a
+/// reset, quest deadline and item expiry timers are cancelled until `Resume`. Only a
 /// player in the world is paused: a character in an ask, which the shell takes no watch
 /// end in, is a bug; one that holds no player has nothing to pause.
 pub fn paused(

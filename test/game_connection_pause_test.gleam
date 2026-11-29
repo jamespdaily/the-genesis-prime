@@ -4,9 +4,8 @@
 //// of `Session -> Handled` rows. Expected values come from these places: the four timers
 //// of the stay are the ones the guard test `the_save_timer_is_cancelled_while_the_connection_
 //// claims_again_and_started_on_the_claim_test` sees cancelled (2, 10, 11 and 13) and
-//// started again (the save timer's period is `movement.save_period_ms`); what other
-//// processes send and the connection's other timers do while the claim is out is held, as
-//// every other ask that returns the connection to the world holds them (`holds_map_messages`).
+//// started again (the save timer's period is `movement.save_period_ms`); with the claim's ask out
+//// the shell takes no send or timer, so they wait in the mailbox for its answer (`ask_test`).
 
 import game_connection_support
 import genesis_prime/client_connection.{Asking, Continue, Done}
@@ -119,51 +118,33 @@ pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
         as { row.0 <> " is a bug that ends the connection" }
     },
   )
-  // The rows of the old claim statuses: with the claim's ask out what other processes send
-  // and the connection's other timers are held for the answer; while it waits on its timer
-  // the client still holds the world, so a send is taken (the guard test `a_pending_whisper_
-  // and_a_whisper_to_the_player_are_taken_while_the_connection_claims_again_after_sessions_
-  // ended`); a stay timer that fires in either is a bug, since the pause cancelled it.
+  // The rows of the claim: while it waits on its timer the client still holds the world, so a
+  // send is taken (the guard test `a_pending_whisper_and_a_whisper_to_the_player_are_taken_while_
+  // the_connection_claims_again_after_sessions_ended`); a stay timer that fires in either is a
+  // bug, since the pause cancelled it.
   let holder = game_connection_support.holder()
-  let held_rows = [
-    #(
-      "running",
-      linked(playing(paused: False), Playing(holder)),
-      False,
-      True,
-      False,
-    ),
+  let rows = [
+    #("running", linked(playing(paused: False), Playing(holder)), True, False),
     #(
       "paused, the claim waits on its timer",
       linked(playing(paused: True), at_claim(WaitingToClaim)),
-      False,
       True,
       True,
     ),
     #(
       "paused, the claim's ask is out",
       linked(playing(paused: True), at_claim(ClaimingSession)),
-      True,
       False,
       True,
     ),
-    #("no player", linked(not_playing(), selecting()), False, False, False),
+    #("no player", linked(not_playing(), selecting()), False, False),
   ]
-  list.each(held_rows, fn(row) {
-    let #(name, session, holds, takes_sends, paused) = row
-    assert connection_state.holds_map_messages(session) == holds
-      as { name <> ": what other processes send for the stay is held" }
+  list.each(rows, fn(row) {
+    let #(name, session, takes_sends, paused) = row
     assert option.is_some(connection_state.held_in_the_world(session))
       == takes_sends
       as { name <> ": a send is taken unless the claim's ask is out" }
-    assert connection_state.holds_timer(session:, timer: TimerId(another_timer))
-      == holds
-      as {
-        name <> ": a timer that is no timer of the stay is held as a send is"
-      }
     list.each(stay_timers, fn(timer) {
-      assert !connection_state.holds_timer(session:, timer: TimerId(timer))
-        as { name <> ": a timer of the stay is never held" }
       assert connection_state.stay_timer_fired_paused(
           session:,
           timer: TimerId(timer),

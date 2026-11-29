@@ -24,17 +24,14 @@
 //// - **A timer that finds no departure does nothing** (the failure table of
 ////   genesis_prime/game/departures): the player has camped or left the world, is dead, or
 ////   `departing` was cleared; the timer is dropped with no leave and no join.
-//// - **A connection that holds the player but is not standing in the world, in a wait that
-////   does not return it there** (the leave or camp's save, the leave of the map, the wait
-////   for the account's claim) starts the timer again after `retry_ms`, while a landing is
-////   kept; `due` leaves only for a player in the world. A wait that does return it (a
-////   vendor purchase or sale, an item move, a summon, a quest turn-in, the place's save,
-////   the claim made again) holds the firing instead, and `due` takes it once the answer
-////   has returned the player.
+//// - **A connection that holds the player but is not standing in the world** (the wait for
+////   the account's claim, with the character paused) starts the timer again after `retry_ms`,
+////   while a landing is kept; `due` leaves only for a player in the world. A firing that
+////   comes while an ask is out waits in the mailbox until the answer (`ask_test`).
 
 import genesis_prime/client_connection.{type Request, Continue}
 import genesis_prime/game/connection/state.{
-  type Session, Busy, NoPlayer, Paused, Present,
+  type Session, NoPlayer, Paused, Present,
 } as connection_state
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/departures
@@ -48,16 +45,15 @@ import gleam/option.{None, Some}
 
 /// The departure timer fired: the leave of the tutorial map begins when the player is in
 /// the world, alive, with a landing kept in `Entered.departing`, and the landing is cleared
-/// either way. A connection that holds the player but is leaving the map, camping or waiting
-/// to claim its account, with a landing kept, starts the timer again instead (the other
-/// waits hold the firing before it comes here).
+/// either way. A connection that holds the player but waits to claim its account, with a landing
+/// kept, starts the timer again instead.
 pub fn due(
   session session: Session,
   now now: Now,
 ) -> client_connection.Handled(Session) {
   case connection_state.standing(session) {
     Present(holder:, entered:) -> leaving(session:, now:, holder:, entered:)
-    Busy(..) | Paused(..) -> Continue(session, again(session:))
+    Paused(..) -> Continue(session, again(session:))
     NoPlayer -> Continue(session, [])
   }
 }

@@ -415,7 +415,7 @@ pub fn a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test() -> 
     })
   })
   // In character select after a camp, or after the leave was answered by a map that had
-  // ended: the player is in no unit, and nothing is held for the unit that comes.
+  // ended: the player is in no unit, and nothing waits for the unit that comes.
   list.each(
     [step.Answer(FromMap(Left)), NotRunning, EndedBeforeAnswer],
     fn(outcome) {
@@ -435,15 +435,14 @@ pub fn a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test() -> 
         assert rule_support.effects_of(taken) == [] && after == selecting
           as {
             kind.name
-            <> ": in character select, a message for the unit before is dropped and held for none"
+            <> ": in character select, a message for the unit before is dropped"
           }
       })
     },
   )
-  // While the join after the camp waits for the map, the connection has no address: each
-  // kind sent to the earlier one is dropped (the shell keeps a delivery behind the ask and
-  // sends it again after the answer, where the first block's fence takes it), and the answer
-  // is as it is with no message.
+  // While the join after the camp waits for the map the shell takes no delivery: each kind
+  // sent to the earlier address waits behind the ask and is taken after the answer, where the
+  // first block's fence drops it, and the answer is as it is with no message.
   let #(waiting, joining) =
     support.joining_from(
       support.camp_from(support.medic_in_world()),
@@ -458,17 +457,21 @@ pub fn a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test() -> 
       outcome: step.Answer(FromMap(answer_of)),
     )
   list.each(kinds, fn(kind) {
-    let #(held, taken) =
-      support.feed(waiting, support.for_unit(support.own_address(), kind.sent))
-    assert rule_support.effects_of(taken) == []
-      as {
-        kind.name <> ": while the join waits, nothing is sent, written or held"
-      }
     let #(_, taken) =
-      support.answer(
-        state: held,
-        taken: joining,
-        outcome: step.Answer(FromMap(answer_of)),
+      support.taken_after(
+        answered: support.answer(
+          state: waiting,
+          taken: joining,
+          outcome: step.Answer(FromMap(answer_of)),
+        ),
+        arrived: [
+          fn(state) {
+            support.feed(
+              state,
+              support.for_unit(support.own_address(), kind.sent),
+            )
+          },
+        ],
       )
     assert rule_support.effects_of(taken) == rule_support.effects_of(baseline)
       as {
@@ -489,9 +492,8 @@ pub fn a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test() -> 
     )
   assert support.written_ids(taken) == [0x0262]
     as "control: a message for the address Joined gave is taken"
-  // While a sale waits for the store, the connection holds what the map sends and takes it
-  // after the answer: a message for another address is dropped then, and one for the
-  // player's own is taken.
+  // While a sale waits for the store the shell takes what the map sends after the answer: a
+  // message for another address is dropped then, and one for the player's own is taken.
   let #(selling, sale) = vendor_support.selling()
   let sold = vendor_support.sale_saved()
   list.each(
@@ -501,51 +503,57 @@ pub fn a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test() -> 
       key: None,
     ),
     fn(kind) {
-      let held_with = fn(address) {
-        let selling =
-          after_the_first(state: selling, address: support.own_address(), kind:)
-        let held = support.feed(selling, support.for_unit(address, kind.sent)).0
-        support.answer(state: held, taken: sale, outcome: sold).1
+      // The kind's first messages and then the one under test, all sent while the sale is out.
+      let first =
+        list.map(kind.first, fn(sent) {
+          fn(state) {
+            support.feed(state, support.for_unit(support.own_address(), sent))
+          }
+        })
+      let arriving_with = fn(address) {
+        support.taken_after(
+          answered: support.answer(state: selling, taken: sale, outcome: sold),
+          arrived: list.append(first, [
+            fn(state) {
+              support.feed(state, support.for_unit(address, kind.sent))
+            },
+          ]),
+        ).1
       }
       let baseline =
-        support.answer(
-          state: after_the_first(
-            state: selling,
-            address: support.own_address(),
-            kind:,
-          ),
-          taken: sale,
-          outcome: sold,
+        support.taken_after(
+          answered: support.answer(state: selling, taken: sale, outcome: sold),
+          arrived: first,
         ).1
-      assert rule_support.effects_of(held_with(support.viewer_address(2)))
+      assert rule_support.effects_of(arriving_with(support.viewer_address(2)))
         == rule_support.effects_of(baseline)
         as {
           kind.name
-          <> ": held during a sale for another address, it changes nothing when taken"
+          <> ": arriving during a sale for another address, it changes nothing when taken"
         }
-      assert rule_support.effects_of(held_with(support.own_address()))
+      assert rule_support.effects_of(arriving_with(support.own_address()))
         != rule_support.effects_of(baseline)
         as {
           kind.name
-          <> ": control: held during a sale for its own address, it changes what the answer does"
+          <> ": control: arriving during a sale for its own address, it changes what the answer does"
         }
     },
   )
 }
 
-pub fn a_connection_takes_its_address_from_joined_and_holds_none_while_it_waits_test() -> Nil {
+pub fn a_connection_takes_its_address_from_joined_and_drops_a_message_for_another_that_waited_for_the_join_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(waiting, joining) = support.joining()
   let answer = support.map_answer(joining)
   let entered_with = fn(event) {
-    let #(held, taken) = support.feed(waiting, event)
-    assert rule_support.effects_of(taken) == []
-      as "while the join waits, a message is dropped at once (`EnteringWorld` holds none): nothing is written or asked"
     let #(_, taken) =
-      support.answer(
-        state: held,
-        taken: joining,
-        outcome: step.Answer(client_connection.FromMap(answer)),
+      support.taken_after(
+        answered: support.answer(
+          state: waiting,
+          taken: joining,
+          outcome: step.Answer(client_connection.FromMap(answer)),
+        ),
+        arrived: [fn(state) { support.feed(state, event) }],
       )
     support.written_ids(taken)
   }

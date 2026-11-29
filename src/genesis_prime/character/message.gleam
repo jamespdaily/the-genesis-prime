@@ -85,8 +85,8 @@ pub type Message {
   /// copy that names `ref` answered. A spend of a unit that is not the attached one is dropped;
   /// an item the character no longer holds, or a write the store refuses, is answered with the
   /// true copy and charges nothing; a store that fails ends the connection with reason 8 and
-  /// leaves the charge. While another ask of the character is out the host holds the message
-  /// until its answer.
+  /// leaves the charge. While another ask of the character is out the message waits in the
+  /// connection's mailbox until its answer.
   Spend(from: UnitAddress, ref: Int, item_guid: Int, facts: shown.Facts)
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.

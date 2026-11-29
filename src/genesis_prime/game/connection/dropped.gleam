@@ -39,8 +39,6 @@ fn own_character_id(session session: Session) -> Option(Int) {
         store.character_id_number(entered.character.character_id)
       Some(character_id)
     }
-    connection_state.NoPlayer
-    | connection_state.Busy(..)
-    | connection_state.Paused(..) -> None
+    connection_state.NoPlayer | connection_state.Paused(..) -> None
   }
 }

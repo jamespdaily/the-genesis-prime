@@ -340,16 +340,7 @@ pub fn pressing_a_heal_sends_the_go_then_the_new_health_test() -> Nil {
     as "and the viewer is told the same health once (0x937)"
   // The same press, but the player leaves the world (a camp's save) before the heal's
   // timer fires: nothing is written.
-  let #(gone, _) =
-    connection_support.read(
-      state:,
-      bytes: connection_support.camp_request_message(True),
-    )
-  let #(gone, _) =
-    connection_support.read(
-      state: gone,
-      bytes: connection_support.camp_finished_message(),
-    )
+  let gone = connection_support.camp_from(state)
   let after_leaving = fired_after(state: gone, pressed:)
   assert list.flat_map(after_leaving, fn(taken) {
       connection_support.healths(taken:)

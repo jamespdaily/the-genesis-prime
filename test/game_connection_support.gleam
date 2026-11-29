@@ -241,6 +241,43 @@ pub fn answer(
   feed(state:, event: step.OwnEvent(step.Answered(ask: ask.ask, outcome:)))
 }
 
+/// What the connection takes after an ask's answer, as the shell gives it: the step of the answer,
+/// then each of what `arrived` while the ask was out (a message, a timer), in arrival order,
+/// each taken on the state the step before left and only when that step asked nothing and
+/// stopped nothing, since the shell takes no input while an ask is out and leaves the rest in its
+/// mailbox (`genesis_prime/step/asking`, `ask_test`). The steps are joined as one.
+pub fn taken_after(
+  answered answered: #(game_connection.State, ConnectionStep(Request)),
+  arrived arrived: List(
+    fn(game_connection.State) ->
+      #(game_connection.State, ConnectionStep(Request)),
+  ),
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  list.fold(arrived, answered, fn(so_far, taking) {
+    let #(state, before) = so_far
+    case support.asked(before) == None && !support.stops(before) {
+      False -> so_far
+      True -> {
+        let #(state, more) = taking(state)
+        #(state, joined(before, more))
+      }
+    }
+  })
+}
+
+/// One step of two: the effects of both in order, and the ask of the second.
+fn joined(
+  first first: ConnectionStep(Request),
+  second second: ConnectionStep(Request),
+) -> ConnectionStep(Request) {
+  let effects =
+    list.append(support.effects_of(first), support.effects_of(second))
+  case second {
+    step.Effects(..) -> step.Effects(effects)
+    step.EffectsThenAsk(ask:, ..) -> step.EffectsThenAsk(effects:, ask:)
+  }
+}
+
 /// A connection the server has accepted, made with these settings; the step
 /// is the hello.
 pub fn accepted(
@@ -3004,10 +3041,20 @@ pub fn a_creatures_blow(
 /// The connection camped out of the world from `state`: the camp, its save and the
 /// map's `Left`, back in character select.
 pub fn camp_from(state: game_connection.State) -> game_connection.State {
-  let #(state, _) = read(state:, bytes: camp_request_message(True))
-  let #(state, taken) = read(state:, bytes: camp_finished_message())
-  let #(state, taken) = answer(state:, taken:, outcome: place_saved())
-  answer(state:, taken:, outcome: step.Answer(FromMap(Left))).0
+  camp_steps(state:).0
+}
+
+/// The camp from `state`, with the step of each input in order: the 0xBF, the 0xC0 (the stay is
+/// left and the save asked), the save's answer (the map's leave is asked) and the map's `Left`.
+pub fn camp_steps(
+  state state: game_connection.State,
+) -> #(game_connection.State, List(ConnectionStep(Request))) {
+  let #(state, started) = read(state:, bytes: camp_request_message(True))
+  let #(state, finished) = read(state:, bytes: camp_finished_message())
+  let #(state, saved) = answer(state:, taken: finished, outcome: place_saved())
+  let #(state, left) =
+    answer(state:, taken: saved, outcome: step.Answer(FromMap(Left)))
+  #(state, [started, finished, saved, left])
 }
 
 /// The frames of these ids, decoded by `decode`.
@@ -3859,7 +3906,6 @@ pub fn session_in(status status: state.Status) -> state.Session {
     report_seq: 0,
     standing: connection_casting.standing_changed,
     unit_leaves: connection_leave.left,
-    held: [],
     paused: False,
     status:,
   )

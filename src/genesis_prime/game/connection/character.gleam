@@ -841,9 +841,7 @@ pub fn completing(
               )
               |> client_connection.prepended(effects:)
           }
-        connection_state.NoPlayer
-        | connection_state.Busy(..)
-        | connection_state.Paused(..) -> handled
+        connection_state.NoPlayer | connection_state.Paused(..) -> handled
       }
     client_connection.Asking(..) | Done(..) -> handled
   }

@@ -354,7 +354,7 @@ pub fn a_spend_moves_the_expiry_timer_only_when_it_removes_a_timed_item_test() -
   })
 }
 
-pub fn an_expiry_firing_during_a_spend_is_held_until_the_answer_test() -> Nil {
+pub fn an_expiry_firing_during_a_spend_is_taken_after_the_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- support_items.with_charged_rows
   // These tests' system time stays 0 whatever the monotonic time is, so the stack of 5 is
@@ -366,17 +366,21 @@ pub fn an_expiry_firing_during_a_spend_is_held_until_the_answer_test() -> Nil {
     ])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 29_000)
-  let #(state, firing) =
-    connection_support.fired_at(
-      state:,
-      timer: item_expiry_support.timer,
-      ms: 30_000,
+  let #(_, answered) =
+    connection_support.taken_after(
+      answered: answered_at(state:, taken:, outcome: saved(), at: 30_500),
+      arrived: [
+        fn(state) {
+          connection_support.fired_at(
+            state:,
+            timer: item_expiry_support.timer,
+            ms: 30_500,
+          )
+        },
+      ],
     )
-  assert support.asked(firing) == None && ids(taken: firing) == []
-    as "the firing is held while the spend is out: nothing is asked or written"
-  let #(_, answered) = answered_at(state:, taken:, outcome: saved(), at: 30_500)
   assert item_expiry_support.deleted_by(taken: answered).item_guid == 4_000_002
-    as "once the answer has returned the player to the world, the held firing asks for the delete"
+    as "the firing that arrived while the spend was out is taken after its answer and asks for the delete"
 }
 
 pub fn a_refused_spend_leaves_the_cast_and_the_unit_writes_the_items_true_frame_test() -> Nil {
@@ -501,31 +505,36 @@ pub fn a_map_message_and_a_timer_during_the_spend_are_taken_in_order_after_its_a
     ])
   let #(state, taken) =
     pressed(state:, client_cast_id: 9, place: single_place, at: 0)
-  // `state.holds_map_messages` and `state.holds_timer`: while the spend is out a message the
-  // map sends and the connection's own timer are held, not dropped.
-  let #(state, struck) =
-    connection_support.at(
-      state:,
-      ms: 1,
-      event: connection_support.a_beast_strike(connection_support.own_unit_id),
-    )
-  assert ids(taken: struck) == [] && support.asked(struck) == None
-    as "the strike on the player waits behind the ask"
-  let #(state, fired) =
-    connection_support.fired_at(
-      state:,
-      timer: connection_state.save_timer,
-      ms: 2,
-    )
-  assert ids(taken: fired) == [] && support.asked(fired) == None
-    as "the save timer waits behind the ask and does not end the connection"
+  // While the spend is out the shell takes no message or timer: the strike the map sent and the
+  // save timer that fired wait in the mailbox, in that order, and are taken after the answer.
   assert list.take(ids(taken:), 4) == [0x00CA, 0x07FD, 0x07F4, 0x07FE]
     as "the spend's frame and the cast's were written at the press, before the strike"
-  let #(_, answered) = answered_at(state:, taken:, outcome: saved(), at: 3)
+  let #(_, answered) =
+    connection_support.taken_after(
+      answered: answered_at(state:, taken:, outcome: saved(), at: 3),
+      arrived: [
+        fn(state) {
+          connection_support.at(
+            state:,
+            ms: 3,
+            event: connection_support.a_beast_strike(
+              connection_support.own_unit_id,
+            ),
+          )
+        },
+        fn(state) {
+          connection_support.fired_at(
+            state:,
+            timer: connection_state.save_timer,
+            ms: 3,
+          )
+        },
+      ],
+    )
   assert list.last(ids(taken: answered)) == Ok(player_health.message_id)
     as "the strike is taken after the answer, its health the last frame: a heal pressed before a killing blow acts first"
   let assert Some(ask) = support.asked(answered)
-    as "the held save timer is taken after the strike"
+    as "the save timer is taken after the strike"
   let assert client_connection.AskStore(store.Move(store.SavePlace(..))) =
     ask.request
     as "its ask saves the player's place"

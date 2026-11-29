@@ -251,9 +251,9 @@ pub fn a_line_queued_across_a_same_run_re_entry_is_dropped_by_the_stay_fence_tes
 }
 
 /// A line for the viewer's current stay that arrives while an ask the connection made
-/// (the periodic place save) is out is held and written when the answer returns the
-/// player to the world. The line's stay is the fence either way (`stay_sent`).
-pub fn a_line_for_the_viewers_stay_that_arrives_during_the_place_save_is_held_and_written_after_it_test() -> Nil {
+/// (the periodic place save) is out is taken when the answer returns the player to the
+/// world, and written. The line's stay is the fence either way (`stay_sent`).
+pub fn a_line_for_the_viewers_stay_that_arrives_during_the_place_save_is_written_after_it_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, saving) =
     game_connection_support.fired_at(
@@ -261,26 +261,29 @@ pub fn a_line_for_the_viewers_stay_that_arrives_during_the_place_save_is_held_an
       timer: connection_state.save_timer,
       ms: 1000,
     )
-  let #(state, told) =
-    game_connection_support.feed(
-      state,
-      game_connection_support.for_unit(
-        game_connection_support.own_address(),
-        client_connection.SentByLine(a_said_line()),
-      ),
-    )
   assert support.asked(saving) != None
     as "the periodic save asks the store and waits"
-  assert game_connection_support.written_ids(told) == []
-    as "the line that arrives while the save is out is held"
   let #(_, answered) =
-    game_connection_support.answer(
-      state:,
-      taken: saving,
-      outcome: game_connection_support.place_saved(),
+    game_connection_support.taken_after(
+      answered: game_connection_support.answer(
+        state:,
+        taken: saving,
+        outcome: game_connection_support.place_saved(),
+      ),
+      arrived: [
+        fn(state) {
+          game_connection_support.feed(
+            state,
+            game_connection_support.for_unit(
+              game_connection_support.own_address(),
+              client_connection.SentByLine(a_said_line()),
+            ),
+          )
+        },
+      ],
     )
   assert game_connection_support.written_ids(answered) == [0x01C8]
-    as "the save's answer returns the player to the world, and the held line is written"
+    as "the save's answer returns the player to the world, and the line that arrived during it is written"
 }
 
 pub fn a_chat_tell_with_no_player_in_the_world_is_dropped_and_the_connection_goes_on_test() -> Nil {

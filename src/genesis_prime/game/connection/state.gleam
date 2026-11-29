@@ -10,7 +10,7 @@ import genesis_prime/client_connection.{
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
-import genesis_prime/game/character_ask.{type AfterSave, Playing}
+import genesis_prime/game/character_ask.{type AfterSave}
 import genesis_prime/game/character_rule
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/held_tier
@@ -319,27 +319,12 @@ pub type Session {
     /// (genesis_prime/shared/unit_report): it counts for the connection's life, through a camp
     /// and the next entry, so a report of an earlier stay is never above a newer one.
     report_seq: Int,
-    /// What reached the connection while an ask was out whose answer returns it
-    /// to the world (`holds_map_messages`), oldest first: what other processes
-    /// sent to a unit and the connection's own timers that fired. Each is taken,
-    /// in this order, once the answer returns the connection there
-    /// (genesis_prime/game/connection `unit_sent`, `timer_fired`).
-    held: List(Held),
     /// Whether the link paused the character (`Pause`) while it claims the account again
-    /// with the player in the world: the stay's timers are cancelled, and what other
-    /// processes send for the stay and the connection's other timers are held, until
-    /// `Resume`. Only a player in the world is paused.
+    /// with the player in the world: the stay's timers are cancelled until `Resume`. Only a
+    /// player in the world is paused.
     paused: Bool,
     status: Status,
   )
-}
-
-/// What the connection holds until an ask returns it to the world.
-pub type Held {
-  /// What another process sent to the unit `address`.
-  HeldSend(address: UnitAddress, sent: client_connection.StaySent)
-  /// A timer of the connection that fired during the wait.
-  HeldTimer(timer: TimerId)
 }
 
 /// The rest's one status: what the connection holds of a player.
@@ -467,16 +452,19 @@ pub type Standing {
   /// character paused (`Session.paused`). A frame ends the connection; a departures timer starts
   /// again and the server's quest completion waits, so neither asks while the claim is out.
   Paused(holder: Holder, entered: world_entry.Entered)
-  /// An ask is out, so no frame is taken: `text` is why that frame ends the connection.
-  Busy(text: String)
 }
 
+/// Where the connection stands for a message of the client's, a timer or the end of an input.
+/// While an ask is out nothing is taken but its answer (`Waiting`, the shell's selective
+/// receive in `genesis_prime/step/asking`), so a connection that asks `standing` in `Waiting`
+/// has a bug: the panic says so.
 pub fn standing(session: Session) -> Standing {
   case session.status {
     InWorld(holder:, entered:) if session.paused -> Paused(holder:, entered:)
     InWorld(holder:, entered:) -> Present(holder:, entered:)
     NotPlaying -> NoPlayer
-    Waiting(..) -> Busy(text: "a frame was taken while an ask was out")
+    Waiting(..) ->
+      panic as "an input was taken while an ask was out, which the shell takes none for"
   }
 }
 
@@ -553,34 +541,6 @@ pub fn held_in_the_world(
   }
 }
 
-/// Whether the session is one whose answer returns the connection to the world: a
-/// summon, an item move, a purchase, a sale, a currency set, a quest turn-in, the
-/// periodic place save, or the claim made again with the player in the world while its ask is
-/// out (`game_link.claim_asked`). What other processes send for a stay meanwhile, and the
-/// connection's own timers that fire, are held, not dropped. A save before leaving or
-/// camping is not one: its stay ends, and the timers of the stay were cancelled with it.
-/// Nor is a claim made again from character select, which holds no player.
-pub fn holds_map_messages(session: Session) -> Bool {
-  case session.status {
-    InWorld(..) -> session.paused && game_link.claim_asked(session.linking)
-    Waiting(on: Asked(entered:), ..) ->
-      case asked_of(entered:) {
-        character_ask.Summoning(..)
-        | character_ask.MovingItem(..)
-        | character_ask.Spending(..)
-        | character_ask.Buying(..)
-        | character_ask.Granting(..)
-        | character_ask.Selling(..)
-        | character_ask.TurningIn(..) -> True
-        character_ask.SavingPlace(then:) -> then == Playing
-        character_ask.LeavingMap(..)
-        | character_ask.Loading
-        | character_ask.Joining -> False
-      }
-    NotPlaying | Waiting(on: Entering(..), ..) -> False
-  }
-}
-
 /// The ask the character has out while the status is `Asked`.
 fn asked_of(entered entered: world_entry.Entered) -> character_ask.Kind {
   case entered.character.asking {
@@ -598,15 +558,6 @@ pub fn after_save(entered entered: world_entry.Entered) -> AfterSave {
   }
 }
 
-/// Whether a firing of the connection's own `timer` is held in `session`, as a message
-/// for a stay is (`holds_map_messages`). The pause cancelled the save, quest reset, quest
-/// deadline and item expiry timers (`stay_timers`) and `Resume` starts them again, so a
-/// firing of one of them while paused is not held: it is a bug (`stay_timer_fired_paused`).
-/// While the claim waits on its timer no timer is held.
-pub fn holds_timer(session session: Session, timer timer: TimerId) -> Bool {
-  holds_map_messages(session) && !stay_timer_fired_paused(session:, timer:)
-}
-
 /// Whether `timer` is one of the stay's timers firing while the character is paused: the
 /// pause cancelled them, so it never fires.
 pub fn stay_timer_fired_paused(
@@ -614,29 +565,6 @@ pub fn stay_timer_fired_paused(
   timer timer: TimerId,
 ) -> Bool {
   session.paused && list.contains(stay_timers, timer)
-}
-
-/// Whether the status is one whose ask saves the player's place itself: a quest
-/// turn-in, whose request holds the place, and the periodic place save. A save
-/// timer that fires during such a wait has nothing to add.
-pub fn saves_the_place(status: Status) -> Bool {
-  case status {
-    Waiting(on: Asked(entered:), ..) ->
-      case asked_of(entered:) {
-        character_ask.TurningIn(..) -> True
-        character_ask.SavingPlace(then:) -> then == Playing
-        character_ask.Summoning(..)
-        | character_ask.MovingItem(..)
-        | character_ask.Spending(..)
-        | character_ask.Buying(..)
-        | character_ask.Granting(..)
-        | character_ask.Selling(..)
-        | character_ask.LeavingMap(..)
-        | character_ask.Loading
-        | character_ask.Joining -> False
-      }
-    InWorld(..) | NotPlaying | Waiting(on: Entering(..), ..) -> False
-  }
 }
 
 /// The tell of `news` about the player's own unit to the run of its map, which relays it

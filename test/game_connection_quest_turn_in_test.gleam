@@ -330,7 +330,7 @@ pub fn a_timed_reward_is_made_with_its_lifetime_and_starts_the_expiry_timer_test
     as "opcode.0x111.time_left: the timed reward is sent with its whole lifetime, the other with 0"
 }
 
-pub fn an_expiry_firing_during_a_turn_in_is_held_until_the_answer_test() -> Nil {
+pub fn an_expiry_firing_during_a_turn_in_is_taken_after_the_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- quest_turn_in_support.with_changes(changes: [
     quest_turn_in_support.receiving(5859),
@@ -360,28 +360,30 @@ pub fn an_expiry_firing_during_a_turn_in_is_held_until_the_answer_test() -> Nil 
       after_ms: 29_000,
     )
   let assert TurnInQuest(placed:, ..) = asked_turn_in(taken:)
-  let #(state, firing) =
-    item_expiry_support.fired_at(
-      state:,
-      timer: item_expiry_support.timer,
-      after_ms: 30_000,
-    )
-  assert support.asked(firing) == None
-    && game_connection_support.written_ids(firing) == []
-    as "the firing is held while the turn-in is out: nothing is asked or written"
   let #(_, answered) =
-    item_expiry_support.answered_at(
-      state:,
-      taken:,
-      outcome: step.Answer(
-        FromStore(
-          ForItems(TurnedIn(credits: 145, made: saved_as_held(placed:))),
+    game_connection_support.taken_after(
+      answered: item_expiry_support.answered_at(
+        state:,
+        taken:,
+        outcome: step.Answer(
+          FromStore(
+            ForItems(TurnedIn(credits: 145, made: saved_as_held(placed:))),
+          ),
         ),
+        after_ms: 30_500,
       ),
-      after_ms: 30_500,
+      arrived: [
+        fn(state) {
+          item_expiry_support.fired_at(
+            state:,
+            timer: item_expiry_support.timer,
+            after_ms: 30_500,
+          )
+        },
+      ],
     )
   assert item_expiry_support.deleted_by(taken: answered).item_guid == 101
-    as "once the answer has returned the player to the world, the held firing asks for the delete"
+    as "the firing that arrived while the turn-in was out is taken after its answer and asks for the delete"
 }
 
 pub fn turn_in_not_saved_leaves_the_quest_achieved_test() -> Nil {

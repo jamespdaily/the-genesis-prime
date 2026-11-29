@@ -328,21 +328,9 @@ pub fn a_refill_timer_that_fires_after_the_player_left_sends_nothing_test() -> N
   assert list.flat_map(pressed, resource_frames_support.resource_timers_started)
     == [#(class_resource.refill_timer, 3000)]
     as "out of combat the Medic's payment, at the go, starts the refill (the server's choice)"
-  let #(state, camp_asked) =
-    game_connection_support.read(
-      state:,
-      bytes: game_connection_support.camp_request_message(True),
-    )
-  let #(state, camped) =
-    game_connection_support.read(
-      state:,
-      bytes: game_connection_support.camp_finished_message(),
-    )
+  let #(state, camp) = game_connection_support.camp_steps(state:)
   assert list.contains(
-    list.append(
-      resource_frames_support.resource_timers_cancelled(camp_asked),
-      resource_frames_support.resource_timers_cancelled(camped),
-    ),
+    list.flat_map(camp, resource_frames_support.resource_timers_cancelled),
     class_resource.refill_timer,
   )
     as "leaving the stay cancels the refill timer"

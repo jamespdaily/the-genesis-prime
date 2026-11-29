@@ -55,7 +55,6 @@ import genesis_prime/game/connection/dash as connection_dash
 import genesis_prime/game/connection/departures as connection_departures
 import genesis_prime/game/connection/dev_command as connection_dev_command
 import genesis_prime/game/connection/dropped as connection_dropped
-import genesis_prime/game/connection/effects as connection_effects
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/level_up as connection_level_up
@@ -64,8 +63,8 @@ import genesis_prime/game/connection/link_host as connection_link_host
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{
-  type Session, Asked, Busy, Entering, InWorld, NoPlayer, NotPlaying, Present,
-  Session, Waiting,
+  type Session, Asked, Entering, InWorld, NoPlayer, NotPlaying, Present, Session,
+  Waiting,
 } as connection_state
 import genesis_prime/game/connection/viewers as connection_viewers
 import genesis_prime/game/connection/visibility_check
@@ -91,8 +90,8 @@ import genesis_prime/shared/class_resource
 import genesis_prime/step.{
   type ConnectionEffect, type ConnectionEvent, type ConnectionInput,
   type ConnectionRule, type ConnectionStep, type Effect, type Event, type Now,
-  type Outcome, type TimerId, type WatchId, Effects, OwnEffect, OwnEvent,
-  Stopping, TimerFired, WatchEnded, Woken, Write,
+  type Outcome, type TimerId, type WatchId, Effects, OwnEvent, Stopping,
+  TimerFired, WatchEnded, Woken,
 }
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
@@ -179,7 +178,6 @@ pub fn step(
               report_seq: 0,
               standing: connection_casting.standing_changed,
               unit_leaves: connection_leave.left,
-              held: [],
               paused: False,
               status: NotPlaying,
             )
@@ -437,7 +435,6 @@ fn inner_message(
             now:,
             text: "a frame was taken while the character was paused",
           )
-        Busy(text:) -> connection_state.end_for(session:, now:, text:)
         NoPlayer ->
           connection_state.end_for(
             session:,
@@ -579,7 +576,7 @@ fn world_carried(
       case connection_state.standing(session) {
         Present(holder:, entered:) ->
           world_owned(session:, now:, holder:, entered:, whole:)
-        NoPlayer | Busy(..) | connection_state.Paused(..) ->
+        NoPlayer | connection_state.Paused(..) ->
           unhandled(session:, now:, message_id: whole.message_id)
       }
   }
@@ -823,151 +820,11 @@ pub fn carried_message_ids() -> List(Int) {
   routing.message_ids(arrival: routing.InsideWorldMessage)
 }
 
-/// The answer to the ask in flight, then what other processes sent for a stay
-/// while it was out, once the connection is back in the world to take it. The held
-/// messages come before the held client frames (`client_connection.settle`), so a
-/// held camp or leave frame cannot strand them in the old stay.
+/// The answer to the ask in flight. What other processes sent and the connection's own timers
+/// that fired meanwhile are taken after it, in the order they arrived: the shell takes no input
+/// but the answer while an ask is out (`genesis_prime/step/asking`). The client's frames read
+/// meanwhile are taken first (`client_connection.settle`), before what is in the mailbox.
 fn answered(
-  session session: Session,
-  now now: Now,
-  outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
-  case
-    without_superseded_firings(handled: answered_by_status(
-      session:,
-      now:,
-      outcome:,
-    ))
-  {
-    Continue(session, told) -> take_held(session:, now:, told:)
-    client_connection.Asking(..) as asking -> asking
-    client_connection.Done(..) as done -> done
-  }
-}
-
-/// The handled step with each held timer firing dropped whose timer its effects start
-/// or cancel. A held firing is of a timer the shell already removed from its book, so
-/// a start of that timer in the effects that come after it makes the firing stale:
-/// taken, it would start the timer again while the new one runs, and the shell stops
-/// on a timer started twice. A cancel makes it stale likewise: the timer's work is not
-/// wanted.
-fn without_superseded_firings(
-  handled handled: client_connection.Handled(Session),
-) -> client_connection.Handled(Session) {
-  case handled {
-    Continue(session, effects) ->
-      Continue(superseded_dropped(session:, effects:), effects)
-    client_connection.Asking(session, effects, ask) ->
-      client_connection.Asking(
-        superseded_dropped(session:, effects:),
-        effects,
-        ask,
-      )
-    client_connection.Done(session, effects) ->
-      client_connection.Done(superseded_dropped(session:, effects:), effects)
-  }
-}
-
-fn superseded_dropped(
-  session session: Session,
-  effects effects: List(Effect(ConnectionEffect(Request))),
-) -> Session {
-  let moved =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        OwnEffect(step.StartTimer(timer:, ..))
-        | OwnEffect(step.CancelTimer(timer:)) -> Ok(timer)
-        OwnEffect(Write(..))
-        | OwnEffect(step.Tell(..))
-        | OwnEffect(step.TellWatched(..))
-        | OwnEffect(step.JoinGroup(..))
-        | OwnEffect(step.LeaveGroup(..))
-        | step.Watch(..)
-        | step.Unwatch(..)
-        | step.Log(..)
-        | step.Stop -> Error(Nil)
-      }
-    })
-  Session(
-    ..session,
-    held: list.filter(session.held, fn(held) {
-      case held {
-        connection_state.HeldTimer(timer:) -> !list.contains(moved, timer)
-        connection_state.HeldSend(..) -> True
-      }
-    }),
-  )
-}
-
-/// Takes what was held while the store worked, oldest first, each after the effects
-/// `told` that came before it: a message through `unit_sent`, a timer through
-/// `timer_due`. A held item that starts an ask leaves the rest held for that ask's
-/// answer; one that ends the connection leaves the rest to go with the session. A
-/// timer's firing is taken only with the player in the world; in the claim made
-/// again it stays held for the claim's answer.
-fn take_held(
-  session session: Session,
-  now now: Now,
-  told told: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
-  case session.held, connection_state.held_in_the_world(session) {
-    [connection_state.HeldSend(address:, sent:), ..rest], Some(_) ->
-      take_next(
-        handled: connection_character.completing(
-          handled: unit_sent(
-            session: Session(..session, held: rest),
-            now:,
-            address:,
-            sent:,
-          ),
-          now:,
-        ),
-        now:,
-        told:,
-      )
-    [connection_state.HeldTimer(timer:), ..rest], Some(_) ->
-      case connection_state.standing(session) {
-        connection_state.Present(..) ->
-          take_next(
-            handled: connection_character.completing(
-              handled: timer_due(
-                session: Session(..session, held: rest),
-                now:,
-                timer:,
-              ),
-              now:,
-            ),
-            now:,
-            told:,
-          )
-        // The claim made again has not been answered: the player is not yet
-        // back in the world, so the firing waits for the answer that brings it.
-        connection_state.NoPlayer
-        | connection_state.Busy(..)
-        | connection_state.Paused(..) -> Continue(session, told)
-      }
-    [], _ | _, None -> Continue(session, told)
-  }
-}
-
-/// What taking one held item decided: the rest is taken after its effects, unless it
-/// started an ask or ended the connection.
-fn take_next(
-  handled handled: client_connection.Handled(Session),
-  now now: Now,
-  told told: List(Effect(ConnectionEffect(Request))),
-) -> client_connection.Handled(Session) {
-  case without_superseded_firings(handled:) {
-    Continue(session, more) ->
-      take_held(session:, now:, told: list.append(told, more))
-    client_connection.Asking(session, more, ask) ->
-      client_connection.Asking(session, list.append(told, more), ask)
-    client_connection.Done(session, more) ->
-      client_connection.Done(session, list.append(told, more))
-  }
-}
-
-fn answered_by_status(
   session session: Session,
   now now: Now,
   outcome outcome: Outcome(Answer),
@@ -1023,14 +880,11 @@ fn answered_by_status(
 
 /// What another process sent to a unit of the connection (`ForUnit`), taken at
 /// this one entry point: only while the player is in the world, and only when
-/// the address is the player's own (genesis_prime/world_map/unit_address). While the
-/// connection waits for an ask whose answer returns it to the world
-/// (`holds_map_messages`), the message is held and taken here again once the
-/// answer has returned the connection to the world, where `Joined` gave it an
-/// address. Any other is dropped: it was sent to an earlier unit of the connection,
-/// before a camp or the Holocrypt, and reaches a later one whose client holds none of
-/// the earlier units and whose creatures and viewers are others. A dropped strike finds
-/// no answer, and the caster's deadline leaves the player out.
+/// the address is the player's own (genesis_prime/world_map/unit_address). Any other is
+/// dropped: it was sent to an earlier unit of the connection, before a camp or the
+/// Holocrypt, and reaches a later one whose client holds none of the earlier units and
+/// whose creatures and viewers are others. A dropped strike finds no answer, and the
+/// caster's deadline leaves the player out.
 fn unit_sent(
   session session: Session,
   now now: Now,
@@ -1086,32 +940,11 @@ fn unit_sent(
             ),
           )
       }
-    Some(_) | None ->
-      case connection_state.holds_map_messages(session) {
-        True ->
-          Continue(
-            Session(
-              ..session,
-              held: list.append(session.held, [
-                connection_state.HeldSend(address:, sent:),
-              ]),
-            ),
-            [],
-          )
-        False -> Continue(session, [])
-      }
+    Some(_) | None -> Continue(session, [])
   }
 }
 
-/// One of the connection's own timers fired. While the connection waits for an ask
-/// whose answer returns it to the world (`holds_map_messages`) the firing is held and
-/// taken, through `timer_due`, once the answer has returned it there, as a message for
-/// a unit is (`unit_sent`): its work needs the player in the world, and a timer that
-/// fired once is not started again until its work has run.
-///
-/// The save timer is the one exception, in a wait whose ask saves the place itself
-/// (`saves_the_place`): it starts again at once and nothing is held, so the place is
-/// not saved a second time when the answer comes.
+/// One of the connection's own timers fired: the claim's, or one the stay runs.
 fn timer_fired(
   session session: Session,
   now now: Now,
@@ -1123,9 +956,8 @@ fn timer_fired(
   }
 }
 
-/// One of the connection's own timers fired that is not the claim's: held or taken, as
-/// the status says (`holds_timer`). A stay timer that fires while the character is paused
-/// is a bug: the pause cancelled it.
+/// One of the connection's own timers fired that is not the claim's. A stay timer that fires
+/// while the character is paused is a bug: the pause cancelled it.
 fn timer_fired_in_the_stay(
   session session: Session,
   now now: Now,
@@ -1141,26 +973,7 @@ fn timer_fired_in_the_stay(
       )
     },
   )
-  case connection_state.holds_timer(session:, timer:) {
-    False -> timer_due(session:, now:, timer:)
-    True ->
-      case
-        timer == connection_state.save_timer
-        && connection_state.saves_the_place(session.status)
-      {
-        True -> Continue(session, [connection_effects.start_save_timer()])
-        False ->
-          Continue(
-            Session(
-              ..session,
-              held: list.append(session.held, [
-                connection_state.HeldTimer(timer:),
-              ]),
-            ),
-            [],
-          )
-      }
-  }
+  timer_due(session:, now:, timer:)
 }
 
 /// A timer of the connection fired and is taken now: the save timer's, the quest
