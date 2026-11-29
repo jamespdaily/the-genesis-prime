@@ -29,6 +29,7 @@ import genesis_prime/game/quest_turn_in
 import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor
+import genesis_prime/game/vendor_purchase
 import genesis_prime/shared/copy
 import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/store.{
@@ -101,13 +102,25 @@ pub type Pulling {
   Pulling(request: Int, then: character_ask.AfterSave)
 }
 
-/// A turn-in waiting for the entropy its rewards need.
+/// What waits for the entropy its rewards need, and how many values of the host's stream it
+/// asked for (`Draw`).
 pub type Rolling {
-  Rolling(
+  Rolling(count: Int, waiting: Waiting)
+}
+
+/// The decision that waits for entropy: a turn-in, or a purchase whose made stacks roll their
+/// random stats. `seq` is the client's intent that asked it, none for one the server made (a
+/// completed quest, a development command's gift).
+pub type Waiting {
+  WaitingTurnIn(
     turn_in: quest_turn_in.TurnIn,
     facts: shown.Facts,
     seq: Option(Int),
-    count: Int,
+  )
+  WaitingPurchase(
+    purchase: vendor_purchase.Purchase,
+    facts: shown.Facts,
+    seq: Option(Int),
   )
 }
 

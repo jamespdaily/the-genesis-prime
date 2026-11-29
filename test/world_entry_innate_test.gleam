@@ -382,10 +382,12 @@ pub fn the_wanted_list_holds_the_amp_spells_of_set_0_in_id_order_after_the_worn_
         gear: worn,
         action_sets: saved,
       ),
-      // The unit reads the held AMPs from its copy of the bars (part 7a1).
+      // The unit reads the held AMPs from its copy of the bars and the worn items' spells from
+      // its copy of the gear.
       copies: copies.Copies(
         ..entered.copies,
         bars: limited_action_set.held_bars(saved:),
+        gear: worn,
       ),
     )
   }

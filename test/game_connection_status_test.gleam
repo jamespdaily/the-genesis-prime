@@ -13,11 +13,7 @@ import genesis_prime/game/connection/state.{
   LeavingMap, MovingItem, NotPlaying, SavingPlace, Selling, SpendingCharge,
   Summoning, ToCharacterSelect, TurningIn,
 } as connection_state
-import genesis_prime/game/dev_command
-import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
-import genesis_prime/game/vendor_purchase
-import genesis_prime/game/vendor_sale
 import genesis_prime/game/world_entry
 import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/play_character.{PlayCharacter}
@@ -94,20 +90,7 @@ fn rows(entered entered: world_entry.Entered) -> List(Row) {
     ),
     Row("in the world", InWorld(holder:, entered:), True, True),
     Row("a creature is summoned", Summoning(holder:, entered:), True, False),
-    Row(
-      "an item is moved",
-      MovingItem(
-        holder:,
-        entered:,
-        moving: inventory.Moving(
-          guid: 4_000_001,
-          change: inventory.Moved(moves: [], moved: []),
-          items: [],
-        ),
-      ),
-      True,
-      False,
-    ),
+    Row("an item is moved", MovingItem(holder:, entered:), True, False),
     Row(
       "a charge is spent",
       SpendingCharge(
@@ -139,60 +122,9 @@ fn rows(entered entered: world_entry.Entered) -> List(Row) {
       True,
       False,
     ),
-    Row(
-      "an item is bought",
-      Buying(
-        holder:,
-        entered:,
-        purchase: vendor_purchase.Purchase(
-          kind: vendor_purchase.Given,
-          unit_id: 40,
-          item2_id: Item2Id(1),
-          items_bought: 1,
-          cost: 0,
-          currency_type_id: 1,
-          held: 0,
-          grow: [],
-          make: [],
-        ),
-      ),
-      True,
-      False,
-    ),
-    Row(
-      "a currency is granted",
-      Granting(
-        holder:,
-        entered:,
-        grant: dev_command.Grant(currency_type_id: 1, held: 0),
-      ),
-      True,
-      False,
-    ),
-    Row(
-      "an item is sold",
-      Selling(
-        holder:,
-        entered:,
-        sale: vendor_sale.Sale(
-          unit_id: 40,
-          first: vendor_sale.SoldItem(
-            item_guid: 4_000_001,
-            item2_id: Item2Id(1),
-            location: 0,
-            held_count: 1,
-            sold_count: 1,
-            paid: 1,
-          ),
-          rest: [],
-          currency_type_id: 1,
-          held: 0,
-          after: 1,
-        ),
-      ),
-      True,
-      False,
-    ),
+    Row("an item is bought", Buying(holder:, entered:), True, False),
+    Row("a currency is granted", Granting(holder:, entered:), True, False),
+    Row("an item is sold", Selling(holder:, entered:), True, False),
     Row("a quest is turned in", TurningIn(holder:, entered:), True, False),
     Row(
       "the place is saved and the player goes on playing",

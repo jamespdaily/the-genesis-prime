@@ -71,7 +71,6 @@ import genesis_prime/game/connection/effects.{
 } as connection_effects
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/frames as connection_frames
-import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/state.{
   type AfterLeave, type EntryFrom, type Session, Buying, EnteringWorld,
   FromCharacterSelect, FromInWorld, Granting, InWorld, JoinAt, LeavingMap,
@@ -81,7 +80,6 @@ import genesis_prime/game/connection/state.{
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/inventory
 import genesis_prime/game/item_expiry
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
@@ -323,33 +321,15 @@ pub fn item_expiry_due(
   now now: Now,
 ) -> client_connection.Handled(Session) {
   case connection_state.in_the_world(session.status) {
-    option.Some(#(holder, entered)) ->
-      case
-        item_expiry.due(
-          items: entered.character.items,
-          now_unix_ms: step.unix_milliseconds(now:),
-        )
-      {
-        [] ->
-          connection_item_expiry.restarted(handled: Continue(session, []), now:)
-        [item, ..] -> {
-          let moving = inventory.expiring(items: entered.character.items, item:)
-          connection_state.ask(
-            session: Session(
-              ..session,
-              status: MovingItem(holder:, entered:, moving:),
-            ),
-            now:,
-            request: client_connection.AskStore(inventory.request(
-              moving:,
-              account_id: holder.account_id,
-              character_id: entered.character.character_id,
-              session_epoch: entered.character.saves.session_epoch,
-            )),
-            before: [],
-          )
-        }
-      }
+    option.Some(#(_, entered)) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Expiring(facts: connection_state.facts_of(
+          entered:,
+          now:,
+        )),
+      )
     option.None -> outside_the_world(session:, now:)
   }
 }

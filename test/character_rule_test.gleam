@@ -650,7 +650,8 @@ fn is_log(out: Out) -> Bool {
     | character_rule.MovesQuestDeadline(..)
     | character_rule.Chatted(..)
     | character_rule.RunCommand(..)
-    | character_rule.MovesItemExpiry(..) -> False
+    | character_rule.MovesItemExpiry(..)
+    | character_rule.Breaks(..) -> False
   }
 }
 
@@ -2352,7 +2353,8 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.MovesQuestDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.RunCommand(..)
-        | character_rule.MovesItemExpiry(..) -> []
+        | character_rule.MovesItemExpiry(..)
+        | character_rule.Breaks(..) -> []
       }
     }),
     said: list.filter_map(outs, fn(out) {
@@ -2372,7 +2374,8 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.MovesQuestDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.RunCommand(..)
-        | character_rule.MovesItemExpiry(..) -> Error(Nil)
+        | character_rule.MovesItemExpiry(..)
+        | character_rule.Breaks(..) -> Error(Nil)
       }
     }),
     chatted: list.filter_map(outs, fn(out) {
@@ -2391,7 +2394,8 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.MovesQuestDeadline(..)
         | character_rule.RunCommand(..)
-        | character_rule.MovesItemExpiry(..) -> Error(Nil)
+        | character_rule.MovesItemExpiry(..)
+        | character_rule.Breaks(..) -> Error(Nil)
       }
     }),
     command: list.any(outs, fn(out) {
@@ -2410,7 +2414,8 @@ fn seen(outs: List(Out)) -> Seen {
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.MovesQuestDeadline(..)
         | character_rule.Chatted(..)
-        | character_rule.MovesItemExpiry(..) -> False
+        | character_rule.MovesItemExpiry(..)
+        | character_rule.Breaks(..) -> False
       }
     }),
   )

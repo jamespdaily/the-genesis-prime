@@ -1,7 +1,7 @@
 //// The player's buy from the open vendor, the client's 0x00BE, and buy back of an entry of
 //// their buyback list, the client's 0x00BB: features of the game connection's rule
 //// (genesis_prime/game/connection) taken from inside 0x038C with the player in the world.
-//// The sequence is genesis_prime/game/connection/vendor_purchase's.
+//// The sequence is genesis_prime/game/character_rule's.
 ////
 //// ```
 //// 0x00BE {unique id, quantity} ─▶ take(body, items, currencies, opened, ...)

@@ -8,7 +8,7 @@
 //// use        ─▶ departures.landing on the unit's copy of the quests (before the count)
 ////               ─▶ Event(Counted(Used)) ─▶ then, with a landing: `Entered.departing` and the 0 ms timer
 //// cast, talk ─▶ Event(Counted) | Event(Advanced)
-//// held       ─▶ HeldChanged            (a pickup, a purchase, a sale: until 7b1)
+//// held       ─▶ HeldChanged            (the spend of a charge, a development command's quest)
 //// ```
 ////
 //// - **The facts an event carries** are the unit's life and place, and its units only when the
@@ -92,8 +92,8 @@ pub fn advanced(
   told(session:, now:, event: character_message.Advanced(advances:, with:))
 }
 
-/// The session and what is written after what the player holds changed (a pickup, a drop, a
-/// purchase, a sale) or a quest was taken: what that opens is counted.
+/// The session and what is written after what the player holds changed (the spend of a charge) or
+/// a quest was taken: what that opens is counted.
 pub fn settled(
   session session: Session,
   now now: Now,

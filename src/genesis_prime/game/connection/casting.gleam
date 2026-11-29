@@ -254,7 +254,7 @@ pub fn item_use_message(
       press:,
       caster:,
       held_at: fn(place) {
-        inventory.held_at(items: entered.character.items, place:)
+        inventory.held_at(items: entered.copies.items, place:)
         |> result.map(fn(held) {
           cast_state.ItemAtPlace(
             item2_id: held.item2_id,
@@ -940,7 +940,7 @@ pub fn caster_of(
     abilities: ability_book.bag(loadout: entered.loadout, level:),
     book: ability_book.book(tables:, loadout: entered.loadout, level:),
     surge_spell: spell_surge.spell(tables:),
-    weapon: entered.character.gear.weapon,
+    weapon: entered.copies.gear.weapon,
     players_in_sight: player_address.in_sight(
       viewers: entered.viewers,
       picture: entered.shown,
@@ -1143,7 +1143,7 @@ pub fn wanted_of(
   let #(innate, warnings) = standing_wanted(entered:, plans:)
   let #(worn, worn_left_out) =
     worn_wanted(
-      gear: entered.character.gear,
+      gear: entered.copies.gear,
       tables:,
       equip_plans: spell_plan.standing_plans(tables),
     )

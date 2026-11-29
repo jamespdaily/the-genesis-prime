@@ -15,7 +15,7 @@
 ////   SetCurrency                      ─▶ info log, store SetCurrency asked, status Granting
 ////        granted: CurrencySet ─▶ 0x919 (0xdd when higher), one system line
 ////                 ItemsNotSaved, SaveRefused ─▶ log, one "not set" line, nothing changes
-////                 no answer ─▶ reason 8 after one SavePlace (connection/inventory.answered)
+////                 no answer ─▶ reason 8 after one SavePlace (character_ask)
 ////   CompleteQuest                    ─▶ quest_log.finished
 ////        finished ─▶ one system line, nothing changes
 ////        else ─▶ quest_log.complete, info log, 0x35C state 3, the deadline timer moved,
@@ -49,7 +49,7 @@
 ////   `Granting` are held until the answer, as in `Buying`, so a second line reads the
 ////   new total.
 //// - **An item is a purchase of no cost**: `GiveItem` asks the store the buy of a vendor
-////   asks (genesis_prime/game/connection/vendor_purchase `given`), the connection waits in
+////   asks (genesis_prime/game/vendor_purchase `given`), the connection waits in
 ////   `Buying`, and the answer is a purchase's with the Cheat reason and a system line in
 ////   place of the vendor's 0x106. A store that gives no answer ends the connection with
 ////   reason 8 and saves the place; the statement may have committed, so the next login
@@ -78,25 +78,19 @@
 //// - **A `!go` refuses while the player is dead**, as the departures' move does.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{
-  type Answer, type Request, Asking, Continue, Done,
-}
+import genesis_prime/client_connection.{type Request, Asking, Continue, Done}
 import genesis_prime/game/character
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
-import genesis_prime/game/connection/inventory as connection_inventory
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/state.{
   type Session, Buying, EnteringWorld, Granting, InWorld, LeavingMap, MovingItem,
-  NotPlaying, SavingPlace, Selling, Session, SpendingCharge, Summoning,
-  TurningIn,
+  NotPlaying, SavingPlace, Selling, SpendingCharge, Summoning, TurningIn,
 } as connection_state
-import genesis_prime/game/connection/vendor_purchase as connection_vendor_purchase
 import genesis_prime/game/connection/world as connection_world
-import genesis_prime/game/currency
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{type Progress, Already, Lowering, Progress}
@@ -106,11 +100,7 @@ import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
-import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type Now, type Outcome,
-}
-import genesis_prime/store
-import genesis_prime/table/currency_type
+import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import genesis_prime/table/id.{type Item2Id, CurrencyTypeId}
 import gleam/float
 import gleam/int
@@ -172,7 +162,7 @@ fn run(
       amount:,
     ) -> granting(session:, now:, written:, type_number:, amount:)
     dev_command.GiveItem(item2_id:, count:) ->
-      given(session:, now:, written:, item2_id:, count:)
+      given(session:, now:, facts:, written:, item2_id:, count:)
     dev_command.CompleteQuest(quest2_id:) ->
       completed(session:, now:, written:, quest_id: quest2_id.value)
     dev_command.Go(destination:) ->
@@ -180,10 +170,10 @@ fn run(
   }
 }
 
-/// A `!currency` line: the connection logs it, asks the store to set the currency to
-/// `amount` while the player holds what `Entered` holds, and waits in `Granting`. A
-/// status other than `InWorld` cannot have taken the line, so it is a bug that ends the
-/// connection.
+/// A `!currency` line: the character logs it and asks the store to set the currency to
+/// `amount` while the player holds what the character holds, and the connection waits in
+/// `Granting`. A status other than `InWorld` cannot have taken the line, so it is a bug that
+/// ends the connection.
 fn granting(
   session session: Session,
   now now: Now,
@@ -192,44 +182,16 @@ fn granting(
   amount amount: Int,
 ) -> client_connection.Handled(Session) {
   case session.status {
-    InWorld(holder:, entered:) -> {
-      let held =
-        currency.held(
-          currencies: entered.character.currencies,
-          currency_type_id: type_number,
-        )
-      let logged =
-        connection_state.log(
-          session:,
-          level: step.LogInfo,
-          text: "dev command "
-            <> currency_named(type_number:, amount:)
-            <> ": held "
-            <> int.to_string(held),
-        )
-      connection_state.ask(
-        session: Session(
-          ..session,
-          status: Granting(
-            holder:,
-            entered:,
-            grant: dev_command.Grant(currency_type_id: type_number, held:),
-          ),
-        ),
+    InWorld(..) ->
+      connection_character.taken(
+        session:,
         now:,
-        request: client_connection.AskStore(
-          store.Items(store.SetCurrency(
-            account_id: holder.account_id,
-            character_id: entered.character.character_id,
-            session_epoch: entered.character.saves.session_epoch,
-            currency_type_id: type_number,
-            held:,
-            after: amount,
-          )),
+        message: character_message.CurrencySet(
+          currency_type_id: type_number,
+          amount:,
         ),
-        before: list.append(written, [logged]),
       )
-    }
+      |> client_connection.prepended(effects: written)
     Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
@@ -249,32 +211,34 @@ fn granting(
   }
 }
 
-/// The items of an `!item` line put in the bag: the store is asked for them as a purchase of
-/// no cost and the answer's frames and one system line follow (genesis_prime/game/vendor_purchase),
-/// or one system line says the bag has no room. A status other than `InWorld` cannot have
-/// taken the line, so it is a bug that ends the connection.
+/// The items of an `!item` line put in the bag: the character asks the store for them as a
+/// purchase of no cost and the answer's frames and one system line follow
+/// (genesis_prime/game/vendor_purchase), or one system line says the bag has no room. A status
+/// other than `InWorld` cannot have taken the line, so it is a bug that ends the connection.
 fn given(
   session session: Session,
   now now: Now,
+  facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   item2_id item2_id: Item2Id,
   count count: Int,
 ) -> client_connection.Handled(Session) {
   case session.status {
-    InWorld(holder:, entered:) ->
-      connection_vendor_purchase.given(
+    InWorld(..) ->
+      connection_character.taken(
         session:,
         now:,
-        holder:,
-        entered:,
-        written:,
-        logged_as: "dev command !item "
-          <> int.to_string(item2_id.value)
-          <> " "
-          <> int.to_string(count),
-        item2_id:,
-        count:,
+        message: character_message.ItemsGiven(
+          facts:,
+          item2_id:,
+          count:,
+          logged_as: "dev command !item "
+            <> int.to_string(item2_id.value)
+            <> " "
+            <> int.to_string(count),
+        ),
       )
+      |> client_connection.prepended(effects: written)
     Summoning(..)
     | MovingItem(..)
     | SpendingCharge(..)
@@ -292,113 +256,6 @@ fn given(
         text: "!item was run while the player was not in the world",
       )
   }
-}
-
-/// The command as the player typed it.
-fn currency_named(type_number type_number: Int, amount amount: Int) -> String {
-  "!currency " <> int.to_string(type_number) <> " " <> int.to_string(amount)
-}
-
-/// The store's answer to a `!currency` ask: the player is in the world again with the
-/// currency total the answer holds and the client's frames and one system line written,
-/// or the failure logged and one system line written with nothing changed; a store that
-/// did not answer ends the connection with reason 8 (`connection/inventory.answered`).
-pub fn granted(
-  session session: Session,
-  now now: Now,
-  holder holder: Holder,
-  entered entered: world_entry.Entered,
-  grant grant: dev_command.Grant,
-  outcome outcome: Outcome(Answer),
-) -> client_connection.Handled(Session) {
-  connection_inventory.answered(
-    session:,
-    now:,
-    holder:,
-    entered:,
-    what: "dev command !currency " <> int.to_string(grant.currency_type_id),
-    asked: "a currency set",
-    outcome:,
-    saved: fn(session, answer) {
-      let session = Session(..session, status: InWorld(holder:, entered:))
-      case answer {
-        store.CurrencySet(amount:) ->
-          set(session:, entered:, holder:, grant:, amount:)
-        store.ItemsNotSaved ->
-          not_set(
-            session:,
-            grant:,
-            level: step.LogWarning,
-            because: "the character's total is not the one the connection held, or another login holds the character; nothing changed",
-          )
-        store.SaveRefused(constraint:) ->
-          not_set(
-            session:,
-            grant:,
-            level: step.LogError,
-            because: "the store refused the change by the constraint "
-              <> constraint
-              <> "; nothing changed",
-          )
-        store.ItemsSaved
-        | store.ItemMade(..)
-        | store.Bought(..)
-        | store.Sold(..)
-        | store.TurnedIn(..) ->
-          connection_inventory.lost(
-            session:,
-            now:,
-            holder:,
-            entered:,
-            text: "dev command !currency "
-              <> int.to_string(grant.currency_type_id)
-              <> ": the answer is none a currency set asked for",
-          )
-      }
-    },
-  )
-}
-
-/// The player holding `amount` of the currency: the client is sent the total and, when
-/// it is higher than before, the gain, then one system line names the currency and the
-/// total.
-fn set(
-  session session: Session,
-  entered entered: world_entry.Entered,
-  holder holder: Holder,
-  grant grant: dev_command.Grant,
-  amount amount: Int,
-) -> client_connection.Handled(Session) {
-  let entered =
-    world_entry.Entered(
-      ..entered,
-      character: character.State(
-        ..entered.character,
-        currencies: currency.with_amount(
-          currencies: entered.character.currencies,
-          currency_type_id: grant.currency_type_id,
-          total: amount,
-        ),
-      ),
-    )
-  let session = Session(..session, status: InWorld(holder:, entered:))
-  let frames =
-    currency.total_frames(
-      currency_type_id: grant.currency_type_id,
-      before: grant.held,
-      total: amount,
-    )
-  Continue(
-    session,
-    list.append(list.map(frames, connection_state.to_client(session, _)), [
-      line(
-        session:,
-        text: currency_name(session:, currency_type_id: grant.currency_type_id)
-          <> " "
-          <> int.to_string(amount),
-      ),
-    ]),
-  )
 }
 
 /// A quest completed in the player's log: one system line when the log holds it
@@ -507,39 +364,6 @@ fn completion(
       [line(session:, text: "quest " <> quest <> " completed")],
     ]),
   )
-}
-
-/// A currency that was not set: one log and one system line, with the player as it was.
-fn not_set(
-  session session: Session,
-  grant grant: dev_command.Grant,
-  level level: step.LogLevel,
-  because because: String,
-) -> client_connection.Handled(Session) {
-  let named = "!currency " <> int.to_string(grant.currency_type_id)
-  Continue(session, [
-    connection_state.log(
-      session:,
-      level:,
-      text: "dev command " <> named <> " was not set: " <> because,
-    ),
-    line(session:, text: named <> " was not set"),
-  ])
-}
-
-/// The currency's name as the CurrencyType table gives it, in lower case. The tables
-/// check the type before the command is run, so its row is there.
-fn currency_name(
-  session session: Session,
-  currency_type_id currency_type_id: Int,
-) -> String {
-  let assert Ok(row) =
-    currency_type.get(
-      tables: session.settings.tables,
-      id: CurrencyTypeId(currency_type_id),
-    )
-    as "the command's check requires the type's CurrencyType row"
-  string.lowercase(row.description)
 }
 
 /// The state 0x35C gives a completed quest.

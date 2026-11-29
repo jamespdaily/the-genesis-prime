@@ -94,7 +94,32 @@ pub fn take(
           )
         False -> Stale(held: copies.revisions.level)
       }
-    ItemsChanged(..) | GearChanged(..) -> panic as "not built"
+    ItemsChanged(items:) ->
+      case revision > copies.revisions.items {
+        True ->
+          Applied(
+            copies: Copies(
+              ..copies,
+              items:,
+              revisions: Revisions(..copies.revisions, items: revision),
+            ),
+            change:,
+          )
+        False -> Stale(held: copies.revisions.items)
+      }
+    GearChanged(gear:) ->
+      case revision > copies.revisions.gear {
+        True ->
+          Applied(
+            copies: Copies(
+              ..copies,
+              gear:,
+              revisions: Revisions(..copies.revisions, gear: revision),
+            ),
+            change:,
+          )
+        False -> Stale(held: copies.revisions.gear)
+      }
     QuestsChanged(quests:) ->
       case revision > copies.revisions.quests {
         True ->

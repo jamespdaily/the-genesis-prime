@@ -1,5 +1,5 @@
 //// The game connection's timer for the moment a held item runs out
-//// (`genesis_prime/game/connection/item_expiry`, `genesis_prime/game/item_expiry`): one timer,
+//// (`genesis_prime/game/character_rule`, `genesis_prime/game/item_expiry`): one timer,
 //// set for the earliest moment of the items held, moved by every change of them, and on its
 //// firing the earliest item that is due is deleted as the player's own delete is, with
 //// the reason Expired. Expected values come from these places.

@@ -42,7 +42,7 @@ pub fn checker_of(
   entered entered: world_entry.Entered,
 ) -> prerequisite.Checker {
   prerequisite.Checker(
-    items: entered.character.items,
+    items: entered.copies.items,
     book: ability_book.bag(
       loadout: entered.loadout,
       level: connection_state.level_of(entered:),

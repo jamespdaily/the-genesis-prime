@@ -96,7 +96,13 @@ pub fn sent(barrier barrier: Barrier, kind kind: Kind) -> #(Barrier, Int) {
         revision,
       )
     }
-    ItemsKind -> panic as "not built"
+    ItemsKind -> {
+      let revision = barrier.sent.items + 1
+      #(
+        Barrier(..barrier, sent: Revisions(..barrier.sent, items: revision)),
+        revision,
+      )
+    }
     GearKind -> {
       let revision = barrier.sent.gear + 1
       #(

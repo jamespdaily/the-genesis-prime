@@ -30,13 +30,14 @@
 //// - **The cast's effects are carried out by the caller's `release`** (the connection's
 ////   casting), which this module cannot import: casting asks this module to start the spend.
 
-import genesis_prime/client_connection.{type Answer, type Request, Continue}
+import genesis_prime/character/message as character_message
+import genesis_prime/client_connection.{
+  type Answer, type Request, Continue, FromStore,
+}
 import genesis_prime/game/cast
 import genesis_prime/game/cast/frame as cast_frame
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/character
-import genesis_prime/game/connection/inventory as connection_inventory
-import genesis_prime/game/connection/item_expiry as connection_item_expiry
+import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/state.{
   type Session, InWorld, Session, SpendingCharge,
@@ -46,11 +47,12 @@ import genesis_prime/game/item_charge
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/cast_result
+import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/shared/item_property
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome,
 }
-import genesis_prime/store.{ItemsNotSaved, ItemsSaved, SaveRefused}
+import genesis_prime/store.{ForItems, ItemsNotSaved, ItemsSaved, SaveRefused}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -76,7 +78,7 @@ pub fn started(
 ) -> client_connection.Handled(Session) {
   let tables = session.settings.tables
   let assert Ok(item) =
-    inventory.held_at(items: entered.character.items, place: press.place)
+    inventory.held_at(items: entered.copies.items, place: press.place)
     as "the cast rule started the press on the item held at its place"
   let assert Ok(max_charges) =
     item_property.max_charges(tables:, item2_id: item.item2_id.value)
@@ -118,7 +120,7 @@ pub fn started(
 /// The store's answer to the spend, as the diagram says: the inventory frame, the cast and
 /// its effects after `ItemsSaved`; 0x7fc result 1 and the items and cast as before after
 /// `ItemsNotSaved` or `SaveRefused`; the connection ends with reason 8 when the store
-/// failed (`connection/inventory.answered`).
+/// failed or answered with none a spend asked for, the player's place saved as in the world.
 pub fn answered(
   session session: Session,
   now now: Now,
@@ -127,72 +129,71 @@ pub fn answered(
   spending spending: item_charge.Spending,
   outcome outcome: Outcome(Answer),
   release release: Release,
-  standing standing: connection_inventory.Standing,
 ) -> client_connection.Handled(Session) {
   let what = "the spend of the item's charge was not saved"
-  connection_item_expiry.rearmed(
-    handled: connection_inventory.answered(
-      session:,
+  let lost = fn(text) {
+    connection_state.told(
+      session: Session(..session, status: InWorld(holder:, entered:)),
       now:,
-      holder:,
-      entered:,
-      what:,
-      asked: "a spend",
-      outcome:,
-      saved: fn(session, answer) {
-        case answer {
-          ItemsSaved ->
-            released(
-              session:,
-              now:,
-              holder:,
-              entered:,
-              spending:,
-              release:,
-              standing:,
-            )
-          ItemsNotSaved ->
-            cancelled(
-              session:,
-              holder:,
-              entered:,
-              spending:,
-              level: step.LogWarning,
-              text: "a later login holds the character, or the item is not as the server holds it",
-            )
-          SaveRefused(constraint:) ->
-            cancelled(
-              session:,
-              holder:,
-              entered:,
-              spending:,
-              level: step.LogError,
-              text: "the store refused the change by the constraint "
-                <> constraint,
-            )
-          store.ItemMade(..)
-          | store.Bought(..)
-          | store.Sold(..)
-          | store.TurnedIn(..)
-          | store.CurrencySet(..) ->
-            connection_inventory.lost(
-              session:,
-              now:,
-              holder:,
-              entered:,
-              text: what <> ": the answer is none a spend asked for",
-            )
-        }
-      },
-    ),
-    before: entered.character.items,
-    now:,
-  )
+      reason: LostUserServer,
+      level: step.LogError,
+      text:,
+    )
+  }
+  case outcome {
+    step.Answer(FromStore(ForItems(ItemsSaved))) ->
+      released(session:, now:, holder:, entered:, spending:, release:)
+    step.Answer(FromStore(ForItems(ItemsNotSaved))) ->
+      cancelled(
+        session:,
+        holder:,
+        entered:,
+        spending:,
+        level: step.LogWarning,
+        text: "a later login holds the character, or the item is not as the server holds it",
+      )
+    step.Answer(FromStore(ForItems(SaveRefused(constraint:)))) ->
+      cancelled(
+        session:,
+        holder:,
+        entered:,
+        spending:,
+        level: step.LogError,
+        text: "the store refused the change by the constraint " <> constraint,
+      )
+    step.Answer(FromStore(ForItems(store.ItemMade(..))))
+    | step.Answer(FromStore(ForItems(store.Bought(..))))
+    | step.Answer(FromStore(ForItems(store.Sold(..))))
+    | step.Answer(FromStore(ForItems(store.TurnedIn(..))))
+    | step.Answer(FromStore(ForItems(store.CurrencySet(..))))
+    | step.Answer(FromStore(store.ForLogin(..)))
+    | step.Answer(FromStore(store.ForSelect(..)))
+    | step.Answer(FromStore(store.ForWorld(..)))
+    | step.Answer(FromStore(store.ForMove(..)))
+    | step.Answer(client_connection.FromHandOff(..))
+    | step.Answer(client_connection.FromSessions(..))
+    | step.Answer(client_connection.FromMap(..)) ->
+      lost(what <> ": the answer is none a spend asked for")
+    step.Answer(FromStore(store.Unavailable)) ->
+      lost(what <> ": the store is unavailable")
+    step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
+      lost(
+        what
+        <> ": "
+        <> client_connection.without_answer(who: "the store", outcome:),
+      )
+    step.StoppedWaiting ->
+      connection_state.stopped(
+        Session(..session, status: InWorld(holder:, entered:)),
+        now,
+      )
+  }
 }
 
-/// The spend is saved: the inventory frame, the cast the press started made at this time,
-/// adopted with the press id and its effects carried out, then what the items now held
-/// count for the objectives and, for a worn item, the gear.
+/// The spend is saved: the cast the press started made at this time, adopted with the press id; the
+/// items the character holds now, which the unit writes the inventory frame for first; the cast's
+/// effects carried out; then what the items now held count for the objectives and, for a worn
+/// item, the gear.
 fn released(
   session session: Session,
   now now: Now,
@@ -200,7 +201,6 @@ fn released(
   entered entered: world_entry.Entered,
   spending spending: item_charge.Spending,
   release release: Release,
-  standing standing: connection_inventory.Standing,
 ) -> client_connection.Handled(Session) {
   let #(cast, effects) =
     cast.item_started(cast: entered.cast, start: spending.start, now:)
@@ -210,29 +210,34 @@ fn released(
       item: spending.item,
       spend: spending.spend,
     )
-  let entered =
-    world_entry.Entered(
-      ..entered,
-      cast:,
-      character: character.State(..entered.character, items:),
+  let session =
+    Session(
+      ..session,
+      status: InWorld(holder:, entered: world_entry.Entered(..entered, cast:)),
     )
-  let session = Session(..session, status: InWorld(holder:, entered:))
-  let told = case frame {
-    Some(frame) -> [connection_state.to_client(session, frame)]
-    None -> []
-  }
+  let #(session, spent) =
+    carried(handled: connection_character.taken(
+      session:,
+      now:,
+      message: character_message.ItemsSpent(items:, frames: case frame {
+        Some(frame) -> [frame]
+        None -> []
+      }),
+    ))
   let #(session, released) = release(session, now, effects)
   let #(session, settled) = connection_objective.settled(session:, now:)
-  let assert Some(entered) = connection_state.entered_of(session.status)
-    as "the player stays in the world while the cast is released"
-  connection_inventory.regeared(
-    session:,
-    now:,
-    holder:,
-    entered:,
-    moved: list.flatten([told, released, settled]),
-    standing:,
-  )
+  Continue(session, list.flatten([spent, released, settled]))
+}
+
+/// The effects of a step of the character that asks and ends nothing.
+fn carried(
+  handled handled: client_connection.Handled(Session),
+) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+  case handled {
+    Continue(session, effects) -> #(session, effects)
+    client_connection.Asking(..) | client_connection.Done(..) ->
+      panic as "the character asked or ended the connection on the items a spend left"
+  }
 }
 
 /// The spend is not saved: the cast is cancelled with 0x7fc result 1, an outside failure

@@ -44,9 +44,7 @@ pub fn modules(owner owner: Owner) -> List(String) {
       list.map(
         [
           "interaction", "quest_turn_in", "vendor_purchase", "vendor_sale",
-          "vendor_trade", "inventory", "limited_action_set",
-          "connection/vendor_purchase", "connection/vendor_sale",
-          "connection/vendor_trade", "connection/inventory", "character_rule",
+          "vendor_trade", "inventory", "limited_action_set", "character_rule",
         ],
         fn(name) { "src/genesis_prime/game/" <> name <> ".gleam" },
       )

@@ -82,9 +82,10 @@ pub type Message {
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)
-  /// What the player holds changed in a way the connection still decides (a pickup, a
-  /// purchase, a sale, a development command's item: until 7b1): the character counts what
-  /// that opens (`objective.settle`) against the unit's `facts`.
+  /// What the player holds changed in a way the connection still decides (the spend of a
+  /// charge, a development command's quest): the character counts what that opens
+  /// (`objective.settle`) against the unit's `facts`, and gives the unit the gear the worn
+  /// items now give when that changed.
   HeldChanged(facts: shown.Facts)
   /// A timer of the character fired.
   Timer(timer: Timer)

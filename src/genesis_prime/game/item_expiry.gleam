@@ -2,7 +2,7 @@
 //// made with the moment its lifetime ends, kept with the item as `HeldItem.words.expires_at_unix_ms`
 //// (Unix milliseconds, so the countdown runs in real time, also while its owner is logged
 //// out), and removed when that moment comes. This module is the rules; the connection
-//// (genesis_prime/game/connection/item_expiry) carries them out.
+//// (genesis_prime/game/character_rule) carries them out.
 ////
 //// ```
 //// made (purchase, reward, start)  ─▶ made_at: now + lifetime, or the buyback's kept moment

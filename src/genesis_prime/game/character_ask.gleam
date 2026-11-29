@@ -11,13 +11,14 @@
 //// SavingPlace an answer of the save    ─▶ Read   (movement.saved: the lines)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ WarnsAndGoesOn   a warning, then `then` goes on
+//// MovingItem, Buying, Selling, Granting
+////             an answer of the items  ─▶ Read   (the kind's rule: saved, not saved, refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
 //// either      the server began stopping ─▶ Stopped
 ////             an answer none it asked   ─▶ NotAsked
 //// ```
 ////
-//// - **Each later kind is a row**: 7b1 adds the item moves, the buys and sells and the currency
-////   (an item move whose wait ended without an answer saves the place), 7b2 the spend, 7c2 the
-////   summon, the join and the leave.
 //// - **The settle deadline is read from this table** at part 11a: each kind's longest wait.
 
 import genesis_prime/game/dev_command
@@ -29,6 +30,7 @@ import genesis_prime/game/vendor_sale
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/step.{type LogLevel, LogWarning}
 import genesis_prime/store
+import gleam/int
 import gleam/option.{type Option}
 
 /// What a save of the player's place is for, so its answer knows what comes next.
@@ -92,8 +94,9 @@ pub type Next {
   /// There is no answer to read and the player goes on, with this line first; what follows the
   /// ask (`AfterSave`) is as if it had answered.
   WarnsAndGoesOn(level: LogLevel, text: String)
-  /// The connection ends with reason 8 and the ask's pending work is discarded: nothing more
-  /// is saved, for the store may be committing it.
+  /// The connection ends with reason 8 and the ask's pending work is discarded. The end saves
+  /// the player's place, unless the ask's own request did (a turn-in's: a later save would carry
+  /// the log from before it, and the store may be committing it).
   Lost(text: String)
   /// The server began stopping: the connection stops waiting.
   Stopped
@@ -106,28 +109,29 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case outcome {
     StoppedWaiting -> Stopped
     Answered(answer:) ->
-      case kind, answer {
-        TurningIn(..), store.ForItems(..)
-        | SavingPlace(..), store.ForMove(..)
-        -> Read(answer:)
-        MovingItem(..), _ | Buying(..), _ | Selling(..), _ | Granting(..), _ ->
-          NotAsked(text: "not built")
-        TurningIn(..), store.Unavailable ->
-          Lost(text: what(kind:) <> ": the store is unavailable")
-        SavingPlace(..), store.Unavailable ->
-          WarnsAndGoesOn(
-            level: LogWarning,
-            text: "the place was not saved: the store is unavailable",
-          )
-        TurningIn(..), store.ForLogin(..)
-        | TurningIn(..), store.ForSelect(..)
-        | TurningIn(..), store.ForWorld(..)
-        | TurningIn(..), store.ForMove(..)
-        | SavingPlace(..), store.ForLogin(..)
-        | SavingPlace(..), store.ForSelect(..)
-        | SavingPlace(..), store.ForWorld(..)
-        | SavingPlace(..), store.ForItems(..)
-        -> not_asked(kind:)
+      case answer {
+        store.Unavailable ->
+          without_answer(kind:, why: "the store is unavailable")
+        store.ForItems(..) ->
+          case kind {
+            SavingPlace(..) -> not_asked(kind:)
+            TurningIn(..)
+            | MovingItem(..)
+            | Buying(..)
+            | Selling(..)
+            | Granting(..) -> Read(answer:)
+          }
+        store.ForMove(..) ->
+          case kind {
+            SavingPlace(..) -> Read(answer:)
+            TurningIn(..)
+            | MovingItem(..)
+            | Buying(..)
+            | Selling(..)
+            | Granting(..) -> not_asked(kind:)
+          }
+        store.ForLogin(..) | store.ForSelect(..) | store.ForWorld(..) ->
+          not_asked(kind:)
       }
     Misdirected -> not_asked(kind:)
     NotRunning -> without_answer(kind:, why: "the store was not running")
@@ -138,40 +142,53 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
   }
 }
 
-/// What a turn-in is called in a line: the turn-in of its quest.
+/// What the ask is called in a line: the turn-in of its quest, the save, or the change that was
+/// not saved.
 fn what(kind kind: Kind) -> String {
   case kind {
     TurningIn(turn_in:, ..) -> quest_turn_in.not_turned_in(turn_in:)
     SavingPlace(..) -> "the save of the player's place"
-    MovingItem(..) | Buying(..) | Selling(..) | Granting(..) -> "not built"
+    MovingItem(moving:, ..) -> inventory.not_done(moving.change)
+    Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
+    Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
+    Granting(grant:) ->
+      "dev command !currency " <> int.to_string(grant.currency_type_id)
   }
 }
 
-/// An ask that ended with no answer: a turn-in is lost (the store may be committing it), and a
-/// save goes on with a warning.
+/// An ask that ended with no answer: a save goes on with a warning; any other is lost, with the
+/// player's place saved by the connection's end unless the ask's own request saved it (a
+/// turn-in's), for the store may be committing it.
 fn without_answer(kind kind: Kind, why why: String) -> Next {
   case kind {
-    TurningIn(..) -> Lost(text: what(kind:) <> ": " <> why)
     SavingPlace(..) ->
       WarnsAndGoesOn(
         level: LogWarning,
         text: "the place was not saved: " <> why,
       )
-    MovingItem(..) | Buying(..) | Selling(..) | Granting(..) ->
-      NotAsked(text: "not built")
+    TurningIn(..) | MovingItem(..) | Buying(..) | Selling(..) | Granting(..) ->
+      Lost(text: what(kind:) <> ": " <> why)
   }
 }
 
 /// An answer none this kind of ask asked for.
 fn not_asked(kind kind: Kind) -> Next {
   case kind {
-    TurningIn(..) ->
-      NotAsked(text: what(kind:) <> ": the answer is none a turn-in asked for")
     SavingPlace(..) ->
       NotAsked(
         text: "the answer is none a save of the player's place asked for",
       )
-    MovingItem(..) | Buying(..) | Selling(..) | Granting(..) ->
-      NotAsked(text: "not built")
+    TurningIn(..) ->
+      NotAsked(text: what(kind:) <> ": the answer is none a turn-in asked for")
+    MovingItem(..) -> asked_for(kind:, asked: "an item change")
+    Buying(..) -> asked_for(kind:, asked: "a buy")
+    Selling(..) -> asked_for(kind:, asked: "a sale")
+    Granting(..) -> asked_for(kind:, asked: "a currency set")
   }
+}
+
+fn asked_for(kind kind: Kind, asked asked: String) -> Next {
+  NotAsked(
+    text: what(kind:) <> ": the answer is none " <> asked <> " asked for",
+  )
 }

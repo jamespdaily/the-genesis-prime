@@ -13,9 +13,7 @@ import genesis_prime/game/character
 import genesis_prime/game/character_ask.{type AfterSave, Playing}
 import genesis_prime/game/character_rule
 import genesis_prime/game/deadline_timer
-import genesis_prime/game/dev_command
 import genesis_prime/game/held_tier
-import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
 import genesis_prime/game/level_up
 import genesis_prime/game/link as game_link
@@ -29,8 +27,6 @@ import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/tutorial.{type Chain}
 import genesis_prime/game/vendor.{type Vendors}
-import genesis_prime/game/vendor_purchase
-import genesis_prime/game/vendor_sale
 import genesis_prime/game/world_entry
 import genesis_prime/game/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/game_settings.{type GameSettings}
@@ -302,11 +298,6 @@ pub type Session {
     unhandled_channels_logged: Set(Int),
     /// The WorldZone ids already logged as having no row on this connection.
     unknown_zones_logged: Set(Int),
-    /// The reasons a request to talk to a unit or to accept or retry a quest was
-    /// declined that are already logged on this connection (genesis_prime/game/
-    /// interaction and genesis_prime/game/quest `Declined`): the first of a reason is
-    /// a warning, a repeat a debug line.
-    interaction_logged: Set(String),
     /// The number of the next whisper the connection's players make: it counts
     /// for the connection's life, so a reply to a whisper of an earlier stay in
     /// the world never meets a new whisper (genesis_prime/game/chat).
@@ -367,17 +358,13 @@ pub type Status {
   /// `InWorld` does; the shell takes no other input during the ask, so the
   /// creature's news of its unit waits until the status is `InWorld` again.
   Summoning(holder: Holder, entered: world_entry.Entered)
-  /// The player is in the world and the store is asked to move the items of the
-  /// player's 0x182 (`moving`, genesis_prime/game/inventory), whose answer is
-  /// awaited with the client's frames held. The player's place is not saved yet,
-  /// so a connection that ends in this status saves it as one in `InWorld` does;
-  /// the held items in `entered` are the ones before the move, which the answer
-  /// replaces.
-  MovingItem(
-    holder: Holder,
-    entered: world_entry.Entered,
-    moving: inventory.Moving,
-  )
+  /// The player is in the world and the store is asked to move the items of the player's
+  /// 0x182, 0x17D or 0x149, or to delete an item that ran out (the character's ask,
+  /// genesis_prime/game/character_ask `MovingItem`, which `entered.character.asking` holds), whose
+  /// answer is awaited with the client's frames held. The player's place is not saved yet, so a
+  /// connection that ends in this status saves it as one in `InWorld` does; the held items in
+  /// `entered` are the ones before the move, which the answer replaces.
+  MovingItem(holder: Holder, entered: world_entry.Entered)
   /// The player is in the world and the store is asked to save the spend of the charge the
   /// player's 0x943 uses (`spending`, genesis_prime/game/item_charge), whose answer is
   /// awaited with the client's frames and the started cast's state and effects held. The
@@ -390,33 +377,24 @@ pub type Status {
     spending: item_charge.Spending,
   )
   /// The player is in the world and the store is asked to take the price of the buy the
-  /// player's 0xBE made and to add its items (`purchase`, genesis_prime/game/vendor_purchase),
-  /// whose answer is awaited with the client's frames held. The player's place is not saved
-  /// yet, so a connection that ends in this status saves it as one in `InWorld` does; the
-  /// held items and credits in `entered` are the ones before the buy, which the answer
-  /// replaces.
-  Buying(
-    holder: Holder,
-    entered: world_entry.Entered,
-    purchase: vendor_purchase.Purchase,
-  )
-  /// The player is in the world and the store is asked to take the items the sale the
-  /// player's 0x166 or 0x167 made sells and to pay for them (`sale`,
-  /// genesis_prime/game/vendor_sale), whose answer is awaited with the client's frames
-  /// held. The player's place is not saved yet, so a connection that ends in this status
-  /// saves it as one in `InWorld` does; the held items, credits and buyback list in
-  /// `entered` are the ones before the sale, which the answer replaces.
-  Selling(holder: Holder, entered: world_entry.Entered, sale: vendor_sale.Sale)
+  /// player's 0xBE or 0xBB made, or of the items a development command gives, and to add its
+  /// items (`character_ask.Buying`), whose answer is awaited with the client's frames held. The
+  /// player's place is not saved yet, so a connection that ends in this status saves it as one in
+  /// `InWorld` does; the held items and credits in `entered` are the ones before the buy, which
+  /// the answer replaces.
+  Buying(holder: Holder, entered: world_entry.Entered)
+  /// The player is in the world and the store is asked to take the items the sale the player's
+  /// 0x166 or 0x167 made sells and to pay for them (`character_ask.Selling`), whose answer is
+  /// awaited with the client's frames held. The player's place is not saved yet, so a connection
+  /// that ends in this status saves it as one in `InWorld` does; the held items, credits and
+  /// buyback list in `entered` are the ones before the sale, which the answer replaces.
+  Selling(holder: Holder, entered: world_entry.Entered)
   /// The player is in the world and the store is asked to set a currency's total for the
-  /// development command `!currency` (`grant`, genesis_prime/game/dev_command), whose
-  /// answer is awaited with the client's frames held. The player's place is not saved yet,
-  /// so a connection that ends in this status saves it as one in `InWorld` does; the
-  /// currencies in `entered` are the ones before the command, which the answer replaces.
-  Granting(
-    holder: Holder,
-    entered: world_entry.Entered,
-    grant: dev_command.Grant,
-  )
+  /// development command `!currency` (`character_ask.Granting`), whose answer is awaited with the
+  /// client's frames held. The player's place is not saved yet, so a connection that ends in this
+  /// status saves it as one in `InWorld` does; the currencies in `entered` are the ones before
+  /// the command, which the answer replaces.
+  Granting(holder: Holder, entered: world_entry.Entered)
   /// The player is in the world and the store is asked to complete the quest the player's
   /// 0x35D turned in and to give its rewards (the character's ask, genesis_prime/game/
   /// character_ask `TurningIn`, which `entered.character.asking` holds), whose answer is awaited
@@ -536,29 +514,6 @@ pub fn to_client(
       game_link.cipher(session.linking),
     )),
   )
-}
-
-/// What one effect of a feature rule that only writes frames and log lines comes to.
-pub type Told {
-  /// A message to the client.
-  Sent(frame: Frame)
-  /// A log line of the connection.
-  Logged(level: step.LogLevel, text: String)
-}
-
-/// The connection's effects for a feature rule's effects, in order: `told` says which
-/// of the two each one is.
-pub fn told_effects(
-  session session: Session,
-  effects effects: List(effect),
-  told told: fn(effect) -> Told,
-) -> List(Effect(ConnectionEffect(Request))) {
-  list.map(effects, fn(effect) {
-    case told(effect) {
-      Sent(frame:) -> to_client(session:, inner: frame)
-      Logged(level:, text:) -> log(session:, level:, text:)
-    }
-  })
 }
 
 /// Where the connection stands when a message of the client's reaches the player's
@@ -851,16 +806,13 @@ pub fn with_entered_in_any_status(
   let status = case session.status {
     InWorld(holder:, entered:) -> InWorld(holder:, entered: change(entered))
     Summoning(holder:, entered:) -> Summoning(holder:, entered: change(entered))
-    MovingItem(holder:, entered:, moving:) ->
-      MovingItem(holder:, entered: change(entered), moving:)
+    MovingItem(holder:, entered:) ->
+      MovingItem(holder:, entered: change(entered))
     SpendingCharge(holder:, entered:, spending:) ->
       SpendingCharge(holder:, entered: change(entered), spending:)
-    Buying(holder:, entered:, purchase:) ->
-      Buying(holder:, entered: change(entered), purchase:)
-    Granting(holder:, entered:, grant:) ->
-      Granting(holder:, entered: change(entered), grant:)
-    Selling(holder:, entered:, sale:) ->
-      Selling(holder:, entered: change(entered), sale:)
+    Buying(holder:, entered:) -> Buying(holder:, entered: change(entered))
+    Granting(holder:, entered:) -> Granting(holder:, entered: change(entered))
+    Selling(holder:, entered:) -> Selling(holder:, entered: change(entered))
     TurningIn(holder:, entered:) -> TurningIn(holder:, entered: change(entered))
     SavingPlace(holder:, entered:) ->
       SavingPlace(holder:, entered: change(entered))
@@ -931,10 +883,10 @@ pub fn asking_character(
     session: Session(..session, status: case kind {
       character_ask.TurningIn(..) -> TurningIn(holder:, entered:)
       character_ask.SavingPlace(..) -> SavingPlace(holder:, entered:)
-      character_ask.MovingItem(..)
-      | character_ask.Buying(..)
-      | character_ask.Selling(..)
-      | character_ask.Granting(..) -> panic as "not built"
+      character_ask.MovingItem(..) -> MovingItem(holder:, entered:)
+      character_ask.Buying(..) -> Buying(holder:, entered:)
+      character_ask.Selling(..) -> Selling(holder:, entered:)
+      character_ask.Granting(..) -> Granting(holder:, entered:)
     }),
     now:,
     request: AskStore(request),
@@ -1067,11 +1019,11 @@ pub fn holds_a_player(
   case status {
     InWorld(holder:, entered:)
     | Summoning(holder:, entered:)
-    | MovingItem(holder:, entered:, ..)
+    | MovingItem(holder:, entered:)
     | SpendingCharge(holder:, entered:, ..)
-    | Buying(holder:, entered:, ..)
-    | Granting(holder:, entered:, ..)
-    | Selling(holder:, entered:, ..) -> Some(#(holder, entered))
+    | Buying(holder:, entered:)
+    | Granting(holder:, entered:)
+    | Selling(holder:, entered:) -> Some(#(holder, entered))
     TurningIn(..)
     | SavingPlace(..)
     | LeavingMap(..)
@@ -1172,11 +1124,11 @@ fn held_by(status: Status) -> Option(#(Holder, world_entry.Entered)) {
   case status {
     InWorld(holder:, entered:)
     | Summoning(holder:, entered:)
-    | MovingItem(holder:, entered:, ..)
+    | MovingItem(holder:, entered:)
     | SpendingCharge(holder:, entered:, ..)
-    | Buying(holder:, entered:, ..)
-    | Granting(holder:, entered:, ..)
-    | Selling(holder:, entered:, ..)
+    | Buying(holder:, entered:)
+    | Granting(holder:, entered:)
+    | Selling(holder:, entered:)
     | TurningIn(holder:, entered:)
     | SavingPlace(holder:, entered:)
     | LeavingMap(holder:, entered:, ..) -> Some(#(holder, entered))
