@@ -415,6 +415,28 @@ fn tags_of_call(expression: Expression) -> List(String) {
   }
 }
 
+/// Where each function of the module is declared and its name, in the order written.
+pub fn function_starts(module: glance.Module) -> List(#(Int, String)) {
+  module.functions
+  |> list.map(fn(definition) {
+    #(definition.definition.location.start, definition.definition.name)
+  })
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+}
+
+/// The function whose declaration is the last one that starts at or before the
+/// offset (`function_starts`), or an empty name before the first.
+pub fn enclosing(
+  functions functions: List(#(Int, String)),
+  offset offset: Int,
+) -> String {
+  functions
+  |> list.filter(fn(function) { function.0 <= offset })
+  |> list.last
+  |> result.map(fn(function) { function.1 })
+  |> result.unwrap("")
+}
+
 /// The line, counted from 1, that holds the byte at the offset.
 pub fn line_of(text text: String, byte_offset byte_offset: Int) -> Int {
   let assert [line] = lines_of(text:, byte_offsets: [byte_offset])

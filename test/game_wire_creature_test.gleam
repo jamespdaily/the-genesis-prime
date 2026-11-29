@@ -12,16 +12,15 @@ import fight_bot
 import fixture_tables
 import game_client
 import game_wire_support.{
-  beast_health_in, beast_place, dagun_attack_interval_ms, dagun_z,
+  await_settled, beast_health_in, beast_place, dagun_attack_interval_ms, dagun_z,
   enters_and_sees_the_beasts, entry_stat, finishes, holds_a_finish, index_where,
   is_near, new_player, new_player_at_level,
   on_rows_with_turrets_that_never_deflect,
   on_rows_without_paralytic_surges_recharge, press_and_fire,
-  press_until_dead_reading, read_after_the_map_and_the_creature_took_it,
-  send_play, start_with_creatures, start_with_world_data,
-  static_objects_created_in, the_dagun_and_its_map, walk_to,
-  with_world_data_on_ground, without_paralytic_surges_recharge, world_on,
-  world_with_a_beast_ahead, world_with_a_dagun_on, world_with_beasts,
+  press_until_dead_reading, read_settled, send_play, start_with_creatures,
+  start_with_world_data, static_objects_created_in, the_dagun_and_its_map,
+  walk_to, with_world_data_on_ground, without_paralytic_surges_recharge,
+  world_on, world_with_a_beast_ahead, world_with_a_dagun_on, world_with_beasts,
 }
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/connection/registry
@@ -558,12 +557,32 @@ pub fn three_ticks_reach_the_client_and_health_falls_three_times_test() -> Nil {
     clock: 100,
   )
   game_client.press_ability(game:, client_cast_id: 1, bag_index: 2, target: 0)
-  let #(taken, have) = game_client.read_until_pong(game:, have:, number: 1)
+  let #(taken, have) = read_settled(time:, game:, have:)
   driven_time.advance(time:, ms: fight_bot.paralytic_surge_cast_ms)
-  // The go strikes the Beast as the press is taken, with no timer on the way: the
-  // advance's barrier waits for the Beast's answer, the 0x7f4 it lets out and the
-  // Beast's 0x937, written before the pong.
-  let #(went, have) = game_client.read_until_pong(game:, have:, number: 2)
+  // The go strikes the Beast as the press is taken, with no timer on the way: the settled
+  // read waits for the Beast's answer, the 0x7f4 it lets out and the Beast's 0x937, and
+  // fails naming them if they are not there.
+  let #(went, have) =
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the go and the Beast's health",
+      found: fn(frames) {
+        let at_go = list.append(taken, frames)
+        beast_health_in(frames: at_go, beast: beast_unit) != []
+        && case
+          game_client.confirmed_cast_of(frames: at_go, client_cast_id: 1)
+        {
+          Ok(cast_id) ->
+            list.contains(
+              game_client.casts_in(frames: at_go),
+              game_client.CastWent(cast_id:, phase: 0),
+            )
+          Error(Nil) -> False
+        }
+      },
+    )
   let at_go = list.append(taken, went)
   let assert Ok(cast_id) =
     game_client.confirmed_cast_of(frames: at_go, client_cast_id: 1)
@@ -582,10 +601,20 @@ pub fn three_ticks_reach_the_client_and_health_falls_three_times_test() -> Nil {
   // The clock fires each tick's timer; the Beast answers the tick's strike on its own
   // process, and the barrier holds the advance until each frame it caused is written.
   let #(rounds, have) =
-    list.fold([3, 4, 5], #([], have), fn(so_far, number) {
+    list.fold([1, 2, 3], #([], have), fn(so_far, _) {
       let #(rounds, have) = so_far
       driven_time.advance(time:, ms: 2000)
-      let #(round, have) = game_client.read_until_pong(game:, have:, number:)
+      let #(round, have) =
+        await_settled(
+          time:,
+          game:,
+          have:,
+          what: "the round's tick and the Beast's health",
+          found: fn(frames) {
+            game_client.ticks_in(frames:) != []
+            && beast_health_in(frames:, beast: beast_unit) != []
+          },
+        )
       #(list.append(rounds, [round]), have)
     })
   // Each tick's crit roll is from the connection's random seed, so a tick is a
@@ -626,7 +655,7 @@ pub fn three_ticks_reach_the_client_and_health_falls_three_times_test() -> Nil {
     == []
     as "no tick timer and no timer of a cast is left on the connection once the cast has ended"
   driven_time.advance(time:, ms: 2000)
-  let #(after, _) = game_client.read_until_pong(game:, have:, number: 6)
+  let #(after, _) = read_settled(time:, game:, have:)
   assert game_client.ticks_in(frames: after) == []
     && beast_health_in(frames: after, beast: beast_unit) == []
     as "the ticks stop with the row's three: no 0x7f8 and no fall of the Beast's health 2000 ms later"
@@ -1146,14 +1175,7 @@ pub fn a_stealthed_bot_walking_into_a_daguns_ring_gets_no_aggro_and_pressing_ste
     as "opcode.0x8f5: the press enters stealth"
   // Into the ring: 9 units from the Dagun, beyond its reach of 7.
   walk_to(game:, z: dagun_z +. 9.0, clock: 100)
-  let #(walked, have) =
-    read_after_the_map_and_the_creature_took_it(
-      game:,
-      have:,
-      started:,
-      dagun:,
-      pongs: #(1, 2),
-    )
+  let #(walked, have) = read_settled(time:, game:, have:)
   let walked = game_client.fight_in(frames: walked)
   assert list.all(walked, fn(event) { !is_targeted_by(event:, unit: dagun) })
     && !list.contains(
@@ -1226,14 +1248,7 @@ pub fn a_dagun_fighting_a_bot_that_then_stealths_keeps_striking_it_and_its_lande
   // The map has told the Dagun of the bot's stealth, and the Dagun has taken it,
   // before the clock reaches its attack tick, so the tick meets the Dagun with the
   // stealth on its threat list.
-  let #(taken, have) =
-    read_after_the_map_and_the_creature_took_it(
-      game:,
-      have:,
-      started:,
-      dagun:,
-      pongs: #(1, 2),
-    )
+  let #(taken, have) = read_settled(time:, game:, have:)
   // The Dagun's attack tick, its interval after the aggro: the bot is in its reach
   // by then, and the strike's chain ends in the bot's 0x8f5 of the stealth ending.
   // A blow the bot deflects (0.05, CreatureLevel row 101) ends nothing, so the next
@@ -1326,21 +1341,12 @@ fn world_with_a_dagun(time time: driven_time.Time) -> login_support.Started {
 /// come: the bytes kept.
 fn killed_by_the_dagun(
   time time: driven_time.Time,
-  started started: login_support.Started,
   game game: game_client.Game,
   own own: Int,
-  dagun dagun: Int,
   have have: BitArray,
 ) -> BitArray {
   walk_to(game:, z: dagun_z +. 9.0, clock: 100)
-  let #(_, have) =
-    read_after_the_map_and_the_creature_took_it(
-      game:,
-      have:,
-      started:,
-      dagun:,
-      pongs: #(1, 2),
-    )
+  let #(_, have) = read_settled(time:, game:, have:)
   let #(_, have) =
     blows_until(time:, game:, have:, found: fn(frames) {
       list.contains(game_client.deaths_in(frames:), #(own, True))
@@ -1416,16 +1422,8 @@ pub fn a_bot_of_each_class_killed_by_a_planted_dagun_comes_back_by_wake_here_ove
       let #(game, entry, have) =
         a_ready_player(started:, number:, character_name:, class_id:)
       let own = game_client.unit_create_player_in(frames: entry).unit_id
-      let assert [dagun] = game_client.creatures_created_in(frames: entry)
-      let have =
-        killed_by_the_dagun(
-          time:,
-          started:,
-          game:,
-          own:,
-          dagun: dagun.unit_id,
-          have:,
-        )
+      let assert [_] = game_client.creatures_created_in(frames: entry)
+      let have = killed_by_the_dagun(time:, game:, own:, have:)
       choose(game:, own:, choice: 1)
       let #(frames, _) =
         game_client.read_until(game:, have:, found: fn(frames) {
@@ -1463,16 +1461,8 @@ pub fn a_bot_of_each_class_killed_by_a_planted_dagun_comes_back_by_wake_here_ove
   let #(game, entry, have) =
     a_ready_player(started:, number: 6, character_name: "Fay Qu", class_id: 7)
   let own = game_client.unit_create_player_in(frames: entry).unit_id
-  let assert [dagun] = game_client.creatures_created_in(frames: entry)
-  let have =
-    killed_by_the_dagun(
-      time:,
-      started:,
-      game:,
-      own:,
-      dagun: dagun.unit_id,
-      have:,
-    )
+  let assert [_] = game_client.creatures_created_in(frames: entry)
+  let have = killed_by_the_dagun(time:, game:, own:, have:)
   choose(game:, own:, choice: 2)
   let #(frames, _) =
     game_client.read_until(game:, have:, found: fn(frames) {
@@ -1529,14 +1519,7 @@ pub fn a_bot_killed_by_a_dagun_in_its_ring_is_struck_no_more_the_dagun_rests_at_
   // its home timer after the kill has no walk to wait for, and is due when the leash
   // starts it.
   walk_to(game:, z: dagun_z +. 5.0, clock: 100)
-  let #(aggro, have) =
-    read_after_the_map_and_the_creature_took_it(
-      game:,
-      have:,
-      started:,
-      dagun:,
-      pongs: #(1, 2),
-    )
+  let #(aggro, have) = read_settled(time:, game:, have:)
   // The attack tick strikes and kills, and the clock fires the home timer the leash
   // started at the same instant, each after the barrier of the one before it.
   let #(died, have) =
@@ -1556,14 +1539,7 @@ pub fn a_bot_killed_by_a_dagun_in_its_ring_is_struck_no_more_the_dagun_rests_at_
   let #(_, creature) = the_dagun_and_its_map(started:, dagun:)
   assert !creature_walks_home(creature:)
     as "the Dagun took its home timer: the clock fired it after the leash"
-  let #(settled, have) =
-    read_after_the_map_and_the_creature_took_it(
-      game:,
-      have:,
-      started:,
-      dagun:,
-      pongs: #(3, 4),
-    )
+  let #(settled, have) = read_settled(time:, game:, have:)
   let after_the_leash =
     list.drop(
       list.drop_while(
