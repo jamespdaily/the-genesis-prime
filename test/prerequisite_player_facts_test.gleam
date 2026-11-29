@@ -16,6 +16,7 @@
 ////   which has no row; no row for 99999.
 
 import character_tables
+import genesis_prime/game/character
 import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/movement
 import genesis_prime/game/world_entry
@@ -146,7 +147,7 @@ pub fn the_checker_comes_from_the_entered_player_test() -> Nil {
   let entered =
     world_entry.Entered(
       ..entered(),
-      items: [held],
+      character: character.State(..entered().character, items: [held]),
       loadout: loadout.Loadout(
         ..entered().loadout,
         abilities: [Spell4BaseId(8740), Spell4BaseId(2823)],

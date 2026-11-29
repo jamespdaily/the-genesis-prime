@@ -11,7 +11,7 @@
 ////    ─▶ quest_turn_in.completed_by_server(head) ─▶ Refused(logged once; the next is taken)
 ////                                              └▶ Asks(turn_in) ─▶ the same ask as above; the answer is `answered`'s
 //// store worker: lock_character_for_save, save_place.sql, then turn_in_rewards.sql, one transaction
-////    ─▶ TurnedIn(credits, made) ─▶ answered: entered.items, entered.currencies and entered.quests updated; then in order
+////    ─▶ TurnedIn(credits, made) ─▶ answered: entered.character.items, entered.character.currencies and entered.character.quests updated; then in order
 ////                                  0x111 reason 8 per stack made, a count change per stack grown,
 ////                                  the experience's frames (0x1ac kind 3, 0x938 and the Level news, the Base Health),
 ////                                  0x919, 0x35C {quest, 3, 0}, then the frames of the held-item objectives the reward
@@ -28,6 +28,7 @@
 //// | connection dies while TurningIn | the store finishes or rolls back; the next login loads whichever | n/a | n/a |
 
 import genesis_prime/client_connection.{Continue, FromStore}
+import genesis_prime/game/character
 import genesis_prime/game/character_state
 import genesis_prime/game/connection/experience as connection_experience
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
@@ -80,15 +81,15 @@ pub fn turn_in_message(
       message:,
       asker: connection_quest.asker(session:, entered:),
       standing: interaction.Player(
-        race_id: entered.character.race_id,
+        race_id: entered.character.loaded.race_id,
         faction:,
-        place: movement.place(state: entered.movement),
+        place: facts.place,
       ),
       facts:,
       progress: progress_of(entered:),
-      currencies: entered.currencies,
+      currencies: entered.character.currencies,
       item_proficiencies: proficiencies_of(tables:, entered:),
-      life: entered.life,
+      life: facts.life,
       tables:,
       unix_seconds: step.unix_milliseconds(now:) / 1000,
       unix_ms: step.unix_milliseconds(now:),
@@ -116,7 +117,7 @@ pub fn turn_in_message(
 /// The player's experience and level, as a turn-in reads them.
 fn progress_of(entered entered: world_entry.Entered) -> experience.Progress {
   experience.Progress(
-    experience: entered.experience,
+    experience: entered.character.experience,
     level: connection_state.level_of(entered:),
   )
 }
@@ -128,7 +129,7 @@ fn proficiencies_of(
 ) -> Int {
   character_state.item_proficiencies(
     tables:,
-    class_id: entered.character.class_id,
+    class_id: entered.character.loaded.class_id,
   )
 }
 
@@ -150,7 +151,8 @@ fn asking(
       quest_turn_in.entropy_needed(turn_in:, tables:),
     )
   let turn_in = quest_turn_in.rolled(turn_in:, tables:, entropy:)
-  let #(advanced, save_sequence) = movement.next_save(state: entered.movement)
+  let #(saves, save_sequence) =
+    character.next_save(saves: entered.character.saves)
   connection_state.ask(
     session: Session(
       ..session,
@@ -158,7 +160,10 @@ fn asking(
       interaction_logged: logged,
       status: TurningIn(
         holder:,
-        entered: world_entry.Entered(..entered, movement: advanced),
+        entered: world_entry.Entered(
+          ..entered,
+          character: character.State(..entered.character, saves:),
+        ),
         turn_in:,
       ),
     ),
@@ -166,13 +171,13 @@ fn asking(
     request: client_connection.AskStore(quest_turn_in.request(
       turn_in:,
       account_id: holder.account_id,
-      character_id: entered.character_id,
-      session_epoch: movement.session_epoch(state: entered.movement),
+      character_id: entered.character.character_id,
+      session_epoch: entered.character.saves.session_epoch,
       save_sequence:,
       place: movement.place(state: entered.movement),
       health: Some(player_life.saved_health(life: entered.life)),
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),
-      action_sets: limited_action_set.rows(saved: entered.action_sets),
+      action_sets: limited_action_set.rows(saved: entered.character.action_sets),
     )),
     before:,
   )
@@ -192,10 +197,17 @@ pub fn completing(
     Continue(session:, effects:) ->
       case connection_state.standing(session) {
         connection_state.Present(holder:, entered:) ->
-          case entered.completing {
+          case entered.character.completing {
             [] -> handled
             [quest_id, ..rest] -> {
-              let entered = world_entry.Entered(..entered, completing: rest)
+              let entered =
+                world_entry.Entered(
+                  ..entered,
+                  character: character.State(
+                    ..entered.character,
+                    completing: rest,
+                  ),
+                )
               completed(
                 session: Session(..session, status: InWorld(holder:, entered:)),
                 now:,
@@ -228,7 +240,7 @@ fn completed(
       quest_id:,
       asker: connection_quest.asker(session:, entered:),
       progress: progress_of(entered:),
-      currencies: entered.currencies,
+      currencies: entered.character.currencies,
       item_proficiencies: proficiencies_of(tables:, entered:),
       tables:,
       unix_seconds: step.unix_milliseconds(now:) / 1000,
@@ -274,8 +286,8 @@ pub fn turn_in_answered(
       case
         quest_turn_in.answered(
           turn_in:,
-          items: entered.items,
-          currencies: entered.currencies,
+          items: entered.character.items,
+          currencies: entered.character.currencies,
           answer:,
           now_unix_ms: step.unix_milliseconds(now:),
         )
@@ -288,16 +300,19 @@ pub fn turn_in_answered(
               holder:,
               entered: world_entry.Entered(
                 ..entered,
-                items:,
-                currencies:,
-                quests: turn_in.log,
+                character: character.State(
+                  ..entered.character,
+                  items:,
+                  currencies:,
+                  quests: turn_in.log,
+                ),
               ),
-              before: entered.quests,
+              before: entered.character.quests,
               turn_in:,
               rewards:,
               then:,
             ),
-            before: entered.items,
+            before: entered.character.items,
             now:,
           )
         quest_turn_in.NotSaved(effects:) -> {
@@ -357,7 +372,7 @@ fn saved(
     Continue(session, told) -> {
       let #(session, next) = next_tutorial_quest(session:, now:, turn_in:)
       let after = case connection_state.entered_of(session.status) {
-        Some(entered) -> entered.quests
+        Some(entered) -> entered.character.quests
         None -> turn_in.log
       }
       let timers =
@@ -405,8 +420,8 @@ fn next_tutorial_quest(
         True ->
           tutorial.grant(
             chain:,
-            log: entered.quests,
-            faction_id: entered.character.faction_id,
+            log: entered.character.quests,
+            faction_id: entered.character.loaded.faction_id,
             tables: session.settings.tables,
             now_ms: now.monotonic_ms,
           )
@@ -418,7 +433,10 @@ fn next_tutorial_quest(
     Some(tutorial.Granted(log:, frame:)) -> {
       let session =
         connection_state.with_entered(session:, change: fn(entered) {
-          world_entry.Entered(..entered, quests: log)
+          world_entry.Entered(
+            ..entered,
+            character: character.State(..entered.character, quests: log),
+          )
         })
       #(session, [connection_state.to_client(session, frame)])
     }

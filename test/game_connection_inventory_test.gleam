@@ -702,7 +702,7 @@ pub fn a_worn_item_move_the_store_has_not_answered_ends_the_connection_and_the_n
   let character = game_connection_support.world_character()
   let #(_, entered) =
     world_entry_support.entry(tables: character_tables.shared(), character:)
-  assert entered.gear.properties.armor == 250.0
+  assert entered.character.gear.properties.armor == 250.0
     as "the next entry builds its gear from the items the store holds: the chest is worn, so the Engineer's armor is 250"
 }
 

@@ -7,12 +7,12 @@
 //// held on the player, which a purchase reads.
 
 import genesis_prime/client_connection.{Continue}
+import genesis_prime/game/character
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/quest as connection_quest
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/interaction
-import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/quest
 import genesis_prime/game/shown.{type Facts}
@@ -36,9 +36,9 @@ pub fn interaction_message(
     interaction.take(
       asked:,
       player: interaction.Player(
-        race_id: entered.character.race_id,
+        race_id: entered.character.loaded.race_id,
         faction: faction,
-        place: movement.place(state: entered.movement),
+        place: facts.place,
       ),
       facts:,
       tables: session.settings.tables,
@@ -51,7 +51,7 @@ pub fn interaction_message(
         )
       },
       talk_targets: objective.talk_targets(
-        log: entered.quests,
+        log: entered.character.quests,
         tables: session.settings.tables,
       ),
       logged: session.interaction_logged,
@@ -61,8 +61,18 @@ pub fn interaction_message(
       ..connection_state.with_entered(session:, change: fn(entered) {
         case taken.window {
           interaction.Opens(opened:) ->
-            world_entry.Entered(..entered, vendor: Some(opened))
-          interaction.Closes -> world_entry.Entered(..entered, vendor: None)
+            world_entry.Entered(
+              ..entered,
+              character: character.State(
+                ..entered.character,
+                vendor: Some(opened),
+              ),
+            )
+          interaction.Closes ->
+            world_entry.Entered(
+              ..entered,
+              character: character.State(..entered.character, vendor: None),
+            )
           interaction.Keeps -> entered
         }
       }),
@@ -95,7 +105,7 @@ pub fn interaction_message(
           connection_state.to_client(
             session,
             connection_frames.buyback_list_frame(
-              entries: entered.buyback.entries,
+              entries: entered.character.buyback.entries,
             ),
           ),
         ])

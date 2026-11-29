@@ -24,6 +24,7 @@ import genesis_prime/client_connection.{type Request, FromMap}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/character
 import genesis_prime/game/connection/casting
 import genesis_prime/game/gear
 import genesis_prime/game/world_entry
@@ -372,12 +373,15 @@ pub fn the_wanted_list_holds_the_amp_spells_of_set_0_in_id_order_after_the_worn_
       )
     world_entry.Entered(
       ..entered,
-      gear: worn,
-      action_sets: limited_support.saved_with_amps(
-        tables:,
-        class_id:,
-        level: 10,
-        amps:,
+      character: character.State(
+        ..entered.character,
+        gear: worn,
+        action_sets: limited_support.saved_with_amps(
+          tables:,
+          class_id:,
+          level: 10,
+          amps:,
+        ),
       ),
     )
   }
@@ -522,11 +526,14 @@ fn standing_frames(
   let entered =
     world_entry.Entered(
       ..entered,
-      action_sets: limited_support.saved_with_amps(
-        tables:,
-        class_id:,
-        level: 10,
-        amps:,
+      character: character.State(
+        ..entered.character,
+        action_sets: limited_support.saved_with_amps(
+          tables:,
+          class_id:,
+          level: 10,
+          amps:,
+        ),
       ),
     )
   let wanted =

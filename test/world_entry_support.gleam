@@ -7,6 +7,7 @@ import character_tables
 import class_resource_support
 import connection_rule_support
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/character
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/objective
 import genesis_prime/game/start_place.{type Place}
@@ -361,7 +362,10 @@ pub fn rejoining(
   rejoining_from(
     entered: world_entry.Entered(
       ..entered,
-      character: Character(..entered.character, level: risen_to),
+      character: character.State(
+        ..entered.character,
+        loaded: Character(..entered.character.loaded, level: risen_to),
+      ),
     ),
   )
 }
@@ -386,7 +390,7 @@ pub fn rejoined(
   entered entered: world_entry.Entered,
 ) -> #(world_entry.Entered, List(world_entry.Effect)) {
   let tables = character_tables.shared()
-  let character = entered.character
+  let character = entered.character.loaded
   let landing =
     place_support.at(
       world_id: 426,

@@ -7,7 +7,7 @@
 //// 0x166 / 0x167 ─▶ vendor_sale.take(entered, picture, body) ─▶ Refused(0x106 code, log once per reason)   status stays InWorld
 ////                                                           └▶ Asks(sale) ─▶ AskStore(Items(SellToVendor ...))   status Selling(holder, entered, sale), frames held
 //// store worker: lock_character_for_save then sell_to_vendor.sql, one transaction
-////    ─▶ Sold(amount) ─▶ answered: entered.items, currencies and buyback updated; 0x919, then per stack 0x148 / 0x17F reason 7 and 0xBA; status InWorld; held frames replayed
+////    ─▶ Sold(amount) ─▶ answered: entered.character.items, currencies and buyback updated; 0x919, then per stack 0x148 / 0x17F reason 7 and 0xBA; status InWorld; held frames replayed
 ////                       ─▶ inventory.regeared: the worn set unchanged (every bag sale) ─▶ nothing more
 ////                                              changed (a worn item sold) ─▶ 0x933 and LookChanged to viewers, then 0x93a
 ////    ─▶ ItemsNotSaved | SaveRefused ─▶ 0x106 5 and a warning; nothing in memory changes; status InWorld
@@ -22,6 +22,7 @@
 //// | connection dies while Selling | the store finishes or rolls back on its own | n/a | n/a |
 
 import genesis_prime/client_connection.{type Answer, Asking, Continue, Done}
+import genesis_prime/game/character
 import genesis_prime/game/connection/inventory as connection_inventory
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/state.{
@@ -29,7 +30,6 @@ import genesis_prime/game/connection/state.{
 } as connection_state
 import genesis_prime/game/connection/vendor_trade
 import genesis_prime/game/interaction
-import genesis_prime/game/movement
 import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/vendor_trade as trade_rule
@@ -53,14 +53,14 @@ pub fn sale_message(
   case
     vendor_sale.take(
       asked:,
-      items: entered.items,
-      currencies: entered.currencies,
-      opened: entered.vendor,
-      life: entered.life,
+      items: entered.character.items,
+      currencies: entered.character.currencies,
+      opened: entered.character.vendor,
+      life: facts.life,
       player: interaction.Player(
-        race_id: entered.character.race_id,
+        race_id: entered.character.loaded.race_id,
         faction:,
-        place: movement.place(state: entered.movement),
+        place: facts.place,
       ),
       facts:,
       tables: session.settings.tables,
@@ -84,8 +84,8 @@ pub fn sale_message(
         request: client_connection.AskStore(vendor_sale.request(
           sale:,
           account_id: holder.account_id,
-          character_id: entered.character_id,
-          session_epoch: movement.session_epoch(state: entered.movement),
+          character_id: entered.character.character_id,
+          session_epoch: entered.character.saves.session_epoch,
         )),
         before: [],
       )
@@ -124,13 +124,21 @@ pub fn sale_answered(
         let #(items, currencies, buyback, effects) =
           vendor_sale.answered(
             sale:,
-            items: entered.items,
-            currencies: entered.currencies,
-            buyback: entered.buyback,
+            items: entered.character.items,
+            currencies: entered.character.currencies,
+            buyback: entered.character.buyback,
             answer:,
           )
         #(
-          world_entry.Entered(..entered, items:, currencies:, buyback:),
+          world_entry.Entered(
+            ..entered,
+            character: character.State(
+              ..entered.character,
+              items:,
+              currencies:,
+              buyback:,
+            ),
+          ),
           effects,
         )
       },
@@ -151,7 +159,7 @@ pub fn sale_answered(
         )
       Continue(..) | Asking(..) | Done(..) -> handled
     },
-    before: entered.items,
+    before: entered.character.items,
     now:,
   )
 }

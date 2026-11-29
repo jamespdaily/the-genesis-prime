@@ -8,6 +8,7 @@
 import ask_support
 import driven_time
 import genesis_prime/connection/frame.{type Frame, Frame}
+import genesis_prime/game/character
 import genesis_prime/game/character_creation
 import genesis_prime/game/movement
 import genesis_prime/game/start_place.{Novice, Veteran}
@@ -449,19 +450,20 @@ pub fn move_to(
   Nil
 }
 
-/// A player that entered World 3460, zone 6009, at (1.0, 2.0, 3.0), facing 0, 0, 0, as
-/// the login whose epoch is 3.
+/// A player that entered World 3460, zone 6009, at (1.0, 2.0, 3.0), facing 0, 0, 0.
 pub fn entered() -> movement.State {
-  movement.entered(
-    place: place_support.at(
-      world_id: 3460,
-      world_zone_id: 6009,
-      x: 1.0,
-      y: 2.0,
-      z: 3.0,
-    ),
-    session_epoch: epoch(number: 3),
-  )
+  movement.entered(place: place_support.at(
+    world_id: 3460,
+    world_zone_id: 6009,
+    x: 1.0,
+    y: 2.0,
+    z: 3.0,
+  ))
+}
+
+/// The saves of the login whose epoch is 3, none asked yet.
+pub fn saves() -> character.Saves {
+  character.Saves(session_epoch: epoch(number: 3), save_sequence: 0)
 }
 
 /// The body of a 0x17D that splits `count` of the stack `guid` onto a place.

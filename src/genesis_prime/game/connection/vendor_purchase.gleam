@@ -7,7 +7,7 @@
 //// 0xBE ─▶ vendor_purchase.take(entered, picture, body)   (0xBB: take_back, the same ask and answer) ─▶ Refused(0x106 code, log once per reason)   status stays InWorld
 ////                                                      └▶ Asks(purchase) ─▶ AskStore(Items(BuyFromVendor ...))   status Buying(holder, entered, purchase), frames held
 //// store worker: lock_character_for_save then buy_from_vendor.sql, one transaction
-////    ─▶ Bought(amount, made)   ─▶ answered: entered.currencies and entered.items updated; 0x919 of the currency's kind, then 0x111 / 0x17F reason 7 (16 and a 0xBD after them for a buy back); status InWorld; held frames replayed
+////    ─▶ Bought(amount, made)   ─▶ answered: entered.character.currencies and entered.character.items updated; 0x919 of the currency's kind, then 0x111 / 0x17F reason 7 (16 and a 0xBD after them for a buy back); status InWorld; held frames replayed
 ////    ─▶ ItemsNotSaved | SaveRefused(constraint) ─▶ 0x106 5 and a warning; nothing in memory changes; status InWorld
 ////    ─▶ unavailable, not running, past deadline ─▶ the connection ends, reason 8 (as an item move)
 //// a development command's `given` ─▶ the same ask at a cost of 0 after the command's own effects and its info line;
@@ -23,11 +23,11 @@
 //// | connection dies while Buying | the store finishes or rolls back; the next login loads whichever | n/a | n/a |
 
 import genesis_prime/client_connection.{type Answer, Continue}
+import genesis_prime/game/character
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/state.{type Session, Buying, Session} as connection_state
 import genesis_prime/game/connection/vendor_trade
 import genesis_prime/game/interaction
-import genesis_prime/game/movement
 import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_trade as trade_rule
@@ -52,7 +52,7 @@ pub fn purchase_message(
   facts facts: Facts,
   buy buy: vendor_purchase_message.VendorPurchase,
 ) -> client_connection.Handled(Session) {
-  let player = player_of(entered:)
+  let player = player_of(entered:, facts:)
   taken(
     session:,
     now:,
@@ -61,10 +61,10 @@ pub fn purchase_message(
     before: [],
     taken: vendor_purchase.take(
       buy:,
-      items: entered.items,
-      currencies: entered.currencies,
-      opened: entered.vendor,
-      life: entered.life,
+      items: entered.character.items,
+      currencies: entered.character.currencies,
+      opened: entered.character.vendor,
+      life: facts.life,
       player:,
       facts:,
       tables: session.settings.tables,
@@ -85,7 +85,7 @@ pub fn buy_back_message(
   facts facts: Facts,
   back back: VendorBuyback,
 ) -> client_connection.Handled(Session) {
-  let player = player_of(entered:)
+  let player = player_of(entered:, facts:)
   taken(
     session:,
     now:,
@@ -94,11 +94,11 @@ pub fn buy_back_message(
     before: [],
     taken: vendor_purchase.take_back(
       back:,
-      items: entered.items,
-      currencies: entered.currencies,
-      opened: entered.vendor,
-      buyback: entered.buyback,
-      life: entered.life,
+      items: entered.character.items,
+      currencies: entered.character.currencies,
+      opened: entered.character.vendor,
+      buyback: entered.character.buyback,
+      life: facts.life,
       player:,
       facts:,
       tables: session.settings.tables,
@@ -110,13 +110,16 @@ pub fn buy_back_message(
 }
 
 /// The player the buyer is.
-fn player_of(entered entered: world_entry.Entered) -> interaction.Player {
+fn player_of(
+  entered entered: world_entry.Entered,
+  facts facts: Facts,
+) -> interaction.Player {
   let assert Ok(faction) = shown.faction_of(entered.unit.tail.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
   interaction.Player(
-    race_id: entered.character.race_id,
+    race_id: entered.character.loaded.race_id,
     faction:,
-    place: movement.place(state: entered.movement),
+    place: facts.place,
   )
 }
 
@@ -137,8 +140,8 @@ pub fn given(
     vendor_purchase.given(
       item2_id:,
       count:,
-      items: entered.items,
-      currencies: entered.currencies,
+      items: entered.character.items,
+      currencies: entered.character.currencies,
       tables: session.settings.tables,
       now_unix_ms: step.unix_milliseconds(now:),
       logged: session.interaction_logged,
@@ -195,8 +198,8 @@ fn taken(
         request: client_connection.AskStore(vendor_purchase.request(
           purchase:,
           account_id: holder.account_id,
-          character_id: entered.character_id,
-          session_epoch: movement.session_epoch(state: entered.movement),
+          character_id: entered.character.character_id,
+          session_epoch: entered.character.saves.session_epoch,
         )),
         before:,
       )
@@ -234,19 +237,27 @@ pub fn buy_answered(
         let #(items, currencies, buyback, effects) =
           vendor_purchase.answered(
             purchase:,
-            items: entered.items,
-            currencies: entered.currencies,
-            buyback: entered.buyback,
+            items: entered.character.items,
+            currencies: entered.character.currencies,
+            buyback: entered.character.buyback,
             answer:,
             now_unix_ms: step.unix_milliseconds(now:),
           )
         #(
-          world_entry.Entered(..entered, items:, currencies:, buyback:),
+          world_entry.Entered(
+            ..entered,
+            character: character.State(
+              ..entered.character,
+              items:,
+              currencies:,
+              buyback:,
+            ),
+          ),
           effects,
         )
       },
     ),
-    before: entered.items,
+    before: entered.character.items,
     now:,
   )
 }

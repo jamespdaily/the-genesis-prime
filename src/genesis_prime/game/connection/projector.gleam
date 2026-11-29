@@ -95,7 +95,7 @@ fn placed(
   let hit_radius =
     hit_radius.of_playing(
       tables: session.settings.tables,
-      race_id: placed.character.race_id,
+      race_id: placed.character.loaded.race_id,
     )
   #(
     session,

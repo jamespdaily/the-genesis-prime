@@ -61,6 +61,7 @@ import genesis_prime/client_connection.{
   FromSessions, FromStore,
 }
 import genesis_prime/game/camp
+import genesis_prime/game/character
 import genesis_prime/game/chat
 import genesis_prime/game/connection/effects.{
   type Decided, Chats, SavesPlace, StartsQuestResetTimer, StartsSaveTimer,
@@ -228,14 +229,17 @@ fn reset_effects(
 ) -> #(world_entry.Entered, List(Decided)) {
   case
     quest_log.reset_due(
-      log: entered.quests,
+      log: entered.character.quests,
       numbers: session.settings.numbers,
       now:,
     )
   {
     quest_log.NotYet(after_ms:) -> #(entered, [StartsQuestResetTimer(after_ms:)])
     quest_log.Reset(log:, frame:, after_ms:) -> #(
-      world_entry.Entered(..entered, quests: log),
+      world_entry.Entered(
+        ..entered,
+        character: character.State(..entered.character, quests: log),
+      ),
       [ToClient(frame:), StartsQuestResetTimer(after_ms:)],
     )
   }
@@ -277,13 +281,19 @@ pub fn quest_deadline_due(
   case connection_state.in_the_world(session.status) {
     option.Some(#(holder, entered)) -> {
       let #(log, botched) =
-        quest_log.expire(log: entered.quests, now_ms: now.monotonic_ms)
+        quest_log.expire(
+          log: entered.character.quests,
+          now_ms: now.monotonic_ms,
+        )
       connection_effects.carry_out(
         session: Session(
           ..session,
           status: InWorld(
             holder:,
-            entered: world_entry.Entered(..entered, quests: log),
+            entered: world_entry.Entered(
+              ..entered,
+              character: character.State(..entered.character, quests: log),
+            ),
           ),
         ),
         now:,
@@ -327,7 +337,7 @@ fn item_expiry_started(
   list.map(
     item_expiry.timer_moved(
       before: [],
-      after: entered.items,
+      after: entered.character.items,
       now_unix_ms: step.unix_milliseconds(now:),
     ),
     connection_effects.MovesDeadlineTimer(connection_state.item_expiry_timer, _),
@@ -347,14 +357,14 @@ pub fn item_expiry_due(
     option.Some(#(holder, entered)) ->
       case
         item_expiry.due(
-          items: entered.items,
+          items: entered.character.items,
           now_unix_ms: step.unix_milliseconds(now:),
         )
       {
         [] ->
           connection_item_expiry.restarted(handled: Continue(session, []), now:)
         [item, ..] -> {
-          let moving = inventory.expiring(items: entered.items, item:)
+          let moving = inventory.expiring(items: entered.character.items, item:)
           connection_state.ask(
             session: Session(
               ..session,
@@ -364,8 +374,8 @@ pub fn item_expiry_due(
             request: client_connection.AskStore(inventory.request(
               moving:,
               account_id: holder.account_id,
-              character_id: entered.character_id,
-              session_epoch: movement.session_epoch(state: entered.movement),
+              character_id: entered.character.character_id,
+              session_epoch: entered.character.saves.session_epoch,
             )),
             before: [],
           )
@@ -483,7 +493,7 @@ fn resumed(
       list.map(
         deadline_timer.moved(
           before: option.None,
-          after: quest_log.next_deadline(log: entered.quests),
+          after: quest_log.next_deadline(log: entered.character.quests),
           now_ms: now.monotonic_ms,
         ),
         connection_effects.MovesDeadlineTimer(
@@ -952,7 +962,7 @@ fn in_the_world(
 ) -> client_connection.Handled(Session) {
   let #(updated, burst) =
     chat.entered_world(
-      chat: entered.chat,
+      chat: entered.character.chat,
       world_zone_id: start_place.world_zone_id(movement.place(entered.movement)),
       top_zones: top_zone.top_zones(session.settings.tables),
     )
@@ -962,7 +972,10 @@ fn in_the_world(
   let #(entered, reset) =
     reset_effects(
       session:,
-      entered: world_entry.Entered(..entered, chat: updated),
+      entered: world_entry.Entered(
+        ..entered,
+        character: character.State(..entered.character, chat: updated),
+      ),
       now:,
     )
   connection_effects.carry_out(
@@ -980,7 +993,7 @@ fn in_the_world(
       list.map(
         deadline_timer.moved(
           before: option.None,
-          after: quest_log.next_deadline(log: entered.quests),
+          after: quest_log.next_deadline(log: entered.character.quests),
           now_ms: now.monotonic_ms,
         ),
         connection_effects.MovesDeadlineTimer(

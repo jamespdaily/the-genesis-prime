@@ -28,6 +28,7 @@ import character_support
 import character_tables
 import connection_rule_support as support
 import experience_support
+import facts_support
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/client_connection.{
@@ -649,7 +650,7 @@ fn window_after(
         faction: shown.Dominion,
         place: connection_support.entry_place(),
       ),
-      facts: shown.facts(
+      facts: facts_support.at(
         picture: vendor_support.picture_with_walker(gap: 1.0),
         now_ms: 0,
       ),

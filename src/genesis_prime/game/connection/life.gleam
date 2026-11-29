@@ -448,8 +448,8 @@ fn leaving_for_the_holocrypt(
   let place =
     start_place.holocrypt(
       tables: session.settings.tables,
-      faction_id: entered.character.faction_id,
-      race_id: entered.character.race_id,
+      faction_id: entered.character.loaded.faction_id,
+      race_id: entered.character.loaded.race_id,
       world_id: start_place.world_id(movement.place(entered.movement)),
     )
     |> result.unwrap(entered.entered_at)

@@ -6,6 +6,7 @@
 //// (genesis_prime/game/quest_log `next_deadline`; genesis_prime/game/deadline_timer `moved`).
 
 import genesis_prime/client_connection.{type Request}
+import genesis_prime/game/character
 import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/deadline_timer
@@ -68,7 +69,7 @@ pub fn used(
     Some(entered) ->
       departures.landing(
         tables: session.settings.tables,
-        quests: quest_log.view(log: entered.quests),
+        quests: quest_log.view(log: entered.character.quests),
         creature_id: target.creature_id,
       )
   }
@@ -99,7 +100,7 @@ pub fn counted(
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
   advanced_by(session:, now:, advancing: fn(entered) {
     objective.advance(
-      log: entered.quests,
+      log: entered.character.quests,
       tables: session.settings.tables,
       event:,
       reused: session.settings.reused_unit_objectives,
@@ -121,7 +122,7 @@ pub fn advanced(
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
   advanced_by(session:, now:, advancing: fn(entered) {
     quest_advance.advance(
-      log: entered.quests,
+      log: entered.character.quests,
       tables: session.settings.tables,
       advances:,
       with:,
@@ -145,7 +146,7 @@ fn advanced_by(
       told(
         session:,
         now:,
-        before: entered.quests,
+        before: entered.character.quests,
         advanced: objective.Advanced(
           log: settled.log,
           effects: list.append(advanced.effects, settled.effects),
@@ -169,8 +170,13 @@ pub fn settled(
       told(
         session:,
         now:,
-        before: entered.quests,
-        advanced: settle(session:, entered:, log: entered.quests, now:),
+        before: entered.character.quests,
+        advanced: settle(
+          session:,
+          entered:,
+          log: entered.character.quests,
+          now:,
+        ),
       )
   }
 }
@@ -186,7 +192,7 @@ fn settle(
   objective.settle(
     log:,
     tables:,
-    items: entered.items,
+    items: entered.character.items,
     zones: prerequisite_player.of(tables:, entered:).zones,
     place: movement.place(state: entered.movement),
     shown: entered.shown,
@@ -209,7 +215,7 @@ fn told(
   advanced advanced: objective.Advanced,
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
   let held = case connection_state.entered_of(session.status) {
-    Some(entered) -> entered.buttons
+    Some(entered) -> entered.character.buttons
     None -> set.new()
   }
   let buttons =
@@ -221,23 +227,26 @@ fn told(
     connection_state.with_entered(session:, change: fn(entered) {
       world_entry.Entered(
         ..entered,
-        quests: advanced.log,
-        buttons:,
-        completing: list.fold(
-          advanced.effects,
-          entered.completing,
-          fn(queued, effect) {
-            case effect {
-              objective.CompleteByServer(quest_id:) ->
-                case list.contains(queued, quest_id) {
-                  True -> queued
-                  False -> list.append(queued, [quest_id])
-                }
-              objective.SendProgress(..)
-              | objective.SendState(..)
-              | objective.ReleaseUnit(..) -> queued
-            }
-          },
+        character: character.State(
+          ..entered.character,
+          quests: advanced.log,
+          buttons:,
+          completing: list.fold(
+            advanced.effects,
+            entered.character.completing,
+            fn(queued, effect) {
+              case effect {
+                objective.CompleteByServer(quest_id:) ->
+                  case list.contains(queued, quest_id) {
+                    True -> queued
+                    False -> list.append(queued, [quest_id])
+                  }
+                objective.SendProgress(..)
+                | objective.SendState(..)
+                | objective.ReleaseUnit(..) -> queued
+              }
+            },
+          ),
         ),
       )
     })

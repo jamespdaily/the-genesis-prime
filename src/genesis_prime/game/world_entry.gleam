@@ -145,6 +145,9 @@ import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
 import genesis_prime/game/camp
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/character.{
+  type Buyback, Buyback, Saves, State as CharacterState,
+}
 import genesis_prime/game/character_state
 import genesis_prime/game/chat
 import genesis_prime/game/client_casts
@@ -166,7 +169,6 @@ import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/strike
 import genesis_prime/game/tutorial
-import genesis_prime/game/vendor
 import genesis_prime/game/visibility
 import genesis_prime/gap
 import genesis_prime/map/message as map_message
@@ -197,7 +199,7 @@ import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type ConnectionId, type Now}
 import genesis_prime/store.{type AccountId, type Character, type CharacterId}
 import genesis_prime/table/id.{
-  type Item2Id, type PrerequisiteId, type Spell4BaseId, type UnitProperty2Id,
+  type PrerequisiteId, type Spell4BaseId, type UnitProperty2Id,
 }
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/world_map/game_number.{type GameNumbers}
@@ -286,6 +288,7 @@ pub opaque type State {
     character: Character,
     place: Place,
     movement: movement.State,
+    saves: character.Saves,
     saved_health: Option(Int),
     experience: Int,
     items: List(store.HeldItem),
@@ -344,23 +347,20 @@ pub type Joined {
   ActionSlotFault(text: String)
 }
 
-/// A player in the world: its character as the store loaded it (which a join at
-/// the Holocrypt asks the map with again), the place it entered this stay at, the
+/// A player in the world: its character and what the character holds
+/// (genesis_prime/game/character), the place it entered this stay at, the
 /// address the map issued for its join, its map, the run of the map that took it, which the
 /// rule watches as `Map(map, incarnation)`, its unit id, the
 /// origin of the map's clock (`Joined` carries it), its loadout (typed, from the
-/// tables: the abilities and the innate), its gear (what the items it holds at
-/// location 0 give: the weapon, the visuals and the properties the 0x262 carries as bits,
-/// genesis_prime/game/gear), its own 0x262 record
+/// tables: the abilities and the innate), its own 0x262 record
 /// (`Joined`'s unit, which the connection sends the players who see it), who
 /// sees it, the units its own client shows, the casts of other units its client
 /// has been sent the start of, where it stands
 /// (genesis_prime/game/movement), whether its client has sent the stay's first 0xF2, its
 /// health, shield and the creatures it fights (genesis_prime/game/player_life),
 /// and whether it is camping
-/// (genesis_prime/game/camp), its casts (genesis_prime/game/cast), the rounds of
-/// its strikes (genesis_prime/game/strike) and its chat
-/// (genesis_prime/game/chat), which the rule keeps up to date. A player that has
+/// (genesis_prime/game/camp), its casts (genesis_prime/game/cast) and the rounds of
+/// its strikes (genesis_prime/game/strike), which the rule keeps up to date. A player that has
 /// just entered is not camping, has no viewers and shows no unit: the map's
 /// `SeenBy` and `UnseenBy` keep `viewers`, the connections whose players see
 /// this one, each with its player's unit id as the map named them, the
@@ -369,56 +369,15 @@ pub type Joined {
 /// (genesis_prime/game/connection).
 pub type Entered {
   Entered(
-    character: Character,
+    /// The character the player plays and what it holds (genesis_prime/game/character).
+    character: character.State,
     entered_at: Place,
     address: UnitAddress,
-    character_id: CharacterId,
     map: MapId,
     incarnation: Int,
     unit_id: Int,
     unit: UnitCreatePlayer,
     loadout: Loadout,
-    /// The items the character holds, as the store saved them: each with its
-    /// own guid, its item2 id, where it is held and how many it stacks.
-    items: List(store.HeldItem),
-    /// What the character holds of each currency: the saved amounts, which a
-    /// purchase lowers (genesis_prime/game/vendor_purchase) and the store saves with it.
-    currencies: Currencies,
-    /// The vendor window the player has open, which a purchase is made from
-    /// (genesis_prime/game/vendor_purchase): the result of each interaction message
-    /// sets it, clears it or keeps it (genesis_prime/game/interaction.Window), and a
-    /// join of a world has none.
-    vendor: Option(vendor.Opened),
-    /// What the character has sold to vendors since it entered, which the vendor
-    /// window lists to buy back (genesis_prime/game/vendor_sale): a play starts with
-    /// none and the Holocrypt's join keeps it (`Joining`); the list is lost with the
-    /// connection, as the character's next play starts it empty.
-    buyback: Buyback,
-    /// The character's experience: the saved one, or the least of its level when
-    /// none was saved (`experience.entering`). The connection adds each kill's
-    /// credit to it (genesis_prime/game/connection/experience) and saves it with
-    /// the place.
-    experience: Int,
-    /// The quest log the character holds (genesis_prime/game/quest_log): the
-    /// connection saves it with the place and, at a play, sends it after 0x25E.
-    quests: QuestLog,
-    /// The bars the player saved in the ability builder
-    /// (genesis_prime/game/limited_action_set): a play starts with the ones the store
-    /// loaded, none for a player who never saved (the class's bar shows), and the
-    /// Holocrypt's join keeps them. The connection saves them with the place.
-    action_sets: limited_action_set.Saved,
-    /// The spell buttons the client holds for the open cast objectives of the quest log
-    /// (genesis_prime/game/objective `buttons`): what the connection last told it with
-    /// 0x176, which the next change to the log is told against.
-    buttons: Set(objective.Button),
-    /// The quests the server completes for the player once the connection is back in the
-    /// world, each once, in the order they became Achieved or were found Achieved at the
-    /// play's entry (genesis_prime/game/connection/quest_turn_in `completing`).
-    completing: List(Int),
-    /// What the worn items give (genesis_prime/game/gear): the connection works it out
-    /// again after each change of a worn item and keeps it with the unit, the look and
-    /// the properties it gave them.
-    gear: Gear,
     clock_origin_ms: Int,
     viewers: Dict(UnitAddress, player_address.Viewer),
     shown: shown.Picture,
@@ -450,7 +409,6 @@ pub type Entered {
     camp: camp.Camp,
     cast: cast_state.State,
     strike: strike.State,
-    chat: chat.Chat,
     /// The visibility prerequisites of the world that fail for the player, as the
     /// join named them and the connection's end-of-step check last told its map
     /// (genesis_prime/game/connection/visibility_check): a change from this set is
@@ -460,29 +418,6 @@ pub type Entered {
     /// (genesis_prime/game/departures), kept from the end of its cast until the move
     /// begins; none otherwise.
     departing: Option(Place),
-  )
-}
-
-/// What a character has sold to vendors since it entered, newest last: the id the
-/// next sale gets, which the client names an entry by, and each entry.
-pub type Buyback {
-  Buyback(next_id: Int, entries: List(BuybackEntry))
-}
-
-/// One sale on the buyback list: the id the client names it by, the Item2 sold,
-/// how many were sold, the words the sold stack held (the entry carries the random-stat word
-/// to the client, and a buy back gives the item all of them again: the countdown of a timed
-/// item does not stop while it is on the list) and what the vendor paid for them all:
-/// `amount` of the currency `currency_type_id` (a CurrencyType row's id), before the
-/// currency's cap.
-pub type BuybackEntry {
-  BuybackEntry(
-    buyback_id: Int,
-    item2_id: Item2Id,
-    quantity: Int,
-    words: store.ItemWords,
-    currency_type_id: Int,
-    amount: Int,
   )
 }
 
@@ -950,7 +885,7 @@ fn joining_a_play(
       quests: quest_log.view(log: quests),
       place: saved_place,
     )
-  let movement = movement.entered(place:, session_epoch:)
+  let movement = movement.entered(place:)
   case
     experience.entering(
       tables:,
@@ -977,6 +912,7 @@ fn joining_a_play(
           character:,
           place:,
           movement:,
+          saves: Saves(session_epoch:, save_sequence: 0),
           saved_health:,
           experience:,
           items:,
@@ -1024,6 +960,7 @@ pub fn joined(
       character:,
       place:,
       movement:,
+      saves:,
       saved_health:,
       experience:,
       items:,
@@ -1128,25 +1065,40 @@ pub fn joined(
             )
           Ok(InTheWorld(
             entered: Entered(
-              character:,
+              character: CharacterState(
+                loaded: character,
+                character_id: character.character_id,
+                items:,
+                currencies:,
+                vendor: None,
+                buyback:,
+                experience:,
+                quests:,
+                action_sets:,
+                buttons:,
+                completing:,
+                gear: worn,
+                chat: chat.new(
+                  speaker: chat_tell.Speaker(
+                    realm_id:,
+                    character_id: character_id_number,
+                    name: character.name,
+                    faction_id: character.faction_id,
+                    unit_id:,
+                    map:,
+                    incarnation:,
+                  ),
+                  next_whisper:,
+                ),
+                saves:,
+              ),
               entered_at: place,
               address:,
-              character_id: character.character_id,
               map:,
               incarnation:,
               unit_id:,
               unit:,
               loadout:,
-              items:,
-              currencies:,
-              vendor: None,
-              buyback:,
-              experience:,
-              quests:,
-              action_sets:,
-              buttons:,
-              completing:,
-              gear: worn,
               clock_origin_ms:,
               viewers: dict.new(),
               shown: dict.new(),
@@ -1163,18 +1115,6 @@ pub fn joined(
               camp: camp.none(),
               cast: cast_state.new(),
               strike: strike.new(),
-              chat: chat.new(
-                speaker: chat_tell.Speaker(
-                  realm_id:,
-                  character_id: character_id_number,
-                  name: character.name,
-                  faction_id: character.faction_id,
-                  unit_id:,
-                  map:,
-                  incarnation:,
-                ),
-                next_whisper:,
-              ),
               hidden:,
               departing: None,
             ),
@@ -1509,18 +1449,19 @@ pub fn rejoining(
   visibility visibility: Dict(Int, List(Prerequisite)),
 ) -> #(State, List(Effect)) {
   joining(
-    character: entered.character,
+    character: entered.character.loaded,
     place:,
     movement: movement.placed(state: entered.movement, place:),
+    saves: entered.character.saves,
     saved_health: health,
-    experience: entered.experience,
-    items: entered.items,
-    currencies: entered.currencies,
-    quests: entered.quests,
-    action_sets: limited_action_set.rows(saved: entered.action_sets),
-    buyback: entered.buyback,
+    experience: entered.character.experience,
+    items: entered.character.items,
+    currencies: entered.character.currencies,
+    quests: entered.character.quests,
+    action_sets: limited_action_set.rows(saved: entered.character.action_sets),
+    buyback: entered.character.buyback,
     connection:,
-    entry: InWorldEntry(completing: entered.completing, told:),
+    entry: InWorldEntry(completing: entered.character.completing, told:),
     tables:,
     visibility:,
   )
@@ -1534,6 +1475,7 @@ fn joining(
   character character: Character,
   place place: Place,
   movement movement: movement.State,
+  saves saves: character.Saves,
   saved_health saved_health: Option(Int),
   experience experience: Int,
   items items: List(store.HeldItem),
@@ -1562,6 +1504,7 @@ fn joining(
       character:,
       place:,
       movement:,
+      saves:,
       saved_health:,
       experience:,
       items:,

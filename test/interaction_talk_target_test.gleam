@@ -27,6 +27,7 @@
 //// and Creature2 73604 (faction 171) is the creature of quest 10528's type 3 objective 21326.
 
 import character_tables
+import facts_support
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/game/interaction.{Closes, Offered, OpenDialog, TalkedTo}
@@ -148,7 +149,7 @@ fn taken_in(
       faction: shown.Exile,
       place: connection_support.entry_place(),
     ),
-    facts: shown.facts(picture:, now_ms: 0),
+    facts: facts_support.at(picture:, now_ms: 0),
     tables:,
     vendors: vendor_support.stocking(creature_ids: []),
     offers: fn(_) { offer },

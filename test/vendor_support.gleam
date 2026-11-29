@@ -6,6 +6,7 @@ import character_tables
 import game_connection_support as connection_support
 import genesis_prime/client_connection.{type Answer, type Request, FromStore}
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/character
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/shown
@@ -13,7 +14,6 @@ import genesis_prime/game/start_place
 import genesis_prime/game/vendor.{type Vendors, ItemRow, VendorRow}
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/vendor_trade.{type Effect, Log, Refuse, Send}
-import genesis_prime/game/world_entry
 import genesis_prime/message/item_place
 import genesis_prime/shared/creature_combat.{Hostile}
 import genesis_prime/shared/creature_path
@@ -248,13 +248,13 @@ pub fn frames(effects effects: List(Effect)) -> List(Frame) {
 pub fn buyback_listing(
   first_id first_id: Int,
   count count: Int,
-) -> world_entry.Buyback {
-  world_entry.Buyback(
+) -> character.Buyback {
+  character.Buyback(
     next_id: first_id + count,
     entries: list.map(
       number_support.counting(from: first_id, count:),
       fn(buyback_id) {
-        world_entry.BuybackEntry(
+        character.BuybackEntry(
           buyback_id:,
           item2_id: id.Item2Id(14_838),
           quantity: 1,

@@ -29,10 +29,12 @@
 
 import character_intent_support
 import character_tables
+import facts_support
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/connection/encrypted_frame
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/character.{Buyback, BuybackEntry}
 import genesis_prime/game/connection/frames
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction.{Player}
@@ -41,7 +43,6 @@ import genesis_prime/game/shown
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_sale.{type Taken, Asks, Refused, Sale, SoldItem}
 import genesis_prime/game/vendor_trade.{type Effect, Log, Refuse}
-import genesis_prime/game/world_entry.{Buyback, BuybackEntry}
 import genesis_prime/message/buyback_added
 import genesis_prime/message/buyback_entry
 import genesis_prime/message/buyback_removed
@@ -204,7 +205,7 @@ fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
       faction: shown.Dominion,
       place: connection_support.entry_place(),
     ),
-    facts: shown.facts(picture: scene.picture, now_ms: 0),
+    facts: facts_support.at(picture: scene.picture, now_ms: 0),
     tables: scene.tables,
     vendors: scene.vendors,
     logged: scene.logged,
@@ -435,7 +436,7 @@ pub fn selling_a_whole_stack_removes_it_pays_the_shown_price_and_adds_a_buyback_
   assert currency.credits(currencies: held_credits) == 1105
   assert buyback
     == Buyback(next_id: 4, entries: [
-      world_entry.BuybackEntry(
+      character.BuybackEntry(
         buyback_id: 3,
         item2_id: Item2Id(14_838),
         quantity: 7,
@@ -508,7 +509,7 @@ pub fn selling_part_of_a_stack_lowers_its_count_and_pays_for_the_part_sold_test(
   assert currency.credits(currencies: held_credits) == 102
   assert buyback.entries
     == [
-      world_entry.BuybackEntry(
+      character.BuybackEntry(
         buyback_id: 1,
         item2_id: Item2Id(20_791),
         quantity: 2,
@@ -845,7 +846,7 @@ pub fn a_sale_at_the_credit_cap_still_sells_and_its_entry_keeps_the_full_price_t
   )
   assert buyback.entries
     == [
-      world_entry.BuybackEntry(
+      character.BuybackEntry(
         buyback_id: 1,
         item2_id: Item2Id(14_838),
         quantity: 3,
@@ -1149,7 +1150,7 @@ pub fn selling_a_worn_item_removes_it_with_0x148_reason_vendor_and_adds_a_buybac
   )
   assert buyback.entries
     == [
-      world_entry.BuybackEntry(
+      character.BuybackEntry(
         buyback_id: 1,
         item2_id: Item2Id(13_176),
         quantity: 1,
@@ -1245,7 +1246,7 @@ pub fn selling_an_item_priced_in_glory_pays_its_row_amount_in_glory_and_its_entr
   )
   assert buyback.entries
     == [
-      world_entry.BuybackEntry(
+      character.BuybackEntry(
         buyback_id: 1,
         item2_id: Item2Id(16_053),
         quantity: 1,
@@ -1559,16 +1560,16 @@ fn list_changes(effects effects: List(Effect)) -> List(#(Int, Bool)) {
   })
 }
 
-fn entry_ids(buyback buyback: world_entry.Buyback) -> List(Int) {
+fn entry_ids(buyback buyback: character.Buyback) -> List(Int) {
   list.map(buyback.entries, fn(entry) { entry.buyback_id })
 }
 
 /// A sale of `stacks` stacks answered with the buyback list held to `cap` entries.
 fn sold_within(
   cap cap: Int,
-  buyback buyback: world_entry.Buyback,
+  buyback buyback: character.Buyback,
   stacks stacks: Int,
-) -> #(world_entry.Buyback, List(Effect)) {
+) -> #(character.Buyback, List(Effect)) {
   let #(sale, answer) = vendor_support.sale_of_stacks(stacks:)
   let #(_, _, buyback, effects) =
     vendor_sale.answered_within(
@@ -1639,9 +1640,9 @@ pub fn a_sale_past_the_buyback_cap_drops_the_oldest_entries_and_sends_a_0xbd_for
 /// applies each 0xBA (appends) and 0xBD (removes the id) the sale sent, in order.
 fn after_sale(
   cap cap: Int,
-  state state: #(world_entry.Buyback, List(Int)),
+  state state: #(character.Buyback, List(Int)),
   stacks stacks: Int,
-) -> #(world_entry.Buyback, List(Int)) {
+) -> #(character.Buyback, List(Int)) {
   let #(buyback, client) = state
   let #(buyback, effects) = sold_within(cap:, buyback:, stacks:)
   #(

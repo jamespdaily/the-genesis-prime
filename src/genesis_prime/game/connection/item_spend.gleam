@@ -34,6 +34,7 @@ import genesis_prime/client_connection.{type Answer, type Request, Continue}
 import genesis_prime/game/cast
 import genesis_prime/game/cast/frame as cast_frame
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/character
 import genesis_prime/game/connection/inventory as connection_inventory
 import genesis_prime/game/connection/item_expiry as connection_item_expiry
 import genesis_prime/game/connection/objective as connection_objective
@@ -42,7 +43,6 @@ import genesis_prime/game/connection/state.{
 } as connection_state
 import genesis_prime/game/inventory
 import genesis_prime/game/item_charge
-import genesis_prime/game/movement
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/cast_result
@@ -76,7 +76,7 @@ pub fn started(
 ) -> client_connection.Handled(Session) {
   let tables = session.settings.tables
   let assert Ok(item) =
-    inventory.held_at(items: entered.items, place: press.place)
+    inventory.held_at(items: entered.character.items, place: press.place)
     as "the cast rule started the press on the item held at its place"
   let assert Ok(max_charges) =
     item_property.max_charges(tables:, item2_id: item.item2_id.value)
@@ -91,8 +91,8 @@ pub fn started(
       spend:,
       item:,
       account_id: holder.account_id,
-      character_id: entered.character_id,
-      session_epoch: movement.session_epoch(state: entered.movement),
+      character_id: entered.character.character_id,
+      session_epoch: entered.character.saves.session_epoch,
     )
   {
     None -> {
@@ -185,7 +185,7 @@ pub fn answered(
         }
       },
     ),
-    before: entered.items,
+    before: entered.character.items,
     now:,
   )
 }
@@ -206,11 +206,16 @@ fn released(
     cast.item_started(cast: entered.cast, start: spending.start, now:)
   let #(items, frame) =
     item_charge.spent(
-      items: entered.items,
+      items: entered.character.items,
       item: spending.item,
       spend: spending.spend,
     )
-  let entered = world_entry.Entered(..entered, items:, cast:)
+  let entered =
+    world_entry.Entered(
+      ..entered,
+      cast:,
+      character: character.State(..entered.character, items:),
+    )
   let session = Session(..session, status: InWorld(holder:, entered:))
   let told = case frame {
     Some(frame) -> [connection_state.to_client(session, frame)]

@@ -5,6 +5,7 @@
 
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/character
 import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor.{type Vendor}
@@ -781,7 +782,7 @@ fn vendor_items_message(message: VendorItems) -> Frame {
 /// 0xbc with the player's whole buyback list, oldest first, which the client's vendor window
 /// reads after the stock and which replaces the list the client holds (`opcode.0xbc`).
 pub fn buyback_list_frame(
-  entries entries: List(world_entry.BuybackEntry),
+  entries entries: List(character.BuybackEntry),
 ) -> Frame {
   let body =
     bit_stream.must(

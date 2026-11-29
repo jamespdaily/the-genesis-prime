@@ -91,6 +91,9 @@
 
 import genesis_prime/connection/encrypted_frame
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/character.{
+  type Buyback, type BuybackEntry, Buyback, BuybackEntry,
+}
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
@@ -100,9 +103,6 @@ import genesis_prime/game/shown.{type Facts}
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_trade.{
   type Effect, type Refusal, Declined, NoItemRow, Refuse, Send,
-}
-import genesis_prime/game/world_entry.{
-  type Buyback, type BuybackEntry, Buyback, BuybackEntry,
 }
 import genesis_prime/gap
 import genesis_prime/message/bit_stream
@@ -385,7 +385,7 @@ fn in_range(
   tables tables: table_store.Tables,
 ) -> Bool {
   let assert Ok(shown.Creature(talkable: shown.Talkable(place:, hit_radius:, ..))) =
-    dict.get(facts, window.unit_id)
+    dict.get(facts.units, window.unit_id)
     as "vendor_trade.opened passed, so the vendor's unit is a shown creature"
   interaction.within(
     player:,

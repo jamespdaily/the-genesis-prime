@@ -37,13 +37,13 @@
 
 import character_intent_support
 import character_tables
+import facts_support
 import fixture_tables
 import genesis_prime/game/interaction
 import genesis_prime/game/quest.{
   type Asker, type Taken, Acceptable, Asker, SendState,
 }
 import genesis_prime/game/quest_log
-import genesis_prime/game/shown
 import genesis_prime/message/interaction_request.{InteractionRequest}
 import genesis_prime/message/quest_abandon.{QuestAbandon}
 import genesis_prime/message/quest_accept
@@ -57,7 +57,6 @@ import genesis_prime/store.{type HeldItem, type QuestRow, HeldItem}
 import genesis_prime/table/id.{Item2Id, Quest2Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/quest2
-import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option
@@ -95,7 +94,7 @@ fn took(
     asked: character_intent_support.quest(message_id:, body:),
     asker: asker,
     standing: quest_request_support.standing(),
-    facts: dict.new(),
+    facts: facts_support.none(),
     tables: character_tables.shared(),
     now_ms: 0,
     logged: set.new(),
@@ -589,7 +588,7 @@ fn talked_to_walker_again(
       body: body,
     ),
     player: quest_request_support.standing(),
-    facts: shown.facts(
+    facts: facts_support.at(
       picture: vendor_support.picture_with_walker(gap: 1.0),
       now_ms: 0,
     ),

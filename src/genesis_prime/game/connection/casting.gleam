@@ -256,7 +256,7 @@ pub fn item_use_message(
       press:,
       caster:,
       held_at: fn(place) {
-        inventory.held_at(items: entered.items, place:)
+        inventory.held_at(items: entered.character.items, place:)
         |> result.map(fn(held) {
           cast_state.ItemAtPlace(
             item2_id: held.item2_id,
@@ -340,7 +340,9 @@ pub fn shortcut_message(
       press:,
       caster:,
       shortcuts: connection_state.shortcut_spells_of(session:),
-      held: set.map(entered.buttons, fn(button) { button.spell4_id.value }),
+      held: set.map(entered.character.buttons, fn(button) {
+        button.spell4_id.value
+      }),
       activations: connection_state.activations_of(session:),
       target_of:,
       in_cast_group: fn(group, unit_id) {
@@ -392,7 +394,7 @@ fn world_cast(
       tables:,
       picture: entered.shown,
       player: interaction.Player(
-        race_id: entered.character.race_id,
+        race_id: entered.character.loaded.race_id,
         faction:,
         place: movement.place(state: entered.movement),
       ),
@@ -935,14 +937,14 @@ pub fn caster_of(
   entered entered: world_entry.Entered,
 ) -> cast_state.Caster {
   let life = entered.life
-  let level = entered.character.level
+  let level = entered.character.loaded.level
   cast_state.Caster(
     unit_id: entered.unit_id,
     place: movement.place(entered.movement),
     abilities: ability_book.bag(loadout: entered.loadout, level:),
     book: ability_book.book(tables:, loadout: entered.loadout, level:),
     surge_spell: spell_surge.spell(tables:),
-    weapon: entered.gear.weapon,
+    weapon: entered.character.gear.weapon,
     players_in_sight: player_address.in_sight(
       viewers: entered.viewers,
       picture: entered.shown,
@@ -953,7 +955,7 @@ pub fn caster_of(
     ),
     hit_radius: hit_radius.of_playing(
       tables:,
-      race_id: entered.character.race_id,
+      race_id: entered.character.loaded.race_id,
     ),
     pvp_flagged: int.bitwise_and(entered.unit.pvp_flags, 1) == 1,
     group_id: entered.unit.group_id,
@@ -1070,7 +1072,7 @@ fn amp_wanted(
   wanted_from(
     sources: list.map(
       limited_action_set.held_amps(
-        saved: entered.action_sets,
+        saved: entered.character.action_sets,
         set: limited_action_set.set_number(set: limited_action_set.first_set()),
       ),
       fn(id) {
@@ -1151,7 +1153,7 @@ pub fn wanted_of(
   let #(innate, warnings) = standing_wanted(entered:, plans:)
   let #(worn, worn_left_out) =
     worn_wanted(
-      gear: entered.gear,
+      gear: entered.character.gear,
       tables:,
       equip_plans: spell_plan.standing_plans(tables),
     )
@@ -1808,7 +1810,7 @@ fn creature_thrown(
       place: movement.place(entered.movement),
       radius: hit_radius.of_playing(
         tables: session.settings.tables,
-        race_id: entered.character.race_id,
+        race_id: entered.character.loaded.race_id,
       ),
     )
   #(
@@ -2010,7 +2012,7 @@ fn attacker_of(
     move_seq: session.move_seq,
     hit_radius: hit_radius.of_playing(
       tables: session.settings.tables,
-      race_id: entered.character.race_id,
+      race_id: entered.character.loaded.race_id,
     ),
     faction:,
     stats: stats_of(tables: session.settings.tables, entered:),
