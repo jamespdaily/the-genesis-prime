@@ -233,6 +233,7 @@ genesis_prime/shared/quest_view shared
 genesis_prime/shared/random_stat_word shared
 genesis_prime/shared/rating shared
 genesis_prime/shared/server_proxy shared
+genesis_prime/shared/shield shared
 genesis_prime/shared/sight shared
 genesis_prime/shared/spell_area shared
 genesis_prime/shared/spell_effect shared

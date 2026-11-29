@@ -115,25 +115,53 @@ pub fn battle_beast(number number: Int, x x: Float) -> Spawn {
 /// carries and whose `combat` is what `beast_combat` states by hand.
 pub fn loaded_beast() -> Spawn {
   database_support.once("spawn_support_loaded_beast", fn() {
-    let assert Ok(beast) =
-      spawn.summoned(
-        checks: summon_checks(),
-        summoned: Summoned(
-          id: SpawnId(-1),
-          creature_id: Creature2Id(73_464),
-          level: option.None,
-          place: place_support.at(
-            world_id: 3460,
-            world_zone_id: warfare_woods,
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-          ),
-        ),
-      )
-      as "the Virtual Battle Beast passes the summon checks over the client's committed rows"
-    beast
+    loaded(creature_id: 73_464, level: 1)
   })
+}
+
+/// The summon of Creature2 `creature_id` at `level` as the load builds it from the client's
+/// committed rows, at the Beast's place: its `bases` and `context` are the creature's own,
+/// from its row and level.
+pub fn loaded(creature_id creature_id: Int, level level: Int) -> Spawn {
+  loaded_over(checks: summon_checks(), creature_id:, level:)
+}
+
+/// The Megatech Battlebot (Creature2 24099) at level 3 as the live sighting showed it: 357
+/// health, the world database's recorded value (`world_data.spawn_health`), and a maximum shield
+/// of 58 (`creature.shield_max`), as spawn 1.
+pub fn megatech_battlebot() -> Spawn {
+  Spawn(
+    ..loaded(creature_id: 24_099, level: 3),
+    id: SpawnId(1),
+    health: 357,
+    health_source: unit_fields.Recorded,
+  )
+}
+
+/// The same over the checks of other tables.
+pub fn loaded_over(
+  checks checks: spawn.SummonChecks,
+  creature_id creature_id: Int,
+  level level: Int,
+) -> Spawn {
+  let assert Ok(creature) =
+    spawn.summoned(
+      checks:,
+      summoned: Summoned(
+        id: SpawnId(-1),
+        creature_id: Creature2Id(creature_id),
+        level: option.Some(level),
+        place: place_support.at(
+          world_id: 3460,
+          world_zone_id: warfare_woods,
+          x: 0.0,
+          y: 0.0,
+          z: 0.0,
+        ),
+      ),
+    )
+    as "the creature passes the summon checks over the client's committed rows"
+  creature
 }
 
 /// The spawn numbered `number` of Dorian Walker, standing at `place`: Creature2

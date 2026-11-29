@@ -102,6 +102,7 @@ import genesis_prime/shared/hit_radius
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/rating.{type Formulas}
+import genesis_prime/shared/shield.{type Regeneration, Regeneration}
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_effect
 import genesis_prime/shared/spell_plan.{type PlanError, type Spell}
@@ -271,10 +272,16 @@ pub type AttackEffect {
   AttackEffect(blow: hit.Blow, formula: damage.Formula)
 }
 
-/// A creature's values that its properties set: what it brings to a fight, and its
-/// maximum health.
+/// A creature's values that its properties set: what it brings to a fight, its maximum
+/// health, its maximum shield (property 41 cut to a whole number, 0 for a creature with none)
+/// and the numbers the shield refills by (176 to 178).
 pub type CreatureValues {
-  CreatureValues(combat: Combat, max_health: Int)
+  CreatureValues(
+    combat: Combat,
+    max_health: Int,
+    max_shield: Int,
+    regeneration: Regeneration,
+  )
 }
 
 /// The creature's combat values and maximum health from its current `properties`, by
@@ -328,7 +335,9 @@ pub fn values_of(
         formulas:,
         level: spawn.level,
         value:,
-        shield_mitigation_max: 0.0,
+        shield_mitigation_max: value(
+          unit_properties.shield_mitigation_max.value,
+        ),
       ),
       attack: worked(combat.attack, effects),
       alternates: list.map2(combat.alternates, alternate_effects, worked),
@@ -347,6 +356,14 @@ pub fn values_of(
     max_health: int.max(
       1,
       float.truncate(value(unit_properties.base_health.value)),
+    ),
+    max_shield: shield.maximum_of(property: value(
+      unit_properties.shield_capacity_max.value,
+    )),
+    regeneration: Regeneration(
+      percent: value(unit_properties.shield_regen_percent.value),
+      reboot_ms: float.round(value(unit_properties.shield_reboot_time.value)),
+      tick_ms: float.round(value(unit_properties.shield_tick_time.value)),
     ),
   )
 }
@@ -1300,7 +1317,9 @@ fn combat_of(
         formulas:,
         level:,
         value:,
-        shield_mitigation_max: 0.0,
+        shield_mitigation_max: value(
+          unit_properties.shield_mitigation_max.value,
+        ),
       ),
       attack:,
       alternates: list.map(alternates, fn(alternate) { alternate.0 }),

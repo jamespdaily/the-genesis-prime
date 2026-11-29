@@ -110,9 +110,22 @@ import world_watch_support
 
 /// A world of one Battle Beast at x 0 whose creatures stop on the short times.
 fn one_beast(time time: driven_time.Time, respawn_ms respawn_ms: Int) -> World {
+  one_creature(
+    time:,
+    spawn: spawn_support.battle_beast(number: 1, x: 0.0),
+    respawn_ms:,
+  )
+}
+
+/// A world with the one spawn `spawn`.
+fn one_creature(
+  time time: driven_time.Time,
+  spawn spawn: spawn.Spawn,
+  respawn_ms respawn_ms: Int,
+) -> World {
   world_support.start(
     time:,
-    spawns: [spawn_support.battle_beast(number: 1, x: 0.0)],
+    spawns: [spawn],
     respawn_ms:,
     idle_stop_ms: world_watch_support.idle_stop_ms,
     sweep_ms: world_watch_support.sweep_ms,
@@ -780,11 +793,42 @@ pub fn a_players_max_health_spell_takes_its_share_of_a_real_creatures_health_tes
   world_support.stop(world:)
 }
 
-pub fn a_creature_struck_dead_is_answered_shown_dead_and_stands_again_after_its_kinds_respawn_time_test() -> Nil {
-  use <- owned_test.run(30_000)
-  let respawn_ms = 150
+/// What a connection is told of a creature's shield (0x938 of stat 20), from its peer news.
+fn shield_told(message: Message) -> Result(Int, Nil) {
+  case message {
+    ForUnit(sent: SentByPeer(PeerNews(news: unit_news.Shield(shield:), ..)), ..) ->
+      Ok(shield)
+    ForUnit(..)
+    | client_connection.SentBySessions(..)
+    | client_connection.SentByChat(..) -> Error(Nil)
+  }
+}
+
+/// What a connection is told of a creature's health (0x937), from its peer news.
+fn health_told(message: Message) -> Result(Int, Nil) {
+  case message {
+    ForUnit(
+      sent: SentByPeer(PeerNews(news: unit_news.Health(health:, ..), ..)),
+      ..,
+    ) -> Ok(health)
+    ForUnit(..)
+    | client_connection.SentBySessions(..)
+    | client_connection.SentByChat(..) -> Error(Nil)
+  }
+}
+
+pub fn a_creature_appears_with_its_shield_and_a_blow_tells_the_shield_before_the_health_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Creature2 24099 at level 3, the Megatech Battlebot of the live sighting: 357 health and a
+  // maximum shield of 58 (`creature.shield_max`), so its 0x262 holds stat 20 at 58, which the
+  // client otherwise starts at 0.
   let time = driven_time.new()
-  let world = one_beast(time:, respawn_ms:)
+  let world =
+    one_creature(
+      time:,
+      spawn: spawn_support.megatech_battlebot(),
+      respawn_ms: 60_000,
+    )
   let run = world_watch_support.started(world)
   let received = world_support.connection(world:, id: 1)
   let _player = world_watch_support.join(run:, connection: 1)
@@ -794,6 +838,18 @@ pub fn a_creature_struck_dead_is_answered_shown_dead_and_stands_again_after_its_
       what: "the creature's 0x262",
       wanted: world_watch_support.appearance,
     )
+  assert unit_fields.stat(tail: first.tail, stat_id: 20) == Ok(58)
+    && unit_fields.stat(tail: first.tail, stat_id: 0) == Ok(357)
+    as "the viewer's 0x262 holds the full shield and the full health"
+  // `Nameplates.lua` 982 to 1070 (`ui.nameplate_shield_bar`): the health part of the bar is
+  // 357 / (357 + 58) and, as the shield part 58 / 415 is under 0.2, its end moves left by the
+  // difference; with stat 20 at 58 the shield part is full, so a full creature shows 0.80.
+  let health_part = 357.0 /. 415.0
+  let shield_part = 58.0 /. 415.0
+  assert shield_part <. 0.2
+    && float.absolute_value(health_part -. { 0.2 -. shield_part } -. 0.8)
+    <. 0.005
+    as "the nameplate's health bar ends at about 0.80 of the bar"
   let _found =
     world_watch_support.creature_pid(
       time:,
@@ -807,10 +863,10 @@ pub fn a_creature_struck_dead_is_answered_shown_dead_and_stands_again_after_its_
     unit_id: first.unit_id,
     life: 2,
     damage_type: 3,
-    damage: 60,
+    damage: 100,
     cast_id: 1,
   )
-  let answer =
+  let answered =
     world_watch_support.next(
       received:,
       what: "the answer to the strike",
@@ -824,29 +880,111 @@ pub fn a_creature_struck_dead_is_answered_shown_dead_and_stands_again_after_its_
         }
       },
     )
-  let assert Answered(key: Key(cast_id: 1, ..), outcome:) = answer
-  let assert Landed(
-    descriptions: [description],
-    controls: [],
-    armor_removed: 0,
-    gates_passed: [],
-  ) = outcome
-  assert description.damage.killed == 1
-    as "the 60 damage takes the Beast's 52 health to 0"
-  driven_time.advance(time:, ms: respawn_ms)
-  let again =
+  let assert Landed(descriptions: [description], ..) = answered.outcome
+  let taken = description.damage.shield_absorbed
+  assert taken > 0
+    as "the shield takes a share of the blow (the description's shield_absorbed)"
+  let shield =
     world_watch_support.next(
       received:,
-      what: "the 0x262 of the creature standing again",
-      wanted: world_watch_support.appearance,
+      what: "the 0x938 of the creature's shield",
+      wanted: shield_told,
     )
-  assert again.unit_id == first.unit_id
-    && list.contains(
-      again.tail.stats,
-      unit_fields.integer_stat(stat_id: 0, value: 52),
+  assert shield == 58 - taken
+    as "the shield told is the maximum less what the description says it took"
+  let health =
+    world_watch_support.next(
+      received:,
+      what: "the 0x937 of the creature's health, after the shield's",
+      wanted: health_told,
     )
-    as "death.creature_respawn: the same unit id, at full health, after the kind's respawn time"
+  assert health == 357 - description.damage.health_damage_with_overkill
+    as "then the health the blow left"
   world_support.stop(world:)
+}
+
+pub fn a_creature_struck_dead_is_answered_shown_dead_and_stands_again_after_its_kinds_respawn_time_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let respawn_ms = 150
+  // #(spawn, damage that kills it, its health, its shield stat or none). The Beast has no
+  // shield, so its 0x262 holds no stat 20; the Megatech Battlebot (Creature2 24099, level 3) has
+  // 357 health and a maximum shield of 58 (`creature.shield_max`) that its 0x262 holds again when
+  // it stands.
+  list.each(
+    [
+      #(spawn_support.battle_beast(number: 1, x: 0.0), 60, 52, None),
+      #(spawn_support.megatech_battlebot(), 5000, 357, Some(58)),
+    ],
+    fn(row) {
+      let time = driven_time.new()
+      let world = one_creature(time:, spawn: row.0, respawn_ms:)
+      let run = world_watch_support.started(world)
+      let received = world_support.connection(world:, id: 1)
+      let _player = world_watch_support.join(run:, connection: 1)
+      let first =
+        world_watch_support.next(
+          received:,
+          what: "the creature's 0x262",
+          wanted: world_watch_support.appearance,
+        )
+      let _found =
+        world_watch_support.creature_pid(
+          time:,
+          world:,
+          run:,
+          unit_id: first.unit_id,
+          life: 2,
+        )
+      world_watch_support.strike_with(
+        run:,
+        unit_id: first.unit_id,
+        life: 2,
+        damage_type: 3,
+        damage: row.1,
+        cast_id: 1,
+      )
+      let answer =
+        world_watch_support.next(
+          received:,
+          what: "the answer to the strike",
+          wanted: fn(message) {
+            case message {
+              ForUnit(sent: client_connection.SentByTarget(answered:), ..) ->
+                Ok(answered)
+              ForUnit(..)
+              | client_connection.SentBySessions(..)
+              | client_connection.SentByChat(..) -> Error(Nil)
+            }
+          },
+        )
+      let assert Answered(key: Key(cast_id: 1, ..), outcome:) = answer
+      let assert Landed(
+        descriptions: [description],
+        controls: [],
+        armor_removed: 0,
+        gates_passed: [],
+      ) = outcome
+      assert description.damage.killed == 1
+        as "the damage takes the creature's health to 0"
+      driven_time.advance(time:, ms: respawn_ms)
+      let again =
+        world_watch_support.next(
+          received:,
+          what: "the 0x262 of the creature standing again",
+          wanted: world_watch_support.appearance,
+        )
+      assert again.unit_id == first.unit_id
+        && list.contains(
+          again.tail.stats,
+          unit_fields.integer_stat(stat_id: 0, value: row.2),
+        )
+        as "death.creature_respawn: the same unit id, at full health, after the kind's respawn time"
+      assert unit_fields.stat(tail: again.tail, stat_id: 20)
+        == option.to_result(row.3, Nil)
+        as "and at its full shield: stat 20 at the maximum, none for a creature with no shield"
+      world_support.stop(world:)
+    },
+  )
 }
 
 pub fn a_creature_struck_dead_and_left_unseen_stops_at_its_respawn_and_the_spawn_seen_again_stands_full_with_its_unit_id_test() -> Nil {

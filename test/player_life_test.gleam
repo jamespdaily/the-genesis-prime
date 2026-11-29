@@ -23,6 +23,8 @@
 
 import cast_support
 import character_tables
+import fixture_tables
+import genesis_prime/game/gear
 import genesis_prime/game/player_life.{
   Answer, CancelTimer, ControlBody, ControlGhost, ControlGiven, EndCasts,
   GhostCreated, GhostRemoved, GoToHolocrypt, OwnCameBackLogged, OwnCombatState,
@@ -33,6 +35,7 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/message/float32
 import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/shared/hit
+import genesis_prime/shared/item_property
 import genesis_prime/shared/loadout
 import genesis_prime/shared/rating
 import genesis_prime/shared/strike_tell.{
@@ -1053,6 +1056,48 @@ pub fn a_modifier_of_the_maximum_health_raises_it_keeps_the_health_and_its_end_c
       player_life.CancelTimer(timer: TimerId(8)),
     ]
     as "the lowered health is written to the player and told to its viewers, and the full player's health clock stops"
+}
+
+pub fn a_players_maximum_shield_is_cut_to_a_whole_number_as_the_clients_getter_does_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `LuaUnitGetShieldCapacityMax` cuts property 41 to a whole number (`creature.shield_max`),
+  // and so the maximum the client holds for a shield of 450.6 is 450, not 451.
+  let bits = float32.to_bits(450.6)
+  let properties =
+    unit_properties.new(
+      defaults: properties_support.defaults(),
+      listed: [UnitProperty(property_id: 41, base: bits, value: bits)],
+      level: 1,
+    )
+  let life =
+    player_life.new(
+      health: 100,
+      shield: 0,
+      regeneration: quarter_regeneration(),
+    )
+  let #(life, _) = player_life.properties_changed(life:, properties:)
+  assert player_life.max_shield(life:) == 450
+    as "the life's maximum after a property change"
+  // The stat 20 a player enters with is the worn shield's capacity, cut the same way.
+  let worn = gear.of_items(tables: fixture_tables.shared(), level: 1, items: [])
+  let wearing = fn(capacity_max) {
+    gear.Gear(
+      ..worn,
+      properties: item_property.ItemProperties(
+        ..worn.properties,
+        shield: Some(item_property.Shield(
+          capacity_max:,
+          mitigation_max: 0.625,
+          regen_percent: 0.15,
+          reboot_time_ms: 5125,
+        )),
+      ),
+    )
+  }
+  assert gear.shield_capacity(gear: wearing(450.6)) == Some(450)
+    as "the entry's stat 20 for a shield of 450.6"
+  assert gear.shield_capacity(gear: wearing(450.4)) == Some(450)
+    as "and for 450.4"
 }
 
 pub fn the_regeneration_numbers_follow_the_properties_test() -> Nil {

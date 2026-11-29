@@ -500,6 +500,45 @@ pub fn a_creatures_health_or_death_is_not_written_for_a_unit_the_client_does_not
     as "opcode.0x88c: nor a death"
 }
 
+pub fn a_casters_shield_update_for_a_struck_creature_waits_in_the_strike_hold_with_its_health_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The creature tells its map the shield (0x938 of stat 20) and then the health (0x937) of a
+  // blow, and a caster's client shows the number before what the blow did, so the 0x938 waits
+  // for the round's go as the 0x937 does (`opcode.0x938`: the client lowers no shield from the
+  // damage description; the order is a server choice).
+  let #(state, _) =
+    game_connection_support.feed(
+      game_connection_support.medic_in_world(),
+      game_connection_support.beast_appears(unit_id: 40),
+    )
+  let #(state, taken) =
+    game_connection_support.press_paralytic_surge(state:, client_cast_id: 1)
+  let assert [#(40, key)] = game_connection_support.strikes_told(taken)
+    as "the press strikes the Beast and its round is open"
+  let #(state, taken) =
+    game_connection_support.feed(
+      state,
+      beast_news(unit_id: 40, news: unit_news.Shield(shield: 30)),
+    )
+  assert game_connection_support.written_ids(taken) == []
+    as "the shield of a unit of an open round waits for the round's go"
+  let #(state, taken) =
+    game_connection_support.feed(
+      state,
+      beast_news(unit_id: 40, news: unit_news.Health(health: 38, dead: False)),
+    )
+  assert game_connection_support.written_ids(taken) == []
+    as "and so does its health"
+  let #(_, taken) =
+    game_connection_support.feed(state, game_connection_support.landed(key:))
+  let ids = game_connection_support.written_ids(taken)
+  assert list.filter(ids, fn(id) {
+      id == 0x07F4 || id == 0x0938 || id == 0x0937
+    })
+    == [0x07F4, 0x0938, 0x0937]
+    as "the round's go, then the shield, then the health, in the order the creature told them"
+}
+
 pub fn the_news_held_for_a_creature_that_is_removed_and_stands_again_before_the_round_closes_is_not_written_onto_it_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, _) =

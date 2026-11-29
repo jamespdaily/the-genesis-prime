@@ -13,21 +13,31 @@
 //// - A creature told to retire while dead stops at its respawn, and one that
 ////   stands stops at once; at its respawn a creature that was told to retire ends
 ////   and any other stands again at full health (`death.creature_respawn`).
+//// - A creature's shield (`creature.shield_max`, `creature.shield_properties`): it starts at
+////   its maximum, takes up to ShieldMitigationMax 0.5 of each blow's damage (the hit rule's
+////   split, rounded half away from zero), is told by a 0x938 of stat 20 before the 0x937 of
+////   the same blow (a server choice, the client redraws both bars each frame), refills 0.05
+////   of its maximum each 500 ms from 10 000 ms after the last blow that lowered it or the
+////   health (server guesses, `regen.client`), and is 0 when dead. The numbers are the client's
+////   CreatureLevel row 101 (`creature.shield_properties`).
 //// - A creature removed by a DespawnUnit effect is gone as a dead one is, with the kind's
 ////   respawn time for its corpse timer, and is shown no corpse: it refuses a strike as
 ////   `Despawned`, stops at its respawn when told to retire, and stands again at full health
 ////   at its respawn, as a corpse does (the effect's removal is the client's 0x355,
 ////   `opcode.0x355`; the respawn time is the kind's, `death.creature_respawn`).
 
+import genesis_prime/shared/creature_combat
 import genesis_prime/shared/damage
 import genesis_prime/shared/hit.{Blow, Offence, Rolls, Worked}
+import genesis_prime/shared/shield
 import genesis_prime/shared/strike_tell.{
   Answered, Dead, Deflected, Despawned, Key, Landed, Refused, Strike,
 }
 import genesis_prime/step
 import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/world_map/creature_life.{
-  type Life, Body, Died, Health, StopAtRespawn, StopNow,
+  type Life, Body, CancelShieldTimer, Died, Health, Shield, StartShieldTimer,
+  StopAtRespawn, StopNow,
 }
 import gleam/list
 import gleam/option.{None, Some}
@@ -37,7 +47,13 @@ import place_support
 import spawn_support
 
 fn beast() -> creature_life.Body {
-  Body(max_health: 52, combat: spawn_support.beast_combat(), respawn_ms: 60_000)
+  Body(
+    max_health: 52,
+    max_shield: 0,
+    regeneration: shield.Regeneration(percent: 0.0, reboot_ms: 0, tick_ms: 0),
+    combat: spawn_support.beast_combat(),
+    respawn_ms: 60_000,
+  )
 }
 
 /// A strike of one blow of `damage`, which no roll turns into a critical hit or a
@@ -464,4 +480,320 @@ pub fn a_despawned_creature_told_to_retire_stops_at_its_respawn_test() -> Nil {
       retiring: True,
     )
     == creature_life.Ends
+}
+
+// ---- the shield ----
+
+/// The numbers of CreatureLevel row 101 for a creature's shield (`creature.shield_properties`).
+const refill =
+  shield.Regeneration(percent: 0.05, reboot_ms: 10_000, tick_ms: 500)
+
+/// A creature of `health` health and a shield of `max_shield`, whose shield takes up to half
+/// of each blow (ShieldMitigationMax 0.5) and refills by `refill`.
+fn shielded(
+  health health: Int,
+  max_shield max_shield: Int,
+) -> creature_life.Body {
+  let body = beast()
+  Body(
+    ..body,
+    max_health: health,
+    max_shield:,
+    regeneration: refill,
+    combat: creature_combat.Combat(
+      ..body.combat,
+      defence: hit.Defence(..body.combat.defence, shield_mitigation_max: 0.5),
+    ),
+  )
+}
+
+/// The life after the blows, each of the damage given, in turn; and the last reaction.
+fn after_blows(
+  body body: creature_life.Body,
+  damages damages: List(Int),
+) -> #(Life, creature_life.Reaction) {
+  let start =
+    creature_life.struck(
+      life: creature_life.new(body:),
+      body:,
+      strike: strike_of(damage: 0, rolls: no_luck, cast_id: 0),
+    )
+  list.index_fold(
+    damages,
+    #(creature_life.new(body:), start),
+    fn(so_far, damage, at) {
+      let reaction =
+        creature_life.struck(
+          life: so_far.0,
+          body:,
+          strike: strike_of(damage:, rolls: no_luck, cast_id: at + 1),
+        )
+      #(reaction.life, reaction)
+    },
+  )
+}
+
+pub fn a_creature_with_a_shield_stands_at_full_health_and_full_shield_test() -> Nil {
+  use <- owned_test.run(5000)
+  let body = shielded(health: 52, max_shield: 100)
+  let life = creature_life.new(body:)
+  assert creature_life.health(life) == 52 && creature_life.shield(life) == 100
+    as "a creature stands at its full health and its full shield"
+  assert creature_life.shield_stat(life:, body:) == Some(100)
+    as "its 0x262 holds stat 20 at the maximum (`creature.shield_max`: the client's own start is 0)"
+  assert creature_life.shield_stat(
+      life: creature_life.new(body: beast()),
+      body: beast(),
+    )
+    == None
+    as "a creature with no shield adds no stat"
+}
+
+pub fn a_blow_takes_the_shield_its_share_of_the_rest_and_health_the_remainder_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The Beast has no mitigation, so the blow reaches the shield whole; the shield takes
+  // round(damage x 0.5) up to what it holds and the health the rest (the hit rule's split,
+  // not tested again here). #(name, body, blows, health, shield, shield_absorbed of the last)
+  list.each(
+    [
+      #(
+        "the shield holds more than its share",
+        shielded(health: 52, max_shield: 100),
+        [18],
+        43,
+        91,
+        9,
+      ),
+      #(
+        "the shield holds less than its share",
+        shielded(health: 52, max_shield: 5),
+        [18],
+        39,
+        0,
+        5,
+      ),
+      #(
+        "the shield is 0 already",
+        shielded(health: 52, max_shield: 5),
+        [18, 10],
+        29,
+        0,
+        0,
+      ),
+      #("a creature with no shield", beast(), [18], 34, 0, 0),
+    ],
+    fn(row) {
+      let #(life, reaction) = after_blows(body: row.1, damages: row.2)
+      let assert Answered(outcome: Landed(descriptions: [description], ..), ..) =
+        reaction.answer
+      assert #(
+          creature_life.health(life),
+          creature_life.shield(life),
+          description.damage.shield_absorbed,
+        )
+        == #(row.3, row.4, row.5)
+        as row.0
+    },
+  )
+}
+
+pub fn a_blow_that_moves_the_shield_tells_the_shield_then_the_health_and_one_that_does_not_tells_none_test() -> Nil {
+  use <- owned_test.run(5000)
+  let body = shielded(health: 52, max_shield: 100)
+  assert after_blows(body:, damages: [18]).1.news
+    == [Shield(shield: 91), Health(health: 43, dead: False)]
+    as "a blow that took 9 from the shield tells it first (a server choice), then the health"
+  assert after_blows(body: shielded(health: 52, max_shield: 5), damages: [
+      18,
+      10,
+    ]).1.news
+    == [Health(health: 29, dead: False)]
+    as "a shield already at 0 moves no further: no 0x938"
+  assert after_blows(body: beast(), damages: [18]).1.news
+    == [Health(health: 34, dead: False)]
+    as "a creature with no shield tells none"
+  let deflect =
+    creature_life.struck(
+      life: creature_life.new(body:),
+      body:,
+      strike: strike_of(
+        damage: 18,
+        rolls: Rolls(crit: 0.5, deflect: 0.01, glance: 0.5),
+        cast_id: 1,
+      ),
+    )
+  assert deflect.news == [] && creature_life.shield(deflect.life) == 100
+    as "a deflect moves neither"
+}
+
+pub fn a_blow_that_kills_leaves_the_creature_with_no_shield_test() -> Nil {
+  use <- owned_test.run(5000)
+  let body = shielded(health: 52, max_shield: 100)
+  let #(life, reaction) = after_blows(body:, damages: [200])
+  assert creature_life.is_dead(life) && creature_life.shield(life) == 0
+    as "a dead creature's shield reads 0 (a server guess)"
+  assert reaction.news
+    == [Shield(shield: 0), Health(health: 0, dead: True), Died]
+    as "the 0x938 of 0, once, with no value between, then the death"
+  assert reaction.shield_timer == [CancelShieldTimer]
+    as "the shield timer is cancelled"
+  let #(_, bare) = after_blows(body: beast(), damages: [200])
+  assert bare.news == [Health(health: 0, dead: True), Died]
+    && bare.shield_timer == []
+    as "a creature with no shield tells no shield and has no timer to cancel"
+}
+
+pub fn a_creature_that_lies_dead_is_created_with_no_shield_for_a_viewer_that_arrives_test() -> Nil {
+  use <- owned_test.run(5000)
+  let body = shielded(health: 52, max_shield: 100)
+  let #(dead, _) = after_blows(body:, damages: [200])
+  assert creature_life.health(dead) == 0
+    && creature_life.shield_stat(life: dead, body:) == Some(0)
+    as "opcode.0x262.creature: the corpse's stat 0 is 0 and its stat 20 is 0"
+}
+
+pub fn a_creature_stood_again_after_its_corpse_is_full_in_health_and_shield_test() -> Nil {
+  use <- owned_test.run(5000)
+  let body = shielded(health: 52, max_shield: 100)
+  let #(dead, _) = after_blows(body:, damages: [200])
+  assert creature_life.corpse_timer_fired(life: dead, retiring: False)
+    == creature_life.Expires
+  let again = creature_life.new(body:)
+  assert creature_life.health(again) == 52 && creature_life.shield(again) == 100
+    as "the next life of the spawn stands at full health and full shield (`death.creature_respawn`)"
+}
+
+pub fn a_lowered_maximum_shield_cuts_the_shield_and_a_raised_one_adds_none_test() -> Nil {
+  use <- owned_test.run(5000)
+  let body = shielded(health: 52, max_shield: 100)
+  let life = creature_life.new(body:)
+  let lowered =
+    creature_life.clamped(
+      life:,
+      body: Body(..body, max_shield: 60, max_health: 30),
+    )
+  assert creature_life.shield(lowered.life) == 60
+    && creature_life.health(lowered.life) == 30
+    as "a creature above a lowered maximum falls to it"
+  assert lowered.news == [Shield(shield: 60)] && lowered.shield_timer == []
+    as "the cut shield is told; the health's news is the creature's"
+  let raised =
+    creature_life.clamped(
+      life:,
+      body: Body(..body, max_shield: 150, max_health: 80),
+    )
+  assert creature_life.shield(raised.life) == 100
+    && creature_life.health(raised.life) == 52
+    as "a raised maximum adds none"
+  assert raised.news == [] && raised.shield_timer == []
+    as "nothing is told, and no reboot starts (as the player's `properties_changed`)"
+}
+
+pub fn a_blow_that_lowers_the_shield_or_the_health_starts_the_reboot_and_the_next_blow_restarts_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let restart = [CancelShieldTimer, StartShieldTimer(after_ms: 10_000)]
+  let timers = fn(body, damages) { after_blows(body:, damages:).1.shield_timer }
+  assert timers(shielded(health: 52, max_shield: 100), [18]) == restart
+    as "the shield fell: ShieldRebootTime 10000 from the blow"
+  assert timers(shielded(health: 52, max_shield: 100), [18, 18]) == restart
+    as "the next blow cancels the wait and starts it again: one timer runs"
+  assert timers(shielded(health: 52, max_shield: 5), [18, 10]) == restart
+    as "only the health fell (the shield was 0 already): the reboot restarts"
+  assert timers(shielded(health: 52, max_shield: 100), [0]) == []
+    as "a landed blow that took nothing leaves the timer as it was"
+  assert timers(beast(), [18]) == [] as "a creature with no shield has no timer"
+  let deflect =
+    creature_life.struck(
+      life: creature_life.new(body: shielded(health: 52, max_shield: 100)),
+      body: shielded(health: 52, max_shield: 100),
+      strike: strike_of(
+        damage: 18,
+        rolls: Rolls(crit: 0.5, deflect: 0.01, glance: 0.5),
+        cast_id: 1,
+      ),
+    )
+  assert deflect.shield_timer == [] as "a deflect leaves the timer as it was"
+}
+
+pub fn after_the_reboot_each_tick_adds_5_percent_of_the_maximum_until_full_and_then_stops_test() -> Nil {
+  use <- owned_test.run(5000)
+  let body = shielded(health: 1000, max_shield: 100)
+  let #(life, _) = after_blows(body:, damages: [100])
+  assert creature_life.shield(life) == 50 as "the blow of 100 took half of it"
+  let ticked =
+    list.fold([55, 60, 65, 70, 75, 80, 85, 90, 95], life, fn(life, expected) {
+      let moved = creature_life.shield_ticked(life:, body:)
+      assert moved.news == [Shield(shield: expected)]
+        as "each tick adds 5 percent of 100 and tells it"
+      assert moved.shield_timer == [StartShieldTimer(after_ms: 500)]
+        as "ShieldTickTime 500 to the next tick while below the maximum"
+      moved.life
+    })
+  let last = creature_life.shield_ticked(life: ticked, body:)
+  assert last.news == [Shield(shield: 100)] && last.shield_timer == []
+    as "the last tick reaches the maximum and asks for no more"
+  let after = creature_life.shield_ticked(life: last.life, body:)
+  assert after.news == []
+    && after.shield_timer == []
+    && creature_life.shield(after.life) == 100
+    as "a tick on a full shield changes nothing"
+}
+
+pub fn a_creature_whose_shield_never_refills_starts_no_shield_clock_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Five shielded Creature2 rows set ShieldRegenPct to 0 (Esper Alderblade, 22288, among
+  // them): their shield does not refill, so a blow starts no reboot and no tick follows.
+  let body =
+    Body(
+      ..shielded(health: 52, max_shield: 100),
+      regeneration: shield.Regeneration(
+        percent: 0.0,
+        reboot_ms: 10_000,
+        tick_ms: 500,
+      ),
+    )
+  assert after_blows(body:, damages: [18]).1.shield_timer == []
+    as "ShieldRegenPct 0: the blow lowered the shield but starts no reboot"
+  let lowered = after_blows(body:, damages: [18]).0
+  assert creature_life.shield_ticked(life: lowered, body:).shield_timer == []
+    as "and a stray tick starts no next one"
+}
+
+pub fn a_dead_creature_has_no_shield_clock_test() -> Nil {
+  use <- owned_test.run(5000)
+  let body = shielded(health: 52, max_shield: 100)
+  let #(dead, _) = after_blows(body:, damages: [200])
+  let moved = creature_life.shield_ticked(life: dead, body:)
+  assert moved.news == []
+    && moved.shield_timer == []
+    && creature_life.is_dead(moved.life)
+    as "a tick that fires after the kill finds a corpse and does nothing"
+  let assert Some(#(gone, _)) =
+    creature_life.despawned(life: creature_life.new(body:), body:)
+  let moved = creature_life.shield_ticked(life: gone, body:)
+  assert moved.news == [] && moved.shield_timer == []
+    as "nor does a tick on a despawned creature, which the corpse timer then ends"
+}
+
+pub fn a_leash_restores_the_shield_with_the_health_and_cancels_the_clock_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A server guess, as the leash restores the health: the shield is refilled with it.
+  let body = shielded(health: 52, max_shield: 100)
+  let #(hurt, _) = after_blows(body:, damages: [40])
+  let moved = creature_life.restored(life: hurt, body:)
+  assert creature_life.health(moved.life) == 52
+    && creature_life.shield(moved.life) == 100
+    as "full health and full shield"
+  assert moved.news == [Shield(shield: 100)]
+    && moved.shield_timer == [CancelShieldTimer]
+    as "the shield told once, and the timer cancelled"
+  let full = creature_life.restored(life: creature_life.new(body:), body:)
+  assert full.news == [] as "a shield that did not move is not told"
+  let bare = creature_life.restored(life: hurt_beast(), body: beast())
+  assert bare.news == [] && bare.shield_timer == []
+    as "a creature with no shield has none to tell or cancel"
+}
+
+fn hurt_beast() -> Life {
+  after_blows(body: beast(), damages: [18]).0
 }

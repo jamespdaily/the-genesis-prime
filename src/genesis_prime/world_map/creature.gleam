@@ -60,7 +60,7 @@
 //// Strike(key, c0, striker, offence, controls, gates) ─▶ each gate checked against `prerequisite.of_creature`
 ////                                    (the blows and states of a row that did not pass are dropped, the ids that passed are answered in `gates_passed`),
 ////                                    then the hit rule on its health (genesis_prime/world_map/creature_life)
-////                                    alive: Relay(c0, Struck(Landed | Deflected))   Broadcast(Health(h', dead))
+////                                    alive: Relay(c0, Struck(Landed | Deflected))   Broadcast(Shield(s'), Health(h', dead))
 ////                                    landed: the fight takes StruckBy (genesis_prime/world_map/creature_fight)
 ////                                    killed: Broadcast(Died); StartServiceTimer(corpse, respawn_ms); the fight takes Killed
 ////                                            Relay(c0, KillCredit(unit, creature row, faction, level)), once, for the blow that killed it
@@ -297,7 +297,7 @@ import genesis_prime/world_map/creature_fight.{
 }
 import genesis_prime/world_map/creature_guard
 import genesis_prime/world_map/creature_life.{
-  type Body, type Life, Body, Died, Ends, Expires, Health, StopAtRespawn,
+  type Body, type Life, Body, Died, Ends, Expires, Health, Shield, StopAtRespawn,
   StopNow,
 }
 import genesis_prime/world_map/creature_unit
@@ -337,6 +337,15 @@ const refill_timer = TimerId(2)
 /// 3 is the id a generation 0 would give the cast end, which is never issued; no control's
 /// (they start at 11) and no guard's (they start at 12) is 3 either.
 const despawn_timer = TimerId(3)
+
+/// The one timer of the creature's shield: the reboot wait, then each tick
+/// (`creature_life.shield_ticked`). 6 is free: it is the flight end of generation 0, never
+/// issued; no control's (from 11), guard's (from 12) or other timer's (1 to 5) is 6.
+/// A blow that lowers shield or health cancels a running timer and starts the reboot; a kill
+/// and a leash cancel it; a crash takes it with the process, and the map starts the spawn again
+/// as a new unit at full shield. A tick that fires on a dead or despawned creature
+/// does nothing.
+const shield_timer = TimerId(6)
 
 /// The one timer of the held unit states, armed for the earliest end: 4, which is free. A
 /// control's id is 4 above 7 times its number from 1, so from 11, and a guard's is 5 above 7
@@ -627,8 +636,15 @@ pub fn new(settings: Settings) -> State {
 /// What the creature brings to a fight with no modifier held: the spawn's health and
 /// combat values.
 fn base_body(settings settings: Settings) -> Body {
+  let values =
+    spawn.values_of(
+      spawn: settings.spawn,
+      properties: base_properties(settings:),
+    )
   Body(
     max_health: settings.spawn.health,
+    max_shield: values.max_shield,
+    regeneration: values.regeneration,
     combat: settings.spawn.combat,
     respawn_ms: settings.kind.respawn_ms,
   )
@@ -823,6 +839,8 @@ pub fn step(
       }
     OwnEvent(ServiceTimerFired(timer:)) if timer == despawn_timer ->
       despawn_timer_fired(state:, now_ms:)
+    OwnEvent(ServiceTimerFired(timer:)) if timer == shield_timer ->
+      shield_timer_fired(state:)
     OwnEvent(ServiceTimerFired(timer:)) if timer == unit_state_timer ->
       unit_state_timer_fired(state:, now_ms:)
     OwnEvent(ServiceTimerFired(timer:)) if timer == refill_timer -> {
@@ -845,7 +863,7 @@ pub fn step(
             now_ms:,
           )
         Error(Nil), Error(Nil), Error(Nil) ->
-          panic as "a creature starts no timer but its corpse's, its armor refill's, its fight's, its guard's and its controls'"
+          panic as "a creature starts no timer but its corpse's, its armor refill's, its shield's, its fight's, its guard's and its controls'"
       }
     OwnEvent(Told(message: ModifierStarts(by:, source:, modifier:))) ->
       modifier_started(state:, by:, source:, modifier:, now_ms:)
@@ -1175,9 +1193,15 @@ fn revalued(
   let run_speed_before = state.body.combat.attack.run_speed
   let health_before = creature_life.health(life: state.life)
   let body =
-    Body(..state.body, max_health: values.max_health, combat: values.combat)
-  let life =
-    creature_life.clamped(life: state.life, max_health: body.max_health)
+    Body(
+      ..state.body,
+      max_health: values.max_health,
+      max_shield: values.max_shield,
+      regeneration: values.regeneration,
+      combat: values.combat,
+    )
+  let moved = creature_life.clamped(life: state.life, body:)
+  let life = moved.life
   let #(control, armor) =
     creature_control.maximum_changed(
       state: state.control,
@@ -1186,6 +1210,8 @@ fn revalued(
     )
   let state = State(..state, properties:, body:, life:, control:)
   let armor = carried(state:, effects: armor)
+  let shield_news =
+    shield_effects(state:, news: moved.news, timers: moved.shield_timer)
   let health = case
     creature_life.health(life:) != health_before,
     creature_life.is_dead(life:)
@@ -1201,7 +1227,41 @@ fn revalued(
     True -> fought(state:, input: creature_fight.SpeedChanged, now_ms:)
     False -> #(state, [])
   }
-  #(state, list.flatten([health, armor, fought]))
+  #(state, list.flatten([shield_news, health, armor, fought]))
+}
+
+/// The effects of a shield's news and timer requests: each news to the viewers, in order,
+/// then each timer request of the shield timer.
+fn shield_effects(
+  state state: State,
+  news news: List(creature_life.News),
+  timers timers: List(creature_life.ShieldTimer),
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  let told =
+    list.flat_map(news, fn(news) { to_viewers(state:, news: viewer_news(news)) })
+  let asked =
+    list.map(timers, fn(timer) {
+      case timer {
+        creature_life.StartShieldTimer(after_ms:) ->
+          OwnEffect(step.StartServiceTimer(timer: shield_timer, after_ms:))
+        creature_life.CancelShieldTimer ->
+          OwnEffect(step.CancelServiceTimer(timer: shield_timer))
+      }
+    })
+  list.append(told, asked)
+}
+
+/// The shield timer fired: one tick of the creature's shield, told, and the next tick asked
+/// while the shield is below its maximum.
+fn shield_timer_fired(
+  state state: State,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let moved = creature_life.shield_ticked(life: state.life, body: state.body)
+  let state = State(..state, life: moved.life)
+  #(
+    state,
+    Effects(shield_effects(state:, news: moved.news, timers: moved.shield_timer)),
+  )
 }
 
 /// The property modifier of `source` ends on the creature: it is removed, the entries
@@ -1345,6 +1405,7 @@ fn struck(
             ),
             news: [],
             corpse_for_ms: None,
+            shield_timer: [],
           )
         False, True, _ ->
           creature_life.Reaction(
@@ -1359,6 +1420,7 @@ fn struck(
             ),
             news: [],
             corpse_for_ms: None,
+            shield_timer: [],
           )
         False, False, True ->
           creature_life.Reaction(
@@ -1380,6 +1442,7 @@ fn struck(
             }),
             news: [],
             corpse_for_ms: None,
+            shield_timer: [],
           )
         False, False, False ->
           creature_life.struck(life: state.life, body: state.body, strike: tell)
@@ -1397,10 +1460,9 @@ fn struck(
       // The answer goes first: the caster's connection then knows the strike
       // before it is told the health it left, one sender in one order.
       let answer = answer_to(state:, tell:, answered:)
-      let news =
-        list.flat_map(reaction.news, fn(news) {
-          to_viewers(state:, news: viewer_news(news))
-        })
+      let news = shield_effects(state:, news: reaction.news, timers: [])
+      let shield_asked =
+        shield_effects(state:, news: [], timers: reaction.shield_timer)
       let corpse = case reaction.corpse_for_ms {
         Some(after_ms) -> [
           OwnEffect(step.StartServiceTimer(timer: corpse_timer, after_ms:)),
@@ -1478,6 +1540,7 @@ fn struck(
             news,
             despawn_cancelled,
             corpse,
+            shield_asked,
             fought,
             guarded,
             controlled,
@@ -1765,9 +1828,9 @@ fn creature_facts(
       current: int.to_float(creature_life.health(life: state.life)),
       maximum: int.to_float(state.body.max_health),
     ),
-    shield_maximum: unit_properties.value(
-      properties: state.properties,
-      property: unit_properties.shield_capacity_max,
+    shield: prerequisite.Vital(
+      current: int.to_float(creature_life.shield(life: state.life)),
+      maximum: int.to_float(state.body.max_shield),
     ),
     armor: prerequisite.Vital(current: armor_current, maximum: armor_maximum),
     difficulty: spawn.context.difficulty_id,
@@ -1935,14 +1998,22 @@ fn fought_breaking(
           relayed(state:, to:, payload: map_message.Fight(told:)),
         ])
         creature_fight.RestoreHealth -> {
-          let life = creature_life.new(body: state.body)
+          let moved = creature_life.restored(life: state.life, body: state.body)
+          let state = State(..state, life: moved.life)
           #(
-            State(..state, life:),
-            to_viewers(
-              state:,
-              news: unit_news.Health(
-                health: creature_life.health(life:),
-                dead: False,
+            state,
+            list.append(
+              shield_effects(
+                state:,
+                news: moved.news,
+                timers: moved.shield_timer,
+              ),
+              to_viewers(
+                state:,
+                news: unit_news.Health(
+                  health: creature_life.health(life: moved.life),
+                  dead: False,
+                ),
               ),
             ),
           )
@@ -2201,6 +2272,7 @@ fn fight_timer(timer timer: step.TimerId) -> Result(creature_fight.Timer, Nil) {
 /// What a viewer's connection writes of a news of the creature's health.
 fn viewer_news(news: creature_life.News) -> unit_news.News {
   case news {
+    Shield(shield:) -> unit_news.Shield(shield:)
     Health(health:, dead:) -> unit_news.Health(health:, dead:)
     Died -> unit_news.Died
   }
@@ -2221,6 +2293,10 @@ fn appeared(state state: State, now_ms now_ms: Int) -> PeerNews {
             spawn: Spawn(..state.settings.spawn, place:),
             unit_id: creature.unit_id,
             health: creature_life.health(life: state.life),
+            shield: creature_life.shield_stat(
+              life: state.life,
+              body: state.body,
+            ),
             interrupt_armor: creature_control.armor_now(
               state: state.control,
               armor: state.body.combat.interrupt_armor,
