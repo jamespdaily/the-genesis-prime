@@ -1,6 +1,7 @@
 //// What the tests of the unit's taker (genesis_prime/unit/take) share: a Dominion Spellslinger of
 //// level 1 started, begun and taken inputs by the committed rows.
 
+import genesis_prime/game/player_life
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/copy
 import genesis_prime/unit/entry as unit_entry
@@ -10,6 +11,8 @@ import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/start.{ArrivesFromPlay, UnitStart}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
+import gleam/option
+import player_life_support
 import world_entry_support
 
 pub fn the_rules() -> UnitRules {
@@ -63,4 +66,16 @@ pub fn take(
     now: world_entry_support.now(),
     input:,
   )
+}
+
+/// The life of a player that enters at the health a save kept (`saved`), at the maximum of a
+/// level-1 Spellslinger.
+pub fn life_entering(saved saved: option.Option(Int)) -> player_life.Life {
+  player_life.entering(
+    saved:,
+    max_health: 736,
+    shield: 450,
+    regeneration: player_life_support.regeneration,
+    place: player_life_support.place(),
+  ).0
 }

@@ -68,6 +68,7 @@ import owned_test
 import place_support
 import player_life_support
 import quest_support
+import unit_take_support
 import world_entry_support
 
 /// A unit as the entry of a Dominion character of the class 4 builds it: the held record the
@@ -127,16 +128,6 @@ fn start(
   )
 }
 
-fn life_entering(saved saved: option.Option(Int)) -> player_life.Life {
-  player_life.entering(
-    saved:,
-    max_health: 736,
-    shield: 450,
-    regeneration: player_life_support.regeneration,
-    place: player_life_support.place(),
-  ).0
-}
-
 /// The arrival's readiness is the one the entry gives: a play loads the world as it was told
 /// to (`ClientLoading`), and a join from inside the world leaves the ghost moving until the
 /// join's 0xAD reaches the client (`InWorldLoading`): `world_entry`'s `Readiness` doc.
@@ -168,7 +159,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
         revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
         move_seq: 0,
       ),
-      life_entering(saved: None),
+      unit_take_support.life_entering(saved: None),
       readiness.ClientLoading,
       "a play entry",
     ),
@@ -180,7 +171,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
         revisions: Revisions(bars: 4, level: 2, quests: 6, items: 9, gear: 3),
         move_seq: 41,
       ),
-      life_entering(saved: None),
+      unit_take_support.life_entering(saved: None),
       readiness.InWorldLoading,
       "a map change: the revisions and the counters of the unit it leaves",
     ),
@@ -192,7 +183,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
         revisions: Revisions(bars: 1, level: 1, quests: 1, items: 1, gear: 1),
         move_seq: 3,
       ),
-      life_entering(saved: Some(0)),
+      unit_take_support.life_entering(saved: Some(0)),
       readiness.ClientLoading,
       "dead at entry",
     ),
@@ -204,7 +195,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
         revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
         move_seq: 5,
       ),
-      life_entering(saved: Some(100)),
+      unit_take_support.life_entering(saved: Some(100)),
       readiness.ClientLoading,
       "below max health",
     ),
@@ -262,7 +253,7 @@ pub fn a_unit_starts_with_an_empty_cooldown_book_test() -> Nil {
         revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
         move_seq: 0,
       ),
-      derived: derived(life: life_entering(saved: None)),
+      derived: derived(life: unit_take_support.life_entering(saved: None)),
     )
   assert unit.cast.cooldowns == cooldown.new()
   assert unit.cast.global_cooldown_ends_ms == None
@@ -407,7 +398,11 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
   // health through the map and asks the next tick while the player is below its maximum
   // (`player_life.timer_fired`): 736 health at 0.025 each 500 ms adds 18, so 700 becomes 718
   // (the migration 0015 choices and UnitProperty2 8 = 1.0, as `game_connection_regeneration_test`).
-  let hurt = state.State(..entered, life: life_entering(saved: Some(700)))
+  let hurt =
+    state.State(
+      ..entered,
+      life: unit_take_support.life_entering(saved: Some(700)),
+    )
   let #(after, outs) =
     unit_timer.fired(
       entered: hurt,

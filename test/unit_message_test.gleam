@@ -429,16 +429,9 @@ pub fn a_departure_held_by_the_character_is_kept_whole_and_resent_unchanged_afte
 
 /// A hurt unit, whose cleanup has a regeneration timer to cancel, begun.
 fn hurt_unit() -> unit_state.State {
-  let unit = unit_take_support.entered()
   unit_state.State(
-    ..unit,
-    life: player_life.entering(
-      saved: Some(700),
-      max_health: 736,
-      shield: 450,
-      regeneration: player_life_support.regeneration,
-      place: player_life_support.place(),
-    ).0,
+    ..unit_take_support.entered(),
+    life: unit_take_support.life_entering(saved: Some(700)),
   )
 }
 
