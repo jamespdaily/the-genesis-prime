@@ -4,7 +4,7 @@
 //// ```
 //// start ─▶ Entering ── Begin(block) ─▶ Entered
 ////             │                           │
-////             └─ Leave | Left | CharacterEnded ─▶ Ended ◀─ the same, once Entered
+////             └─ Leave | Left | MapEnded | CharacterEnded ─▶ Ended ◀─ the same, once Entered
 //// ```
 
 import genesis_prime/connection/frame.{type Frame}
@@ -22,7 +22,7 @@ pub type Stage {
   Entering(held: List(Frame), life: List(player_life.Effect))
   /// Begun: the burst is written and every input is taken and written as it comes.
   Entered
-  /// Left or its character ended: the unit takes nothing and writes nothing, and no burst is
+  /// Left, or its map or its character ended: the unit takes nothing and writes nothing, and no burst is
   /// ever written for it. A `Begin` that comes after is dropped.
   Ended
 }

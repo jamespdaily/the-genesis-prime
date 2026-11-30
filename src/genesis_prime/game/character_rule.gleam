@@ -12,7 +12,7 @@
 ////        no rise ─▶ ToLink(Frames([0x1ac]))   (held while a Level is unapplied)
 ////        a rise  ─▶ ToUnit(Copy(r+1, LevelChanged(level, gear, after_stat), before: [0x1ac])),
 ////                   and the character's own frames are held until `Applied`
-////   Applied(from, kind, revision), Attached(address, revisions) ─▶ genesis_prime/game/barrier
+////   Applied(from, kind, revision) ─▶ genesis_prime/game/barrier; `attached` at the join's answer
 ////   Event(from, facts, Killed | Counted | Advanced | Moved), HeldChanged(facts)
 ////        ─▶ the experience (a kill), then objective.advance and objective.settle against `facts`:
 ////           the progress, state and button frames, the quest deadline's move,
@@ -273,7 +273,6 @@ fn sent_by(
     | character_message.Answered(..)
     | character_message.ReportLate(..)
     | character_message.Save(..)
-    | character_message.Attached(..)
     | character_message.Chatted(..)
     | character_message.Told(..) -> None
   }
@@ -368,16 +367,6 @@ fn taken(
           released_with_chat(state: State(..state, barrier:), release:)
         }
       }
-    character_message.Attached(address:, revisions:, report:) -> {
-      let #(barrier, release) =
-        barrier.reattached(barrier: state.barrier, revisions:)
-      // The report of the unit that left is not the new unit's place: its entry is the first
-      // report held, so a unit that ends before it reports still has its place saved.
-      released_with_chat(
-        state: State(..state, unit: address, barrier:, report: Some(report)),
-        release:,
-      )
-    }
     character_message.Chatted(asked:) -> {
       let #(chat, effects) =
         chat.take(
@@ -405,6 +394,17 @@ fn taken(
     | character_message.Resume ->
       panic as "the connection's rest takes the link's messages until part 8"
   }
+}
+
+/// The new unit is the player's, as the map's answer to the join made it (`world_entry.joined`
+/// gave the character its address and the place it entered at as the first report held, so a unit
+/// that ends before it reports still has its place saved): it was made with the revisions the
+/// character holds, so a copy sent to the unit that left leaves no barrier waiting, and what
+/// the barrier held goes out after the unit's burst (the Design of #1483, 4.2, 4.3).
+pub fn attached(state state: State) -> #(State, List(Out)) {
+  let #(barrier, release) =
+    barrier.reattached(barrier: state.barrier, revisions: state.barrier.sent)
+  released_with_chat(state: State(..state, barrier:), release:)
 }
 
 /// The unit asked to move to `place` in another world: the character's chat groups are left

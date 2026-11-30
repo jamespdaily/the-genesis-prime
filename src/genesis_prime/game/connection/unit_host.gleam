@@ -33,6 +33,7 @@ import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, CancelTimer, OwnEffect,
   StartTimer,
 }
+import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/state as unit_state
@@ -100,7 +101,7 @@ pub fn left(
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
   let #(unit, outs) =
     connection_leave.left(entered:, rules: rules(session:), now:)
-  kept(session:, now:, unit:, outs:)
+  kept(session:, now:, unit: unit_entry.ended(state: unit), outs:)
 }
 
 /// The session with `unit` as the unit it holds in the world, and `outs` carried out: the

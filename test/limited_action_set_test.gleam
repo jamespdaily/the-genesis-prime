@@ -1917,18 +1917,19 @@ pub fn entering_keeps_a_stored_amp_list_the_check_still_passes_and_drops_the_who
   }
   // The entry warns once for each set it drops, and none for a list it keeps.
   let warnings = fn(level) {
-    let assert world_entry.InTheWorld(effects:, ..) =
-      world_entry_support.joined_with_action_sets(
-        class_id: 7,
-        level:,
-        action_sets: support.with_rows(
-          slots: [],
-          tiers: [],
-          amps: in_sets([0, 2], [220]),
+    let world_entry_support.Played(effects:, ..) =
+      world_entry_support.played_in(
+        world_entry_support.joined_with_action_sets(
+          class_id: 7,
+          level:,
+          action_sets: support.with_rows(
+            slots: [],
+            tiers: [],
+            amps: in_sets([0, 2], [220]),
+          ),
+          unset: [],
         ),
-        unset: [],
       )
-      as "the entry puts the player in the world"
     list.filter_map(effects, fn(effect) {
       case effect {
         world_entry.Warn(text:) -> Ok(text)

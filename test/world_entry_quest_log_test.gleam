@@ -527,10 +527,7 @@ fn warnings_of(effects: List(world_entry.Effect)) -> List(String) {
       world_entry.Warn(text:) -> Ok(text)
       world_entry.AskStore(..)
       | world_entry.AskMap(..)
-      | world_entry.Send(..)
-      | world_entry.WatchMap(..)
-      | world_entry.Life(..)
-      | world_entry.StartStanding -> Error(Nil)
+      | world_entry.Send(..) -> Error(Nil)
     }
   })
 }

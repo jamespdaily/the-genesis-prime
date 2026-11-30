@@ -11,6 +11,8 @@
 ////                          `Applied` is the next message, taken before the rest of the outs
 ////   ToUnit(ReportNow)   ─▶ the unit's report (genesis_prime/game/connection/report) ─▶ `Reported`
 ////   ToUnit(Release)     ─▶ the unit tells its map the unit used is out of sight
+////   ToUnit(Begin)       ─▶ the unit writes its entry burst (genesis_prime/unit/entry `begin`) and the
+////                          standing spells start, before the outs that follow
 ////   MovesItemExpiry     ─▶ the item expiry timer started or cancelled
 ////   Breaks              ─▶ the connection ends with the error line and nothing written to the client
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
@@ -57,10 +59,12 @@ import genesis_prime/game/movement
 import genesis_prime/link/exchange.{type Handled, Continue, Done, TellSay}
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
+import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/copy
 import genesis_prime/shared/gear
 import genesis_prime/step.{type Now, type WatchId, OwnEffect, StartTimer}
+import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/rules.{type UnitRules}
@@ -140,6 +144,16 @@ fn delivering(
     outs:,
     for_the_character: fn(session, message) { taken(session:, now:, message:) },
   )
+}
+
+/// What the character decided as it entered (`outs`: the unit's `Begin` and what its barrier
+/// released), carried out in order with the player in the world.
+pub fn entering(
+  session session: Session,
+  now now: Now,
+  outs outs: List(character_rule.Out),
+) -> Handled(Session) {
+  finished(carried_out(session:, original: session, now:, outs:, written: []))
 }
 
 /// A message for the character, stepped on the character of the player in the world and carried
@@ -502,8 +516,16 @@ fn carried_out(
           )
         }
       }
-    [ToUnit(unit_message.Begin(..)), ..] ->
-      panic as "the burst is written by world_entry.joined until the entry is split"
+    [ToUnit(unit_message.Begin(from:, block:)), ..rest] -> {
+      let #(session, burst) = begun(session:, now:, from:, block:)
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, burst),
+      )
+    }
     [character_rule.CancelsStayTimers, ..rest] ->
       carried_out(
         session:,
@@ -705,6 +727,53 @@ fn carried_out(
           ),
         ]),
       )
+  }
+}
+
+/// The unit of the player in the world begins (genesis_prime/unit/entry `begin`): its burst is
+/// carried out in order, then the standing spells start, in the same step and before any frame
+/// of the character's (the innate's passive and the worn items' equip spells).
+fn begun(
+  session session: Session,
+  now now: Now,
+  from from: CharacterAddress,
+  block block: List(Frame),
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  case connection_state.entered_of(session.status) {
+    None -> panic as "a unit begins for the player in the world"
+    Some(entered) -> begun_unit(session:, now:, entered:, from:, block:)
+  }
+}
+
+fn begun_unit(
+  session session: Session,
+  now now: Now,
+  entered entered: unit_state.State,
+  from from: CharacterAddress,
+  block block: List(Frame),
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  let #(unit, outs) =
+    unit_entry.begin(
+      state: entered,
+      from:,
+      block:,
+      rules: unit_host.rules(session:),
+      now:,
+    )
+  case
+    delivering(
+      session: connection_state.with_entered(session:, change: fn(_) { unit }),
+      now:,
+      unit:,
+      outs:,
+    )
+  {
+    Continue(session, burst) -> {
+      let #(session, standing) = unit_host.standing_changed(session:, now:)
+      #(session, list.append(burst, standing))
+    }
+    exchange.Asking(..) | Done(..) ->
+      panic as "the unit's burst asked or ended the connection"
   }
 }
 

@@ -16,7 +16,7 @@
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
 //// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
-////        ─ Left ─▶ character ─ UnitEnded(from) ─▶ Joins(place) ─ Join ─▶ map ─ Joined ─▶ Attached
+////        ─ Left ─▶ character ─ UnitEnded(from) ─▶ Joins(place) ─ Join ─▶ map ─ Joined ─▶ the character attaches the new unit
 //// shell ─ Completing(facts), Drawn(entropy), Answered(outcome) ─▶ character
 //// dev command ─ ItemsGiven(facts, item, count), CurrencySet(type, amount),
 ////               QuestDone(facts, quest) ─▶ character
@@ -141,10 +141,6 @@ pub type Message {
   Save(then: AfterSave)
   /// The unit `from` applied the copy of `kind` at `revision`.
   Applied(from: UnitAddress, kind: copy.Kind, revision: Int)
-  /// The map made the unit `address` the player's, made with the character's revisions: a
-  /// copy sent to the unit before it leaves no barrier waiting. `report` is the place it entered
-  /// at and its health, the first report the character holds of it.
-  Attached(address: UnitAddress, revisions: copy.Revisions, report: Report)
   /// The client's chat line (0x01C3) or whisper (0x01D4), read: the character answers it,
   /// tells it and joins no other process's work to it.
   Chatted(asked: chat.Asked)

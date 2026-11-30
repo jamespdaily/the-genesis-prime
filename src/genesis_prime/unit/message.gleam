@@ -31,15 +31,19 @@ import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/link/exchange.{type StaySent}
+import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/chat_tell.{type Said}
 import genesis_prime/shared/copy.{
   type Bars, type Change, type Quests, type Revisions,
 }
 import genesis_prime/shared/gear.{type Gear}
+import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/step.{type TimerId}
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
+import genesis_prime/world_map/map_id.{type MapId}
+import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
@@ -141,11 +145,25 @@ pub type Arrival {
   ArrivesFromWorld
 }
 
+/// What the map's answer to the join gives the unit (`map_message.Joined`, which the host
+/// reads): the unit's record with its unit id, the loadout, the address and incarnation the map
+/// issued and the map's clock origin. The five fields of the map's message with the map's own
+/// id, so the unit's start takes one value.
+pub type Placement {
+  Placement(
+    map: MapId,
+    address: UnitAddress,
+    incarnation: Int,
+    unit: UnitCreatePlayer,
+    loadout: Loadout,
+    clock_origin_ms: Int,
+  )
+}
+
 /// What the character gives the unit it asks the map to start. The map adds its own answer
-/// (the unit's record, the loadout, the address, the incarnation and the clock origin), and the
-/// life, properties, look, resources and movement come from the tables: the unit takes them as
-/// `unit/state.Derived` from the host, which works them out in `world_entry.joined`. The link's
-/// address is not here: a unit has one link for its life and no stale link can reach it.
+/// (`Placement`), and the unit works out its life, properties, look, resources and movement
+/// from these and the tables (genesis_prime/unit/entry `start`). The link's address is not
+/// here: a unit has one link for its life and no stale link can reach it.
 pub type UnitStart {
   UnitStart(
     /// The character the unit is for, and the only one it takes a message from.

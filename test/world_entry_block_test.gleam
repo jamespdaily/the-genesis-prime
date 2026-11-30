@@ -13,9 +13,11 @@
 import character_tables
 import connection_rule_support as support
 import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/barrier.{Barrier, Release, Settled}
+import genesis_prime/game/barrier.{Barrier}
 import genesis_prime/game/character
+import genesis_prime/game/character_rule.{ToLink}
 import genesis_prime/game/world_entry
+import genesis_prime/link/message as link_message
 import genesis_prime/shared/copy
 import genesis_prime/step.{Now}
 import gleam/list
@@ -80,10 +82,10 @@ pub fn a_frame_held_at_a_level_wait_is_released_when_the_new_unit_is_attached_te
     world_entry_support.entering_played(class_id: 4, level: 1)
   let held = Frame(message_id: 0x035C, body: <<1>>)
   let rows = [
-    // #(barrier, released, reason)
+    // #(barrier, outs the attach writes, reason)
     #(
       Barrier(..played.barrier, level_wait: Some(3), held: [held]),
-      Release(frames: [held], settled: None),
+      [ToLink(link_message.Frames(frames: [held]))],
       "a frame held at a level wait of the unit that left is written after the burst",
     ),
     #(
@@ -99,35 +101,32 @@ pub fn a_frame_held_at_a_level_wait_is_released_when_the_new_unit_is_attached_te
           ),
         ),
       ),
-      Release(frames: [held], settled: Some(Settled(seq: 7, frames: []))),
+      [
+        ToLink(link_message.Frames(frames: [held])),
+        ToLink(link_message.Settled(seq: 7, frames: [])),
+      ],
       "an intent unsettled at the old unit is settled, and the frames of the copy it lost go first",
     ),
-    #(
-      played.barrier,
-      Release(frames: [], settled: None),
-      "a barrier with no wait",
-    ),
+    #(played.barrier, [], "a barrier with no wait"),
   ]
   list.each(rows, fn(row) {
-    let #(carried, released, reason) = row
-    let assert world_entry.InTheWorld(
-      character: joined,
-      released: got,
-      placement:,
-      ..,
-    ) =
+    let #(carried, written, reason) = row
+    let assert world_entry.InTheWorld(character: joined, placement:, ..) =
       world_entry_support.rejoined_answer(
         character: character.State(..played, barrier: carried),
         entered:,
       )
-    assert got == released as reason
     assert joined.unit == placement.address
       as "the character is attached to the new unit from the answer"
     assert joined.unit != entered.address
       as "and no longer to the unit that left"
-    assert joined.barrier.sent == carried.sent
+    assert joined.barrier == carried
+      as "the join carries the barrier of the unit that left through the answer"
+    let #(attached, outs) = character_rule.attached(state: joined)
+    assert outs == written as reason
+    assert attached.barrier.sent == carried.sent
       as "the new unit is made with the revisions the character holds"
-    assert joined.barrier.level_wait == None
+    assert attached.barrier.level_wait == None
       as "no wait is left on the unit that left"
   })
 }

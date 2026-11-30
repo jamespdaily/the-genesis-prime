@@ -4,7 +4,6 @@
 //// a movement message, the answer to a report. Layer: pure rule, no process.
 
 import character_tables
-import class_resource_support
 import genesis_prime/character/message as character_message
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/forward
@@ -37,7 +36,6 @@ import genesis_prime/unit/message.{
 }
 import genesis_prime/unit/out
 import genesis_prime/unit/readiness
-import genesis_prime/unit/rules.{UnitRules}
 import genesis_prime/unit/state.{type Derived, Derived}
 import gleam/dict
 import gleam/list
@@ -46,11 +44,7 @@ import gleam/result
 import gleam/set
 import owned_test
 import player_life_support
-import projector_support
-import server_proxy_support
-import spawn_support
 import world_entry_support
-import zone_welcome_support
 
 /// A unit as the entry of a Dominion character of the class 4 builds it: the held record the
 /// start and the derived values are read from.
@@ -243,19 +237,6 @@ pub fn a_unit_starts_with_an_empty_cooldown_book_test() -> Nil {
   assert unit.cast == cast_state.new()
 }
 
-/// The tables and content loads a unit's leaf rules read, as the connection's tests make them.
-fn unit_rules() -> rules.UnitRules {
-  UnitRules(
-    tables: character_tables.shared(),
-    zone_welcomes: zone_welcome_support.none(),
-    projector_landings: projector_support.landings(),
-    server_proxies: server_proxy_support.none(),
-    visibility: dict.new(),
-    numbers: spawn_support.numbers,
-    class_resources: class_resource_support.classes(),
-  )
-}
-
 /// The unit's own timers: each id belongs to one family (the order is the host's: the cast rule's
 /// ids start at 1000 (`cast/state`), the strike rule's is 3 (`strike.strike_timer`), the class
 /// resource's dash refill is 15, the life's two regeneration timers 8 and 9 (`player_life`) and the
@@ -341,7 +322,7 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     let taken =
       unit_timer.fired(
         entered: dashed,
-        rules: unit_rules(),
+        rules: world_entry_support.unit_rules(),
         now: world_entry_support.now(),
         timer:,
       )
@@ -359,7 +340,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
   let taken =
     connection_movement.take(
       entered:,
-      rules: unit_rules(),
+      rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
       movement: intent_unit.ZoneChanged(change: WorldZoneChanged(
         old_world_zone_id: 1,

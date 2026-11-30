@@ -12,6 +12,7 @@ import character_tables
 import genesis_prime/game/buyback
 import genesis_prime/game/character
 import genesis_prime/game/currency
+import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
@@ -91,7 +92,7 @@ pub fn a_departure_rejoin_keeps_the_players_health_test() -> Nil {
     let #(state, effects) =
       world_entry.rejoining(
         character: played,
-        unit: entered,
+        moving: movement.is_moving(state: entered.movement),
         place: landing,
         health:,
         told: None,
@@ -99,15 +100,14 @@ pub fn a_departure_rejoin_keeps_the_players_health_test() -> Nil {
         tables:,
         visibility: dict.new(),
       )
-    let assert world_entry.InTheWorld(unit: rejoined, ..) =
-      world_entry_support.joined_state(
+    let world_entry_support.Played(unit: rejoined, ..) =
+      world_entry_support.played_in(world_entry_support.joined_state(
         state:,
         tables:,
         character:,
         place: landing,
         now: world_entry_support.now(),
-      )
-      as "the map's answer to the rejoin puts the player in the world"
+      ))
     #(rejoined, effects)
   }
   let #(hurt, effects) = rejoin(Some(1))
@@ -195,7 +195,7 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
   let #(state, effects) =
     world_entry.rejoining(
       character: played,
-      unit: entered,
+      moving: movement.is_moving(state: entered.movement),
       place: landing,
       health: Some(1),
       told: None,
@@ -203,15 +203,14 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
       tables:,
       visibility: dict.new(),
     )
-  let assert world_entry.InTheWorld(character: rejoined, ..) =
-    world_entry_support.joined_state(
+  let world_entry_support.Played(character: rejoined, ..) =
+    world_entry_support.played_in(world_entry_support.joined_state(
       state:,
       tables:,
       character:,
       place: landing,
       now: world_entry_support.now(),
-    )
-    as "the map's answer to the rejoin puts the player in the world"
+    ))
   assert list.contains(rejoined.items, bag_item)
     && rejoined.items == played.items
     as "the held items, bag and worn, are the stay's own"
@@ -246,7 +245,7 @@ pub fn a_rejoin_starts_in_world_loading_test() -> Nil {
   let #(state, _) =
     world_entry.rejoining(
       character: played_character,
-      unit: played,
+      moving: movement.is_moving(state: played.movement),
       place: landing,
       health: None,
       told: None,
@@ -254,15 +253,14 @@ pub fn a_rejoin_starts_in_world_loading_test() -> Nil {
       tables:,
       visibility: dict.new(),
     )
-  let assert world_entry.InTheWorld(unit: rejoined, ..) =
-    world_entry_support.joined_state(
+  let world_entry_support.Played(unit: rejoined, ..) =
+    world_entry_support.played_in(world_entry_support.joined_state(
       state:,
       tables:,
       character:,
       place: landing,
       now: world_entry_support.now(),
-    )
-    as "the map's answer to the rejoin puts the player in the world"
+    ))
   assert rejoined.readiness == readiness.InWorldLoading
     as "opcode.0x637: the client moves the old unit until the join's 0xAD reaches it"
 }

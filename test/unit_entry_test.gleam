@@ -51,18 +51,7 @@ fn the_character() -> character_address.CharacterAddress {
 }
 
 fn ids(outs outs: List(Out)) -> List(Int) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      out.Write(frame:) -> Ok(frame.message_id)
-      out.TellMap(..)
-      | out.TellMove(..)
-      | out.StartTimer(..)
-      | out.CancelTimer(..)
-      | out.Log(..)
-      | out.ToCharacter(..)
-      | out.End(..) -> Error(Nil)
-    }
-  })
+  list.map(frames(outs:), fn(frame) { frame.message_id })
 }
 
 fn frames(outs outs: List(Out)) -> List(Frame) {
@@ -161,6 +150,7 @@ pub fn the_entry_burst_is_written_in_the_clients_order_test() -> Nil {
         state: unit,
         from: the_character(),
         block:,
+        rules: world_entry_support.unit_rules(),
         now: world_entry_support.now(),
       )
     assert ids(outs:)
@@ -219,6 +209,7 @@ pub fn the_unit_holds_its_own_writes_while_entering_and_writes_them_after_the_bu
       state: unit,
       from: the_character(),
       block: a_play_block(),
+      rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
     )
   assert list.drop(ids(outs:), list.length(ids(outs:)) - 3)
@@ -257,6 +248,7 @@ pub fn a_leave_asked_during_entering_ends_the_unit_without_a_burst_test() -> Nil
         state: ended,
         from: the_character(),
         block: a_play_block(),
+        rules: world_entry_support.unit_rules(),
         now: world_entry_support.now(),
       )
     assert ids(outs:) == [] as reason
@@ -284,6 +276,7 @@ pub fn a_leave_asked_during_entering_ends_the_unit_without_a_burst_test() -> Nil
       state: unit,
       from: the_character(),
       block: [],
+      rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
     )
   assert ids(outs: first) != [] as "the first Begin writes the burst"
@@ -292,6 +285,7 @@ pub fn a_leave_asked_during_entering_ends_the_unit_without_a_burst_test() -> Nil
       state: begun,
       from: the_character(),
       block: [],
+      rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
     )
   assert ids(outs: second) == [] as "a second Begin writes nothing"
@@ -300,6 +294,7 @@ pub fn a_leave_asked_during_entering_ends_the_unit_without_a_burst_test() -> Nil
       state: unit,
       from: CharacterAddress(play: 99),
       block: [],
+      rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
     )
   assert ids(outs: other) == []

@@ -132,8 +132,8 @@ pub type State {
 
 /// What the unit takes beside its `UnitStart`: the map's answer to the join (the unit's
 /// record with its unit id, the loadout, the address, the incarnation and the clock origin) and
-/// what the host works out from the tables, the gear and the saved health (the movement, life,
-/// properties, look and class resources).
+/// what the unit's start works out from the tables, the gear and the saved health (the movement,
+/// life, properties, look and class resources; genesis_prime/unit/entry `start`).
 pub type Derived {
   Derived(
     map: MapId,
