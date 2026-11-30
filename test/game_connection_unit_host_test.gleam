@@ -183,6 +183,103 @@ pub fn the_host_watches_the_unit_and_the_unit_watches_the_host_and_its_map_test(
     as "the host's watch on the unit is open before it tells the unit to begin"
 }
 
+/// The tell of the save's pull in `effects`: the request number it carries, or none.
+fn the_pull_in(
+  effects effects: List(step.Effect(step.ConnectionEffect(exchange.Request))),
+  address address: UnitAddress,
+) -> List(Int) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      OwnEffect(step.Tell(
+        to: step.Unit(address: to),
+        request: connection_exchange.AskGame(exchange.TellUnit(
+          told: unit_message.FromCharacterTold(unit_message.ReportNow(
+            request:,
+            ..,
+          )),
+          ..,
+        )),
+      ))
+        if to == address
+      -> Ok(request)
+      OwnEffect(..) | Watch(..) | step.Unwatch(..) | step.Log(..) | step.Stop ->
+        Error(Nil)
+    }
+  })
+}
+
+pub fn a_save_pull_goes_to_the_unit_process_and_its_answer_is_the_next_input_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(state, address) = in_the_world()
+  let report = the_last_report()
+  // The periodic save: the timer's step tells the unit to report and asks the store nothing; the
+  // unit's `Reported` is the connection's next input, and it is the one that asks the store.
+  let #(waiting, pulled) =
+    game_connection.step(
+      state,
+      Input(now: now(), event: OwnEvent(step.TimerFired(step.TimerId(2)))),
+    )
+  assert the_pull_in(support.effects_of(pulled), address) == [1]
+    as "the pull is a tell to the unit of the stay, numbered 1"
+  assert support.asked(pulled) == None
+    as "the store is not asked until the unit has answered: the answer is an input"
+  let #(saving, answered) =
+    game_connection.step(
+      waiting,
+      Input(
+        now: now(),
+        event: OwnEvent(
+          Woken(message: SentToCharacter(
+            stamp: now(),
+            from: address,
+            message: character_message.Reported(
+              from: address,
+              request: 1,
+              report:,
+            ),
+          )),
+        ),
+      ),
+    )
+  let assert Some(save) = support.asked(answered)
+    as "the unit's report is what the store is asked to save"
+  assert save.request
+    == game_connection_support.save_asked_keeping(
+      sequence: 1,
+      place: report.place,
+      health: report.health,
+    )
+    as "the save carries the place and health the unit reported"
+  // The unit that ends before it answers: the end of its watch while the pull is out is the loss
+  // of the unit, and the connection ends with the last report it holds.
+  let #(_, lost) =
+    game_connection.step(
+      waiting,
+      Input(
+        now: now(),
+        event: step.WatchEnded(watch: connection_state.unit_watch),
+      ),
+    )
+  assert support.asked(lost) != None
+    as "the connection does not wait for an answer that cannot come: it asks the store to save the last report it holds"
+  let assert [line] = support.logs_of(step: lost, level: step.LogWarning)
+    as "and says so with one warning"
+  assert support.says(line, "the unit stopped with no last message")
+  let #(_, saved) =
+    game_connection.step(
+      saving,
+      Input(
+        now: now(),
+        event: OwnEvent(step.Answered(
+          ask: save.ask,
+          outcome: game_connection_support.place_saved(),
+        )),
+      ),
+    )
+  assert support.asked(saved) == None && !support.stops(saved)
+    as "a saved place needs nothing more: the player goes on playing"
+}
+
 /// Where `wanted` stands among `effects`.
 fn position(
   effects effects: List(step.Effect(step.ConnectionEffect(exchange.Request))),
