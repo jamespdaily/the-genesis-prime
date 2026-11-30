@@ -15,6 +15,10 @@
 ////   finish tells the character to save the place with the camp to follow (`camp.take`).
 //// - **A character's message** is taken only from the character the unit is attached to
 ////   (`unit/state` `character`); `Begin` checks it itself (`unit/entry` `begin`).
+//// - **A `Begin` writes the burst and starts the standing spells in one step** (`begun`): the
+////   spells follow the burst, before any frame of the character's.
+//// - **A `Place` stops the current cast and places the unit in one step** (`placed`), as a
+////   development command's `!go` in the player's world does (0x83c, then the placement's frames).
 //// - **A report is answered in every stage**, an `Ended` unit's too: the camp's pull sends the
 ////   leave and then the pull of the report, and saves the report it gets.
 //// - **`Left`, `MapEnded` and `CharacterEnded` end the unit**: `Left` tells the character

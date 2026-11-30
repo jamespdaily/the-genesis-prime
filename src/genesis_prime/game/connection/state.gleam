@@ -680,10 +680,11 @@ pub fn saving(
       message: character_message.Save(then:),
     )
   // The unit is part of this process, so it answers the pull at once and the pull's deadline is
-  // never started.
+  // never started. A unit that has stopped answers nothing, and its last place is still saved
+  // from the state the host holds (`unit_port.stopped_report`).
   let assert [
     character_rule.StartsReportDeadline(..),
-    character_rule.ToUnit(message: pull),
+    character_rule.ToUnit(message: unit_message.ReportNow(request:, ..) as pull),
   ] = pulled
     as "a save pulls one report"
   let #(entered, answered) =
@@ -693,8 +694,11 @@ pub fn saving(
       now:,
       input: unit_message.FromCharacter(message: pull),
     )
-  let assert [out.ToCharacter(message: reported)] = answered
-    as "the unit answers a pull with its report"
+  let #(entered, reported) = case answered {
+    [out.ToCharacter(message: reported)] -> #(entered, reported)
+    [] -> unit_port.stopped_report(entered:, request:)
+    [_, ..] -> panic as "a unit answers a pull with its report and nothing else"
+  }
   let #(state, saved) =
     character_rule.step(state:, rules:, now:, message: reported)
   let assert [
