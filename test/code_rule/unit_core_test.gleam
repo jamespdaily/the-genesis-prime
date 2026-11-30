@@ -57,15 +57,8 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
   let rows = [
     // #(file, function, prefix, the variants it takes); `take` hands an input to `decided` and
     // turns what a leaf ends into the unit's last message
-    #(
-      take,
-      "decided",
-      "unit_input.",
-      list.append(
-        variants(input, ["Input"]),
-        variants(message, ["LinkMessage"]),
-      ),
-    ),
+    #(take, "decided", "unit_input.", variants(input, ["Input"])),
+    #(take, "decided", "unit_message.", variants(message, ["LinkMessage"])),
     #(
       take,
       "from_character",
@@ -100,11 +93,21 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
         fn(variant) { variant != "OwnEvent" },
       ),
     ),
+    // a mail from the host is taken by the kind of what it carries (`HostTold`)
     #(
       "src/genesis_prime/unit/process.gleam",
       "input_of",
       "mail.",
-      variants("src/genesis_prime/unit/mail.gleam", ["Mail"]),
+      list.filter(
+        variants("src/genesis_prime/unit/mail.gleam", ["Mail"]),
+        fn(variant) { variant != "FromHost" },
+      ),
+    ),
+    #(
+      "src/genesis_prime/unit/process.gleam",
+      "input_of",
+      "unit_message.",
+      variants(message, ["HostTold"]),
     ),
   ]
   let breaches =
