@@ -23,7 +23,6 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{type Settings, Settings}
-import genesis_prime/game/connection/unit_host
 import genesis_prime/game/connection/viewers
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/link as game_link
@@ -4028,7 +4027,7 @@ pub fn unit_removed(
   let #(unit, removal) =
     viewers.unit_removed(
       entered:,
-      rules: unit_host.rules(session:),
+      rules: state.unit_rules(session:),
       now:,
       unit_id:,
       keeping:,

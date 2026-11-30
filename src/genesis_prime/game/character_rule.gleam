@@ -3285,7 +3285,7 @@ fn fired(
   state state: State,
   trigger trigger: character_message.Trigger,
 ) -> #(State, List(Out)) {
-  case list.any(state.probing, fn(out) { same_trigger(out.trigger, trigger) }) {
+  case answered_by_a_probe_out(trigger:, probing: state.probing) {
     True ->
       unwanted(
         state:,
@@ -3307,24 +3307,21 @@ fn fired(
   }
 }
 
-/// Whether two triggers are of one kind, whatever they carry.
-fn same_trigger(
-  one one: character_message.Trigger,
-  other other: character_message.Trigger,
+/// Whether a probe already out answers for `trigger` fired again: the item expiry, the owed
+/// quest and a held change read the player's state when the answer comes, so a second firing
+/// adds nothing. A development command is one decision of the player's, whatever it carries,
+/// and each is probed.
+fn answered_by_a_probe_out(
+  trigger trigger: character_message.Trigger,
+  probing probing: List(character.Probing),
 ) -> Bool {
-  case one, other {
-    character_message.ItemExpiry, character_message.ItemExpiry -> True
-    character_message.QuestCompletion, character_message.QuestCompletion -> True
-    character_message.ItemGiven(..), character_message.ItemGiven(..) -> True
-    character_message.QuestFinished(..), character_message.QuestFinished(..) ->
-      True
-    character_message.HeldChange, character_message.HeldChange -> True
-    character_message.ItemExpiry, _
-    | character_message.QuestCompletion, _
-    | character_message.ItemGiven(..), _
-    | character_message.QuestFinished(..), _
-    | character_message.HeldChange, _
-    -> False
+  case trigger {
+    character_message.ItemExpiry
+    | character_message.QuestCompletion
+    | character_message.HeldChange ->
+      list.any(probing, fn(out) { out.trigger == trigger })
+    character_message.ItemGiven(..) | character_message.QuestFinished(..) ->
+      False
   }
 }
 

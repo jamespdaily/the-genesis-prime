@@ -11,8 +11,10 @@
 ////                          `Applied` is the next message, taken before the rest of the outs
 ////   ToUnit(ReportNow)   ─▶ the unit's report (genesis_prime/game/connection/report) ─▶ `Reported`
 ////   ToUnit(Release)     ─▶ the unit tells its map the unit used is out of sight
-////   ToUnit(Begin)       ─▶ the unit writes its entry burst (genesis_prime/unit/entry `begin`) and the
-////                          standing spells start, before the outs that follow
+////   ToUnit(Begin)       ─▶ the unit writes its entry burst and starts the standing spells
+////                          (genesis_prime/unit/take `begun`), then the link writes the character's
+////                          frames it held
+////   ToUnit(Place)       ─▶ a development command's placement, which the unit takes as one step
 ////   MovesItemExpiry     ─▶ the item expiry timer started or cancelled
 ////   Breaks              ─▶ the connection ends with the error line and nothing written to the client
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
@@ -37,6 +39,7 @@
 ////   steps it (`unit_taken`, `unit_after`): each `ToCharacter` out is delivered in its place among
 ////   the unit's writes, as the unit's frames and the character's answer were ordered.
 
+import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
 import genesis_prime/connection/exchange.{Continue, Done} as connection_exchange
@@ -47,10 +50,10 @@ import genesis_prime/game/character_rule.{
   StartsSaveTimer, StopsWaiting, ToLink, ToUnit, WaitsForTheStop,
 }
 import genesis_prime/game/chat
-import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/connection/unit_host
+import genesis_prime/game/connection/unit_port
 import genesis_prime/game/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
@@ -76,9 +79,9 @@ pub fn client(
   case message, connection_state.entered_of(session.status) {
     unit_message.Client(..), Some(entered) -> {
       let #(unit, outs) =
-        unit_host.take(
+        unit_port.take(
           state: entered,
-          rules: unit_host.rules(session:),
+          rules: connection_state.unit_rules(session:),
           now:,
           input: unit_message.FromLink(message:),
         )
@@ -101,13 +104,13 @@ pub fn client(
 pub fn unit_taken(
   session session: Session,
   now now: Now,
-  leaf leaf: fn(unit_host.Unit, UnitRules) ->
-    #(unit_host.Unit, List(unit_out.Out)),
+  leaf leaf: fn(unit_port.Unit, UnitRules) ->
+    #(unit_port.Unit, List(unit_out.Out)),
 ) -> Handled(Session) {
   case connection_state.held_in_the_world(session) {
     None -> Continue(session, [])
     Some(#(_, entered)) -> {
-      let #(unit, outs) = leaf(entered, unit_host.rules(session:))
+      let #(unit, outs) = leaf(entered, connection_state.unit_rules(session:))
       delivering(
         session: connection_state.with_entered(session:, change: fn(_) { unit }),
         now:,
@@ -126,7 +129,7 @@ pub fn unit_input(
   input input: unit_message.Input,
 ) -> Handled(Session) {
   unit_taken(session:, now:, leaf: fn(entered, rules) {
-    unit_host.take(state: entered, rules:, now:, input:)
+    unit_port.take(state: entered, rules:, now:, input:)
   })
 }
 
@@ -135,8 +138,8 @@ pub fn unit_input(
 pub fn unit_stepped(
   session session: Session,
   now now: Now,
-  leaf leaf: fn(unit_host.Unit, UnitRules) ->
-    #(unit_host.Unit, List(unit_out.Out)),
+  leaf leaf: fn(unit_port.Unit, UnitRules) ->
+    #(unit_port.Unit, List(unit_out.Out)),
 ) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
   written(handled: unit_taken(session:, now:, leaf:))
 }
@@ -146,7 +149,7 @@ pub fn unit_stepped(
 pub fn unit_kept(
   session session: Session,
   now now: Now,
-  unit unit: unit_host.Unit,
+  unit unit: unit_port.Unit,
   outs outs: List(unit_out.Out),
 ) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
   unit_written(
@@ -162,32 +165,10 @@ pub fn unit_kept(
 pub fn unit_written(
   session session: Session,
   now now: Now,
-  unit unit: unit_host.Unit,
+  unit unit: unit_port.Unit,
   outs outs: List(unit_out.Out),
 ) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
   written(handled: delivering(session:, now:, unit:, outs:))
-}
-
-/// The session with the player's standing spells started and ended to what the held AMPs and
-/// the worn items want (genesis_prime/game/connection/casting `standing_changed`), and what that
-/// did carried out. The unit is the one the session holds in any status that holds one; a
-/// session with none has no standing spells to change.
-pub fn standing_changed(
-  session session: Session,
-  now now: Now,
-) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
-  case connection_state.entered_of(session.status) {
-    Some(entered) -> {
-      let #(unit, outs) =
-        connection_casting.standing_changed(
-          entered:,
-          rules: unit_host.rules(session:),
-          now:,
-        )
-      unit_kept(session:, now:, unit:, outs:)
-    }
-    None -> #(session, [])
-  }
 }
 
 /// What an input decided, then the unit stepped by `leaf` as `unit_taken` steps it, its effects
@@ -195,8 +176,8 @@ pub fn standing_changed(
 pub fn unit_after(
   handled handled: Handled(Session),
   now now: Now,
-  leaf leaf: fn(unit_host.Unit, UnitRules) ->
-    #(unit_host.Unit, List(unit_out.Out)),
+  leaf leaf: fn(unit_port.Unit, UnitRules) ->
+    #(unit_port.Unit, List(unit_out.Out)),
 ) -> Handled(Session) {
   use session <- client_connection.then(handled)
   unit_taken(session:, now:, leaf:)
@@ -207,7 +188,7 @@ pub fn unit_after(
 fn delivering(
   session session: Session,
   now now: Now,
-  unit unit: unit_host.Unit,
+  unit unit: unit_port.Unit,
   outs outs: List(unit_out.Out),
 ) -> Handled(Session) {
   unit_host.carried(
@@ -397,7 +378,7 @@ fn stepped(
   now now: Now,
   message message: character_message.Message,
 ) -> connection_chat.Taken {
-  let session = link_told_of_unit_end(session:, now:, message:)
+  let #(session, told) = link_told_of_unit_end(session:, now:, message:)
   case
     connection_state.character_of(session.status),
     connection_state.holder_of(session.status)
@@ -415,62 +396,56 @@ fn stepped(
         original:,
         now:,
         outs:,
-        written: [],
+        written: told,
       )
     }
     Some(_), None | None, Some(_) | None, None ->
-      connection_chat.Taken(Continue(session, []))
+      connection_chat.Taken(Continue(session, told))
   }
 }
 
 /// The session with the link told, as the unit tells it, that the unit has ended when `message`
-/// is the unit's last: the link then holds what the character writes until the next unit enters.
+/// is the unit's last (`last_message.from_unit`): the link then holds what the character writes
+/// until the next unit enters. The effects are what the link answers, which come before what the
+/// character does with the message.
 fn link_told_of_unit_end(
   session session: Session,
   now now: Now,
   message message: character_message.Message,
-) -> Session {
-  case message {
-    character_message.UnitEnded(from:, ..)
-    | character_message.MapEnded(from:, ..)
-    | character_message.UnitFailed(from:, ..)
-    | character_message.UnitLost(from:) -> {
-      let #(linking, _) =
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  case last_message.from_unit(message:) {
+    Ok(from) -> {
+      let #(linking, outs) =
         game_link.step(
           session.linking,
           now,
           game_link.UnitSent(mail: unit_mail.Gone(from:)),
         )
-      Session(..session, linking:)
+      let session = Session(..session, linking:)
+      #(session, link_written(session:, outs:))
     }
-    character_message.Start(..)
-    | character_message.Stop(..)
-    | character_message.Pause
-    | character_message.Resume
-    | character_message.Forwarded(..)
-    | character_message.Event(..)
-    | character_message.Expiring(..)
-    | character_message.ItemsGiven(..)
-    | character_message.CurrencySet(..)
-    | character_message.Credited(..)
-    | character_message.HeldChanged(..)
-    | character_message.QuestDone(..)
-    | character_message.Spend(..)
-    | character_message.Timer(..)
-    | character_message.Completing(..)
-    | character_message.Drawn(..)
-    | character_message.Answered(..)
-    | character_message.Reported(..)
-    | character_message.ReportLate(..)
-    | character_message.Camped(..)
-    | character_message.Fired(..)
-    | character_message.Faced(..)
-    | character_message.MapChange(..)
-    | character_message.Save(..)
-    | character_message.Applied(..)
-    | character_message.Chatted(..)
-    | character_message.Told(..) -> session
+    Error(Nil) -> #(session, [])
   }
+}
+
+/// The effects of the link's answer to a unit's mail: the frames it writes and the lines it logs.
+/// The mail of a unit is answered with nothing else.
+fn link_written(
+  session session: Session,
+  outs outs: List(game_link.Out),
+) -> List(step.Effect(step.ConnectionEffect(exchange.Request))) {
+  list.map(outs, fn(out) {
+    case out {
+      game_link.Do(effect:) -> effect
+      game_link.Log(level:, text:) ->
+        connection_state.log(session:, level:, text:)
+      game_link.Unhandled(..)
+      | game_link.Ask(..)
+      | game_link.ToCharacter(..)
+      | game_link.ToUnit(..) ->
+        panic as "the link answered a unit's mail with something other than a write or a line"
+    }
+  })
 }
 
 /// A message for the character, stepped on the player the session holds, for a caller that
@@ -862,13 +837,14 @@ fn to_unit(
     None -> without_a_unit(session:, original:, now:, message:, rest:, written:)
     Some(entered) -> {
       let #(unit, outs) =
-        unit_host.take(
+        unit_port.take(
           state: entered,
-          rules: unit_host.rules(session:),
+          rules: connection_state.unit_rules(session:),
           now:,
           input: unit_message.FromCharacter(message:),
         )
-      let session = link_told_of_entry(session:, now:, entered: unit, message:)
+      let #(session, linked) =
+        link_told_of_entry(session:, now:, entered: unit, message:)
       case outs {
         [
           unit_out.ToCharacter(character_message.UnitFailed(notice: Some(_), ..)),
@@ -885,7 +861,14 @@ fn to_unit(
           )
         [] | [_, ..] ->
           after_nested(
-            nested: unit_delivered(session:, now:, message:, unit:, outs:),
+            nested: unit_delivered(
+              session:,
+              now:,
+              message:,
+              unit:,
+              outs:,
+              linked:,
+            ),
             original:,
             now:,
             rest:,
@@ -897,17 +880,18 @@ fn to_unit(
 }
 
 /// The session with the link told, as the unit tells it, that the unit has entered when `message`
-/// is the `Begin` the unit took: the link then writes what the character wrote while it waited.
-/// The unit's own frames are written by the host in the order the unit made them.
+/// is the `Begin` the unit took: the link then writes what the character wrote while it waited,
+/// and its effects follow the unit's own, which the host writes in the order the unit made
+/// them (`unit_delivered`).
 fn link_told_of_entry(
   session session: Session,
   now now: Now,
-  entered entered: unit_host.Unit,
+  entered entered: unit_port.Unit,
   message message: unit_message.CharacterMessage,
-) -> Session {
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
   case message, entered.stage {
     unit_message.Begin(..), stage.Entered -> {
-      let #(linking, _) =
+      let #(linking, outs) =
         game_link.step(
           session.linking,
           now,
@@ -915,7 +899,8 @@ fn link_told_of_entry(
             mail: unit_mail.Entered(from: entered.address, frames: []),
           ),
         )
-      Session(..session, linking:)
+      let session = Session(..session, linking:)
+      #(session, link_written(session:, outs:))
     }
     unit_message.Begin(..), _
     | unit_message.Copy(..), _
@@ -926,19 +911,20 @@ fn link_told_of_entry(
     | unit_message.Probe(..), _
     | unit_message.Place(..), _
     | unit_message.DepartureHeld(..), _
-    -> session
+    -> #(session, [])
   }
 }
 
 /// The unit the taker left kept and its outs carried out in order, then what the host adds for
-/// the kind of message: the leave copies the whisper number, a begun unit starts the standing
-/// spells.
+/// the kind of message: the leave copies the whisper number, a begun unit has the character's
+/// frames the link held written after its burst and its standing spells (`linked`).
 fn unit_delivered(
   session session: Session,
   now now: Now,
   message message: unit_message.CharacterMessage,
-  unit unit: unit_host.Unit,
+  unit unit: unit_port.Unit,
   outs outs: List(unit_out.Out),
+  linked linked: List(step.Effect(step.ConnectionEffect(exchange.Request))),
 ) -> Handled(Session) {
   let nested =
     delivering(
@@ -949,7 +935,8 @@ fn unit_delivered(
     )
   case message {
     unit_message.Leave(..) -> whisper_number_kept(handled: nested)
-    unit_message.Begin(..) -> standing_started(handled: nested, now:)
+    unit_message.Begin(..) ->
+      client_connection.then(nested, fn(session) { Continue(session, linked) })
     unit_message.Copy(..)
     | unit_message.ReportNow(..)
     | unit_message.Release(..)
@@ -1012,22 +999,6 @@ fn whisper_number_kept(handled handled: Handled(Session)) -> Handled(Session) {
         [],
       )
     None -> Continue(session, [])
-  }
-}
-
-/// The player's standing spells started once the unit's burst is carried out
-/// (`standing_changed`); a burst that asked or ended the connection is a bug of the unit's.
-fn standing_started(
-  handled handled: Handled(Session),
-  now now: Now,
-) -> Handled(Session) {
-  case handled {
-    Continue(session, burst) -> {
-      let #(session, standing) = standing_changed(session:, now:)
-      Continue(session, list.append(burst, standing))
-    }
-    connection_exchange.Asking(..) | Done(..) ->
-      panic as "the unit's burst asked or ended the connection"
   }
 }
 
@@ -1128,7 +1099,7 @@ fn carrying_the_unit(session session: Session) -> Session {
     Some(unit) ->
       connection_state.carrying(
         session:,
-        carried: unit_host.counters(entered: unit),
+        carried: unit_port.counters(entered: unit),
       )
     None -> session
   }

@@ -78,7 +78,7 @@ import genesis_prime/game/connection/state.{
   type EntryFrom, type Session, type Status, Asked, Entering,
   FromCharacterSelect, FromInWorld, InWorld, NotPlaying, Session, Waiting,
 } as connection_state
-import genesis_prime/game/connection/unit_host
+import genesis_prime/game/connection/unit_port
 import genesis_prime/game/movement
 import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
@@ -444,7 +444,7 @@ fn in_world_status(session session: Session, holder holder: Holder) -> Status {
 pub fn leaving_to(
   session session: Session,
   now now: Now,
-  entered entered: unit_host.Unit,
+  entered entered: unit_port.Unit,
   place place: Place,
   health health: Option(Int),
   told told: Option(String),
@@ -508,7 +508,7 @@ fn unit_ended(
   now now: Now,
   holder holder: Holder,
   character character: character.State,
-  entered entered: unit_host.Unit,
+  entered entered: unit_port.Unit,
   before before: List(Effect(ConnectionEffect(Request))),
 ) -> exchange.Handled(Session) {
   case character.leaving {
@@ -517,9 +517,9 @@ fn unit_ended(
       let before =
         list.append(before, [Unwatch(watch: connection_state.map_watch)])
       let #(ended, outs) =
-        unit_host.take(
+        unit_port.take(
           state: entered,
-          rules: unit_host.rules(session:),
+          rules: connection_state.unit_rules(session:),
           now:,
           input: unit_message.Left,
         )
@@ -842,7 +842,13 @@ fn in_the_world(
   warnings warnings: List(String),
   told told: Option(String),
 ) -> exchange.Handled(Session) {
-  case unit_entry.start(start:, placement:, rules: unit_host.rules(session:)) {
+  case
+    unit_entry.start(
+      start:,
+      placement:,
+      rules: connection_state.unit_rules(session:),
+    )
+  {
     Error(unit_entry.NoBaseHealth(text:)) ->
       connection_state.told(
         session:,

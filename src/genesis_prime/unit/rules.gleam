@@ -5,7 +5,7 @@
 //// state. The ability trees, the activate spells, the cast-a-spell objectives' spells and the
 //// level-up fanfares are worked out from the tables where they are read (`plans`,
 //// `held_plans`, `activations`, `shortcut_spells`, `level_ups`). The host makes it from the connection's
-//// settings (genesis_prime/game/connection/unit_host `rules`); nothing here changes in a stay.
+//// settings (genesis_prime/game/connection/state `unit_rules`); nothing here changes in a stay.
 
 import genesis_prime/game/level_up
 import genesis_prime/game/projector

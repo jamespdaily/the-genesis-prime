@@ -47,9 +47,10 @@ pub fn due(
   }
 }
 
-/// The move the character bounced, sent again as it was: a landing only for a player alive now,
-/// as `leaving` judges it, and any other move, the Holocrypt's or a command's, whether the
-/// player is dead or alive.
+/// The move the character bounced, sent again: a landing only for a player alive now, with the
+/// health the player has now, as `leaving` builds it; any other move, the Holocrypt's or a
+/// command's, as it was made, with its line and saved health, whether the player is dead or
+/// alive.
 fn sent_again(
   entered entered: unit_state.State,
   move move: character_message.Move,
@@ -57,9 +58,16 @@ fn sent_again(
   let cleared = unit_state.State(..entered, held_move: None)
   case move.kind, player_life.state(life: entered.life) {
     character_message.Landing, player_life.Dead -> #(cleared, [])
-    character_message.Landing, player_life.Alive
-    | character_message.Ordered, _
-    -> #(cleared, [
+    character_message.Landing, player_life.Alive -> #(cleared, [
+      out.ToCharacter(message: character_message.MapChange(
+        from: cleared.address,
+        move: character_message.Move(
+          ..move,
+          health: Some(player_life.saved_health(life: entered.life)),
+        ),
+      )),
+    ])
+    character_message.Ordered, _ -> #(cleared, [
       out.ToCharacter(message: character_message.MapChange(
         from: cleared.address,
         move:,

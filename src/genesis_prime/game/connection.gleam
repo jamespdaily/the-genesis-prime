@@ -56,7 +56,7 @@ import genesis_prime/game/connection/state.{
   type Session, Asked, Entering, InWorld, NoPlayer, NotPlaying, Present, Session,
   Waiting,
 } as connection_state
-import genesis_prime/game/connection/unit_host
+import genesis_prime/game/connection/unit_port
 import genesis_prime/game/connection/unit_timer
 import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/connection/world as connection_world
@@ -351,7 +351,7 @@ fn creatures_told(
               session: connection_state.with_entered_in_any_status(
                 session:,
                 change: fn(entered) {
-                  unit_host.with_cast(entered:, cast: compared)
+                  unit_port.with_cast(entered:, cast: compared)
                 },
               ),
               now:,
@@ -597,7 +597,7 @@ fn world_carried(
 fn world_owned(
   session session: Session,
   now now: Now,
-  entered entered: unit_host.Unit,
+  entered entered: unit_port.Unit,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
   case
@@ -649,7 +649,7 @@ fn world_unit_message(
 fn world_character_intent(
   session session: Session,
   now now: Now,
-  entered entered: unit_host.Unit,
+  entered entered: unit_port.Unit,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
   case intent.for_character(message_id: whole.message_id, body: whole.body) {
@@ -664,7 +664,7 @@ fn world_character_intent(
     Ok(intent) -> {
       // Every character rule is given the units, the player's life and its place as
       // they stand now, never an empty stand-in.
-      let facts = unit_host.facts_of(entered:, now:)
+      let facts = unit_port.facts_of(entered:, now:)
       character_intent(session:, now:, facts:, intent:)
     }
   }

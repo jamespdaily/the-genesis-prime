@@ -38,11 +38,13 @@ import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/level_up as connection_level_up
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/movement as connection_movement
+import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/report as connection_report
 import genesis_prime/game/connection/unit_sent
 import genesis_prime/game/connection/unit_timer
 import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/unit as intent_unit
+import genesis_prime/game/start_place.{type Place}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/shared/after_save
 import genesis_prime/shared/character_address.{type CharacterAddress}
@@ -265,9 +267,11 @@ fn from_character(
         }
       })
     unit_message.Begin(from:, block:, quests:) ->
-      entry.begin_with(state:, from:, block:, quests:, rules:, now:)
-    unit_message.Place(from:, place: _) ->
-      attached(state:, from:, then: fn() { dropped(state:) })
+      begun(state:, rules:, now:, from:, block:, quests:)
+    unit_message.Place(from:, place:) ->
+      attached(state:, from:, then: fn() {
+        while_alive(state:, then: fn() { placed(state:, rules:, now:, place:) })
+      })
     unit_message.Probe(from:, probe:) ->
       attached(state:, from:, then: fn() {
         case state.stage {
@@ -293,6 +297,50 @@ fn from_character(
         })
       })
   }
+}
+
+/// The burst a `Begin` writes, and for a unit that began, the standing spells (the innate's
+/// passive and the worn items' equip spells, which the client never casts) started in the same
+/// step, after the burst and before any frame of the character's (`entry` `begin_with`).
+fn begun(
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  from from: CharacterAddress,
+  block block: List(Frame),
+  quests quests: copy.Quests,
+) -> #(unit_state.State, List(Out)) {
+  let #(unit, burst) =
+    entry.begin_with(state:, from:, block:, quests:, rules:, now:)
+  case state.stage, unit.stage {
+    Entering(..), Entered -> {
+      let #(unit, standing) =
+        connection_casting.standing_changed(entered: unit, rules:, now:)
+      #(unit, list.append(burst, standing))
+    }
+    Entering(..), Entering(..)
+    | Entering(..), Ended
+    | Entering(..), Stopped
+    | Entered, _
+    | Ended, _
+    | Stopped, _
+    -> #(unit, burst)
+  }
+}
+
+/// The player placed at `place` by a development command's `!go`: the current cast stopped as the
+/// client's 0x83c stops it, then the placement's frames and tells.
+fn placed(
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  place place: Place,
+) -> #(unit_state.State, List(Out)) {
+  let #(stopped, stop) =
+    connection_casting.stopped_by_placement(entered: state, rules:, now:)
+  let #(unit, moved) =
+    connection_projector.placed_at(entered: stopped, rules:, now:, place:)
+  #(unit, list.append(stop, moved))
 }
 
 /// What the unit does with a message of the client's it decides itself.

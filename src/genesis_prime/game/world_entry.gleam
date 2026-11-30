@@ -357,16 +357,7 @@ pub fn start_at_join(
       ))
       let book = ability_book.book(tables:, loadout:, level: character.level)
       use judged <- result.try(
-        limited_action_set.entering(
-          unlocks: limited_action_set.unlocks(tables:),
-          tiers: spell_tier.tiers(tables:),
-          amps: amp_spec.specs(tables:),
-          class_id: character.class_id,
-          points_total: ability_points.total(tables:, level: character.level),
-          level: character.level,
-          book:,
-          rows: action_sets,
-        )
+        judged_bars(tables:, character:, book:, rows: action_sets)
         |> result.replace_error(Nil),
       )
       let #(address, carried) = attachment(previous:, play: origin.play)
@@ -1188,6 +1179,26 @@ fn with_max_health(
   }
 }
 
+/// The character's saved action slots, tiers and AMPs judged as at entry against the player's
+/// `book` and level: the one judgement of the join's character side and of the unit's start.
+fn judged_bars(
+  tables tables: table_store.Tables,
+  character character: Character,
+  book book: List(Spell4BaseId),
+  rows rows: store.ActionSets,
+) -> Result(limited_action_set.Judged, limited_action_set.RowError) {
+  limited_action_set.entering(
+    unlocks: limited_action_set.unlocks(tables:),
+    tiers: spell_tier.tiers(tables:),
+    amps: amp_spec.specs(tables:),
+    class_id: character.class_id,
+    points_total: ability_points.total(tables:, level: character.level),
+    level: character.level,
+    book:,
+    rows:,
+  )
+}
+
 /// The bars the character has from its saved action slots, judged as at entry against the
 /// player's `book` and level, handed to `next`, or the fault that ends the connection when a
 /// saved row is outside the table's checks.
@@ -1198,18 +1209,7 @@ fn with_saved_bars(
   rows rows: store.ActionSets,
   next next: fn(limited_action_set.Judged) -> Result(Joined, Nil),
 ) -> Result(Joined, Nil) {
-  case
-    limited_action_set.entering(
-      unlocks: limited_action_set.unlocks(tables:),
-      tiers: spell_tier.tiers(tables:),
-      amps: amp_spec.specs(tables:),
-      class_id: character.class_id,
-      points_total: ability_points.total(tables:, level: character.level),
-      level: character.level,
-      book:,
-      rows:,
-    )
-  {
+  case judged_bars(tables:, character:, book:, rows:) {
     Ok(judged) -> next(judged)
     Error(error) ->
       Ok(ActionSlotFault(

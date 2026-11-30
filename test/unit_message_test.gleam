@@ -20,7 +20,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/projector as connection_projector
-import genesis_prime/game/connection/unit_host
+import genesis_prime/game/connection/unit_port
 import genesis_prime/game/copies
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
@@ -717,7 +717,7 @@ pub fn a_unit_that_stops_with_no_last_message_is_lost_to_the_host_test() -> Nil 
       )),
     )
   let take = fn(unit) {
-    unit_host.take(
+    unit_port.take(
       state: unit,
       rules: unit_take_support.the_rules(),
       now: world_entry_support.now(),
