@@ -889,15 +889,18 @@ fn in_the_world(
         )
       let character = character.State(..character, chat: updated)
       let #(character, attached) = character_rule.attached(state: character)
-      // The unit is started and the character begins it: the unit's burst, then what the
-      // barrier held for the unit that left, then the character's own frames (the chat burst,
-      // the system line). A play entry has just told the client the latest reset, so nothing is
+      // The map is watched first, so the news the unit's start tells the map (its standing
+      // spells' casts) reaches an open watch. The unit is started and the character begins it:
+      // the unit's burst, then what the barrier held for the unit that left, then the
+      // character's own frames (the chat burst, the system line). A play entry has just told the client the latest reset, so nothing is
       // due; a rejoin after the Holocrypt holds the log it left with, and a reset that passed
       // during the transfer is sent now (the reset timer was cancelled on the way out).
       connection_effects.carry_out(
         session: Session(..session, status: InWorld(holder:, character:, unit:)),
         now:,
-        effects: [],
+        effects: [
+          WatchesMap(map: placement.map, incarnation: placement.incarnation),
+        ],
         written: [],
       )
       |> then_character(now:, outs: [
@@ -910,7 +913,6 @@ fn in_the_world(
       |> then_carried(
         now:,
         decided: list.flatten([
-          [WatchesMap(map: placement.map, incarnation: placement.incarnation)],
           list.map(warnings, fn(text) { Warning(text:) }),
           [Chats(effects: burst)],
           case told {

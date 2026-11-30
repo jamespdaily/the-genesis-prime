@@ -16,6 +16,7 @@
 import character_support
 import connection_rule_support as support
 import game_client
+import game_connection_dev_command_support as dev_support
 import game_connection_support
 import genesis_prime/account_session.{Claimed}
 import genesis_prime/connection/frame.{Frame}
@@ -23,7 +24,7 @@ import genesis_prime/game/limited_action_set
 import genesis_prime/game/start_place.{Facing}
 import genesis_prime/hand_off.{Kept}
 import genesis_prime/link/exchange.{
-  AskMap, AskStore, FromHandOff, FromMap, FromSessions, FromStore,
+  type Request, AskMap, AskStore, FromHandOff, FromMap, FromSessions, FromStore,
 }
 import genesis_prime/map/message.{Join}
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
@@ -133,7 +134,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     == game_client.world_entry_ids
     as "the order the client needs: 0xAD first; 0x262 before 0x19B; 0x19B before 0x6BC, 0x636 and 0x61 (the client drops 0x6BC until 0x19B has set the player, opcode.0x6bc); 0xF1 after 0xAD (opcode.0xad, opcode.0x19b, opcode.0x6bc, opcode.0x636, opcode.0x61, opcode.0xf1)"
   let after_the_burst =
-    list.filter(list.drop(support.effects_of(taken), 7), fn(effect) {
+    list.filter(support.effects_of(taken), fn(effect) {
       case effect {
         OwnEffect(step.Write(..)) -> False
         // The entry's passive cast tells the map each cast's news; the map relays it to the
@@ -163,9 +164,70 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       OwnEffect(StartTimer(TimerId(2), 60_000)),
       OwnEffect(StartTimer(TimerId(10), 48_800_000)),
     ]
-    as "the connection watches the run of the map that holds its player, after the burst, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry"
+    as "the connection watches the run of the map that holds its player before the unit's start tells the map anything, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry"
   assert support.asked(taken) == None
   assert !support.stops(taken)
+}
+
+/// The entry kinds that put a player with a standing spell into a map: the play entry, a map
+/// change (a `!go` into World 870) and the Holocrypt's rejoin. Each is the step that took the
+/// map's answer to the join.
+fn entry_steps() -> List(#(String, step.ConnectionStep(Request))) {
+  let #(state, leaving) =
+    dev_support.said(
+      state: dev_support.in_world_22(saved_health: Some(1)),
+      text: "!go 870 1227 -7700 -941 -659",
+    )
+  let #(state, joining) = dev_support.left_the_map(state:, leaving:)
+  [
+    #("play entry", game_connection_support.entered().1),
+    #("map change", dev_support.joined_world_870(state:, joining:).1),
+    #("Holocrypt rejoin", game_connection_support.at_the_holocrypt().1),
+  ]
+}
+
+pub fn an_entering_players_standing_spells_are_told_to_the_map_after_its_watch_opens_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(entry_steps(), fn(entry) {
+    let #(kind, taken) = entry
+    let effects = support.effects_of(taken)
+    let tells =
+      list.filter(
+        list.index_map(effects, fn(effect, at) { #(at, effect) }),
+        fn(indexed) {
+          case indexed.1 {
+            OwnEffect(step.Tell(
+              request: exchange.TellBroadcast(
+                news: unit_news.PeerNews(news:, ..),
+                ..,
+              ),
+              ..,
+            )) -> is_a_cast_news(news:)
+            _ -> False
+          }
+        },
+      )
+    let watches =
+      list.filter(
+        list.index_map(effects, fn(effect, at) { #(at, effect) }),
+        fn(indexed) {
+          case indexed.1 {
+            Watch(_, step.Map(..)) -> True
+            _ -> False
+          }
+        },
+      )
+    assert tells != []
+      as { kind <> ": the entry's standing spell tells the map a cast's news" }
+    let assert [#(watched_at, _)] = watches
+      as { kind <> ": the entry opens one map watch" }
+    let assert [#(first_tell_at, _), ..] = tells
+    assert watched_at < first_tell_at
+      as {
+        kind
+        <> ": the map watch opens before the first tell to the map, or the shell drops the tell (no open watch holds a process at its address)"
+      }
+  })
 }
 
 /// Whether the news is one of a cast's life: its start, go, misses, ticks, stack, targets
