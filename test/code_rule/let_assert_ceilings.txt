@@ -47,7 +47,7 @@ genesis_prime/game/connection/casting 8
 genesis_prime/game/connection/dev_command 1
 genesis_prime/game/connection/item_spend 3
 genesis_prime/game/connection/life 1
-genesis_prime/game/connection/state 3
+genesis_prime/game/connection/state 2
 genesis_prime/game/connection/viewers 1
 genesis_prime/game/currency 1
 genesis_prime/game/dev_command 3
