@@ -15,6 +15,7 @@
 import game_connection_support as support
 import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/character_rule
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{type Session, InWorld}
@@ -32,6 +33,7 @@ import genesis_prime/table/id.{
   type Spell4Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
 import genesis_prime/unit/exchange
+import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/list
@@ -232,16 +234,21 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
         on_units: dict.from_list([#(source().cast_id, [held])]),
       ),
     )
-  let #(_, left_by_the_unit) =
-    connection_character.unit_left(
+  let assert connection_exchange.Continue(session: _, effects: left_by_the_unit) =
+    connection_character.entering(
       session: support.session_in(status: InWorld(
         holder: support.holder(),
         character: world_entry_support.a_character(),
         unit: leaving,
       )),
       now: Now(monotonic_ms: 0, filetime: 0),
-      entered: leaving,
+      outs: [
+        character_rule.ToUnit(message: unit_message.Leave(
+          from: leaving.character,
+        )),
+      ],
     )
+    as "the unit's leave carries on"
   // The character cancels its timers after the unit's leave (`character_rule` `left_behind`).
   let left = list.append(left_by_the_unit, state.stay_timers_cancelled())
   let tell = told_to_the_ally(change: PlayerChangeEnds(from:, source: source()))

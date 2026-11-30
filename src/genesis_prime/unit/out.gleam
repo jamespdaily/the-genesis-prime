@@ -43,8 +43,12 @@ pub type Out {
   Log(level: LogLevel, text: String)
   /// What happened to the player, for the character to decide.
   ToCharacter(message: character_message.Message)
+
   /// The connection ends and `text` is logged as an error. With a `notice` the client is told
-  /// the reason first (0x036A); with none it is not.
+  /// the reason first (0x036A); with none it is not. A notice is made only by a copy the unit
+  /// cannot take, as the sole out of its step (`take` `copied`), and the host undoes the
+  /// character's step for an `End` with a notice that is the first out (`connection/character`
+  /// `to_unit`): an `End` after another out would end the walk with the step kept.
   End(text: String, notice: Option(DisconnectReason))
 }
 

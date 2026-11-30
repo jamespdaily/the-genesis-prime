@@ -12,7 +12,7 @@
 //// ```
 ////
 //// - **A client message of the unit** (`Intended`) is the leaf of its intent; a camp's
-////   finish writes its frames, then tells the character to save with the camp to follow.
+////   finish tells the character to save the place with the camp to follow (`camp.take`).
 //// - **A character's message** is taken only from the character the unit is attached to
 ////   (`unit/state` `character`); `Begin` checks it itself (`unit/entry` `begin`).
 //// - **A report is answered in every stage**, an `Ended` unit's too: the camp's pull sends the
@@ -157,6 +157,11 @@ fn intended(
 ) -> #(unit_state.State, List(Out)) {
   case intent {
     intent_unit.Moving(movement:) -> {
+      // The procs follow the movement's outs, and the host panics on an out after an ask
+      // (`unit_host.carried`). No character step on a movement's `Moved`, `ZoneChanged` or
+      // `TerrainReady` asks: none makes a `RunCommand` (only `chat.take` does) and no objective
+      // rule asks on them; the one path to an ask, a quests copy's `Applied` that releases a
+      // held command, panicked in the host before the procs followed too.
       let #(moved, outs) =
         connection_movement.take(entered: state, rules:, now:, movement:)
       let #(raised, procs) =
@@ -213,8 +218,8 @@ fn intended(
 }
 
 /// What a camp message does: the camp is kept, a request is answered with the setting's
-/// countdown, a finish writes its frames and tells the character to save the place and take
-/// the camp on to the map's leave, and a finish with no camp ends the connection.
+/// countdown, a finish tells the character to save the place and take the camp on to the map's
+/// leave (it writes no frame), and a finish with no camp ends the connection.
 fn camped(
   state state: unit_state.State,
   rules rules: UnitRules,
@@ -290,7 +295,11 @@ fn copied(
 }
 
 /// What the unit does with `then` while it is not ended: a client message, a send and a timer of
-/// an ended unit are dropped.
+/// an ended unit are dropped. None reaches an `Ended` unit the connection still holds: the camp's
+/// `Leave` is followed in its step by the save and the map's leave ask, the map change sends the
+/// leave and asks in its step, `MapEnded` is followed by the save and the end of the connection,
+/// and a camp's save that meets the stop ends it. An `Entering` unit's `entry.holding` changes
+/// nothing for the same reason: `Begin` is the first input of the step that starts the unit.
 fn while_alive(
   state state: unit_state.State,
   then then: fn() -> #(unit_state.State, List(Out)),

@@ -6,6 +6,7 @@ import character_tables
 import game_connection_support as support
 import genesis_prime/connection/exchange.{Asking, Continue}
 import genesis_prime/connection/frame.{Frame}
+import genesis_prime/game/barrier.{Unsettled, Wait}
 import genesis_prime/game/character
 import genesis_prime/game/character_ask
 import genesis_prime/game/character_rule
@@ -76,17 +77,40 @@ pub fn a_whisper_after_a_camp_and_a_new_entry_takes_a_new_request_number_test() 
 }
 
 /// A copy the unit cannot take (a level whose bases the tables lack) ends the connection with the
-/// character's step undone: the first copy of the step is applied and its frame written, the
-/// second ends the connection, so the earlier effect is kept, the unit and the status are as the
-/// step began them, and the out after it is never carried (`connection/character` `to_unit`).
+/// character's step undone: the first copy of the step is applied and its frame written, and the
+/// character takes the unit's `Applied` of it, which meets the wait of an intent it held and
+/// changes it (the barrier's wait is gone, the intent is settled). The second copy ends the
+/// connection, so the earlier effect is kept, the unit and the character are as the step began
+/// them (the character still holds the wait), and the out after it is never carried
+/// (`connection/character` `to_unit`).
 /// The reason 8 is the ask kind's `Leaving` notice: the place is saved first (`end_with`).
 pub fn a_copy_the_unit_cannot_take_restores_the_characters_status_and_keeps_only_the_earlier_effects_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(played, unit) = a_player()
+  let waiting =
+    character.State(
+      ..played,
+      barrier: barrier.Barrier(
+        ..played.barrier,
+        unsettled: Some(
+          Unsettled(
+            seq: 5,
+            waiting: [
+              Wait(
+                kind: copy.BarsKind,
+                revision: unit.copies.revisions.bars + 1,
+                before: [],
+              ),
+            ],
+            frames: [],
+          ),
+        ),
+      ),
+    )
   let session =
     support.session_in(status: InWorld(
       holder: support.holder(),
-      character: played,
+      character: waiting,
       unit:,
     ))
   let earlier = Frame(message_id: 0x0169, body: <<3>>)
@@ -127,6 +151,8 @@ pub fn a_copy_the_unit_cannot_take_restores_the_characters_status_and_keeps_only
   assert held.copies.revisions == unit.copies.revisions
     as "the unit is as the step began it"
   let assert Some(kept) = state.character_of(after.status)
+  assert kept.barrier == waiting.barrier
+    as "the character still waits as the step began it: the Applied of the earlier copy is undone"
   assert kept.asking
     == Some(
       character_ask.SavingPlace(

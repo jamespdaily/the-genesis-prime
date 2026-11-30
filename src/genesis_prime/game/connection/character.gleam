@@ -191,26 +191,6 @@ pub fn standing_changed(
   }
 }
 
-/// The session with the unit left (genesis_prime/game/connection/leave `left`) as the unit it
-/// holds, and what the leave did carried out.
-pub fn unit_left(
-  session session: Session,
-  now now: Now,
-  entered entered: unit_state.State,
-) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
-  let #(unit, outs) =
-    unit_take.take(
-      state: entered,
-      rules: unit_host.rules(session:),
-      now:,
-      paused: session.paused,
-      input: unit_message.FromCharacter(message: unit_message.Leave(
-        from: entered.character,
-      )),
-    )
-  unit_kept(session:, now:, unit:, outs:)
-}
-
 /// What an input decided, then the unit stepped by `leaf` as `unit_taken` steps it, its effects
 /// after those of the input. A step that asked or ended the connection is as it was.
 pub fn unit_after(

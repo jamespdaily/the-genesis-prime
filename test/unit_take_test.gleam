@@ -1012,8 +1012,8 @@ fn the_matrix() -> List(
 
 /// Each kind of input in each stage: an `Entering` unit changes its state as an entered one does
 /// but holds what it writes for after the burst (`entry.holding`); an `Ended` unit drops what the
-/// host dropped when no player was in the world (a client message, a send, a timer) with a debug
-/// line, and still takes what the host took after a leave: the character's messages, `Left`
+/// no input reaches (a client message, a send, a timer: `take` `while_alive` says why none does) with a
+/// debug line, and still takes what the host took after a leave: the character's messages, `Left`
 /// (the character is told the unit ended: the camp and the map change need it) and the end of the
 /// map (the last report). A repeated `Left` or end of the map is taken the same way.
 pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_the_end_test() -> Nil {

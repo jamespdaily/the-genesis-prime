@@ -66,7 +66,7 @@ pub fn rules(session session: Session) -> UnitRules {
 /// logged about the connection, and a message for the character is handed to
 /// `for_the_character` at its place among them. What that step asks ends the walk, and an end
 /// of the connection too: the unit's outs after a message that made the character ask are a
-/// bug of the unit's rule. An `End` ends the connection after the effects before it.
+/// bug of the unit's rule (a movement's outs cannot meet it: `take` `intended`). An `End` ends the connection after the effects before it.
 pub fn carried(
   session session: Session,
   now now: Now,
