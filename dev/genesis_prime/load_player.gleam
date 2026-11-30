@@ -431,7 +431,10 @@ fn enter_world(
         _ -> [id]
       }
     })
-  let ids = list.map(burst, fn(frame) { frame.message_id })
+  let ids =
+    game_client.without_held_news(
+      ids: list.map(burst, fn(frame) { frame.message_id }),
+    )
   assert ids == game_client.world_entry_ids || ids == with_the_first_quest
     as "the player enters the world with the messages of game_client.world_entry_ids, and the 0x35C that begins the first quest where the server holds the tutorial"
   #(burst, have)

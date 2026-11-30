@@ -151,6 +151,37 @@ pub fn the_innate_passives_cast_is_dropped_only_after_the_0x61_of_an_entry_test(
     as "the ids drop the cast after 0x61 alike"
 }
 
+pub fn an_entry_read_without_the_news_the_unit_held_is_the_entry_ids_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The unit writes what the map told it while it entered after its 0x61 and before the zone
+  // channel's 0x1DA and 0x1BC: other units' creates, moves and removals, in any number.
+  let closing = [0x01DA, 0x01BC]
+  let rows = [
+    #("no news", [0x00AD, 0x0262, 0x0061, ..closing], [
+      0x00AD,
+      0x0262,
+      0x0061,
+      ..closing
+    ]),
+    #("another player's create", [0x00AD, 0x0262, 0x0061, 0x0262, ..closing], [
+      0x00AD,
+      0x0262,
+      0x0061,
+      ..closing
+    ]),
+    #(
+      "creates, a move and a removal",
+      [0x00AD, 0x0262, 0x0061, 0x0262, 0x0262, 0x0638, 0x0355, ..closing],
+      [0x00AD, 0x0262, 0x0061, ..closing],
+    ),
+    #("no 0x61", [0x00AD, 0x0262, 0x0262], [0x00AD, 0x0262, 0x0262]),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, ids, expected) = row
+    assert game_client.without_held_news(ids:) == expected as why
+  })
+}
+
 pub fn a_read_returns_its_message_after_any_number_of_other_frames_test() -> Nil {
   use <- owned_test.run(60_000)
   // Three hundred other messages come first: the read drops each and goes on, with
