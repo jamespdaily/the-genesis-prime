@@ -51,6 +51,7 @@ import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/start.{type UnitLaunch}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
+import gleam/int
 import gleam/option.{Some}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
@@ -111,12 +112,20 @@ pub fn start_process(
   rules rules: UnitRules,
   entry_deadline_ms entry_deadline_ms: Int,
   shutdown_ms shutdown_ms: Int,
-  players _players: Players,
+  players players: Players,
   reach reach: Reach(Outgoing),
 ) -> actor.StartResult(Subject(service.Call(Mail, Outgoing))) {
-  case unit_process.settings(launch: start.launch, rules:, entry_deadline_ms:) {
-    Error(entry.NoBaseHealth(text:)) -> Error(actor.InitFailed(text))
-    Ok(settings) ->
+  case
+    unit_process.settings(launch: start.launch, rules:, entry_deadline_ms:),
+    players(start.launch.ordinal)
+  {
+    Error(entry.NoBaseHealth(text:)), _ -> Error(actor.InitFailed(text))
+    Ok(_), Error(Nil) ->
+      Error(actor.InitFailed(
+        "no script is held for the connection of ordinal "
+        <> int.to_string(start.launch.ordinal),
+      ))
+    Ok(settings), Ok(script) ->
       service_shell.start_unnamed(service_shell.Settings(
         rule: unit_process.rule(settings),
         reach:,
@@ -126,7 +135,7 @@ pub fn start_process(
           scope: unit_registry.scope(registry),
           address: step.Unit(address: start.launch.placement.address),
         )),
-        time: service_shell.real_time(),
+        time: service_shell.script_time(script:),
       ))
   }
 }

@@ -41,6 +41,9 @@
 //// - **A `TellStamped`** is a tell from a shell of the same player: the input's time is what
 ////   the player's script gives for the stamp, as a connection shell's `caused` does
 ////   (genesis_prime/connection/script).
+//// - **The clock is told the kind of each input** (`input_kind`), and the player's hooks are
+////   called: `dispatched` before a send to a `Connection`, `finished` when a step's effects
+////   are done; a server's do nothing and a replay counts the work with them.
 //// - **A timer** fires once as `ServiceTimerFired(id)` on `Settings.time`; repeated ids crash.
 //// - **`CancelServiceTimer`** cancels it: no firing follows, and a stale firing is dropped.
 //// - **An ask** (`EffectsThenAsk`): `directory`, wait, `ServiceAnswered`; at start, on `Begin`.
@@ -108,13 +111,33 @@ pub fn real_time() -> ServiceTime {
 }
 
 /// The kind of input an event is, as the clock is told it (`script.Clock`): a service's first
-/// input is the process's own start, a message to it is a message from another process, and a
-/// start's outcome comes from the supervisor.
+/// input is the process's own start (`Accepted`), a message to it or the outcome of a start it
+/// asked for comes from another process (`Woken`), and the rest are the kinds of their names.
 pub fn input_kind(
   event event: Event(ServiceEvent(message, answer)),
 ) -> wire_recording.Input {
-  let _event = event
-  wire_recording.Woken
+  case event {
+    OwnEvent(Started) -> wire_recording.Accepted
+    OwnEvent(Asked(..))
+    | OwnEvent(Told(..))
+    | OwnEvent(CreatureNotStarted(..))
+    | OwnEvent(UnitStarted(..))
+    | OwnEvent(UnitNotStarted(..)) -> wire_recording.Woken
+    OwnEvent(ServiceTimerFired(timer: step.TimerId(number))) ->
+      wire_recording.TimerFired(timer: number)
+    OwnEvent(ServiceAnswered(outcome:, ..)) ->
+      wire_recording.Answered(outcome: wire_recording.outcome_taken(outcome:))
+    WatchEnded(..) -> wire_recording.WatchEnded
+    Stopping(..) -> wire_recording.Stopping
+  }
+}
+
+/// The clock's reading for the input `event` is.
+fn clocked(
+  running running: Running(settings, state, request, message, answer, outgoing),
+  event event: Event(ServiceEvent(message, answer)),
+) -> step.Now {
+  running.settings.time.clock(input_kind(event:))
 }
 
 fn nothing() -> Nil {
@@ -365,7 +388,7 @@ fn initialise(
         starting: True,
         deferred: None,
       ),
-      now: settings.time.clock(wire_recording.Woken),
+      now: settings.time.clock(input_kind(OwnEvent(Started))),
       event: OwnEvent(Started),
     )
   let running = Running(..running, starting: False)
@@ -408,32 +431,29 @@ fn handle(
           callers: dict.insert(running.callers, number, reply),
           next_caller: number + 1,
         )
-      actor.continue(take(
-        running:,
-        now: running.settings.time.clock(wire_recording.Woken),
-        event: OwnEvent(Asked(caller: CallerId(number), message:)),
-      ))
+      let event = OwnEvent(Asked(caller: CallerId(number), message:))
+      actor.continue(take(running:, now: clocked(running:, event:), event:))
     }
-    Called(TellCall(message:)) ->
+    Called(TellCall(message:)) -> {
+      let event = OwnEvent(Told(message:))
+      actor.continue(take(running:, now: clocked(running:, event:), event:))
+    }
+    Called(TellStamped(message:, stamp:)) ->
       actor.continue(take(
         running:,
-        now: running.settings.time.clock(wire_recording.Woken),
-        event: OwnEvent(Told(message:)),
-      ))
-    Called(TellStamped(message:, ..)) ->
-      actor.continue(take(
-        running:,
-        now: running.settings.time.clock(wire_recording.Woken),
+        now: running.settings.time.caused(stamp),
         event: OwnEvent(Told(message:)),
       ))
     TimerElapsed(timer:, reference:) ->
       case timer_book.fired(timers: running.timers, timer:, reference:) {
-        Ok(timers) ->
+        Ok(timers) -> {
+          let event = OwnEvent(ServiceTimerFired(timer:))
           actor.continue(take(
             running: Running(..running, timers:),
-            now: running.settings.time.clock(wire_recording.Woken),
-            event: OwnEvent(ServiceTimerFired(timer:)),
+            now: clocked(running:, event:),
+            event:,
           ))
+        }
         Error(Nil) -> actor.continue(running)
       }
     Begin ->
@@ -459,7 +479,7 @@ fn handle(
     Exited(exit:) ->
       case exit.pid == running.parent {
         True -> {
-          let now = running.settings.time.clock(wire_recording.Woken)
+          let now = running.settings.time.clock(wire_recording.Stopping)
           actor.continue(take(
             running:,
             now:,
@@ -513,35 +533,27 @@ fn settled(
 ) -> Running(settings, state, request, message, answer, outgoing) {
   case running.unstarted {
     [CreatureUnstarted(watch:, reason:), ..later] ->
-      take(
+      next(
         running: Running(..running, unstarted: later),
-        now: running.settings.time.clock(wire_recording.Woken),
         event: OwnEvent(CreatureNotStarted(watch:, reason:)),
       )
     [UnitRunning(watch:), ..later] ->
-      take(
+      next(
         running: Running(..running, unstarted: later),
-        now: running.settings.time.clock(wire_recording.Woken),
         event: OwnEvent(UnitStarted(watch:)),
       )
     [UnitUnstarted(watch:, reason:), ..later] ->
-      take(
+      next(
         running: Running(..running, unstarted: later),
-        now: running.settings.time.clock(wire_recording.Woken),
         event: OwnEvent(UnitNotStarted(watch:, reason:)),
       )
     [] ->
       case watch.next_unheld_end(running.watches), running.stopping {
         Ok(#(watch, watches)), _ ->
-          take(
-            running: Running(..running, watches:),
-            now: running.settings.time.clock(wire_recording.Woken),
-            event: WatchEnded(watch:),
-          )
+          next(running: Running(..running, watches:), event: WatchEnded(watch:))
         Error(Nil), Some(deadline_ms) ->
-          take(
+          next(
             running: Running(..running, stopping: None),
-            now: running.settings.time.clock(wire_recording.Woken),
             event: Stopping(deadline_ms:),
           )
         Error(Nil), None -> running
@@ -559,15 +571,8 @@ fn asked(
   taken_ms taken_ms: Int,
   ask ask: Ask(request),
 ) -> Running(settings, state, request, message, answer, outgoing) {
-  let time = running.settings.time
   case running.stopping {
-    Some(_) ->
-      answered(
-        running:,
-        now: time.clock(wire_recording.Woken),
-        ask:,
-        outcome: StoppedWaiting,
-      )
+    Some(_) -> answered(running:, ask:, outcome: StoppedWaiting)
     None -> {
       let deadline_ms = asking.real_deadline_ms(taken_ms:, at: now, ask:)
       let started =
@@ -578,13 +583,7 @@ fn asked(
           answers: running.answers,
         )
       case started {
-        asking.Decided(outcome:) ->
-          answered(
-            running:,
-            now: time.clock(wire_recording.Woken),
-            ask:,
-            outcome:,
-          )
+        asking.Decided(outcome:) -> answered(running:, ask:, outcome:)
         asking.Waiting(tag:, target:) ->
           waited(running:, ask:, tag:, target:, deadline_ms:)
       }
@@ -610,29 +609,33 @@ fn waited(
       kept: running.kept,
       deadline_ms:,
     )
-  let known = running.settings.time.clock(wire_recording.Woken)
+  let outcome = asking.outcome(waited)
+  let event = OwnEvent(ServiceAnswered(ask: ask.ask, outcome:))
+  let known = clocked(running:, event:)
   let stopping = case waited {
     asking.ParentStopping ->
       Some(known.monotonic_ms + running.settings.shutdown_ms)
     asking.Replied(..) | asking.TargetEnded | asking.DeadlinePassed ->
       running.stopping
   }
-  answered(
-    running: Running(..running, kept:, stopping:),
-    now: known,
-    ask:,
-    outcome: asking.outcome(waited),
-  )
+  take(running: Running(..running, kept:, stopping:), now: known, event:)
 }
 
 /// Takes the outcome of the ask as the rule's next input.
 fn answered(
   running running: Running(settings, state, request, message, answer, outgoing),
-  now now: step.Now,
   ask ask: Ask(request),
   outcome outcome: Outcome(answer),
 ) -> Running(settings, state, request, message, answer, outgoing) {
-  take(running:, now:, event: OwnEvent(ServiceAnswered(ask: ask.ask, outcome:)))
+  next(running:, event: OwnEvent(ServiceAnswered(ask: ask.ask, outcome:)))
+}
+
+/// Takes `event` as the next input, at the time the clock gives for its kind.
+fn next(
+  running running: Running(settings, state, request, message, answer, outgoing),
+  event event: Event(ServiceEvent(message, answer)),
+) -> Running(settings, state, request, message, answer, outgoing) {
+  take(running:, now: clocked(running:, event:), event:)
 }
 
 /// Carries out the effects in order. A `Stop` among them does not end the
@@ -739,6 +742,18 @@ fn deliver(
   to to: step.Address,
   message message: outgoing,
 ) -> Running(settings, state, request, message, answer, outgoing) {
+  case to {
+    step.Connection(..) -> running.settings.time.dispatched()
+    step.Sessions
+    | step.HandOff
+    | step.Store
+    | step.Maps
+    | step.Map(..)
+    | step.Unit(..)
+    | step.Creature(..)
+    | step.CharacterNamed(..)
+    | step.ZoneChannel(..) -> Nil
+  }
   let _delivered = running.settings.reach.send(to, message)
   running
 }
@@ -873,11 +888,7 @@ fn watch_ended(
     Error(Nil) ->
       case watch.ended(watches: running.watches, monitor:) {
         Ok(#(watch, watches)) ->
-          take(
-            running: Running(..running, watches:),
-            now: running.settings.time.clock(wire_recording.Woken),
-            event: WatchEnded(watch:),
-          )
+          next(running: Running(..running, watches:), event: WatchEnded(watch:))
         Error(Nil) -> running
       }
   }

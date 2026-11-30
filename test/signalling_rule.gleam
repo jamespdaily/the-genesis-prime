@@ -17,7 +17,7 @@
 //// 'V' n    tell the process watch n found, through the watch (no answer)
 //// 'H' n    tell the zone channel of top zone n in run 1 of map 1 (no answer)
 //// 'K' n    tell the creature of unit n, life 1, in run 1 of map 1 (no answer)
-//// 'N' n    tell the unit of address number n (no answer)
+//// 'M' n    tell the unit of address number n (no answer)
 //// 'Z' n ms start timer n for no time, then timer n + 1 (the witness) for ms,
 ////          then cancel timer n, all in one step, so no machine's speed
 ////          decides whether timer n fired first
@@ -98,7 +98,7 @@ pub const tell_zone_command = 0x48
 
 pub const tell_creature_command = 0x4B
 
-pub const tell_unit_command = 0x4E
+pub const tell_unit_command = 0x4D
 
 /// The letters that start a record.
 pub const accepted = 0x63

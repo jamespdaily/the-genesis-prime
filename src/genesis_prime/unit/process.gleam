@@ -47,7 +47,7 @@ import genesis_prime/game/connection/unit_timer
 import genesis_prime/step.{
   type ConnectionId, type Effect, type Now, type QuietServiceInput,
   type QuietServiceRule, type QuietServiceStep, Effects, Input, OwnEffect,
-  OwnEvent, Send, ServiceTimerFired, Started, Stop, Stopping, Told, WatchEnded,
+  OwnEvent, Send, Stop,
 }
 import genesis_prime/unit/entry
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
@@ -131,21 +131,22 @@ pub fn step(
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let Input(now:, event:) = input
   let #(next, effects) = case event {
-    OwnEvent(Started) -> #(state, started(state:))
-    OwnEvent(Told(message:)) ->
+    OwnEvent(step.Started) -> #(state, started(state:))
+    OwnEvent(step.Told(message:)) ->
       taking(
         state:,
         now:,
         input: input_of(mail: message, address: state.unit.address),
       )
-    OwnEvent(ServiceTimerFired(timer:)) -> timer_fired(state:, now:, timer:)
-    WatchEnded(watch:) ->
+    OwnEvent(step.ServiceTimerFired(timer:)) ->
+      timer_fired(state:, now:, timer:)
+    step.WatchEnded(watch:) ->
       case watch == map_watch, watch == character_watch {
         True, _ -> taking(state:, now:, input: unit_message.MapEnded)
         False, True -> taking(state:, now:, input: unit_message.CharacterEnded)
         False, False -> #(state, [])
       }
-    Stopping(..) -> {
+    step.Stopping(..) -> {
       let #(next, effects) = taking(state:, now:, input: unit_message.MapEnded)
       #(next, stopped(effects:))
     }

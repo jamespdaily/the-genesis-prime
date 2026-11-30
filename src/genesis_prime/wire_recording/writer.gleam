@@ -8,7 +8,7 @@
 ////
 //// ```
 //// the link's shell, at its start, when GENESIS_RECORD_DIR is set:
-////   recorder.open_if (file and header) ─▶ writer.start(file) ─▶ Writer
+////   recorder.open_if (file and header) ─▶ writer.start(wire) ─▶ Writer
 //// a shell of the player:  taken(at, input) | sent(bytes) | closed(by)  ─ call ─▶ writer ─▶ appended, its sequence
 //// the unit's shell finds the writer by its connection's accept ordinal: `Recorders`
 //// ```
@@ -33,12 +33,13 @@
 
 import genesis_prime/service
 import genesis_prime/step.{type Now}
+import genesis_prime/step/runtime
 import genesis_prime/wire_recording.{type Input, type Side}
 import genesis_prime/wire_recording/recorder.{
   type WireWriter, type WriteError, WriteError,
 }
 import gleam/erlang/process.{type Name, type Pid, type Subject}
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision.{type ChildSpecification}
@@ -84,12 +85,93 @@ pub fn supervisor(
   service.temporary_factory(name:, shutdown_ms:, start: start_actor)
 }
 
+/// What the writer's actor takes: a shell's command, or the end of the owner.
+type Message {
+  Commanded(command: Command)
+  OwnerEnded
+}
+
+/// What the writer holds: the open recording, and the first failure to write, after which it
+/// writes nothing.
+type State {
+  State(wire: WireWriter, failed: Option(WriteError))
+}
+
 /// The actor of one writer: it monitors `owner` and appends the lines it is asked to, each with
 /// the next sequence.
 fn start_actor(
-  start _start: WriterStart,
+  start start: WriterStart,
 ) -> actor.StartResult(Subject(Command)) {
-  Error(actor.InitFailed("the writer is not built"))
+  actor.new_with_initialiser(5000, fn(_subject: Subject(Message)) {
+    let commands = process.new_subject()
+    let owner = process.monitor(start.owner)
+    let selector =
+      process.new_selector()
+      |> process.select_map(commands, Commanded)
+      |> process.select_specific_monitor(owner, fn(_down) { OwnerEnded })
+    Ok(
+      actor.initialised(State(wire: start.wire, failed: None))
+      |> actor.selecting(selector)
+      |> actor.returning(commands),
+    )
+  })
+  |> actor.on_message(handle)
+  |> actor.start
+}
+
+fn handle(state: State, message: Message) -> actor.Next(State, Message) {
+  case message {
+    OwnerEnded -> actor.stop()
+    Commanded(Take(at:, input:, reply:)) ->
+      actor.continue(
+        appended(state:, reply:, write: fn(sequence) {
+          recorder.taken(writer: Some(state.wire), sequence:, at:, input:)
+        }),
+      )
+    Commanded(Send(bytes:, reply:)) ->
+      actor.continue(
+        appended(state:, reply:, write: fn(sequence) {
+          recorder.sent(writer: Some(state.wire), sequence:, bytes:)
+        }),
+      )
+    Commanded(Close(by:, reply:)) -> {
+      let _closed =
+        appended(state:, reply:, write: fn(sequence) {
+          recorder.close_if(writer: Some(state.wire), sequence:, by:)
+        })
+      actor.stop()
+    }
+  }
+}
+
+/// Answers `reply` with the sequence of the line `write` appended, taken here so the order the
+/// writer takes lines is the file's order. The first failure is logged once and kept: every
+/// later line answers it and writes nothing.
+fn appended(
+  state state: State,
+  reply reply: Subject(Result(Int, WriteError)),
+  write write: fn(Int) -> Result(Nil, WriteError),
+) -> State {
+  case state.failed {
+    Some(error) -> {
+      process.send(reply, Error(error))
+      state
+    }
+    None -> {
+      let sequence = runtime.unique_id()
+      case write(sequence) {
+        Ok(Nil) -> {
+          process.send(reply, Ok(sequence))
+          state
+        }
+        Error(error) -> {
+          runtime.log_wire_recording_failure(error)
+          process.send(reply, Error(error))
+          State(..state, failed: Some(error))
+        }
+      }
+    }
+  }
 }
 
 /// Starts the writer of the recording `recorder.open_if` made under the supervisor, owned by the
@@ -118,23 +200,49 @@ pub fn start(
 /// Appends the line of an input a shell of the player is taking, at `at`; the line's sequence.
 pub fn taken(
   writer writer: Writer,
-  at _at: Now,
-  input _input: Input,
+  at at: Now,
+  input input: Input,
 ) -> Result(Int, WriteError) {
-  Error(WriteError(path: writer.path, reason: "the writer is not built"))
+  asked(writer:, command: fn(reply) { Take(at:, input:, reply:) })
 }
 
 /// Appends the line of bytes the socket is about to take from the link's shell; the line's
 /// sequence.
 pub fn sent(
   writer writer: Writer,
-  bytes _bytes: BitArray,
+  bytes bytes: BitArray,
 ) -> Result(Int, WriteError) {
-  Error(WriteError(path: writer.path, reason: "the writer is not built"))
+  asked(writer:, command: fn(reply) { Send(bytes:, reply:) })
 }
 
 /// Appends the closing line, naming the side that ended the connection, and stops the writer;
 /// the line's sequence.
-pub fn closed(writer writer: Writer, by _by: Side) -> Result(Int, WriteError) {
-  Error(WriteError(path: writer.path, reason: "the writer is not built"))
+pub fn closed(writer writer: Writer, by by: Side) -> Result(Int, WriteError) {
+  asked(writer:, command: fn(reply) { Close(by:, reply:) })
+}
+
+/// Sends the writer the command and waits for its answer, or for the writer's end: a writer
+/// that has ended (its owner ended before this call reached it) answers `Error`, so a shell
+/// that calls it is never taken down with it.
+fn asked(
+  writer writer: Writer,
+  command command: fn(Subject(Result(Int, WriteError))) -> Command,
+) -> Result(Int, WriteError) {
+  let ended =
+    Error(WriteError(path: writer.path, reason: "the writer has ended"))
+  case process.subject_owner(writer.commands) {
+    Error(Nil) -> ended
+    Ok(pid) -> {
+      let monitor = process.monitor(pid)
+      let reply = process.new_subject()
+      process.send(writer.commands, command(reply))
+      let answer =
+        process.new_selector()
+        |> process.select(reply)
+        |> process.select_specific_monitor(monitor, fn(_down) { ended })
+        |> process.selector_receive_forever
+      process.demonitor_process(monitor)
+      answer
+    }
+  }
 }

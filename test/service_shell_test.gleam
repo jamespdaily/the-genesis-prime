@@ -728,13 +728,13 @@ pub fn a_service_found_at_an_address_is_found_there_when_its_first_step_sends_te
 // ---- the clock and the timers a service is given ----
 
 /// What a service of the clock rule is asked, and what it answers with.
-type Clocked =
+pub type Clocked =
   QuietServiceInput(clock_rule.Command)
 
 /// A service of the clock rule that takes its time from `time`, tells `sink` each
 /// input it takes that is not an ask, finds a creature's address at `target` and
 /// no other, and starts no creature.
-fn clocked(
+pub fn clocked(
   time time: service_shell.ServiceTime,
   sink sink: Subject(Clocked),
   target target: Pid,
@@ -771,7 +771,7 @@ fn clocked(
 
 /// The next input the service told the test of, waited for without a limit of its
 /// own.
-fn took(sink: Subject(Clocked), what what: String) -> Clocked {
+pub fn took(sink: Subject(Clocked), what what: String) -> Clocked {
   open_wait.received(from: sink, what: what)
 }
 
@@ -1060,26 +1060,4 @@ pub fn a_message_between_a_players_shells_carries_the_stamp_and_the_receiver_tak
     ]
     == [Caused(stamp:), Dispatched, Finished]
     as "the shell took the stamp, then counted the message it sent a peer, then ended its step"
-}
-
-pub fn the_servers_hooks_do_nothing_and_the_receiver_reads_the_node_clock_test() -> Nil {
-  use <- owned_test.run(30_000)
-  let time = service_shell.real_time()
-  assert time.dispatched() == Nil
-  assert time.finished() == Nil
-  let target = process.spawn_unlinked(process.sleep_forever)
-  let sink = process.new_subject()
-  let service = clocked(time:, sink:, target:)
-  let assert Ok(pid) = process.subject_owner(service)
-  process.unlink(pid)
-  let _first = took(sink, what: "the first input")
-  let stamp = Now(monotonic_ms: 1, filetime: 1)
-  let before = runtime.now()
-  process.send(service, service.TellStamped(message: clock_rule.Report, stamp:))
-  let Input(now:, ..) = took(sink, what: "the stamped tell")
-  let after = runtime.now()
-  assert now != stamp as "the server's receiver does not take the sender's time"
-  assert now.monotonic_ms >= before.monotonic_ms
-    && now.monotonic_ms <= after.monotonic_ms
-    as "it reads the node's clock for the input"
 }

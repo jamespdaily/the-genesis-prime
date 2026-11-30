@@ -1467,6 +1467,8 @@ pub fn a_recorded_answer_taken_before_the_work_read_k_caused_does_not_change_tha
         let own = work.script().caused(work.stamp)
         work.script().dispatched()
         let chained = work.link.caused(work.stamp)
+        // The link's step that took the message ends, as the real link's shell ends it.
+        work.link.finished()
         process.send(times, #(own, chained))
         work.script().finished()
         state

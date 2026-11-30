@@ -33,7 +33,8 @@
 ////   no recorded line and counts none. Work in flight is a count of messages
 ////   sent (`dispatched`) and not yet taken, and of the steps each other shell
 ////   has begun and not finished (`finished`); `await_quiet` answers when both
-////   are zero. Timers are kept by connection, shell and number; a wait for a
+////   are zero. The connection's own shell is counted from its first `finished`, so one that
+////   never calls it holds nothing back. Timers are kept by connection, shell and number; a wait for a
 ////   number two shells have started fails the connection (`TimerShared`). The
 ////   first shell to take a delivered message or the end of a watch owns that
 ////   kind, for the recorded line holds no value that tells shells apart; a
@@ -966,6 +967,10 @@ fn ended(shells: Dict(Int, Counts), shell: Int) -> Dict(Int, Counts) {
   case dict.get(shells, shell) {
     Ok(counts) ->
       dict.insert(shells, shell, Counts(..counts, done: counts.done + 1))
+    // The connection's own shell is counted once it calls finished: the step it ends was
+    // begun before it was counted.
+    Error(Nil) if shell == 0 ->
+      dict.insert(shells, shell, Counts(started: 1, done: 1))
     Error(Nil) -> shells
   }
 }

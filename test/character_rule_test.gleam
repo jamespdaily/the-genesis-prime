@@ -4302,3 +4302,43 @@ pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second
   ] = outs
   assert place == there as "the report held, which is newer, is the one saved"
 }
+
+pub fn a_unit_failed_message_is_saved_with_its_report_as_a_maps_end_is_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let there = moved_to(place: entered.unit.entered_at, x: 100.0)
+  let last = the_unit_reports(revision: 5, at: there, health: 70)
+  // A pull is out when the unit fails: its failure answers it, as a map's end does, and the
+  // report it carries is the one the character holds when the connection ends.
+  let #(pulling, _) =
+    steps(state: entered.character, rules:, messages: [periodic_save])
+  let #(after, outs) =
+    steps(state: pulling, rules:, messages: [
+      character_message.UnitFailed(
+        from: unit,
+        text: "the unit failed",
+        notice: None,
+        report: last,
+      ),
+    ])
+  assert deadlines_cancelled(outs:) == [1]
+    as "the pull is answered: its deadline is cancelled"
+  assert after.report == Some(last) && after.pulling == None
+    as "the report of the failure is held and no pull is out"
+  assert list.last(outs)
+    == Ok(character_rule.Fails(text: "the unit failed", notice: None))
+    as "the connection ends as a failure does, after the report is taken"
+  // With no pull out the report is only held.
+  let #(after, outs) =
+    steps(state: entered.character, rules:, messages: [
+      character_message.UnitFailed(
+        from: unit,
+        text: "the unit failed",
+        notice: None,
+        report: last,
+      ),
+    ])
+  assert after.report == Some(last) as "with no pull out the report is held"
+  assert deadlines_cancelled(outs:) == []
+}

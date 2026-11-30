@@ -245,14 +245,14 @@ pub fn the_unit_supervisor_states_its_restart_limit_and_shutdown_time_test() -> 
     string.contains(source.read("src/genesis_prime/" <> path), call)
   }
   assert calls(
-      "unit/supervisor.gleam",
-      "service.temporary_factory(name:, shutdown_ms:, start:)",
-    )
+    "unit/supervisor.gleam",
+    "service.temporary_factory(name:, shutdown_ms:, start:)",
+  )
     as "the unit supervisor is a temporary factory whose shutdown time is its caller's"
   assert calls(
-      "wire_recording/writer.gleam",
-      "service.temporary_factory(name:, shutdown_ms:, start: start_actor)",
-    )
+    "wire_recording/writer.gleam",
+    "service.temporary_factory(name:, shutdown_ms:, start: start_actor)",
+  )
     as "the writer supervisor is a temporary factory whose shutdown time is its caller's"
   let factory = source.read("src/genesis_prime/service.gleam")
   let assert Ok(#(_, from)) =
@@ -260,19 +260,22 @@ pub fn the_unit_supervisor_states_its_restart_limit_and_shutdown_time_test() -> 
   let assert Ok(#(body, _)) = string.split_once(from, "\n}\n")
   assert string.contains(body, "factory_supervisor.restart_tolerance(")
     && string.contains(body, "factory_supervisor.timeout(ms: shutdown_ms)")
-    && string.contains(body, "factory_supervisor.restart_strategy(supervision.Temporary)")
+    && string.contains(
+      body,
+      "factory_supervisor.restart_strategy(supervision.Temporary)",
+    )
     as "a temporary factory states a restart limit, a shutdown time and that its children are temporary"
   let root = source.read("src/genesis_prime.gleam")
   assert list.all(["unit_shutdown_ms", "writer_shutdown_ms"], fn(setting) {
-      case string.split_once(root, setting <> ": ") {
-        Ok(#(_, rest)) ->
-          case string.first(rest) {
-            Ok(digit) -> string.contains("123456789", digit)
-            Error(Nil) -> False
-          }
-        Error(Nil) -> False
-      }
-    })
+    case string.split_once(root, setting <> ": ") {
+      Ok(#(_, rest)) ->
+        case string.first(rest) {
+          Ok(digit) -> string.contains("123456789", digit)
+          Error(Nil) -> False
+        }
+      Error(Nil) -> False
+    }
+  })
     as "the server states a shutdown time for the unit supervisor's units and for the writers"
 }
 

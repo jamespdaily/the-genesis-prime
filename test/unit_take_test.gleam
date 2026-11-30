@@ -1425,3 +1425,36 @@ pub fn a_copy_the_unit_cannot_take_ends_the_connection_with_the_clients_reason_8
   })
     as "a copy it can take does not end the connection"
 }
+
+/// A unit that has reported four times and fails stands at the place it last was, with the
+/// health a save keeps: its failure is its last message and carries that place as report 5, the
+/// next number, and it has numbered the report as it stopped.
+pub fn a_failing_unit_sends_unit_failed_with_the_report_it_stood_at_as_it_stopped_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let unit = unit_state.State(..unit_take_support.entered(), report_seq: 4)
+  let #(revision, change, before) = a_copy_the_unit_cannot_take(state: unit)
+  let #(after, outs) =
+    unit_take_support.take(
+      state: unit,
+      input: from_character(unit_message.Copy(
+        from: unit_take_support.the_character(),
+        revision:,
+        change:,
+        before:,
+      )),
+    )
+  let assert [
+    out.ToCharacter(message: character_message.UnitFailed(report:, from:, ..)),
+  ] = outs
+    as "the failure is the unit's one message"
+  assert from == unit.address
+  assert report
+    == unit_report.Report(
+      revision: 5,
+      place: movement.place(state: unit.movement),
+      health: Some(player_life.saved_health(life: unit.life)),
+    )
+    as "the report is the place the unit stood at and the health a save keeps, numbered after its last"
+  assert after.report_seq == 5 && after.stage == stage.Stopped
+    as "the unit numbered the report as it stopped"
+}

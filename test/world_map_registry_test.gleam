@@ -475,6 +475,8 @@ pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Ni
   let #(start, placement) =
     world_entry_support.start_inputs(class_id: 4, level: 1)
   let launch = UnitLaunch(start:, placement:, link: ConnectionId(7), ordinal: 1)
+  // The unit watches its player's connection, so one is there.
+  let _host = connection(world, 7)
   let assert Ok(Nil) =
     unit_supervisor.start_unit(supervisor: world.unit_supervisor, launch:)
   let assert Ok(unit) = unit_registry.find(world.units, placement.address)
@@ -491,9 +493,15 @@ pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Ni
   let map_ended = process.monitor(first.pid)
   process.kill(units_pid)
   let _reason =
-    ask_support.ended(watched: unit_ended, what: "the unit to end with the unit registry")
+    ask_support.ended(
+      watched: unit_ended,
+      what: "the unit to end with the unit registry",
+    )
   let _reason =
-    ask_support.ended(watched: map_ended, what: "the map run to end with the unit registry")
+    ask_support.ended(
+      watched: map_ended,
+      what: "the map run to end with the unit registry",
+    )
   let _new_supervisor =
     ask_support.await_new_pid(
       name: world.unit_supervisor,
@@ -503,8 +511,7 @@ pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Ni
   assert unit_registry.find(world.units, placement.address) == Error(Nil)
     as "the restarted registry holds no unit: rest_for_one ended the unit and the map that held its stay"
   let again = started(world, ship)
-  assert again.pid != first.pid
-    as "the world serves a new run of the map"
+  assert again.pid != first.pid as "the world serves a new run of the map"
 }
 
 // ---- the typed find and the ask of a run ----

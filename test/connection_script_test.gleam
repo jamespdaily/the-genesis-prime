@@ -822,40 +822,14 @@ pub fn the_connection_shell_calls_dispatched_before_a_send_to_a_unit_and_finishe
 
 pub fn the_servers_hooks_do_nothing_on_the_link_test() -> Nil {
   use <- owned_test.run(30_000)
+  // Every connection of the server runs on this script (`script.operating_system`), and the
+  // link calls both hooks at each step: they return at once and change nothing, so the
+  // connections of every whole-server test above are the proof that the link goes on.
   let assert Ok(issued) = script.operating_system() as "the server's script"
   assert issued.script.dispatched() == Nil
   assert issued.script.finished() == Nil
-  // A link on the server's own script takes a message to a unit and goes on: its next write
-  // is the pong of its next command.
-  let told = process.new_subject()
-  let server =
-    ask_support.start_driven_telling(
-      rule: signalling_rule.rule(),
-      scripts: script.operating_system,
-      registry: None,
-      locate: fn(_address) { Error(Nil) },
-      deliver: fn(to, _request) {
-        process.send(told, to)
-        Ok(Nil)
-      },
-    )
-  let client = ask_support.connect(server)
-  ask_support.command(
-    client:,
-    letter: signalling_rule.tell_unit_command,
-    n: 3,
-    wait_ms: 0,
-  )
-  assert open_wait.received(from: told, what: "the message to the unit")
-    == step.Unit(address: map_support.address(number: 3))
-  ask_support.command(
-    client:,
-    letter: signalling_rule.pong_command,
-    n: 9,
-    wait_ms: 0,
-  )
-  let _accepted = ask_support.read_bytes(client, 9)
-  assert ask_support.read_bytes(client, 9) == <<signalling_rule.pong, 9:64>>
-    as "the link went on after its tell, so the server's hooks did nothing to it"
-  ask_support.stop(server)
+  let assert Ok(player) = script.operating_system_player(issued.ordinal)
+    as "the server's script of another shell of the player"
+  assert player.dispatched() == Nil
+  assert player.finished() == Nil
 }

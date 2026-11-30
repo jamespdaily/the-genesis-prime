@@ -7,7 +7,7 @@
 //// ```
 //// Ranch accept ─▶ genesis_prime_connection_shell_ffi:start_link ─▶ `start`
 //// `Begin` ─▶ handshake, script, recording, registry join (genesis_prime/connection/registry)
-//// OwnEvent(Accepted(id, peer, seed)) ─▶ step ─▶ effects, then the loop:
+//// OwnEvent(Accepted(id, peer, seed, ordinal)) ─▶ step ─▶ effects, then the loop:
 ////   {tcp, bytes} ─▶ Read   {woken, message} ─▶ Woken   a timer ─▶ TimerFired
 ////   {tcp_closed} ─▶ PeerClosed   {tcp_error} ─▶ ReadFailed   a watch's DOWN ─▶ WatchEnded(id)
 ////   the parent's exit ─▶ Stopping(deadline)
@@ -31,6 +31,9 @@
 ////   monitored wait runs until the ask's deadline; an unanswered ask is kept by tag.
 //// - A tell: `Connection`, `Unit` or `ZoneChannel` through `deliver`, any other through its open
 ////   watch's `Tellable`, dropped with a warning when none; a `Creature` tell is a rule bug.
+//// - **The player's other shell is counted** (genesis_prime/connection/script): `dispatched` is
+////   called before a tell to a `Unit` and `finished` when each step's effects are done, so a replay
+////   knows when the link has no step in progress.
 //// - `TellWatched` sends by the watch's own way, dropped silently when the watch found none.
 //// - `JoinGroup`/`LeaveGroup` go through the registry in effect order.
 //// - A delivered message is taken between steps as `OwnEvent(Woken)`; one during an ask waits.
@@ -49,10 +52,9 @@ import genesis_prime/service.{type Sent}
 import genesis_prime/step.{
   type Ask, type ConnectionEffect, type ConnectionEvent, type ConnectionId,
   type ConnectionRule, type Effect, type Event, type SocketFailure, type TimerId,
-  Accepted, Answer, Answered, CancelTimer, ConnectionId, Effects, EffectsThenAsk,
-  EndedBeforeAnswer, Input, LogDebug, LogError, LogWarning, NoAnswerInTime,
-  NotRunning, OwnEffect, OwnEvent, ReadFailed, StartTimer, StoppedWaiting,
-  Stopping, Write, WriteFailed,
+  Accepted, Answered, CancelTimer, ConnectionId, Effects, EffectsThenAsk, Input,
+  LogDebug, LogError, LogWarning, OwnEffect, OwnEvent, ReadFailed, StartTimer,
+  StoppedWaiting, Stopping, Write, WriteFailed,
 }
 import genesis_prime/step/asking
 import genesis_prime/step/runtime
@@ -524,7 +526,7 @@ fn accepted(
       connection: ConnectionId(id),
       peer: accepted,
       seed: seed.bytes(script.seed),
-      ordinal: 0,
+      ordinal: issued.ordinal,
     )),
   )
 }
@@ -824,7 +826,7 @@ fn wire_input(
     OwnEvent(Accepted(..)) -> wire_recording.Accepted
     OwnEvent(step.Read(bytes:)) -> wire_recording.Read(bytes:)
     OwnEvent(Answered(outcome:, ..)) ->
-      wire_recording.Answered(outcome: wire_outcome(outcome))
+      wire_recording.Answered(outcome: wire_recording.outcome_taken(outcome:))
     OwnEvent(step.TimerFired(timer: step.TimerId(number))) ->
       wire_recording.TimerFired(timer: number)
     OwnEvent(step.PeerClosed) -> wire_recording.PeerClosed
@@ -833,17 +835,6 @@ fn wire_input(
     OwnEvent(step.Woken(..)) -> wire_recording.Woken
     step.WatchEnded(..) -> wire_recording.WatchEnded
     Stopping(..) -> wire_recording.Stopping
-  }
-}
-
-/// How an ask ended, without its answer.
-fn wire_outcome(outcome: step.Outcome(answer)) -> wire_recording.Outcome {
-  case outcome {
-    Answer(..) -> wire_recording.Answer
-    NotRunning -> wire_recording.NotRunning
-    EndedBeforeAnswer -> wire_recording.EndedBeforeAnswer
-    NoAnswerInTime -> wire_recording.NoAnswerInTime
-    StoppedWaiting -> wire_recording.StoppedWaiting
   }
 }
 
@@ -913,14 +904,17 @@ fn carry_effect(
               <> "), so the connection ends",
             step.no_one,
           )
+          running.script.finished()
           stop(running:, by: wire_recording.Server)
         }
-        Error(failure), MakeAsk(..) | Error(failure), WaitForInput ->
+        Error(failure), MakeAsk(..) | Error(failure), WaitForInput -> {
+          running.script.finished()
           take_next(
             connection:,
             running:,
             event: OwnEvent(WriteFailed(failure:)),
           )
+        }
       }
     }
     step.Log(line:) -> {
@@ -1057,8 +1051,9 @@ fn tell(
       Nil
     }
     step.Unit(..) -> {
-      let _delivered = connection.settings.deliver(to, request)
       running.script.dispatched()
+      let _delivered = connection.settings.deliver(to, request)
+      Nil
     }
     step.Creature(..) ->
       runtime.log(
@@ -1255,7 +1250,7 @@ fn wait_for_answer(
   let outcome = asking.outcome(waited)
   let known =
     running.script.clock(
-      wire_recording.Answered(outcome: wire_outcome(outcome)),
+      wire_recording.Answered(outcome: wire_recording.outcome_taken(outcome:)),
     )
   let running = Running(..running, kept:)
   let running = case waited {
