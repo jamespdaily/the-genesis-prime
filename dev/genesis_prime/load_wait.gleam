@@ -18,7 +18,7 @@
 ////   movers x2 ── tagged moves ──▶                        map relays 0x0638 to every connection
 ////   buyers x2 ◀── 0x0638 stamped; 0xBE at each hold ──   connection ── asks ─▶ store worker ─▶ Postgres
 ////   holder: its own pool, one transaction, `for update` on the buyers' rows ──────────▲ waits
-////                                                        sampler: each connection's queue and the
+////                                                        sampler: each unit's queue and the
 ////                                                        age of its head, every 10 ms
 //// ```
 ////
@@ -36,10 +36,10 @@
 ////   (`genesis_prime.gleam` ask deadline), after which the buy is refused and the connection
 ////   ends; a buyer's connection that ended stops the run (`load_move_delay.reported`).
 //// - A hold's wait is seen in `pg_stat_activity` (`load_wait_lock.waiting`), read every
-////   10 ms; the age of the message at the head of each connection's mailbox is read
+////   10 ms; the age of the message at the head of each unit's mailbox is read
 ////   by the sampler (`genesis_prime/load_queue`), over the window.
 ////
-//// What is printed: the step (`load_run.describe`), the connections' queue and message age, the
+//// What is printed: the step (`load_run.describe`), the units' queue and message age, the
 //// holds and the statements seen waiting, the buys, the delay of a mover's move to a buyer (as
 //// `load_move_delay` stamps it), and the judged lines (`genesis_prime/load_judged`): the moves
 //// the buyers read, the buys answered and, locked, held, and the conditions on the age and the
@@ -522,9 +522,7 @@ pub fn main() -> Nil {
       report: watched,
     )
   let finder =
-    load_run.in_peer(peer, fn() {
-      load_queue.connections(settings.game.listener)
-    })
+    load_run.in_peer(peer, fn() { load_queue.units(settings.world.units) })
   let sampler_started_ms = runtime.now().monotonic_ms
   let read_cap = case read_ages {
     True -> load_queue.read_cap

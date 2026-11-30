@@ -751,14 +751,15 @@ pub fn the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of
       id: 1,
       character: character_support.character(number: 101),
     )
-  event_wait.until("the registry finds the first unit by its address", fn() {
-    unit_registry.find(world.units, first) != Error(Nil)
-  })
+  driven_time.wait_until_quiet(time)
+  assert unit_registry.find(world.units, first) != Error(Nil)
+    as "the registry finds the first unit by its address"
   let #(_, left) =
     ask_support.ask_and_wait(send: fn(reply) {
       service.call_subject(found.subject, map_message.Leave(unit: first), reply)
     })
   assert left == map_message.Left as "the map answered the leave"
+  driven_time.wait_until_quiet(time)
   event_wait.until(
     "the registry noticed the end of the first unit by itself, so it finds no process at its address",
     fn() { unit_registry.find(world.units, first) == Error(Nil) },
@@ -771,9 +772,9 @@ pub fn the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of
     )
   assert second != first
     as "a join after a leave is a new address, never the first again"
-  event_wait.until("the registry finds the second unit by its address", fn() {
-    unit_registry.find(world.units, second) != Error(Nil)
-  })
+  driven_time.wait_until_quiet(time)
+  assert unit_registry.find(world.units, second) != Error(Nil)
+    as "the registry finds the second unit by its address"
   assert unit_registry.find(world.units, first) == Error(Nil)
     as "the earlier address still names no process"
 }

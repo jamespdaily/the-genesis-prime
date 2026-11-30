@@ -16,6 +16,7 @@
 import ask_support
 import exception
 import fixture_tables
+import genesis_prime/group_registry
 import genesis_prime/load_move_delay.{type Probed, Buy, Probed}
 import genesis_prime/load_queue.{
   Finder, Hashes, Mailbox, MailboxSample, Mailboxes, Unread,
@@ -23,15 +24,19 @@ import genesis_prime/load_queue.{
 import genesis_prime/load_wait.{Held, Hold, NotHeld, Run, Unanswered}
 import genesis_prime/message/vendor_item.{type VendorItem, VendorItem}
 import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
+import genesis_prime/step
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/item2
+import genesis_prime/unit/registry as unit_registry
 import gleam/dict
 import gleam/erlang/process.{type Pid}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/otp/static_supervisor as supervisor
 import gleam/result
 import gleam/string
+import map_support
 import owned_test
 
 // ---- the hold and the buys ----
@@ -482,6 +487,46 @@ pub fn the_connection_finder_reads_the_game_listeners_connections_and_a_sample_n
   assert pid == holder as "and it is the one that holds them"
   assert list.unique(hashes) |> list.length == 2
     as "the two different messages have two different hashes"
+}
+
+pub fn the_unit_finder_reads_every_member_of_the_unit_registry_and_a_sample_names_the_kind_unit_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Two units are members of two groups of the registry, each by its address; a process that is
+  // in no group is no unit. The finder lists the two, each once.
+  let units = unit_registry.new()
+  let assert Ok(started) =
+    supervisor.new(supervisor.OneForOne)
+    |> supervisor.add(unit_registry.supervised(units))
+    |> supervisor.start
+    as "the unit registry started"
+  process.unlink(started.pid)
+  ask_support.guard(started.pid)
+  let done = process.new_subject()
+  let first = process.spawn_unlinked(fn() { process.receive_forever(done) })
+  let second = process.spawn_unlinked(fn() { process.receive_forever(done) })
+  let outsider = process.spawn_unlinked(fn() { process.receive_forever(done) })
+  let scope = unit_registry.scope(units)
+  group_registry.join(
+    scope,
+    step.Unit(address: map_support.address(number: 1)),
+    first,
+  )
+  group_registry.join(
+    scope,
+    step.Unit(address: map_support.address(number: 2)),
+    second,
+  )
+  let finder = load_queue.units(units)
+  assert finder.kind == "unit" as "a sample of this finder names the kind unit"
+  let found = finder.find()
+  assert list.length(found) == 2
+    && list.contains(found, first)
+    && list.contains(found, second)
+    && !list.contains(found, outsider)
+    as "the finder lists the members of every group and not the process that is in none"
+  process.send(done, Nil)
+  process.send(done, Nil)
+  process.send(done, Nil)
 }
 
 pub fn a_read_cap_of_zero_lists_a_queue_by_its_length_and_reads_none_of_its_messages_test() -> Nil {

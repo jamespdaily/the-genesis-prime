@@ -19,12 +19,17 @@ table() ->
 
 %% The value kept under the key, or `{error, nil}`.
 recall(Key) ->
-    case ets:lookup(table(), erlang:phash2(Key)) of
-        [] -> {error, nil};
-        [{_, Bucket}] ->
-            case lists:keyfind(Key, 1, Bucket) of
-                {Key, Value} -> {ok, Value};
-                false -> {error, nil}
+    Table = table(),
+    case ets:info(Table, size) of
+        0 -> {error, nil};
+        _ ->
+            case ets:lookup(Table, erlang:phash2(Key)) of
+                [] -> {error, nil};
+                [{_, Bucket}] ->
+                    case lists:keyfind(Key, 1, Bucket) of
+                        {Key, Value} -> {ok, Value};
+                        false -> {error, nil}
+                    end
             end
     end.
 
