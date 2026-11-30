@@ -32,7 +32,6 @@
 import genesis_prime/game/objective_kind
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group
-import genesis_prime/game/tutorial
 import genesis_prime/shared/quest_row.{type Quest}
 import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/step.{type TimerId, TimerId}
@@ -259,7 +258,7 @@ pub fn recovered(
   place place: Place,
 ) -> Place {
   use <- bool.guard(
-    when: start_place.world_id(place) != tutorial.training_world,
+    when: start_place.world_id(place) != start_place.training_world,
     return: place,
   )
   case

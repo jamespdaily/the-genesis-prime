@@ -21,8 +21,8 @@ import client_tables
 import experience_support
 import game_connection_support as connection_support
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/step.{type ConnectionStep}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import limited_action_set_support as limited
 import owned_test

@@ -20,7 +20,6 @@ import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/float32
 import genesis_prime/message/unit_float_stat_changed.{
   type UnitFloatStatChanged, UnitFloatStatChanged,
@@ -35,6 +34,7 @@ import genesis_prime/shared/strike_tell
 import genesis_prime/step.{type ConnectionStep, Now, OwnEvent, TimerFired}
 import genesis_prime/store.{Character}
 import genesis_prime/table/id.{ClassId}
+import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{Some}

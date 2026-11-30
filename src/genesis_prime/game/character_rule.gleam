@@ -23,7 +23,7 @@
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts) ─▶ Ask(Spending); its answer, saved or refused:
-////        Copy(Items, answered: ref), the objectives, the timer (genesis_prime/game/item_charge)
+////        Copy(Items, answered: ref), the objectives, the timer (genesis_prime/shared/item_charge)
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
@@ -41,18 +41,15 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/ability_book
 import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
 import genesis_prime/game/barrier.{type Release, type Wait, Settled, Wait}
-import genesis_prime/game/buyback.{type Buyback}
 import genesis_prime/game/character.{type State, State}
 import genesis_prime/game/character_ask
+import genesis_prime/game/character_frame
 import genesis_prime/game/character_state
 import genesis_prime/game/chat
-import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/currency
-import genesis_prime/game/deadline_timer.{type DeadlineTimer}
 import genesis_prime/game/dev_command
 import genesis_prime/game/equip_requirement
 import genesis_prime/game/experience.{
@@ -61,16 +58,12 @@ import genesis_prime/game/experience.{
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
-import genesis_prime/game/item_charge
-import genesis_prime/game/item_expiry
 import genesis_prime/game/limited_action_set
-import genesis_prime/game/movement
 import genesis_prime/game/objective.{type ScriptRows}
 import genesis_prime/game/quest
 import genesis_prime/game/quest_advance
 import genesis_prime/game/quest_log
 import genesis_prime/game/quest_turn_in
-import genesis_prime/game/reward_property
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group
 import genesis_prime/game/tutorial.{type Chain}
@@ -85,18 +78,28 @@ import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/message/vendor_buyback
 import genesis_prime/message/vendor_purchase as vendor_purchase_message
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/amp_spec
+import genesis_prime/shared/buyback.{type Buyback}
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/copy.{
   BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
   QuestsChanged,
 }
+import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/gear
+import genesis_prime/shared/interaction_player
+import genesis_prime/shared/item_charge
+import genesis_prime/shared/item_expiry
+import genesis_prime/shared/item_lookup
 import genesis_prime/shared/item_property
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/loadout.{type Loadout}
+import genesis_prime/shared/objective_event
+import genesis_prime/shared/place_save
 import genesis_prime/shared/player_faction
 import genesis_prime/shared/prerequisite.{Factions}
+import genesis_prime/shared/reward_property
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
 import genesis_prime/shared/top_zone
@@ -498,7 +501,7 @@ fn unit_gone(
   case then {
     character_ask.ToCharacterSelect -> #(state, [
       ToLink(
-        link_message.ToSelect(frames: [connection_frames.leave_world_frame()]),
+        link_message.ToSelect(frames: [character_frame.leave_world_frame()]),
       ),
     ])
     character_ask.JoinAt(place:, health:, told:) -> #(state, [
@@ -607,10 +610,10 @@ fn read(
           after_save(
             state:,
             then:,
-            lines: list.map(movement.saved(answer:), fn(effect) {
+            lines: list.map(character_ask.saved(answer:), fn(effect) {
               case effect {
-                movement.Fault(text:) -> Log(level: LogError, text:)
-                movement.Note(text:) -> Log(level: LogInfo, text:)
+                character_ask.Fault(text:) -> Log(level: LogError, text:)
+                character_ask.Note(text:) -> Log(level: LogInfo, text:)
               }
             }),
           )
@@ -1040,7 +1043,7 @@ fn gained(
     list.filter_map(effects, fn(effect) {
       case effect {
         GainSent(gain:, kind:, unit_id:) ->
-          Ok(connection_frames.experience_gained_frame(gain:, kind:, unit_id:))
+          Ok(character_frame.experience_gained_frame(gain:, kind:, unit_id:))
         LevelRose(..) -> Error(Nil)
       }
     })
@@ -1239,7 +1242,7 @@ fn event_taken(
           rules:,
           now:,
           facts:,
-          event: objective.Killed(killed_unit(rules:, credit:)),
+          event: objective_event.Killed(killed_unit(rules:, credit:)),
         )
       gained(
         state:,
@@ -1352,7 +1355,7 @@ fn counted_by(
   rules rules: Rules,
   now now: Now,
   facts facts: unit_facts.Facts,
-  event event: objective.Event,
+  event event: objective_event.Event,
 ) -> #(State, Told) {
   advanced_by(state:, rules:, now:, facts:, advancing: fn(log) {
     objective.advance(
@@ -1569,11 +1572,11 @@ fn told(
 fn standing_of(
   state state: State,
   place place: start_place.Place,
-) -> interaction.Player {
+) -> interaction_player.Player {
   let assert Ok(faction) =
     player_faction.faction_of(faction_id: state.loaded.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
-  interaction.Player(race_id: state.loaded.race_id, faction:, place:)
+  interaction_player.Player(race_id: state.loaded.race_id, faction:, place:)
 }
 
 /// The log lines and the frames of a trade rule's effects, in order: a 0x106 for a refusal.
@@ -1591,7 +1594,7 @@ fn trade_effects(
       case effect {
         vendor_trade.Send(frame:) -> Ok(frame)
         vendor_trade.Refuse(code:) ->
-          Ok(connection_frames.generic_error_frame(code:))
+          Ok(character_frame.generic_error_frame(code:))
         vendor_trade.Log(..) -> Error(Nil)
       }
     }),
@@ -1645,7 +1648,7 @@ fn talked(
         interaction.OpenDialog(unit_id:) -> #(
           state,
           logs,
-          list.append(frames, [connection_frames.dialog_open_frame(unit_id:)]),
+          list.append(frames, [character_frame.dialog_open_frame(unit_id:)]),
           told,
         )
         interaction.TalkedTo(target:, checklist_index:) -> {
@@ -1655,7 +1658,7 @@ fn talked(
               rules:,
               now:,
               facts:,
-              event: objective.TalkedTo(target:, checklist_index:),
+              event: objective_event.TalkedTo(target:, checklist_index:),
             )
           #(
             state,
@@ -1668,8 +1671,8 @@ fn talked(
           state,
           logs,
           list.append(frames, [
-            connection_frames.vendor_items_frame(unit_id:, vendor:),
-            connection_frames.buyback_list_frame(entries: state.buyback.entries),
+            character_frame.vendor_items_frame(unit_id:, vendor:),
+            character_frame.buyback_list_frame(entries: state.buyback.entries),
           ]),
           told,
         )
@@ -1677,8 +1680,8 @@ fn talked(
           state,
           logs,
           list.append(frames, [
-            connection_frames.generic_error_frame(code:),
-            connection_frames.vendor_refused_frame(unit_id:),
+            character_frame.generic_error_frame(code:),
+            character_frame.vendor_refused_frame(unit_id:),
           ]),
           told,
         )
@@ -2589,7 +2592,7 @@ fn spend_taken(
   item_guid item_guid: Int,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  let held = inventory.held_with_guid(items: state.items, guid: item_guid)
+  let held = item_lookup.held_with_guid(items: state.items, guid: item_guid)
   case ref > state.spend_answered, held {
     False, _ -> #(state, [
       Breaks(
@@ -2855,7 +2858,7 @@ fn move_answered(
         | store.CurrencySet(..) -> fn(_) {
           [
             MovesItemExpiry(move: deadline_timer.StartDeadlineTimer(
-              after_ms: movement.save_period_ms,
+              after_ms: place_save.save_period_ms,
             )),
           ]
         }

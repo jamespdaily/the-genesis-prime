@@ -7,17 +7,17 @@
 //// `held_plans`, `activations`, `shortcut_spells`, `level_ups`). The host makes it from the connection's
 //// settings (genesis_prime/game/connection/unit_host `rules`); nothing here changes in a stay.
 
-import genesis_prime/game/held_tier
 import genesis_prime/game/level_up
 import genesis_prime/game/projector
 import genesis_prime/game/shortcut_spell
-import genesis_prime/game/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/activate
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/held_tier
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
+import genesis_prime/shared/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/game_number.{type GameNumbers}
@@ -29,7 +29,7 @@ pub type UnitRules {
     /// The client's game tables: a race's hit radius, the gear's bases, the level's properties.
     tables: table_store.Tables,
     /// The Tutorial row each WorldZone shows when the player lands in it or walks into it
-    /// (genesis_prime/game/zone_welcome).
+    /// (genesis_prime/shared/zone_welcome).
     zone_welcomes: ZoneWelcomes,
     /// Where each of the training simulation's projectors puts a player
     /// (genesis_prime/game/projector).
@@ -63,7 +63,7 @@ pub fn plans(rules rules: UnitRules) -> spell_plan.Plans {
 
 /// The ability trees a press reads for the unit: `plans`' with the plan of the tier the player
 /// holds in the active set put under each ability they hold above tier 1
-/// (genesis_prime/game/held_tier), then the server's Proxies planted into those plans.
+/// (genesis_prime/shared/held_tier), then the server's Proxies planted into those plans.
 pub fn held_plans(
   rules rules: UnitRules,
   entered entered: unit_state.State,

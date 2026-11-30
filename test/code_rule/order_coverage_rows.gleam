@@ -20,7 +20,9 @@ import code_rule/source.{type SourceFile}
 import gleam/list
 import gleam/string
 
-const connection = "genesis_prime/link/exchange"
+const connection = "genesis_prime/unit/exchange"
+
+const platform_connection = "genesis_prime/connection/exchange"
 
 const news = "genesis_prime/shared/unit_news"
 
@@ -648,9 +650,9 @@ fn map_message_rows() -> List(Row) {
 
 /// The families of inputs the relation table names besides the told types, as
 /// `order_coverage.breaches_of` takes them: `#(#(module, name), members)`. The members of
-/// a type are its variants; those of `Request` are the variants that start `Ask`, the
-/// connection's asks (its other variants are its tells to the map, which `Message` of the
-/// map covers); those of `timer_due` are the timers `order_coverage.connection_timers`
+/// a type are its variants; those of `Request` of the platform and of `GameAsk` are the
+/// variants that start `Ask` but `AskGame`, the connection's asks (the other variants of
+/// `GameAsk` are its tells to the map, which `Message` of the map covers); those of `timer_due` are the timers `order_coverage.connection_timers`
 /// reads from the connection's source.
 pub fn families(
   sources sources: List(SourceFile),
@@ -675,8 +677,14 @@ pub fn families(
   }
   [
     #(
-      #(connection, "Request"),
-      list.filter(variants(connection, "Request"), string.starts_with(_, "Ask")),
+      #(platform_connection, "Request"),
+      list.filter(variants(platform_connection, "Request"), fn(variant) {
+        string.starts_with(variant, "Ask") && variant != "AskGame"
+      }),
+    ),
+    #(
+      #(connection, "GameAsk"),
+      list.filter(variants(connection, "GameAsk"), string.starts_with(_, "Ask")),
     ),
     #(#(the_connection, "timer_due"), timers),
     ..types
@@ -711,15 +719,15 @@ pub fn family_rows() -> List(Row) {
       ),
     ),
     Row(
-      module: connection,
+      module: platform_connection,
       type_name: "Request",
-      variants: [
-        "AskStore",
-        "AskHandOff",
-        "AskSessions",
-        "AskMap",
-        "AskMapRun",
-      ],
+      variants: ["AskStore", "AskHandOff", "AskSessions"],
+      cover: Independent(fenced_ask),
+    ),
+    Row(
+      module: connection,
+      type_name: "GameAsk",
+      variants: ["AskMap", "AskMapRun"],
       cover: Independent(fenced_ask),
     ),
     Row(

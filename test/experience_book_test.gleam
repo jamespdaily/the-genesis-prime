@@ -1,5 +1,5 @@
 //// The ability book on a level rise (`genesis_prime/game/character_rule`,
-//// `genesis_prime/game/ability_book`), on the game connection and the client's committed
+//// `genesis_prime/shared/ability_book`), on the game connection and the client's committed
 //// rows. Expected values come from these places.
 //// - `opcode.0x111.ability_level_up`: an ability is added by a 0x0111 of location 4 whose
 ////   bag index is the slot a press names; reason 49 raises no event, as the entry's does.
@@ -21,16 +21,17 @@
 import ability_book_support as support
 import character_tables
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{FromGame, FromStore} as _
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/link/exchange.{FromMap, FromStore}
 import genesis_prime/message/cast_result.{SpellUnknown}
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_plan
 import genesis_prime/step
 import genesis_prime/store.{Character}
 import genesis_prime/table/id.{ClassId, Spell4BaseId}
+import genesis_prime/unit/exchange.{FromMap}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -154,7 +155,9 @@ pub fn a_quest_reward_that_levels_the_player_grants_its_abilities_test() -> Nil 
     connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(connection_support.map_answer(taken))),
+      outcome: step.Answer(
+        FromGame(FromMap(connection_support.map_answer(taken))),
+      ),
     ).0
   let state =
     connection_support.feed(

@@ -4,10 +4,11 @@
 //// of `Session -> Handled` rows. Expected values come from these places: the four timers
 //// of the stay are the ones the guard test `the_save_timer_is_cancelled_while_the_connection_
 //// claims_again_and_started_on_the_claim_test` sees cancelled (2, 10, 11 and 13) and
-//// started again (the save timer's period is `movement.save_period_ms`); with the claim's ask out
+//// started again (the save timer's period is `place_save.save_period_ms`); with the claim's ask out
 //// the shell takes no send or timer, so they wait in the mailbox for its answer (`ask_test`).
 
 import game_connection_support
+import genesis_prime/connection/exchange.{Asking, Continue, Done} as _
 import genesis_prime/game/character_select
 import genesis_prime/game/connection/state.{
   type Session, Entering, FromCharacterSelect, InWorld, NotPlaying, Session,
@@ -15,15 +16,15 @@ import genesis_prime/game/connection/state.{
 } as connection_state
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/link.{ClaimingSession, Playing, WaitingToClaim} as game_link
-import genesis_prime/game/movement
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
-import genesis_prime/link/exchange.{Asking, Continue, Done}
 import genesis_prime/message/play_character.{PlayCharacter}
+import genesis_prime/shared/place_save
 import genesis_prime/step.{
   CancelTimer, ConnectionId, LogError, OwnEffect, StartTimer, TimerId,
 }
 import genesis_prime/store.{AccountId}
+import genesis_prime/unit/exchange
 import gleam/list
 import gleam/option
 import owned_test
@@ -168,7 +169,7 @@ pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
     as "resuming a paused player goes on"
   assert !resumed.paused as "the character is no longer paused"
   assert list.first(started)
-    == Ok(OwnEffect(StartTimer(TimerId(2), movement.save_period_ms)))
+    == Ok(OwnEffect(StartTimer(TimerId(2), place_save.save_period_ms)))
     as "the save timer starts first, with its period"
   assert option.is_some(connection_state.entered_of(resumed.status))
     as "the player is where it was"

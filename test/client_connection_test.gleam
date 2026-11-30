@@ -19,7 +19,7 @@ import genesis_prime
 import genesis_prime/client_connection.{
   BurstBelowOne, BurstBelowWait, PerSecondBelowOne,
 }
-import genesis_prime/link/exchange.{AskStore, Continue, Done}
+import genesis_prime/connection/exchange.{AskStore, Continue, Done} as connection_exchange
 import genesis_prime/server
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, Ask, AskId, Effects, EffectsThenAsk, Log,
@@ -316,7 +316,7 @@ pub fn a_client_sending_past_the_most_any_client_does_is_refused_test() -> Nil {
 /// A flow over a session that is its unread bytes, each byte one item. A 1
 /// goes on after the log lines "first" and "second"; a 2 asks after its own
 /// line "own"; a 3 ends the connection after "own".
-fn byte_flow() -> client_connection.Flow(BitArray, Int, Nil, Nil) {
+fn byte_flow() -> client_connection.Flow(BitArray, Int, Nil, Nil, Nil) {
   client_connection.Flow(
     pending: fn(bytes) { bytes },
     take: fn(bytes) {
@@ -329,7 +329,7 @@ fn byte_flow() -> client_connection.Flow(BitArray, Int, Nil, Nil) {
     taking: fn(_bytes, byte, rest) {
       case byte {
         1 -> Continue(rest, [a_line("first"), a_line("second")])
-        2 -> exchange.Asking(rest, [a_line("own")], an_ask())
+        2 -> connection_exchange.Asking(rest, [a_line("own")], an_ask())
         _ -> Done(rest, [a_line("own"), Stop])
       }
     },
@@ -340,11 +340,13 @@ fn byte_flow() -> client_connection.Flow(BitArray, Int, Nil, Nil) {
   )
 }
 
-fn a_line(text: String) -> Effect(ConnectionEffect(exchange.Request)) {
+fn a_line(
+  text: String,
+) -> Effect(ConnectionEffect(connection_exchange.Request(Nil))) {
   Log(LogLine(level: LogInfo, text:, about: step.no_one))
 }
 
-fn an_ask() -> step.Ask(exchange.Request) {
+fn an_ask() -> step.Ask(connection_exchange.Request(Nil)) {
   Ask(
     ask: AskId(1),
     request: AskStore(store.Login(store.FindAccount("an-account"))),

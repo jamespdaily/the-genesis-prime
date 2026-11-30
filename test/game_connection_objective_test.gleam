@@ -53,12 +53,10 @@ import fixture_tables
 import game_client
 import game_connection_dev_command_store_support as store_support
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{AskStore} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/link/exchange.{
-  type Answer, type Message, type Request, AskStore,
-}
 import genesis_prime/map/message.{ObjectsSeen, ObjectsUnseen}
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/cast_result
@@ -76,6 +74,7 @@ import genesis_prime/message/quest_log as quest_message
 import genesis_prime/message/spell_cast_confirmed
 import genesis_prime/shared/creature_combat.{Hostile}
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/static_object.{StaticObject}
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{type ConnectionEvent, type Event, OwnEvent}
 import genesis_prime/store.{
@@ -84,8 +83,8 @@ import genesis_prime/store.{
 }
 import genesis_prime/table/id.{Creature2Id, Item2Id}
 import genesis_prime/table/loader/store as store_tables
+import genesis_prime/unit/exchange.{type Answer, type Message, type Request}
 import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
-import genesis_prime/world_map/static_object.{StaticObject}
 import gleam/list
 import gleam/option
 import gleam/set
@@ -759,7 +758,9 @@ fn told_the_map(
 fn tell_released(
   unit unit: Int,
 ) -> step.Effect(step.ConnectionEffect(Request)) {
-  connection_support.map_tell(request: exchange.TellReleased(unit_id: unit))
+  connection_support.map_tell(
+    request: connection_exchange.AskGame(exchange.TellReleased(unit_id: unit)),
+  )
 }
 
 pub fn a_use_that_credits_a_type_12_objective_releases_the_unit_test() -> Nil {
@@ -1127,7 +1128,9 @@ pub fn destroying_a_collected_item_lowers_its_progress_test() -> Nil {
     connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(exchange.FromStore(store.ForItems(store.ItemsSaved))),
+      outcome: step.Answer(
+        connection_exchange.FromStore(store.ForItems(store.ItemsSaved)),
+      ),
     )
   assert connection_support.written_ids(answered) == [0x0148, 0x0361, 0x035C]
     as "opcode.0x148 tells the destroy, then 0x361 lowers the count, then 0x35c 1 takes the quest back to Accepted: the client counts nothing for a collect objective and sets done when value >= count (0x1406115a0)"
@@ -1143,7 +1146,9 @@ pub fn destroying_a_collected_item_lowers_its_progress_test() -> Nil {
     connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(exchange.FromStore(store.ForItems(store.ItemsSaved))),
+      outcome: step.Answer(
+        connection_exchange.FromStore(store.ForItems(store.ItemsSaved)),
+      ),
     )
   assert quest_frames(taken: answered)
     == [progress_frame(quest: 1854, index: 0, progress: 0)]
@@ -1209,7 +1214,7 @@ pub fn buying_a_collected_item_sends_its_progress_test() -> Nil {
       state:,
       taken:,
       outcome: step.Answer(
-        exchange.FromStore(
+        connection_exchange.FromStore(
           store.ForItems(
             store.Bought(amount: 33, made: [
               HeldItem(

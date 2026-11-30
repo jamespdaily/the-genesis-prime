@@ -140,7 +140,7 @@ pub type Formula {
 /// A damage effect's row as the formula reads it, or an error when its dataBits00,
 /// read as a 32-bit float, is not finite: the one build of the formula, for a
 /// player's spells (genesis_prime/shared/spell_area) and a creature's attack
-/// (genesis_prime/world_map/spawn). The base dataBits01 is read as an unsigned 32-bit
+/// (genesis_prime/shared/spawn). The base dataBits01 is read as an unsigned 32-bit
 /// integer for both (`0x140565782`), so a column with its top bit set is 2^32 less its
 /// size.
 pub fn formula_of(
@@ -725,7 +725,7 @@ fn quotient(left left: Float, right right: Float) -> Float {
 /// What the creature formula reads of a creature caster: its level, its Strength
 /// (property 0) and its Assault Power (its AssaultRating, property 35, times 0.25,
 /// GameFormula 1266), each as the content load works out the creature's
-/// properties (genesis_prime/world_map/spawn).
+/// properties (genesis_prime/shared/spawn).
 pub type Creature {
   Creature(level: Int, strength: Float, assault_power: Float)
 }

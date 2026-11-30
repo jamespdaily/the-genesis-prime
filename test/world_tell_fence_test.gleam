@@ -15,15 +15,15 @@ import code_rule/source
 import crowd_control_support
 import driven_time
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange.{
-  type Message, ForUnit, SentByFoe, SentByMap, SentByPeer, SentByTarget,
-}
 import genesis_prime/shared/strike_tell.{Answered, Landed}
 import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_news.{CreatureAppeared, PeerNews}
 import genesis_prime/shared/unit_state
 import genesis_prime/step.{RingMember}
 import genesis_prime/table/id.{Spell4Id}
+import genesis_prime/unit/exchange.{
+  type Message, ForUnit, SentByFoe, SentByMap, SentByPeer, SentByTarget,
+}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/registry.{type MapProcess}

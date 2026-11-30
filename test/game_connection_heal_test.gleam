@@ -28,7 +28,6 @@ import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/start_place
 import genesis_prime/game/strike
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/cast_result
 import genesis_prime/message/damage_type
@@ -54,6 +53,7 @@ import genesis_prime/shared/unit_news
 import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired}
 import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/table/loader/store as store_tables
+import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/world_map/generation
 import gleam/list
 import gleam/option.{None, Some}

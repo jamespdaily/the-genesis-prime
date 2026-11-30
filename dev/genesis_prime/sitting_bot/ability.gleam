@@ -11,7 +11,7 @@
 ////
 //// - **The bag is the class's and level's alone**: a character holds the class's
 ////   level-1 abilities, its innate, and each later ability whose level is at or
-////   below its own (`genesis_prime/game/ability_book`), so the level that gives an
+////   below its own (`genesis_prime/shared/ability_book`), so the level that gives an
 ////   ability is the level the bot is seated at: 1 for a level-1 ability or the
 ////   innate, else the SpellLevel row's `characterLevel` (`genesis_prime/shared/loadout`).
 //// - **The faction is the pressed player's**, because a beneficial press at a
@@ -21,15 +21,15 @@
 ////   and exactly. A name or id that two classes or two bases hold is refused with
 ////   the choices listed, never guessed.
 //// - **The items are the class's Novice set** as character creation gives it
-////   (`genesis_prime/game/character_creation.novice_items`), so the bot enters
+////   (`genesis_prime/shared/character_creation.novice_items`), so the bot enters
 ////   dressed as a new character of that class does.
 //// - Gap: facing is not set, so a Targeted spell with an arc of less than 360
 ////   degrees is refused 101 when the bot stands on its target's own point
 ////   (`genesis_prime/shared/area.faces`).
 
 import genesis_prime/dev_database
-import genesis_prime/game/character_creation
 import genesis_prime/language_file.{type LanguageFile}
+import genesis_prime/shared/character_creation
 import genesis_prime/shared/loadout
 import genesis_prime/sitting_bot/sql
 import genesis_prime/store/sql as store_sql

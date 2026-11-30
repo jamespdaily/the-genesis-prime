@@ -42,7 +42,6 @@
 import genesis_prime/content/refusal
 import genesis_prime/game/objective_kind
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/tutorial
 import genesis_prime/shared/activate.{type Link, OpenLink}
 import genesis_prime/shared/player_faction
 import genesis_prime/shared/quest_row
@@ -179,7 +178,7 @@ fn landing_of(
       "the client's WorldLocation2 table has no row " <> location,
     ]),
   )
-  case location_row.world_id == tutorial.training_world {
+  case location_row.world_id == start_place.training_world {
     False ->
       Error([
         "WorldLocation2 "
@@ -187,7 +186,7 @@ fn landing_of(
         <> " is in world "
         <> int.to_string(location_row.world_id)
         <> ", not the training world "
-        <> int.to_string(tutorial.training_world),
+        <> int.to_string(start_place.training_world),
       ])
     True ->
       start_place.of_row(row: location_row)

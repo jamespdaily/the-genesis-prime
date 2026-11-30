@@ -70,7 +70,7 @@
 ////   (genesis_prime/shared/server_proxy), so a row naming a base, a go or a spell those trees
 ////   lack is refused with the plan's reason.
 //// - **The zones' welcomes** are checked against the client's WorldZone and Tutorial rows
-////   (genesis_prime/game/zone_welcome): a row naming a zone or a Tutorial row the tables
+////   (genesis_prime/shared/zone_welcome): a row naming a zone or a Tutorial row the tables
 ////   lack, a Tutorial row that is not of category 29, or a parent chain that is a cycle
 ////   is refused.
 //// - **The tutorial quests** are checked against the client's Quest2, QuestObjective and
@@ -144,24 +144,24 @@ import genesis_prime/game/place_objective
 import genesis_prime/game/projector
 import genesis_prime/game/tutorial
 import genesis_prime/game/vendor
-import genesis_prime/game/zone_welcome
 import genesis_prime/migration.{type Migration}
 import genesis_prime/readiness
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/creature_faction
 import genesis_prime/shared/creature_kind
 import genesis_prime/shared/rating
 import genesis_prime/shared/server_proxy
 import genesis_prime/shared/sight
+import genesis_prime/shared/spawn
 import genesis_prime/shared/spell_plan
+import genesis_prime/shared/zone_welcome
 import genesis_prime/step
 import genesis_prime/step/runtime
 import genesis_prime/store/worker
 import genesis_prime/table/loader/store.{type Key}
 import genesis_prime/table/quest_objective.{type QuestObjective}
-import genesis_prime/world_map/creature_faction
 import genesis_prime/world_map/game_number
 import genesis_prime/world_map/objective_spawn
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id
 import gleam/dict
 import gleam/erlang/process

@@ -13,10 +13,10 @@
 
 import driven_time
 import genesis_prime/connection/registry
-import genesis_prime/link/exchange.{type Message, ForUnit, SentByMap}
 import genesis_prime/map/message as map_message
 import genesis_prime/server
 import genesis_prime/step
+import genesis_prime/unit/exchange.{type Message, ForUnit, SentByMap}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/list
 import owned_test

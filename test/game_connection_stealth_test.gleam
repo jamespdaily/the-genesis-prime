@@ -27,9 +27,9 @@
 import cast_support
 import connection_rule_support
 import game_connection_support as support
+import genesis_prime/connection/exchange.{FromGame, FromStore} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Request, FromMap, FromStore}
 import genesis_prime/map/message.{Left, SeenBy}
 import genesis_prime/message/combat_log
 import genesis_prime/message/combat_log_entry
@@ -41,6 +41,7 @@ import genesis_prime/shared/unit_news.{Appeared, PeerNews, Stealth}
 import genesis_prime/step.{type ConnectionStep}
 import genesis_prime/store.{Character, ForSelect, Listed}
 import genesis_prime/table/id.{ClassId}
+import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/int
 import gleam/list
 import map_support
@@ -108,10 +109,12 @@ fn assert_the_change_comes_before_the_map_tell(
 fn stealth_told(
   stealthed stealthed: Bool,
 ) -> step.Effect(step.ConnectionEffect(Request)) {
-  support.map_tell(request: exchange.TellStealthChanged(
-    unit: support.own_address(),
-    stealthed:,
-  ))
+  support.map_tell(
+    request: connection_exchange.AskGame(exchange.TellStealthChanged(
+      unit: support.own_address(),
+      stealthed:,
+    )),
+  )
 }
 
 pub fn the_cast_rules_stealth_changed_tells_the_map_after_the_0x8f5_and_the_viewers_news_once_for_entering_and_once_for_leaving_test() -> Nil {
@@ -146,7 +149,11 @@ pub fn a_camp_while_stealthed_tells_the_map_no_stealth_changed_and_only_the_leav
   let #(state, saved) =
     support.answer(state:, taken: finished, outcome: support.place_saved())
   let #(_, left) =
-    support.answer(state:, taken: saved, outcome: step.Answer(FromMap(Left)))
+    support.answer(
+      state:,
+      taken: saved,
+      outcome: step.Answer(FromGame(FromMap(Left))),
+    )
   list.each([requested, finished, saved, left], fn(taken) {
     assert support.told_the_map(taken) == []
       as "cast.left clears the stealth with no StealthChanged (#474), so the camp tells the map no stealth"
@@ -426,7 +433,11 @@ pub fn a_camp_while_stealthed_writes_no_stealth_and_the_next_stay_starts_unsteal
   let #(state, saved) =
     support.answer(state:, taken: finished, outcome: support.place_saved())
   let #(state, left) =
-    support.answer(state:, taken: saved, outcome: step.Answer(FromMap(Left)))
+    support.answer(
+      state:,
+      taken: saved,
+      outcome: step.Answer(FromGame(FromMap(Left))),
+    )
   let steps = [requested, finished, saved, left]
   list.each(steps, fn(taken) {
     assert only(frames: support.written(taken:), ids: [0x0811, 0x08F5]) == []

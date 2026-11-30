@@ -17,12 +17,13 @@
 //// `objective_place_test` and `place_objective_test`.
 
 import genesis_prime/game/objective_kind
-import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group
 import genesis_prime/shared/activate
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/quest_row
+import genesis_prime/shared/spawn
+import genesis_prime/shared/unit_standing
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{
   Faction2Id, QuestDirectionEntryId, QuestDirectionId, QuestObjectiveId,
@@ -33,7 +34,6 @@ import genesis_prime/table/quest_direction
 import genesis_prime/table/quest_direction_entry
 import genesis_prime/table/quest_objective.{type QuestObjective}
 import genesis_prime/table/world_location2.{type WorldLocation2}
-import genesis_prime/world_map/spawn
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
@@ -237,7 +237,7 @@ pub fn indexes_counted(
   tables tables: table_store.Tables,
   objective_id objective_id: Int,
   place place: Place,
-  standing standing: fn() -> List(shown.Standing),
+  standing standing: fn() -> List(unit_standing.Standing),
 ) -> List(Int) {
   case quest_objective.get(tables:, id: QuestObjectiveId(objective_id)) {
     Ok(row) ->
@@ -255,7 +255,7 @@ fn counted_under_places(
   tables tables: table_store.Tables,
   row row: QuestObjective,
   place place: Place,
-  standing standing: fn() -> List(shown.Standing),
+  standing standing: fn() -> List(unit_standing.Standing),
 ) -> List(Int) {
   let reached_places =
     places(tables:, objective: row)
@@ -274,7 +274,7 @@ fn counted_under_places(
 /// picture's order when two are as near.
 fn nearest(
   location location: WorldLocation2,
-  standing standing: List(shown.Standing),
+  standing standing: List(unit_standing.Standing),
 ) -> Result(Int, Nil) {
   standing
   |> list.filter(fn(stand) { stand.world_id == location.world_id })
@@ -324,7 +324,7 @@ pub fn places_without_unit(
 fn spawned_units(
   tables tables: table_store.Tables,
   worlds worlds: Dict(Int, spawn.WorldSpawns),
-) -> List(shown.Standing) {
+) -> List(unit_standing.Standing) {
   dict.values(worlds)
   |> list.flat_map(fn(world) {
     list.append(
@@ -349,7 +349,7 @@ fn spawned_units(
   |> list.filter_map(fn(found) {
     let #(creature_id, faction_id, checklist_index, place) = found
     use row <- result.map(creature2.get(tables:, id: creature_id))
-    shown.Standing(
+    unit_standing.Standing(
       unit: target_group.Unit(
         creature_id:,
         faction_id: Faction2Id(faction_id),

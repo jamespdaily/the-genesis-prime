@@ -6,37 +6,37 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Bucket, type Link}
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
+import genesis_prime/connection/exchange.{AskStore, Asking, Done} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
 import genesis_prime/game/character_ask.{type AfterSave}
 import genesis_prime/game/character_rule
-import genesis_prime/game/deadline_timer
 import genesis_prime/game/link as game_link
 import genesis_prime/game/objective
 import genesis_prime/game/projector
 import genesis_prime/game/tutorial.{type Chain}
 import genesis_prime/game/vendor.{type Vendors}
 import genesis_prime/game/world_entry
-import genesis_prime/game/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/game_settings.{type GameSettings}
 import genesis_prime/hand_off.{type Holder}
-import genesis_prime/link/exchange.{type Request, AskStore, Asking, Done}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message.{type Inbound} as map_message
 import genesis_prime/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/prerequisite.{type Prerequisite}
-import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
 import genesis_prime/shared/unit_news
+import genesis_prime/shared/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/step.{
   type About, type ConnectionEffect, type Effect, type Now, type TimerId, About,
   CancelTimer, LogWarning, OwnEffect, StartTimer, TimerId, WatchId, Write,
 }
 import genesis_prime/store
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
@@ -81,7 +81,7 @@ pub type Settings {
     server_proxies: ServerProxies,
     /// The Tutorial row each WorldZone shows when a player lands in it or walks into
     /// it, from the content load (genesis_prime/content/zone_welcome), which the
-    /// client's zone reports send as 0x179 (genesis_prime/game/zone_welcome).
+    /// client's zone reports send as 0x179 (genesis_prime/shared/zone_welcome).
     zone_welcomes: ZoneWelcomes,
     /// The creatures that sell and what each sells, from the content load
     /// (genesis_prime/content/vendor), which a request to open a vendor's window is
@@ -94,7 +94,7 @@ pub type Settings {
     /// The loaded visibility prerequisites of each world, from the content load
     /// (genesis_prime/content/spawn `visibility`): the prerequisites the started
     /// spawns and sent objects of the world hide behind, which the connection checks
-    /// for its player to tell the map what to hide (genesis_prime/game/visibility).
+    /// for its player to tell the map what to hide (genesis_prime/shared/visibility).
     visibility: dict.Dict(Int, List(Prerequisite)),
     /// The quests no creature gives, in the order each faction is given them, from the
     /// content load (genesis_prime/content/tutorial_quest): a character entering World
@@ -128,12 +128,6 @@ pub type Settings {
     /// (genesis_prime/game/objective `counts`).
     script_rows: objective.ScriptRows,
   )
-}
-
-/// The quest view of a player in the world the cast and unit rules read quests through
-/// (genesis_prime/shared/quest_view): the unit's copy of the character's log.
-pub fn quests_of(entered entered: unit_state.State) -> QuestView {
-  entered.copies.quests.view
 }
 
 /// What the link is made with, from the connection's settings.
@@ -246,7 +240,7 @@ pub type EntryFrom {
 /// The watch on the player's map, open while the player is in the world.
 pub const map_watch = WatchId(2)
 
-/// The timer that saves the player's place every `movement.save_period_ms`
+/// The timer that saves the player's place every `place_save.save_period_ms`
 /// while the player is in the world.
 pub const save_timer = TimerId(2)
 
@@ -259,7 +253,7 @@ pub const quest_reset_timer = TimerId(10)
 pub const quest_deadline_timer = TimerId(11)
 
 /// The timer that fires when the earliest moment a held timed item runs out comes, while the
-/// player is in the world (genesis_prime/game/item_expiry `next_deadline`).
+/// player is in the world (genesis_prime/shared/item_expiry `next_deadline`).
 pub const item_expiry_timer = TimerId(13)
 
 /// The timers the player's stay in the world runs, which the claim made again and the leaving
@@ -288,7 +282,7 @@ pub fn stay_timers_cancelled() -> List(Effect(ConnectionEffect(Request))) {
 }
 
 /// The effect that carries out a move of the deadline timer `timer`
-/// (genesis_prime/game/deadline_timer `moved`).
+/// (genesis_prime/shared/deadline_timer `moved`).
 pub fn deadline_timer_move(
   timer timer: TimerId,
   move move: deadline_timer.DeadlineTimer,
@@ -609,11 +603,11 @@ pub fn asking_map(
       status: Waiting(holder:, on: Asked(character:, unit: entered)),
     ),
     now:,
-    request: exchange.AskMapRun(
+    request: connection_exchange.AskGame(exchange.AskMapRun(
       map: entered.map,
       incarnation: entered.incarnation,
       message:,
-    ),
+    )),
     before:,
   )
 }

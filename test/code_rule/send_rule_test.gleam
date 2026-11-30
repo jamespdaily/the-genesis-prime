@@ -139,7 +139,7 @@ fn cases() -> List(Case) {
       "}",
       "",
       "fn a_whisper() {",
-      "  OwnEffect(step.Tell(to: step.Connection(from), request: TellChat(tell: Heard(whisper: 1, name: n))))",
+      "  OwnEffect(step.Tell(to: step.Connection(from), request: AskGame(TellChat(tell: Heard(whisper: 1, name: n)))))",
       "}",
       "",
       "fn to_the_map() {",
@@ -147,7 +147,7 @@ fn cases() -> List(Case) {
       "}",
       "",
       "fn a_move() {",
-      "  OwnEffect(step.Tell(to: step.Unit(v), request: exchange.TellMove(move: m)))",
+      "  OwnEffect(step.Tell(to: step.Unit(v), request: AskGame(exchange.TellMove(move: m))))",
       "}",
     ])
   [
@@ -228,11 +228,11 @@ fn cases() -> List(Case) {
         "}",
         "",
         "fn a_creature_request_to_an_address_held_in_a_variable(to) {",
-        "  OwnEffect(step.Tell(to:, request: exchange.TellCreature(a, b, c, d, e)))",
+        "  OwnEffect(step.Tell(to:, request: AskGame(exchange.TellCreature(a, b, c, d, e))))",
         "}",
         "",
         "fn a_creature_request_to_the_map() {",
-        "  OwnEffect(step.Tell(to: step.Map(map: a, incarnation: b), request: exchange.TellCreature(a, b, c, d, e)))",
+        "  OwnEffect(step.Tell(to: step.Map(map: a, incarnation: b), request: AskGame(exchange.TellCreature(a, b, c, d, e))))",
         "}",
       ]),
       at([10, 14, 18]),
@@ -353,9 +353,9 @@ fn cases() -> List(Case) {
     Case(
       MoveTold,
       planted.file(path: world_map_directory <> "/map.gleam", lines: [
-        "import genesis_prime/link/exchange",
-        "import genesis_prime/link/exchange as requests",
-        "import genesis_prime/link/exchange.{TellMove as Moves}",
+        "import genesis_prime/unit/exchange",
+        "import genesis_prime/unit/exchange as requests",
+        "import genesis_prime/unit/exchange.{TellMove as Moves}",
         "",
         "fn qualified() {",
         "  exchange.TellMove(stay: a, move: b)",
@@ -379,13 +379,13 @@ fn cases() -> List(Case) {
     Case(
       MoveImport,
       planted.file(path: world_map_directory <> "/relay.gleam", lines: [
-        "import genesis_prime/game/move_stamp",
+        "import genesis_prime/shared/move_stamp",
         "import genesis_prime/message/relayed_movement.{type RelayedMovement}",
         "import genesis_prime/game/movement",
       ]),
       [
-        #(1, "genesis_prime/game/move_stamp"),
         #(1, "genesis_prime/message/relayed_movement"),
+        #(1, "genesis_prime/shared/move_stamp"),
       ],
       "an import of a move module is found, and another module is not",
     ),

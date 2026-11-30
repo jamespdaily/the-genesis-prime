@@ -27,15 +27,13 @@ import cast_support
 import connection_rule_support as rule_support
 import fixture_tables
 import game_connection_support as support
+import genesis_prime/connection/exchange.{AskGame} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/held_changes
-import genesis_prime/link/exchange.{
-  type Answer, type Message, type Request, TellBroadcast,
-}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/float32
 import genesis_prime/message/spell_finished
@@ -72,6 +70,9 @@ import genesis_prime/step.{
 }
 import genesis_prime/table/id.{
   type Spell4Id, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
+import genesis_prime/unit/exchange.{
+  type Answer, type Message, type Request, TellBroadcast,
 }
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/generation
@@ -314,7 +315,7 @@ fn tells_but_news(
   list.flat_map(steps, support.tells)
   |> list.filter(fn(told) {
     case told.1 {
-      TellBroadcast(..) -> False
+      AskGame(TellBroadcast(..)) -> False
       _ -> True
     }
   })
@@ -1647,10 +1648,10 @@ fn tells_a_held_cast_ended(
 ) -> Bool {
   case effect {
     OwnEffect(step.Tell(
-      request: exchange.TellBroadcast(
+      request: connection_exchange.AskGame(exchange.TellBroadcast(
         news: unit_news.PeerNews(news: HeldCastEnded(..), ..),
         ..,
-      ),
+      )),
       ..,
     )) -> True
     _ -> False
@@ -1957,7 +1958,11 @@ fn events_told(
     case told {
       #(
         _,
-        exchange.TellLanding(to:, landing: map_message.AllyEvent(event:), ..),
+        connection_exchange.AskGame(exchange.TellLanding(
+          to:,
+          landing: map_message.AllyEvent(event:),
+          ..,
+        )),
       ) -> Ok(#(unit_address.number(address: to), event))
       _ -> Error(Nil)
     }
@@ -2215,7 +2220,10 @@ pub fn a_creatures_blow_on_a_player_tells_each_caster_among_its_viewers_the_even
     list.filter(rule_support.effects_of(taken), fn(effect) {
       case effect {
         OwnEffect(step.Tell(
-          request: exchange.TellLanding(landing: map_message.AllyEvent(..), ..),
+          request: connection_exchange.AskGame(exchange.TellLanding(
+            landing: map_message.AllyEvent(..),
+            ..,
+          )),
           ..,
         )) -> False
         _ -> True

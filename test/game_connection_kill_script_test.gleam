@@ -18,8 +18,8 @@ import experience_support
 import game_connection_support as connection_support
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/objective
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/step.{type ConnectionStep}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/set
 import message_support

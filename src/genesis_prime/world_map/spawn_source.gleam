@@ -2,14 +2,14 @@
 //// or a run-only spawn that a development command made for one run of a map
 //// (genesis_prime/game/dev_command). A leaf module: a creature's start
 //// (genesis_prime/step `CreatureStart`) names its source here, and
-//// genesis_prime/world_map/spawn, which cannot be imported by the step module
+//// genesis_prime/shared/spawn, which cannot be imported by the step module
 //// (it reaches the step module through the creature's strike rule), builds the
 //// spawn of either.
 ////
 //// ```
 //// stored   Stored(id)          ─▶ the creature start reads the world's term: by_id(id)
 //// run-only RunOnly(summoned)   ─▶ the creature start builds it again with the world's
-////                                 SummonChecks (genesis_prime/world_map/spawn `summoned`),
+////                                 SummonChecks (genesis_prime/shared/spawn `summoned`),
 ////                                 as the map did when it answered the summon
 //// ```
 ////
@@ -30,7 +30,7 @@ import gleam/option.{type Option}
 /// summon named one (else its own minLevel), and the place it stands at, as the
 /// player who summoned it stands (position and facing). Its display,
 /// outfit and factions are worked out from the creature's Creature2 row
-/// (genesis_prime/world_map/spawn `summoned`), so the same value gives the same
+/// (genesis_prime/shared/spawn `summoned`), so the same value gives the same
 /// spawn in the map and in the creature's start.
 pub type Summoned {
   Summoned(

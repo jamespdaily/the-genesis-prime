@@ -20,17 +20,18 @@
 ////   run. A `!summon` is the character's own ask of the player's map
 ////   (`character_rule`), whose refusal is written by `not_summoned_text`'s words.
 
+import genesis_prime/connection/exchange.{AskGame} as _
 import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/dev_command
 import genesis_prime/game/start_place
-import genesis_prime/link/exchange.{type Request, TellChat}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/chat_channel
+import genesis_prime/shared/spawn
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, LogWarning, OwnEffect, Unwatch, Watch,
 }
-import genesis_prime/world_map/spawn
+import genesis_prime/unit/exchange.{type Request, TellChat}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option}
@@ -87,13 +88,13 @@ pub fn chat_effects(
           ..written
         ])
         chat.Tell(to:, tell:) -> #(session, [
-          OwnEffect(step.Tell(to:, request: TellChat(tell))),
+          OwnEffect(step.Tell(to:, request: AskGame(TellChat(tell)))),
           ..written
         ])
         chat.TellSay(..) ->
           panic as "the character tells the unit its player's line as `Say`, never as a chat effect"
         chat.TellWatched(watch:, tell:) -> #(session, [
-          OwnEffect(step.TellWatched(watch:, request: TellChat(tell))),
+          OwnEffect(step.TellWatched(watch:, request: AskGame(TellChat(tell)))),
           ..written
         ])
         chat.Watch(watch:, target:) -> #(session, [

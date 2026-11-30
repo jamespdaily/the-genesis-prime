@@ -37,10 +37,11 @@
 //// - The times are the tests' choice: a connection's monotonic milliseconds.
 
 import character_tables
-import genesis_prime/game/deadline_timer
-import genesis_prime/game/objective.{Killed}
+import genesis_prime/game/objective
 import genesis_prime/game/quest_log.{type QuestLog}
 import genesis_prime/game/target_group
+import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/objective_event.{Killed}
 import genesis_prime/step.{Now}
 import genesis_prime/store
 import genesis_prime/table/id.{Creature2Id, Faction2Id, UnitRaceId}
@@ -153,7 +154,7 @@ fn logged_in(rows rows: List(store.QuestRow), at now_ms: Int) -> QuestLog {
   told
 }
 
-fn killed_5006() -> objective.Event {
+fn killed_5006() -> objective_event.Event {
   Killed(target_group.Unit(
     creature_id: Creature2Id(5006),
     faction_id: Faction2Id(1441),

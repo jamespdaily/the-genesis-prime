@@ -6,9 +6,9 @@ import client_tables
 import database_support
 import fixture_tables
 import genesis_prime/game/effect_row_read
-import genesis_prime/game/held_tier
 import genesis_prime/shared/amp_spec
 import genesis_prime/shared/area
+import genesis_prime/shared/held_tier
 import genesis_prime/shared/server_proxy
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_plan
@@ -1332,7 +1332,7 @@ pub fn plans_with_server_proxies() -> spell_plan.Plans {
 }
 
 /// The plans of the client's rows as a player holding this tier of this Spell4Base casts them
-/// (genesis_prime/game/held_tier), with the server's Proxy planted.
+/// (genesis_prime/shared/held_tier), with the server's Proxy planted.
 pub fn plans_with_server_proxies_at(
   base base: Int,
   tier tier: Int,

@@ -5,8 +5,8 @@
 //// real `src/`, the real table and the real list.
 
 import code_rule/import_rule.{
-  type Level, Allowed, Character, Data, Link, Map, Platform, Root, Row, Shared,
-  Unit,
+  type Level, Allowed, Character, Data, Host, Link, Map, Platform, Root, Row,
+  Shared, Unit,
 }
 import code_rule/planted
 import code_rule/repository
@@ -60,14 +60,11 @@ pub fn every_hand_written_module_is_in_the_levels_table_once_test() -> Nil {
   assert list.map(table, fn(row) { row.module }) == tree_modules
     as "the table's modules differ from the files of src"
   // The modules the map level reads from the unit and character levels are shared
-  // vocabulary, and the table reader only the map and the root read is map.
+  // vocabulary, and the map's message module is map.
   list.each(
     [
       #(Shared, shared_by_the_map_split),
-      #(Map, [
-        "genesis_prime/map/message",
-        "genesis_prime/world_map/creature_faction",
-      ]),
+      #(Map, ["genesis_prime/map/message"]),
     ],
     fn(expected) {
       list.each(expected.1, fn(module) {
@@ -188,19 +185,86 @@ pub fn the_levels_diagram_and_the_matrix_agree_test() -> Nil {
 pub fn the_real_tree_imports_no_level_its_matrix_row_forbids_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  assert import_rule.enforced == [Data, Platform, Shared, Map]
-    as "data, platform, shared and map are enforced"
-  assert list.map(
-      import_rule.parse_allowed(source.read(import_rule.allowed_path)),
-      fn(allowed) { allowed.importer },
+  assert import_rule.enforced
+    == [Data, Platform, Shared, Link, Character, Unit, Map]
+    as "every level but the host and the root is enforced"
+  let table = import_rule.parse_rows(source.read(import_rule.list_path))
+  let allowed = import_rule.parse_allowed(source.read(import_rule.allowed_path))
+  assert list.all(allowed, fn(each) {
+    import_rule.level_of(rows: table, module: each.imported) == Ok(Host)
+  })
+    as "the list of allowed imports holds only imports of a host module"
+}
+
+pub fn the_three_levels_are_enforced_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  let table =
+    rows([
+      #("genesis_prime/character/rule", Character),
+      #("genesis_prime/link/rule", Link),
+      #("genesis_prime/map/rule", Map),
+      #("genesis_prime/unit/rule", Unit),
+    ])
+  list.each(
+    [
+      #("genesis_prime/link/rule", "genesis_prime/unit/rule", "link"),
+      #("genesis_prime/character/rule", "genesis_prime/map/rule", "character"),
+      #("genesis_prime/unit/rule", "genesis_prime/character/rule", "unit"),
+    ],
+    fn(row) {
+      let #(importer, imported, level) = row
+      let found =
+        import_rule.breaches(
+          rule: import_rule.LevelImports(
+            rows: table,
+            enforced: import_rule.enforced,
+            allowed: [],
+          ),
+          files: [module_file(importer, [imported])],
+        )
+      assert planted.lines(found) == [1]
+        as {
+          "a " <> level <> " module importing another level's module breaks"
+        }
+    },
+  )
+}
+
+pub fn a_module_of_another_level_importing_a_host_module_is_a_breach_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  let table =
+    rows([
+      #("genesis_prime/host", Host),
+      #("genesis_prime/link/rule", Link),
+      #("genesis_prime/unit/rule", Unit),
+    ])
+  let check = fn(importer, imported) {
+    planted.lines(
+      import_rule.breaches(
+        rule: import_rule.LevelImports(
+          rows: table,
+          enforced: import_rule.enforced,
+          allowed: [],
+        ),
+        files: [module_file(importer, [imported])],
+      ),
     )
-    == [
-      "genesis_prime/login/auth_connection",
-      "genesis_prime/login/auth_connection",
-      "genesis_prime/login/sts_connection",
-      "genesis_prime/login/sts_connection",
-    ]
-    as "the list of allowed imports holds only the login rules' rows"
+  }
+  assert check("genesis_prime/unit/rule", "genesis_prime/host") == [1]
+    as "a unit module importing a host module breaks"
+  assert check("genesis_prime/link/rule", "genesis_prime/host") == [1]
+    as "a link module importing a host module breaks"
+  assert check("genesis_prime/host", "genesis_prime/unit/rule") == []
+    as "the host imports every level"
+  let text = source.read(import_rule.allowed_path)
+  let rows_in_file =
+    string.split(text, "\n")
+    |> list.filter(fn(line) { string.trim(line) != "" })
+  assert list.length(import_rule.parse_allowed(text))
+    == list.length(rows_in_file)
+    as "the list's rows are the file's lines"
 }
 
 pub fn the_list_of_allowed_imports_reads_its_rows_by_line_test() -> Nil {

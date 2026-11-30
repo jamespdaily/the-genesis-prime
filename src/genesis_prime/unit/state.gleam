@@ -28,9 +28,7 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/client_casts
 import genesis_prime/game/copies
 import genesis_prime/game/held_changes
-import genesis_prime/game/move_stamp
 import genesis_prime/game/movement
-import genesis_prime/game/objective
 import genesis_prime/game/player_address
 import genesis_prime/game/player_life
 import genesis_prime/game/shown
@@ -42,6 +40,8 @@ import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look
+import genesis_prime/shared/move_stamp
+import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties
@@ -103,7 +103,7 @@ pub type State {
     /// The units the map reported gone.
     gone: Set(Int),
     /// What the unit holds of the moves of the units it is sent: the sight of each and the
-    /// chunks held for the map's notice of their generation (genesis_prime/game/move_stamp).
+    /// chunks held for the map's notice of their generation (genesis_prime/shared/move_stamp).
     viewing: move_stamp.Viewing,
     movement: movement.State,
     readiness: Readiness,
@@ -122,7 +122,7 @@ pub type State {
     /// (genesis_prime/game/connection/visibility_check).
     hidden: Set(PrerequisiteId),
     /// The place the player's departures terminal lands it at, from the end of its cast until
-    /// the move begins (genesis_prime/game/departures); none otherwise.
+    /// the move begins (genesis_prime/shared/departures); none otherwise.
     departing: Option(Place),
     /// Where the unit is in its entry (genesis_prime/unit/stage): `Entering` from its start
     /// until `Begin`, `Entered` while it plays, `Ended` once left.
@@ -235,14 +235,16 @@ pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
 }
 
 /// The facts an event of the unit carries: its life and place, and its units only when the
-/// player's quests count them (`objective.reads_units`), so a position that changes eight times a
+/// player's quests count them (`quest_view.reads_units`), so a position that changes eight times a
 /// second is not a copy of the whole picture each time.
 pub fn event_facts_of(
   entered entered: State,
   tables tables: table_store.Tables,
   now now: Now,
 ) -> unit_facts.Facts {
-  case objective.reads_units(view: entered.copies.quests.view, tables: tables) {
+  case
+    quest_view.reads_units(view: entered.copies.quests.view, tables: tables)
+  {
     True -> facts_of(entered:, now:)
     False ->
       unit_facts.Facts(
@@ -265,4 +267,36 @@ pub fn reported(entered entered: State) -> #(State, unit_report.Report) {
       health: Some(player_life.saved_health(life: entered.life)),
     ),
   )
+}
+
+/// The player's own unit and where it stands, which a creature that faces the player is
+/// turned toward (genesis_prime/game/shown `pose_of`).
+pub fn viewer(entered entered: State) -> shown.Viewer {
+  shown.Viewer(
+    unit_id: entered.unit_id,
+    place: movement.place(state: entered.movement),
+  )
+}
+
+/// The player's pictured creatures holding the yaw their clients show at monotonic time
+/// `now_ms` (genesis_prime/game/shown `with_resolved`): called before a move or news changes
+/// where a creature or the unit it faces stands.
+pub fn with_creatures_resolved(
+  entered entered: State,
+  now_ms now_ms: Int,
+) -> State {
+  State(
+    ..entered,
+    shown: shown.with_resolved(
+      picture: entered.shown,
+      now_ms:,
+      viewer: viewer(entered:),
+    ),
+  )
+}
+
+/// The quest view of a player in the world the cast and unit rules read quests through
+/// (genesis_prime/shared/quest_view): the unit's copy of the character's log.
+pub fn quests_of(entered entered: State) -> QuestView {
+  entered.copies.quests.view
 }

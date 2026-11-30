@@ -58,6 +58,7 @@ import genesis_prime/message/item_place
 import genesis_prime/message/item_removed.{ItemRemoved}
 import genesis_prime/message/item_split
 import genesis_prime/message/items_swapped.{ItemsSwapped}
+import genesis_prime/shared/item_frame
 import genesis_prime/step
 import genesis_prime/store.{
   type HeldItem, AccountId, HeldItem, ItemMade, ItemMove, ItemPlace,
@@ -1999,7 +2000,7 @@ pub fn item_added_frames_carry_the_held_charges_test() -> Nil {
   // The frame builder writes the charges it is given.
   let charges_of = fn(charges) {
     let frame =
-      inventory.item_added_frame(
+      item_frame.item_added_frame(
         item_guid: 5,
         item_id: stackable(),
         location: 1,
@@ -2204,7 +2205,7 @@ pub fn item_added_frames_carry_the_held_flags_test() -> Nil {
   use <- owned_test.run(10_000)
   let flags_of = fn(item_flags) {
     let frame =
-      inventory.item_added_frame(
+      item_frame.item_added_frame(
         item_guid: 5,
         item_id: stackable(),
         location: 1,
@@ -2295,7 +2296,7 @@ pub fn item_added_frames_carry_the_time_left_test() -> Nil {
     let bag = in_bag(guid: 20, item2_id: stackable(), index: 1, count: 10)
     let item =
       HeldItem(..bag, words: store.ItemWords(..bag.words, expires_at_unix_ms:))
-    let frame = inventory.held_item_frame(item:, now_unix_ms: now, reason: 0)
+    let frame = item_frame.held_item_frame(item:, now_unix_ms: now, reason: 0)
     let assert Ok(added) = item_added.decode(frame.body) as "the 0x111 decodes"
     assert added.held_item.item.time_left_ms == expected
       as {

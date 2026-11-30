@@ -8,7 +8,6 @@ import driven_time
 import event_wait
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange.{type Message, ForUnit, SentByMap, SentByPeer}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/service
@@ -25,6 +24,7 @@ import genesis_prime/shared/unit_properties.{Change}
 import genesis_prime/step.{ConnectionId}
 import genesis_prime/store.{type Character}
 import genesis_prime/table/id.{UnitProperty2Id}
+import genesis_prime/unit/exchange.{type Message, ForUnit, SentByMap, SentByPeer}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/map_id.{MapId}

@@ -34,10 +34,8 @@ import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/connection/encrypted_frame
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/buyback.{Buyback, BuybackEntry}
-import genesis_prime/game/connection/frames
+import genesis_prime/game/character_frame
 import genesis_prime/game/currency.{type Currencies}
-import genesis_prime/game/interaction.{Player}
 import genesis_prime/game/player_life.{type Life}
 import genesis_prime/game/shown
 import genesis_prime/game/vendor
@@ -53,7 +51,9 @@ import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/item_removed.{ItemRemoved}
 import genesis_prime/message/vendor_sale as vendor_sale_message
 import genesis_prime/message/vendor_sell_junk
+import genesis_prime/shared/buyback.{Buyback, BuybackEntry}
 import genesis_prime/shared/creature_combat.{type Hostile, Hostile}
+import genesis_prime/shared/interaction_player.{Player}
 import genesis_prime/shared/player_faction
 import genesis_prime/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/store.{type HeldItem, HeldItem}
@@ -1695,7 +1695,7 @@ pub fn the_buyback_cap_is_the_most_entries_one_0xbc_carries_test() -> Nil {
   let wraps = fn(count) {
     encrypted_frame.wrap(
       wrapper: encrypted_frame.GameWrapper,
-      inner: frames.buyback_list_frame(
+      inner: character_frame.buyback_list_frame(
         entries: vendor_support.buyback_listing(first_id: 1, count:).entries,
       ),
       cipher: connection_support.keyed(),

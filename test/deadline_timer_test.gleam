@@ -1,10 +1,10 @@
 //// What a connection's timer for the earliest of several deadlines is told when that
-//// deadline moves (`genesis_prime/game/deadline_timer`), which the quest log's timer and the
+//// deadline moves (`genesis_prime/shared/deadline_timer`), which the quest log's timer and the
 //// held items' timer share. The rule is the server's own: the timer follows the earliest
 //// deadline, and a moved deadline cancels the running timer before it starts it again, since
 //// the shell ends a connection that starts a timer that runs.
 
-import genesis_prime/game/deadline_timer.{
+import genesis_prime/shared/deadline_timer.{
   CancelDeadlineTimer, StartDeadlineTimer,
 }
 import gleam/list

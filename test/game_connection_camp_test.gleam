@@ -8,6 +8,9 @@ import connection_rule_support as support
 import game_client
 import game_connection_support
 import genesis_prime/account_session.{Claimed}
+import genesis_prime/connection/exchange.{
+  AskStore, FromGame, FromHandOff, FromSessions, FromStore,
+} as connection_exchange
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/effects as connection_effects
@@ -15,10 +18,6 @@ import genesis_prime/game/connection/state.{Settings} as connection_state
 import genesis_prime/game/limited_action_set
 import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/hand_off.{NoHolder}
-import genesis_prime/link/exchange.{
-  type Answer, type Message, AskStore, FromHandOff, FromMap, FromSessions,
-  FromStore,
-}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/message/camp_countdown
 import genesis_prime/message/character_list
@@ -39,6 +38,7 @@ import genesis_prime/store.{
   Select, Unavailable,
 }
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/exchange.{type Answer, type Message, FromMap}
 import genesis_prime/unit/state as unit_state
 import gleam/bit_array
 import gleam/dict
@@ -307,7 +307,7 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   assert game_connection_support.heard(taken, game_connection_support.keyed())
     == [Frame(message_id: 0x0594, body: <<1>>)]
@@ -368,7 +368,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(joined)),
+      outcome: step.Answer(FromGame(FromMap(joined))),
     )
   let first_unit = game_connection_support.player_in(taken).unit_id
   let #(state, _) =
@@ -393,7 +393,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(left)),
+      outcome: step.Answer(FromGame(FromMap(left))),
     )
   assert game_connection_support.written_ids(taken) == [0x0594]
   let #(state, taken) =
@@ -434,7 +434,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(joined_again)),
+      outcome: step.Answer(FromGame(FromMap(joined_again))),
     )
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(taken),
@@ -520,7 +520,7 @@ pub fn a_camp_save_the_store_cannot_make_is_a_warning_and_the_leave_goes_on_to_0
       game_connection_support.answer(
         state:,
         taken:,
-        outcome: step.Answer(FromMap(Left)),
+        outcome: step.Answer(FromGame(FromMap(Left))),
       )
     assert game_connection_support.written_ids(taken) == [0x0594]
       as "and the client is returned to character select"
@@ -642,7 +642,7 @@ fn answers_to_no_leave() -> List(Outcome(Answer)) {
     step.Answer(FromStore(Unavailable)),
     step.Answer(FromHandOff(NoHolder)),
     step.Answer(FromSessions(Claimed)),
-    step.Answer(FromMap(game_connection_support.a_join_answer())),
+    step.Answer(FromGame(FromMap(game_connection_support.a_join_answer()))),
   ]
 }
 
@@ -885,7 +885,7 @@ pub fn a_camp_tells_the_creatures_the_ends_of_its_holdings_in_the_step_that_star
       character: world_entry_support.a_character(),
       unit: holding,
     ))
-  let assert exchange.Asking(effects:, ask:, ..) =
+  let assert connection_exchange.Asking(effects:, ask:, ..) =
     connection_effects.carry_out(
       session:,
       now: step.Now(monotonic_ms: 0, filetime: 0),

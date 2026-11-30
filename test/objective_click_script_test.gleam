@@ -9,7 +9,7 @@
 ////   unit's Creature2 id for a type 1 group.
 //// - `0x140553790`: flags 1 and 2 keep an objective closed behind the ones before it.
 //// - The activation of a creature is the client's 0x97 cast of its own activate spell
-////   (`opcode.0x97`); a use by an item's spell is not that cast (`objective.Event` `by_item`).
+////   (`opcode.0x97`); a use by an item's spell is not that cast (`objective_event.Event` `by_item`).
 //// - The order of the server's rules is the one `script_of` documents: a spell or an item
 ////   that names the objective, the arrival table, the kill table, the click table, the
 ////   stand-in.
@@ -21,10 +21,9 @@
 ////   Creature2 26436) and 9003.
 
 import character_tables
-import genesis_prime/game/objective.{
-  Advanced, Killed, ReleaseUnit, SendProgress, TalkedTo, Used,
-}
+import genesis_prime/game/objective.{Advanced, ReleaseUnit, SendProgress}
 import genesis_prime/game/quest_log
+import genesis_prime/shared/objective_event.{Killed, TalkedTo, Used}
 import genesis_prime/table/loader/store as table_store
 import gleam/list
 import gleam/set
@@ -46,7 +45,7 @@ fn activated(
   creature creature: Int,
   unit_id unit_id: Int,
   by_item by_item: Bool,
-) -> objective.Event {
+) -> objective_event.Event {
   Used(
     target: quest_support.unit_of(creature:),
     checklist_index: 0,
@@ -150,7 +149,7 @@ pub fn a_type_5_row_in_the_click_table_is_the_click_script_and_never_a_stand_in_
 fn advanced(
   log log: quest_log.QuestLog,
   tables tables: table_store.Tables,
-  event event: objective.Event,
+  event event: objective_event.Event,
   clicks clicks: List(Int),
 ) -> objective.Advanced {
   objective.advance(
@@ -171,7 +170,7 @@ type CountCase {
     quest_id: Int,
     index: Int,
     clicks: List(Int),
-    event: objective.Event,
+    event: objective_event.Event,
     counts: Bool,
   )
 }

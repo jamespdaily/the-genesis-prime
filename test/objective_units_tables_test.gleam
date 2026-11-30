@@ -22,11 +22,12 @@
 //// complete when it holds every creature the same sources name, and unique.
 
 import client_tables
-import genesis_prime/game/departures
 import genesis_prime/game/objective as rule
 import genesis_prime/game/objective_kind
 import genesis_prime/game/objective_units.{Listed}
 import genesis_prime/game/target_group
+import genesis_prime/shared/departures
+import genesis_prime/shared/objective_event
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/quest_row
 import genesis_prime/table/creature2
@@ -87,14 +88,22 @@ fn event_for(
   tables tables: table_store.Tables,
   objective objective: quest_row.Objective,
   creature_id creature_id: Int,
-) -> rule.Event {
+) -> objective_event.Event {
   let unit = unit_of(tables:, creature_id:)
   let ref = quest_support.unit_ref(unit_id: 1)
   case objective_kind.cast_spell(objective.kind) {
     Ok(spell4_id) ->
-      rule.Cast(spell4_id:, target: Some(rule.CastTarget(unit:, ref:)))
+      objective_event.Cast(
+        spell4_id:,
+        target: Some(objective_event.CastTarget(unit:, ref:)),
+      )
     Error(Nil) ->
-      rule.Used(target: unit, checklist_index: 0, unit: ref, by_item: False)
+      objective_event.Used(
+        target: unit,
+        checklist_index: 0,
+        unit: ref,
+        by_item: False,
+      )
   }
 }
 

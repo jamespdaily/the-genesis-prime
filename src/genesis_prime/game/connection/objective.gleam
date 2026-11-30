@@ -19,10 +19,10 @@
 ////   host delivers it to the character at its place among the unit's writes.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/game/departures
-import genesis_prime/game/objective
-import genesis_prime/game/quest_advance
 import genesis_prime/game/target_group
+import genesis_prime/shared/departures
+import genesis_prime/shared/objective_advance
+import genesis_prime/shared/objective_event
 import genesis_prime/step.{type Now}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
@@ -31,18 +31,18 @@ import gleam/list
 import gleam/option.{type Option, Some}
 
 /// The unit and what it does after the player's yes finished a cast that used the unit
-/// `target`: the use, `event` of `objective.Used`, is told to the character, and when the unit is
+/// `target`: the use, `event` of `objective_event.Used`, is told to the character, and when the unit is
 /// a departures terminal whose landing the player's log still opens (`departures.landing`, asked
 /// before the count, which can finish the quest), the landing is kept in `State.departing` and the
 /// 0 ms timer that starts the move is asked for (`connection/departures.due`). A use `by_item`
 /// counts for no objective that waits for the creature's own activate cast
-/// (`objective.Used`).
+/// (`objective_event.Used`).
 pub fn used(
   entered entered: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
   target target: target_group.Unit,
-  event event: objective.Event,
+  event event: objective_event.Event,
 ) -> #(unit_state.State, List(Out)) {
   let landing =
     departures.landing(
@@ -70,7 +70,7 @@ pub fn counted(
   entered entered: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
-  event event: objective.Event,
+  event event: objective_event.Event,
 ) -> #(unit_state.State, List(Out)) {
   told(entered:, rules:, now:, event: character_message.Counted(event:))
 }
@@ -82,8 +82,8 @@ pub fn advanced(
   entered entered: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
-  advances advances: List(quest_advance.Advance),
-  with with: Option(objective.Event),
+  advances advances: List(objective_advance.Advance),
+  with with: Option(objective_event.Event),
 ) -> #(unit_state.State, List(Out)) {
   told(
     entered:,

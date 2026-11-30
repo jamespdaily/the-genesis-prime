@@ -39,6 +39,8 @@ import genesis_prime/game/target_group
 import genesis_prime/message/interaction_request.{InteractionRequest}
 import genesis_prime/shared/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/interaction_player
+import genesis_prime/shared/objective_event
 import genesis_prime/shared/player_faction
 import genesis_prime/step.{LogWarning}
 import genesis_prime/store.{type QuestRow}
@@ -145,7 +147,7 @@ fn taken_in(
 ) -> interaction.Taken {
   interaction.take(
     asked: interaction.RequestAsked(InteractionRequest(unit_id: unit, kind: 37)),
-    player: interaction.Player(
+    player: interaction_player.Player(
       race_id: id.RaceId(3),
       faction: player_faction.Exile,
       place: connection_support.entry_place(),
@@ -390,7 +392,7 @@ pub fn a_click_on_a_simple_type_18_target_counts_the_talk_test() -> Nil {
       reused: set.new(),
       log: quest_support.log_of(rows: reached),
       tables:,
-      event: objective.TalkedTo(
+      event: objective_event.TalkedTo(
         target: simple_unit_of(tables:, creature: target, faction: 219),
         checklist_index: 5,
       ),

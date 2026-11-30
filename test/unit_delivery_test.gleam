@@ -6,11 +6,8 @@
 
 import connection_rule_support as rule_support
 import game_connection_support as support
+import genesis_prime/connection/exchange.{FromGame} as connection_exchange
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{
-  ForUnit, FromMap, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
-  SentByPeer,
-}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/message/item_visual.{ItemVisual}
 import genesis_prime/server
@@ -23,6 +20,10 @@ import genesis_prime/shared/unit_news.{Appeared, LookChanged, PeerNews, Removed}
 import genesis_prime/step.{EndedBeforeAnswer, NotRunning, OwnEvent, Woken}
 import genesis_prime/store.{Character}
 import genesis_prime/table/id.{ClassId, Creature2Id, Faction2Id}
+import genesis_prime/unit/exchange.{
+  ForUnit, FromMap, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
+  SentByPeer,
+}
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/list
@@ -413,7 +414,7 @@ pub fn a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test() -> 
   // In character select after a camp, or after the leave was answered by a map that had
   // ended: the player is in no unit, and nothing waits for the unit that comes.
   list.each(
-    [step.Answer(FromMap(Left)), NotRunning, EndedBeforeAnswer],
+    [step.Answer(FromGame(FromMap(Left))), NotRunning, EndedBeforeAnswer],
     fn(outcome) {
       let #(selecting, _) = case outcome {
         step.Answer(_) -> #(camped, Nil)
@@ -450,7 +451,7 @@ pub fn a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test() -> 
     support.answer(
       state: waiting,
       taken: joining,
-      outcome: step.Answer(FromMap(answer_of)),
+      outcome: step.Answer(FromGame(FromMap(answer_of))),
     )
   list.each(kinds, fn(kind) {
     let #(_, taken) =
@@ -458,7 +459,7 @@ pub fn a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test() -> 
         answered: support.answer(
           state: waiting,
           taken: joining,
-          outcome: step.Answer(FromMap(answer_of)),
+          outcome: step.Answer(FromGame(FromMap(answer_of))),
         ),
         arrived: [
           fn(state) {
@@ -479,7 +480,7 @@ pub fn a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test() -> 
     support.answer(
       state: waiting,
       taken: joining,
-      outcome: step.Answer(FromMap(answer_of)),
+      outcome: step.Answer(FromGame(FromMap(answer_of))),
     )
   let #(_, taken) =
     support.feed(
@@ -547,7 +548,9 @@ pub fn a_connection_takes_its_address_from_joined_and_drops_a_message_for_anothe
         answered: support.answer(
           state: waiting,
           taken: joining,
-          outcome: step.Answer(exchange.FromMap(answer)),
+          outcome: step.Answer(
+            connection_exchange.FromGame(exchange.FromMap(answer)),
+          ),
         ),
         arrived: [fn(state) { support.feed(state, event) }],
       )
@@ -557,7 +560,9 @@ pub fn a_connection_takes_its_address_from_joined_and_drops_a_message_for_anothe
     support.answer(
       state: waiting,
       taken: joining,
-      outcome: step.Answer(exchange.FromMap(answer)),
+      outcome: step.Answer(
+        connection_exchange.FromGame(exchange.FromMap(answer)),
+      ),
     )
   let for_another_address =
     entered_with(support.for_unit(

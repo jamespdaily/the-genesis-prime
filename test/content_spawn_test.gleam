@@ -12,7 +12,7 @@
 import content_support
 import database_support
 import genesis_prime/content/spawn as content_spawn
-import genesis_prime/world_map/spawn.{Selection}
+import genesis_prime/shared/spawn.{Selection}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/dict
 import gleam/int

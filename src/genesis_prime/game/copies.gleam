@@ -32,12 +32,12 @@
 ////   after the copy's own (`item_charge.trued`). An item that ran out meets no second 0x148.
 
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/inventory
-import genesis_prime/game/item_charge
 import genesis_prime/shared/copy.{
   type Bars, type Change, type Quests, type Revisions, BarsChanged, GearChanged,
   ItemsChanged, LevelChanged, QuestsChanged, Revisions,
 }
+import genesis_prime/shared/item_charge
+import genesis_prime/shared/item_lookup
 import genesis_prime/shared/worn_gear.{type Gear}
 import genesis_prime/store.{type HeldItem}
 import gleam/int
@@ -193,7 +193,7 @@ fn items_taken(
     list.filter(before.unconfirmed, fn(spend) { spend.ref > answered })
   let final =
     list.fold(remaining, items, fn(items, spend) {
-      case inventory.held_with_guid(items:, guid: spend.item_guid) {
+      case item_lookup.held_with_guid(items:, guid: spend.item_guid) {
         None -> items
         Some(item) ->
           item_charge.spent(
@@ -214,10 +214,10 @@ fn items_taken(
         list.any(before.unconfirmed, fn(spend) {
           spend.item_guid == guid && spend.ref <= answered
         })
-      let told = inventory.held_with_guid(items: before.items, guid:)
-      let now = inventory.held_with_guid(items: final, guid:)
+      let told = item_lookup.held_with_guid(items: before.items, guid:)
+      let now = item_lookup.held_with_guid(items: final, guid:)
       case
-        now != inventory.held_with_guid(items:, guid:)
+        now != item_lookup.held_with_guid(items:, guid:)
         || { was_answered && now != told }
       {
         True -> Ok(Correction(predicted: told, held: now))

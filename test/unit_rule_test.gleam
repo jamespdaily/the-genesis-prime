@@ -5,6 +5,7 @@
 
 import character_tables
 import genesis_prime/character/message as character_message
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/forward
 import genesis_prime/game/connection/frames
@@ -14,19 +15,15 @@ import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/report
 import genesis_prime/game/connection/unit_sent
 import genesis_prime/game/connection/unit_timer
-import genesis_prime/game/departures
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
-import genesis_prime/game/objective
 import genesis_prime/game/player_life
 import genesis_prime/game/quest
-import genesis_prime/game/quest_advance
 import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/game/strike
 import genesis_prime/game/target_group
-import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/message/quest_abandon.{QuestAbandon}
@@ -39,7 +36,10 @@ import genesis_prime/shared/cooldown
 import genesis_prime/shared/copy.{type Revisions, Revisions}
 import genesis_prime/shared/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/departures
 import genesis_prime/shared/kill_credit.{Credit}
+import genesis_prime/shared/objective_advance
+import genesis_prime/shared/objective_event
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_news
@@ -49,6 +49,7 @@ import genesis_prime/table/id.{
   ClassId, Creature2Id, Faction2Id, RaceId, Spell4Id, UnitRaceId,
 }
 import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/exchange
 import genesis_prime/unit/message.{
   type Arrival, type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
   Identity, UnitStart,
@@ -427,13 +428,13 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     )
   let assert [
     out.Write(frame),
-    out.TellMap(exchange.TellBroadcast(
+    out.TellMap(connection_exchange.AskGame(exchange.TellBroadcast(
       news: unit_news.PeerNews(
         news: unit_news.Health(health: 718, dead: False),
         ..,
       ),
       ..,
-    )),
+    ))),
     out.StartTimer(timer: TimerId(8), after_ms: 500),
   ] = outs
     as "a hurt player's tick: its 0x092F, the health told to the viewers and the next tick"
@@ -495,14 +496,14 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
       unit_race_id: UnitRaceId(0),
     )
   let used =
-    objective.Used(
+    objective_event.Used(
       target:,
       checklist_index: 2,
       unit: quest_support.unit_ref(unit_id: 77),
       by_item: False,
     )
   let advances = [
-    quest_advance.Advance(quest_id: 5, objective_index: 1, amount: 1),
+    objective_advance.Advance(quest_id: 5, objective_index: 1, amount: 1),
   ]
   let now = world_entry_support.now()
   let rows = [
@@ -534,9 +535,9 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
         entered:,
         rules: world_entry_support.unit_rules(),
         now:,
-        event: objective.Cast(spell4_id: Spell4Id(1), target: None),
+        event: objective_event.Cast(spell4_id: Spell4Id(1), target: None),
       ).1,
-      character_message.Counted(event: objective.Cast(
+      character_message.Counted(event: objective_event.Cast(
         spell4_id: Spell4Id(1),
         target: None,
       )),
@@ -547,9 +548,9 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
         entered:,
         rules: world_entry_support.unit_rules(),
         now:,
-        event: objective.TalkedTo(target:, checklist_index: 2),
+        event: objective_event.TalkedTo(target:, checklist_index: 2),
       ).1,
-      character_message.Counted(event: objective.TalkedTo(
+      character_message.Counted(event: objective_event.TalkedTo(
         target:,
         checklist_index: 2,
       )),
@@ -595,7 +596,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
       movement: intent_unit.TerrainReady(loaded: TerrainLoaded(world_zone_id: 2)),
     )
   let assert [
-    out.TellMap(exchange.TellReady(..)),
+    out.TellMap(connection_exchange.AskGame(exchange.TellReady(..))),
     out.ToCharacter(character_message.Event(
       event: character_message.TerrainReady(world_zone_id: 2),
       ..,

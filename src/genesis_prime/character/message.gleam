@@ -26,8 +26,6 @@ import genesis_prime/game/character_ask.{type AfterSave, type Outcome}
 import genesis_prime/game/chat
 import genesis_prime/game/experience.{type Credited}
 import genesis_prime/game/intent/character as intent_character
-import genesis_prime/game/objective
-import genesis_prime/game/quest_advance.{type Advance}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
@@ -35,6 +33,8 @@ import genesis_prime/message/play_character.{type PlayCharacter}
 import genesis_prime/shared/chat_tell.{type Tell}
 import genesis_prime/shared/copy
 import genesis_prime/shared/kill_credit.{type Credit}
+import genesis_prime/shared/objective_advance.{type Advance}
+import genesis_prime/shared/objective_event
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/step.{type LogLevel}
@@ -156,10 +156,10 @@ pub type Event {
   /// objectives that count it).
   Killed(credit: Credit)
   /// The player's use of a creature or object, or a cast at a unit, as the unit judged it from
-  /// its picture (`objective.Event`): counted for the objectives that name it.
-  Counted(event: objective.Event)
+  /// its picture (`objective_event.Event`): counted for the objectives that name it.
+  Counted(event: objective_event.Event)
   /// A cast's QuestAdvanceObjective rows, `with` the event of the cast's own use or cast.
-  Advanced(advances: List(Advance), with: Option(objective.Event))
+  Advanced(advances: List(Advance), with: Option(objective_event.Event))
   /// The player's position changed, or its zone or terrain was reported: what the place opens
   /// (a marker, a visit, a place-counted checklist) is counted.
   Moved
@@ -174,7 +174,7 @@ pub type Event {
 
 /// The timers the character owns.
 pub type Timer {
-  /// Every `movement.save_period_ms`: the place is saved.
+  /// Every `place_save.save_period_ms`: the place is saved.
   SaveTimer
   /// The next daily quest reset.
   QuestResetTimer

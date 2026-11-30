@@ -35,12 +35,12 @@ import genesis_prime/game/target_group
 import genesis_prime/shared/activate
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/faction_level
+import genesis_prime/shared/spawn
 import genesis_prime/table/creature2.{type Creature2}
 import genesis_prime/table/id.{Creature2Id, QuestObjectiveId}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/quest_objective
 import genesis_prime/table/spell4_effects
-import genesis_prime/world_map/spawn
 import gleam/dict
 import gleam/int
 import gleam/list

@@ -41,24 +41,19 @@
 
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/equip_requirement.{type Wearer}
-import genesis_prime/game/item_expiry
 import genesis_prime/game/item_flags
 import genesis_prime/message/bit_stream
-import genesis_prime/message/float32
-import genesis_prime/message/held_item
 import genesis_prime/message/item_action_failed.{ItemActionFailed}
-import genesis_prime/message/item_added.{ItemAdded}
-import genesis_prime/message/item_charges_changed.{ItemChargesChanged}
-import genesis_prime/message/item_count_changed.{ItemCountChanged}
 import genesis_prime/message/item_delete
 import genesis_prime/message/item_flags_changed.{ItemFlagsChanged}
 import genesis_prime/message/item_move
 import genesis_prime/message/item_moved.{ItemMoved}
 import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
-import genesis_prime/message/item_removed.{ItemRemoved}
 import genesis_prime/message/item_split
 import genesis_prime/message/items_swapped.{ItemsSwapped}
-import genesis_prime/message/shared_item.{SharedItem}
+import genesis_prime/shared/item_expiry
+import genesis_prime/shared/item_frame
+import genesis_prime/shared/item_lookup
 import genesis_prime/shared/item_property
 import genesis_prime/shared/unit_facts.{type OwnLife}
 import genesis_prime/step.{type LogLevel, LogError, LogWarning}
@@ -228,10 +223,6 @@ const cannot_while_in_combat = 63
 /// no notice (0x1403b8060).
 const stack_split = 0
 
-/// The reason of the frames that tell a spent charge, a lowered stack or the removal of
-/// the last of either: 1 ConsumeCharge (`Item.CodeEnumItemUpdateReason`).
-pub const consume_charge = 1
-
 /// The reason of the reply to a delete: 21 PlayerRequested (0x1403b8250).
 const player_requested = 21
 
@@ -297,14 +288,6 @@ fn in_bag_slots(bag_index: Int) -> Bool {
   bag_index >= first_bag_slot && bag_index <= last_bag_slot
 }
 
-/// The item held under `guid`, if any.
-pub fn held_with_guid(
-  items items: List(HeldItem),
-  guid guid: Int,
-) -> Option(HeldItem) {
-  list.find(items, fn(item) { item.item_guid == guid }) |> option.from_result
-}
-
 /// A 0x56A that refuses with the code, naming the item the player named.
 fn refused_with(
   item item: Result(HeldItem, Nil),
@@ -336,7 +319,8 @@ fn take_split(
 ) -> Result(Taken, Refusal) {
   let to = split.to
   let source =
-    held_with_guid(items:, guid: split.item_guid) |> option.to_result(Nil)
+    item_lookup.held_with_guid(items:, guid: split.item_guid)
+    |> option.to_result(Nil)
   case source {
     Error(Nil) -> refused_with(item: source, code: params)
     Ok(item) ->
@@ -383,7 +367,7 @@ fn split_code(
     when: to.bag_index >= current,
     return: Error(Code(bag_too_small)),
   )
-  case held_at(items:, place: to) {
+  case item_lookup.held_at(items:, place: to) {
     Ok(_) -> Error(Code(params))
     Error(Nil) -> Ok(Nil)
   }
@@ -403,7 +387,7 @@ fn take_delete(
       || out_of_equipped_range(place),
     return: fn() { refused_with(item: Error(Nil), code: params) },
   )
-  case held_at(items:, place:) {
+  case item_lookup.held_at(items:, place:) {
     Error(Nil) -> refused_with(item: Error(Nil), code: params)
     Ok(item) ->
       case worn_in_a_bag_slot(item) {
@@ -464,8 +448,8 @@ fn take_move(
   bag_slots bag_slots: Int,
   move move: item_move.ItemMove,
 ) -> Result(Taken, Refusal) {
-  let source = held_at(items:, place: move.from)
-  let destination = held_at(items:, place: move.to)
+  let source = item_lookup.held_at(items:, place: move.from)
+  let destination = item_lookup.held_at(items:, place: move.to)
   case
     checked(
       life:,
@@ -586,17 +570,6 @@ fn merged(
       _ -> restacked(items: raised, guid: source.item_guid, count: left)
     },
   )
-}
-
-/// The item held at the place, if any: the first of the items at that location and bag
-/// index.
-pub fn held_at(
-  items items: List(HeldItem),
-  place place: ItemPlace,
-) -> Result(HeldItem, Nil) {
-  list.find(items, fn(item) {
-    item.location == place.location && item.bag_index == place.bag_index
-  })
 }
 
 /// The item the move moves, or the first check the move breaks, in the client's
@@ -959,7 +932,7 @@ fn flag_frames(
     case move.flags_set {
       0 -> Error(Nil)
       _ ->
-        held_with_guid(items:, guid: move.item_guid)
+        item_lookup.held_with_guid(items:, guid: move.item_guid)
         |> option.to_result(Nil)
         |> result.map(fn(item) {
           item_flags_changed_frame(
@@ -1133,87 +1106,6 @@ fn failed(guid guid: Int, code code: Int) -> Frame {
   Frame(message_id: item_action_failed.message_id, body:)
 }
 
-/// 0x111 for a stored item, added for `reason`: its every stored word goes to the frame
-/// (see `item_added_frame`), and its time left is its moment less `now_unix_ms`.
-pub fn held_item_frame(
-  item item: store.HeldItem,
-  now_unix_ms now_unix_ms: Int,
-  reason reason: Int,
-) -> Frame {
-  item_added_frame(
-    item_guid: item.item_guid,
-    item_id: item.item2_id.value,
-    location: item.location,
-    bag_index: item.bag_index,
-    stack_count: item.stack_count,
-    random_stats: item.words.random_stats,
-    charges: item.words.charges,
-    item_flags: item.words.item_flags,
-    time_left_ms: item_expiry.time_left_ms(
-      expires_at_unix_ms: item.words.expires_at_unix_ms,
-      now_unix_ms:,
-    ),
-    reason:,
-  )
-}
-
-/// 0x111 for an item the character holds, with full durability, added for `reason`,
-/// carrying the item's random-stat word as stored (`opcode.0x111.shared_item_random_stats`),
-/// the charges it has left (`opcode.0x111.charges`; 0 for an ability, which has none) and
-/// its flags byte (`opcode.0x111.shared_item_unnamed`; 0 for an ability) and the milliseconds
-/// it has left to run out (`opcode.0x111.time_left`; 0 for an item that does not, and for an
-/// ability). Every other value
-/// the client's code does not name is 0 (`opcode.0x111.shared_item_unnamed`), the lists empty.
-pub fn item_added_frame(
-  item_guid item_guid: Int,
-  item_id item_id: Int,
-  location location: Int,
-  bag_index bag_index: Int,
-  stack_count stack_count: Int,
-  random_stats random_stats: Int,
-  charges charges: Int,
-  item_flags item_flags: Int,
-  time_left_ms time_left_ms: Int,
-  reason reason: Int,
-) -> Frame {
-  let body =
-    bit_stream.must(
-      ItemAdded(held_item: held_item.HeldItem(
-        item: SharedItem(
-          item_guid:,
-          crafter_character_id: 0,
-          item_id:,
-          location:,
-          bag_index:,
-          stack_count:,
-          charges:,
-          random_stats:,
-          rune_slots: 0,
-          field_10: 0,
-          durability: float32.to_bits(1.0),
-          dye_channels: 0,
-          item_flags:,
-          refund_window_ms: 0,
-          time_left_ms:,
-          soulbound_trade_window_ms: 0,
-          refund_cost_0_kind: 0,
-          refund_cost_0_value_a: 0,
-          refund_cost_0_value_b: 0,
-          refund_cost_1_kind: 0,
-          refund_cost_1_value_a: 0,
-          refund_cost_1_value_b: 0,
-          budget_item_id: 0,
-          stat_multipliers: [],
-          socketed_rune_item_ids: [],
-          field_27: 0,
-        ),
-        reason:,
-      )),
-      item_added.encode,
-    )
-  Frame(message_id: item_added.message_id, body:)
-}
-
 /// The store's request for an accepted change, fenced by the login's epoch.
 pub fn request(
   moving moving: Moving,
@@ -1262,16 +1154,19 @@ pub fn answered(
       case moving.change {
         Moved(moved:, ..) -> #(moving.items, list.map(moved, Send))
         Merged(source:, target:, count:) -> #(moving.items, [
-          Send(count_changed_frame(
+          Send(item_frame.count_changed_frame(
             guid: target.item_guid,
             count: target.stack_count + count,
             reason: stack_split,
           )),
           Send(case count == source.stack_count {
             True ->
-              item_removed_frame(guid: source.item_guid, reason: stack_split)
+              item_frame.item_removed_frame(
+                guid: source.item_guid,
+                reason: stack_split,
+              )
             False ->
-              count_changed_frame(
+              item_frame.count_changed_frame(
                 guid: source.item_guid,
                 count: source.stack_count - count,
                 reason: stack_split,
@@ -1279,7 +1174,7 @@ pub fn answered(
           }),
         ])
         Deleted(item:, by:) -> #(moving.items, [
-          Send(item_removed_frame(
+          Send(item_frame.item_removed_frame(
             guid: item.item_guid,
             reason: removal_reason(by:),
           )),
@@ -1299,12 +1194,16 @@ pub fn answered(
               words: source.words,
             )
           #(list.append(moving.items, [made]), [
-            Send(count_changed_frame(
+            Send(item_frame.count_changed_frame(
               guid: source.item_guid,
               count: source.stack_count - count,
               reason: stack_split,
             )),
-            Send(held_item_frame(item: made, now_unix_ms:, reason: stack_split)),
+            Send(item_frame.held_item_frame(
+              item: made,
+              now_unix_ms:,
+              reason: stack_split,
+            )),
           ])
         }
         Moved(..) | Merged(..) | Deleted(..) ->
@@ -1384,21 +1283,6 @@ pub fn not_done(change: Change) -> String {
   }
 }
 
-/// The 0x17F that gives a held item's stack its new count, with the reason the client
-/// shows the change for.
-pub fn count_changed_frame(
-  guid guid: Int,
-  count count: Int,
-  reason reason: Int,
-) -> Frame {
-  let body =
-    bit_stream.must(
-      ItemCountChanged(item_guid: guid, count:, reason:),
-      item_count_changed.encode,
-    )
-  Frame(message_id: item_count_changed.message_id, body:)
-}
-
 /// The 0x567 that gives a held item's flags byte its new value, whole (`opcode.0x567`); the
 /// client raises no event for it, so no open tooltip is redrawn.
 fn item_flags_changed_frame(
@@ -1411,24 +1295,6 @@ fn item_flags_changed_frame(
       item_flags_changed.encode,
     )
   Frame(message_id: item_flags_changed.message_id, body:)
-}
-
-/// The 0xCA that gives a held item's charges their new count (`opcode.0xca`); the client
-/// raises no event for it.
-pub fn charges_changed_frame(guid guid: Int, charges charges: Int) -> Frame {
-  let body =
-    bit_stream.must(
-      ItemChargesChanged(item_guid: guid, charges:),
-      item_charges_changed.encode,
-    )
-  Frame(message_id: item_charges_changed.message_id, body:)
-}
-
-/// The 0x148 that takes a held item away.
-pub fn item_removed_frame(guid guid: Int, reason reason: Int) -> Frame {
-  let body =
-    bit_stream.must(ItemRemoved(item_guid: guid, reason:), item_removed.encode)
-  Frame(message_id: item_removed.message_id, body:)
 }
 
 /// A sentence that says what the client sent that is refused, for the log.

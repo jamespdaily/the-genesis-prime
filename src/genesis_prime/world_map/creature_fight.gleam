@@ -242,7 +242,7 @@
 ////   straight to Resting where it stands: no walk and no home timer. A player that entered
 ////   its ring before is aggroed again only when it enters it again (`Approached`).
 //// - **Reach of a charge** is the smaller of the area row's max range and the farthest point of
-////   its hit shapes, not the spell's `targetMaxRange` (genesis_prime/world_map/spawn
+////   its hit shapes, not the spell's `targetMaxRange` (genesis_prime/shared/spawn
 ////   `attack_of`): the charge starts when the target is inside the range the area covers. A ready
 ////   special is gone for beyond its reach: the creature closes to it.
 //// - **The leash** is taken on an attack tick that finds the creature at the circle,

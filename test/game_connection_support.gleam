@@ -14,8 +14,11 @@ import game_client
 import genesis_prime/account_session.{Claim, Claimed, TakenOver}
 import genesis_prime/client_connection
 import genesis_prime/connection/cipher.{type Cipher}
+import genesis_prime/connection/exchange.{
+  AskGame, AskHandOff, AskSessions, AskStore, FromGame, FromHandOff,
+  FromSessions, FromStore,
+} as connection_exchange
 import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/ability_book
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/character as connection_character
@@ -24,18 +27,12 @@ import genesis_prime/game/connection/unit_host
 import genesis_prime/game/connection/viewers
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/link as game_link
-import genesis_prime/game/move_stamp
 import genesis_prime/game/objective
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor.{type Vendors}
 import genesis_prime/game/world_entry
 import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/hand_off.{Holder, NoHolder, Taken}
-import genesis_prime/link/exchange.{
-  type Answer, type Message, type Request, AskHandOff, AskMap, AskMapRun,
-  AskSessions, AskStore, ForUnit, FromHandOff, FromMap, FromSessions, FromStore,
-  SentByMap, SentByPeer, SentBySessions, TellChat, TellMoved,
-}
 import genesis_prime/login/guid
 import genesis_prime/map/message.{Join, Leave, Left, SeenBy, Summon} as map_message
 import genesis_prime/message/bit_stream
@@ -89,15 +86,20 @@ import genesis_prime/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/message/vendor_sale.{VendorSale}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/random
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_kind.{Kind, Kinds}
 import genesis_prime/shared/creature_spawn
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit.{type Offence, Blow, Offence, Worked}
 import genesis_prime/shared/loadout
+import genesis_prime/shared/move_stamp
 import genesis_prime/shared/server_proxy
+import genesis_prime/shared/spawn
+import genesis_prime/shared/static_object.{type Created}
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news.{
   type News, type PeerNews, Appeared, CreatureAppeared, PeerNews,
@@ -117,13 +119,14 @@ import genesis_prime/table/id.{
   ClassId, Creature2Id, RaceId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/table/loader/store as store_tables
-import genesis_prime/world_map/creature_unit
+import genesis_prime/unit/exchange.{
+  type Answer, type Message, type Request, AskMap, AskMapRun, ForUnit, FromMap,
+  SentByMap, SentByPeer, SentBySessions, TellChat, TellMoved,
+}
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
 import genesis_prime/world_map/map_id.{type MapId, MapId}
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
-import genesis_prime/world_map/static_object.{type Created}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
 import gleam/int
@@ -849,7 +852,11 @@ pub fn entered_saved(
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) =
     joining_saved(in_character_select:, character:, saved_health:)
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken))))
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(FromGame(FromMap(map_answer(taken)))),
+  )
 }
 
 /// `in_character_select` after the store gave `character` with the experience its
@@ -883,7 +890,7 @@ fn entered_holding_in(
       quests: [],
     )
   let answer_of = mapped(map_state:, taken:).1
-  answer(state:, taken:, outcome: step.Answer(FromMap(answer_of)))
+  answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(answer_of))))
 }
 
 /// The tests' connection in character select after the store gave `character`, with the
@@ -902,7 +909,11 @@ pub fn entered_with_items(
       quests: [],
       items:,
     )
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken)))).0
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(FromGame(FromMap(map_answer(taken)))),
+  ).0
 }
 
 /// The connection after the store gave the tests' character these quest rows and
@@ -928,7 +939,11 @@ pub fn entered_under(
       saved_experience: None,
       quests:,
     )
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken))))
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(FromGame(FromMap(map_answer(taken)))),
+  )
 }
 
 /// The connection after the store gave the tests' character exactly these items and
@@ -946,7 +961,11 @@ pub fn entered_with_items_and_quests(
       quests:,
       items:,
     )
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken)))).0
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(FromGame(FromMap(map_answer(taken)))),
+  ).0
 }
 
 /// The connection in the world, with its burst taken, for a character whose
@@ -963,7 +982,11 @@ pub fn in_world_holding(
       quests: [],
       items:,
     )
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken)))).0
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(FromGame(FromMap(map_answer(taken)))),
+  ).0
 }
 
 /// The tests' player's health at full: 736, the Engineer's level 1 maximum
@@ -1011,13 +1034,15 @@ pub fn in_world_at(address address: UnitAddress) -> game_connection.State {
     state:,
     taken:,
     outcome: step.Answer(
-      FromMap(map_message.Joined(
-        unit:,
-        loadout:,
-        address:,
-        incarnation:,
-        clock_origin_ms:,
-      )),
+      FromGame(
+        FromMap(map_message.Joined(
+          unit:,
+          loadout:,
+          address:,
+          incarnation:,
+          clock_origin_ms:,
+        )),
+      ),
     ),
   ).0
 }
@@ -1044,7 +1069,11 @@ pub fn in_world_as_exile_holding(
       saved_experience: None,
       quests:,
     )
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken)))).0
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(FromGame(FromMap(map_answer(taken)))),
+  ).0
 }
 
 /// The connection in the world, with its burst taken, made with the
@@ -1142,7 +1171,11 @@ pub fn entered_stocking_with_quests(
         ),
       ),
     )
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken)))).0
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(FromGame(FromMap(map_answer(taken)))),
+  ).0
 }
 
 /// The client's 0x00BE for the stock position and the quantity of lots (`vendor_purchase`),
@@ -1188,7 +1221,7 @@ pub fn summon_asked(
   creature2_id creature2_id: Int,
   level level: Option(Int),
 ) -> Request {
-  AskMapRun(
+  AskGame(AskMapRun(
     map: camp_map(),
     incarnation:,
     message: Summon(
@@ -1196,7 +1229,7 @@ pub fn summon_asked(
       creature_id: Creature2Id(creature2_id),
       level:,
     ),
-  )
+  ))
 }
 
 /// The 0x262 among the burst, decoded.
@@ -1441,7 +1474,7 @@ pub fn answers_to_other_asks() -> List(Outcome(Answer)) {
     step.Answer(FromStore(ForWorld(NotTheAccounts))),
     step.Answer(FromHandOff(NoHolder)),
     step.Answer(FromSessions(Claimed)),
-    step.Answer(FromMap(a_join_answer())),
+    step.Answer(FromGame(FromMap(a_join_answer()))),
   ]
 }
 
@@ -1506,14 +1539,14 @@ pub fn leave_asked() -> Request {
 /// The ask of the leave of a player the map `map` took, for a player who joined
 /// another world than the tests' camp.
 pub fn leave_asked_from(map map: MapId) -> Request {
-  AskMapRun(map:, incarnation:, message: Leave(unit: own_address()))
+  AskGame(AskMapRun(map:, incarnation:, message: Leave(unit: own_address())))
 }
 
 /// The connection after the map answered `Left`: 0x594 is written and the
 /// client is in character select.
 pub fn camped_out() -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = leaving_the_map()
-  answer(state:, taken:, outcome: step.Answer(FromMap(Left)))
+  answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(Left))))
 }
 
 /// The frames the step writes, as the client reads them, opened under the keyed
@@ -1585,8 +1618,10 @@ pub fn news_sent_by_a_peer(
 pub fn snapshot_items(taken: ConnectionStep(Request)) -> List(PeerNews) {
   list.flat_map(told_the_map(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: exchange.TellSnapshot(burst:, ..), ..)) ->
-        burst
+      OwnEffect(step.Tell(
+        request: connection_exchange.AskGame(exchange.TellSnapshot(burst:, ..)),
+        ..,
+      )) -> burst
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> []
     }
   })
@@ -1674,23 +1709,23 @@ pub fn mapped_logging(
   taken taken: ConnectionStep(Request),
 ) -> #(map.State, map_message.Outgoing, List(step.LogLine)) {
   let message = case ask_request(taken) {
-    AskMap(message:, ..) | AskMapRun(message:, ..) -> message
+    AskGame(AskMap(message:, ..)) | AskGame(AskMapRun(message:, ..)) -> message
     AskStore(..)
     | AskHandOff(..)
     | AskSessions(..)
-    | TellMoved(..)
-    | exchange.TellReady(..)
-    | exchange.TellStealthChanged(..)
-    | exchange.TellVisibilityChanged(..)
-    | exchange.TellLifeChanged(..)
-    | exchange.TellReleased(..)
-    | exchange.TellMove(..)
-    | exchange.TellCreature(..)
-    | exchange.TellBroadcast(..)
-    | exchange.TellSnapshot(..)
-    | exchange.TellLanding(..)
-    | exchange.TellSay(..)
-    | TellChat(..) ->
+    | AskGame(TellMoved(..))
+    | connection_exchange.AskGame(exchange.TellReady(..))
+    | connection_exchange.AskGame(exchange.TellStealthChanged(..))
+    | connection_exchange.AskGame(exchange.TellVisibilityChanged(..))
+    | connection_exchange.AskGame(exchange.TellLifeChanged(..))
+    | connection_exchange.AskGame(exchange.TellReleased(..))
+    | connection_exchange.AskGame(exchange.TellMove(..))
+    | connection_exchange.AskGame(exchange.TellCreature(..))
+    | connection_exchange.AskGame(exchange.TellBroadcast(..))
+    | connection_exchange.AskGame(exchange.TellSnapshot(..))
+    | connection_exchange.AskGame(exchange.TellLanding(..))
+    | connection_exchange.AskGame(exchange.TellSay(..))
+    | AskGame(TellChat(..)) ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, or a tell, is none"
   }
   let #(map_state, mapped) =
@@ -1821,9 +1856,12 @@ pub fn sent_by_a_mover(
 pub fn move_order(taken taken: ConnectionStep(Request)) -> List(String) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: TellMoved(..), ..)) -> Ok("the map's place")
-      OwnEffect(step.Tell(request: exchange.TellMove(..), ..)) ->
-        Ok("a viewer's move")
+      OwnEffect(step.Tell(request: AskGame(TellMoved(..)), ..)) ->
+        Ok("the map's place")
+      OwnEffect(step.Tell(
+        request: connection_exchange.AskGame(exchange.TellMove(..)),
+        ..,
+      )) -> Ok("a viewer's move")
       _ -> Error(Nil)
     }
   })
@@ -1852,7 +1890,7 @@ pub fn move_tells(
     case effect {
       OwnEffect(step.Tell(
         to: step.Unit(address:),
-        request: exchange.TellMove(move:),
+        request: connection_exchange.AskGame(exchange.TellMove(move:)),
       )) -> Ok(#(unit_address.number(address:), move))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -1969,7 +2007,10 @@ pub fn broadcasts(
     case effect {
       OwnEffect(step.Tell(
         to: Map(..),
-        request: exchange.TellBroadcast(unit:, news:),
+        request: connection_exchange.AskGame(exchange.TellBroadcast(
+          unit:,
+          news:,
+        )),
       )) -> Ok(#(unit, news))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -1990,8 +2031,10 @@ pub fn tells_to_players_but_moves(
 ) -> List(#(Int, Request)) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(to: step.Unit(_), request: exchange.TellMove(..))) ->
-        Error(Nil)
+      OwnEffect(step.Tell(
+        to: step.Unit(_),
+        request: connection_exchange.AskGame(exchange.TellMove(..)),
+      )) -> Error(Nil)
       OwnEffect(step.Tell(to: step.Connection(ConnectionId(viewer)), request:)) ->
         Ok(#(viewer, request))
       OwnEffect(step.Tell(to: step.Unit(address:), request:)) ->
@@ -2032,7 +2075,10 @@ pub fn told_the_map_decisions(
 ) -> List(step.Effect(step.ConnectionEffect(Request))) {
   list.filter(told_the_map_but_creatures(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: exchange.TellBroadcast(..), ..)) -> False
+      OwnEffect(step.Tell(
+        request: connection_exchange.AskGame(exchange.TellBroadcast(..)),
+        ..,
+      )) -> False
       _ -> True
     }
   })
@@ -2045,7 +2091,10 @@ pub fn told_the_map_but_creatures(
 ) -> List(step.Effect(step.ConnectionEffect(Request))) {
   list.filter(told_the_map(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: exchange.TellCreature(..), ..)) -> False
+      OwnEffect(step.Tell(
+        request: connection_exchange.AskGame(exchange.TellCreature(..)),
+        ..,
+      )) -> False
       _ -> True
     }
   })
@@ -2189,7 +2238,11 @@ fn entered_as_with_quests_in(
       saved_experience: None,
       quests:,
     )
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken))))
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(FromGame(FromMap(map_answer(taken)))),
+  )
 }
 
 /// `entered_with_quests_on` for a character whose store holds these items besides the
@@ -2210,7 +2263,11 @@ pub fn entered_with_quests_and_items_on(
       quests:,
       items: list.append(world_entry_support.novice_items(character:), items),
     )
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken))))
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(FromGame(FromMap(map_answer(taken)))),
+  )
 }
 
 /// `entered_with_quests_and_items_on` with the development commands on, for a character that
@@ -2248,7 +2305,11 @@ pub fn entered_with_dev_commands(
         ),
       ),
     )
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken)))).0
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(FromGame(FromMap(map_answer(taken)))),
+  ).0
 }
 
 /// The Medic of these tables in the world, whose log holds these quests.
@@ -2265,7 +2326,11 @@ pub fn medic_in_holding(
       saved_experience: None,
       quests:,
     )
-  answer(state:, taken:, outcome: step.Answer(FromMap(map_answer(taken)))).0
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(FromGame(FromMap(map_answer(taken)))),
+  ).0
 }
 
 /// The place of the Stalker's Stealth in its ability bag: Spell4 46073, whose press
@@ -2360,8 +2425,10 @@ fn is_the_map_tell(
   effect: step.Effect(step.ConnectionEffect(Request)),
 ) -> Bool {
   case effect {
-    OwnEffect(step.Tell(to: Map(..), request: exchange.TellBroadcast(..))) ->
-      False
+    OwnEffect(step.Tell(
+      to: Map(..),
+      request: connection_exchange.AskGame(exchange.TellBroadcast(..)),
+    )) -> False
     OwnEffect(step.Tell(to: Map(..), ..)) -> True
     OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> False
   }
@@ -2379,8 +2446,10 @@ pub fn writes_or_viewer_tells_after_the_map_tell(
     case effect {
       OwnEffect(step.Write(..))
       | OwnEffect(step.Tell(to: step.Connection(..), ..))
-      | OwnEffect(step.Tell(to: Map(..), request: exchange.TellBroadcast(..))) ->
-        True
+      | OwnEffect(step.Tell(
+          to: Map(..),
+          request: connection_exchange.AskGame(exchange.TellBroadcast(..)),
+        )) -> True
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> False
     }
   })
@@ -2416,7 +2485,10 @@ pub fn news_told_after_the_map_tell(
     case effect {
       OwnEffect(step.Tell(
         to: Map(..),
-        request: exchange.TellBroadcast(news: PeerNews(news:, ..), ..),
+        request: connection_exchange.AskGame(exchange.TellBroadcast(
+          news: PeerNews(news:, ..),
+          ..,
+        )),
       )) -> Ok(news)
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -2872,7 +2944,12 @@ pub fn creature_tells(
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: exchange.TellCreature(unit_id:, life:, payload:, ..),
+        request: connection_exchange.AskGame(exchange.TellCreature(
+          unit_id:,
+          life:,
+          payload:,
+          ..,
+        )),
         ..,
       )) -> Ok(#(unit_id, life, payload))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
@@ -2885,7 +2962,7 @@ pub fn creature_tells(
 pub fn moves_told(taken: ConnectionStep(Request)) -> List(Int) {
   list.filter_map(told_the_map(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: TellMoved(seq:, ..), ..)) -> Ok(seq)
+      OwnEffect(step.Tell(request: AskGame(TellMoved(seq:, ..)), ..)) -> Ok(seq)
       OwnEffect(_) | Watch(..) | step.Log(..) | step.Stop | Unwatch(..) ->
         Error(Nil)
     }
@@ -2988,8 +3065,11 @@ pub fn player_strikes(
 ) -> List(#(step.Address, strike_tell.PlayerStrike)) {
   list.filter_map(tells(taken), fn(told) {
     case told.1 {
-      exchange.TellLanding(to:, landing: map_message.HealStrike(strike:), ..) ->
-        Ok(#(step.Unit(to), strike))
+      connection_exchange.AskGame(exchange.TellLanding(
+        to:,
+        landing: map_message.HealStrike(strike:),
+        ..,
+      )) -> Ok(#(step.Unit(to), strike))
       _ -> Error(Nil)
     }
   })
@@ -3002,8 +3082,11 @@ pub fn player_answers(
 ) -> List(#(Int, strike_tell.PlayerAnswered)) {
   list.filter_map(tells(taken), fn(told) {
     case told.1 {
-      exchange.TellLanding(to:, landing: map_message.HealAnswer(answered:), ..) ->
-        Ok(#(unit_address.number(address: to), answered))
+      connection_exchange.AskGame(exchange.TellLanding(
+        to:,
+        landing: map_message.HealAnswer(answered:),
+        ..,
+      )) -> Ok(#(unit_address.number(address: to), answered))
       _ -> Error(Nil)
     }
   })
@@ -3062,7 +3145,7 @@ pub fn camp_steps(
   let #(state, finished) = read(state:, bytes: camp_finished_message())
   let #(state, saved) = answer(state:, taken: finished, outcome: place_saved())
   let #(state, left) =
-    answer(state:, taken: saved, outcome: step.Answer(FromMap(Left)))
+    answer(state:, taken: saved, outcome: step.Answer(FromGame(FromMap(Left))))
   #(state, [started, finished, saved, left])
 }
 
@@ -3160,7 +3243,7 @@ pub fn holocrypt_chosen() -> #(game_connection.State, ConnectionStep(Request)) {
 /// The Holocrypt's leave answered `Left`: the join at the Holocrypt place asked.
 pub fn holocrypt_joining() -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = holocrypt_chosen()
-  answer(state:, taken:, outcome: step.Answer(FromMap(Left)))
+  answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(Left))))
 }
 
 /// The Holocrypt's join answered by a map that gave the player's first unit
@@ -3197,9 +3280,10 @@ pub fn at_the_holocrypt_from_at(
       filetime:,
       event: step.OwnEvent(step.Read(holocrypt())),
     )
-  let #(state, taken) = answered(state, taken, step.Answer(FromMap(Left)))
+  let #(state, taken) =
+    answered(state, taken, step.Answer(FromGame(FromMap(Left))))
   let #(_, joined) = mapped(map_state: map_after_a_stay(), taken:)
-  answered(state, taken, step.Answer(FromMap(joined)))
+  answered(state, taken, step.Answer(FromGame(FromMap(joined))))
 }
 
 /// The Holocrypt's join answered by the map `map_state`.
@@ -3208,7 +3292,7 @@ pub fn at_the_holocrypt_in(
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = holocrypt_joining()
   let #(_, joined) = mapped(map_state:, taken:)
-  answer(state:, taken:, outcome: step.Answer(FromMap(joined)))
+  answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(joined))))
 }
 
 /// 0x7ff for the cast `cast_id` of `caster`, as a caster's rule tells it:
@@ -3306,11 +3390,13 @@ pub fn entered_at_level(
     state:,
     taken:,
     outcome: step.Answer(
-      FromMap(with_the_tables_loadout(
-        joined: map_answer(taken),
-        tables: settings.tables,
-        class_id:,
-      )),
+      FromGame(
+        FromMap(with_the_tables_loadout(
+          joined: map_answer(taken),
+          tables: settings.tables,
+          class_id:,
+        )),
+      ),
     ),
   )
 }

@@ -29,8 +29,8 @@ import envoy
 import fixed_seed
 import genesis_prime/import_world_data
 import genesis_prime/load_player.{Account}
+import genesis_prime/shared/spawn.{type Row}
 import genesis_prime/table/loader/server_table
-import genesis_prime/world_map/spawn.{type Row}
 import gleam/bool
 import gleam/int
 import gleam/list

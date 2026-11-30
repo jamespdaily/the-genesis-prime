@@ -1,5 +1,5 @@
 //// The selection and the checks of the spawn table's rows
-//// (`genesis_prime/world_map/spawn`, `select`), run as the pure function it is:
+//// (`genesis_prime/shared/spawn`, `select`), run as the pure function it is:
 //// rows and the client's tables in, the spawns that start, the refusals and the
 //// coverage out. Expected values come from these places.
 //// - The decode of issue 375 (its facts `world_data.entity_type`,
@@ -35,12 +35,17 @@ import genesis_prime/game/start_place
 import genesis_prime/game/vendor
 import genesis_prime/shared/area
 import genesis_prime/shared/creature_combat.{Attackable, Charged, Hostile}
+import genesis_prime/shared/creature_faction.{type Factions}
 import genesis_prime/shared/creature_kind.{type Kinds, Kinds}
 import genesis_prime/shared/creature_spawn
 import genesis_prime/shared/creature_unit_type.{Turret}
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit.{Blow, Worked}
 import genesis_prime/shared/prerequisite
+import genesis_prime/shared/spawn.{
+  type Row, type Selection, Dead, FriendlyToBoth,
+}
+import genesis_prime/shared/static_object.{type StaticObject, StaticObject}
 import genesis_prime/shared/telegraph_entries
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties
@@ -50,13 +55,8 @@ import genesis_prime/table/id.{
 }
 import genesis_prime/table/loader/store
 import genesis_prime/world_map/combatant
-import genesis_prime/world_map/creature_faction.{type Factions}
-import genesis_prime/world_map/spawn.{
-  type Row, type Selection, Dead, FriendlyToBoth,
-}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/spawn_source.{Summoned}
-import genesis_prime/world_map/static_object.{type StaticObject, StaticObject}
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -172,7 +172,7 @@ pub fn only_nonplayer_rows_start_and_every_other_type_is_counted_for_the_coverag
 //
 // The rows of unit types 4 (Door), 8 (Collectible), 10 (Simple), 11 (Platform),
 // 12 (Mailbox), 13 (Turret), 14 (InstancePortal) and 32 (SimpleCollidable), which
-// load as static objects (`genesis_prime/world_map/static_object`).
+// load as static objects (`genesis_prime/shared/static_object`).
 // Expected values come from these places.
 // - The trace's field table (the issue's "Client trace" of the static objects,
 //   `opcode.0x262.simple`): an object carries its row's entity type, Creature2 id,
@@ -1222,7 +1222,7 @@ pub fn a_soldier_mission_an_instance_portal_and_an_outfit_group_with_rows_are_lo
 // ------------------------------------------- a creature's own attack
 //
 // A creature's own attack as the content load works it out
-// (`genesis_prime/shared/creature_attack`, `genesis_prime/world_map/spawn`
+// (`genesis_prime/shared/creature_attack`, `genesis_prime/shared/spawn`
 // `Attack`), on the client's committed rows of the Virtual Battle Beast and of Spell4
 // 5649. Expected values come from these places.
 // - `Spell4Effects.184741`: spell 5649's two Physical damage effects, 184741
@@ -1845,7 +1845,7 @@ pub fn captives_key_on_static_objects_too_and_leave_out_a_neighbour_a_type_12_ob
 // ------------------------------------------ a creature's specials
 //
 // The spells a creature casts besides its attack, as the content load works them out
-// (`genesis_prime/world_map/spawn`, `creature_combat.Special`), on the Virtual Battle Beast
+// (`genesis_prime/shared/spawn`, `creature_combat.Special`), on the Virtual Battle Beast
 // (Creature2 73464) given a kind with specials. Expected values come from these places.
 // - Earthen Roar, Spell4 55317: castTime 3000; SpellPhase 11191 (phaseDelay 2500) and 11192
 //   (500), so the gos fall at 2500 and 3000 ms; the one damage row 131967 has phaseFlags 2,

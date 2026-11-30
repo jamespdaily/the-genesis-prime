@@ -19,13 +19,13 @@ import game_client
 import game_connection_dev_command_support as dev_support
 import game_connection_support
 import genesis_prime/account_session.{Claimed}
+import genesis_prime/connection/exchange.{
+  AskGame, AskStore, FromGame, FromHandOff, FromSessions, FromStore,
+} as connection_exchange
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/start_place.{Facing}
 import genesis_prime/hand_off.{Kept}
-import genesis_prime/link/exchange.{
-  type Request, AskMap, AskStore, FromHandOff, FromMap, FromSessions, FromStore,
-}
 import genesis_prime/map/message.{Join}
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/message/disconnect_reason.{
@@ -59,6 +59,7 @@ import genesis_prime/store.{
   LoadCharacter, NotTheAccounts, Select, Unavailable, UnsetItem, World,
 }
 import genesis_prime/table/id.{Item2Id}
+import genesis_prime/unit/exchange.{type Request, AskMap, FromMap}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -109,7 +110,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       ),
     )
   assert game_connection_support.ask_request(taken)
-    == AskMap(
+    == AskGame(AskMap(
       game_connection_support.camp_map(),
       Join(
         ConnectionId(1),
@@ -118,7 +119,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
         True,
         set.new(),
       ),
-    )
+    ))
     as "the saved world of the character, its one open instance, the connection's id, the character and the place the client is told"
   assert support.writes(taken) == []
     as "nothing is written before the map answers"
@@ -126,7 +127,9 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(game_connection_support.map_answer(taken))),
+      outcome: step.Answer(
+        FromGame(FromMap(game_connection_support.map_answer(taken))),
+      ),
     )
   assert game_client.without_passive_cast(
       ids: game_connection_support.written_ids(taken),
@@ -140,10 +143,10 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
         // The entry's passive cast tells the map each cast's news; the map relays it to the
         // viewers (none here), and the cast's own tests hold it. Any other broadcast stays.
         OwnEffect(step.Tell(
-          request: exchange.TellBroadcast(
+          request: connection_exchange.AskGame(exchange.TellBroadcast(
             news: unit_news.PeerNews(news:, ..),
             ..,
-          ),
+          )),
           ..,
         )) -> !is_a_cast_news(news:)
         OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
@@ -197,10 +200,10 @@ pub fn an_entering_players_standing_spells_are_told_to_the_map_after_its_watch_o
         fn(indexed) {
           case indexed.1 {
             OwnEffect(step.Tell(
-              request: exchange.TellBroadcast(
+              request: connection_exchange.AskGame(exchange.TellBroadcast(
                 news: unit_news.PeerNews(news:, ..),
                 ..,
-              ),
+              )),
               ..,
             )) -> is_a_cast_news(news:)
             _ -> False
@@ -315,7 +318,7 @@ pub fn a_load_with_an_unset_item_asks_the_store_to_fill_it_before_the_map_is_ask
       ),
     )
   assert game_connection_support.ask_request(taken)
-    == AskMap(
+    == AskGame(AskMap(
       game_connection_support.camp_map(),
       Join(
         ConnectionId(1),
@@ -324,7 +327,7 @@ pub fn a_load_with_an_unset_item_asks_the_store_to_fill_it_before_the_map_is_ask
         True,
         set.new(),
       ),
-    )
+    ))
     as "the stored fills take the play to the map's join, with the same character and place"
   let #(state, taken) = loaded_with_unset()
   let #(_, taken) =
@@ -596,7 +599,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
       // The map's answer while the store is asked.
       #(
         game_connection_support.playing(42),
-        step.Answer(FromMap(game_connection_support.a_join_answer())),
+        step.Answer(FromGame(FromMap(game_connection_support.a_join_answer()))),
       ),
       // The store's answer while the map is asked.
       #(
@@ -664,7 +667,9 @@ pub fn a_world_answer_when_character_select_asked_the_store_is_a_bug_with_reason
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(game_connection_support.a_join_answer())),
+      outcome: step.Answer(
+        FromGame(FromMap(game_connection_support.a_join_answer())),
+      ),
     )
   assert game_connection_support.disconnect(
       taken,

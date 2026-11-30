@@ -36,9 +36,6 @@
 ////   world.
 
 import genesis_prime/connection/client_refusal
-import genesis_prime/game/quest_turn_in
-import genesis_prime/game/vendor_purchase
-import genesis_prime/game/vendor_sale
 import genesis_prime/gap
 import genesis_prime/message/ability_hold
 import genesis_prime/message/action_set_save
@@ -85,6 +82,7 @@ import genesis_prime/message/quest_ignore
 import genesis_prime/message/quest_mention
 import genesis_prime/message/quest_retry
 import genesis_prime/message/quest_track
+import genesis_prime/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/message/rename_character
 import genesis_prime/message/replay_level_up
 import genesis_prime/message/scanbot_request
@@ -93,6 +91,10 @@ import genesis_prime/message/send_whisper
 import genesis_prime/message/statistic_event
 import genesis_prime/message/terrain_loaded
 import genesis_prime/message/trade_cancel
+import genesis_prime/message/vendor_buyback
+import genesis_prime/message/vendor_purchase as vendor_purchase_message
+import genesis_prime/message/vendor_sale as vendor_sale_message
+import genesis_prime/message/vendor_sell_junk as vendor_sell_junk_message
 import genesis_prime/message/watchdog_report
 import genesis_prime/message/world_entry_options
 import genesis_prime/message/world_message
@@ -533,7 +535,7 @@ const table = [
     [AtWorld],
   ),
   Row(
-    quest_turn_in.message_id,
+    quest_turn_in_message.message_id,
     InsideWorldMessage,
     QuestTurnIn,
     CharacterAfterUnit,
@@ -541,7 +543,7 @@ const table = [
     [AtWorld],
   ),
   Row(
-    vendor_purchase.message_id,
+    vendor_purchase_message.message_id,
     InsideWorldMessage,
     VendorPurchase,
     CharacterAfterUnit,
@@ -549,7 +551,7 @@ const table = [
     [AtWorld],
   ),
   Row(
-    vendor_purchase.buy_back_message_id,
+    vendor_buyback.message_id,
     InsideWorldMessage,
     VendorBuyback,
     CharacterAfterUnit,
@@ -557,7 +559,7 @@ const table = [
     [AtWorld],
   ),
   Row(
-    vendor_sale.sale_message_id,
+    vendor_sale_message.message_id,
     InsideWorldMessage,
     VendorSale,
     CharacterAfterUnit,
@@ -565,7 +567,7 @@ const table = [
     [AtWorld],
   ),
   Row(
-    vendor_sale.junk_message_id,
+    vendor_sell_junk_message.message_id,
     InsideWorldMessage,
     VendorSellJunk,
     CharacterAfterUnit,

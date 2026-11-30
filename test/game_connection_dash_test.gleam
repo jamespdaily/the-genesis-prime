@@ -16,13 +16,14 @@
 
 import connection_rule_support as support
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{AskStore} as _
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Request, AskStore}
 import genesis_prime/message/float32
 import genesis_prime/message/unit_float_stat_changed.{UnitFloatStatChanged}
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired}
 import genesis_prime/store.{Move, SavePlace}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import owned_test
 import resource_frames_support

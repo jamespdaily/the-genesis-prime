@@ -27,10 +27,10 @@
 
 import connection_rule_support as support
 import genesis_prime/client_connection
+import genesis_prime/connection/exchange.{
+  AskHandOff, AskStore, FromHandOff, FromStore,
+} as _
 import genesis_prime/hand_off.{AlreadyHeld, GameToken, Holder, Kept, Put}
-import genesis_prime/link/exchange.{
-  type Answer, type Request, AskHandOff, AskStore, FromHandOff, FromStore,
-}
 import genesis_prime/login/guid
 import genesis_prime/login/rc4
 import genesis_prime/login/srp
@@ -45,6 +45,7 @@ import genesis_prime/store.{
   AccountFound, AccountId, FindAccount, ForLogin, Login, NoSuchAccount,
   Unavailable,
 }
+import genesis_prime/unit/exchange.{type Answer, type Request}
 import gleam/bit_array
 import gleam/crypto
 import gleam/int

@@ -6,6 +6,8 @@
 
 import character_tables
 import client_tables
+import genesis_prime/shared/creature_faction
+import genesis_prime/shared/spawn
 import genesis_prime/table/character_customization
 import genesis_prime/table/character_customization_label
 import genesis_prime/table/creature2
@@ -17,8 +19,6 @@ import genesis_prime/table/id.{
 }
 import genesis_prime/table/spell4
 import genesis_prime/table/world
-import genesis_prime/world_map/creature_faction
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/dict
 import gleam/list

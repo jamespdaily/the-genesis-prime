@@ -20,14 +20,15 @@ import ability_points_support
 import cast_support
 import connection_rule_support as support
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{AskStore} as _
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/limited_action_set
-import genesis_prime/link/exchange.{AskStore}
 import genesis_prime/shared/strike_tell
 import genesis_prime/step.{OwnEvent, TimerFired, TimerId, WatchEnded, WatchId}
 import genesis_prime/store.{Move, SavePlace}
 import genesis_prime/table/id.{ClassId}
+import genesis_prime/unit/exchange
 import gleam/bit_array
 import gleam/list
 import gleam/option.{None, Some}

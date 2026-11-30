@@ -22,10 +22,10 @@ import client_tables
 import connection_rule_support as rule_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/link/exchange.{type Request, SentByPlayer}
+import genesis_prime/game/tell_route
 import genesis_prime/map/message.{SeenBy}
 import genesis_prime/message/spell_go.{type SpellGo}
 import genesis_prime/message/spell_started.{type SpellStarted}
@@ -35,6 +35,7 @@ import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/shared/unit_news.{type News, Appeared, PeerNews}
 import genesis_prime/step.{type ConnectionStep, OwnEffect}
+import genesis_prime/unit/exchange.{type Request, SentByPlayer}
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/unit_address
 import gleam/list
@@ -153,7 +154,10 @@ fn told_in(
     list.flat_map(rule_support.effects_of(taken), fn(effect) {
       case effect {
         OwnEffect(step.Tell(
-          request: exchange.TellBroadcast(news: PeerNews(news:, ..), ..),
+          request: connection_exchange.AskGame(exchange.TellBroadcast(
+            news: PeerNews(news:, ..),
+            ..,
+          )),
           ..,
         )) -> [
           Broadcast(news: PeerNews(
@@ -162,7 +166,11 @@ fn told_in(
           )),
         ]
         OwnEffect(step.Tell(
-          request: exchange.TellSnapshot(viewer:, burst:, ..),
+          request: connection_exchange.AskGame(exchange.TellSnapshot(
+            viewer:,
+            burst:,
+            ..,
+          )),
           ..,
         )) ->
           list.map(burst, fn(item) {
@@ -175,12 +183,16 @@ fn told_in(
             )
           })
         OwnEffect(step.Tell(
-          request: exchange.TellLanding(to:, landing:, ..),
+          request: connection_exchange.AskGame(exchange.TellLanding(
+            to:,
+            landing:,
+            ..,
+          )),
           ..,
         )) -> [
           Change(
             to: unit_address.number(address: to),
-            change: client_connection.player_tell_of(landing:),
+            change: tell_route.player_tell_of(landing:),
           ),
         ]
         _ -> []

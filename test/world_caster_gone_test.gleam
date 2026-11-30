@@ -14,7 +14,6 @@
 
 import crowd_control_support
 import driven_time
-import genesis_prime/link/exchange.{type Message, ForUnit, SentByPeer}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/shared/strike_tell
@@ -22,6 +21,7 @@ import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_news.{
   CrowdControlEnded, PeerNews, PropertiesChanged,
 }
+import genesis_prime/unit/exchange.{type Message, ForUnit, SentByPeer}
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process.{type Subject}

@@ -1,4 +1,4 @@
-//// The spawn of a development summon (`genesis_prime/world_map/spawn`
+//// The spawn of a development summon (`genesis_prime/shared/spawn`
 //// `summoned`): a creature of a Creature2 row standing where a player stands,
 //// checked as a stored spawn is. Expected values come from these places.
 //// - The Virtual Battle Beast's numbers are the client's, from the creature
@@ -24,13 +24,13 @@ import client_tables
 import fixture_tables
 import genesis_prime/game/start_place.{Facing}
 import genesis_prime/shared/creature_combat
+import genesis_prime/shared/creature_faction
 import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/rating
+import genesis_prime/shared/spawn
 import genesis_prime/shared/unit_fields
 import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/table/loader/store
-import genesis_prime/world_map/creature_faction
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/spawn_source.{Summoned}
 import gleam/dict

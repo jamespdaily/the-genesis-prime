@@ -25,15 +25,15 @@
 
 import character_tables
 import game_connection_support as support
-import genesis_prime/game/ability_book
+import genesis_prime/connection/exchange.{FromGame} as _
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Request, FromMap}
 import genesis_prime/map/message.{SeenBy, UnseenBy} as map_message
 import genesis_prime/message/item_place
 import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
 import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/message/unit_item_visuals_changed.{UnitItemVisualsChanged}
 import genesis_prime/message/unit_property.{type UnitProperty}
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/loadout
 import genesis_prime/shared/unit_news.{
   type News, Appeared, LookChanged, PeerNews, Removed,
@@ -41,6 +41,7 @@ import genesis_prime/shared/unit_news.{
 import genesis_prime/step.{type ConnectionStep}
 import genesis_prime/store.{Character}
 import genesis_prime/table/id.{ClassId, Spell4BaseId}
+import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/list
 import gleam/option.{None}
 import map_support
@@ -77,11 +78,13 @@ fn engineer_of(faction_id faction_id: Int) -> World {
       state:,
       taken:,
       outcome: step.Answer(
-        FromMap(support.with_the_tables_loadout(
-          tables: character_tables.shared(),
-          joined: support.map_answer(taken),
-          class_id: 2,
-        )),
+        FromGame(
+          FromMap(support.with_the_tables_loadout(
+            tables: character_tables.shared(),
+            joined: support.map_answer(taken),
+            class_id: 2,
+          )),
+        ),
       ),
     )
   let assert Ok(set) =
@@ -355,7 +358,7 @@ fn a_camp_tells_the_viewers_removed_and_no_look(world world: World) -> Nil {
     support.answer(
       state: saved_state,
       taken: saved,
-      outcome: step.Answer(FromMap(map_message.Left)),
+      outcome: step.Answer(FromGame(FromMap(map_message.Left))),
     )
   let steps = [requested, finished, saved, left]
   assert written(steps:) == [] as "a camp writes no 0x933 to the player"

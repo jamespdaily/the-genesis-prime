@@ -9,13 +9,11 @@ import connection_rule_support as support
 import fixture_tables
 import game_client
 import game_connection_support.{Appears}
+import genesis_prime/connection/exchange.{AskGame, AskStore, FromGame} as connection_exchange
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/start_place
-import genesis_prime/link/exchange.{
-  type Request, AskMap, AskStore, FromMap, TellMoved,
-}
 import genesis_prime/map/message.{Join, Left, SeenBy} as map_message
 import genesis_prime/message/cast_result
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
@@ -47,6 +45,7 @@ import genesis_prime/step.{
   OwnEffect, Unwatch, Watch, WatchEnded, WatchId,
 }
 import genesis_prime/store.{AccountId, ListCharacters, Select}
+import genesis_prime/unit/exchange.{type Request, AskMap, FromMap, TellMoved}
 import genesis_prime/world_map/map_id.{MapId}
 import gleam/int
 import gleam/list
@@ -464,11 +463,11 @@ pub fn while_dead_every_0x637_is_dropped_and_after_coming_back_a_move_moves_the_
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: TellMoved(
+        request: AskGame(TellMoved(
           unit: game_connection_support.own_address(),
           place: game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
           seq: 1,
-        ),
+        )),
       )),
     ]
     as "the body moves again, and the dropped moves took no sequence number"
@@ -709,7 +708,7 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
     as "the old map's watch is dropped"
   let start = character_tables.novice_start_place()
   assert game_connection_support.ask_request(joining)
-    == AskMap(
+    == AskGame(AskMap(
       map: MapId(world_id: 3460, instance: 0),
       message: Join(
         joiner: ConnectionId(1),
@@ -718,7 +717,7 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
         alive: True,
         hidden: set.new(),
       ),
-    )
+    ))
     as "a Dominion Cassian in World 3460: the Novice start's row 51596 is that world's start of its race and faction"
   let #(state, taken) = game_connection_support.at_the_holocrypt()
   assert game_client.without_passive_cast(
@@ -792,7 +791,7 @@ pub fn what_the_dead_client_sends_during_the_holocrypts_leave_and_join_is_taken_
     game_connection_support.answer(
       state:,
       taken: chosen,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   let #(_, joined) =
     game_connection_support.mapped(
@@ -803,7 +802,7 @@ pub fn what_the_dead_client_sends_during_the_holocrypts_leave_and_join_is_taken_
     game_connection_support.answer(
       state:,
       taken: joining,
-      outcome: step.Answer(FromMap(joined)),
+      outcome: step.Answer(FromGame(FromMap(joined))),
     )
   assert !support.stops(burst)
     && support.asked(burst) == None
@@ -865,10 +864,10 @@ pub fn the_holocrypt_of_a_world_with_no_start_of_the_race_and_faction_is_the_pla
     game_connection_support.answer(
       state:,
       taken: chosen,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   assert game_connection_support.ask_request(joining)
-    == AskMap(
+    == AskGame(AskMap(
       map: game_connection_support.camp_map(),
       message: Join(
         joiner: ConnectionId(1),
@@ -877,7 +876,7 @@ pub fn the_holocrypt_of_a_world_with_no_start_of_the_race_and_faction_is_the_pla
         alive: True,
         hidden: set.new(),
       ),
-    )
+    ))
 }
 
 pub fn the_map_ending_while_the_player_is_dead_saves_where_the_body_lies_and_ends_the_connection_test() -> Nil {
@@ -928,11 +927,13 @@ pub fn a_refused_holocrypt_join_returns_to_character_select_test() -> Nil {
       state:,
       taken:,
       outcome: step.Answer(
-        FromMap(
-          map_message.NotJoined(reason: map_message.NoLoadout(
-            class_id: 1,
-            faction_id: 166,
-          )),
+        FromGame(
+          FromMap(
+            map_message.NotJoined(reason: map_message.NoLoadout(
+              class_id: 1,
+              faction_id: 166,
+            )),
+          ),
         ),
       ),
     )
@@ -1420,14 +1421,18 @@ pub fn a_player_struck_to_0_tells_its_map_life_changed_false_before_its_stealths
   let #(state, killed) = game_connection_support.killed(state)
   assert game_connection_support.told_the_map_decisions(killed)
     == [
-      game_connection_support.map_tell(request: exchange.TellLifeChanged(
-        unit: game_connection_support.own_address(),
-        alive: False,
-      )),
-      game_connection_support.map_tell(request: exchange.TellStealthChanged(
-        unit: game_connection_support.own_address(),
-        stealthed: False,
-      )),
+      game_connection_support.map_tell(
+        request: connection_exchange.AskGame(exchange.TellLifeChanged(
+          unit: game_connection_support.own_address(),
+          alive: False,
+        )),
+      ),
+      game_connection_support.map_tell(
+        request: connection_exchange.AskGame(exchange.TellStealthChanged(
+          unit: game_connection_support.own_address(),
+          stealthed: False,
+        )),
+      ),
     ]
     as "the death tells the map False before the stealth's end that the casts' end tells last (cast.died)"
   let #(_, refused) =
@@ -1448,10 +1453,12 @@ pub fn wake_here_tells_the_map_life_changed_true_after_the_coming_backs_frames_a
     game_connection_support.read(state, game_connection_support.wake_here())
   assert game_connection_support.told_the_map_decisions(woke)
     == [
-      game_connection_support.map_tell(request: exchange.TellLifeChanged(
-        unit: game_connection_support.own_address(),
-        alive: True,
-      )),
+      game_connection_support.map_tell(
+        request: connection_exchange.AskGame(exchange.TellLifeChanged(
+          unit: game_connection_support.own_address(),
+          alive: True,
+        )),
+      ),
     ]
     as "Wake Here tells the map True once"
   assert game_connection_support.writes_or_viewer_tells_after_the_map_tell(
@@ -1476,7 +1483,7 @@ pub fn an_entry_at_a_saved_health_of_0_joins_its_map_dead_and_any_other_entry_an
         character: game_connection_support.world_character(),
         saved_health:,
       )
-    let assert AskMap(message: Join(alive:, ..), ..) =
+    let assert AskGame(AskMap(message: Join(alive:, ..), ..)) =
       game_connection_support.ask_request(joining)
       as "the entry asks the map to take the player"
     alive
@@ -1486,7 +1493,7 @@ pub fn an_entry_at_a_saved_health_of_0_joins_its_map_dead_and_any_other_entry_an
   assert join_of(Some(500)) == True && join_of(None) == True
     as "a player saved above 0, or never saved, enters alive"
   let #(_, joining) = game_connection_support.holocrypt_joining()
-  let assert AskMap(message: Join(alive:, ..), ..) =
+  let assert AskGame(AskMap(message: Join(alive:, ..), ..)) =
     game_connection_support.ask_request(joining)
     as "the Holocrypt joins the map again"
   assert alive == True
@@ -1504,12 +1511,12 @@ pub fn a_killing_blow_tells_the_map_the_answer_before_the_death_test() -> Nil {
     list.map(game_connection_support.told_the_map(killed), fn(effect) {
       case effect {
         OwnEffect(step.Tell(
-          request: exchange.TellCreature(
+          request: connection_exchange.AskGame(exchange.TellCreature(
             unit_id:,
             life:,
             payload: map_message.StrikeAnswered(..),
             ..,
-          ),
+          )),
           ..,
         )) ->
           "the answer to creature "
@@ -1517,11 +1524,16 @@ pub fn a_killing_blow_tells_the_map_the_answer_before_the_death_test() -> Nil {
           <> " of life "
           <> int.to_string(life)
         OwnEffect(step.Tell(
-          request: exchange.TellLifeChanged(alive: False, ..),
+          request: connection_exchange.AskGame(exchange.TellLifeChanged(
+            alive: False,
+            ..,
+          )),
           ..,
         )) -> "the death"
-        OwnEffect(step.Tell(request: exchange.TellBroadcast(..), ..)) ->
-          "news for the viewers"
+        OwnEffect(step.Tell(
+          request: connection_exchange.AskGame(exchange.TellBroadcast(..)),
+          ..,
+        )) -> "news for the viewers"
         _ -> "another tell"
       }
     })
