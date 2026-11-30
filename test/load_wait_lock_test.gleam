@@ -112,20 +112,31 @@ pub fn the_holders_lock_makes_the_saves_lock_statement_wait_until_it_is_released
   account_store_support.stop(scene.store)
 }
 
-/// A buy of one Item2 for 100 credits of the 1,000 the character holds, sent to the store; the
-/// answer comes to `reply`.
-fn ask_buy(
+/// The epoch of a login of the character, which takes the character's row lock itself, so it is
+/// made before a hold.
+fn login(
   scene scene: Scene,
   account account: AccountId,
   character_id character_id: Int,
-  reply reply: process.Subject(store.Answer),
-) -> Nil {
+) -> Int {
   let #(epoch, _items) =
     account_store_support.login(
       store: scene.store,
       account:,
       character_id: store.character_id(number: character_id),
     )
+  epoch
+}
+
+/// A buy of one Item2 for 100 credits of the 1,000 the character holds, under the login's
+/// `epoch`, sent to the store; the answer comes to `reply`.
+fn ask_buy(
+  scene scene: Scene,
+  account account: AccountId,
+  character_id character_id: Int,
+  epoch epoch: Int,
+  reply reply: process.Subject(store.Answer),
+) -> Nil {
   let assert Ok(_sent) =
     worker.ask(
       scene.store.name,
@@ -163,10 +174,11 @@ pub fn a_buy_asked_of_the_store_waits_while_the_holder_holds_the_buyers_row_and_
   let scene = scene()
   let #(account, character_id) =
     character(scene:, login_name: "login-1", name: "Ab Cd")
+  let epoch = login(scene:, account:, character_id:)
   let release =
     load_wait_lock.hold(pool: scene.locks, character_ids: [character_id])
   let replies = process.new_subject()
-  ask_buy(scene:, account:, character_id:, reply: replies)
+  ask_buy(scene:, account:, character_id:, epoch:, reply: replies)
   event_wait.until("the buy's statement waits for the holder", fn() {
     assert process.receive(replies, 0) == Error(Nil)
       as "the buy was answered while the holder held the character's row"
@@ -190,9 +202,16 @@ pub fn a_hold_on_the_buyers_rows_leaves_another_characters_ask_answered_at_once_
     character(scene:, login_name: "login-1", name: "Ab Cd")
   let #(other_account, other) =
     character(scene:, login_name: "login-2", name: "Ef Gh")
+  let epoch = login(scene:, account: other_account, character_id: other)
   let release = load_wait_lock.hold(pool: scene.locks, character_ids: [held])
   let replies = process.new_subject()
-  ask_buy(scene:, account: other_account, character_id: other, reply: replies)
+  ask_buy(
+    scene:,
+    account: other_account,
+    character_id: other,
+    epoch:,
+    reply: replies,
+  )
   let answer =
     open_wait.received(
       from: replies,

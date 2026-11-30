@@ -149,10 +149,21 @@ pub fn buy(
   unique_id unique_id: Int,
   quantity quantity: Int,
 ) -> #(Answer, BitArray) {
+  send_buy(game:, unique_id:, quantity:)
+  read_answer(game:, have:)
+}
+
+/// Sends the buy of `quantity` lots of the window's item at its unique id and reads nothing,
+/// for a client that goes on reading its socket while the server answers.
+pub fn send_buy(
+  game game: Game,
+  unique_id unique_id: Int,
+  quantity quantity: Int,
+) -> Nil {
   let assert Ok(body) =
     vendor_purchase.encode(VendorPurchase(unique_id:, quantity:))
     as "0xBE encodes"
-  acted(game:, have:, message_id: vendor_purchase.message_id, body:)
+  game_client.send_world(game:, message_id: vendor_purchase.message_id, body:)
 }
 
 /// Sells `quantity` of the item at the place to the open vendor.
@@ -222,6 +233,11 @@ fn acted(
   body body: BitArray,
 ) -> #(Answer, BitArray) {
   game_client.send_world(game:, message_id:, body:)
+  read_answer(game:, have:)
+}
+
+/// What the server wrote up to its pong, decoded.
+fn read_answer(game game: Game, have have: BitArray) -> #(Answer, BitArray) {
   let #(frames, have) = game_client.read_until_pong(game:, have:, number: 1)
   #(answer_in(frames:), have)
 }

@@ -464,13 +464,7 @@ pub fn main() -> Nil {
             of: set.union(walkers_units, probes_units),
           ),
         ),
-        load_judged.Condition(
-          held: case step_verdict {
-            load_step.Failed(..) -> False
-            load_step.Kept | load_step.ClientsLimited -> True
-          },
-          said: "the step's verdict is " <> load_step.describe(step_verdict),
-        ),
+        load_judged.step_verdict(verdict: step_verdict),
       ],
     )
   list.each(judged.lines, io.println)
