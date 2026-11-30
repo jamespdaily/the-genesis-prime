@@ -553,6 +553,10 @@ pub fn genuine_real_time() -> List(Exception) {
       "starts a node of its own, whose processes cannot take the test's clock",
     ),
     Exception(
+      "test/service_shell_server_time_test.gleam",
+      "checks the server's own time: the node's clock for a stamped message and hooks that do nothing",
+    ),
+    Exception(
       "test/fixed_seed_test.gleam",
       "starts a node of its own, whose connections' seeds the test reads",
     ),

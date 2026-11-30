@@ -46,6 +46,7 @@ import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/report as connection_report
 import genesis_prime/game/connection/unit_sent
 import genesis_prime/game/connection/unit_timer
+import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/start_place.{type Place}
@@ -78,6 +79,29 @@ pub fn take(
 ) -> #(unit_state.State, List(Out)) {
   let #(next, outs) = decided(state:, rules:, now:, input:)
   failed(after: next, outs:)
+}
+
+/// What the unit does after each input it has taken and has not stopped on (the Design of
+/// #1483, D7), in this order: the casts whose persistence stopped holding end
+/// (`casting.persisted`), each creature is told what the casts now hold on it
+/// (`casting.creatures_settled`, with the cast state it compared kept), and the sight is
+/// rechecked (`visibility_check.checked`). The host's `input_settled` runs the same leaves until
+/// the unit is a process; its own function and the unit's own are one.
+pub fn settled(
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  let #(persisted, persisted_outs) =
+    connection_casting.persisted(entered: state, rules:, now:)
+  let #(compared, told) =
+    connection_casting.creatures_settled(entered: persisted)
+  let #(checked, sight) =
+    visibility_check.checked(
+      entered: unit_state.State(..persisted, cast: compared),
+      rules:,
+    )
+  #(checked, list.flatten([persisted_outs, told, sight]))
 }
 
 /// What the unit does with `input`, before an `End` is turned into its last message.
@@ -179,7 +203,7 @@ fn dropped(state state: unit_state.State) -> #(unit_state.State, List(Out)) {
 /// What the unit made, with an `End` of a leaf turned into the unit's last message: what came
 /// before the `End` stands and the unit stops. A unit that has not begun logs the error instead
 /// and sends no message.
-fn failed(
+pub fn failed(
   after after: unit_state.State,
   outs outs: List(Out),
 ) -> #(unit_state.State, List(Out)) {
@@ -191,16 +215,20 @@ fn failed(
           entry.stopped(state: after),
           list.append(before, [out.Log(level: step.LogError, text:)]),
         )
-        Entered | Ended | Stopped -> #(
-          entry.stopped(state: after),
-          list.append(before, [
-            out.ToCharacter(message: character_message.UnitFailed(
-              from: after.address,
-              text:,
-              notice:,
-            )),
-          ]),
-        )
+        Entered | Ended | Stopped -> {
+          let #(reported, report) = unit_state.reported(entered: after)
+          #(
+            entry.stopped(state: reported),
+            list.append(before, [
+              out.ToCharacter(message: character_message.UnitFailed(
+                from: after.address,
+                text:,
+                notice:,
+                report:,
+              )),
+            ]),
+          )
+        }
       }
     #(_, [_, ..]) -> #(after, outs)
   }

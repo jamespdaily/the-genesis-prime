@@ -86,10 +86,11 @@ pub fn outside_the_clock(
     ),
     Outside(
       name: "a pg scope",
-      reason: "OTP's pg keeps group members for the connection and creature registries and holds no timer",
+      reason: "OTP's pg keeps group members for the connection, creature and unit registries and holds no timer",
       matches: fn(member) {
         string.starts_with(member.registered, "connections$")
         || string.starts_with(member.registered, "creatures$")
+        || string.starts_with(member.registered, "units$")
       },
     ),
     Outside(

@@ -37,6 +37,11 @@ pub opaque type WireWriter {
   WireWriter(path: String)
 }
 
+/// The path of the recording's file.
+pub fn path(wire wire: WireWriter) -> String {
+  wire.path
+}
+
 /// Why a recording file could not be made or written.
 pub type WriteError {
   WriteError(path: String, reason: String)

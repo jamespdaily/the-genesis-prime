@@ -51,7 +51,7 @@ pub fn the_servers_own_settings_let_the_tree_restart_3_times_in_10_seconds_test(
     as "the limit the tree's doc comment states, which the settings the server starts with carry into its supervisor"
 }
 
-pub fn the_tree_starts_the_pool_the_store_the_hand_off_sessions_the_world_the_two_subtrees_and_the_closer_last_in_that_order_each_with_its_settings_stated_test() -> Nil {
+pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_world_the_two_subtrees_and_the_closer_last_in_that_order_each_with_its_settings_stated_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = login_support.start(time:)
@@ -60,20 +60,23 @@ pub fn the_tree_starts_the_pool_the_store_the_hand_off_sessions_the_world_the_tw
   let assert Ok(pool) = process.named(pool_name) as "the pool is registered"
   let assert Ok(store) = process.named(settings.store)
     as "the store is registered"
+  let assert Ok(writers) = process.named(settings.writers)
+    as "the writer supervisor is registered"
   let assert Ok(hand_off) = process.named(settings.hand_off)
     as "the hand-off is registered"
   let assert Ok(sessions) = process.named(settings.sessions)
     as "Sessions is registered"
   let children = supervisor_children.in_start_order(started.tree)
-  assert list.take(children, 4) == [pool, store, hand_off, sessions]
-    as "the pool starts first, then the store, the hand-off and Sessions"
-  assert list.length(children) == 8
+  assert list.take(children, 5) == [pool, store, writers, hand_off, sessions]
+    as "the pool starts first, then the store, the writers, the hand-off and Sessions"
+  assert list.length(children) == 9
     as "the world subtree, the login subtree, the game subtree and the closer follow Sessions"
   assert supervisor_flags.read(started.tree)
     == Flags(static_supervisor.OneForOne, 3, 10)
     as "one-for-one, 3 restarts in 10 seconds"
   assert supervisor_children.settings_in_start_order(started.tree)
     == [
+      ChildSettings(restart: Permanent, shutdown_ms: None),
       ChildSettings(restart: Permanent, shutdown_ms: None),
       ChildSettings(restart: Permanent, shutdown_ms: None),
       ChildSettings(restart: Permanent, shutdown_ms: Some(1500)),
@@ -83,20 +86,24 @@ pub fn the_tree_starts_the_pool_the_store_the_hand_off_sessions_the_world_the_tw
       ChildSettings(restart: Permanent, shutdown_ms: None),
       ChildSettings(restart: Permanent, shutdown_ms: Some(5000)),
     ]
-    as "each child is permanent; the pool, the store and the three subtrees are supervisors, the hand-off, Sessions and the closer stop within their own times"
-  let assert [_, _, _, _, world, _, game, _closer] = children
+    as "each child is permanent; the pool, the store, the writers and the three subtrees are supervisors, the hand-off, Sessions and the closer stop within their own times"
+  let assert [_, _, _, _, _, world, _, game, _closer] = children
   let world_children = supervisor_children.in_start_order(world)
   let assert Ok(maps) = process.named(settings.world.maps)
     as "Maps is registered"
   let assert Ok(creature_supervisor) =
     process.named(settings.world.creature_supervisor)
     as "the creature supervisor is registered"
+  let assert Ok(unit_supervisor) = process.named(settings.world.unit_supervisor)
+    as "the unit supervisor is registered"
   let assert Ok(map_supervisor) = process.named(settings.world.map_supervisor)
     as "the map supervisor is registered"
-  let assert [_creature_registry, ..after_the_registry] = world_children
-    as "the world subtree starts with the creatures' registry"
-  assert after_the_registry == [maps, creature_supervisor, map_supervisor]
-    as "the world subtree holds the creature registry, Maps, the creature supervisor, then the map supervisor: the registry starts first, so it stops last"
+  let assert [_creature_registry, _unit_registry, ..after_the_registries] =
+    world_children
+    as "the world subtree starts with the creatures' registry and the units'"
+  assert after_the_registries
+    == [maps, creature_supervisor, unit_supervisor, map_supervisor]
+    as "the world subtree holds the two registries, Maps, the creature supervisor, the unit supervisor, then the map supervisor: the registries start first, so they stop last, and a restart of either, of Maps or of the creature supervisor ends every unit and map"
   assert supervisor_flags.read(world)
     == Flags(static_supervisor.RestForOne, 3, 10)
     as "rest for one, so a restarted registry or Maps, which knows no creature or map, restarts the supervisors after it, and every creature and map ends with it"
@@ -104,10 +111,12 @@ pub fn the_tree_starts_the_pool_the_store_the_hand_off_sessions_the_world_the_tw
     == [
       ChildSettings(restart: Permanent, shutdown_ms: Some(1000)),
       ChildSettings(restart: Permanent, shutdown_ms: Some(1000)),
+      ChildSettings(restart: Permanent, shutdown_ms: Some(1000)),
+      ChildSettings(restart: Permanent, shutdown_ms: None),
       ChildSettings(restart: Permanent, shutdown_ms: None),
       ChildSettings(restart: Permanent, shutdown_ms: None),
     ]
-    as "the creature registry and Maps stop within a second; the creature supervisor and the map supervisor are supervisors"
+    as "the two registries and Maps stop within a second; the creature, unit and map supervisors are supervisors"
   let game_children = supervisor_children.in_start_order(game)
   assert list.length(game_children) == 2
     as "the game subtree holds the registry and the game listener"

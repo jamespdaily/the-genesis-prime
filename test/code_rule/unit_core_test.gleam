@@ -86,6 +86,22 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
       "exchange.",
       variants("src/genesis_prime/unit/exchange.gleam", ["StaySent"]),
     ),
+    // the process: an input of the service shell, then the mail the shell took
+    #(
+      "src/genesis_prime/unit/process.gleam",
+      "step",
+      "step.",
+      list.filter(
+        variants("src/genesis_prime/step.gleam", ["Event", "ServiceEvent"]),
+        fn(variant) { variant != "OwnEvent" },
+      ),
+    ),
+    #(
+      "src/genesis_prime/unit/process.gleam",
+      "input_of",
+      "mail.",
+      variants("src/genesis_prime/unit/mail.gleam", ["Mail"]),
+    ),
   ]
   let breaches =
     list.flat_map(rows, fn(row) {
@@ -168,11 +184,47 @@ pub fn the_unit_never_asks_test() -> Nil {
         // The unit's exchange defines the connection's asks of the map, `AskMap` and
         // `AskMapRun`; it holds no other ask.
         let defined = module == "genesis_prime/unit/exchange" && ask == "AskMap"
-        case string.contains(text, ask) && !defined {
+        // `unit/tell` names the asks of the requests it turns away from the map's messages
+        // (`told_to_the_map`): it asks nothing.
+        let refused =
+          module == "genesis_prime/unit/tell"
+          && { ask == "AskStore" || ask == "AskMap" }
+        case string.contains(text, ask) && !defined && !refused {
           True -> Ok(module <> " says " <> ask)
           False -> Error(Nil)
         }
       })
     })
   assert breaches == []
+}
+
+/// Whether the code of a module (its comment lines left out) says anything about a seed: the
+/// unit's draws come from its start's seed (`UnitStart.seed`), never from the seed of the
+/// script its shell takes, so the shell and the rule of the unit hold no seed at all.
+fn names_a_seed(text text: String) -> Bool {
+  string.split(text, "\n")
+  |> list.any(fn(line) {
+    !string.starts_with(string.trim(line), "//")
+    && string.contains(line, "seed")
+  })
+}
+
+pub fn the_unit_shell_and_rule_read_no_script_seed_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The rule sees a seed where the code says one, and not in a comment.
+  assert names_a_seed(text: "let draws = random.new(seed: script.seed)")
+  assert !names_a_seed(text: "//// the seed comes from the start")
+  // The shell every service runs, the unit's rule and the supervisor that gives the unit its
+  // script (`script_time` takes the clock, the timers and the hooks of a script, no seed).
+  let breaches =
+    list.filter(
+      [
+        "src/genesis_prime/service/shell.gleam",
+        "src/genesis_prime/unit/process.gleam",
+        "src/genesis_prime/unit/supervisor.gleam",
+      ],
+      fn(path) { names_a_seed(text: source.read(path)) },
+    )
+  assert breaches == []
+    as "a draw of the unit comes from the seed of its start whichever script its shell takes"
 }

@@ -86,7 +86,7 @@ fn accepted(
   let #(session, taken) =
     feed(
       Session(state: sts_connection.new(settings), ciphers: None, sequence: 1),
-      step.OwnEvent(step.Accepted(ConnectionId(1), support.peer, seed)),
+      step.OwnEvent(step.Accepted(ConnectionId(1), support.peer, seed, 1)),
     )
   assert support.writes(taken) == [] as "the STS server waits for the client"
   session

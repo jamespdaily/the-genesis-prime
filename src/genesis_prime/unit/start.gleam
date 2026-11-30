@@ -9,6 +9,7 @@ import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/copy.{type Bars, type Quests, type Revisions}
 import genesis_prime/shared/gear.{type Gear}
 import genesis_prime/shared/loadout.{type Loadout}
+import genesis_prime/step.{type ConnectionId}
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
 import genesis_prime/world_map/map_id.{type MapId}
@@ -90,5 +91,21 @@ pub type UnitStart {
     unrelayed_logged: Set(Int),
     /// The seed of the unit's random stream (the Design of #1483, 6.5).
     seed: BitArray,
+  )
+}
+
+/// What the unit supervisor starts one unit process from (the Design of #1483, 4.1, D1 and D6):
+/// the character's start, the map's placement, the connection the unit sends its writes and
+/// its messages for the character to, and the accept ordinal of that connection, by which the
+/// unit's shell finds the script of its player (`connection/script` `Players`): its clock, its
+/// timers and the hooks a replay counts its work with. The unit's draws come from
+/// `start.seed` and never from the script's seed (D13).
+pub type UnitLaunch {
+  UnitLaunch(
+    start: UnitStart,
+    placement: Placement,
+    /// The player's connection, which the unit sends to and watches: its end ends the unit.
+    link: ConnectionId,
+    ordinal: Int,
   )
 }

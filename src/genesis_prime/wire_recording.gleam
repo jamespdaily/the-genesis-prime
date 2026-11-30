@@ -120,6 +120,17 @@ pub type Input {
   Stopping
 }
 
+/// How an ask the shell made ended, without its answer.
+pub fn outcome_taken(outcome outcome: step.Outcome(answer)) -> Outcome {
+  case outcome {
+    step.Answer(..) -> Answer
+    step.NotRunning -> NotRunning
+    step.EndedBeforeAnswer -> EndedBeforeAnswer
+    step.NoAnswerInTime -> NoAnswerInTime
+    step.StoppedWaiting -> StoppedWaiting
+  }
+}
+
 /// Whether two inputs are of one kind, whatever they carry: a replay matches the
 /// input its shell took with the recorded one by kind, and the bytes, the
 /// outcome or the timer's number may differ.

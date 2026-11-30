@@ -150,6 +150,7 @@ fn without_sends(
       | OwnEffect(step.Register(..))
       | OwnEffect(step.Unregister(..))
       | OwnEffect(step.StartCreature(..))
+      | OwnEffect(step.StartUnit(..))
       | OwnEffect(step.StartServiceTimer(..))
       | OwnEffect(step.CancelServiceTimer(..))
       | step.Watch(..)

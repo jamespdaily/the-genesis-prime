@@ -31,7 +31,7 @@ import genesis_prime/login/guid
 import genesis_prime/service
 import genesis_prime/service/shell as service_shell
 import genesis_prime/step.{
-  type Address, type Event, type NoAsk, type QuietServiceInput,
+  type Address, type Event, type NoAsk, type Now, type QuietServiceInput,
   type ServiceEffect, type ServiceEvent, type Step, Asked, CallerId, Connection,
   ConnectionId, Creature, CreatureNotStarted, Effects, Input, Now, OwnEffect,
   OwnEvent, Reply, Rule, Send, ServiceTimerFired, Sessions, Started, Stop,
@@ -39,6 +39,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/step/runtime
 import genesis_prime/store.{AccountId}
+import genesis_prime/wire_recording
 import genesis_prime/world_map/map_id.{MapId}
 import gleam/erlang/atom
 import gleam/erlang/process.{type Pid, type Subject}
@@ -684,6 +685,8 @@ pub fn a_service_found_at_an_address_is_found_there_when_its_first_step_sends_te
             )
             OwnEvent(ServiceTimerFired(..))
             | OwnEvent(CreatureNotStarted(..))
+            | OwnEvent(step.UnitNotStarted(..))
+            | OwnEvent(step.UnitStarted(..))
             | OwnEvent(Asked(..))
             | OwnEvent(Told(..))
             | OwnEvent(step.ServiceAnswered(..))
@@ -725,13 +728,13 @@ pub fn a_service_found_at_an_address_is_found_there_when_its_first_step_sends_te
 // ---- the clock and the timers a service is given ----
 
 /// What a service of the clock rule is asked, and what it answers with.
-type Clocked =
+pub type Clocked =
   QuietServiceInput(clock_rule.Command)
 
 /// A service of the clock rule that takes its time from `time`, tells `sink` each
 /// input it takes that is not an ask, finds a creature's address at `target` and
 /// no other, and starts no creature.
-fn clocked(
+pub fn clocked(
   time time: service_shell.ServiceTime,
   sink sink: Subject(Clocked),
   target target: Pid,
@@ -768,7 +771,7 @@ fn clocked(
 
 /// The next input the service told the test of, waited for without a limit of its
 /// own.
-fn took(sink: Subject(Clocked), what what: String) -> Clocked {
+pub fn took(sink: Subject(Clocked), what what: String) -> Clocked {
   open_wait.received(from: sink, what: what)
 }
 
@@ -799,9 +802,8 @@ pub fn a_service_given_a_time_takes_each_inputs_now_from_it_test() -> Nil {
   let driven = driven_time.new()
   let time =
     service_shell.ServiceTime(
-      clock: fn() { the_clocks_now },
-      node_monotonic_ms: driven_time.service_time(driven).node_monotonic_ms,
-      schedule: driven_time.service_time(driven).schedule,
+      ..driven_time.service_time(driven),
+      clock: fn(_taking) { the_clocks_now },
     )
   let service = clocked(time:, sink:, target:)
   let assert Ok(pid) = process.subject_owner(service)
@@ -904,4 +906,158 @@ pub fn a_cancelled_service_timer_never_fires_test() -> Nil {
     mailbox_support.drain(sink)
     as "only the timer that was not cancelled fired, once"
   Nil
+}
+
+// ---- the kind of each input, and a shell of a player ----
+
+pub fn the_clock_of_a_service_is_told_the_kind_of_each_input_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The kinds `script.Clock` documents: the first input of a process is its own start
+  // (`Accepted`), a message from another process is `Woken`, a timer is `TimerFired` with its
+  // number, the end of a watch is `WatchEnded`, and the stop is `Stopping`; an ask's outcome
+  // is `Answered` with how it ended; a start's outcome is `Woken` (the supervisor told it).
+  let events = [
+    #(OwnEvent(Started), wire_recording.Accepted),
+    #(
+      OwnEvent(Asked(caller: CallerId(1), message: clock_rule.Report)),
+      wire_recording.Woken,
+    ),
+    #(OwnEvent(Told(message: clock_rule.Report)), wire_recording.Woken),
+    #(
+      OwnEvent(ServiceTimerFired(timer: TimerId(3))),
+      wire_recording.TimerFired(timer: 3),
+    ),
+    #(
+      OwnEvent(CreatureNotStarted(watch: WatchId(1), reason: "no")),
+      wire_recording.Woken,
+    ),
+    #(OwnEvent(step.UnitStarted(watch: WatchId(1))), wire_recording.Woken),
+    #(
+      OwnEvent(step.UnitNotStarted(watch: WatchId(1), reason: "no")),
+      wire_recording.Woken,
+    ),
+    #(
+      OwnEvent(step.ServiceAnswered(
+        ask: step.AskId(1),
+        outcome: step.NotRunning,
+      )),
+      wire_recording.Answered(outcome: wire_recording.NotRunning),
+    ),
+    #(
+      OwnEvent(step.ServiceAnswered(
+        ask: step.AskId(1),
+        outcome: step.Answer(Nil),
+      )),
+      wire_recording.Answered(outcome: wire_recording.Answer),
+    ),
+    #(WatchEnded(watch: WatchId(1)), wire_recording.WatchEnded),
+    #(Stopping(deadline_ms: 5), wire_recording.Stopping),
+  ]
+  list.each(events, fn(row) {
+    assert service_shell.input_kind(row.0) == row.1
+  })
+  // And the shell tells its clock that kind at each call.
+  let kinds = process.new_subject()
+  let target = process.spawn_unlinked(process.sleep_forever)
+  let driven = driven_time.new()
+  let time =
+    service_shell.ServiceTime(
+      ..driven_time.service_time(driven),
+      clock: fn(taking) {
+        process.send(kinds, taking)
+        the_clocks_now
+      },
+    )
+  let sink = process.new_subject()
+  let service = clocked(time:, sink:, target:)
+  let assert Ok(pid) = process.subject_owner(service)
+  process.unlink(pid)
+  let _first = took(sink, what: "the first input")
+  let _answer = asked(service, command: clock_rule.Report)
+  let assert Ok(_sent) = service.tell_subject(service, clock_rule.Report)
+  let _told = took(sink, what: "the tell")
+  let _answer =
+    asked(service, command: clock_rule.StartTimer(timer: 1, after_ms: 0))
+  driven_time.advance(time: driven, ms: 0)
+  let _fired = took(sink, what: "the timer's firing")
+  let _answer =
+    asked(
+      service,
+      command: clock_rule.StartCreatureAs(
+        watch: 5,
+        creature: service_shell_creature_test.a_creature(),
+      ),
+    )
+  let _unstarted = took(sink, what: "the creature that did not start")
+  let _answer =
+    asked(service, command: clock_rule.WatchAddress(watch: 6, target: Sessions))
+  let _ended = took(sink, what: "the end of a watch of no process")
+  process.send_abnormal_exit(pid, runtime.Shutdown)
+  let _stopped = took(sink, what: "the stop")
+  assert mailbox_support.drain(kinds)
+    == [
+      wire_recording.Accepted,
+      wire_recording.Woken,
+      wire_recording.Woken,
+      wire_recording.Woken,
+      wire_recording.TimerFired(timer: 1),
+      wire_recording.Woken,
+      wire_recording.Woken,
+      wire_recording.Woken,
+      wire_recording.WatchEnded,
+      wire_recording.Stopping,
+    ]
+    as "the clock was told each input's kind: start, ask, tell, ask, timer, ask, creature not started, ask, watch end, stop"
+}
+
+/// What a shell's time hooks were called with, in the order of the calls.
+type Hook {
+  Caused(stamp: Now)
+  Dispatched
+  Finished
+}
+
+pub fn a_message_between_a_players_shells_carries_the_stamp_and_the_receiver_takes_the_time_the_script_gives_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let hooks = process.new_subject()
+  let stamp = Now(monotonic_ms: 7, filetime: 700)
+  let given = Now(monotonic_ms: 9, filetime: 900)
+  let target = process.spawn_unlinked(process.sleep_forever)
+  let time =
+    service_shell.ServiceTime(
+      ..driven_time.service_time(driven_time.new()),
+      caused: fn(stamped) {
+        process.send(hooks, Caused(stamp: stamped))
+        given
+      },
+      dispatched: fn() { process.send(hooks, Dispatched) },
+      finished: fn() { process.send(hooks, Finished) },
+    )
+  let sink = process.new_subject()
+  let service = clocked(time:, sink:, target:)
+  let assert Ok(pid) = process.subject_owner(service)
+  process.unlink(pid)
+  let _first = took(sink, what: "the first input")
+  assert open_wait.received(from: hooks, what: "the first step's end")
+    == Finished
+    as "a step's end is told to the script as finished"
+  process.send(
+    service,
+    service.TellStamped(
+      message: clock_rule.SendToConnection(connection: 5),
+      stamp:,
+    ),
+  )
+  let _sent = took(sink, what: "the message the step sent")
+  let Input(now:, event:) = took(sink, what: "the stamped tell")
+  assert event == OwnEvent(Told(message: clock_rule.SendToConnection(5)))
+  assert now == given
+    as "the input a stamped tell caused is taken at the time the script gives the stamp"
+  assert [
+      open_wait.received(from: hooks, what: "the stamped take"),
+      open_wait.received(from: hooks, what: "the send to the connection"),
+      open_wait.received(from: hooks, what: "the step's end"),
+    ]
+    == [Caused(stamp:), Dispatched, Finished]
+    as "the shell took the stamp, then counted the message it sent a peer, then ended its step"
 }

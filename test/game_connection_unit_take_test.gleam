@@ -20,6 +20,7 @@ import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/shared/after_save
 import genesis_prime/shared/chat_tell.{Speaker}
 import genesis_prime/shared/copy
+import genesis_prime/shared/unit_report
 import genesis_prime/step.{ConnectionId, Now}
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/mail as unit_mail
@@ -30,6 +31,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import map_support
 import owned_test
+import player_life_support
 import world_entry_support
 
 fn a_player() -> #(character.State, unit_state.State) {
@@ -286,6 +288,11 @@ pub fn the_link_telling_that_a_foreign_unit_ended_is_carried_out_test() -> Nil {
         from: foreign,
         text: "a fault",
         notice: None,
+        report: unit_report.Report(
+          revision: 1,
+          place: player_life_support.place(),
+          health: None,
+        ),
       ),
     )
     as "a foreign unit's end is dropped by the character"

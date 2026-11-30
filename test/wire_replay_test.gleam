@@ -1467,6 +1467,8 @@ pub fn a_recorded_answer_taken_before_the_work_read_k_caused_does_not_change_tha
         let own = work.script().caused(work.stamp)
         work.script().dispatched()
         let chained = work.link.caused(work.stamp)
+        // The link's step that took the message ends, as the real link's shell ends it.
+        work.link.finished()
         process.send(times, #(own, chained))
         work.script().finished()
         state
@@ -1935,4 +1937,73 @@ pub fn a_timer_a_shell_starts_fires_at_its_recorded_line_and_is_taken_as_that_ki
   assert open_wait.received(from: fired, what: "the timer's firing")
     == #(step.TimerId(9), support.now_at(4))
     as "the firing reached the stand-in, which took the time of line 4"
+}
+
+/// The replay's scripts, with the link's `schedule` also asking the table, once the timer is
+/// started and before the step ends, whether the client's wait for quiet would end, and
+/// telling `seen` the table's answer.
+fn asking_quiet_in_the_step(
+  replay replay: wire_replay.Replay,
+  seen seen: process.Subject(
+    Result(Result(Nil, replay_table.Mismatch), replay_table.Unanswered),
+  ),
+) -> script.Scripts {
+  fn() {
+    use issued <- result.map(replay.scripts())
+    script.Issued(
+      ..issued,
+      script: script.Script(
+        ..issued.script,
+        schedule: fn(subject, timer, reference, after_ms) {
+          let cancel =
+            issued.script.schedule(subject, timer, reference, after_ms)
+          process.send(
+            seen,
+            replay_table.await_quiet(
+              table: process.named_subject(replay.table.name),
+              connection: support.rule_recording_file(),
+              within_ms: 100,
+            ),
+          )
+          cancel
+        },
+      ),
+    )
+  }
+}
+
+pub fn the_client_does_not_fire_a_timer_while_the_link_is_between_its_clock_call_and_its_dispatch_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // The link starts timer 5 in the step of line 2; the client's next action is to fire it
+  // (line 3), which it does only once the work between the player's shells has ended. The
+  // link is in its step (its clock was called for line 2, its step has not ended) when it
+  // starts the timer, so the table must not say quiet.
+  support.write(folder:, connections: one(), steps: [
+    support.In(0, support.now_at(1), Accepted),
+    support.In(
+      0,
+      support.now_at(2),
+      Read(command(letter: replay_rule.timer_command, n: 5, milliseconds: 1000)),
+    ),
+    support.In(0, support.now_at(3), TimerFired(timer: 5)),
+    support.Out(0, record(replay_rule.timer_fired, 5)),
+    support.In(0, support.now_at(4), PeerClosed),
+    support.Closed(0, Client),
+  ])
+  let seen = process.new_subject()
+  assert support.run_scripted(
+      folder:,
+      rule: replay_rule.rule(),
+      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      with: fn(builder) { builder },
+      actions: wire_replay.plan,
+      scripts: asking_quiet_in_the_step(_, seen:),
+      after_start: fn(_server, _replay) { Nil },
+    ).0
+    == Ok(Nil)
+    as "the client fired the timer once the link's step had ended, and the session replayed"
+  assert open_wait.received(from: seen, what: "the table's answer to the wait")
+    == Error(replay_table.NotInTime)
+    as "while the link was in its step, the client's wait for quiet did not end"
 }

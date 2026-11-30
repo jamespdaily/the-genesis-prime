@@ -24,6 +24,7 @@ import character_tables
 import driven_time
 import event_wait
 import genesis_prime/connection/registry.{type Registry}
+import genesis_prime/connection/script
 import genesis_prime/group_registry
 import genesis_prime/map/message as map_message
 import genesis_prime/server
@@ -31,6 +32,9 @@ import genesis_prime/service
 import genesis_prime/service/shell.{type ServiceTime} as service_shell
 import genesis_prime/step.{type Address, Connection, ConnectionId}
 import genesis_prime/store.{type Character}
+import genesis_prime/unit/registry as unit_registry
+import genesis_prime/unit/start.{UnitLaunch}
+import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/map_id.{type MapId, MapId}
 import genesis_prime/world_map/registry.{type MapProcess} as world_map_registry
@@ -44,6 +48,7 @@ import open_wait
 import owned_test
 import place_support
 import spawn_support
+import world_entry_support
 
 /// The world supervisor as the server builds it, with the names it was built
 /// with, a registry the maps find their players' connections in, and, when the
@@ -54,6 +59,8 @@ type World {
     maps: Name(world_map_registry.Message),
     map_supervisor: Name(world_map_registry.MapSupervisor),
     registry: Registry(Nil),
+    units: unit_registry.UnitRegistry,
+    unit_supervisor: Name(unit_supervisor.UnitSupervisor),
   )
 }
 
@@ -78,6 +85,8 @@ fn start_world_on(
 ) -> World {
   let maps_name = process.new_name("maps")
   let map_supervisor_name = process.new_name("map_supervisor")
+  let units = unit_registry.new()
+  let unit_supervisor_name = process.new_name("unit_supervisor")
   let scope = registry.new()
   let world =
     server.World(
@@ -90,6 +99,10 @@ fn start_world_on(
       map_tells: group_registry.new(label: "map_tells"),
       creature_supervisor: process.new_name("creature_supervisor"),
       creature_shutdown_ms: 1000,
+      units:,
+      unit_supervisor: unit_supervisor_name,
+      unit_shutdown_ms: 1000,
+      unit_entry_deadline_ms: 60_000,
       idle_stop_ms: 60_000,
       sweep_ms: 10_000,
       spawns: spawn_support.key_without_spawns(),
@@ -106,6 +119,9 @@ fn start_world_on(
       realm_id: 1,
       tables: character_tables.shared(),
       reach: service.watch_only(locate: locate(scope, _)),
+      unit_rules: world_entry_support.unit_rules(),
+      players: script.operating_system_player,
+      unit_reach: service.watch_only(locate: locate(scope, _)),
     )
     |> supervisor.start
     as "the world tree started"
@@ -116,6 +132,8 @@ fn start_world_on(
     maps: maps_name,
     map_supervisor: map_supervisor_name,
     registry: scope,
+    units:,
+    unit_supervisor: unit_supervisor_name,
   )
 }
 
@@ -446,6 +464,51 @@ pub fn a_restart_of_maps_ends_every_map_and_the_map_supervisor_restarts_with_it_
   let again = started(world, ship)
   assert again.pid != first.pid && again.incarnation != first.incarnation
     as "rest_for_one: the map supervisor restarted with Maps, so every map ended, and a registry that lost its list never starts a second copy of a running map"
+}
+
+pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let world = start_driven_world(time:)
+  let first = started(world, ship)
+  let #(start, placement) =
+    world_entry_support.start_inputs(class_id: 4, level: 1)
+  let launch = UnitLaunch(start:, placement:, link: ConnectionId(7), ordinal: 1)
+  // The unit watches its player's connection, so one is there.
+  let _host = connection(world, 7)
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.unit_supervisor, launch:)
+  let assert Ok(unit) = unit_registry.find(world.units, placement.address)
+    as "the unit joined its address"
+  let assert Ok(maps_pid) = process.named(world.maps) as "Maps is registered"
+  let assert Ok(unit_supervisor_pid) = process.named(world.unit_supervisor)
+    as "the unit supervisor is registered"
+  let assert Ok(units_pid) =
+    group_registry.process(unit_registry.scope(world.units))
+    as "the unit registry's scope is running"
+  let unit_ended = process.monitor(unit)
+  let map_ended = process.monitor(first.pid)
+  process.kill(units_pid)
+  let _reason =
+    ask_support.ended(
+      watched: unit_ended,
+      what: "the unit to end with the unit registry",
+    )
+  let _reason =
+    ask_support.ended(
+      watched: map_ended,
+      what: "the map run to end with the unit registry",
+    )
+  let _new_supervisor =
+    ask_support.await_new_pid(
+      name: world.unit_supervisor,
+      not: unit_supervisor_pid,
+    )
+  let _new_maps = ask_support.await_new_pid(name: world.maps, not: maps_pid)
+  assert unit_registry.find(world.units, placement.address) == Error(Nil)
+    as "the restarted registry holds no unit: rest_for_one ended the unit and the map that held its stay"
+  let again = started(world, ship)
+  assert again.pid != first.pid as "the world serves a new run of the map"
 }
 
 // ---- the typed find and the ask of a run ----

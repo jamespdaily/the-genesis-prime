@@ -234,6 +234,7 @@ pub fn a_creature_starting_where_a_ready_player_stands_in_its_ring_is_sent_one_a
           }
         step.OwnEffect(step.Reply(..))
         | step.OwnEffect(step.Register(..))
+        | step.OwnEffect(step.StartUnit(..))
         | step.OwnEffect(step.Unregister(..))
         | step.OwnEffect(step.StartServiceTimer(..))
         | step.OwnEffect(step.CancelServiceTimer(..))

@@ -888,8 +888,11 @@ pub fn step(
     WatchEnded(watch:) if watch == run_watch -> #(state, Effects([Stop]))
     WatchEnded(..) ->
       panic as "a creature watches only its map's run: a watch that ended is not the run's"
-    OwnEvent(Asked(..)) | OwnEvent(CreatureNotStarted(..)) ->
-      panic as "a creature is told, and starts no creature"
+    OwnEvent(Asked(..))
+    | OwnEvent(CreatureNotStarted(..))
+    | OwnEvent(step.UnitNotStarted(..))
+    | OwnEvent(step.UnitStarted(..)) ->
+      panic as "a creature is told, and starts no creature and no unit"
   }
 }
 

@@ -156,10 +156,6 @@ fn mind_burst_with_gate(gate gate: prerequisite.Prerequisite) -> Spell {
   )
 }
 
-fn in_combat_gate() -> prerequisite.Prerequisite {
-  prerequisite_support.single(id: 903, condition: #(28, 1, 0, 0))
-}
-
 /// Every effect of a press of Mind Burst by an Esper holding `points` in combat, its
 /// go answered by a round that struck nobody, taking these rolls.
 fn pressed_and_gone(
@@ -191,7 +187,7 @@ fn pressed_and_gone(
 
 pub fn proxy_135961_starts_its_spell_only_at_5_points_test() -> Nil {
   use <- owned_test.run(60_000)
-  let spell = mind_burst_with_gate(gate: in_combat_gate())
+  let spell = mind_burst_with_gate(gate: support.in_combat())
   let crit_buff_started = fn(points) {
     list.count(
       started(effects: pressed_and_gone(spell:, points:, rolls: [])),
@@ -204,7 +200,7 @@ pub fn proxy_135961_starts_its_spell_only_at_5_points_test() -> Nil {
 
 pub fn proxy_230116_starts_its_spell_at_3_points_and_more_behind_its_gate_test() -> Nil {
   use <- owned_test.run(60_000)
-  let spell = mind_burst_with_gate(gate: in_combat_gate())
+  let spell = mind_burst_with_gate(gate: support.in_combat())
   let rune_started = fn(points) {
     list.count(
       started(effects: pressed_and_gone(spell:, points:, rolls: [])),

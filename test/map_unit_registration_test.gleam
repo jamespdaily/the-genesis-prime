@@ -30,7 +30,8 @@ fn kinds(taken: QuietServiceStep(map_message.Outgoing)) -> List(String) {
         member: step.Connection(_),
       )) -> "Register"
       step.OwnEffect(step.Register(..)) -> "Register of another kind"
-      step.OwnEffect(step.Unregister(..)) -> "Unregister"
+      step.OwnEffect(step.StartUnit(..))
+      | step.OwnEffect(step.Unregister(..)) -> "Unregister"
       step.Watch(target: step.Unit(_), ..) -> "Watch"
       step.Watch(..) -> "Watch of another kind"
       step.Unwatch(..) -> "Unwatch"

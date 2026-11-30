@@ -124,6 +124,8 @@ pub fn step(
     OwnEvent(Told(..))
     | OwnEvent(ServiceTimerFired(..))
     | OwnEvent(step.CreatureNotStarted(..))
+    | OwnEvent(step.UnitNotStarted(..))
+    | OwnEvent(step.UnitStarted(..))
     | WatchEnded(..) -> #(state, Effects([]))
     Stopping(..) -> #(state, Effects([Stop]))
   }

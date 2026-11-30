@@ -328,11 +328,14 @@ fn big_write_rule() -> HelloRule {
 fn accept() -> #(hello_rule.State, ConnectionStep(Nil)) {
   take(
     hello_rule.new(hello_rule.Settings(hello: hello())),
-    OwnEvent(
-      Accepted(ConnectionId(1), Peer(address: "127.0.0.1", port: 1), <<
+    OwnEvent(Accepted(
+      ConnectionId(1),
+      Peer(address: "127.0.0.1", port: 1),
+      <<
         0:size(256),
-      >>),
-    ),
+      >>,
+      1,
+    )),
   )
 }
 

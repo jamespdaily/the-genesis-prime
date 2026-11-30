@@ -54,7 +54,7 @@ import genesis_prime/connection/script.{
   type Elapsed, type Players, type Script, type Scripts, Elapsed, Issued, Script,
 }
 import genesis_prime/seed.{type Seed}
-import genesis_prime/service/shell.{type ServiceTime, ServiceTime}
+import genesis_prime/service/shell.{type ServiceTime}
 import genesis_prime/step.{type Now, type TimerId, Now}
 import genesis_prime/step/runtime
 import genesis_prime/step/timer
@@ -367,12 +367,8 @@ fn script_of(
 /// shell given it reads this clock for each input and starts its timers here, so
 /// one `Time` drives a listener's connections and its services.
 pub fn service_time(time: Time) -> ServiceTime {
-  ServiceTime(
-    clock: fn() { read(time) },
-    node_monotonic_ms: fn(_now) { runtime.monotonic_ms() },
-    schedule: fn(subject, timer, reference, after_ms) {
-      started(time:, subject:, timer:, reference:, after_ms:)
-    },
+  shell.script_time(
+    script_of(time:, seed: seed.from_system(), next_read: fn() { None }),
   )
 }
 

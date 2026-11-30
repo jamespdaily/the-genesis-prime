@@ -1,6 +1,7 @@
 //// What the tests of a recorder share: a folder of its own under `build/`, the
 //// wire recording read back from it, and a recorder that writes into it.
 
+import genesis_prime/seed.{type Seed}
 import genesis_prime/wire_recording/recorder.{type WireRecorder}
 import gleam/bit_array
 import gleam/crypto
@@ -67,6 +68,13 @@ pub fn wire_text_in(folder: String) -> String {
 /// made for and with no table digest and no realm.
 pub fn wire_recorder(folder folder: String) -> WireRecorder {
   recorder.new(folder:, client_build: 16_042, tables_digest: None, realm: None)
+}
+
+/// The seed of `counting_seed_bytes`.
+pub fn counting_seed() -> Seed {
+  let assert Ok(counting) = seed.from_bytes(counting_seed_bytes())
+    as "32 bytes are a seed"
+  counting
 }
 
 /// 32 bytes counting up from 0: a seed whose every byte is different.

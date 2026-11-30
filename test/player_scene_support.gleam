@@ -58,6 +58,7 @@ import genesis_prime/store.{type Character, Character}
 import genesis_prime/table/id.{ClassId}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/exchange.{type Answer, type Message}
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/world_map/map
 import genesis_prime/world_map/unit_address
 import gleam/dict.{type Dict}
@@ -184,6 +185,7 @@ pub fn enter(
             ConnectionId(connection),
             support.peer,
             support.seed(1),
+            1,
           )),
         ).0
       connection_support.in_select_from(accepted)
@@ -589,7 +591,7 @@ fn tells_of_the_connection(
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(to: step.Map(..), request:)) ->
-        tell_route.told_to_the_map(request:)
+        unit_tell.told_to_the_map(request:)
         |> result.map(fn(message) {
           order_explorer.Mail(
             to: MapProcess,

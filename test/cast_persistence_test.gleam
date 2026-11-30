@@ -38,9 +38,7 @@ import genesis_prime/shared/class_resource
 import genesis_prime/shared/lasting.{LastingRow}
 import genesis_prime/shared/lasts
 import genesis_prime/shared/prerequisite.{type Prerequisite}
-import genesis_prime/shared/spell_plan.{
-  type Spell, Always, KeepsStealth, Spell, StealthRow,
-}
+import genesis_prime/shared/spell_plan.{type Spell, Always, Spell}
 import genesis_prime/shared/spend
 import genesis_prime/shared/ticking.{Schedule, Ticks}
 import genesis_prime/shared/unit_news.{CastFinished}
@@ -64,11 +62,6 @@ const bag_of_base_1 = 8
 const bag_of_base_2 = 10
 
 const bag_of_base_3 = 11
-
-/// Prerequisite 903, type 28 comparison 1: the caster in combat.
-fn in_combat() -> Prerequisite {
-  prerequisites.single(id: 903, condition: #(28, 1, 0, 0))
-}
 
 fn persisted(
   state state: State,
@@ -203,7 +196,7 @@ pub fn a_lingering_casts_nodes_end_timer_is_cancelled_when_its_persistence_ends_
   use <- owned_test.run(5000)
   let plans =
     support.plans_of([
-      lingering_for_a_minute(caster_persistence: Some(in_combat())),
+      lingering_for_a_minute(caster_persistence: Some(support.in_combat())),
     ])
   let #(state, pressed) =
     support.press_by(
@@ -231,7 +224,7 @@ pub fn a_live_cast_whose_persistence_ends_clears_the_current_cast_cancels_its_go
   let plans =
     support.plans_of([
       casting_for_a_second(
-        caster_persistence: Some(in_combat()),
+        caster_persistence: Some(support.in_combat()),
         target_persistence: None,
       ),
       support.child(spell4_id: 5001, base: 1),
@@ -321,7 +314,7 @@ pub fn a_target_persistence_on_a_cast_whose_primary_target_is_a_creature_is_not_
     Spell(
       ..casting_for_a_second(
         caster_persistence: None,
-        target_persistence: Some(in_combat()),
+        target_persistence: Some(support.in_combat()),
       ),
       spell4_id: id.Spell4Id(7005),
     )
@@ -397,7 +390,7 @@ pub fn a_target_persistence_on_a_cast_the_caster_is_the_target_of_ends_it_with_2
     support.plans_of([
       casting_for_a_second(
         caster_persistence: None,
-        target_persistence: Some(in_combat()),
+        target_persistence: Some(support.in_combat()),
       ),
     ])
   let #(state, pressed) =
@@ -420,8 +413,8 @@ pub fn a_target_persistence_on_a_cast_the_caster_is_the_target_of_ends_it_with_2
   let both =
     support.plans_of([
       casting_for_a_second(
-        caster_persistence: Some(in_combat()),
-        target_persistence: Some(in_combat()),
+        caster_persistence: Some(support.in_combat()),
+        target_persistence: Some(support.in_combat()),
       ),
     ])
   let #(state, pressed) =
@@ -451,13 +444,13 @@ pub fn two_casts_whose_persistence_fails_in_one_input_end_in_cast_id_order_test(
     Spell(
       ..support.child(spell4_id: 7010, base: 1),
       cast_time_ms: 1000,
-      caster_persistence: Some(in_combat()),
+      caster_persistence: Some(support.in_combat()),
     )
   let second_spell =
     Spell(
       ..support.child(spell4_id: 7011, base: 3),
       cast_time_ms: 1000,
-      caster_persistence: Some(in_combat()),
+      caster_persistence: Some(support.in_combat()),
     )
   let plans = support.plans_of([first_spell, second_spell])
   let fighting = support.caster_in_combat(in_combat: True)
@@ -499,7 +492,7 @@ pub fn a_cast_whose_type_15_persistence_names_another_casts_spell_ends_in_the_sa
     Spell(
       ..support.child(spell4_id: 7021, base: 3),
       cast_time_ms: 1000,
-      caster_persistence: Some(in_combat()),
+      caster_persistence: Some(support.in_combat()),
     )
   let spell_a =
     Spell(
@@ -650,24 +643,7 @@ pub fn no_level_1_ability_casts_empowering_probes_or_holds_a_group_704_cast_test
 
 pub fn an_ended_casts_stealth_source_drops_and_stealth_changed_comes_last_test() -> Nil {
   use <- owned_test.run(5000)
-  let hiding =
-    support.with_effects(
-      spell: Spell(
-        ..support.child(spell4_id: 7030, base: 3),
-        stealth_change: KeepsStealth,
-        caster_persistence: Some(in_combat()),
-      ),
-      kinds: [
-        spell_plan.StealthEffect(StealthRow(
-          effect_id: Spell4EffectsId(83_834),
-          phase_flags: -1,
-          breaks: spell_plan.BrokenByDamage,
-          row: LastingRow(delay_ms: 0, lasts: lasts.UntilRemoved),
-          condition: Always,
-          tag: spend.always,
-        )),
-      ],
-    )
+  let hiding = support.hiding_while_in_combat()
   let plans = support.plans_of([hiding])
   let #(state, pressed) =
     support.press_by(
@@ -700,7 +676,7 @@ pub fn the_base_cast_of_an_open_charge_ends_with_its_threshold_test() -> Nil {
   let charged_shot =
     Spell(
       ..support.ability(base: 20_684),
-      caster_persistence: Some(in_combat()),
+      caster_persistence: Some(support.in_combat()),
     )
   let plans = support.plans_of([charged_shot])
   let fighting = support.caster_in_combat(in_combat: True)
@@ -748,7 +724,7 @@ pub fn a_caster_that_left_or_died_has_no_cast_left_for_the_check_to_end_test() -
   let plans =
     support.plans_of([
       casting_for_a_second(
-        caster_persistence: Some(in_combat()),
+        caster_persistence: Some(support.in_combat()),
         target_persistence: None,
       ),
     ])
@@ -798,7 +774,7 @@ pub fn a_held_key_whose_cast_the_persistence_ended_casts_again_at_once_test() ->
   let plans =
     support.plans_of([
       casting_for_a_second(
-        caster_persistence: Some(in_combat()),
+        caster_persistence: Some(support.in_combat()),
         target_persistence: None,
       ),
     ])
@@ -934,7 +910,11 @@ pub fn a_periodic_proxys_own_persistence_ends_its_cast_in_the_input_that_breaks_
   let idle = support.caster_in_combat(in_combat: False)
   let persisting =
     support.plans_of([
-      periodic_holder(spell4_id: 7021, base: 3, persistence: Some(in_combat())),
+      periodic_holder(
+        spell4_id: 7021,
+        base: 3,
+        persistence: Some(support.in_combat()),
+      ),
     ])
   let #(state, pressed) = pressed_periodic(plans: persisting, caster: fighting)
   let cast_id = support.pressed_id(effects: pressed)
@@ -970,9 +950,9 @@ pub fn a_periodic_proxys_own_persistence_ends_its_cast_in_the_input_that_breaks_
         ..periodic_holder(
           spell4_id: 7021,
           base: 3,
-          persistence: Some(in_combat()),
+          persistence: Some(support.in_combat()),
         ),
-        caster_persistence: Some(in_combat()),
+        caster_persistence: Some(support.in_combat()),
       ),
     ])
   let #(state, pressed) = pressed_periodic(plans: both, caster: fighting)

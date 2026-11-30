@@ -300,6 +300,7 @@ pub fn accepted(
       ConnectionId(1),
       support.peer,
       support.seed(1),
+      1,
     )),
   )
 }

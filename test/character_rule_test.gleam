@@ -4168,7 +4168,16 @@ pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
   let #(entered, rules) = a_player_with(quests: [])
   let unit = entered.unit.address
   let failed = fn(notice) {
-    character_message.UnitFailed(from: unit, text: "the unit failed", notice:)
+    character_message.UnitFailed(
+      from: unit,
+      text: "the unit failed",
+      notice:,
+      report: the_unit_reports(
+        revision: 1,
+        at: movement.place(state: entered.unit.movement),
+        health: 100,
+      ),
+    )
   }
   // `end_for` writes no notice (`state.gleam`); a copy the unit cannot take tells the client
   // reason 8 and the character's step is undone (`take.gleam` `copied`).
@@ -4191,6 +4200,11 @@ pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
         from: map_support.address(number: 99),
         text: "x",
         notice: None,
+        report: the_unit_reports(
+          revision: 1,
+          at: movement.place(state: entered.unit.movement),
+          health: 100,
+        ),
       ),
     ),
     #("after a terminal message", [unit_ended(unit)], failed(None)),
@@ -4287,4 +4301,73 @@ pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second
     Ask(request: store.Move(store.SavePlace(place:, ..)), ..),
   ] = outs
   assert place == there as "the report held, which is newer, is the one saved"
+}
+
+pub fn a_unit_failed_message_is_saved_with_its_report_as_a_maps_end_is_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let there = moved_to(place: entered.unit.entered_at, x: 100.0)
+  let last = the_unit_reports(revision: 5, at: there, health: 70)
+  // A pull is out when the unit fails: its failure answers it, as a map's end does, and the
+  // report it carries is the one the character holds when the connection ends.
+  let #(pulling, _) =
+    steps(state: entered.character, rules:, messages: [periodic_save])
+  let #(after, outs) =
+    steps(state: pulling, rules:, messages: [
+      character_message.UnitFailed(
+        from: unit,
+        text: "the unit failed",
+        notice: None,
+        report: last,
+      ),
+    ])
+  assert deadlines_cancelled(outs:) == [1]
+    as "the pull is answered: its deadline is cancelled"
+  assert after.report == Some(last) && after.pulling == None
+    as "the report of the failure is held and no pull is out"
+  assert list.last(outs)
+    == Ok(character_rule.Fails(text: "the unit failed", notice: None))
+    as "the connection ends as a failure does, after the report is taken"
+  // With no pull out the report is only held.
+  let #(after, outs) =
+    steps(state: entered.character, rules:, messages: [
+      character_message.UnitFailed(
+        from: unit,
+        text: "the unit failed",
+        notice: None,
+        report: last,
+      ),
+    ])
+  assert after.report == Some(last) as "with no pull out the report is held"
+  assert deadlines_cancelled(outs:) == []
+}
+
+/// A unit that sent its last message answers no pull, so the connection's end saves the place
+/// the failure's report carried: the save asks the store with it at once, and no pull is sent to
+/// the unit or waits for a deadline.
+pub fn a_unit_that_fails_leaves_the_place_it_last_stood_at_to_be_saved_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let there = moved_to(place: entered.unit.entered_at, x: 100.0)
+  let last = the_unit_reports(revision: 5, at: there, health: 70)
+  let #(failed, _) =
+    steps(state: entered.character, rules:, messages: [
+      character_message.UnitFailed(
+        from: unit,
+        text: "the unit failed",
+        notice: None,
+        report: last,
+      ),
+    ])
+  let #(after, outs) =
+    steps(state: failed, rules:, messages: [
+      character_message.Save(then: after_save.Leaving(notice: None)),
+    ])
+  let assert [Ask(request: store.Move(store.SavePlace(place:, ..)), ..)] = outs
+    as "the pull is answered from the held report: one save, no pull to the unit"
+  assert place == there as "the place the unit last stood at is the one saved"
+  assert after.pulling == None && after.pull_counter == failed.pull_counter
+    as "no pull is out and none was counted"
 }

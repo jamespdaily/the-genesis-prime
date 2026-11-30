@@ -69,6 +69,11 @@ pub fn supervised(scope scope: Scope(message)) -> ChildSpecification(Nil) {
   |> supervision.timeout(ms: shutdown_ms)
 }
 
+/// The scope's own process, or `Error(Nil)` while none runs under its name.
+pub fn process(scope scope: Scope(message)) -> Result(Pid, Nil) {
+  process.named(scope.name)
+}
+
 /// Makes the process a member of the group at `group`; a process that is a member
 /// already stays one, so a group holds it once.
 pub fn join(

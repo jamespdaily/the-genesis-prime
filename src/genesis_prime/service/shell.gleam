@@ -35,28 +35,42 @@
 ////   **Unwatch** drops the monitor and flushes its DOWN, and does nothing for an id not open.
 //// - **A restart** drops the process's watches and timers; a rule opens what it needs again.
 //// - **StartCreature** has `reach` start it and watches it; failure is `CreatureNotStarted`.
+//// - **StartUnit** is the same for a unit, watched as `Unit(address)`, but it ends its step: the
+////   outcome, `UnitStarted` or `UnitNotStarted`, is the next input, and the rule publishes the unit
+////   only in the step that takes `UnitStarted`. An effect after it in its step ends the process.
+//// - **A `TellStamped`** is a tell from a shell of the same player: the input's time is what
+////   the player's script gives for the stamp, as a connection shell's `caused` does
+////   (genesis_prime/connection/script).
+//// - **The clock is told the kind of each input** (`input_kind`), and the player's hooks are
+////   called: `dispatched` before a send to a `Connection`, `finished` when a step's effects
+////   are done; a server's do nothing and a replay counts the work with them.
 //// - **A timer** fires once as `ServiceTimerFired(id)` on `Settings.time`; repeated ids crash.
 //// - **`CancelServiceTimer`** cancels it: no firing follows, and a stale firing is dropped.
 //// - **An ask** (`EffectsThenAsk`): `directory`, wait, `ServiceAnswered`; at start, on `Begin`.
 
 import genesis_prime/connection/script.{
-  type Elapsed, type NodeClock, type Scheduler,
+  type Caused, type Clock, type Elapsed, type NodeClock, type Scheduler,
+  type Script,
 }
 import genesis_prime/group_registry.{type Scope}
-import genesis_prime/service.{type Call, type Reach, type Sent, Call, TellCall}
+import genesis_prime/service.{
+  type Call, type Reach, type Sent, Call, TellCall, TellStamped,
+}
 import genesis_prime/step.{
-  type Address, type Ask, type CreatureStart, type Effect, type Event, type Now,
+  type Address, type Ask, type CreatureStart, type Effect, type Event,
   type Outcome, type ServiceEffect, type ServiceEvent, type ServiceRule,
   type TimerId, type WatchId, Asked, CallerId, CancelServiceTimer,
   CreatureNotStarted, Effects, EffectsThenAsk, Input, LogError, OwnEffect,
   OwnEvent, Register, Reply, Send, ServiceAnswered, ServiceTimerFired,
-  StartCreature, StartServiceTimer, Started, StoppedWaiting, Stopping, Told,
-  Unregister, WatchEnded,
+  StartCreature, StartServiceTimer, StartUnit, Started, StoppedWaiting, Stopping,
+  Told, UnitNotStarted, UnitStarted, Unregister, WatchEnded,
 }
 import genesis_prime/step/asking.{type Kept}
 import genesis_prime/step/runtime.{Shutdown}
 import genesis_prime/step/timer as timer_book
 import genesis_prime/step/watch.{type Watches}
+import genesis_prime/wire_recording
+import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
@@ -75,18 +89,72 @@ import gleam/result
 /// clock, while an ask's deadline still counts on the node's clock.
 pub type ServiceTime {
   ServiceTime(
-    clock: fn() -> Now,
+    clock: Clock,
     node_monotonic_ms: NodeClock,
     schedule: Scheduler,
+    caused: Caused,
+    dispatched: fn() -> Nil,
+    finished: fn() -> Nil,
   )
 }
 
 /// The node's own clock and the operating system's timer.
 pub fn real_time() -> ServiceTime {
   ServiceTime(
-    clock: runtime.now,
+    clock: fn(_taking) { runtime.now() },
     node_monotonic_ms: fn(now) { now.monotonic_ms },
     schedule: script.operating_system_timer,
+    caused: fn(_stamp) { runtime.now() },
+    dispatched: nothing,
+    finished: nothing,
+  )
+}
+
+/// The kind of input an event is, as the clock is told it (`script.Clock`): a service's first
+/// input is the process's own start (`Accepted`), a message to it or the outcome of a start it
+/// asked for comes from another process (`Woken`), and the rest are the kinds of their names.
+pub fn input_kind(
+  event event: Event(ServiceEvent(message, answer)),
+) -> wire_recording.Input {
+  case event {
+    OwnEvent(Started) -> wire_recording.Accepted
+    OwnEvent(Asked(..))
+    | OwnEvent(Told(..))
+    | OwnEvent(CreatureNotStarted(..))
+    | OwnEvent(UnitStarted(..))
+    | OwnEvent(UnitNotStarted(..)) -> wire_recording.Woken
+    OwnEvent(ServiceTimerFired(timer: step.TimerId(number))) ->
+      wire_recording.TimerFired(timer: number)
+    OwnEvent(ServiceAnswered(outcome:, ..)) ->
+      wire_recording.Answered(outcome: wire_recording.outcome_taken(outcome:))
+    WatchEnded(..) -> wire_recording.WatchEnded
+    Stopping(..) -> wire_recording.Stopping
+  }
+}
+
+/// The clock's reading for the input `event` is.
+fn clocked(
+  running running: Running(settings, state, request, message, answer, outgoing),
+  event event: Event(ServiceEvent(message, answer)),
+) -> step.Now {
+  running.settings.time.clock(input_kind(event:))
+}
+
+fn nothing() -> Nil {
+  Nil
+}
+
+/// The time of a shell that takes its player's script: its clock, its node time, its timers
+/// and the hooks the replay counts its work with, as the script gives them. The unit's shell
+/// is given the script of its player's connection this way (`script.Players`).
+pub fn script_time(script script: Script) -> ServiceTime {
+  ServiceTime(
+    clock: script.clock,
+    node_monotonic_ms: script.node_monotonic_ms,
+    schedule: script.schedule,
+    caused: script.caused,
+    dispatched: script.dispatched,
+    finished: script.finished,
   )
 }
 
@@ -168,7 +236,7 @@ type Running(settings, state, request, message, answer, outgoing) {
     watches: Watches(Nil),
     timers: timer_book.Timers,
     elapsed: Subject(Elapsed),
-    unstarted: List(#(WatchId, String)),
+    unstarted: List(Unstarted),
     answers: Subject(#(Reference, answer)),
     kept: Kept,
     stopping: Option(Int),
@@ -179,6 +247,14 @@ type Running(settings, state, request, message, answer, outgoing) {
     starting: Bool,
     deferred: Option(Deferred(request)),
   )
+}
+
+/// What a creature or a unit a step named came to, kept to be given to the rule once the
+/// step's effects are carried out: a creature that did not start, and a unit's outcome.
+type Unstarted {
+  CreatureUnstarted(watch: WatchId, reason: String)
+  UnitUnstarted(watch: WatchId, reason: String)
+  UnitRunning(watch: WatchId)
 }
 
 /// The ask the `Started` step ended in, with the node's time for that input and the
@@ -312,7 +388,7 @@ fn initialise(
         starting: True,
         deferred: None,
       ),
-      now: settings.time.clock(),
+      now: settings.time.clock(input_kind(OwnEvent(Started))),
       event: OwnEvent(Started),
     )
   let running = Running(..running, starting: False)
@@ -355,26 +431,29 @@ fn handle(
           callers: dict.insert(running.callers, number, reply),
           next_caller: number + 1,
         )
-      actor.continue(take(
-        running:,
-        now: running.settings.time.clock(),
-        event: OwnEvent(Asked(caller: CallerId(number), message:)),
-      ))
+      let event = OwnEvent(Asked(caller: CallerId(number), message:))
+      actor.continue(take(running:, now: clocked(running:, event:), event:))
     }
-    Called(TellCall(message:)) ->
+    Called(TellCall(message:)) -> {
+      let event = OwnEvent(Told(message:))
+      actor.continue(take(running:, now: clocked(running:, event:), event:))
+    }
+    Called(TellStamped(message:, stamp:)) ->
       actor.continue(take(
         running:,
-        now: running.settings.time.clock(),
+        now: running.settings.time.caused(stamp),
         event: OwnEvent(Told(message:)),
       ))
     TimerElapsed(timer:, reference:) ->
       case timer_book.fired(timers: running.timers, timer:, reference:) {
-        Ok(timers) ->
+        Ok(timers) -> {
+          let event = OwnEvent(ServiceTimerFired(timer:))
           actor.continue(take(
             running: Running(..running, timers:),
-            now: running.settings.time.clock(),
-            event: OwnEvent(ServiceTimerFired(timer:)),
+            now: clocked(running:, event:),
+            event:,
           ))
+        }
         Error(Nil) -> actor.continue(running)
       }
     Begin ->
@@ -400,7 +479,7 @@ fn handle(
     Exited(exit:) ->
       case exit.pid == running.parent {
         True -> {
-          let now = running.settings.time.clock()
+          let now = running.settings.time.clock(wire_recording.Stopping)
           actor.continue(take(
             running:,
             now:,
@@ -431,10 +510,14 @@ fn take(
   let #(state, step) = rule.step(running.state, Input(now:, event:))
   let running = Running(..running, state:)
   case step {
-    Effects(effects:) ->
-      settled(running: carry(running:, effects:, ending: False))
+    Effects(effects:) -> {
+      let running = carry(running:, effects:, ending: False)
+      running.settings.time.finished()
+      settled(running:)
+    }
     EffectsThenAsk(effects:, ask:) -> {
       let running = carry(running:, effects:, ending: False)
+      running.settings.time.finished()
       case running.starting {
         True ->
           Running(..running, deferred: Some(Deferred(ask:, taken_ms:, at: now)))
@@ -449,24 +532,28 @@ fn settled(
   running running: Running(settings, state, request, message, answer, outgoing),
 ) -> Running(settings, state, request, message, answer, outgoing) {
   case running.unstarted {
-    [#(watch, reason), ..later] ->
-      take(
+    [CreatureUnstarted(watch:, reason:), ..later] ->
+      next(
         running: Running(..running, unstarted: later),
-        now: running.settings.time.clock(),
         event: OwnEvent(CreatureNotStarted(watch:, reason:)),
+      )
+    [UnitRunning(watch:), ..later] ->
+      next(
+        running: Running(..running, unstarted: later),
+        event: OwnEvent(UnitStarted(watch:)),
+      )
+    [UnitUnstarted(watch:, reason:), ..later] ->
+      next(
+        running: Running(..running, unstarted: later),
+        event: OwnEvent(UnitNotStarted(watch:, reason:)),
       )
     [] ->
       case watch.next_unheld_end(running.watches), running.stopping {
         Ok(#(watch, watches)), _ ->
-          take(
-            running: Running(..running, watches:),
-            now: running.settings.time.clock(),
-            event: WatchEnded(watch:),
-          )
+          next(running: Running(..running, watches:), event: WatchEnded(watch:))
         Error(Nil), Some(deadline_ms) ->
-          take(
+          next(
             running: Running(..running, stopping: None),
-            now: running.settings.time.clock(),
             event: Stopping(deadline_ms:),
           )
         Error(Nil), None -> running
@@ -484,10 +571,8 @@ fn asked(
   taken_ms taken_ms: Int,
   ask ask: Ask(request),
 ) -> Running(settings, state, request, message, answer, outgoing) {
-  let time = running.settings.time
   case running.stopping {
-    Some(_) ->
-      answered(running:, now: time.clock(), ask:, outcome: StoppedWaiting)
+    Some(_) -> answered(running:, ask:, outcome: StoppedWaiting)
     None -> {
       let deadline_ms = asking.real_deadline_ms(taken_ms:, at: now, ask:)
       let started =
@@ -498,8 +583,7 @@ fn asked(
           answers: running.answers,
         )
       case started {
-        asking.Decided(outcome:) ->
-          answered(running:, now: time.clock(), ask:, outcome:)
+        asking.Decided(outcome:) -> answered(running:, ask:, outcome:)
         asking.Waiting(tag:, target:) ->
           waited(running:, ask:, tag:, target:, deadline_ms:)
       }
@@ -525,29 +609,33 @@ fn waited(
       kept: running.kept,
       deadline_ms:,
     )
-  let known = running.settings.time.clock()
+  let outcome = asking.outcome(waited)
+  let event = OwnEvent(ServiceAnswered(ask: ask.ask, outcome:))
+  let known = clocked(running:, event:)
   let stopping = case waited {
     asking.ParentStopping ->
       Some(known.monotonic_ms + running.settings.shutdown_ms)
     asking.Replied(..) | asking.TargetEnded | asking.DeadlinePassed ->
       running.stopping
   }
-  answered(
-    running: Running(..running, kept:, stopping:),
-    now: known,
-    ask:,
-    outcome: asking.outcome(waited),
-  )
+  take(running: Running(..running, kept:, stopping:), now: known, event:)
 }
 
 /// Takes the outcome of the ask as the rule's next input.
 fn answered(
   running running: Running(settings, state, request, message, answer, outgoing),
-  now now: step.Now,
   ask ask: Ask(request),
   outcome outcome: Outcome(answer),
 ) -> Running(settings, state, request, message, answer, outgoing) {
-  take(running:, now:, event: OwnEvent(ServiceAnswered(ask: ask.ask, outcome:)))
+  next(running:, event: OwnEvent(ServiceAnswered(ask: ask.ask, outcome:)))
+}
+
+/// Takes `event` as the next input, at the time the clock gives for its kind.
+fn next(
+  running running: Running(settings, state, request, message, answer, outgoing),
+  event event: Event(ServiceEvent(message, answer)),
+) -> Running(settings, state, request, message, answer, outgoing) {
+  take(running:, now: clocked(running:, event:), event:)
 }
 
 /// Carries out the effects in order. A `Stop` among them does not end the
@@ -560,7 +648,10 @@ fn carry(
   case effects {
     [] ->
       case ending {
-        True -> stop()
+        True -> {
+          running.settings.time.finished()
+          stop()
+        }
         False -> running
       }
     [effect, ..later] ->
@@ -621,6 +712,17 @@ fn carry(
             effects: later,
             ending:,
           )
+        OwnEffect(StartUnit(watch:, address:, launch:)) ->
+          case later {
+            [] ->
+              carry(
+                running: start_unit(running:, watch:, address:, launch:),
+                effects: later,
+                ending:,
+              )
+            [_, ..] ->
+              panic as "a rule put an effect after StartUnit, which ends its step"
+          }
         step.Watch(watch:, target:) ->
           carry(
             running: open_watch(running:, watch:, target:),
@@ -640,6 +742,18 @@ fn deliver(
   to to: step.Address,
   message message: outgoing,
 ) -> Running(settings, state, request, message, answer, outgoing) {
+  case to {
+    step.Connection(..) -> running.settings.time.dispatched()
+    step.Sessions
+    | step.HandOff
+    | step.Store
+    | step.Maps
+    | step.Map(..)
+    | step.Unit(..)
+    | step.Creature(..)
+    | step.CharacterNamed(..)
+    | step.ZoneChannel(..) -> Nil
+  }
   let _delivered = running.settings.reach.send(to, message)
   running
 }
@@ -697,7 +811,39 @@ fn start_creature(
       Running(
         ..running,
         unstarted: list.append(running.unstarted, [
-          #(watch, service.describe_start_child_error(error)),
+          CreatureUnstarted(
+            watch:,
+            reason: service.describe_start_child_error(error),
+          ),
+        ]),
+      )
+  }
+}
+
+/// Starts the unit through the settings' `reach` and watches it as `Unit(address)` under the
+/// rule's watch when it runs; the outcome, `UnitStarted` or `UnitNotStarted`, is kept to be given
+/// to the rule as the next input once the step's effects are carried out. The effects after
+/// `StartUnit` in a step are a rule's bug (`carry` ends the process on one).
+fn start_unit(
+  running running: Running(settings, state, request, message, answer, outgoing),
+  watch watch: WatchId,
+  address address: UnitAddress,
+  launch launch: outgoing,
+) -> Running(settings, state, request, message, answer, outgoing) {
+  case running.settings.reach.start_unit(launch) {
+    Ok(Nil) ->
+      Running(
+        ..open_watch(running:, watch:, target: step.Unit(address:)),
+        unstarted: list.append(running.unstarted, [UnitRunning(watch:)]),
+      )
+    Error(error) ->
+      Running(
+        ..running,
+        unstarted: list.append(running.unstarted, [
+          UnitUnstarted(
+            watch:,
+            reason: service.describe_start_child_error(error),
+          ),
         ]),
       )
   }
@@ -742,11 +888,7 @@ fn watch_ended(
     Error(Nil) ->
       case watch.ended(watches: running.watches, monitor:) {
         Ok(#(watch, watches)) ->
-          take(
-            running: Running(..running, watches:),
-            now: running.settings.time.clock(),
-            event: WatchEnded(watch:),
-          )
+          next(running: Running(..running, watches:), event: WatchEnded(watch:))
         Error(Nil) -> running
       }
   }

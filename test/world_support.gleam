@@ -8,6 +8,7 @@ import character_tables
 import driven_time
 import genesis_prime/account_session
 import genesis_prime/connection/registry.{type Registry}
+import genesis_prime/connection/script
 import genesis_prime/group_registry
 import genesis_prime/map/message as map_message
 import genesis_prime/server
@@ -17,6 +18,7 @@ import genesis_prime/step.{type Address, Connection, ConnectionId}
 import genesis_prime/unit/exchange.{
   type Message, ForUnit, SentByChat, SentBySessions,
 }
+import genesis_prime/unit/registry as unit_registry
 import genesis_prime/world_map/creature_registry.{type CreatureRegistry}
 import genesis_prime/world_map/creature_supervisor
 import genesis_prime/world_map/registry as world_map_registry
@@ -30,6 +32,7 @@ import open_wait
 import send_gate.{type Gate}
 import spawn_support
 import supervisor_children
+import world_entry_support
 
 /// A running world: its supervisor, Maps, the creatures' registry, the registry the
 /// players' connections are found in and the driven clock its maps and creatures run on.
@@ -111,6 +114,10 @@ fn started(
       map_tells: group_registry.new(label: "map_tells"),
       creature_supervisor:,
       creature_shutdown_ms: 1000,
+      units: unit_registry.new(),
+      unit_supervisor: process.new_name("unit_supervisor"),
+      unit_shutdown_ms: 1000,
+      unit_entry_deadline_ms: 60_000,
       idle_stop_ms:,
       sweep_ms:,
       spawns: key,
@@ -136,7 +143,11 @@ fn started(
           server.unregister_unit(registry: connections, group:)
         },
         start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
+        start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
       ),
+      unit_rules: world_entry_support.unit_rules(),
+      players: script.operating_system_player,
+      unit_reach: service.watch_only(locate: fn(_address) { Error(Nil) }),
     )
     |> supervisor.start
     as "the world tree started"

@@ -1,0 +1,687 @@
+//// The unit's process rule (genesis_prime/unit/process): what each input of the service shell
+//// makes of the unit's taker and what the outs become, and the process tests of the unit
+//// supervisor, the registry and the shell (the Design of #1483, 4 and 5, D7 to D13).
+
+import connection_rule_support as support
+import driven_time
+import event_wait
+import genesis_prime/character/message as character_message
+import genesis_prime/connection/frame.{type Frame, Frame}
+import genesis_prime/connection/script.{type Players, Script}
+import genesis_prime/game/connection/copy as connection_copy
+import genesis_prime/game/movement
+import genesis_prime/game/player_life
+import genesis_prime/map/message as map_message
+import genesis_prime/message/disconnect_reason.{LostUserServer}
+import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/seed
+import genesis_prime/service
+import genesis_prime/shared/character_address
+import genesis_prime/shared/copy
+import genesis_prime/shared/gear
+import genesis_prime/shared/unit_fields
+import genesis_prime/shared/unit_news
+import genesis_prime/shared/unit_report
+import genesis_prime/step.{
+  type Address, type Effect, Connection, ConnectionId, Map, OwnEffect, OwnEvent,
+  Send, ServiceTimerFired, StartServiceTimer, Started, Stop, Stopping, Told,
+  WatchEnded,
+}
+import genesis_prime/unit/mail.{type Mail, type Outgoing}
+import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/out
+import genesis_prime/unit/process as unit_process
+import genesis_prime/unit/registry as unit_registry
+import genesis_prime/unit/stage
+import genesis_prime/unit/start.{type UnitLaunch, UnitLaunch}
+import genesis_prime/unit/supervisor as unit_supervisor
+import genesis_prime/unit/take
+import gleam/dynamic.{type Dynamic}
+import gleam/erlang/process.{type Subject}
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/otp/static_supervisor as supervisor
+import gleam/otp/system
+import gleam/result
+import gleam/set
+import open_wait
+import owned_test
+import unit_take_support
+import world_entry_support
+
+const link = ConnectionId(7)
+
+fn launch() -> UnitLaunch {
+  let #(start, placement) =
+    world_entry_support.start_inputs(class_id: 4, level: 1)
+  UnitLaunch(start:, placement:, link:, ordinal: 1)
+}
+
+fn state() -> unit_process.State {
+  let assert Ok(settings) =
+    unit_process.settings(
+      launch: launch(),
+      rules: unit_take_support.the_rules(),
+      entry_deadline_ms: 10_000,
+    )
+    as "the tables hold the level's rows"
+  unit_process.new(settings)
+}
+
+fn taken(
+  state state: unit_process.State,
+  event event: step.ServiceEvent(Mail, step.NoAnswer),
+) -> #(unit_process.State, List(Effect(step.ServiceEffect(Outgoing)))) {
+  let #(next, taken) =
+    unit_process.step(
+      state:,
+      input: step.Input(now: world_entry_support.now(), event: OwnEvent(event)),
+    )
+  #(next, support.effects_of(taken))
+}
+
+fn taken_plain(
+  state state: unit_process.State,
+  event event: step.Event(step.ServiceEvent(Mail, step.NoAnswer)),
+) -> #(unit_process.State, List(Effect(step.ServiceEffect(Outgoing)))) {
+  let #(next, taken) =
+    unit_process.step(
+      state:,
+      input: step.Input(now: world_entry_support.now(), event:),
+    )
+  #(next, support.effects_of(taken))
+}
+
+fn begun() -> unit_process.State {
+  let #(state, _) = taken(state: state(), event: Started)
+  let #(state, _) = taken(state:, event: begin())
+  state
+}
+
+fn begin() -> step.ServiceEvent(Mail, step.NoAnswer) {
+  Told(
+    mail.CharacterSent(unit_message.Begin(
+      from: unit_take_support.the_character(),
+      block: [],
+      quests: unit_take_support.loaded_quests(),
+    )),
+  )
+}
+
+fn sends(
+  effects effects: List(Effect(step.ServiceEffect(Outgoing))),
+) -> List(#(Address, Outgoing)) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      OwnEffect(Send(to:, message:)) -> Ok(#(to, message))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn marked(message_id message_id: Int, mark mark: Int) -> Frame {
+  Frame(message_id:, body: <<mark>>)
+}
+
+fn the_last_message(
+  effects effects: List(Effect(step.ServiceEffect(Outgoing))),
+) -> List(character_message.Message) {
+  list.filter_map(sends(effects:), fn(sent) {
+    case sent.1 {
+      mail.ToCharacter(message:, ..) -> Ok(message)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_started_unit_watches_its_map_and_its_connection_and_starts_the_entry_deadline_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let launch = launch()
+  let #(_, effects) = taken(state: state(), event: Started)
+  assert support.watches(step.Effects(effects))
+    == [
+      #(
+        unit_process.map_watch,
+        Map(launch.placement.map, launch.placement.incarnation),
+      ),
+      #(unit_process.character_watch, Connection(link)),
+    ]
+  assert list.contains(
+    effects,
+    OwnEffect(StartServiceTimer(unit_process.entry_deadline_timer, 10_000)),
+  )
+}
+
+pub fn a_unit_writes_in_the_order_its_step_made_them_around_a_message_to_the_character_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let unit = unit_take_support.entered()
+  let now = world_entry_support.now()
+  let message = character_message.UnitLost(from: unit.address)
+  let sent =
+    unit_process.effects_of(unit:, link:, stamp: now, burst: False, outs: [
+      out.Write(marked(1, 1)),
+      out.ToCharacter(message),
+      out.Write(marked(2, 2)),
+    ])
+    |> sends
+  assert sent
+    == [
+      #(
+        Connection(link),
+        mail.ToLink(
+          stamp: now,
+          mail: mail.Wrote(from: unit.address, frames: [marked(1, 1)]),
+        ),
+      ),
+      #(Connection(link), mail.ToCharacter(stamp: now, message:)),
+      #(
+        Connection(link),
+        mail.ToLink(
+          stamp: now,
+          mail: mail.Wrote(from: unit.address, frames: [marked(2, 2)]),
+        ),
+      ),
+    ]
+}
+
+pub fn the_begin_step_sends_its_first_run_of_writes_as_entered_with_no_wrote_before_it_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(state, _) = taken(state: state(), event: Started)
+  let #(_, effects) = taken(state:, event: begin())
+  let assert [#(_, mail.ToLink(mail: first, ..)), ..] = sends(effects:)
+    as "the burst is the step's first send"
+  let assert mail.Entered(from:, frames:) = first
+    as "the first run of a Begin is Entered, never a Wrote"
+  assert from == launch().placement.address
+  assert frames != []
+  assert list.contains(
+    effects,
+    OwnEffect(step.CancelServiceTimer(unit_process.entry_deadline_timer)),
+  )
+}
+
+pub fn a_unit_that_gets_no_begin_within_the_entry_deadline_stops_with_an_error_line_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(state, _) = taken(state: state(), event: Started)
+  let #(after, effects) =
+    taken(state:, event: ServiceTimerFired(unit_process.entry_deadline_timer))
+  assert list.contains(effects, Stop)
+  assert [] == sends(effects:) as "an entering unit stops silent"
+  assert list.any(effects, fn(effect) {
+    case effect {
+      step.Log(line) -> line.level == step.LogError
+      _ -> False
+    }
+  })
+  assert unit_process.unit_of(after).stage == stage.Stopped
+}
+
+pub fn a_begin_cancels_the_entry_deadline_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(_, effects) =
+    taken(
+      state: begun(),
+      event: ServiceTimerFired(unit_process.entry_deadline_timer),
+    )
+  assert !list.contains(effects, Stop)
+}
+
+pub fn a_timer_no_family_owns_ends_the_unit_with_an_error_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(_, effects) =
+    taken(state: begun(), event: ServiceTimerFired(step.TimerId(-5)))
+  assert list.contains(effects, Stop)
+  let assert [character_message.UnitFailed(text:, notice: None, ..)] =
+    the_last_message(effects:)
+    as "a begun unit that ends says so once"
+  assert text != ""
+}
+
+pub fn a_unit_whose_map_ends_gives_the_last_report_and_stops_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(after, effects) =
+    taken_plain(state: begun(), event: WatchEnded(unit_process.map_watch))
+  let assert [character_message.MapEnded(from:, report:)] =
+    the_last_message(effects:)
+  assert from == launch().placement.address
+  assert report.revision > 0
+  assert list.last(effects) == Ok(Stop)
+  let #(_, again) =
+    taken_plain(state: after, event: WatchEnded(unit_process.map_watch))
+  assert the_last_message(effects: again) == []
+    as "the second input after the end is dropped"
+}
+
+pub fn a_unit_whose_map_ends_while_entering_stops_and_sends_no_terminal_message_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(state, _) = taken(state: state(), event: Started)
+  let #(_, effects) =
+    taken_plain(state:, event: WatchEnded(unit_process.map_watch))
+  assert the_last_message(effects:) == []
+  assert list.contains(effects, Stop)
+}
+
+pub fn a_unit_ends_when_the_connection_it_watches_ends_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(_, effects) =
+    taken_plain(state: begun(), event: WatchEnded(unit_process.character_watch))
+  let assert [character_message.UnitEnded(..)] = the_last_message(effects:)
+  assert list.last(effects) == Ok(Stop)
+}
+
+pub fn a_unit_stopped_by_its_supervisor_gives_a_last_report_and_stops_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(_, effects) =
+    taken_plain(state: begun(), event: Stopping(deadline_ms: 1000))
+  let assert [character_message.MapEnded(..)] = the_last_message(effects:)
+  assert list.last(effects) == Ok(Stop)
+}
+
+pub fn a_mail_from_a_character_that_is_not_attached_is_dropped_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(after, effects) =
+    taken(
+      state: begun(),
+      event: Told(
+        mail.CharacterSent(
+          unit_message.Leave(from: character_address.CharacterAddress(play: 999)),
+        ),
+      ),
+    )
+  assert the_last_message(effects:) == []
+  assert unit_process.unit_of(after).stage == stage.Entered
+}
+
+pub fn a_unit_started_under_the_supervisor_joins_its_address_and_takes_a_message_sent_to_it_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let world = started_world()
+  let launch = launch()
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(_) =
+    unit_registry.find(world.registry, launch.placement.address)
+    as "the unit joined its address before its first step"
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+  let #(_, sent) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: mail.Entered(..), ..) = sent
+    as "the burst reaches the host first"
+  Nil
+}
+
+fn begin_mail() -> Mail {
+  mail.CharacterSent(unit_message.Begin(
+    from: unit_take_support.the_character(),
+    block: [],
+    quests: unit_take_support.loaded_quests(),
+  ))
+}
+
+pub fn a_message_to_an_address_no_unit_holds_reaches_no_process_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let world = started_world()
+  assert unit_registry.tell(
+      world.registry,
+      launch().placement.address,
+      begin_mail(),
+    )
+    == Error(Nil)
+}
+
+type World {
+  World(
+    supervisor: process.Name(unit_supervisor.UnitSupervisor),
+    registry: unit_registry.UnitRegistry,
+    sink: Subject(#(Address, Outgoing)),
+  )
+}
+
+fn started_world() -> World {
+  started_world_on(
+    players: driven_time.players(driven_time.new()),
+    entry_deadline_ms: 60_000,
+  )
+}
+
+/// A unit tree whose units take their time from the scripts `players` gives and wait
+/// `entry_deadline_ms` for a `Begin`.
+fn started_world_on(
+  players players: Players,
+  entry_deadline_ms entry_deadline_ms: Int,
+) -> World {
+  let registry = unit_registry.new()
+  let name = process.new_name("unit_supervisor")
+  let sink = process.new_subject()
+  let assert Ok(started) =
+    supervisor.new(supervisor.OneForOne)
+    |> supervisor.restart_tolerance(intensity: 3, period: 10)
+    |> supervisor.add(unit_registry.supervised(registry))
+    |> supervisor.add(
+      unit_supervisor.supervisor(name:, shutdown_ms: 1000, start: fn(start) {
+        unit_supervisor.start_process(
+          start:,
+          registry:,
+          rules: unit_take_support.the_rules(),
+          entry_deadline_ms:,
+          shutdown_ms: 1000,
+          players:,
+          reach: stand_in_reach(sink:, start:),
+        )
+      }),
+    )
+    |> supervisor.start
+    as "the unit tree started"
+  process.unlink(started.pid)
+  World(supervisor: name, registry:, sink:)
+}
+
+fn stand_in_reach(
+  sink sink: Subject(#(Address, Outgoing)),
+  start start: unit_supervisor.UnitProcessStart,
+) -> service.Reach(Outgoing) {
+  let host = process.self()
+  service.Reach(
+    ..service.watch_only(locate: fn(address) {
+      case address {
+        Connection(_) -> Ok(host)
+        Map(..) -> Ok(start.run)
+        _ -> Error(Nil)
+      }
+    }),
+    send: fn(to, outgoing) {
+      process.send(sink, #(to, outgoing))
+      Ok(Nil)
+    },
+  )
+}
+
+pub fn a_unit_whose_start_fails_is_not_started_and_its_starter_is_told_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let world = started_world()
+  let launch = launch()
+  // The tables hold no Base Health row at level 200 (`entry.start`'s fault).
+  let unit = launch.placement.unit
+  let broken =
+    UnitLaunch(
+      ..launch,
+      placement: start.Placement(
+        ..launch.placement,
+        unit: UnitCreatePlayer(
+          ..unit,
+          tail: unit_fields.with_stat(
+            tail: unit.tail,
+            stat: unit_fields.integer_stat(
+              stat_id: unit_fields.level_stat,
+              value: 200,
+            ),
+          ),
+        ),
+      ),
+    )
+  let assert Error(service.ChildNotStarted(..)) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch: broken)
+  assert unit_registry.find(world.registry, launch.placement.address)
+    == Error(Nil)
+}
+
+pub fn a_unit_that_ends_is_not_restarted_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let world = started_world()
+  let launch = launch()
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(pid) =
+    unit_registry.find(world.registry, launch.placement.address)
+  let monitor = process.monitor(pid)
+  process.kill(pid)
+  let _down =
+    process.new_selector()
+    |> process.select_specific_monitor(monitor, fn(down) { down })
+    |> process.selector_receive_forever
+  // The scope drops a member that ended by its own monitor, so the group empties once it has
+  // seen the end; a unit its supervisor restarted would be a member again.
+  event_wait.until("the registry holds no unit at the address", fn() {
+    unit_registry.find(world.registry, launch.placement.address) == Error(Nil)
+  })
+}
+
+pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The unit's host holds mail while it asks (`connection/shell`); here the host is this process,
+  // which takes none of what the unit sends. The unit is its own process on its own timers.
+  let time = driven_time.new()
+  let world =
+    started_world_on(players: driven_time.players(time), entry_deadline_ms: 100)
+  let launch = launch()
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(pid) =
+    unit_registry.find(world.registry, launch.placement.address)
+  let monitor = process.monitor(pid)
+  driven_time.advance(time:, ms: 100)
+  let _down =
+    process.new_selector()
+    |> process.select_specific_monitor(monitor, fn(down) { down })
+    |> process.selector_receive_forever
+  assert process.receive(world.sink, within: 0) == Error(Nil)
+    as "a unit that was never begun sends its host nothing as it stops on its deadline"
+}
+
+pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_and_stops_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let unit = unit_process.unit_of(begun())
+  let now = world_entry_support.now()
+  // A copy whose level has no bases in the tables: the unit cannot take it (`End` with notice).
+  let change =
+    copy.LevelChanged(
+      level: 100_000,
+      gear: unit.copies.gear,
+      gear_revision: unit.copies.revisions.gear + 1,
+      after_stat: [],
+    )
+  let revision = unit.copies.revisions.level + 1
+  let #(after, effects) =
+    taken(
+      state: begun(),
+      event: Told(
+        mail.CharacterSent(
+          unit_message.Copy(
+            from: unit_take_support.the_character(),
+            revision:,
+            change:,
+            before: [],
+          ),
+        ),
+      ),
+    )
+  let assert Error(error) =
+    connection_copy.applied(
+      entered: unit,
+      rules: unit_take_support.the_rules(),
+      now:,
+      revision:,
+      change:,
+      before: [],
+    )
+    as "the tables have no bases for level 100000"
+  assert sends(effects:)
+    == [
+      #(
+        Connection(link),
+        mail.ToCharacter(
+          stamp: now,
+          message: character_message.UnitFailed(
+            from: unit.address,
+            text: gear.describe(error:),
+            notice: Some(LostUserServer),
+            report: unit_report.Report(
+              revision: unit.report_seq + 1,
+              place: movement.place(state: unit.movement),
+              health: Some(player_life.saved_health(life: unit.life)),
+            ),
+          ),
+        ),
+      ),
+    ]
+    as "the unit's last message is its failure with the client's reason 8 and its final report"
+  assert list.last(effects) == Ok(Stop) as "and it stops after it"
+  assert unit_process.unit_of(after).stage == stage.Stopped
+  // The writes the step made before the end stand and go first.
+  let #(_, outs) =
+    take.failed(after: unit, outs: [
+      out.Write(frame: marked(1, 1)),
+      out.End(text: "refused", notice: None),
+    ])
+  let sent =
+    sends(effects: unit_process.effects_of(
+      unit:,
+      link:,
+      stamp: now,
+      burst: False,
+      outs:,
+    ))
+  let assert [
+    #(_, mail.ToLink(mail: mail.Wrote(frames: [written], ..), ..)),
+    #(_, mail.ToCharacter(message: character_message.UnitFailed(..), ..)),
+  ] = sent
+    as "the write, then the failure"
+  assert written == marked(1, 1)
+}
+
+pub fn the_unit_takes_its_script_by_the_ordinal_of_its_launch_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let carried = 5
+  // A unit asks `players` for the script by the ordinal its launch names.
+  let asked = process.new_subject()
+  let world =
+    started_world_on(
+      players: fn(ordinal) {
+        process.send(asked, ordinal)
+        driven_time.players(time)(ordinal)
+      },
+      entry_deadline_ms: 60_000,
+    )
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(
+      supervisor: world.supervisor,
+      launch: UnitLaunch(..launch(), ordinal: carried),
+    )
+  assert open_wait.received(from: asked, what: "the unit's ask for its script")
+    == carried
+    as "the unit took the script of the ordinal the launch names"
+}
+
+pub fn a_unit_draws_the_same_values_whatever_seed_its_script_holds_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let seeded = fn(seed_byte: Int) {
+    let assert Ok(seed) = seed.from_bytes(<<seed_byte, 0:size(248)>>)
+      as "32 bytes are a seed"
+    fn(ordinal) {
+      use script <- result.map(driven_time.players(time)(ordinal))
+      Script(..script, seed:)
+    }
+  }
+  let streams =
+    list.map([1, 2], fn(seed_byte) {
+      let world =
+        started_world_on(players: seeded(seed_byte), entry_deadline_ms: 60_000)
+      let launch = launch()
+      let assert Ok(Nil) =
+        unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+      let assert Ok(pid) =
+        unit_registry.find(world.registry, launch.placement.address)
+      unit_process.unit_of(of_running(system.get_state(pid))).random
+    })
+  let assert [first, second] = streams
+  assert first == second
+    as "two units of one start draw from one stream, whichever seed their scripts hold"
+}
+
+/// The process state inside a started service shell's `Running`, which `sys:get_state` gives
+/// (the fourth element of the shell's record: settings, parent, state).
+@external(erlang, "erlang", "element")
+fn of_running_element(position: Int, running: Dynamic) -> unit_process.State
+
+fn of_running(running: Dynamic) -> unit_process.State {
+  of_running_element(4, running)
+}
+
+/// The settled leaves (the host's `input_settled`) run for a unit in the world whatever its
+/// stage. A unit still `Entering` ends a cast that stopped persisting, tells the creature its
+/// view ended and rechecks the sight after the input it takes; the client has been sent
+/// nothing of it, so its writes wait for the burst and the tells go at once.
+pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_for_its_burst_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let entering = unit_take_support.entering()
+  let #(buff, hiding) =
+    unit_take_support.hiding_past_its_persistence(unit: entering)
+  let assert Ok(settings) =
+    unit_process.settings(
+      launch: launch(),
+      rules: unit_take_support.rules_with_sight(unit: entering),
+      entry_deadline_ms: 10_000,
+    )
+    as "the tables hold the level's rows"
+  let #(started, _) =
+    taken(
+      state: unit_process.new(unit_process.Settings(..settings, unit: hiding)),
+      event: Started,
+    )
+  let #(after, effects) =
+    taken(
+      state: started,
+      event: Told(
+        mail.CharacterSent(unit_message.Release(
+          from: unit_take_support.the_character(),
+          unit_id: 3,
+        )),
+      ),
+    )
+  let address = launch().placement.address
+  assert list.filter_map(sends(effects:), fn(sent) {
+      case sent.1 {
+        mail.ToMap(message:) -> Ok(message)
+        mail.ToLink(..) | mail.ToCharacter(..) | mail.ToUnit(..) -> Error(Nil)
+      }
+    })
+    == [
+      map_message.Released(unit_id: 3),
+      map_message.PlayerBroadcast(
+        from: address,
+        news: unit_news.PeerNews(
+          unit_id: entering.unit_id,
+          news: unit_news.CastFinished(cast_id: buff),
+        ),
+      ),
+      map_message.PlayerBroadcast(
+        from: address,
+        news: unit_news.PeerNews(
+          unit_id: entering.unit_id,
+          news: unit_news.Stealth(stealthed: False),
+        ),
+      ),
+      map_message.StealthChanged(unit: address, stealthed: False),
+      map_message.TellCreature(
+        from: address,
+        unit_id: unit_take_support.creature_told_of_the_cast,
+        life: 1,
+        payload: map_message.CastViewEnds(cast_id: buff),
+      ),
+      map_message.VisibilityChanged(unit: address, hidden: set.new()),
+    ]
+    as "the input's own tell, then what ending the cast tells the viewers and the map (the cast finished, the stealth left), then the creature told the view ended, then the sight rechecked"
+  assert list.all(sends(effects:), fn(sent) {
+    case sent.1 {
+      mail.ToLink(..) -> False
+      mail.ToCharacter(..) | mail.ToMap(..) | mail.ToUnit(..) -> True
+    }
+  })
+    as "the client is sent nothing of a unit that has not begun"
+  let assert stage.Entering(held:, ..) = unit_process.unit_of(after).stage
+    as "the unit has not begun"
+  assert list.map(held, fn(frame) { frame.message_id })
+    == [0x07F9, 0x07FE, 0x08F5]
+    as "the frames that ending the cast made wait for the burst (0x7f9, 0x7fe, 0x8f5)"
+}

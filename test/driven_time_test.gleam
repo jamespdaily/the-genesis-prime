@@ -15,7 +15,7 @@ import genesis_prime/connection/script.{type Elapsed, Elapsed, Issued, Script}
 import genesis_prime/seed
 import genesis_prime/service/shell.{type ServiceTime}
 import genesis_prime/step.{Now, TimerId}
-import genesis_prime/wire_recording.{Accepted}
+import genesis_prime/wire_recording.{Accepted, Woken}
 import gleam/bit_array
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/atom
@@ -105,7 +105,7 @@ fn start_participant(
     process.spawn(fn() {
       let handle = process.new_subject()
       let release = process.new_subject()
-      let _now = time.clock()
+      let _now = time.clock(Woken)
       joined()
       process.send(ready, #(handle, release))
       serve(who:, visits:, handle:, release:, take:)
@@ -161,7 +161,7 @@ fn start_sender(
       Nil
     },
     take: fn(work: Work, release) {
-      let _now = time.clock()
+      let _now = time.clock(Woken)
       process.send(announced, SenderHoldsInput)
       process.receive_forever(release)
       process.send(work.to, Message)
@@ -184,7 +184,7 @@ fn start_holder(
     take: fn(_message: Message, release) {
       process.send(announced, HolderHoldsMessage)
       process.receive_forever(release)
-      let _now = time.clock()
+      let _now = time.clock(Woken)
       Nil
     },
   )
@@ -437,7 +437,7 @@ fn start_orderly_participant(time time: ServiceTime) -> Subject(Order) {
   let assert Ok(started) =
     actor.new(Nil)
     |> actor.on_message(fn(state, order: Order) {
-      let _now = time.clock()
+      let _now = time.clock(Woken)
       case order {
         Read(answer:) -> process.send(answer, Nil)
         StartTimer(after_ms:, fires:, answer:) -> {

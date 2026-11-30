@@ -12,10 +12,12 @@
 //// - Design 4.2a: a message from a character that is not the attached one is dropped.
 
 import ask_support
+import cast_support
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/camp
+import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/connection/dash as connection_dash
@@ -34,6 +36,7 @@ import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/quest
+import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
 import genesis_prime/message/camp_finished.{CampFinished}
 import genesis_prime/message/camp_request.{CampRequest}
@@ -48,6 +51,8 @@ import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/item_use.{ItemUse}
 import genesis_prime/message/quest_abandon.{QuestAbandon}
 import genesis_prime/message/replay_level_up.{ReplayLevelUp}
+import genesis_prime/message/spell_failed
+import genesis_prime/message/unit_stealth
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/shared/after_save
 import genesis_prime/shared/character_address.{
@@ -74,8 +79,10 @@ import genesis_prime/unit/stage
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
 import genesis_prime/world_map/map_id.{MapId}
+import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
 import gleam/string
 import owned_test
 import player_life_support
@@ -144,7 +151,7 @@ fn as_the_unit_ends(
     })
   {
     #(before, [out.End(text:, notice:), ..]) -> #(
-      unit_entry.stopped(state:),
+      stopped_by_a_failure(state:),
       list.append(before, [failure_of(state:, text:, notice:)]),
     )
     #(_, [_, ..]) | #(_, []) -> result
@@ -182,7 +189,7 @@ fn final_report(state state: unit_state.State) -> unit_report.Report {
 }
 
 /// The last message of a unit that failed: the text and notice of the leaf's `End`, from the
-/// unit's address, with no report.
+/// unit's address, with the report of the place it stood at as it stopped.
 fn failure_of(
   state state: unit_state.State,
   text text: String,
@@ -192,7 +199,15 @@ fn failure_of(
     from: state.address,
     text:,
     notice:,
+    report: final_report(state:),
   ))
+}
+
+/// The unit a failure stops: its last message is its last report, so it has numbered one more.
+fn stopped_by_a_failure(state state: unit_state.State) -> unit_state.State {
+  unit_entry.stopped(
+    state: unit_state.State(..state, report_seq: state.report_seq + 1),
+  )
 }
 
 fn a_bars_copy(
@@ -507,7 +522,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
           innate_index: 9,
         )),
       ),
-      #(unit_entry.stopped(state: unit), [
+      #(stopped_by_a_failure(state: unit), [
         failure_of(
           state: unit,
           text: innate_choice.describe(refusal:),
@@ -712,7 +727,7 @@ pub fn a_camp_message_takes_its_countdown_from_the_rules_and_a_finished_camp_tel
         notice: None,
       ),
     ]
-  assert refused == unit_entry.stopped(state: unit)
+  assert refused == stopped_by_a_failure(state: unit)
     as "a unit that failed stops: its last message is the failure"
 }
 
@@ -738,7 +753,7 @@ pub fn an_innate_choice_the_unit_refuses_ends_and_one_it_takes_is_logged_test() 
     as "a slot held is one debug line"
   assert string.contains(text, "0x016F")
   let #(after, outs) = unit_take_support.take(state: unit, input: chose(1))
-  assert after == unit_entry.stopped(state: unit)
+  assert after == stopped_by_a_failure(state: unit)
   let assert [
     out.ToCharacter(character_message.UnitFailed(text:, notice: None, ..)),
   ] = outs
@@ -1391,7 +1406,7 @@ pub fn a_copy_the_unit_cannot_take_ends_the_connection_with_the_clients_reason_8
       ),
     ]
     as "the client is told reason 8 and the text is logged"
-  assert after == unit_entry.stopped(state: unit)
+  assert after == stopped_by_a_failure(state: unit)
   let #(revision, change, before) = a_bars_copy(state: unit)
   let #(_, outs) =
     unit_take_support.take(
@@ -1416,4 +1431,103 @@ pub fn a_copy_the_unit_cannot_take_ends_the_connection_with_the_clients_reason_8
     }
   })
     as "a copy it can take does not end the connection"
+}
+
+/// A unit that has reported four times and fails stands at the place it last was, with the
+/// health a save keeps: its failure is its last message and carries that place as report 5, the
+/// next number, and it has numbered the report as it stopped.
+pub fn a_failing_unit_sends_unit_failed_with_the_report_it_stood_at_as_it_stopped_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let unit = unit_state.State(..unit_take_support.entered(), report_seq: 4)
+  let #(revision, change, before) = a_copy_the_unit_cannot_take(state: unit)
+  let #(after, outs) =
+    unit_take_support.take(
+      state: unit,
+      input: from_character(unit_message.Copy(
+        from: unit_take_support.the_character(),
+        revision:,
+        change:,
+        before:,
+      )),
+    )
+  let assert [
+    out.ToCharacter(message: character_message.UnitFailed(report:, from:, ..)),
+  ] = outs
+    as "the failure is the unit's one message"
+  assert from == unit.address
+  assert report
+    == unit_report.Report(
+      revision: 5,
+      place: movement.place(state: unit.movement),
+      health: Some(player_life.saved_health(life: unit.life)),
+    )
+    as "the report is the place the unit stood at and the health a save keeps, numbered after its last"
+  assert after.report_seq == 5 && after.stage == stage.Stopped
+    as "the unit numbered the report as it stopped"
+}
+
+/// What one out of the after leaves is, for the order row: the client frame's opcode, the
+/// creature told its view of a cast ended, or the hidden set told to the map.
+type Settled {
+  FrameWritten(message_id: Int)
+  CreatureViewEnded(unit_id: Int, cast_id: Int)
+  SightChanged(hidden: List(Int))
+}
+
+fn settled_kind(out out: Out) -> Result(Settled, Nil) {
+  case out {
+    out.Write(frame:) -> Ok(FrameWritten(message_id: frame.message_id))
+    out.TellMap(request: connection_exchange.AskGame(exchange.TellCreature(
+      unit_id:,
+      payload: map_message.CastViewEnds(cast_id:),
+      ..,
+    ))) -> Ok(CreatureViewEnded(unit_id:, cast_id:))
+    out.TellMap(request: connection_exchange.AskGame(exchange.TellVisibilityChanged(
+      hidden:,
+      ..,
+    ))) ->
+      Ok(
+        SightChanged(
+          hidden: list.map(set.to_list(hidden), fn(each) { each.value }),
+        ),
+      )
+    out.TellMap(..)
+    | out.TellMove(..)
+    | out.StartTimer(..)
+    | out.CancelTimer(..)
+    | out.Log(..)
+    | out.ToCharacter(..)
+    | out.End(..) -> Error(Nil)
+  }
+}
+
+/// The order of the unit's after leaves (the host's `input_settled`): a hiding cast whose
+/// persistence stopped holding ends with its frames, a creature told its view of that cast is
+/// told it ended, and the sight, which the cast's stealth had hidden the player from, is
+/// rechecked, in that order.
+pub fn a_step_ends_with_the_casts_that_stopped_persisting_ended_each_creature_told_and_the_sight_rechecked_in_that_order_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let entered = unit_take_support.entered()
+  let rules = unit_take_support.rules_with_sight(unit: entered)
+  let #(buff, hiding) =
+    unit_take_support.hiding_past_its_persistence(unit: entered)
+  // The unit is not in combat, so the cast's persistence has stopped holding.
+  let #(after, outs) =
+    unit_take.settled(state: hiding, rules:, now: cast_support.at(ms: 1100))
+  assert list.filter_map(outs, settled_kind)
+    == [
+      FrameWritten(message_id: spell_failed.message_id),
+      FrameWritten(message_id: 0x07FE),
+      FrameWritten(message_id: unit_stealth.message_id),
+      CreatureViewEnded(
+        unit_id: unit_take_support.creature_told_of_the_cast,
+        cast_id: buff,
+      ),
+      SightChanged(hidden: []),
+    ]
+    as "the cast ends (0x7f9 fails it, 0x7fe takes it out of the client's table and 0x8f5 shows the player out of stealth, as `cast_persistence_test` has it), then the creature is told the view ended, then the sight is rechecked: stealth left with the cast, so the hidden set is told empty"
+  assert after.hidden == set.new()
+    && !cast_state.stealthed(cast: after.cast)
+    && dict.is_empty(after.cast.creature_told)
+    as "the unit keeps what the leaves changed: the hidden set, the cast and what the creatures were told"
 }

@@ -7,13 +7,18 @@
 ////  ├─ database pool: pog's pool, named                  permanent
 ////  ├─ store: factory supervisor, named                  permanent
 ////  │    └─ one worker per ask                            temporary
+////  ├─ writers: factory supervisor, named                permanent
+////  │    └─ one writer per recorded connection (recording on only)  temporary
 ////  ├─ hand-off: service shell + hand-off rule, named    permanent
 ////  ├─ sessions: service shell + sessions rule, named    permanent
 ////  ├─ world supervisor (rest_for_one, 3 restarts in 10 s)  permanent
 ////  │    ├─ creature registry: OTP's pg scope, named      permanent
+////  │    ├─ unit registry: OTP's pg scope, named          permanent
 ////  │    ├─ Maps: the registry actor, named              permanent
 ////  │    ├─ creature supervisor: factory supervisor, named  permanent
 ////  │    │    └─ one creature per spawn a player sees in a map run: service shell + creature rule, unnamed  temporary
+////  │    ├─ unit supervisor: factory supervisor, named   permanent
+////  │    │    └─ one unit per stay: service shell + unit rule, unnamed  temporary
 ////  │    └─ map supervisor: factory supervisor, named     permanent
 ////  │         └─ one map per MapId: service shell + map rule, unnamed  temporary
 ////  ├─ login supervisor (one-for-one, 3 restarts in 10 s)  permanent
@@ -77,6 +82,14 @@
 ////   map supervisor, so its restart ends every map and every creature, and the
 ////   registry's, before them all, ends the same; a creature that fails to start
 ////   leaves its spawn empty for the run, with an error line.
+//// - **The units** (genesis_prime/unit/process, `unit/supervisor`, `unit/registry`): the
+////   unit supervisor starts one unit for each stay when a map's `StartUnit` is carried out; the
+////   unit registry before Maps finds it by its `Unit` address. A unit is temporary: one that
+////   ends is not restarted, and its host takes the end of its watch. The unit supervisor sits
+////   after the creature supervisor and before the map supervisor, so the restart of the unit
+////   registry, Maps or the creature supervisor ends every map and every unit, and the unit
+////   supervisor's ends every map; each host's connection survives (the game subtree is a
+////   sibling of the world's) and ends its player's stay with reason 8.
 //// - **The registry** (the `pg` scope) starts with no members, so no
 ////   connection could be found. It is the game subtree's first child under
 ////   `rest_for_one`, so its restart also restarts the game listener: every
@@ -113,6 +126,7 @@ import genesis_prime/content/creature_kind as content_creature_kind
 import genesis_prime/content/game_number as content_game_number
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/connection as game_connection
+import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/tell_route
 import genesis_prime/group_registry.{type Scope}
 import genesis_prime/hand_off
@@ -138,7 +152,13 @@ import genesis_prime/unit/exchange.{
   TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
   TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
 }
+import genesis_prime/unit/mail as unit_mail
+import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
+import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/supervisor as unit_supervisor
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/wire_recording/recorder.{type WireRecorder}
+import genesis_prime/wire_recording/writer
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry.{type CreatureRegistry}
 import genesis_prime/world_map/creature_supervisor
@@ -148,7 +168,7 @@ import genesis_prime/world_map/registry as world_map_registry
 import genesis_prime/world_map/spawn_source
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
-import gleam/erlang/process.{type Name, type Subject}
+import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
@@ -171,6 +191,10 @@ pub type Settings {
     tree_restarts: Restarts,
     /// How long the hand-off has to stop.
     hand_off_shutdown_ms: Int,
+    /// The writer supervisor, whose children are the writers of the recorded connections.
+    writers: Name(writer.WriterSupervisor),
+    /// How long a writer has to stop.
+    writer_shutdown_ms: Int,
     /// The sessions service.
     sessions: Name(Call(account_session.Message, account_session.Outgoing)),
     /// How long Sessions has to stop.
@@ -230,6 +254,14 @@ pub type World {
     creature_supervisor: Name(creature_supervisor.CreatureSupervisor),
     /// How long a creature has to stop.
     creature_shutdown_ms: Int,
+    /// Where the units are found, made once with `unit_registry.new`.
+    units: UnitRegistry,
+    /// The unit supervisor, whose children are the units.
+    unit_supervisor: Name(unit_supervisor.UnitSupervisor),
+    /// How long a unit has to stop and give its last report.
+    unit_shutdown_ms: Int,
+    /// How long a unit that has not begun waits for its `Begin` before it stops.
+    unit_entry_deadline_ms: Int,
     /// How long a creature that no player sees keeps running, and how often
     /// each map looks for one: the idle stop and the sweep of the map's rule.
     idle_stop_ms: Int,
@@ -301,6 +333,10 @@ pub fn start(
   |> supervisor.add(worker.supervised(
     name: settings.store,
     pool: pog.named_connection(settings.pool.pool_name),
+  ))
+  |> supervisor.add(writer.supervisor(
+    name: settings.writers,
+    shutdown_ms: settings.writer_shutdown_ms,
   ))
   |> supervisor.add(service_shell.supervised(
     name: settings.hand_off,
@@ -523,7 +559,7 @@ pub fn tell_the_run(
   subject subject: Subject(Call(map_message.Message, map_message.Outgoing)),
   request request: Request,
 ) -> Nil {
-  case tell_route.told_to_the_map(request:) {
+  case unit_tell.told_to_the_map(request:) {
     Ok(message) -> {
       let _sent = service.tell_subject(subject, message)
       Nil
@@ -669,6 +705,7 @@ fn connection_reach(
     register: fn(group, member) { register_unit(registry:, group:, member:) },
     unregister: fn(group) { unregister_unit(registry:, group:) },
     start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
+    start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
   )
 }
 
@@ -770,14 +807,19 @@ fn world(
     reach: connection_reach(settings, fn(to, outgoing) {
       map_message(to:, outgoing:)
     }),
+    unit_rules: connection_state.unit_rules_of(settings: settings.game.settings),
+    players: settings.game.players,
+    unit_reach: service.watch_only(locate: locate(settings)),
   )
 }
 
-/// Adds the creature registry, Maps, the creature supervisor and the map
-/// supervisor to a `rest_for_one` supervisor, in that order: the registry's
-/// restart ends everything after it, Maps' ends the creatures and the maps, and
-/// the creature supervisor's ends the maps, so no map outlives the registry that
-/// knew its creatures. The maps and the creatures take their time from `time`.
+/// Adds the creature registry, the unit registry, Maps, the creature supervisor, the unit
+/// supervisor and the map supervisor to a `rest_for_one` supervisor, in that order: a
+/// registry's restart ends everything after it, Maps' ends the creatures, the units and the
+/// maps, and the creature supervisor's and the unit supervisor's end the maps, so no map
+/// outlives the registries that knew its creatures and units. A unit is started by the unit
+/// supervisor with the rule of its launch, no name, the player's script `players` gives for the
+/// launch's ordinal and `unit_reach`, the base reach of what a unit sends the host. The maps and the creatures take their time from `time`.
 /// A map is started by the map supervisor with the rule of its id and
 /// incarnation, the realm and game tables its players' units are built from, the
 /// spawns of its world, no name, and a reach that finds what it watches and
@@ -785,7 +827,9 @@ fn world(
 /// them. A creature is started by the creature supervisor with the rule of its
 /// spawn, no name, and a reach that sends only its map, through the map's run
 /// (`World.map_tells`), and finds the run that started it by that run's pid. The server's tree and the tests start the world with this
-/// function.
+/// function. A unit's sends to its host (`ToLink`, `ToCharacter`) go where `unit_reach` sends
+/// them; the server's `unit_reach` is `watch_only`, which drops every send, so nothing a unit
+/// tells its host arrives until a host is wired to it.
 pub fn add_world(
   tree tree: supervisor.Builder,
   world world: World,
@@ -793,9 +837,13 @@ pub fn add_world(
   realm_id realm_id: Int,
   tables tables: table_store.Tables,
   reach reach: Reach(map_message.Outgoing),
+  unit_rules unit_rules: UnitRules,
+  players players: Players,
+  unit_reach unit_reach: Reach(unit_mail.Outgoing),
 ) -> supervisor.Builder {
   tree
   |> supervisor.add(creature_registry.supervised(world.creatures))
+  |> supervisor.add(unit_registry.supervised(world.units))
   |> supervisor.add(world_map_registry.supervised(
     name: world.maps,
     supervisor: world.map_supervisor,
@@ -806,6 +854,21 @@ pub fn add_world(
       shutdown_ms: world.creature_shutdown_ms,
       start: fn(start: creature_supervisor.CreatureProcessStart) {
         start_creature_process(world:, time:, reach:, start:)
+      },
+    ),
+  )
+  |> supervisor.add(
+    unit_supervisor.supervisor(
+      name: world.unit_supervisor,
+      shutdown_ms: world.unit_shutdown_ms,
+      start: fn(start: unit_supervisor.UnitProcessStart) {
+        start_unit_process(
+          world:,
+          unit_rules:,
+          players:,
+          reach: unit_reach,
+          start:,
+        )
       },
     ),
   )
@@ -838,6 +901,54 @@ pub fn add_world(
   )
 }
 
+/// The registry a reach finds in itself, before it asks its base.
+type Registered {
+  Creatures
+  Units
+}
+
+/// How a map, a creature or a unit finds the process an address names: the run of the map
+/// that started it by that run's pid (`own_run`: map, incarnation and pid), since Maps is
+/// waiting on the run's start while the run starts its creatures and units, an address of
+/// the `kind` of registry it has through that registry, and any other through `base`.
+fn reach_locate(
+  world world: World,
+  kind kind: Registered,
+  own_run own_run: Option(#(MapId, Int, Pid)),
+  base base: Locate,
+) -> Locate {
+  fn(address) {
+    case address, own_run {
+      step.Map(map:, incarnation:), Some(#(own_map, own_incarnation, run))
+        if map == own_map && incarnation == own_incarnation
+      -> Ok(run)
+      step.Creature(map:, incarnation:, unit_id:, life:), _
+        if kind == Creatures
+      ->
+        creature_registry.find(
+          world.creatures,
+          map:,
+          incarnation:,
+          unit_id:,
+          life:,
+        )
+      step.Unit(address:), _ if kind == Units ->
+        unit_registry.find(world.units, address)
+      step.Sessions, _
+      | step.HandOff, _
+      | step.Store, _
+      | step.Maps, _
+      | step.Map(..), _
+      | step.Connection(..), _
+      | step.Creature(..), _
+      | step.Unit(..), _
+      | step.CharacterNamed(..), _
+      | step.ZoneChannel(..), _
+      -> base(address)
+    }
+  }
+}
+
 /// A map's reach: the given one for everything but its creatures, which it finds and
 /// sends each `Outgoing` through the creature registry as the creature's message
 /// (`creature.told_by_map`), the tells of players among them, and starts under the creature
@@ -849,27 +960,12 @@ fn map_reach(
 ) -> Reach(map_message.Outgoing) {
   let reach = world.maps_reach(reach)
   service.Reach(
-    locate: fn(address) {
-      case address {
-        step.Creature(map:, incarnation:, unit_id:, life:) ->
-          creature_registry.find(
-            world.creatures,
-            map:,
-            incarnation:,
-            unit_id:,
-            life:,
-          )
-        step.Sessions
-        | step.HandOff
-        | step.Store
-        | step.Maps
-        | step.Map(..)
-        | step.Connection(..)
-        | step.Unit(..)
-        | step.CharacterNamed(..)
-        | step.ZoneChannel(..) -> reach.locate(address)
-      }
-    },
+    locate: reach_locate(
+      world:,
+      kind: Creatures,
+      own_run: None,
+      base: reach.locate,
+    ),
     send: fn(to, outgoing) {
       case to {
         step.Creature(map:, incarnation:, unit_id:, life:) ->
@@ -902,6 +998,74 @@ fn map_reach(
         supervisor: world.creature_supervisor,
         creature:,
       )
+    },
+    start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
+  )
+}
+
+/// Starts one unit as the unit supervisor asks (genesis_prime/unit/supervisor `start_process`): the
+/// unit's settings from the launch, a fault of the tables a failed start, and the shell of the
+/// unit's rule, which joins the unit's address in the registry as it starts. The unit takes
+/// its time from the script of its player's connection, which `players` gives for the launch's
+/// ordinal.
+fn start_unit_process(
+  world world: World,
+  unit_rules unit_rules: UnitRules,
+  players players: Players,
+  reach reach: Reach(unit_mail.Outgoing),
+  start start: unit_supervisor.UnitProcessStart,
+) -> actor.StartResult(Subject(Call(unit_mail.Mail, unit_mail.Outgoing))) {
+  unit_supervisor.start_process(
+    start:,
+    registry: world.units,
+    rules: unit_rules,
+    entry_deadline_ms: world.unit_entry_deadline_ms,
+    shutdown_ms: world.unit_shutdown_ms,
+    players:,
+    reach: unit_reach(world:, reach:, start:),
+  )
+}
+
+/// A unit's reach: the base reach's send to the host's connection (`Connection(link)`: its
+/// tells for the link and the character), the run of the unit's map by the pid the unit was
+/// started with, a send to it by the way a creature's tells go (`ToMap`, as the map's scope
+/// takes a tell), and a viewer's unit through the unit registry (`ToUnit`, as the viewer's
+/// `StaySent(SentByMove)`).
+fn unit_reach(
+  world world: World,
+  reach reach: Reach(unit_mail.Outgoing),
+  start start: unit_supervisor.UnitProcessStart,
+) -> Reach(unit_mail.Outgoing) {
+  let own = start.launch.placement
+  service.Reach(
+    ..reach,
+    locate: reach_locate(
+      world:,
+      kind: Units,
+      own_run: Some(#(own.map, own.incarnation, start.run)),
+      base: reach.locate,
+    ),
+    send: fn(to, outgoing) {
+      case outgoing, to {
+        unit_mail.ToUnit(move:), step.Unit(address:) ->
+          unit_registry.tell(
+            world.units,
+            address,
+            unit_mail.StaySent(exchange.SentByMove(move:)),
+          )
+        unit_mail.ToMap(message:), step.Map(..) -> {
+          group_registry.deliver_to(start.run, TellCall(message:))
+          Ok(Nil)
+        }
+        unit_mail.ToLink(..), step.Connection(..)
+        | unit_mail.ToCharacter(..), step.Connection(..)
+        -> reach.send(to, outgoing)
+        unit_mail.ToUnit(..), _
+        | unit_mail.ToMap(..), _
+        | unit_mail.ToLink(..), _
+        | unit_mail.ToCharacter(..), _
+        -> Error(Nil)
+      }
     },
   )
 }
@@ -985,30 +1149,12 @@ fn creature_reach(
 ) -> Reach(creature.Outgoing) {
   let own = start.creature
   service.Reach(
-    locate: fn(address) {
-      case address {
-        step.Map(map:, incarnation:)
-          if map == own.map && incarnation == own.incarnation
-        -> Ok(start.run)
-        step.Creature(map:, incarnation:, unit_id:, life:) ->
-          creature_registry.find(
-            world.creatures,
-            map:,
-            incarnation:,
-            unit_id:,
-            life:,
-          )
-        step.Sessions
-        | step.HandOff
-        | step.Store
-        | step.Maps
-        | step.Map(..)
-        | step.Connection(..)
-        | step.Unit(..)
-        | step.CharacterNamed(..)
-        | step.ZoneChannel(..) -> reach.locate(address)
-      }
-    },
+    locate: reach_locate(
+      world:,
+      kind: Creatures,
+      own_run: Some(#(own.map, own.incarnation, start.run)),
+      base: reach.locate,
+    ),
     send: fn(to, news) {
       case to {
         step.Map(map:, incarnation:)
@@ -1033,6 +1179,7 @@ fn creature_reach(
     register: fn(_group, _member) { Nil },
     unregister: fn(_group) { Nil },
     start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
+    start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
   )
 }
 

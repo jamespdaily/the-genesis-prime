@@ -136,21 +136,27 @@ pub type Settings {
 
 /// What the unit's rules read of the connection's settings.
 pub fn unit_rules(session session: Session) -> UnitRules {
+  unit_rules_of(settings: session.settings)
+}
+
+/// What the unit's rules read of the game's settings, which a unit that is a process of its own
+/// is started with.
+pub fn unit_rules_of(settings settings: Settings) -> UnitRules {
   UnitRules(
-    tables: session.settings.tables,
-    zone_welcomes: session.settings.zone_welcomes,
-    projector_landings: session.settings.projector_landings,
-    server_proxies: session.settings.server_proxies,
-    visibility: session.settings.visibility,
-    ask_deadline_ms: session.settings.ask_deadline_ms,
-    numbers: session.settings.numbers,
-    class_resources: session.settings.class_resources,
-    camp_countdown_ms: session.settings.game.camp_countdown_ms,
+    tables: settings.tables,
+    zone_welcomes: settings.zone_welcomes,
+    projector_landings: settings.projector_landings,
+    server_proxies: settings.server_proxies,
+    visibility: settings.visibility,
+    ask_deadline_ms: settings.ask_deadline_ms,
+    numbers: settings.numbers,
+    class_resources: settings.class_resources,
+    camp_countdown_ms: settings.game.camp_countdown_ms,
     use_targets: fn(view) {
       objective.use_targets(
         view:,
-        tables: session.settings.tables,
-        scripts: session.settings.script_rows,
+        tables: settings.tables,
+        scripts: settings.script_rows,
       )
     },
   )
@@ -679,43 +685,55 @@ pub fn saving(
       now:,
       message: character_message.Save(then:),
     )
-  // The unit is part of this process, so it answers the pull at once and the pull's deadline is
-  // never started. A unit that has stopped answers nothing, and its last place is still saved
-  // from the state the host holds (`unit_port.stopped_report`).
-  let assert [
-    character_rule.StartsReportDeadline(..),
-    character_rule.ToUnit(message: unit_message.ReportNow(request:, ..) as pull),
-  ] = pulled
-    as "a save pulls one report"
-  let #(entered, answered) =
-    unit_port.take(
-      state: entered,
-      rules: unit_rules(session:),
-      now:,
-      input: unit_message.FromCharacter(message: pull),
-    )
-  let #(entered, reported) = case answered {
-    [out.ToCharacter(message: reported)] -> #(entered, reported)
-    [] -> unit_port.stopped_report(entered:, request:)
-    [_, ..] -> panic as "a unit answers a pull with its report and nothing else"
+  // A unit that has sent its last message answers nothing: the character answers its own pull
+  // with the report that message carried, and the save is its ask. Otherwise the unit is part of
+  // this process, so it answers the pull at once and the pull's deadline is never started.
+  case pulled {
+    [character_rule.Ask(request: asked, ..)] ->
+      asking_character(
+        session:,
+        now:,
+        holder:,
+        character: state,
+        entered:,
+        request: asked,
+        before:,
+        within_ms:,
+      )
+    [
+      character_rule.StartsReportDeadline(..),
+      character_rule.ToUnit(message: unit_message.ReportNow(..) as pull),
+    ] -> {
+      let #(entered, answered) =
+        unit_port.take(
+          state: entered,
+          rules: unit_rules(session:),
+          now:,
+          input: unit_message.FromCharacter(message: pull),
+        )
+      let assert [out.ToCharacter(message: reported)] = answered
+        as "a unit answers a pull with its report and nothing else"
+      let #(state, saved) =
+        character_rule.step(state:, rules:, now:, message: reported)
+      let assert [
+        character_rule.CancelsReportDeadline(..),
+        character_rule.Ask(request: asked, ..),
+      ] = saved
+        as "the report that answers the pull is saved"
+      asking_character(
+        session:,
+        now:,
+        holder:,
+        character: state,
+        entered:,
+        request: asked,
+        before:,
+        within_ms:,
+      )
+    }
+    _ ->
+      panic as "a save asks the unit for its report or saves the one its last message carried"
   }
-  let #(state, saved) =
-    character_rule.step(state:, rules:, now:, message: reported)
-  let assert [
-    character_rule.CancelsReportDeadline(..),
-    character_rule.Ask(request: asked, ..),
-  ] = saved
-    as "the report that answers the pull is saved"
-  asking_character(
-    session:,
-    now:,
-    holder:,
-    character: state,
-    entered:,
-    request: asked,
-    before:,
-    within_ms:,
-  )
 }
 
 /// The connection ends after the save it waited for: the lines the answer made, then
