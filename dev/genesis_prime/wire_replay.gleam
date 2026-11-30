@@ -1120,7 +1120,8 @@ fn quiet(
       within_ms: replay.wait_ms,
     )
   {
-    Ok(Nil) -> Ok(Nil)
+    Ok(Ok(Nil)) -> Ok(Nil)
+    Ok(Error(mismatch)) -> Error(mismatch_failure(connection, mismatch))
     Error(replay_table.NotInTime) -> Error(WorkNeverEnded(connection:, line:))
     Error(replay_table.TableEnded) -> Error(TableLost)
   }

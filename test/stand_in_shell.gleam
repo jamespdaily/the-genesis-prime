@@ -24,14 +24,16 @@ import gleam/option.{type Option, None, Some}
 import open_wait
 
 /// One piece of work the link's ask handed the stand-in: which it is (counting
-/// from 0), the time of the link's input that caused it, the scripts of the
-/// stand-in and of the link, the stand-in's timer subject, the ask's reply
-/// (which gives the link its answer), and a wait for the test's `release`.
+/// from 0), the time of the link's input that caused it, the stand-in's script
+/// and the link's, the stand-in's timer subject, the ask's reply (which gives
+/// the link its answer), and a wait for the test's `release`. The stand-in's
+/// script is handed out by the replay the first time a step calls `script`, so
+/// a step may send its message before its shell is known to the replay.
 pub type Work {
   Work(
     number: Int,
     stamp: Now,
-    script: Script,
+    script: fn() -> Script,
     link: Script,
     elapsed: Subject(Elapsed),
     reply: fn(Nil) -> Nil,
@@ -58,13 +60,7 @@ pub opaque type StandIn {
 
 /// What the stand-in knows between its steps, besides the state its test keeps.
 type Host(state) {
-  Host(
-    players: Option(Players),
-    link: Option(Script),
-    script: Option(Script),
-    asked: Int,
-    state: state,
-  )
+  Host(players: Option(Players), link: Option(Script), asked: Int, state: state)
 }
 
 /// Starts a stand-in of the player whose connection has the accept ordinal
@@ -90,17 +86,12 @@ pub fn start(
         inbox:,
         elapsed:,
         gate:,
+        handed: process.new_subject(),
         ordinal:,
         stamps:,
         work:,
         fired:,
-        host: Host(
-          players: None,
-          link: None,
-          script: None,
-          asked: 0,
-          state: initial,
-        ),
+        host: Host(players: None, link: None, asked: 0, state: initial),
       )
     })
   let #(inbox, gate) =
@@ -112,6 +103,7 @@ fn loop(
   inbox inbox: Subject(Message),
   elapsed elapsed: Subject(Elapsed),
   gate gate: Subject(Nil),
+  handed handed: Subject(Script),
   ordinal ordinal: Int,
   stamps stamps: List(Now),
   work work: fn(Work, state) -> state,
@@ -127,7 +119,6 @@ fn loop(
     Told(AttachPlayers(players)) -> Host(..host, players: Some(players))
     Told(AttachLink(link)) -> Host(..host, link: Some(link))
     Told(Asked(reply:)) -> {
-      let script = scripted(host:, ordinal:)
       let assert Some(link) = host.link
         as "the replay's scripts hand the link's script to the stand-in"
       let assert Ok(stamp) = list.first(list.drop(stamps, host.asked))
@@ -137,7 +128,7 @@ fn loop(
           Work(
             number: host.asked,
             stamp:,
-            script:,
+            script: fn() { scripted(host:, handed:, ordinal:) },
             link:,
             elapsed:,
             reply:,
@@ -147,23 +138,39 @@ fn loop(
           ),
           host.state,
         )
-      Host(..host, script: Some(script), asked: host.asked + 1, state:)
+      Host(..host, asked: host.asked + 1, state:)
     }
     Fired(firing) -> {
-      let assert Some(script) = host.script
-        as "a timer fires only after the stand-in began work"
+      let assert Ok(script) = process.receive(handed, 0)
+        as "a timer fires only after the stand-in's work took its script"
+      process.send(handed, script)
       Host(..host, state: fired(script, firing, host.state))
     }
   }
-  loop(inbox:, elapsed:, gate:, ordinal:, stamps:, work:, fired:, host:)
+  loop(
+    inbox:,
+    elapsed:,
+    gate:,
+    handed:,
+    ordinal:,
+    stamps:,
+    work:,
+    fired:,
+    host:,
+  )
 }
 
 /// The stand-in's script: the one it has, or the one the replay hands out for
-/// the player now.
-fn scripted(host host: Host(state), ordinal ordinal: Int) -> Script {
-  case host.script {
-    Some(script) -> script
-    None -> {
+/// the player on this call. The script is kept in `handed`, a subject of the
+/// stand-in's own process, which a step reads without waiting.
+fn scripted(
+  host host: Host(state),
+  handed handed: Subject(Script),
+  ordinal ordinal: Int,
+) -> Script {
+  let script = case process.receive(handed, 0) {
+    Ok(script) -> script
+    Error(Nil) -> {
       let assert Some(players) = host.players
         as "the test attached the replay before the link's rule asked"
       let assert Ok(script) = players(ordinal)
@@ -171,6 +178,8 @@ fn scripted(host host: Host(state), ordinal ordinal: Int) -> Script {
       script
     }
   }
+  process.send(handed, script)
+  script
 }
 
 /// Gives the stand-in the replay's players and the link's script, which the
@@ -207,11 +216,12 @@ pub fn directory(
   }
 }
 
-/// What a link's step does when it sends its peer shell a message: counts it as
-/// in flight, then answers the link's ask, so the link takes its answer after
-/// the message is counted.
+/// What a link's step does when it sends its peer shell a message: the link
+/// counts it as in flight, then the ask is answered, so the link takes its
+/// answer after the message is counted. It does not hand the stand-in its
+/// script.
 pub fn send(work: Work) -> Nil {
-  work.script.dispatched()
+  work.link.dispatched()
   work.reply(Nil)
 }
 

@@ -10,6 +10,7 @@
 ////   commands from one process knows the table takes them in that order.
 
 import ask_support
+import event_wait
 import genesis_prime/connection/script
 import genesis_prime/step.{type Now}
 import genesis_prime/step/runtime
@@ -19,6 +20,7 @@ import genesis_prime/wire_recording.{
 import genesis_prime/wire_replay
 import genesis_prime/wire_replay/table as replay_table
 import gleam/dict
+import gleam/erlang/atom
 import gleam/erlang/process.{type Subject}
 import gleam/erlang/reference
 import gleam/int
@@ -475,4 +477,94 @@ pub fn the_connections_end_is_awaited_on_its_first_shell_and_every_shells_logs_a
     ),
   )
     as "the stand-in's warning is a log line of the connection"
+}
+
+@external(erlang, "erlang", "process_info")
+fn process_info(pid: process.Pid, item: atom.Atom) -> #(atom.Atom, atom.Atom)
+
+/// A client's wait for the work in flight to end, in a process of its own,
+/// and where its answer arrives; it gives up after `give_up_wait_ms`, so a wait
+/// the table never answers shows as `NotInTime`. It returns once the wait is in the table: the
+/// process sent its call before it blocked, and a send to a process of this node
+/// is in the receiver's queue when it returns.
+fn waiting_for_quiet(
+  replay: wire_replay.Replay,
+) -> Subject(
+  Result(Result(Nil, replay_table.Mismatch), replay_table.Unanswered),
+) {
+  let answers = process.new_subject()
+  let waiter =
+    process.spawn_unlinked(fn() {
+      process.send(
+        answers,
+        replay_table.await_quiet(
+          table: table_of(replay),
+          connection: support.rule_recording_file(),
+          within_ms: support.give_up_wait_ms,
+        ),
+      )
+    })
+  event_wait.until("the client's wait is in the table", fn() {
+    let #(_item, status) = process_info(waiter, atom.create("status"))
+    atom.to_string(status) == "waiting"
+  })
+  answers
+}
+
+pub fn a_shells_mismatch_answers_the_clients_waits_for_work_in_flight_with_it_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), Read(<<1, 2>>)),
+      support.In(0, support.now_at(3), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  let assert Ok(second) = replay.players(1) as "a second shell"
+  assert link.clock(Accepted) == support.now_at(1)
+  second.dispatched()
+  let waiting = waiting_for_quiet(replay)
+  let mismatch =
+    replay_table.OutOfOrder(
+      line: 2,
+      expected: Read(<<1, 2>>),
+      taken: PeerClosed,
+    )
+  assert took(replay:, shell: 1, input: PeerClosed) == Error(mismatch)
+    as "the second shell took the end of the connection where a read is recorded"
+  assert open_wait.received(from: waiting, what: "the wait's answer")
+    == Ok(Error(mismatch))
+    as "the wait that was queued when the shell failed is answered with the mismatch"
+  assert replay_table.await_quiet(
+      table: table_of(replay),
+      connection: support.rule_recording_file(),
+      within_ms: support.give_up_wait_ms,
+    )
+    == Ok(Error(mismatch))
+    as "a wait that comes after the failure is answered with it too"
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
+pub fn the_last_message_in_flight_being_taken_answers_the_clients_wait_for_it_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  let assert Ok(second) = replay.players(1) as "a second shell"
+  second.dispatched()
+  let waiting = waiting_for_quiet(replay)
+  // The link takes the message the second shell sent; no step of the second
+  // shell ends after it, so only this take can end the wait.
+  assert link.caused(support.now_at(100)) == support.now_at(100)
+  assert open_wait.received(from: waiting, what: "the wait's answer")
+    == Ok(Ok(Nil))
+    as "no message is in flight and the second shell has begun no step"
+  let _lines = wire_replay.finish(replay)
+  Nil
 }

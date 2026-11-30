@@ -171,7 +171,7 @@ pub opaque type Command {
   Caused(connection: String, shell: Int, pid: Pid)
   Dispatched(connection: String)
   Finished(connection: String, shell: Int, pid: Pid)
-  AwaitQuiet(connection: String, reply: Subject(Nil))
+  AwaitQuiet(connection: String, reply: Subject(Result(Nil, Mismatch)))
   NextRead(connection: String, reply: Subject(Option(Int)))
   Taken(connection: String, reply: Subject(Int))
   AwaitTaken(
@@ -234,7 +234,7 @@ type Work {
     shells: Dict(Int, Counts),
     next_shell: Int,
     in_flight: Int,
-    quiet_waiting: List(Subject(Nil)),
+    quiet_waiting: List(Subject(Result(Nil, Mismatch))),
     pids: List(Pid),
     woken_by: Option(Int),
     watch_ended_by: Option(Int),
@@ -388,7 +388,7 @@ pub fn await_quiet(
   table table: Subject(Command),
   connection connection: String,
   within_ms within_ms: Int,
-) -> Result(Nil, Unanswered) {
+) -> Result(Result(Nil, Mismatch), Unanswered) {
   ask(table, within_ms, fn(reply) { AwaitQuiet(connection:, reply:) })
 }
 
@@ -691,7 +691,7 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
         let progress = progress_of(entry)
         case quiet(progress.work) {
           True -> {
-            list.each(progress.work.quiet_waiting, process.send(_, Nil))
+            list.each(progress.work.quiet_waiting, process.send(_, Ok(Nil)))
             with_progress(
               entry,
               Progress(
@@ -708,7 +708,7 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
         let progress = progress_of(entry)
         case quiet(progress.work) || failed(entry) {
           True -> {
-            process.send(reply, Nil)
+            process.send(reply, Ok(Nil))
             entry
           }
           False ->
