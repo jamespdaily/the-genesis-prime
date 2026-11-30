@@ -39,6 +39,7 @@
 
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/connection/life_effect as connection_life_effect
+import genesis_prime/game/copies
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
@@ -51,6 +52,7 @@ import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/message/unit_is_player.{UnitIsPlayer}
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/copy
 import genesis_prime/shared/gear
 import genesis_prime/shared/look
 import genesis_prime/shared/player_unit
@@ -59,10 +61,10 @@ import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_frame
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type Now, LogDebug}
-import genesis_prime/unit/message.{type Placement, type UnitStart}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
-import genesis_prime/unit/stage.{Ended, Entered, Entering}
+import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
+import genesis_prime/unit/start.{type Placement, type UnitStart}
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
@@ -224,10 +226,30 @@ pub fn begin(
         ])
       #(entered, burst)
     }
-    Entering(..) | Entered | Ended -> #(state, [
+    Entering(..) | Entered | Ended | Stopped -> #(state, [
       out.Log(level: LogDebug, text: dropped(state:, from:)),
     ])
   }
+}
+
+/// `begin` for a `Begin` that carries `quests`, the quest copy the login settled: the unit takes
+/// it as its own value, at the revision it holds (the character's next quests copy is one above
+/// it) and with no frame, before it writes its burst; the frames are the character's block. Only
+/// a `Begin` that `begin` takes changes the copy.
+pub fn begin_with(
+  state state: unit_state.State,
+  from from: CharacterAddress,
+  block block: List(Frame),
+  quests quests: copy.Quests,
+  rules rules: UnitRules,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  let settled = case state.stage {
+    Entering(..) if from == state.character ->
+      unit_state.State(..state, copies: copies.Copies(..state.copies, quests:))
+    Entering(..) | Entered | Ended | Stopped -> state
+  }
+  begin(state: settled, from:, block:, rules:, now:)
 }
 
 fn dropped(
@@ -237,7 +259,7 @@ fn dropped(
   case state.stage, from == state.character {
     Entering(..), False ->
       "a Begin from a character the unit is not attached to is dropped"
-    Entering(..), True | Entered, _ | Ended, _ ->
+    Entering(..), True | Entered, _ | Ended, _ | Stopped, _ ->
       "a Begin for a unit that is not entering is dropped"
   }
 }
@@ -274,8 +296,13 @@ pub fn holding(
         rest,
       )
     }
-    Entered | Ended -> #(state, outs)
+    Entered | Ended | Stopped -> #(state, outs)
   }
+}
+
+/// The unit has sent its last message and its process stops: it takes nothing more.
+pub fn stopped(state state: unit_state.State) -> unit_state.State {
+  unit_state.State(..state, stage: Stopped)
 }
 
 /// The unit is left (`Leave`), the map took it out (`Left`), its map ended or its character

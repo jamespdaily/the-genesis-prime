@@ -23,14 +23,12 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{type Settings, Settings}
-import genesis_prime/game/connection/unit_host
 import genesis_prime/game/connection/viewers
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/link as game_link
 import genesis_prime/game/objective
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor.{type Vendors}
-import genesis_prime/game/world_entry
 import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/hand_off.{Holder, NoHolder, Taken}
 import genesis_prime/login/guid
@@ -101,6 +99,7 @@ import genesis_prime/shared/server_proxy
 import genesis_prime/shared/spawn
 import genesis_prime/shared/static_object.{type Created}
 import genesis_prime/shared/strike_tell
+import genesis_prime/shared/unit_carried
 import genesis_prime/shared/unit_news.{
   type News, type PeerNews, Appeared, CreatureAppeared, PeerNews,
 }
@@ -123,6 +122,7 @@ import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, AskMap, AskMapRun, ForUnit, FromMap,
   SentByMap, SentByPeer, SentBySessions, TellChat, TellMoved,
 }
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
 import genesis_prime/world_map/map_id.{type MapId, MapId}
@@ -1004,7 +1004,7 @@ pub fn unit_stream() -> random.Random {
     as "the map takes the player"
   random.new(seed: random.sub_seed(
     random.new(seed: support.seed(1)),
-    label: world_entry.stream_label(incarnation:, address:),
+    label: unit_state.stream_label(incarnation:, address:),
   ))
 }
 
@@ -4027,7 +4027,7 @@ pub fn unit_removed(
   let #(unit, removal) =
     viewers.unit_removed(
       entered:,
-      rules: unit_host.rules(session:),
+      rules: state.unit_rules(session:),
       now:,
       unit_id:,
       keeping:,
@@ -4066,10 +4066,11 @@ pub fn session_in(status status: state.Status) -> state.Session {
     unhandled_channels_logged: set.new(),
     unknown_zones_logged: set.new(),
     next_whisper: 1,
-    carried: state.Carried(
+    carried: unit_carried.Carried(
       move_seq: 0,
       report_seq: 0,
       unrelayed_logged: set.new(),
+      moving: False,
     ),
     plays: 0,
     paused: False,

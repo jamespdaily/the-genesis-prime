@@ -60,7 +60,9 @@ import genesis_prime/step.{
 import genesis_prime/store.{type AccountId}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
+import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/message as unit_message
+import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -154,7 +156,27 @@ pub opaque type State {
     unhandled_logged: Set(Int),
     /// The client intents the link forwarded to the character, and the one it waits on.
     intents: Intents,
+    /// The unit the character holds the player with, as far as the link knows it: the frames the
+    /// character writes wait until that unit has entered (Design 4.2, T21).
+    unit: Attachment,
   )
+}
+
+/// Whether the unit of the player's stay has entered, so that the unit's burst is the first the
+/// client is sent of it and the character's frames follow.
+pub type Attachment {
+  /// No unit has entered since the last one ended: `named` is the unit the character attached
+  /// to, whose `Entered` is the one taken, and `held` what the character wrote meanwhile, in
+  /// order, written after that unit's first frames.
+  Unattached(named: Option(UnitAddress), held: List(Held))
+  /// The unit `unit` has entered and writes through the link.
+  Attached(unit: UnitAddress)
+}
+
+/// What the character wrote while no unit was entered.
+pub type Held {
+  HeldFrames(frames: List(Frame))
+  HeldSettled(seq: Int, frames: List(Frame))
 }
 
 /// The numbers of the client intents of the character's features, which the link gives from 1
@@ -195,6 +217,9 @@ pub type Input {
   EndsFor(cause: Cause)
   /// What the character sent.
   CharacterSent(message: link_message.Message)
+  /// What the unit sent: its entry, its frames and its end. The link takes a unit's message
+  /// only from the unit the character named, and its `Entered` once.
+  UnitSent(mail: unit_mail.LinkMail)
   /// The host took a client frame whose intent a feature of the character decides after the
   /// unit (`CharacterAfterUnit` in genesis_prime/game/routing): the link numbers it, tells the
   /// unit and takes no frame until the character settles it.
@@ -236,6 +261,7 @@ pub fn accepted(
       cipher: base,
       unhandled_logged: set.new(),
       intents: Intents(numbered: 0, unsettled: None),
+      unit: Unattached(named: None, held: []),
     ),
     [
       Do(
@@ -268,6 +294,7 @@ pub fn step(
     TimerDue(timer:) -> timer_due(state:, timer:)
     EndsFor(cause:) -> ending(state:, now:, cause:)
     CharacterSent(message:) -> character_sent(state:, message:)
+    UnitSent(mail:) -> unit_sent(state:, mail:)
     IntentTaken(intent:) -> intent_taken(state:, intent:)
     NotTaken(message_id:) ->
       case state.stage {
@@ -380,7 +407,11 @@ fn select_intent(
         ),
       )
     intent_link.PlayAsked(request:) -> #(
-      State(..state, stage: Playing(holder:)),
+      State(
+        ..state,
+        stage: Playing(holder:),
+        unit: Unattached(named: None, held: []),
+      ),
       [ToCharacter(character_message.Start(holder:, request:))],
     )
     intent_link.HelloReplied(..) ->
@@ -923,90 +954,242 @@ fn character_sent(
   message message: link_message.Message,
 ) -> #(State, List(Out)) {
   case message {
-    link_message.Ended(notice:) -> character_ended(state:, notice:)
-    link_message.ToSelect(frames:) ->
-      case state.stage {
-        Playing(holder:) -> #(
-          State(
-            ..state,
-            stage: InCharacterSelect(holder:, select: character_select.new()),
-          ),
-          written(state:, frames:),
+    link_message.Ended(notice:) -> {
+      let #(state, held) = flushed(state:)
+      let #(state, ended) = character_ended(state:, notice:)
+      #(state, list.append(held, ended))
+    }
+    link_message.UnitNamed(unit:) ->
+      case state.unit {
+        Unattached(held:, ..) -> #(
+          State(..state, unit: Unattached(named: Some(unit), held:)),
+          [],
         )
-        ClaimingSession(holder:, retries:, resume: ResumePlaying) -> #(
-          State(
-            ..state,
-            stage: ClaimingSession(holder:, retries:, resume: ResumeSelect),
-          ),
-          written(state:, frames:),
+        Attached(..) -> #(
+          State(..state, unit: Unattached(named: Some(unit), held: [])),
+          [],
         )
-        WaitingToClaim(holder:, retries:, resume: ResumePlaying) -> #(
-          State(
-            ..state,
-            stage: WaitingToClaim(holder:, retries:, resume: ResumeSelect),
-          ),
-          written(state:, frames:),
-        )
-        Ending(..) -> #(state, [])
-        AwaitingHelloReply
-        | TakingSessionKey(..)
-        | ClaimingSession(..)
-        | WaitingToClaim(..)
-        | InCharacterSelect(..) -> no_player_sent(state:)
       }
-    link_message.Settled(seq:, frames:) -> settled(state:, seq:, frames:)
+    link_message.ToSelect(frames:) -> {
+      let #(state, held) = flushed(state:)
+      let #(state, selected) = to_select(state:, frames:)
+      #(
+        State(..state, unit: Unattached(named: None, held: [])),
+        list.append(held, selected),
+      )
+    }
+    link_message.Settled(seq:, frames:) ->
+      case waiting_for_the_unit(state:) {
+        True -> held(state:, message: HeldSettled(seq:, frames:))
+        False -> settled(state:, seq:, frames:)
+      }
     link_message.Frames(frames:) ->
-      case state.stage {
-        Ending(..) -> #(state, [])
-        AwaitingHelloReply
-        | TakingSessionKey(..)
-        | ClaimingSession(..)
-        | WaitingToClaim(..)
-        | InCharacterSelect(..)
-        | Playing(..) -> #(state, written(state:, frames:))
+      case waiting_for_the_unit(state:) {
+        True -> held(state:, message: HeldFrames(frames:))
+        False -> frames_written(state:, frames:)
       }
-    link_message.Refused(character_id:, warning:) ->
-      case state.stage {
-        Playing(holder:) -> {
-          let #(select, effects) =
-            character_select.play_refused(
-              account_id: holder.account_id,
-              character_id:,
-            )
-          #(State(..state, stage: InCharacterSelect(holder:, select:)), [
-            Log(level: step.LogWarning, text: warning),
-            ..list.map(effects, select_out(state:, effect: _))
-          ])
-        }
-        ClaimingSession(holder:, retries:, resume: ResumePlaying) -> #(
-          State(
-            ..state,
-            stage: ClaimingSession(
-              holder:,
-              retries:,
-              resume: ResumeRefused(character_id:),
-            ),
-          ),
-          [Log(level: step.LogWarning, text: warning)],
+    link_message.Refused(character_id:, warning:) -> {
+      let #(state, held) = flushed(state:)
+      let #(state, refused) = refused(state:, character_id:, warning:)
+      #(
+        State(..state, unit: Unattached(named: None, held: [])),
+        list.append(held, refused),
+      )
+    }
+  }
+}
+
+/// The unit `mail` came from the character's: its entry attaches it and writes its first frames
+/// before the character's, its frames are written in the order it made them, and its end leaves
+/// the link waiting for the next unit. A message from a unit the character did not name, or an
+/// `Entered` of a unit already attached, is dropped.
+fn unit_sent(
+  state state: State,
+  mail mail: unit_mail.LinkMail,
+) -> #(State, List(Out)) {
+  case mail, state.unit {
+    unit_mail.Entered(from:, frames:), Unattached(named: Some(named), held:)
+      if from == named
+    -> {
+      let #(state, replayed) =
+        replayed(state: State(..state, unit: Attached(unit: from)), held:)
+      #(state, list.append(written(state:, frames:), replayed))
+    }
+    unit_mail.Wrote(from:, frames:), Attached(unit:) if from == unit -> #(
+      state,
+      written(state:, frames:),
+    )
+    unit_mail.Gone(from:), Attached(unit:) if from == unit -> #(
+      State(..state, unit: Unattached(named: None, held: [])),
+      [],
+    )
+    unit_mail.Gone(from:), Unattached(named: Some(named), held:)
+      if from == named
+    -> #(State(..state, unit: Unattached(named: None, held:)), [])
+    unit_mail.Entered(..), _ | unit_mail.Wrote(..), _ | unit_mail.Gone(..), _ -> #(
+      state,
+      [
+        Log(
+          level: step.LogDebug,
+          text: "a message of a unit the character did not name, or of one that already entered, was dropped",
+        ),
+      ],
+    )
+  }
+}
+
+/// Whether the character's frames wait: the character holds the player and no unit has entered.
+fn waiting_for_the_unit(state state: State) -> Bool {
+  case state.unit, state.stage {
+    Attached(..), _ -> False
+    Unattached(..), Playing(..)
+    | Unattached(..), ClaimingSession(resume: ResumePlaying, ..)
+    | Unattached(..), WaitingToClaim(resume: ResumePlaying, ..)
+    -> True
+    Unattached(..), AwaitingHelloReply
+    | Unattached(..), TakingSessionKey(..)
+    | Unattached(..), ClaimingSession(..)
+    | Unattached(..), WaitingToClaim(..)
+    | Unattached(..), InCharacterSelect(..)
+    | Unattached(..), Ending(..)
+    -> False
+  }
+}
+
+/// What the character wrote while no unit was entered, kept after what it held before.
+fn held(state state: State, message message: Held) -> #(State, List(Out)) {
+  case state.unit {
+    Unattached(named:, held:) -> #(
+      State(
+        ..state,
+        unit: Unattached(named:, held: list.append(held, [message])),
+      ),
+      [],
+    )
+    Attached(..) -> #(state, [])
+  }
+}
+
+/// What the character held, written now in the order it wrote it, the link no longer waiting
+/// for a unit before its end.
+fn flushed(state state: State) -> #(State, List(Out)) {
+  case state.unit {
+    Unattached(named:, held:) ->
+      replayed(state: State(..state, unit: Unattached(named:, held: [])), held:)
+    Attached(..) -> #(state, [])
+  }
+}
+
+/// The held messages of the character taken as they would have been had the unit been entered.
+fn replayed(state state: State, held held: List(Held)) -> #(State, List(Out)) {
+  list.fold(held, #(state, []), fn(so_far, each) {
+    let #(state, outs) = so_far
+    let #(state, more) = case each {
+      HeldFrames(frames:) -> frames_written(state:, frames:)
+      HeldSettled(seq:, frames:) -> settled(state:, seq:, frames:)
+    }
+    #(state, list.append(outs, more))
+  })
+}
+
+/// Frames the character wrote with no client intent behind them, as the stage takes them.
+fn frames_written(
+  state state: State,
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  case state.stage {
+    Ending(..) -> #(state, [])
+    AwaitingHelloReply
+    | TakingSessionKey(..)
+    | ClaimingSession(..)
+    | WaitingToClaim(..)
+    | InCharacterSelect(..)
+    | Playing(..) -> #(state, written(state:, frames:))
+  }
+}
+
+/// The play is over and the client is in character select again, with `frames` written first.
+fn to_select(
+  state state: State,
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  case state.stage {
+    Playing(holder:) -> #(
+      State(
+        ..state,
+        stage: InCharacterSelect(holder:, select: character_select.new()),
+      ),
+      written(state:, frames:),
+    )
+    ClaimingSession(holder:, retries:, resume: ResumePlaying) -> #(
+      State(
+        ..state,
+        stage: ClaimingSession(holder:, retries:, resume: ResumeSelect),
+      ),
+      written(state:, frames:),
+    )
+    WaitingToClaim(holder:, retries:, resume: ResumePlaying) -> #(
+      State(
+        ..state,
+        stage: WaitingToClaim(holder:, retries:, resume: ResumeSelect),
+      ),
+      written(state:, frames:),
+    )
+    Ending(..) -> #(state, [])
+    AwaitingHelloReply
+    | TakingSessionKey(..)
+    | ClaimingSession(..)
+    | WaitingToClaim(..)
+    | InCharacterSelect(..) -> no_player_sent(state:)
+  }
+}
+
+/// The character's play was refused: the log line, and character select again.
+fn refused(
+  state state: State,
+  character_id character_id: Int,
+  warning warning: String,
+) -> #(State, List(Out)) {
+  case state.stage {
+    Playing(holder:) -> {
+      let #(select, effects) =
+        character_select.play_refused(
+          account_id: holder.account_id,
+          character_id:,
         )
-        WaitingToClaim(holder:, retries:, resume: ResumePlaying) -> #(
-          State(
-            ..state,
-            stage: WaitingToClaim(
-              holder:,
-              retries:,
-              resume: ResumeRefused(character_id:),
-            ),
-          ),
-          [Log(level: step.LogWarning, text: warning)],
-        )
-        Ending(..) -> #(state, [])
-        AwaitingHelloReply
-        | TakingSessionKey(..)
-        | ClaimingSession(..)
-        | WaitingToClaim(..)
-        | InCharacterSelect(..) -> no_player_sent(state:)
-      }
+      #(State(..state, stage: InCharacterSelect(holder:, select:)), [
+        Log(level: step.LogWarning, text: warning),
+        ..list.map(effects, select_out(state:, effect: _))
+      ])
+    }
+    ClaimingSession(holder:, retries:, resume: ResumePlaying) -> #(
+      State(
+        ..state,
+        stage: ClaimingSession(
+          holder:,
+          retries:,
+          resume: ResumeRefused(character_id:),
+        ),
+      ),
+      [Log(level: step.LogWarning, text: warning)],
+    )
+    WaitingToClaim(holder:, retries:, resume: ResumePlaying) -> #(
+      State(
+        ..state,
+        stage: WaitingToClaim(
+          holder:,
+          retries:,
+          resume: ResumeRefused(character_id:),
+        ),
+      ),
+      [Log(level: step.LogWarning, text: warning)],
+    )
+    Ending(..) -> #(state, [])
+    AwaitingHelloReply
+    | TakingSessionKey(..)
+    | ClaimingSession(..)
+    | WaitingToClaim(..)
+    | InCharacterSelect(..) -> no_player_sent(state:)
   }
 }
 
@@ -1232,6 +1415,7 @@ pub fn staged(
     cipher:,
     unhandled_logged: set.new(),
     intents: Intents(numbered: 0, unsettled: None),
+    unit: Unattached(named: None, held: []),
   )
 }
 

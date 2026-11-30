@@ -1043,9 +1043,20 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
   // word is the lowest, and the chance between the middle and the highest the two lowest, so a
   // word taken for the wrong event, a repeated word or a word not drawn at all changes who
   // fires.
-  // The caster's unit starts its own stream from the seed `world_entry_support` gives every
-  // entry, <<0>>.
-  let source = random.new(seed: <<0>>)
+  // The caster's unit starts its own stream: the sub-seed of the base seed `world_entry_support`
+  // gives every entry, <<0>>, for the label its address makes (Design 6.5).
+  let assert Some(caster) =
+    state.entered_of(
+      caster_holding_an_ally_proc(chance: 0.0, limit_count: 2).status,
+    )
+  let source =
+    random.new(seed: random.sub_seed(
+      random.new(seed: <<0>>),
+      label: unit_state.stream_label(
+        incarnation: caster.incarnation,
+        address: caster.address,
+      ),
+    ))
   let #(source, two_words) = random.bytes(source, 8)
   let #(_, one_word) = random.bytes(source, 4)
   let assert [first, second] = random.words(bytes: two_words)

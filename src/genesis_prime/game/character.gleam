@@ -16,6 +16,7 @@
 //// - **A save asked and never answered** keeps its number, so a late answer is never
 ////   taken for a newer save's.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/game/barrier.{type Barrier}
 import genesis_prime/game/character_ask
 import genesis_prime/game/chat
@@ -96,6 +97,21 @@ pub type State {
     /// carry) and what follows the save. None unless a step is between its `ReportNow` and the
     /// answer.
     pulling: Option(Pulling),
+    /// The number of the last pull the character sent (0 before the first): each pull takes the
+    /// next, so a late report or deadline of a pull that was superseded is told by its number
+    /// (the save sequence numbers the saves, not the pulls).
+    pull_counter: Int,
+    /// The number of the last probe the character sent (0 before the first).
+    probe_counter: Int,
+    /// The probes the character sent the unit and has no answer for, each with the trigger it
+    /// stands for: a trigger that fires again while its probe is out sends none.
+    probing: List(Probing),
+    /// Whether the link paused the character (`Pause`) while it claims the account again: a move
+    /// taken meanwhile is bounced to the unit.
+    paused: Bool,
+    /// Whether the attached unit's last message was taken: a later end of that unit is
+    /// dropped. Cleared when a new unit is attached.
+    unit_ended: Bool,
     /// The ask the character has out. While it is out the character's next message is its
     /// answer, the shell takes no other input.
     asking: Option(character_ask.Kind),
@@ -130,6 +146,11 @@ pub type Leaving {
 /// save will carry, and what follows the save.
 pub type Pulling {
   Pulling(request: Int, then: after_save.AfterSave)
+}
+
+/// A probe the character sent the unit for `trigger`, numbered `probe`.
+pub type Probing {
+  Probing(probe: Int, trigger: character_message.Trigger)
 }
 
 /// What waits for the entropy its rewards need, and how many values of the host's stream it

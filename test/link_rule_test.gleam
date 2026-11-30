@@ -34,7 +34,7 @@ import genesis_prime/game/link.{
   CharacterSent, ClaimingSession, ClientSent, Do, Ending, EndsFor,
   InCharacterSelect, IntentTaken, Log, NotTaken, Playing, ResumePlaying,
   ResumeRefused, ResumeSelect, SessionsSent, TakingSessionKey, TimerDue,
-  ToCharacter, ToUnit, Unhandled, WaitingToClaim, WatchEnded,
+  ToCharacter, ToUnit, Unhandled, UnitSent, WaitingToClaim, WatchEnded,
 } as game_link
 import genesis_prime/game/routing
 import genesis_prime/hand_off.{type Holder, Holder, Kept}
@@ -56,13 +56,16 @@ import genesis_prime/step.{
 }
 import genesis_prime/store.{AccountId, Listed, Select, Unavailable}
 import genesis_prime/unit/exchange.{FromMap}
+import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/message as unit_message
+import genesis_prime/world_map/unit_address
 import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
 import limited_action_set_support as limited
+import map_support
 import order_explorer
 import owned_test
 
@@ -1245,7 +1248,7 @@ pub fn the_link_playing_rows_test() -> Nil {
         set: 0,
       )),
     )
-  let playing = at(Playing(holder()))
+  let playing = attached_unit(at(Playing(holder())))
   assert !game_link.asking(playing)
     as "a playing link with no intent out takes frames"
   let #(unsettled, outs) = game_link.step(playing, now(), IntentTaken(intent:))
@@ -1979,6 +1982,7 @@ type Sender {
   ByShell
   ByTimer
   ByAnswer
+  ByUnit
 }
 
 type Mailed =
@@ -2005,6 +2009,7 @@ fn sender_name(sender: Sender) -> String {
     ByShell -> "shell"
     ByTimer -> "timer"
     ByAnswer -> "answer"
+    ByUnit -> "unit"
   }
 }
 
@@ -2349,4 +2354,301 @@ pub fn the_links_inbox_in_every_legal_order_test() -> Nil {
     )
   assert list.length(ends) >= 2
     as "a ToSelect and a takeover are taken in more than one order"
+}
+
+// ---- the character's frames wait for the unit's first Entered (part 10a, Design 4.2, T21) ----
+
+fn a_unit() -> unit_address.UnitAddress {
+  map_support.address(number: 1)
+}
+
+fn another_unit() -> unit_address.UnitAddress {
+  map_support.address(number: 2)
+}
+
+fn named(unit: unit_address.UnitAddress) -> Input {
+  CharacterSent(link_message.UnitNamed(unit:))
+}
+
+fn entered(unit: unit_address.UnitAddress, frames: List(Frame)) -> Input {
+  UnitSent(unit_mail.Entered(from: unit, frames:))
+}
+
+fn character_frames(frames: List(Frame)) -> Input {
+  CharacterSent(link_message.Frames(frames:))
+}
+
+/// The link after the character named a unit and that unit entered with no frame.
+fn attached_unit(state: game_link.State) -> game_link.State {
+  let #(state, _) = game_link.step(state, now(), named(a_unit()))
+  let #(state, _) = game_link.step(state, now(), entered(a_unit(), []))
+  state
+}
+
+/// The outputs of each input, in order, of a playing link that takes them one after the other.
+fn played(inputs: List(Input)) -> List(List(Out)) {
+  let #(_, all) =
+    list.fold(inputs, #(at(Playing(holder())), []), fn(so_far, input) {
+      let #(state, all) = so_far
+      let #(state, outs) = game_link.step(state, now(), input)
+      #(state, list.append(all, [outs]))
+    })
+  all
+}
+
+fn written(frame: Frame) -> Out {
+  wrote(frame, cipher_of(Playing(holder())))
+}
+
+pub fn a_character_frame_before_the_first_entered_is_written_after_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let burst = Frame(0x00AD, <<1>>)
+  let after_burst = Frame(0x01AC, <<2>>)
+  let intent =
+    intent_character.ActionSetSaved(
+      save: character_intent_support.action_set_save(body: limited.body(
+        ids: limited.ids_a,
+        set: 0,
+      )),
+    )
+  // #(row, inputs, the outputs of each input): the unit's first frames (0xAD first,
+  // `world_entry` header) go before anything the character wrote before the unit entered.
+  let rows = [
+    #(
+      "Frames before Entered",
+      [
+        named(a_unit()),
+        character_frames([after_burst]),
+        entered(a_unit(), [burst]),
+      ],
+      [[], [], [written(burst), written(after_burst)]],
+    ),
+    #(
+      "Settled before Entered",
+      [
+        named(a_unit()),
+        IntentTaken(intent:),
+        CharacterSent(link_message.Settled(seq: 1, frames: [after_burst])),
+        entered(a_unit(), [burst]),
+      ],
+      [
+        [],
+        [ToUnit(unit_message.Client(seq: 1, intent:))],
+        [],
+        [written(burst), written(after_burst)],
+      ],
+    ),
+    #(
+      "between a unit's end and the next Entered",
+      [
+        named(a_unit()),
+        entered(a_unit(), [burst]),
+        UnitSent(unit_mail.Gone(from: a_unit())),
+        character_frames([after_burst]),
+        named(another_unit()),
+        entered(another_unit(), [burst]),
+      ],
+      [
+        [],
+        [written(burst)],
+        [],
+        [],
+        [],
+        [written(burst), written(after_burst)],
+      ],
+    ),
+    #(
+      "after Entered a character frame is written at once",
+      [
+        named(a_unit()),
+        entered(a_unit(), [burst]),
+        character_frames([after_burst]),
+      ],
+      [[], [written(burst)], [written(after_burst)]],
+    ),
+    #(
+      "End writes the held frames first",
+      [
+        named(a_unit()),
+        character_frames([after_burst]),
+        CharacterSent(link_message.Ended(notice: Some(LostUserServer))),
+      ],
+      [
+        [],
+        [],
+        [
+          written(after_burst),
+          notice(LostUserServer, cipher_of(Playing(holder()))),
+          stop,
+        ],
+      ],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, inputs, expected) = row
+    assert played(inputs) == expected as name
+  })
+}
+
+pub fn an_entered_from_an_address_the_character_did_not_name_is_dropped_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let burst = Frame(0x00AD, <<1>>)
+  let after_burst = Frame(0x01AC, <<2>>)
+  let dropped = fn(outs: List(Out)) -> Bool {
+    case outs {
+      [Log(level: LogDebug, ..)] -> True
+      _ -> False
+    }
+  }
+  // Another address: dropped, and the character's frames still wait for the unit it named.
+  let other =
+    played([
+      named(a_unit()),
+      entered(another_unit(), [burst]),
+      character_frames([after_burst]),
+      entered(a_unit(), [burst]),
+    ])
+  let assert [[], dropped_entry, held, attached] = other
+  assert dropped(dropped_entry) as "an Entered of another address is dropped"
+  assert held == [] as "the character's frames still wait"
+  assert attached == [written(burst), written(after_burst)]
+    as "the named unit's Entered attaches and writes them"
+  // The same address twice: the second is dropped.
+  let twice =
+    played([
+      named(a_unit()),
+      entered(a_unit(), [burst]),
+      entered(a_unit(), [after_burst]),
+    ])
+  let assert [[], first, second] = twice
+  assert first == [written(burst)]
+  assert dropped(second)
+    as "a second Entered of the attached address is dropped"
+  // An Entered before the character named any unit is dropped too.
+  let assert [unnamed] = played([entered(a_unit(), [burst])])
+  assert dropped(unnamed)
+    as "no unit is expected before the character names one"
+}
+
+pub fn a_message_the_unit_sends_is_taken_in_every_legal_order_with_the_hosts_own_inputs_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The unit is one sender (its messages keep their order), the character another, and the
+  // shell and Sessions others: every interleaving of their queues is legal (Design 6.1, T1).
+  // The link is named for the unit before they arrive: in the host the character names it in
+  // the step that starts the unit.
+  let burst = Frame(0x00AD, <<1>>)
+  let wrote_later = Frame(0x0262, <<2>>)
+  let character_line = Frame(0x01AC, <<3>>)
+  let from_unit = fn(name, sent) {
+    mail(from: ByUnit, name:, input: UnitSent(sent))
+  }
+  let entered_mail =
+    from_unit("Entered", unit_mail.Entered(from: a_unit(), frames: [burst]))
+  let wrote_mail =
+    from_unit("Wrote", unit_mail.Wrote(from: a_unit(), frames: [wrote_later]))
+  let gone_mail = from_unit("Gone", unit_mail.Gone(from: a_unit()))
+  let character_frames_mail =
+    mail(
+      from: ByCharacter,
+      name: "Frames",
+      input: character_frames([character_line]),
+    )
+  let character_ends_mail =
+    mail(
+      from: ByCharacter,
+      name: "Ended",
+      input: CharacterSent(link_message.Ended(notice: None)),
+    )
+  let sessions_ends_mail =
+    mail(
+      from: BySessions,
+      name: "the watch ends",
+      input: WatchEnded(WatchId(1)),
+    )
+  let shell_ends_mail =
+    mail(
+      from: ByShell,
+      name: "the peer closes",
+      input: EndsFor(game_link.PeerClosed),
+    )
+  let named_scene = fn(queued) {
+    let #(state, _) =
+      game_link.step(at(Playing(holder())), now(), named(a_unit()))
+    Scene(..scene_at(Playing(holder()), queued), state:)
+  }
+  let writes = fn(scene: Scene, frame: Frame) {
+    list.count(scene.outs, fn(out) { out == written(frame) })
+  }
+  let position = fn(scene: Scene, frame: Frame) {
+    scene.outs
+    |> list.index_map(fn(out, index) { #(out, index) })
+    |> list.find(fn(found) { found.0 == written(frame) })
+  }
+  let before = fn(scene: Scene, first: Frame, second: Frame) {
+    case position(scene, first), position(scene, second) {
+      Ok(one), Ok(other) -> one.1 < other.1
+      _, _ -> False
+    }
+  }
+  let rows = [
+    #(
+      "the unit's burst and its later frames against a frame of the character's",
+      named_scene([entered_mail, wrote_mail, character_frames_mail]),
+      fn(scene: Scene) {
+        writes(scene, burst) == 1
+        && writes(scene, wrote_later) == 1
+        && writes(scene, character_line) == 1
+        && before(scene, burst, wrote_later)
+        && before(scene, burst, character_line)
+      },
+    ),
+    #(
+      "a unit that ends against a frame of the character's and the character's end",
+      named_scene([
+        entered_mail,
+        gone_mail,
+        character_frames_mail,
+        character_ends_mail,
+      ]),
+      fn(scene: Scene) {
+        // The character's frame is never lost, and the unit's burst, when the end did not come
+        // first, goes before it.
+        writes(scene, burst) <= 1
+        && writes(scene, character_line) == 1
+        && { writes(scene, burst) == 0 || before(scene, burst, character_line) }
+        && list.contains(scene.outs, stop)
+      },
+    ),
+    #(
+      "the unit's frames against the end of the Sessions watch and the peer closing",
+      named_scene([
+        entered_mail,
+        wrote_mail,
+        sessions_ends_mail,
+        shell_ends_mail,
+      ]),
+      fn(scene: Scene) {
+        writes(scene, burst) <= 1
+        && {
+          writes(scene, wrote_later) == 0 || before(scene, burst, wrote_later)
+        }
+      },
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, scene, holds) = row
+    let ends = order_explorer.orders(scheduler: scheduler(), scene:)
+    assert ends != [] as { name <> ": the walk reaches an end" }
+    list.each(ends, fn(end) {
+      assert holds(end)
+        as {
+          name
+          <> ": every order keeps the unit's frames in order and loses none of the character's, and this one did not: "
+          <> string.inspect(#(
+            order_explorer.outcome(taken: end.taken),
+            end.outs,
+          ))
+        }
+    })
+  })
 }

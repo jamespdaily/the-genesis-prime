@@ -3,7 +3,7 @@
 //// outs it returns; it decides nothing.
 ////
 //// ```
-//// Input ─▶ take(state, rules, now, paused) ─▶ #(state, List(Out))
+//// Input ─▶ take(state, rules, now) ─▶ #(state, List(Out))
 ////            │ Ended: a client message, a send and a timer are dropped
 ////            │ Entering: what the leaf writes is held for `begin` (`entry.holding`)
 ////            │ a character's message: its `from` is the attached character, or it is dropped
@@ -15,6 +15,10 @@
 ////   finish tells the character to save the place with the camp to follow (`camp.take`).
 //// - **A character's message** is taken only from the character the unit is attached to
 ////   (`unit/state` `character`); `Begin` checks it itself (`unit/entry` `begin`).
+//// - **A `Begin` writes the burst and starts the standing spells in one step** (`begun`): the
+////   spells follow the burst, before any frame of the character's.
+//// - **A `Place` stops the current cast and places the unit in one step** (`placed`), as a
+////   development command's `!go` in the player's world does (0x83c, then the placement's frames).
 //// - **A report is answered in every stage**, an `Ended` unit's too: the camp's pull sends the
 ////   leave and then the pull of the report, and saves the report it gets.
 //// - **`Left`, `MapEnded` and `CharacterEnded` end the unit**: `Left` tells the character
@@ -24,7 +28,6 @@
 //// - **A copy of the attached character that is not above the held revision** is a panic, as
 ////   the senders never make one (`connection/copy` `applied`); another character's is dropped
 ////   before its revision is read.
-//// - **`paused`** is the one fact the unit cannot know: the connection holds it.
 
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/exchange as connection_exchange
@@ -33,20 +36,24 @@ import genesis_prime/game/camp
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/connection/dash as connection_dash
+import genesis_prime/game/connection/departures as connection_departures
 import genesis_prime/game/connection/forward
 import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/level_up as connection_level_up
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/movement as connection_movement
+import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/report as connection_report
 import genesis_prime/game/connection/unit_sent
 import genesis_prime/game/connection/unit_timer
 import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/unit as intent_unit
+import genesis_prime/game/start_place.{type Place}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/shared/after_save
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/copy
+import genesis_prime/shared/departures
 import genesis_prime/shared/gear
 import genesis_prime/step.{type Now, LogDebug}
 import genesis_prime/unit/entry
@@ -54,18 +61,30 @@ import genesis_prime/unit/exchange
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
-import genesis_prime/unit/stage.{Ended, Entered, Entering}
+import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/list
 import gleam/option.{None, Some}
 
-/// The unit after `input`, and what it does, in order.
+/// The unit after `input`, and what it does, in order. An `End` of a leaf ends the walk: what it
+/// made before it stands, then the unit stops with `UnitFailed` as its last message (or, before it
+/// has begun, with the error logged and no message: the host takes the unit's loss).
 pub fn take(
   state state: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
-  paused paused: Bool,
+  input input: unit_message.Input,
+) -> #(unit_state.State, List(Out)) {
+  let #(next, outs) = decided(state:, rules:, now:, input:)
+  failed(after: next, outs:)
+}
+
+/// What the unit does with `input`, before an `End` is turned into its last message.
+fn decided(
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   input input: unit_message.Input,
 ) -> #(unit_state.State, List(Out)) {
   case input {
@@ -83,20 +102,120 @@ pub fn take(
       })
     unit_message.TimerFired(timer:) ->
       while_alive(state:, then: fn() {
-        unit_timer.fired(entered: state, rules:, now:, timer:, paused:)
+        unit_timer.fired(entered: state, rules:, now:, timer:)
       })
-    unit_message.MapEnded ->
-      ending(state:, taken: connection_report.map_ended(entered: state))
-    unit_message.CharacterEnded -> ending(state:, taken: #(state, []))
-    unit_message.Left ->
-      ending(
-        state:,
-        taken: #(state, [
-          out.ToCharacter(message: character_message.UnitEnded(
-            from: state.address,
-          )),
-        ]),
+    unit_message.MapEnded -> finishing(state:, rules:, now:, end: MapEnd)
+    unit_message.CharacterEnded ->
+      finishing(state:, rules:, now:, end: CharacterEnd)
+    unit_message.Left -> finishing(state:, rules:, now:, end: LeftByMap)
+  }
+}
+
+/// Why a unit that has begun finishes, which decides its last message.
+type End {
+  /// The map took the unit out after the character's leave.
+  LeftByMap
+  /// The map's run ended.
+  MapEnd
+  /// The character's connection ended.
+  CharacterEnd
+}
+
+/// A unit that ends (`Left`, `MapEnded`, `CharacterEnded`) gives up its stay once and sends its
+/// last message, with the final report taken after the cleanup, and stops (Design 4.7 and 4.8,
+/// D10 and D11). Whichever of the leave and the end comes first runs the cleanup: a unit already
+/// left only reports. A unit that has not begun ends silent: the client was given nothing and
+/// the character's entry report stands. A unit already stopped drops the input.
+fn finishing(
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  end end: End,
+) -> #(unit_state.State, List(Out)) {
+  case state.stage {
+    Stopped -> dropped(state:)
+    Entering(..) -> #(entry.stopped(state:), [])
+    Ended -> last_message(state:, before: [], end:)
+    Entered -> {
+      let #(left, cleanup) = connection_leave.left(entered: state, rules:, now:)
+      last_message(state: left, before: cleanup, end:)
+    }
+  }
+}
+
+/// The unit's last message after `before`: the final report taken now and the counters the next
+/// stay goes on from, and the unit stopped.
+fn last_message(
+  state state: unit_state.State,
+  before before: List(Out),
+  end end: End,
+) -> #(unit_state.State, List(Out)) {
+  let #(reported, report) = unit_state.reported(entered: state)
+  let message = case end {
+    MapEnd -> character_message.MapEnded(from: reported.address, report:)
+    LeftByMap | CharacterEnd ->
+      character_message.UnitEnded(
+        from: reported.address,
+        carried: unit_state.carried(entered: reported),
+        report: Some(report),
       )
+  }
+  #(
+    entry.stopped(state: reported),
+    list.append(before, [out.ToCharacter(message:)]),
+  )
+}
+
+/// An input for a unit that has stopped: dropped with a debug line.
+fn dropped(state state: unit_state.State) -> #(unit_state.State, List(Out)) {
+  #(state, [
+    out.Log(
+      level: LogDebug,
+      text: "an input for a unit that has stopped is dropped",
+    ),
+  ])
+}
+
+/// What the unit made, with an `End` of a leaf turned into the unit's last message: what came
+/// before the `End` stands and the unit stops. A unit that has not begun logs the error instead
+/// and sends no message.
+fn failed(
+  after after: unit_state.State,
+  outs outs: List(Out),
+) -> #(unit_state.State, List(Out)) {
+  case list.split_while(outs, fn(each) { !is_end(out: each) }) {
+    #(_, []) -> #(after, outs)
+    #(before, [out.End(text:, notice:), ..]) ->
+      case after.stage {
+        Entering(..) -> #(
+          entry.stopped(state: after),
+          list.append(before, [out.Log(level: step.LogError, text:)]),
+        )
+        Entered | Ended | Stopped -> #(
+          entry.stopped(state: after),
+          list.append(before, [
+            out.ToCharacter(message: character_message.UnitFailed(
+              from: after.address,
+              text:,
+              notice:,
+            )),
+          ]),
+        )
+      }
+    #(_, [_, ..]) -> #(after, outs)
+  }
+}
+
+fn is_end(out out: Out) -> Bool {
+  case out {
+    out.End(..) -> True
+    out.Write(..)
+    | out.TellMap(..)
+    | out.TellMove(..)
+    | out.StartTimer(..)
+    | out.CancelTimer(..)
+    | out.Log(..)
+    | out.ToCharacter(..) -> False
   }
 }
 
@@ -115,7 +234,11 @@ fn from_character(
       })
     unit_message.ReportNow(from:, request:) ->
       attached(state:, from:, then: fn() {
-        connection_report.pulled(entered: state, request:)
+        case state.stage {
+          Stopped -> #(state, [])
+          Entering(..) | Entered | Ended ->
+            connection_report.pulled(entered: state, request:)
+        }
       })
     unit_message.Release(from:, unit_id:) ->
       attached(state:, from:, then: fn() {
@@ -138,14 +261,90 @@ fn from_character(
       })
     unit_message.Leave(from:) ->
       attached(state:, from:, then: fn() {
-        ending(
-          state:,
-          taken: connection_leave.left(entered: state, rules:, now:),
-        )
+        case state.stage {
+          Entering(..) | Entered ->
+            ending(
+              state:,
+              taken: connection_leave.left(entered: state, rules:, now:),
+            )
+          Ended | Stopped -> dropped(state:)
+        }
       })
-    unit_message.Begin(from:, block:) ->
-      entry.begin(state:, from:, block:, rules:, now:)
+    unit_message.Begin(from:, block:, quests:) ->
+      begun(state:, rules:, now:, from:, block:, quests:)
+    unit_message.Place(from:, place:) ->
+      attached(state:, from:, then: fn() {
+        while_alive(state:, then: fn() { placed(state:, rules:, now:, place:) })
+      })
+    unit_message.Probe(from:, probe:) ->
+      attached(state:, from:, then: fn() {
+        case state.stage {
+          Stopped -> #(state, [])
+          Entering(..) | Entered | Ended -> #(state, [
+            out.ToCharacter(message: character_message.Faced(
+              from: state.address,
+              probe:,
+              facts: unit_state.facts_of(entered: state, now:),
+            )),
+          ])
+        }
+      })
+    unit_message.DepartureHeld(from:, move:) ->
+      attached(state:, from:, then: fn() {
+        while_alive(state:, then: fn() {
+          #(unit_state.State(..state, held_move: Some(move)), [
+            out.StartTimer(
+              timer: departures.timer,
+              after_ms: connection_departures.retry_ms,
+            ),
+          ])
+        })
+      })
   }
+}
+
+/// The burst a `Begin` writes, and for a unit that began, the standing spells (the innate's
+/// passive and the worn items' equip spells, which the client never casts) started in the same
+/// step, after the burst and before any frame of the character's (`entry` `begin_with`).
+fn begun(
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  from from: CharacterAddress,
+  block block: List(Frame),
+  quests quests: copy.Quests,
+) -> #(unit_state.State, List(Out)) {
+  let #(unit, burst) =
+    entry.begin_with(state:, from:, block:, quests:, rules:, now:)
+  case state.stage, unit.stage {
+    Entering(..), Entered -> {
+      let #(unit, standing) =
+        connection_casting.standing_changed(entered: unit, rules:, now:)
+      #(unit, list.append(burst, standing))
+    }
+    Entering(..), Entering(..)
+    | Entering(..), Ended
+    | Entering(..), Stopped
+    | Entered, _
+    | Ended, _
+    | Stopped, _
+    -> #(unit, burst)
+  }
+}
+
+/// The player placed at `place` by a development command's `!go`: the current cast stopped as the
+/// client's 0x83c stops it, then the placement's frames and tells.
+fn placed(
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  place place: Place,
+) -> #(unit_state.State, List(Out)) {
+  let #(stopped, stop) =
+    connection_casting.stopped_by_placement(entered: state, rules:, now:)
+  let #(unit, moved) =
+    connection_projector.placed_at(entered: stopped, rules:, now:, place:)
+  #(unit, list.append(stop, moved))
 }
 
 /// What the unit does with a message of the client's it decides itself.
@@ -305,7 +504,7 @@ fn while_alive(
   then then: fn() -> #(unit_state.State, List(Out)),
 ) -> #(unit_state.State, List(Out)) {
   case state.stage {
-    Ended -> #(state, [
+    Ended | Stopped -> #(state, [
       out.Log(
         level: LogDebug,
         text: "an input for a unit that has ended is dropped",

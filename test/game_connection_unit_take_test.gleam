@@ -4,25 +4,31 @@
 
 import character_tables
 import game_connection_support as support
+import genesis_prime/character/message as character_message
 import genesis_prime/connection/exchange.{Asking, Continue}
-import genesis_prime/connection/frame.{Frame}
+import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/barrier.{Unsettled, Wait}
 import genesis_prime/game/character
 import genesis_prime/game/character_ask
 import genesis_prime/game/character_rule
 import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
-import genesis_prime/game/connection/state.{InWorld}
+import genesis_prime/game/connection/state.{type Session, InWorld, Session}
+import genesis_prime/game/link as game_link
+import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/shared/after_save
 import genesis_prime/shared/chat_tell.{Speaker}
 import genesis_prime/shared/copy
-import genesis_prime/step.{Now}
+import genesis_prime/step.{ConnectionId, Now}
+import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/map_id.{MapId}
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
+import map_support
 import owned_test
 import world_entry_support
 
@@ -160,4 +166,129 @@ pub fn a_copy_the_unit_cannot_take_restores_the_characters_status_and_keeps_only
       ),
     )
     as "the client is told reason 8 once the place is saved"
+}
+
+/// A session in the world whose link waits for the unit that entered (`Unattached`, naming
+/// `named`) and holds what the character wrote meanwhile, and the unit that was started and not
+/// begun with the burst's block.
+fn waiting_for_the_unit(
+  held held: Frame,
+) -> #(Session, unit_state.State, character.State, List(Frame)) {
+  let character =
+    world_entry_support.character(class: 4, faction: 167, level: 1)
+  let world_entry_support.Played(
+    character: played,
+    start:,
+    placement:,
+    block:,
+    ..,
+  ) =
+    world_entry_support.played_in(world_entry_support.answered_at(
+      tables: character_tables.shared(),
+      character:,
+      items: world_entry_support.novice_items(character:),
+      quests: [],
+      now: world_entry_support.now(),
+    ))
+  let assert Ok(entering) =
+    unit_entry.start(
+      start:,
+      placement:,
+      rules: world_entry_support.unit_rules(),
+    )
+    as "the tables hold the level's rows"
+  let session =
+    support.session_in(status: InWorld(
+      holder: support.holder(),
+      character: played,
+      unit: entering,
+    ))
+  let staged =
+    game_link.staged(
+      settings: state.link_settings(session.settings),
+      connection: ConnectionId(1),
+      cipher: support.base(),
+      stage: game_link.Playing(holder: support.holder()),
+    )
+  let #(named, _) =
+    game_link.step(
+      staged,
+      now(),
+      game_link.CharacterSent(message: link_message.UnitNamed(
+        unit: entering.address,
+      )),
+    )
+  let #(linking, written) =
+    game_link.step(
+      named,
+      now(),
+      game_link.CharacterSent(message: link_message.Frames(frames: [held])),
+    )
+  assert written == [] as "the link holds the frame until the unit has entered"
+  #(Session(..session, linking:), entering, played, block)
+}
+
+/// What the link writes of the character's frames it held when the unit enters (`Entered`), the
+/// link's own rule being the source of the bytes: the held frame follows the unit's burst, so it
+/// is the last effect of the step the unit begins in.
+pub fn a_frame_the_character_wrote_before_the_unit_entered_is_written_after_the_units_burst_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let held = Frame(message_id: 0x0169, body: <<4>>)
+  let #(session, entering, played, block) = waiting_for_the_unit(held:)
+  let #(_, link_outs) =
+    game_link.step(
+      session.linking,
+      now(),
+      game_link.UnitSent(
+        mail: unit_mail.Entered(from: entering.address, frames: []),
+      ),
+    )
+  let assert [game_link.Do(effect: held_written)] = link_outs
+    as "the link writes the one held frame when the unit enters"
+  let outs = [
+    character_rule.ToUnit(message: unit_message.Begin(
+      from: entering.character,
+      block:,
+      quests: played.sent_quests,
+    )),
+  ]
+  let assert Continue(effects:, ..) =
+    connection_character.entering(session:, now: now(), outs:)
+    as "the unit begins"
+  assert list.last(effects) == Ok(held_written)
+    as "the character's frame follows the unit's burst and its standing spells"
+  assert list.count(effects, fn(effect) { effect == held_written }) == 1
+    as "and is written once"
+}
+
+/// A last message of a unit the link did not name is the link's debug line, which the host
+/// carries before what the character does with the message.
+pub fn the_link_telling_that_a_foreign_unit_ended_is_carried_out_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(played, unit) = a_player()
+  let session =
+    support.session_in(status: InWorld(
+      holder: support.holder(),
+      character: played,
+      unit:,
+    ))
+  let foreign = map_support.address(number: 99)
+  let mail = unit_mail.Gone(from: foreign)
+  let #(_, link_outs) =
+    game_link.step(session.linking, now(), game_link.UnitSent(mail:))
+  let assert [game_link.Log(level:, text:)] = link_outs
+    as "the link logs a message of a unit it did not name"
+  let assert Continue(effects:, ..) =
+    connection_character.taken(
+      session:,
+      now: now(),
+      message: character_message.UnitFailed(
+        from: foreign,
+        text: "a fault",
+        notice: None,
+      ),
+    )
+    as "a foreign unit's end is dropped by the character"
+  assert list.first(effects) == Ok(state.log(session:, level:, text:))
+    as "the link's line is carried, first"
 }

@@ -30,9 +30,9 @@ import genesis_prime/store.{
 import genesis_prime/table/id.{ClassId, Item2Id, RaceId}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/entry as unit_entry
-import genesis_prime/unit/message.{type Placement, type UnitStart}
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
+import genesis_prime/unit/start.{type Placement, type UnitStart}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns}
 import gleam/dict.{type Dict}
@@ -720,7 +720,7 @@ pub fn joined_state_at(
         move_seq: 0,
         report_seq: 0,
         unrelayed_logged: set.new(),
-        seed: fn(_) { <<0>> },
+        seed: <<0>>,
       ),
       now:,
     )
@@ -871,10 +871,11 @@ pub fn played_in(joined joined: world_entry.Joined) -> Played {
     unit_entry.start(start:, placement:, rules: unit_rules())
     as "the tables hold the level's rows"
   let #(entered, outs) =
-    unit_entry.begin(
+    unit_entry.begin_with(
       state: unit,
       from: character.address,
       block:,
+      quests: character.sent_quests,
       rules: unit_rules(),
       now: now(),
     )
