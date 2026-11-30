@@ -1990,9 +1990,11 @@ pub fn sent_by_a_peer(
   for_unit(address: own_address(), sent: SentByPeer(news))
 }
 
-/// Another player's unit: the tests' player's own record, as unit 9.
+/// Another player's unit: the tests' player's own record, as unit 9. The entry it is read from
+/// leaves the units beside the test's states as they were (`unit_driver.unharmed`).
 pub fn another_unit() -> UnitCreatePlayer {
-  UnitCreatePlayer(..player_in(entered().1), unit_id: 9, name: "Zed Other")
+  let record = unit_driver.unharmed(fn() { player_in(entered().1) })
+  UnitCreatePlayer(..record, unit_id: 9, name: "Zed Other")
 }
 
 /// The unit 9's record with the casts a create lists and the cast in progress.
@@ -2104,6 +2106,18 @@ pub fn broadcasts(
 /// The news a step tells the map to relay to the player's viewers, in order.
 pub fn news_broadcast(taken: ConnectionStep(Request)) -> List(News) {
   list.map(broadcasts(taken), fn(broadcast) { { broadcast.1 }.news })
+}
+
+/// The effects of a step that are no log line: what the step does beyond saying something.
+pub fn effects_but_logs(
+  taken: ConnectionStep(Request),
+) -> List(step.Effect(step.ConnectionEffect(Request))) {
+  list.filter(support.effects_of(taken), fn(effect) {
+    case effect {
+      step.Log(..) -> False
+      OwnEffect(_) | Watch(..) | Unwatch(..) | step.Stop -> True
+    }
+  })
 }
 
 /// The tells of a step to the connections of other players that are no move, with the
@@ -4097,6 +4111,7 @@ pub fn session_in(
     ),
     plays: 0,
     paused: False,
+    ending_by_ms: None,
     status:,
   )
 }

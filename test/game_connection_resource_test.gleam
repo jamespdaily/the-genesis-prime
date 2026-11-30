@@ -339,8 +339,11 @@ pub fn a_refill_timer_that_fires_after_the_player_left_sends_nothing_test() -> N
       OwnEvent(TimerFired(timer: class_resource.refill_timer)),
     )
   assert resource_frames_support.changes_written(late) == []
-  assert support.effects_of(late) == []
-    as "a timer of a player no longer in the world is dropped"
+  assert game_connection_support.effects_but_logs(late) == []
+    as "a timer of a player no longer in the world does nothing"
+  let assert [line] = support.logs_of(step: late, level: step.LogDebug)
+    as "the unit that has ended says it drops the timer"
+  assert support.says(line:, words: "an input for a unit that has ended")
 }
 
 /// The rolls of `count` strikes that each take `hit.roll_bytes` of the seed in turn:

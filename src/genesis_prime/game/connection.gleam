@@ -163,6 +163,7 @@ pub fn step(
               ),
               plays: 0,
               paused: False,
+              ending_by_ms: None,
               status: NotPlaying,
             )
           settled(

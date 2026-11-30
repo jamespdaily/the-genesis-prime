@@ -903,12 +903,8 @@ pub fn a_camp_tells_the_creatures_the_ends_of_its_holdings_in_the_step_that_star
     }
   })
     as "the camp tells no end of a control: it stands until its own timer"
-  assert tells
-    == [
-      #(40, 3, map_message.ModifierEnds(source:)),
-      #(40, 3, map_message.CastViewEnds(cast_id: 5)),
-    ]
-    as "the modifier's and the view's ends are effects of the step that asks for the save, which the shell carries out before the ask"
+  assert tells == [#(40, 3, map_message.ModifierEnds(source:))]
+    as "the modifier's end is an effect of the step that asks for the save, which the shell carries out before the ask; the planted node lists no effect with a life, so the unit's first input (the camp's request) already ended the ledger's view, and the view's end at a camp is the row of a real cast in `game_connection_lasting_test` (a camp's end tells the Beast the view ended, before the save is asked)"
   let assert AskStore(store.Move(store.SavePlace(..))) = ask.request
     as "the ask the step ends in is the place's save, the first of the camp's asks"
   Nil

@@ -756,7 +756,11 @@ pub fn a_go_at_a_player_in_sight_tells_that_players_connection_once_and_its_answ
   assert list.contains(support.timers_cancelled(answered), strike.strike_timer)
     as "and the strike timer is cancelled, the round having closed"
   // An answer for another stay of the caster is dropped by the stay fence: the round stays
-  // open and its timer, processed, writes the go without the player.
+  // open and its timer, processed, writes the go without the player. The round is of a caster
+  // of its own: the unit that stands beside `waiting` is the one the answer above closed
+  // (`unit_driver`).
+  let #(state, pressed) = esper_that_pressed_at_the_ally()
+  let #(waiting, _) = fired_when_due(state:, pressed:, pressed_at_ms: 2000)
   let #(still_waiting, fenced) =
     connection_support.feed(
       state: waiting,

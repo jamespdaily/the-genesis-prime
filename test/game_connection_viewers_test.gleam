@@ -13,7 +13,6 @@ import game_connection_support.{
   type Step, Appears, AppearsLater, MapSaysGone, Moves, MovesLater, Removes,
 }
 import game_wire_support
-import genesis_prime/connection/cipher
 import genesis_prime/connection/exchange.{AskGame, FromGame, FromStore} as connection_exchange
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/client_casts
@@ -85,7 +84,7 @@ import genesis_prime/shared/unit_news.{
 }
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{
-  LogError, LogInfo, LogWarning, Map, OwnEffect, OwnEvent,
+  LogDebug, LogError, LogInfo, LogWarning, Map, OwnEffect, OwnEvent,
 }
 import genesis_prime/store.{Character, ForItems, ForSelect, ItemsSaved, Listed}
 import genesis_prime/table/id.{ClassId, Spell4EffectsId, Spell4Id}
@@ -339,8 +338,10 @@ pub fn after_the_players_own_leave_nothing_more_is_written_for_other_units_test(
     ],
     fn(event) {
       let #(_, taken) = game_connection_support.feed(state, event)
-      assert support.effects_of(taken) == []
+      assert game_connection_support.effects_but_logs(taken) == []
         as "a notice for a player that is not in the world changes nothing and sends nothing"
+      assert list.all(support.logs(taken), fn(line) { line.level == LogDebug })
+        as "the unit that has ended says only that it drops the input"
     },
   )
 }
@@ -418,7 +419,9 @@ fn appearance_at(
 ) -> UnitCreatePlayer {
   let #(position, rotation) = player_unit.standing(place)
   let player =
-    game_connection_support.player_in(game_connection_support.entered().1)
+    unit_driver.unharmed(fn() {
+      game_connection_support.player_in(game_connection_support.entered().1)
+    })
   UnitCreatePlayer(
     ..player,
     tail: UnitCreateTail(
@@ -880,12 +883,15 @@ pub fn an_owners_clock_is_the_origin_joined_carried_mod_2_to_the_32_for_its_0x63
       game_client.position_command(x: 1.0, y: 2.0, z: 3.0),
     ])
   let at = fn(monotonic_ms, event) {
-    game_connection.step(state, support.input_at_ms(ms: monotonic_ms, event:)).1
+    game_connection_support.step(
+      state,
+      support.input_at_ms(ms: monotonic_ms, event:),
+    ).1
   }
   let move_time = fn(monotonic_ms) {
     let state = game_connection_support.watched_by(state, [2])
     let taken =
-      game_connection.step(
+      game_connection_support.step(
         state,
         support.input_at_ms(ms: monotonic_ms, event: OwnEvent(step.Read(moves))),
       ).1
@@ -1425,11 +1431,6 @@ pub fn a_viewer_that_leaves_between_the_save_and_the_news_is_dropped_like_other_
       game_connection_support.in_world(),
       game_connection_support.event_of(Appears),
     )
-  let #(gone, _) =
-    game_connection_support.feed(
-      shown,
-      game_connection_support.event_of(MapSaysGone),
-    )
   let written = fn(state, news) {
     game_connection_support.written_ids(
       game_connection_support.feed(
@@ -1440,6 +1441,13 @@ pub fn a_viewer_that_leaves_between_the_save_and_the_news_is_dropped_like_other_
   }
   assert list.map(told, written(shown, _)) == [[0x0933], [0x093A]]
     as "a viewer whose client shows the unit writes 0x933 for the look and 0x93a for the properties"
+  // The map's `Gone` comes after the rows on `shown`: the unit that stands beside a state is the
+  // one the last step changed (`unit_driver`).
+  let #(gone, _) =
+    game_connection_support.feed(
+      shown,
+      game_connection_support.event_of(MapSaysGone),
+    )
   assert list.map(told, written(gone, _)) == [[], []]
     as "a viewer whose client no longer shows the unit writes nothing"
 }
@@ -1451,14 +1459,17 @@ pub fn a_viewer_that_leaves_between_the_save_and_the_news_is_dropped_like_other_
 /// Simple unit that gives and receives quest 3689, which the Exile holds.
 pub fn an_object_is_shown_with_its_factions_hostility_test() -> Nil {
   use <- owned_test.run(10_000)
-  let exile =
+  // Each click is on a player of its own: the unit that stands beside a state is the one the
+  // last step changed (`unit_driver`), and the first click opens its dialog.
+  let exile = fn() {
     game_connection_support.in_world_as_exile_holding(quests: [
       quest_support.accepted(3689, progress: []),
     ])
+  }
   let clicked = fn(faction_id) {
     game_connection_support.interaction_requested(
       state: simple_unit_support.seen_by(
-        state: exile,
+        state: exile(),
         creature_id: 12_545,
         faction_id:,
         gap: 1.0,
@@ -2969,7 +2980,7 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
       base_health_property(maximum:),
     ])
   }
-  let session =
+  let fresh = fn() {
     take(
       game_connection_support.in_world_holding_unit(entered: entered),
       9,
@@ -2984,6 +2995,8 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
         generation: generation.first(),
       ),
     )
+  }
+  let session = fresh()
   assert copy_of(session, 9) == #(True, 5000, players_base_health)
     as "the copy holds the health stat and the Base Health of the 0x262"
   let hurt = take(session, 9, unit_news.Health(health: 4200, dead: False))
@@ -3025,7 +3038,12 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
     as "a Health news alone with the dead bit sets the player dead"
   assert held_of(killed, 9) == []
     as "and the dead player holds no crowd-control state, though no Died news followed"
-  let grown = take(revived, 9, property_7(7000))
+  let revived_again =
+    take(fresh(), 9, unit_news.Health(health: 3000, dead: False))
+  // A fresh player for the rows on the maximum: the unit that stands beside a state is the one
+  // the last step changed (`unit_driver`), so rows that start from `revived` after the rows
+  // above would meet the dead player.
+  let grown = take(revived_again, 9, property_7(7000))
   assert copy_of(grown, 9) == #(True, 3000, 7000)
     as "a PropertiesChanged news with property 7 sets the maximum and keeps the health"
   let other_property =
@@ -3317,7 +3335,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
       }
       assert removal_wrote(frames: game_connection_support.heard(
           taken: step.Effects(effects:),
-          cipher: cipher.base(),
+          cipher: game_connection_support.keyed(),
         ))
         == written
         as reason
@@ -3551,19 +3569,25 @@ fn move_of_unit_9(
   sight_number sight_number: Int,
   x x: Float,
 ) -> move_stamp.Move {
-  let state =
-    game_connection_support.feed(
-      game_connection_support.in_world(),
-      game_connection_support.sent_by_the_map(SeenBy(
-        by: map_support.address(number: 2),
-        unit_id: game_connection_support.viewer_unit_id(2),
-        generation: sight(n: sight_number),
-      )),
-    ).0
-  let #(_, taken) =
-    game_connection_support.read(state, game_connection_support.a_move(x))
-  let assert [#(2, move)] = game_connection_support.move_tells(taken:)
-    as "the mover sends its one viewer one chunk"
+  // The mover is a state of its own, equal to the viewer's: the units beside the test's states
+  // stay as they were (`unit_driver.unharmed`).
+  let move =
+    unit_driver.unharmed(fn() {
+      let state =
+        game_connection_support.feed(
+          game_connection_support.in_world(),
+          game_connection_support.sent_by_the_map(SeenBy(
+            by: map_support.address(number: 2),
+            unit_id: game_connection_support.viewer_unit_id(2),
+            generation: sight(n: sight_number),
+          )),
+        ).0
+      let #(_, taken) =
+        game_connection_support.read(state, game_connection_support.a_move(x))
+      let assert [#(2, move)] = game_connection_support.move_tells(taken:)
+        as "the mover sends its one viewer one chunk"
+      move
+    })
   move_stamp.Move(..move, unit_id: 9)
 }
 
@@ -3744,7 +3768,7 @@ fn written(taken taken: Done) -> List(Int) {
 /// The frames the step writes, as the client reads them from a session that holds the base
 /// cipher.
 fn frames_of(taken taken: Done) -> List(Frame) {
-  game_connection_support.heard(taken:, cipher: game_connection_support.base())
+  game_connection_support.heard(taken:, cipher: game_connection_support.keyed())
 }
 
 /// The x each 0x638 the step writes puts its unit at, in order, as the client's float bits.
@@ -3858,6 +3882,14 @@ pub fn the_notice_of_a_generation_writes_the_0x262_then_the_held_moves_of_that_g
     as "in the order they arrived; 4c is dropped and 6d is not written"
   assert chunks_held(session:, unit_id: 9) == 1
     as "the move of a later sight is still held"
+  let released_picture = picture_place(session:)
+  let #(session, taken) = departed_at(session:, sight_number: 5)
+  assert written(taken:) == [0x0355] as "the end of the sight writes the 0x355"
+  assert chunks_held(session:, unit_id: 9) == 1
+    as "and drops nothing of a later sight"
+  // The player the moves are taken at once by comes last: the unit that stands beside a state
+  // is the one the last step changed (`unit_driver`), and a new player is a state equal to the
+  // viewer above.
   let direct =
     list.fold(
       [#(5, 10.0), #(5, 20.0)],
@@ -3867,12 +3899,8 @@ pub fn the_notice_of_a_generation_writes_the_0x262_then_the_held_moves_of_that_g
         moved(session:, move: move_of_unit_9(sight_number:, x:)).0
       },
     )
-  assert picture_place(session:) == picture_place(session: direct)
+  assert released_picture == picture_place(session: direct)
     as "a released move moves the picture as one taken at once does"
-  let #(session, taken) = departed_at(session:, sight_number: 5)
-  assert written(taken:) == [0x0355] as "the end of the sight writes the 0x355"
-  assert chunks_held(session:, unit_id: 9) == 1
-    as "and drops nothing of a later sight"
 }
 
 pub fn a_unit_that_left_is_remembered_by_its_last_generation_so_a_late_move_of_that_sight_is_dropped_and_not_held_and_a_later_sight_is_held_test() -> Nil {

@@ -6,7 +6,7 @@
 %% dictionary, holds the states: a crash report prints the whole dictionary of a process that
 %% fails, and a state is large.
 -module(unit_driver_ffi).
--export([recall/1, remember/2, replace/2, coerce/1, tagged/2]).
+-export([recall/1, remember/2, replace/2, coerce/1, tagged/2, kept/0, put_back/1]).
 
 table() ->
     case erlang:get(unit_driver_table) of
@@ -60,3 +60,13 @@ tagged(Value, Tag) ->
     Atom = binary_to_atom(Tag, utf8),
     (is_tuple(Value) andalso tuple_size(Value) > 0 andalso element(1, Value) =:= Atom)
         orelse Value =:= Atom.
+
+%% Every unit kept, to be put back by `put_back`.
+kept() -> ets:tab2list(table()).
+
+%% Keeps exactly the units `kept` returned.
+put_back(Objects) ->
+    Table = table(),
+    ets:delete_all_objects(Table),
+    ets:insert(Table, Objects),
+    nil.

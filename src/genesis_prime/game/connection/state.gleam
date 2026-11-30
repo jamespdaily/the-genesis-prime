@@ -44,6 +44,7 @@ import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns}
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
@@ -218,6 +219,10 @@ pub type Session {
     /// with the player in the world: the stay's timers are cancelled until `Resume`. Only a
     /// player in the world is paused.
     paused: Bool,
+    /// The node time by which the end in progress must have saved the player's place, when the
+    /// end was given less time than an ask gets (the server's stop leaves what its deadline
+    /// does): the save asked after the unit's report is bounded by it (`ask_deadline_ms`).
+    ending_by_ms: Option(Int),
     status: Status,
   )
 }
@@ -392,6 +397,16 @@ pub fn misrouted(
   inner inner: Frame,
 ) -> exchange.Handled(Session) {
   end_for(session:, now:, text: game_link.misrouted_text(inner:))
+}
+
+/// The time a character's ask gets from the time of the input: the settings' deadline, or what
+/// is left of the time the end in progress was given when that is less.
+pub fn ask_deadline_ms(session session: Session, now now: Now) -> Int {
+  case session.ending_by_ms {
+    Some(by_ms) ->
+      int.min(session.settings.ask_deadline_ms, by_ms - now.monotonic_ms)
+    None -> session.settings.ask_deadline_ms
+  }
 }
 
 /// Makes the connection's next ask, after the effects `before`, with the
@@ -721,7 +736,10 @@ pub fn end_with(
       )
     Some(#(holder, character, entered)) ->
       saving(
-        session:,
+        session: Session(
+          ..session,
+          ending_by_ms: Some(now.monotonic_ms + within_ms),
+        ),
         now:,
         holder:,
         character:,

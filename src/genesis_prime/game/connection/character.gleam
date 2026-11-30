@@ -483,7 +483,7 @@ fn carried_out(
                 entered:,
                 request:,
                 before: written,
-                within_ms: session.settings.ask_deadline_ms,
+                within_ms: connection_state.ask_deadline_ms(session:, now:),
               ))
             _, _ ->
               panic as "the character asks while the player is in the world"

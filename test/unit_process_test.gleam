@@ -37,6 +37,7 @@ import genesis_prime/unit/stage
 import genesis_prime/unit/start.{type UnitLaunch, UnitLaunch}
 import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/unit/take
+import genesis_prime/wire_recording
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process.{type Subject}
 import gleam/list
@@ -47,6 +48,7 @@ import gleam/result
 import gleam/set
 import open_wait
 import owned_test
+import recording_support
 import unit_take_support
 import world_entry_support
 
@@ -707,4 +709,56 @@ pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_
   assert list.map(held, fn(frame) { frame.message_id })
     == [0x07F9, 0x07FE, 0x08F5]
     as "the frames that ending the cast made wait for the burst (0x7f9, 0x7fe, 0x8f5)"
+}
+
+/// What a script given to a unit's shell was asked, in order.
+type Asked {
+  Dispatched
+  Caused(stamp: step.Now)
+  Clocked(input: wire_recording.Input)
+}
+
+pub fn a_units_start_takes_the_time_the_host_stamped_on_the_join_and_no_clock_reading_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The unit's start is an input its player's shell caused (the host's ask of the map): a replay
+  // of the player's recording holds no line for it, so the shell calls `dispatched`, then takes
+  // the stamp through `caused`, and reads the clock only for the inputs that follow.
+  let asked = process.new_subject()
+  let stamp = step.Now(monotonic_ms: 12_345, filetime: 678)
+  let assert Ok(counting) =
+    seed.from_bytes(recording_support.counting_seed_bytes())
+    as "32 bytes are a seed"
+  let script =
+    Script(
+      seed: counting,
+      clock: fn(input) {
+        process.send(asked, Clocked(input:))
+        world_entry_support.now()
+      },
+      node_monotonic_ms: fn(now) { now.monotonic_ms },
+      schedule: fn(_subject, _timer, _reference, _after_ms) { fn() { Nil } },
+      next_read: fn() { None },
+      caused: fn(stamped) {
+        process.send(asked, Caused(stamp: stamped))
+        stamped
+      },
+      dispatched: fn() { process.send(asked, Dispatched) },
+      finished: fn() { Nil },
+    )
+  let world =
+    started_world_on(
+      players: fn(_ordinal) { Ok(script) },
+      entry_deadline_ms: 60_000,
+    )
+  let launch = UnitLaunch(..launch(), stamp:)
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+  let first = process.receive_forever(asked)
+  let second = process.receive_forever(asked)
+  let third = process.receive_forever(asked)
+  assert [first, second, third]
+    == [Dispatched, Caused(stamp:), Clocked(input: wire_recording.Woken)]
+    as "the start is dispatched and takes the stamp, and the first clock reading is for the Begin that follows"
 }

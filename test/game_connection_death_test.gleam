@@ -502,6 +502,20 @@ pub fn a_ghosts_0x637_the_clients_code_never_sends_ends_the_connection_after_sav
 pub fn a_0x15a_the_rule_refuses_writes_nothing_and_logs_a_warning_and_one_the_clients_reader_refuses_ends_the_connection_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(dead, _) = game_connection_support.dead_in_world()
+  let refused = fn(case_: #(game_connection.State, BitArray)) {
+    let #(_, taken) = game_connection_support.read(case_.0, case_.1)
+    assert support.effects_of(taken)
+      |> list.filter(fn(effect) {
+        case effect {
+          step.Log(..) -> False
+          OwnEffect(_) | Watch(..) | Unwatch(..) | step.Stop -> True
+        }
+      })
+      == []
+      as "another unit, the ghost, a choice not offered, a nonzero value, the living: nothing changes"
+    assert list.length(support.logs_of(step: taken, level: LogWarning)) == 1
+      as "a warning names the refusal"
+  }
   list.each(
     [
       #(
@@ -540,22 +554,8 @@ pub fn a_0x15a_the_rule_refuses_writes_nothing_and_logs_a_warning_and_one_the_cl
           value: 5,
         ),
       ),
-      #(game_connection_support.in_world(), game_connection_support.wake_here()),
     ],
-    fn(case_) {
-      let #(_, taken) = game_connection_support.read(case_.0, case_.1)
-      assert support.effects_of(taken)
-        |> list.filter(fn(effect) {
-          case effect {
-            step.Log(..) -> False
-            OwnEffect(_) | Watch(..) | Unwatch(..) | step.Stop -> True
-          }
-        })
-        == []
-        as "another unit, the ghost, a choice not offered, a nonzero value, the living: nothing changes"
-      assert list.length(support.logs_of(step: taken, level: LogWarning)) == 1
-        as "a warning names the refusal"
-    },
+    refused,
   )
   let #(_, malformed) =
     game_connection_support.read(
@@ -572,6 +572,12 @@ pub fn a_0x15a_the_rule_refuses_writes_nothing_and_logs_a_warning_and_one_the_cl
       health: Some(0),
     )
     as "a dead player's save keeps 0 (death.enter_dead); after the save of the place, as any end in the world"
+  // The living player comes last: it is a state equal to the dead one, and the unit that stands
+  // beside a state is the one that was built last (`unit_driver`).
+  refused(#(
+    game_connection_support.in_world(),
+    game_connection_support.wake_here(),
+  ))
 }
 
 pub fn wake_here_writes_the_coming_back_in_the_clients_order_where_the_body_lies_and_a_later_strike_lands_test() -> Nil {
@@ -748,13 +754,14 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
     == [
       #(
         WatchId(2),
-        Map(
-          game_connection_support.camp_map(),
-          game_connection_support.incarnation,
-        ),
+        step.Unit(map_support.address_for(
+          incarnation: game_connection_support.incarnation,
+          number: 6,
+          rank: 1,
+        )),
       ),
     ]
-    as "the map that took it is watched"
+    as "the unit the map started for the join is watched (the unit watches its map)"
   let #(_, watched) =
     game_connection_support.feed(
       state,
@@ -1304,6 +1311,20 @@ pub fn a_player_that_entered_dead_wakes_here_as_after_a_death_in_the_world_test(
       ),
     ]
     as "and the maximum shield, from the 0 it entered with"
+  // The save is taken before the strike: the unit that stands beside the state is the one the
+  // strike changes, so the save of the state before it must come first (`unit_driver`).
+  let #(_, saved) =
+    game_connection_support.feed(
+      state,
+      step.OwnEvent(step.TimerFired(step.TimerId(2))),
+    )
+  assert game_connection_support.ask_request(saved)
+    == game_connection_support.save_asked_keeping(
+      sequence: 1,
+      place: game_connection_support.entry_place(),
+      health: Some(game_connection_support.full_health),
+    )
+    as "and the next save keeps the full health, not 0"
   let #(_, struck) =
     game_connection_support.feed(
       state,
@@ -1324,18 +1345,6 @@ pub fn a_player_that_entered_dead_wakes_here_as_after_a_death_in_the_world_test(
       ),
     ]
     as "alive again: a strike lands, the Beast's 12 mitigated to 3, 1 of it to health"
-  let #(_, saved) =
-    game_connection_support.feed(
-      state,
-      step.OwnEvent(step.TimerFired(step.TimerId(2))),
-    )
-  assert game_connection_support.ask_request(saved)
-    == game_connection_support.save_asked_keeping(
-      sequence: 1,
-      place: game_connection_support.entry_place(),
-      health: Some(game_connection_support.full_health),
-    )
-    as "and the next save keeps the full health, not 0"
 }
 
 pub fn a_player_that_entered_dead_chooses_the_holocrypt_and_joins_there_alive_and_full_test() -> Nil {

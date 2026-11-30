@@ -943,6 +943,10 @@ pub fn a_creatures_news_is_written_as_a_type_0_0x262_once_and_removed_by_a_0x355
       unit_id: 40,
       generation: generation.first(),
     ))
+  // The creature is shown to a player of its own: the unit that stands beside `state` is the one
+  // the removal above changed (`unit_driver`).
+  let #(state, _) =
+    game_connection_support.feed(game_connection_support.in_world(), appears)
   let #(state, taken) = game_connection_support.feed(state:, event: unseen)
   let assert [Frame(message_id: 0x0355, body:)] =
     game_connection_support.heard(taken, game_connection_support.keyed())

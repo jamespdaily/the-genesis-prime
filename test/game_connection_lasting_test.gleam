@@ -329,7 +329,15 @@ pub fn a_cast_listed_in_a_unit_create_is_written_and_finished_like_a_watched_one
   let #(_, taken) = told(after, CastFinished(cast_id: first))
   assert game_connection_support.written_ids(taken) == []
     as "the finished cast is forgotten, so a second 0x7fe writes nothing"
-  let #(_, taken) = told(state, Removed)
+  // The removal is of a player of its own that was shown the same create: the unit that stands
+  // beside a state is the one the last step changed (`unit_driver`), so `state` would meet a unit
+  // with one cast finished.
+  let #(shown, _) =
+    told(
+      game_connection_support.in_world(),
+      Appeared(created, generation: generation.first()),
+    )
+  let #(_, taken) = told(shown, Removed)
   assert game_connection_support.written_ids(taken) == [0x07FE, 0x07FE, 0x0355]
     as "the caster's removal finishes each listed cast before the 0x355"
 }
@@ -490,18 +498,18 @@ fn beast_removed() -> step.Event(
 pub fn the_creature_is_told_after_each_input_that_changes_its_node_test() -> Nil {
   use <- owned_test.run(60_000)
   let fissure = fissure_pressed()
+  // Each input is taken by a player of its own that pressed the same cast: the unit that stands
+  // beside a state is the one the last step changed (`unit_driver`), and the Beast's removal
+  // above all of them would end the view for the rest.
+  let fresh = fn() { fissure_pressed().state }
   let medic = map_support.address(number: 1)
   let ends = creature.CastViewEnds(by: medic, cast_id: fissure.child_cast_id)
-  let #(_, removed) =
-    game_connection_support.feed(fissure.state, beast_removed())
+  let #(_, removed) = game_connection_support.feed(fresh(), beast_removed())
   let #(_, moved) =
-    game_connection_support.read(
-      fissure.state,
-      game_connection_support.a_move(1.5),
-    )
+    game_connection_support.read(fresh(), game_connection_support.a_move(1.5))
   let #(camping, _) =
     game_connection_support.read(
-      fissure.state,
+      fresh(),
       game_connection_support.camp_request_message(True),
     )
   let #(_, camped) =
@@ -511,13 +519,13 @@ pub fn the_creature_is_told_after_each_input_that_changes_its_node_test() -> Nil
     )
   let #(_, left) =
     game_connection_support.at(
-      state: fissure.state,
+      state: fresh(),
       ms: 2500,
       event: OwnEvent(
         step.Read(game_connection_support.chat_line_message(4, go_elsewhere)),
       ),
     )
-  let #(_, killed) = game_connection_support.killed(fissure.state)
+  let #(_, killed) = game_connection_support.killed(fresh())
   list.each(
     [
       #(

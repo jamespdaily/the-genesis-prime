@@ -325,9 +325,14 @@ pub fn every_60_seconds_the_last_known_position_is_saved_also_when_no_move_came_
       game_connection_support.in_world(),
       OwnEvent(TimerFired(TimerId(2))),
     )
+  let report_deadline = state.report_deadline_timer(request: 1)
   assert support.effects_of(taken)
-    == [OwnEffect(StartTimer(TimerId(2), 60_000))]
-    as "the timer starts again at its firing"
+    == [
+      OwnEffect(StartTimer(TimerId(2), 60_000)),
+      OwnEffect(StartTimer(report_deadline, 4000)),
+      OwnEffect(CancelTimer(report_deadline)),
+    ]
+    as "the timer starts again at its firing, and the deadline for the unit's report is started and cancelled when the report comes"
   assert game_connection_support.ask_request(taken)
     == game_connection_support.save_asked(
       1,
@@ -797,6 +802,9 @@ pub fn an_end_reached_while_a_save_is_out_never_saves_a_second_time_test() -> Ni
       game_connection_support.in_world(),
       OwnEvent(step.PeerClosed),
     )
+  // The end of the watch on the player's map is the end of the unit's map for the unit
+  // (`unit_driver` hands it to the unit as `MapEnded`), whose last message the host takes after
+  // the save's answer, since the shell takes no input while the ask is out: no row feeds it here.
   list.each(
     [
       OwnEvent(step.ReadFailed(OtherSocketFailure(reason: "gone"))),
@@ -804,7 +812,6 @@ pub fn an_end_reached_while_a_save_is_out_never_saves_a_second_time_test() -> Ni
       OwnEvent(step.PeerClosed),
       step.Stopping(deadline_ms: 9000),
       game_connection_support.taken_over(),
-      WatchEnded(WatchId(2)),
     ],
     fn(event) {
       let #(_, taken) = game_connection_support.feed(state, event)

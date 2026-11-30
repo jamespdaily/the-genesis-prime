@@ -638,6 +638,16 @@ pub fn with_unit(
   }
 }
 
+/// What `make` returns, with every unit that stands beside a state kept as it was: a helper
+/// that builds a state of its own (a fixture read from an entry) makes a state equal to one the
+/// test holds, and would otherwise replace the unit beside that one.
+pub fn unharmed(make make: fn() -> a) -> a {
+  let before = kept_dynamic()
+  let made = make()
+  put_back_dynamic(before)
+  made
+}
+
 // ---- the process dictionary ----
 
 fn recall(state state: game_connection.State) -> Option(Held) {
@@ -668,6 +678,12 @@ fn remember_dynamic(key: a, value: b) -> Bool
 
 @external(erlang, "unit_driver_ffi", "replace")
 fn replace_dynamic(key: a, value: b) -> Nil
+
+@external(erlang, "unit_driver_ffi", "kept")
+fn kept_dynamic() -> Dynamic
+
+@external(erlang, "unit_driver_ffi", "put_back")
+fn put_back_dynamic(before: Dynamic) -> Nil
 
 @external(erlang, "unit_driver_ffi", "coerce")
 fn coerce(value: a) -> b
