@@ -97,14 +97,11 @@ type Sending {
   Character(stamp: Now, from: UnitAddress, message: character_message.Message)
 }
 
-/// The unit beside a connection state, with what it sent the host while the host asked.
+/// The unit beside a connection state, with what it sent the host while the host asked. The
+/// rules the units are stepped with are the test's (`use_rules`), not kept with each unit: every
+/// step keeps its unit under its state, and the tables the rules hold are far larger than the unit.
 type Held {
-  Held(
-    unit: unit_state.State,
-    rules: UnitRules,
-    waiting: List(Sending),
-    link: step.ConnectionId,
-  )
+  Held(unit: unit_state.State, waiting: List(Sending), link: step.ConnectionId)
 }
 
 /// The join the host asked of the map last: the map and the start the unit is made from.
@@ -143,7 +140,10 @@ pub fn step(
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let rules = case recall_dynamic("the rules the units are started with") {
     Ok(rules) -> uncoerce(rules)
-    Error(Nil) -> default_rules
+    Error(Nil) -> {
+      use_rules(rules: default_rules)
+      default_rules
+    }
   }
   let held = recall(state)
   let run =
@@ -298,12 +298,7 @@ fn started(run run: Run, address address: UnitAddress) -> Run {
         as "the tables hold the unit's rows"
       Run(
         ..run,
-        held: Some(Held(
-          unit: made,
-          rules:,
-          waiting: [],
-          link: step.ConnectionId(0),
-        )),
+        held: Some(Held(unit: made, waiting: [], link: step.ConnectionId(0))),
       )
     }
     None -> panic as "the host watched a unit with no join answered"
@@ -336,12 +331,12 @@ fn unit_takes(
   let before = held.unit.stage
   let held_while_entering = unit_entry.held(state: held.unit)
   let #(unit, outs) =
-    take.take(state: held.unit, rules: held.rules, now:, input:)
+    take.take(state: held.unit, rules: run.rules, now:, input:)
   let #(unit, settled) = case unit.stage {
     stage.Stopped -> #(unit, [])
     stage.Entering(..) | stage.Entered | stage.Ended -> {
       let #(settled_state, settled_outs) =
-        take.settled(state: unit, rules: held.rules, now:)
+        take.settled(state: unit, rules: run.rules, now:)
       unit_entry.holding(state: settled_state, outs: settled_outs)
     }
   }
@@ -679,7 +674,7 @@ pub fn carried_outs(
     Run(
       state:,
       held: Some(Held(..held, unit:)),
-      rules: held.rules,
+      rules: recalled_rules(),
       effects: [],
       ask: None,
       joined: None,
@@ -709,6 +704,14 @@ pub fn replying_after_the_tells(make make: fn() -> a) -> a {
   let made = make()
   replace_dynamic("the unit's replies are taken after the tells", False)
   made
+}
+
+fn recalled_rules() -> UnitRules {
+  case recall_dynamic("the rules the units are started with") {
+    Ok(rules) -> uncoerce(rules)
+    Error(Nil) ->
+      panic as "a unit stands beside a state, so a step has set the rules"
+  }
 }
 
 /// The unit beside `state`, for a test that reads it.

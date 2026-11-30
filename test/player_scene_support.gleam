@@ -185,6 +185,11 @@ pub fn enter(
   let in_select = case dict.get(scene.connections, connection) {
     Ok(_) -> connection_support.camp_from(connection_state(scene:, connection:))
     Error(Nil) -> {
+      // The scene's units are made from the scene's tables, as its connections are accepted
+      // with them (`connection_support.accepted` does this for the tests' own).
+      unit_driver.use_rules(
+        rules: state.unit_rules_of(settings: settings(scene:)),
+      )
       let accepted =
         connection_support.feed(
           state: game_connection.new(settings(scene:)),
