@@ -46,7 +46,6 @@ genesis_prime/game/click_objective 1
 genesis_prime/game/communicator 1
 genesis_prime/game/connection/casting 8
 genesis_prime/game/connection/dev_command 1
-genesis_prime/game/connection/effects 1
 genesis_prime/game/connection/item_spend 3
 genesis_prime/game/connection/life 1
 genesis_prime/game/connection/state 2
@@ -75,7 +74,6 @@ genesis_prime/game/strike 1
 genesis_prime/game/tutorial 4
 genesis_prime/game/vendor_purchase 1
 genesis_prime/game/vendor_sale 2
-genesis_prime/game/world_entry 2
 genesis_prime/login/auth_connection 3
 genesis_prime/login/guid 1
 genesis_prime/login/rc4 2
@@ -104,6 +102,7 @@ genesis_prime/shared/top_zone 2
 genesis_prime/shared/unit_properties 5
 genesis_prime/store/worker 7
 genesis_prime/terrain 2
+genesis_prime/unit/entry 1
 genesis_prime/wire_recording/fixture 3
 genesis_prime/world_map/creature_fight 22
 genesis_prime/world_map/map 8

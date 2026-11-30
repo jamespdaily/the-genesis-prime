@@ -18,6 +18,8 @@
 ////   visibility, broadcasts, snapshots, landings, chat lines and creature tells) and a
 ////   viewer's unit (`TellMove`: a chunk of its move, the one tell between units).
 
+import gleam/list
+
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/move_stamp.{type Move}
@@ -41,4 +43,20 @@ pub type Out {
   ToCharacter(message: character_message.Message)
   /// A bug of the server's: the connection ends and `text` is logged as an error.
   End(text: String)
+}
+
+/// The frames among `outs`, in order: what the unit writes to the client.
+pub fn frames(outs outs: List(Out)) -> List(Frame) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      Write(frame:) -> Ok(frame)
+      TellMap(..)
+      | TellMove(..)
+      | StartTimer(..)
+      | CancelTimer(..)
+      | Log(..)
+      | ToCharacter(..)
+      | End(..) -> Error(Nil)
+    }
+  })
 }

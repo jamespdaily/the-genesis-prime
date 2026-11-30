@@ -12,6 +12,7 @@ import genesis_prime/game/character_rule.{
   type QuestRules, type Rules, QuestRules, Rules,
 }
 import genesis_prime/game/limited_action_set
+import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor
@@ -21,7 +22,6 @@ import genesis_prime/message/item_added
 import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/prerequisite.{type Prerequisite}
-import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type Now, ConnectionId, Now}
 import genesis_prime/store.{
   type Character, type HeldItem, type QuestRow, type UnsetItem, AccountId,
@@ -29,6 +29,10 @@ import genesis_prime/store.{
 }
 import genesis_prime/table/id.{ClassId, Item2Id, RaceId}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/message.{type Placement, type UnitStart}
+import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns}
 import gleam/dict.{type Dict}
@@ -38,9 +42,12 @@ import gleam/set
 import map_support
 import novice_tables
 import place_support
+import projector_support
+import server_proxy_support
 import spawn_support
 import tutorial_support
 import unit_support
+import zone_welcome_support
 
 /// The system time every entry of the tests is made at, as a FILETIME.
 pub const filetime = 133_900_000_000_000_000
@@ -230,15 +237,14 @@ pub fn entry_with_spawns_played(
     world_entry.Refused(..) | world_entry.Fault(..) ->
       panic as "the store holds the character and its place"
   }
-  let assert world_entry.InTheWorld(character: played, unit: entered, ..) =
-    joined_state(
+  let Played(character: played, unit: entered, ..) =
+    played_in(joined_state(
       state: joining,
       tables:,
       character:,
       place: join_place(),
       now: now(),
-    )
-    as "the map's answer to the join puts the player in the world"
+    ))
   #(load_effects, join_effects, played, entered)
 }
 
@@ -461,6 +467,17 @@ pub fn rejoined(
   character played: character.State,
   entered entered: unit_state.State,
 ) -> #(character.State, unit_state.State, List(world_entry.Effect)) {
+  let Played(character: played, unit: entered, effects:, ..) =
+    played_in(rejoined_answer(character: played, entered:))
+  #(played, entered, effects)
+}
+
+/// What the rule makes of the map's answer to the Holocrypt's join of this player on the
+/// committed rows.
+pub fn rejoined_answer(
+  character played: character.State,
+  entered entered: unit_state.State,
+) -> world_entry.Joined {
   let tables = character_tables.shared()
   let character = played.loaded
   let landing =
@@ -474,7 +491,7 @@ pub fn rejoined(
   let #(state, _) =
     world_entry.rejoining(
       character: played,
-      unit: entered,
+      moving: movement.is_moving(state: entered.movement),
       place: landing,
       health: None,
       told: None,
@@ -482,14 +499,14 @@ pub fn rejoined(
       tables:,
       visibility: dict.new(),
     )
-  let assert world_entry.InTheWorld(
-    character: played,
-    unit: entered,
-    effects:,
-    ..,
-  ) = joined_state(state:, tables:, character:, place: landing, now: now())
-    as "the map's answer to the rejoin puts the player in the world"
-  #(played, entered, effects)
+  joined_state_at(
+    state:,
+    tables:,
+    character:,
+    place: landing,
+    now: now(),
+    address: 2,
+  )
 }
 
 /// `entry` with the character the entry builds beside the unit.
@@ -551,13 +568,8 @@ pub fn entry_at_played(
   quests quests: List(QuestRow),
   now now: Now,
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
-  let assert world_entry.InTheWorld(
-    character: played,
-    unit: entered,
-    effects:,
-    ..,
-  ) = answered_at(tables:, character:, items:, quests:, now:)
-    as "the map's answer to the join puts the player in the world"
+  let Played(character: played, unit: entered, effects:, ..) =
+    played_in(answered_at(tables:, character:, items:, quests:, now:))
   #(effects, played, entered)
 }
 
@@ -635,6 +647,18 @@ pub fn joined_state(
   place place: Place,
   now now: Now,
 ) -> world_entry.Joined {
+  joined_state_at(state:, tables:, character:, place:, now:, address: 1)
+}
+
+/// `joined_state` for the unit the map issued the address number `address`.
+pub fn joined_state_at(
+  state state: world_entry.State,
+  tables tables: table_store.Tables,
+  character character: Character,
+  place place: Place,
+  now now: Now,
+  address address: Int,
+) -> world_entry.Joined {
   let unit =
     unit_support.novice_unit(tables:, character:, place:, unit_id: 1, body: [])
   let assert Ok(joined) =
@@ -643,15 +667,13 @@ pub fn joined_state(
       answer: map_message.Joined(
         unit: player_unit.create(unit:, realm_id: 1),
         loadout: player_unit.loadout(unit:),
-        address: map_support.address(number: 1),
+        address: map_support.address(number: address),
         incarnation: 1,
         clock_origin_ms: 0,
       ),
       realm_id: 1,
       next_whisper: 1,
-      classes: class_resource_support.classes(),
       numbers: spawn_support.numbers,
-      defaults: unit_properties.defaults(tables:),
       chain: tutorial_support.none(),
       arrival_objectives: set.new(),
       scripts: objective.no_rows(),
@@ -672,17 +694,7 @@ pub fn joined_state(
 
 /// The frames among an entry's effects, in order.
 pub fn frames_of(effects effects: List(world_entry.Effect)) -> List(Frame) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      world_entry.Send(frame:) -> Ok(frame)
-      world_entry.AskStore(..)
-      | world_entry.AskMap(..)
-      | world_entry.WatchMap(..)
-      | world_entry.Life(..)
-      | world_entry.StartStanding
-      | world_entry.Warn(..) -> Error(Nil)
-    }
-  })
+  world_entry.frames_of(effects:)
 }
 
 /// A character of the class, faction and level, a human male at the planted start
@@ -754,4 +766,89 @@ pub fn only_frame(
     list.filter(frames, fn(frame) { frame.message_id == message_id })
     as "the entry sends the message once"
   frame
+}
+
+/// The settings the unit's start reads, as the connection's tests make them.
+pub fn unit_rules() -> UnitRules {
+  UnitRules(
+    tables: character_tables.shared(),
+    zone_welcomes: zone_welcome_support.none(),
+    projector_landings: projector_support.landings(),
+    server_proxies: server_proxy_support.none(),
+    visibility: dict.new(),
+    numbers: spawn_support.numbers,
+    class_resources: class_resource_support.classes(),
+  )
+}
+
+/// What the map's answer to the play of a Dominion character of the class and level on the
+/// committed rows gives the unit: its start and the map's part of it, as the character's
+/// `joined` makes them.
+pub fn start_inputs(
+  class_id class_id: Int,
+  level level: Int,
+) -> #(UnitStart, Placement) {
+  let character = character(class: class_id, faction: 166, level:)
+  let Played(start:, placement:, ..) =
+    played_in(answered_at(
+      tables: character_tables.shared(),
+      character:,
+      items: novice_items(character:),
+      quests: [],
+      now: now(),
+    ))
+  #(start, placement)
+}
+
+/// A join that put the player in the world, as the connection carries it out: the character
+/// the answer built, the unit started and begun (`unit_entry.start`, `begin`), the frames of the
+/// burst as `Send` effects in order with the entry's warnings, and what the answer gave the
+/// character's side.
+pub type Played {
+  Played(
+    character: character.State,
+    unit: unit_state.State,
+    effects: List(world_entry.Effect),
+    told: Option(String),
+    start: UnitStart,
+    placement: Placement,
+    block: List(Frame),
+  )
+}
+
+/// The player the map's answer puts in the world: the character's side, the unit started and
+/// begun with the burst written in the order the client reads.
+pub fn played_in(joined joined: world_entry.Joined) -> Played {
+  let assert world_entry.InTheWorld(
+    character:,
+    told:,
+    start:,
+    placement:,
+    block:,
+    warnings:,
+  ) = joined
+    as "the map's answer to the join puts the player in the world"
+  let assert Ok(unit) =
+    unit_entry.start(start:, placement:, rules: unit_rules())
+    as "the tables hold the level's rows"
+  let #(entered, outs) =
+    unit_entry.begin(
+      state: unit,
+      from: character.address,
+      block:,
+      rules: unit_rules(),
+      now: now(),
+    )
+  Played(
+    character:,
+    unit: entered,
+    effects: list.flatten([
+      list.map(unit_out.frames(outs:), fn(frame) { world_entry.Send(frame:) }),
+      list.map(warnings, fn(text) { world_entry.Warn(text:) }),
+    ]),
+    told:,
+    start:,
+    placement:,
+    block:,
+  )
 }

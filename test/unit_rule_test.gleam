@@ -30,13 +30,13 @@ import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report.{Report}
 import genesis_prime/step.{TimerId}
 import genesis_prime/table/id.{ClassId, RaceId}
+import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/message.{
   type Arrival, type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
   Identity, UnitStart,
 }
 import genesis_prime/unit/out
 import genesis_prime/unit/readiness
-import genesis_prime/unit/rules.{UnitRules}
 import genesis_prime/unit/state.{type Derived, Derived}
 import gleam/dict
 import gleam/list
@@ -45,10 +45,7 @@ import gleam/result
 import gleam/set
 import owned_test
 import player_life_support
-import projector_support
-import server_proxy_support
 import world_entry_support
-import zone_welcome_support
 
 /// A unit as the entry of a Dominion character of the class 4 builds it: the held record the
 /// start and the derived values are read from.
@@ -92,6 +89,8 @@ fn start(
     identity:,
     arrival:,
     place: entered.entered_at,
+    saved_health: None,
+    moving: False,
     hidden: set.from_list([id.PrerequisiteId(7)]),
     bars: entered.copies.bars,
     quests: entered.copies.quests,
@@ -239,17 +238,6 @@ pub fn a_unit_starts_with_an_empty_cooldown_book_test() -> Nil {
   assert unit.cast == cast_state.new()
 }
 
-/// The tables and content loads a unit's leaf rules read, as the connection's tests make them.
-fn unit_rules() -> rules.UnitRules {
-  UnitRules(
-    tables: character_tables.shared(),
-    zone_welcomes: zone_welcome_support.none(),
-    projector_landings: projector_support.landings(),
-    server_proxies: server_proxy_support.none(),
-    visibility: dict.new(),
-  )
-}
-
 /// The unit's own timers: each id belongs to one family (the order is the host's: the cast rule's
 /// ids start at 1000 (`cast/state`), the strike rule's is 3 (`strike.strike_timer`), the class
 /// resource's dash refill is 15, the life's two regeneration timers 8 and 9 (`player_life`) and the
@@ -335,7 +323,7 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     let taken =
       unit_timer.fired(
         entered: dashed,
-        rules: unit_rules(),
+        rules: world_entry_support.unit_rules(),
         now: world_entry_support.now(),
         timer:,
       )
@@ -353,7 +341,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
   let taken =
     connection_movement.take(
       entered:,
-      rules: unit_rules(),
+      rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
       movement: intent_unit.ZoneChanged(change: WorldZoneChanged(
         old_world_zone_id: 1,
@@ -456,8 +444,28 @@ pub fn a_report_is_answered_with_the_place_and_health_at_the_answer_test() -> Ni
   use <- owned_test.run(20_000)
   let entered = state.State(..entered(), life: player_life_support.alive())
   let moved_to = player_life_support.place()
+  // A unit that has been started and not begun: the character saves it at the place it was
+  // started at and the health its last save kept.
+  let #(entry_start, placement) =
+    world_entry_support.start_inputs(class_id: 4, level: 1)
+  let assert Ok(entering) =
+    unit_entry.start(
+      start: UnitStart(..entry_start, saved_health: Some(100)),
+      placement:,
+      rules: world_entry_support.unit_rules(),
+    )
+    as "the tables hold the level's rows"
   let rows = [
     // #(unit, expected report, reason)
+    #(
+      entering,
+      Report(
+        revision: entering.report_seq + 1,
+        place: entry_start.place,
+        health: Some(100),
+      ),
+      "entering: the entry place and the health the last save kept",
+    ),
     #(
       entered,
       Report(

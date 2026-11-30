@@ -200,6 +200,17 @@ pub fn entered(place place: Place) -> State {
   State(place:, footing: OnTheWorld, moving: False)
 }
 
+/// The movement of a player that enters the world at `place` from a stay that ended `moving`
+/// (a join from inside the world keeps it), in the world's own frame.
+pub fn entered_moving(place place: Place, moving moving: Bool) -> State {
+  State(place:, footing: OnTheWorld, moving:)
+}
+
+/// Whether the player is moving (the client's state flags carry the moving bit).
+pub fn is_moving(state state: State) -> Bool {
+  state.moving
+}
+
 /// The movement of a player placed at `place` by the server, in the world's own
 /// frame (the Holocrypt).
 pub fn placed(state state: State, place place: Place) -> State {

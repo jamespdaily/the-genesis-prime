@@ -10,7 +10,6 @@ import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor.{type Vendor}
 import genesis_prime/game/vendor_sale
-import genesis_prime/game/world_entry
 import genesis_prime/message/bit_stream
 import genesis_prime/message/buyback_list.{BuybackList}
 import genesis_prime/message/combat_log.{CombatLog}
@@ -77,6 +76,7 @@ import genesis_prime/shared/look
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit_fields
+import genesis_prime/shared/unit_frame
 import genesis_prime/shared/unit_id_range
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type Now}
@@ -220,9 +220,9 @@ pub fn own_unit_frame(
       resurrection_window_frame(ghost_unit_id:, dead:)
     player_life.GhostRemoved -> unit_removed_frame(unit_id: ghost_unit_id)
     player_life.ControlGiven(to: player_life.ControlGhost) ->
-      world_entry.control_granted_frame(unit_id: ghost_unit_id)
+      unit_frame.control_granted_frame(unit_id: ghost_unit_id)
     player_life.ControlGiven(to: player_life.ControlBody) ->
-      world_entry.control_granted_frame(unit_id:)
+      unit_frame.control_granted_frame(unit_id:)
   }
 }
 

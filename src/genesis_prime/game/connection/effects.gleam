@@ -11,12 +11,9 @@ import genesis_prime/game/character_ask.{Camped, Playing}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
-import genesis_prime/game/connection/life_effect as connection_life_effect
 import genesis_prime/game/connection/state.{type Session} as connection_state
-import genesis_prime/game/connection/unit_host
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/movement
-import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request, AskMap, AskStore, Continue}
 import genesis_prime/step.{
@@ -48,13 +45,6 @@ pub type Decided {
   /// Save the player's place and the quest log, which ends the step; the player goes
   /// on playing once the store answers.
   SavesPlace
-  /// What the life of the player the connection holds decided
-  /// (genesis_prime/game/player_life), carried out as a fight's are
-  /// (genesis_prime/game/connection/life_effect).
-  Lives(effects: List(player_life.Effect))
-  /// Start the player's standing spells that do not stand and end those no longer wanted
-  /// (genesis_prime/game/connection/casting `standing_changed`).
-  StartsStanding
   /// What the chat decided: writes, tells, watches and group joins.
   Chats(effects: List(chat.Effect))
   /// The player leaves the world for character select: the save timer is
@@ -76,9 +66,6 @@ pub fn from_entry(effect: world_entry.Effect) -> Decided {
     world_entry.AskStore(request:) ->
       Asks(request: AskStore(store.World(request)))
     world_entry.AskMap(map:, message:) -> Asks(request: AskMap(map:, message:))
-    world_entry.WatchMap(map:, incarnation:) -> WatchesMap(map:, incarnation:)
-    world_entry.Life(effects:) -> Lives(effects:)
-    world_entry.StartStanding -> StartsStanding
     world_entry.Warn(text:) -> Warning(text:)
   }
 }
@@ -112,37 +99,6 @@ pub fn carry_out(
         ),
         ..written
       ])
-    [Lives(effects: decided), ..rest] -> {
-      let assert Some(entered) = connection_state.entered_of(session.status)
-        as "a life decided while the connection holds a player"
-      let #(session, converted) =
-        unit_host.written(
-          session:,
-          now:,
-          unit: entered,
-          outs: connection_life_effect.life_effects(
-            entered:,
-            rules: unit_host.rules(session:),
-            now:,
-            effects: decided,
-          ),
-        )
-      carry_out(
-        session:,
-        now:,
-        effects: rest,
-        written: list.append(list.reverse(converted), written),
-      )
-    }
-    [StartsStanding, ..rest] -> {
-      let #(session, converted) = unit_host.standing_changed(session:, now:)
-      carry_out(
-        session:,
-        now:,
-        effects: rest,
-        written: list.append(list.reverse(converted), written),
-      )
-    }
     [Chats(effects: chat_decided), ..rest] -> {
       let #(session, converted) =
         connection_chat.chat_effects(session:, effects: chat_decided)

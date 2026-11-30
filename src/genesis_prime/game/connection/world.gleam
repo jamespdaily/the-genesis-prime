@@ -59,14 +59,16 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
+import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/camp
 import genesis_prime/game/character
 import genesis_prime/game/character_ask.{Camped, Leaving, Playing}
+import genesis_prime/game/character_rule
 import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/effects.{
-  type Decided, Chats, StartsSaveTimer, ToClient,
+  type Decided, Chats, StartsSaveTimer, ToClient, Warning, WatchesMap,
 } as connection_effects
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/frames as connection_frames
@@ -74,12 +76,12 @@ import genesis_prime/game/connection/state.{
   type EntryFrom, type Session, type Status, Asked, Entering,
   FromCharacterSelect, FromInWorld, InWorld, NotPlaying, Session, Waiting,
 } as connection_state
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/item_expiry
 import genesis_prime/game/movement
-import genesis_prime/game/player_life
 import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
@@ -92,13 +94,13 @@ import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/shared/top_zone
-import genesis_prime/shared/unit_properties
-import genesis_prime/shared/unit_report
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome, type WatchId,
   LogWarning, Unwatch,
 }
 import genesis_prime/store
+import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{type Option}
@@ -227,18 +229,12 @@ fn reset_decided(
   handled handled: exchange.Handled(Session),
   now now: Now,
 ) -> exchange.Handled(Session) {
-  case handled {
-    Continue(session, effects) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Timer(
-          timer: character_message.QuestResetTimer,
-        ),
-      )
-      |> client_connection.prepended(effects:)
-    exchange.Asking(..) | exchange.Done(..) -> handled
-  }
+  use session <- client_connection.then(handled)
+  connection_character.taken(
+    session:,
+    now:,
+    message: character_message.Timer(timer: character_message.QuestResetTimer),
+  )
 }
 
 /// The effects `decided` carried out after what `handled` wrote.
@@ -615,7 +611,7 @@ fn rejoin(
   let #(entry, effects) =
     world_entry.rejoining(
       character:,
-      unit: entered,
+      moving: movement.is_moving(state: entered.movement),
       place:,
       health:,
       told:,
@@ -689,9 +685,7 @@ pub fn entry_answered(
           answer:,
           realm_id: session.settings.realm_id,
           next_whisper: session.next_whisper,
-          classes: session.settings.class_resources,
           numbers: session.settings.numbers,
-          defaults: unit_properties.defaults(tables: session.settings.tables),
           chain: session.settings.tutorial_chain,
           arrival_objectives: session.settings.arrival_objectives,
           scripts: session.settings.script_rows,
@@ -701,14 +695,23 @@ pub fn entry_answered(
           now:,
         )
       {
-        Ok(world_entry.InTheWorld(character:, unit:, effects:, told:)) ->
+        Ok(world_entry.InTheWorld(
+          character:,
+          told:,
+          start:,
+          placement:,
+          block:,
+          warnings:,
+        )) ->
           in_the_world(
             session:,
             now:,
             holder:,
             character:,
-            entered: unit,
-            effects:,
+            start:,
+            placement:,
+            block:,
+            warnings:,
             told:,
           )
         Ok(world_entry.GearFault(text:))
@@ -863,77 +866,76 @@ fn in_the_world(
   now now: Now,
   holder holder: Holder,
   character character: character.State,
-  entered entered: unit_state.State,
-  effects effects: List(world_entry.Effect),
+  start start: unit_message.UnitStart,
+  placement placement: unit_message.Placement,
+  block block: List(Frame),
+  warnings warnings: List(String),
   told told: Option(String),
 ) -> exchange.Handled(Session) {
-  let #(updated, burst) =
-    chat.entered_world(
-      chat: character.chat,
-      world_zone_id: start_place.world_zone_id(movement.place(entered.movement)),
-      top_zones: top_zone.top_zones(session.settings.tables),
-    )
-  let character = character.State(..character, chat: updated)
-  // A play entry has just told the client the latest reset, so nothing is due; a rejoin after
-  // the Holocrypt holds the log it left with, and a reset that passed during the transfer is
-  // sent now (the reset timer was cancelled on the way out).
-  attached(
-    handled: connection_effects.carry_out(
-      session: Session(
-        ..session,
-        status: InWorld(holder:, character:, unit: entered),
-      ),
-      now:,
-      effects: list.flatten([
-        list.map(effects, connection_effects.from_entry),
-        [Chats(effects: burst)],
-        case told {
-          option.Some(text) -> [ToClient(frame: chat.system_line_frame(text:))]
-          option.None -> []
-        },
-        [StartsSaveTimer],
-      ]),
-      written: [],
-    )
+  case unit_entry.start(start:, placement:, rules: unit_host.rules(session:)) {
+    Error(unit_entry.NoBaseHealth(text:)) ->
+      connection_state.told(
+        session:,
+        now:,
+        reason: LostUserServer,
+        level: step.LogError,
+        text:,
+      )
+    Ok(unit) -> {
+      let #(updated, burst) =
+        chat.entered_world(
+          chat: character.chat,
+          world_zone_id: start_place.world_zone_id(movement.place(unit.movement)),
+          top_zones: top_zone.top_zones(session.settings.tables),
+        )
+      let character = character.State(..character, chat: updated)
+      let #(character, attached) = character_rule.attached(state: character)
+      // The unit is started and the character begins it: the unit's burst, then what the
+      // barrier held for the unit that left, then the character's own frames (the chat burst,
+      // the system line). A play entry has just told the client the latest reset, so nothing is
+      // due; a rejoin after the Holocrypt holds the log it left with, and a reset that passed
+      // during the transfer is sent now (the reset timer was cancelled on the way out).
+      connection_effects.carry_out(
+        session: Session(..session, status: InWorld(holder:, character:, unit:)),
+        now:,
+        effects: [],
+        written: [],
+      )
+      |> then_character(now:, outs: [
+        character_rule.ToUnit(unit_message.Begin(
+          from: character.address,
+          block:,
+        )),
+        ..attached
+      ])
+      |> then_carried(
+        now:,
+        decided: list.flatten([
+          [WatchesMap(map: placement.map, incarnation: placement.incarnation)],
+          list.map(warnings, fn(text) { Warning(text:) }),
+          [Chats(effects: burst)],
+          case told {
+            option.Some(text) -> [
+              ToClient(frame: chat.system_line_frame(text:)),
+            ]
+            option.None -> []
+          },
+          [StartsSaveTimer],
+        ]),
+      )
       |> reset_decided(now:)
-      |> then_carried(now:, decided: stay_timers_started(character:, now:)),
-    now:,
-    character:,
-    entered:,
-  )
+      |> then_carried(now:, decided: stay_timers_started(character:, now:))
+    }
+  }
 }
 
-/// The character is told its new unit when it joined at the Holocrypt: it still holds the
-/// unit it left and the barrier it kept (`world_entry.rejoining`), and the new unit's start
-/// ends every wait on the old one (`Attached`). A play is made attached to its own unit.
-fn attached(
+/// What the character decided as it entered (`outs`: the unit's `Begin` and what its barrier
+/// released), carried out after what `handled` wrote.
+fn then_character(
   handled handled: exchange.Handled(Session),
   now now: Now,
-  character character: character.State,
-  entered entered: unit_state.State,
+  outs outs: List(character_rule.Out),
 ) -> exchange.Handled(Session) {
-  case handled, character.unit == entered.address {
-    Continue(session, effects), False ->
-      case
-        connection_character.taken(
-          session:,
-          now:,
-          message: character_message.Attached(
-            address: entered.address,
-            revisions: character.barrier.sent,
-            report: unit_report.Report(
-              revision: 0,
-              place: movement.place(state: entered.movement),
-              health: option.Some(player_life.saved_health(life: entered.life)),
-            ),
-          ),
-        )
-      {
-        Continue(session, told) -> Continue(session, list.append(effects, told))
-        exchange.Asking(..) | exchange.Done(..) ->
-          panic as "the character asked or ended the connection on Attached"
-      }
-    Continue(..), True | exchange.Asking(..), _ | exchange.Done(..), _ ->
-      handled
-  }
+  use session <- client_connection.then(handled)
+  connection_character.entering(session:, now:, outs:)
 }

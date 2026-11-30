@@ -12,7 +12,6 @@ import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection/frames
 import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place, Facing}
-import genesis_prime/game/world_entry
 import genesis_prime/message/float32
 import genesis_prime/message/item_visual.{ItemVisual}
 import genesis_prime/message/movement_face_point.{MovementFacePoint}
@@ -40,6 +39,7 @@ import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_turn
 import genesis_prime/shared/look
+import genesis_prime/shared/unit_frame
 import genesis_prime/step.{Now}
 import genesis_prime/table/item_slot
 import genesis_prime/table/unit_property2
@@ -778,7 +778,7 @@ pub fn a_player_unit_with_the_largest_name_bones_and_visuals_encodes_test() -> N
     as "the ghost holds the 30-unit name and the 48 bones"
   assert list.length(ghost.tail.casts) == 511
     as "the ghost's tail holds 511 casts, the most its 9-bit count holds"
-  let Frame(body: player_body, ..) = world_entry.unit_created_frame(unit:)
+  let Frame(body: player_body, ..) = unit_frame.unit_created_frame(unit:)
   let assert Ok(player) = unit_create_player.decode(player_body)
     as "the player's frame is a 0x262 the client's reader takes"
   assert player.name == name && list.length(player.bone_values) == 48

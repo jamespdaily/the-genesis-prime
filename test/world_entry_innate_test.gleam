@@ -26,7 +26,6 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/casting
 import genesis_prime/game/copies
 import genesis_prime/game/limited_action_set
-import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request, FromMap}
 import genesis_prime/message/ability_tier.{AbilityTier}
 import genesis_prime/message/ability_tiers
@@ -233,7 +232,7 @@ pub fn the_entry_always_asks_for_the_standing_spells_and_the_wanted_list_holds_t
   use <- unitest.guard(client_tables.present())
   list.each(classes(), fn(class) {
     let #(class_id, _, _, passive) = class
-    let #(effects, entered) =
+    let #(_, entered) =
       world_entry_support.entry(
         tables: client_tables.shared(),
         character: world_entry_support.character(
@@ -242,26 +241,6 @@ pub fn the_entry_always_asks_for_the_standing_spells_and_the_wanted_list_holds_t
           level: 1,
         ),
       )
-    let started =
-      list.filter_map(effects, fn(effect) {
-        case effect {
-          world_entry.StartStanding -> Ok(Nil)
-          world_entry.Send(..)
-          | world_entry.AskStore(..)
-          | world_entry.AskMap(..)
-          | world_entry.WatchMap(..)
-          | world_entry.Life(..)
-          | world_entry.Warn(..) -> Error(Nil)
-        }
-      })
-    assert started == [Nil]
-      as {
-        "the entry of class "
-        <> int.to_string(class_id)
-        <> " always asks for the standing spells, since the worn items are a source for every class, whether or not it has a slot-0 passive"
-      }
-    assert list.last(effects) == Ok(world_entry.StartStanding)
-      as "the standing spells' start is the last thing the entry asks, once its writes and the map's watch are out"
     let #(wanted, warnings) =
       casting.standing_wanted(entered:, plans: cast_support.real_plans())
     assert list.map(wanted, fn(standing) { standing.spell.spell4_base_id.value })
@@ -303,8 +282,6 @@ pub fn a_class_with_no_innate_is_sent_neither_the_innates_item_nor_0x19f_and_wan
       assert !list.contains(cast_support.ids(frames:), 0x019F)
         as "0x19f is sent only with an innate to point the button at"
       assert entered.loadout.innate == None
-      assert list.last(effects) == Ok(world_entry.StartStanding)
-        as "the entry asks for the standing spells whatever the class holds, since a worn item is a source for every class"
       let #(wanted, warnings) =
         casting.standing_wanted(entered:, plans: spell_plan.plans(tables))
       assert wanted == [] && warnings == []
@@ -724,12 +701,18 @@ pub fn the_entry_starts_the_equip_spell_of_each_worn_item_after_the_passive_and_
         character:,
         items: wearing_the_deflector(character:),
       )
-    assert list.last(world_entry_support.rejoining_effects(
-        character: played,
-        entered:,
-      ))
-      == Ok(world_entry.StartStanding)
-      as { name <> ": a rejoin asks for the standing spells again" }
+    let #(_, rejoined, _) =
+      world_entry_support.rejoined(character: played, entered:)
+    assert rejoined.cast == cast_state.new()
+      as { name <> ": a rejoin builds a new cast state, with nothing standing" }
+    let #(_, started) =
+      casting.standing_changed(
+        entered: rejoined,
+        rules: world_entry_support.unit_rules(),
+        now: world_entry_support.now(),
+      )
+    assert started != []
+      as { name <> ": and the worn item's spell starts again at the begin" }
   })
 }
 

@@ -154,7 +154,6 @@ fn to_character(
     | character_message.MapChange(..)
     | character_message.Save(..)
     | character_message.Applied(..)
-    | character_message.Attached(..)
     | character_message.Chatted(..)
     | character_message.Told(..) ->
       panic as "the link sends the character only Start, Stop, Pause and Resume"

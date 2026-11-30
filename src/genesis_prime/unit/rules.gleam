@@ -13,12 +13,14 @@ import genesis_prime/game/projector
 import genesis_prime/game/shortcut_spell
 import genesis_prime/game/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/activate
+import genesis_prime/shared/class_resource
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/state as unit_state
+import genesis_prime/world_map/game_number.{type GameNumbers}
 import gleam/dict.{type Dict}
 
 /// The settings the unit reads.
@@ -38,6 +40,12 @@ pub type UnitRules {
     /// The visibility prerequisites of each world, which the unit's end-of-step check reads
     /// (genesis_prime/game/connection/visibility_check).
     visibility: Dict(Int, List(Prerequisite)),
+    /// The numbers the server chose, which the unit's life reads for its regeneration
+    /// (`player_life.regeneration`) when it starts.
+    numbers: GameNumbers,
+    /// The resource each playable class has, which the unit's start reads
+    /// (genesis_prime/shared/class_resource).
+    class_resources: class_resource.Classes,
   )
 }
 

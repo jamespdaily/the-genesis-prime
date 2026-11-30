@@ -231,18 +231,19 @@ pub fn one_0x1a0_sets_the_held_tier_of_each_ability_in_each_action_set_and_tier_
   // Shot at tier 3 in set 2 holds them at those tiers, and every other entry at tier 1: the same
   // entries in the same order as an entry with no saved tier.
   let tiers_of_entry = fn(saved) {
-    let assert world_entry.InTheWorld(effects:, ..) =
-      world_entry_support.joined_with_action_sets(
-        class_id: 7,
-        level: 15,
-        action_sets: limited_action_set_support.with_rows(
-          slots: [],
-          tiers: saved,
-          amps: [],
+    let world_entry_support.Played(effects:, ..) =
+      world_entry_support.played_in(
+        world_entry_support.joined_with_action_sets(
+          class_id: 7,
+          level: 15,
+          action_sets: limited_action_set_support.with_rows(
+            slots: [],
+            tiers: saved,
+            amps: [],
+          ),
+          unset: [],
         ),
-        unset: [],
       )
-      as "the entry puts the player in the world"
     let assert Ok(tiers) =
       ability_tiers.decode(
         {
@@ -364,8 +365,8 @@ pub fn an_entry_with_saved_rows_sends_the_saved_bar_and_one_with_no_rows_sends_t
     )
   }
   let sent_with = fn(rows, unset) {
-    let assert world_entry.InTheWorld(effects:, ..) = entry_with(rows, unset)
-      as "the entry puts the player in the world"
+    let world_entry_support.Played(effects:, ..) =
+      world_entry_support.played_in(entry_with(rows, unset))
     let frames = world_entry_support.frames_of(effects:)
     let assert Ok(set) =
       action_set.decode(
