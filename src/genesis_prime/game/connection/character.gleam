@@ -46,9 +46,11 @@ import genesis_prime/game/character_rule.{
   StartsSaveTimer, StopsWaiting, ToLink, ToUnit, WaitsForTheStop,
 }
 import genesis_prime/game/chat
+import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/connection/forward
+import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/report as connection_report
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/connection/unit_host
@@ -107,6 +109,67 @@ pub fn unit_taken(
       )
     }
   }
+}
+
+/// The unit `unit` the session holds in the world kept, and its `outs` carried out in order as
+/// `unit_taken` carries them; for a step of the unit that cannot ask or end the connection.
+pub fn unit_kept(
+  session session: Session,
+  now now: Now,
+  unit unit: unit_state.State,
+  outs outs: List(unit_out.Out),
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  unit_written(
+    session: connection_state.with_entered(session:, change: fn(_) { unit }),
+    now:,
+    unit:,
+    outs:,
+  )
+}
+
+/// The outs of the unit `unit`, which the session holds in any status that holds one, carried
+/// out in order; for a step of the unit that cannot ask or end the connection.
+pub fn unit_written(
+  session session: Session,
+  now now: Now,
+  unit unit: unit_state.State,
+  outs outs: List(unit_out.Out),
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  written(handled: delivering(session:, now:, unit:, outs:))
+}
+
+/// The session with the player's standing spells started and ended to what the held AMPs and
+/// the worn items want (genesis_prime/game/connection/casting `standing_changed`), and what that
+/// did carried out. The unit is the one the session holds in any status that holds one; a
+/// session with none has no standing spells to change.
+pub fn standing_changed(
+  session session: Session,
+  now now: Now,
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  case connection_state.entered_of(session.status) {
+    Some(entered) -> {
+      let #(unit, outs) =
+        connection_casting.standing_changed(
+          entered:,
+          rules: unit_host.rules(session:),
+          now:,
+        )
+      unit_kept(session:, now:, unit:, outs:)
+    }
+    None -> #(session, [])
+  }
+}
+
+/// The session with the unit left (genesis_prime/game/connection/leave `left`) as the unit it
+/// holds, and what the leave did carried out.
+pub fn unit_left(
+  session session: Session,
+  now now: Now,
+  entered entered: unit_state.State,
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  let #(unit, outs) =
+    connection_leave.left(entered:, rules: unit_host.rules(session:), now:)
+  unit_kept(session:, now:, unit:, outs:)
 }
 
 /// What an input decided, then the unit stepped by `leaf` as `unit_taken` steps it, its effects
@@ -482,7 +545,7 @@ fn carried_out(
       case connection_state.entered_of(session.status) {
         None -> panic as "the unit leaves with the player in the world"
         Some(entered) -> {
-          let #(session, left) = unit_host.left(session:, now:, entered:)
+          let #(session, left) = unit_left(session:, now:, entered:)
           // The character's chat numbers the connection's next whisper, so a reply to a
           // whisper of this stay never meets a new one.
           let session = case connection_state.character_of(session.status) {
@@ -810,44 +873,13 @@ fn copy_carried(
   copied copied: connection_copy.Copied,
 ) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
   let #(session, effects) =
-    unit_host.kept(session:, now:, unit: copied.state, outs: copied.outs)
+    unit_kept(session:, now:, unit: copied.state, outs: copied.outs)
   case copied.standing {
     True -> {
-      let #(session, standing) = unit_host.standing_changed(session:, now:)
+      let #(session, standing) = standing_changed(session:, now:)
       #(session, list.append(effects, standing))
     }
     False -> #(session, effects)
-  }
-}
-
-/// What the unit left for the character during the step (`Session.to_character`), taken now,
-/// oldest first, after the step's own effects. An event never asks or ends the connection.
-pub fn delivered(
-  handled handled: Handled(Session),
-  now now: Now,
-) -> Handled(Session) {
-  case handled {
-    Continue(session, effects) ->
-      case session.to_character {
-        [] -> handled
-        [message, ..rest] ->
-          case
-            taken(
-              session: Session(..session, to_character: rest),
-              now:,
-              message:,
-            )
-          {
-            Continue(session, more) ->
-              delivered(
-                handled: Continue(session, list.append(effects, more)),
-                now:,
-              )
-            exchange.Asking(..) | Done(..) ->
-              panic as "an event of the unit asked or ended the connection"
-          }
-      }
-    exchange.Asking(..) | Done(..) -> handled
   }
 }
 

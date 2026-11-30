@@ -70,6 +70,7 @@ import genesis_prime/game/connection/effects.{
 } as connection_effects
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/frames as connection_frames
+import genesis_prime/game/connection/report
 import genesis_prime/game/connection/state.{
   type EntryFrom, type Session, type Status, Asked, Entering,
   FromCharacterSelect, FromInWorld, InWorld, NotPlaying, Session, Waiting,
@@ -399,13 +400,9 @@ pub fn map_watch_ended(
 ) -> exchange.Handled(Session) {
   case session.status, watch {
     InWorld(..), id if id == connection_state.map_watch ->
-      connection_state.told(
-        session:,
-        now:,
-        reason: LostUserServer,
-        level: step.LogWarning,
-        text: "the map the player is in ended",
-      )
+      connection_character.unit_taken(session:, now:, leaf: fn(entered, _) {
+        report.map_ended(entered:)
+      })
     InWorld(..), _ | NotPlaying, _ | Waiting(..), _ ->
       connection_state.end_for(
         session:,

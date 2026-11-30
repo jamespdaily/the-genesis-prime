@@ -17,6 +17,17 @@ import genesis_prime/character/message as character_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 
+/// The unit's map ended (the watch on the map's run ended): the unit's last report, which the
+/// character saves before the connection ends.
+pub fn map_ended(
+  entered entered: unit_state.State,
+) -> #(unit_state.State, List(Out)) {
+  let #(entered, report) = unit_state.reported(entered:)
+  #(entered, [
+    out.ToCharacter(character_message.MapEnded(from: entered.address, report:)),
+  ])
+}
+
 /// The answer to `ReportNow(request)`, from the unit of `entered`: the unit with its report
 /// counter raised, and the report for the character.
 pub fn pulled(

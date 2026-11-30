@@ -40,31 +40,26 @@
 //// - 0x0241 and the dropped rows are taken with nothing sent or logged (opcode.0x241).
 
 import genesis_prime/account_session
-import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{
   Broken, Bytes, Connect, Inside, Otherwise, Settled,
 }
 import genesis_prime/connection/frame.{type Frame, type FrameError}
-import genesis_prime/game/character
 import genesis_prime/game/character_ask
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/character as connection_character
-import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/dash as connection_dash
-import genesis_prime/game/connection/departures as connection_departures
 import genesis_prime/game/connection/dev_command as connection_dev_command
 import genesis_prime/game/connection/dropped as connection_dropped
-import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/level_up as connection_level_up
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/link_host as connection_link_host
+import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/state.{
   type Session, Asked, Entering, InWorld, NoPlayer, NotPlaying, Present, Session,
   Waiting,
 } as connection_state
-import genesis_prime/game/connection/unit_host
+import genesis_prime/game/connection/unit_sent as connection_unit_sent
 import genesis_prime/game/connection/unit_timer
-import genesis_prime/game/connection/viewers as connection_viewers
 import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/intent
@@ -82,17 +77,13 @@ import genesis_prime/link/exchange.{
 }
 import genesis_prime/message/create_character
 import genesis_prime/message/world_message
-import genesis_prime/shared/player_change
-import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_facts
 import genesis_prime/step.{
-  type ConnectionEffect, type ConnectionEvent, type ConnectionInput,
-  type ConnectionRule, type ConnectionStep, type Effect, type Event, type Now,
-  type Outcome, type TimerId, type WatchId, Effects, OwnEvent, Stopping,
-  TimerFired, WatchEnded, Woken,
+  type ConnectionEvent, type ConnectionInput, type ConnectionRule,
+  type ConnectionStep, type Event, type Now, type Outcome, type TimerId,
+  type WatchId, OwnEvent, Stopping, TimerFired, WatchEnded, Woken,
 }
 import genesis_prime/unit/message as unit_message
-import genesis_prime/unit/out
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
@@ -170,7 +161,6 @@ pub fn step(
               pending: <<>>,
               linking:,
               to_link: [],
-              to_character: [],
               unhandled_channels_logged: set.new(),
               unknown_zones_logged: set.new(),
               next_whisper: 1,
@@ -283,15 +273,12 @@ fn heard(
         )
       {
         Error(handled) -> settled(handled:, now:)
-        Ok(pending) -> {
-          let session = Session(..session, pending:)
-          case asking(session) {
-            // A frame is taken only once the answer to the ask in flight comes.
-            True -> #(Connected(session), Effects([]))
-            False ->
-              client_connection.drive(session:, flow: flow(now), carried: [])
-          }
-        }
+        Ok(pending) ->
+          client_connection.drive(
+            session: Session(..session, pending:),
+            flow: flow(now),
+            carried: [],
+          )
       }
     client_connection.Outcome(outcome:) ->
       settled(handled: answered(session:, now:, outcome:), now:)
@@ -319,8 +306,8 @@ fn settled(
   )
 }
 
-/// What every input of a player decided, finished in one order: what the unit left for the
-/// character taken (`Session.to_character`), what the rest sent the link delivered, the casts whose
+/// What every input of a player decided, finished in one order: what the rest sent the link
+/// delivered, the casts whose
 /// persistence stopped holding ended, each creature told what the player's casts now hold
 /// on it, the sight rechecked and the turn-in completed. The two that follow change no cast
 /// state, so nothing after the tell changes a node.
@@ -332,10 +319,7 @@ fn input_settled(
     handled: connection_character.unit_after(
       handled: creatures_told(
         handled: connection_character.unit_after(
-          handled: connection_link_host.delivered(
-            handled: connection_character.delivered(handled:, now:),
-            now:,
-          ),
+          handled: connection_link_host.delivered(handled:, now:),
           now:,
           leaf: fn(entered, rules) {
             connection_casting.persisted(entered:, rules:, now:)
@@ -367,7 +351,7 @@ fn creatures_told(
         Some(entered) -> {
           let #(compared, told) = connection_casting.creatures_settled(entered:)
           let #(session, written) =
-            unit_host.written(
+            connection_character.unit_written(
               session: connection_state.with_entered_in_any_status(
                 session:,
                 change: fn(entered) {
@@ -427,6 +411,7 @@ fn flow(now: Now) -> client_connection.Flow(Session, Frame, FrameError, State) {
         relinked: fn(link) { Session(..session, link:) },
       )
     },
+    asking:,
     connected: Connected,
   )
 }
@@ -581,20 +566,20 @@ fn unhandled(
 /// What the player's movement message gave, with the procs the movement raised fired
 /// (`connection_casting.moved`, from the movement before the message) when the
 /// connection goes on; a message that asks or ends the connection fires none. What the move
-/// left for the character is taken first, so the objective frames (0x361) come before the procs'.
+/// told the character is taken in its place among the move's outs, so the objective frames
+/// (0x361) come before the procs'.
 fn procs_after_movement(
   now now: Now,
   from from: movement.State,
   handled handled: exchange.Handled(Session),
 ) -> exchange.Handled(Session) {
-  let taken = connection_character.delivered(handled:, now:)
-  case taken {
+  case handled {
     Continue(session, written) ->
       connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
         connection_casting.moved(entered:, rules:, now:, from:)
       })
       |> client_connection.prepended(effects: written)
-    exchange.Asking(..) | exchange.Done(..) -> taken
+    exchange.Asking(..) | exchange.Done(..) -> handled
   }
 }
 
@@ -619,8 +604,7 @@ fn world_carried(
       )
     Ok(whole) ->
       case connection_state.standing(session) {
-        Present(character:, entered:, ..) ->
-          world_owned(session:, now:, character:, entered:, whole:)
+        Present(entered:, ..) -> world_owned(session:, now:, entered:, whole:)
         NoPlayer | connection_state.Paused(..) ->
           unhandled(session:, now:, message_id: whole.message_id)
       }
@@ -632,7 +616,6 @@ fn world_carried(
 fn world_owned(
   session session: Session,
   now now: Now,
-  character character: character.State,
   entered entered: unit_state.State,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
@@ -646,7 +629,7 @@ fn world_owned(
     Ok(routing.Routed(owner: routing.Link, ..)) ->
       link_message(session:, now:, inner: whole)
     Ok(routing.Routed(owner: routing.Unit, ..)) ->
-      world_unit_message(session:, now:, character:, entered:, whole:)
+      world_unit_message(session:, now:, entered:, whole:)
     Ok(routing.Routed(owner: routing.Character, ..))
     | Ok(routing.Routed(owner: routing.CharacterAfterUnit, ..)) ->
       world_character_intent(session:, now:, entered:, whole:)
@@ -660,7 +643,6 @@ fn world_owned(
 fn world_unit_message(
   session session: Session,
   now now: Now,
-  character character: character.State,
   entered entered: unit_state.State,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
@@ -671,8 +653,7 @@ fn world_unit_message(
         now:,
         text: intent_reader.describe(refusal:),
       )
-    Ok(intent) ->
-      world_unit_intent(session:, now:, character:, entered:, intent:)
+    Ok(intent) -> world_unit_intent(session:, now:, entered:, intent:)
   }
 }
 
@@ -680,7 +661,6 @@ fn world_unit_message(
 fn world_unit_intent(
   session session: Session,
   now now: Now,
-  character character: character.State,
   entered entered: unit_state.State,
   intent intent: intent_unit.Intent,
 ) -> exchange.Handled(Session) {
@@ -689,12 +669,12 @@ fn world_unit_intent(
       procs_after_movement(
         now:,
         from: entered.movement,
-        handled: unit_host.moving(
+        handled: connection_character.unit_taken(
           session:,
           now:,
-          entered:,
-          movement:,
-          followed: zone_followed,
+          leaf: fn(entered, rules) {
+            connection_movement.take(entered:, rules:, now:, movement:)
+          },
         ),
       )
     intent_unit.Camping(camp:) ->
@@ -719,7 +699,7 @@ fn world_unit_intent(
           now:,
           activation:,
           use_targets: objective.use_targets(
-            log: character.quests,
+            view: entered.copies.quests.view,
             tables: rules.tables,
             scripts: session.settings.script_rows,
           ),
@@ -735,7 +715,9 @@ fn world_unit_intent(
         )
       })
     intent_unit.ResurrectionChosen(choice:) ->
-      connection_life.life_message(session:, now:, entered:, chosen: choice)
+      connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
+        connection_life.life_message(entered:, rules:, now:, chosen: choice)
+      })
     intent_unit.LevelReplayed(asked:) ->
       connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
         connection_level_up.take_message(entered:, rules:, now:, asked:)
@@ -746,42 +728,6 @@ fn world_unit_intent(
       connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
         connection_dash.take_message(entered:, rules:, kind:, direction:)
       })
-  }
-}
-
-/// The chat's zone channel follows the zone the client reported: the character takes the
-/// unit's report and decides what to write and whom to tell.
-fn zone_followed(
-  session session: Session,
-  now now: Now,
-  entered entered: unit_state.State,
-  world_zone_id world_zone_id: Int,
-  by by: movement.ReportedBy,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  let event = case by {
-    movement.ReportedByTerrainReady ->
-      character_message.TerrainReady(world_zone_id:)
-    movement.ReportedByZoneChanged(..) ->
-      character_message.ZoneChanged(world_zone_id:)
-  }
-  case
-    connection_character.taken(
-      session:,
-      now:,
-      message: character_message.Event(
-        from: entered.address,
-        facts: unit_state.event_facts_of(
-          entered:,
-          tables: session.settings.tables,
-          now:,
-        ),
-        event:,
-      ),
-    )
-  {
-    Continue(session, written) -> #(session, written)
-    exchange.Asking(..) | exchange.Done(..) ->
-      panic as "the character asked or ended the connection on a zone report"
   }
 }
 
@@ -847,32 +793,6 @@ fn character_intent(
         input: game_link.IntentTaken(intent:),
       )
   }
-}
-
-/// The heal rows another player's connection told this player, taken by the unit.
-fn player_struck(
-  session session: Session,
-  now now: Now,
-  strike strike: strike_tell.PlayerStrike,
-) -> exchange.Handled(Session) {
-  let #(session, effects) =
-    unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-      connection_landing.struck(entered:, rules:, now:, strike:)
-    })
-  Continue(session, effects)
-}
-
-/// A change another player's cast holds on this player, taken by the unit.
-fn player_changed(
-  session session: Session,
-  now now: Now,
-  change change: player_change.PlayerChange,
-) -> exchange.Handled(Session) {
-  let #(session, effects) =
-    unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-      connection_landing.changed(entered:, rules:, now:, change:)
-    })
-  Continue(session, effects)
 }
 
 /// The ids of the client's messages the rule takes: each row of the routing
@@ -954,90 +874,21 @@ fn answered(
   }
 }
 
-/// What another process sent to a unit of the connection (`ForUnit`), taken at
-/// this one entry point: only while the player is in the world, and only when
-/// the address is the player's own (genesis_prime/world_map/unit_address). Any other is
-/// dropped: it was sent to an earlier unit of the connection, before a camp or the
-/// Holocrypt, and reaches a later one whose client holds none of the earlier units and
-/// whose creatures and viewers are others. A dropped strike finds no answer, and the
-/// caster's deadline leaves the player out.
+/// What another process sent to a unit of the connection (`ForUnit`), taken at this one entry
+/// point: only while the player is in the world, and only when the address is the player's own
+/// (genesis_prime/world_map/unit_address). Any other is dropped: it was sent to an earlier unit
+/// of the connection, before a camp or the Holocrypt, and reaches a later one whose client holds
+/// none of the earlier units and whose creatures and viewers are others. A dropped strike finds
+/// no answer, and the caster's deadline leaves the player out.
 fn unit_sent(
   session session: Session,
   now now: Now,
   address address: UnitAddress,
   sent sent: exchange.StaySent,
 ) -> exchange.Handled(Session) {
-  case connection_state.held_in_the_world(session) {
-    Some(#(_, entered)) if entered.address == address ->
-      case sent {
-        exchange.SentByMap(notice:) ->
-          connection_viewers.map_sent(session:, now:, entered:, notice:)
-        exchange.SentByPeer(news:) ->
-          connection_viewers.viewer_takes(session:, now:, entered:, news:)
-        exchange.SentByMove(move:) ->
-          connection_viewers.move_sent(session:, now:, entered:, move:)
-        exchange.SentByLine(said:) ->
-          connection_chat.said_sent(session:, entered:, said:)
-        exchange.SentByFoe(fight:) ->
-          connection_life.foe_taken(session:, now:, entered:, fight:)
-        exchange.SentByTarget(answered:) ->
-          connection_character.unit_taken(
-            session:,
-            now:,
-            leaf: fn(entered, rules) {
-              connection_casting.target_taken(entered:, rules:, now:, answered:)
-            },
-          )
-        exchange.SentByPlayer(tell:) ->
-          case tell {
-            exchange.Strike(strike:) -> player_struck(session:, now:, strike:)
-            exchange.Change(change:) -> player_changed(session:, now:, change:)
-            exchange.Answer(answered:) ->
-              connection_character.unit_taken(
-                session:,
-                now:,
-                leaf: fn(entered, rules) {
-                  connection_casting.player_taken(
-                    entered:,
-                    rules:,
-                    now:,
-                    answered:,
-                  )
-                },
-              )
-            exchange.Event(event:) ->
-              connection_character.unit_taken(
-                session:,
-                now:,
-                leaf: fn(entered, rules) {
-                  connection_casting.ally_event_taken(
-                    entered:,
-                    rules:,
-                    now:,
-                    event:,
-                  )
-                },
-              )
-          }
-        exchange.SentByKill(credit:) ->
-          // The experience first, then the kill's objectives, in the character's one step; a
-          // connection the experience ended counts nothing.
-          connection_character.taken(
-            session:,
-            now:,
-            message: character_message.Event(
-              from: entered.address,
-              facts: unit_state.event_facts_of(
-                entered:,
-                tables: session.settings.tables,
-                now:,
-              ),
-              event: character_message.Killed(credit:),
-            ),
-          )
-      }
-    Some(_) | None -> Continue(session, [])
-  }
+  connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
+    connection_unit_sent.taken(entered:, rules:, now:, address:, sent:)
+  })
 }
 
 /// One of the connection's own timers fired: the claim's, or one the stay runs.
@@ -1103,22 +954,19 @@ fn other_timer_fired(
 ) -> exchange.Handled(Session) {
   case unit_timer.of(timer:) {
     Error(Nil) -> claim_wait_over(session:, now:, timer:)
-    Ok(unit_message.RegenerationTimer(..)) ->
-      connection_life.regeneration_due(session:, now:, timer:)
-    Ok(unit_message.DeparturesTimer) ->
-      connection_departures.due(session:, now:)
     Ok(unit_message.CastTimer(..) as owned)
     | Ok(unit_message.StrikeTimer as owned)
-    | Ok(unit_message.ResourceTimer(..) as owned) ->
+    | Ok(unit_message.ResourceTimer(..) as owned)
+    | Ok(unit_message.RegenerationTimer(..) as owned)
+    | Ok(unit_message.DeparturesTimer as owned) ->
       connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-        case unit_timer.fired(entered:, rules:, now:, timer: owned) {
-          Ok(done) -> done
-          Error(Nil) -> #(entered, [
-            out.End(
-              text: "a timer of the life or the departures reached the unit's core",
-            ),
-          ])
-        }
+        unit_timer.fired(
+          entered:,
+          rules:,
+          now:,
+          timer: owned,
+          paused: session.paused,
+        )
       })
   }
 }

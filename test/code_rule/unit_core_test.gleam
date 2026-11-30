@@ -97,15 +97,6 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
   assert breaches == []
 }
 
-/// The unit-level modules whose rule already takes the unit's state and returns its outs, and
-/// the ones that still take the connection's session (the picture, the life and the
-/// departures, whose conversion is the next build): the second list is the only exception.
-const session_bound = [
-  "genesis_prime/game/connection/viewers",
-  "genesis_prime/game/connection/life",
-  "genesis_prime/game/connection/departures",
-]
-
 /// What a unit module may not say: an ask of another process, the character's host (which asks
 /// for it), or a wait.
 const asks = [
@@ -114,8 +105,8 @@ const asks = [
 ]
 
 /// The unit never asks (the Design of #1483, 4.1): its messages and outs have no ask or wait
-/// variant, and no module of the unit level, but the three that still take the session, names an
-/// ask, the character's host or a wait. The unit tells the map and the character and goes on.
+/// variant, and no module of the unit level names an ask, the character's host or a wait. The
+/// unit tells the map and the character and goes on.
 pub fn the_unit_never_asks_test() -> Nil {
   use <- owned_test.run(20_000)
   let kinds =
@@ -150,7 +141,6 @@ pub fn the_unit_never_asks_test() -> Nil {
         _ -> Error(Nil)
       }
     })
-    |> list.filter(fn(module) { !list.contains(session_bound, module) })
   assert unit_modules != [] as "the levels table has unit modules"
   let breaches =
     list.flat_map(unit_modules, fn(module) {

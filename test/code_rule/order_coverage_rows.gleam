@@ -807,8 +807,6 @@ pub fn family_rows() -> List(Row) {
         "quest_reset_timer",
         "quest_deadline_timer",
         "item_expiry_timer",
-        "connection_life.regeneration_due",
-        "connection_departures.due",
         "claim_wait_over",
       ],
       cover: Independent(not_a_relation_fact),

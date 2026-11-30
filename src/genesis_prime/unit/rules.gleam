@@ -38,6 +38,9 @@ pub type UnitRules {
     /// The visibility prerequisites of each world, which the unit's end-of-step check reads
     /// (genesis_prime/game/connection/visibility_check).
     visibility: Dict(Int, List(Prerequisite)),
+    /// How long the unit holds a cast its caster finished, as the longest an ask of the
+    /// connection is held (genesis_prime/game/client_casts).
+    ask_deadline_ms: Int,
   )
 }
 

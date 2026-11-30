@@ -116,7 +116,7 @@ pub fn carry_out(
       let assert Some(entered) = connection_state.entered_of(session.status)
         as "a life decided while the connection holds a player"
       let #(session, converted) =
-        unit_host.written(
+        connection_character.unit_written(
           session:,
           now:,
           unit: entered,
@@ -135,7 +135,8 @@ pub fn carry_out(
       )
     }
     [StartsStanding, ..rest] -> {
-      let #(session, converted) = unit_host.standing_changed(session:, now:)
+      let #(session, converted) =
+        connection_character.standing_changed(session:, now:)
       carry_out(
         session:,
         now:,

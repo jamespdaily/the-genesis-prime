@@ -1119,10 +1119,9 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
     )
   let beast = spawn_support.beast_at(number: 31, place:)
   let assert exchange.Continue(session:, ..) =
-    viewers.viewer_takes(
-      session:,
-      now:,
-      entered:,
+    game_connection_support.viewer_takes(
+      session: session,
+      now: now,
       news: PeerNews(
         unit_id: 40,
         news: unit_news.CreatureAppeared(
@@ -1146,13 +1145,10 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
       ),
     )
     as "a viewer takes the creature's 0x262 news"
-  let assert Some(entered) = connection_state.entered_of(session.status)
-    as "the player is in the world"
   let assert exchange.Continue(session:, ..) =
-    viewers.map_sent(
-      session:,
-      now:,
-      entered:,
+    game_connection_support.map_sent(
+      session: session,
+      now: now,
       notice: map_message.ObjectsSeen(units: [
         spawn_support.seen(
           object: spawn_support.holoring(number: 21, place:),
@@ -2950,13 +2946,10 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
     unit_id: Int,
     news: unit_news.News,
   ) {
-    let assert Some(entered) = connection_state.entered_of(session.status)
-      as "the player is in the world"
     let assert exchange.Continue(session:, ..) =
-      viewers.viewer_takes(
-        session:,
+      game_connection_support.viewer_takes(
+        session: session,
         now: step.Now(monotonic_ms: 0, filetime: 0),
-        entered:,
         news: PeerNews(unit_id:, news:),
       )
       as "a viewer takes the news"
@@ -3275,16 +3268,13 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
     list.each(removers, fn(remover) {
       let reason = reason <> " (" <> remover_name(remover) <> ")"
       let session = viewer_of(scene:)
-      let assert Some(entered) = connection_state.entered_of(session.status)
-        as "the player is in the world"
       let now = step.Now(monotonic_ms: 0, filetime: 0)
       let #(session, effects, ended) = case remover {
         ByRemovedNews -> {
           let assert exchange.Continue(session:, effects:) =
-            viewers.viewer_takes(
-              session:,
-              now:,
-              entered:,
+            game_connection_support.viewer_takes(
+              session: session,
+              now: now,
               news: PeerNews(unit_id: unit, news: Removed),
             )
             as reason
@@ -3292,10 +3282,9 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
         }
         ByMapsGone -> {
           let assert exchange.Continue(session:, effects:) =
-            viewers.map_sent(
-              session:,
-              now:,
-              entered:,
+            game_connection_support.map_sent(
+              session: session,
+              now: now,
               notice: map_message.Gone(unit_id: unit),
             )
             as reason
@@ -3303,10 +3292,9 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
         }
         ByObjectsUnseen -> {
           let assert exchange.Continue(session:, effects:) =
-            viewers.map_sent(
-              session:,
-              now:,
-              entered:,
+            game_connection_support.map_sent(
+              session: session,
+              now: now,
               notice: map_message.ObjectsUnseen(unit_ids: [unit]),
             )
             as reason
@@ -3314,10 +3302,9 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
         }
         ByUnitUnseen -> {
           let assert exchange.Continue(session:, effects:) =
-            viewers.map_sent(
-              session:,
-              now:,
-              entered:,
+            game_connection_support.map_sent(
+              session: session,
+              now: now,
               notice: map_message.UnitUnseen(
                 unit_id: unit,
                 generation: generation.first(),
@@ -3327,15 +3314,12 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
           #(session, effects, [])
         }
         Directly(keeping:) -> {
-          let #(session, removal) =
-            viewers.unit_removed(
-              session:,
-              now:,
-              entered:,
-              unit_id: unit,
-              keeping:,
-            )
-          #(session, removal.written, removal.ended)
+          game_connection_support.unit_removed(
+            session: session,
+            now: now,
+            unit_id: unit,
+            keeping: keeping,
+          )
         }
       }
       assert removal_wrote(frames: game_connection_support.heard(
@@ -3363,13 +3347,10 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
   // owner that ended, which lands after it, shows no ghost.
   list.each([casts, not_shown], fn(scene) {
     let session = viewer_of(scene:)
-    let assert Some(entered) = connection_state.entered_of(session.status)
-      as "the player is in the world"
     let assert exchange.Continue(session:, ..) =
-      viewers.map_sent(
-        session:,
+      game_connection_support.map_sent(
+        session: session,
         now: step.Now(monotonic_ms: 0, filetime: 0),
-        entered:,
         notice: map_message.Gone(unit_id: unit),
       )
     let assert Some(after) = connection_state.entered_of(session.status)
@@ -3627,10 +3608,9 @@ fn appeared(
   unit_id unit_id: Int,
   sight_number sight_number: Int,
 ) -> Taken {
-  viewers.viewer_takes(
-    session:,
+  game_connection_support.viewer_takes(
+    session: session,
     now: at_ms_zero,
-    entered: entered_of(session:),
     news: PeerNews(
       unit_id:,
       news: Appeared(
@@ -3650,10 +3630,9 @@ fn departed_at(
   session session: connection_state.Session,
   sight_number sight_number: Int,
 ) -> Taken {
-  viewers.map_sent(
-    session:,
+  game_connection_support.map_sent(
+    session: session,
     now: at_ms_zero,
-    entered: entered_of(session:),
     notice: map_message.PlayerUnseen(
       unit_id: 9,
       generation: sight(n: sight_number),
@@ -3664,10 +3643,9 @@ fn departed_at(
 
 /// The map reports the unit 9 gone.
 fn reported_gone(session session: connection_state.Session) -> Taken {
-  viewers.map_sent(
-    session:,
+  game_connection_support.map_sent(
+    session: session,
     now: at_ms_zero,
-    entered: entered_of(session:),
     notice: map_message.Gone(unit_id: 9),
   )
   |> taken_from
@@ -3678,11 +3656,10 @@ fn moved(
   session session: connection_state.Session,
   move move: move_stamp.Move,
 ) -> Taken {
-  viewers.move_sent(
-    session:,
+  game_connection_support.move_sent(
+    session: session,
     now: at_ms_zero,
-    entered: entered_of(session:),
-    move:,
+    move: move,
   )
   |> taken_from
 }

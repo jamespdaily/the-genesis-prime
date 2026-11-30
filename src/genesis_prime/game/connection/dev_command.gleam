@@ -87,7 +87,6 @@ import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/state.{
   type Session, InWorld, NotPlaying, Waiting,
 } as connection_state
-import genesis_prime/game/connection/unit_host
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{type Progress, Already, Lowering, Progress}
@@ -422,13 +421,25 @@ fn placed(
       text: "dev command !go: placed at " <> described(place:),
     )
   let #(session, stopped) =
-    unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-      casting.stopped_by_placement(entered:, rules:, now:)
-    })
+    connection_character.written(
+      handled: connection_character.unit_taken(
+        session:,
+        now:,
+        leaf: fn(entered, rules) {
+          casting.stopped_by_placement(entered:, rules:, now:)
+        },
+      ),
+    )
   let #(session, moved) =
-    unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-      connection_projector.placed_at(entered:, rules:, now:, place:)
-    })
+    connection_character.written(
+      handled: connection_character.unit_taken(
+        session:,
+        now:,
+        leaf: fn(entered, rules) {
+          connection_projector.placed_at(entered:, rules:, now:, place:)
+        },
+      ),
+    )
   let before = list.flatten([written, [logged], stopped, moved])
   case settled(session:, now:) {
     Error(ended) -> client_connection.prepended(handled: ended, effects: before)

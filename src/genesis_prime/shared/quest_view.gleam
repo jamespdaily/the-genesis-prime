@@ -107,6 +107,36 @@ pub fn as_logged(view view: QuestView, quest quest: Quest) -> Quest {
   }
 }
 
+/// The objectives of the quest, by index, that are open for the player (`objective_open`), the
+/// quest read as the log holds it.
+pub fn open_objectives(
+  view view: QuestView,
+  quest quest: Quest,
+) -> List(#(Int, Objective)) {
+  let quest = as_logged(view:, quest:)
+  list.index_map(quest.objectives, fn(objective, index) { #(index, objective) })
+  |> list.filter(fn(pair) { objective_open(view:, quest:, index: pair.0) })
+}
+
+/// Whether the objective at `index` of the quest has counted the unit with the spawn `unit`
+/// already (`Active.used`).
+pub fn is_used(
+  view view: QuestView,
+  quest quest: Quest,
+  index index: Int,
+  unit unit: SpawnId,
+) -> Bool {
+  let quest = as_logged(view:, quest:)
+  case dict.get(view.entries, quest.id) {
+    Ok(Active(used:, ..)) ->
+      case dict.get(used, index) {
+        Ok(units) -> set.contains(units, unit)
+        Error(Nil) -> False
+      }
+    Ok(Completed(..)) | Ok(Known(..)) | Error(Nil) -> False
+  }
+}
+
 /// The state of the quest as the client computes it for the player (lua QuestState,
 /// `0x1405fbc40`): 0 for a quest not in the log, 1 accepted, 2 achieved, 3 completed
 /// and 4 to 7 for a quest it holds only a state of. A stored Accepted entry reads 2

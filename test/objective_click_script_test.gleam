@@ -293,7 +293,7 @@ pub fn an_activation_of_a_pane_creature_counts_the_click_script_and_nothing_else
   // (`use_targets`): the click row's pane creature, and only with the click table.
   let offered = fn(clicks) {
     objective.use_targets(
-      log: open,
+      view: quest_log.view(log: open),
       tables:,
       scripts: click_rows(objectives: clicks),
     )(

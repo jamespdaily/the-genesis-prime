@@ -1094,11 +1094,7 @@ pub fn open_objectives(
   log log: QuestLog,
   quest quest: Quest,
 ) -> List(#(Int, Objective)) {
-  let quest = quest_view.as_logged(view: view(log:), quest:)
-  list.index_map(quest.objectives, fn(objective, index) { #(index, objective) })
-  |> list.filter(fn(pair) {
-    quest_view.objective_open(view: view(log:), quest:, index: pair.0)
-  })
+  quest_view.open_objectives(view: view(log:), quest:)
 }
 
 /// The objectives of the quest that stay unreachable (`0x140553790`) while the objectives
@@ -1371,15 +1367,7 @@ pub fn is_used(
   index index: Int,
   unit unit: SpawnId,
 ) -> Bool {
-  let quest = quest_view.as_logged(view: view(log:), quest:)
-  case dict.get(log.entries, quest.id) {
-    Ok(Active(used:, ..)) ->
-      case dict.get(used, index) {
-        Ok(units) -> set.contains(units, unit)
-        Error(Nil) -> False
-      }
-    _ -> False
-  }
+  quest_view.is_used(view: view(log:), quest:, index:, unit:)
 }
 
 /// The creatures a named group lists at most: the data words of a TargetGroup row

@@ -288,7 +288,7 @@ pub fn a_checklist_target_is_used_while_its_objective_is_open_and_its_bit_clear_
   let tables = character_tables.shared()
   let used_now =
     objective.use_targets(
-      log: fresh_log(),
+      view: quest_log.view(log: fresh_log()),
       tables:,
       scripts: objective.no_rows(),
     )
@@ -320,7 +320,7 @@ pub fn a_checklist_target_whose_bit_is_set_is_not_used_test() -> Nil {
     )
   let used_now =
     objective.use_targets(
-      log: counted.log,
+      view: quest_log.view(log: counted.log),
       tables:,
       scripts: objective.no_rows(),
     )
@@ -346,7 +346,7 @@ pub fn a_checklist_target_of_a_done_objective_is_not_used_test() -> Nil {
   }
   let done = list.fold([0, 1, 2], fresh_log(), count)
   assert !objective.use_targets(
-    log: done,
+    view: quest_log.view(log: done),
     tables:,
     scripts: objective.no_rows(),
   )(

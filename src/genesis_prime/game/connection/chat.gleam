@@ -11,7 +11,7 @@
 ////   `ZoneChannel` and to a whisper's `CharacterNamed`), the watch on a whisper's target and
 ////   the `JoinGroup` and `LeaveGroup` of the player's groups. A line the player says goes to its
 ////   unit as `Say`, whose `TellSay` to the player's map relays it to each viewer for the viewer's
-////   stay as `SentByLine`, which the unit writes with `said_sent`. The player joins its groups as the entry burst is written and leaves
+////   stay as `SentByLine`, which the unit writes (genesis_prime/game/connection/unit_sent). The player joins its groups as the entry burst is written and leaves
 ////   them in the step that starts the camp's leave, so a new entry joins again
 ////   (genesis_prime/game/chat has the sequences, the refusals and the failure table).
 //// - **A development command** (genesis_prime/game/dev_command): a `!` line the
@@ -24,14 +24,12 @@ import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/dev_command
 import genesis_prime/game/start_place
-import genesis_prime/link/exchange.{type Request, Continue, TellChat}
+import genesis_prime/link/exchange.{type Request, TellChat}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/chat_channel
-import genesis_prime/shared/chat_tell
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, LogWarning, OwnEffect, Unwatch, Watch,
 }
-import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/spawn
 import gleam/int
 import gleam/list
@@ -72,35 +70,6 @@ pub fn not_summoned_text(reason reason: map_message.NotSummoned) -> String {
     map_message.CreatureRefused(refusal:) -> spawn.describe_refusal(refusal:)
     map_message.CreatureNotStarted(..) -> "the creature did not start"
   }
-}
-
-/// What a line of local chat the map relayed does: written by `chat.said` for the player in
-/// the world in the stay the line names.
-pub fn said_sent(
-  session session: Session,
-  entered entered: unit_state.State,
-  said said: chat_tell.Said,
-) -> exchange.Handled(Session) {
-  carry_chat(
-    session:,
-    effects: chat.said(
-      own_faction_id: entered.identity.faction_id,
-      map: entered.map,
-      incarnation: entered.incarnation,
-      said:,
-    ),
-  )
-}
-
-/// Turns what the chat decided into writes, tells, watches, group joins and log
-/// lines. A channel the server does not build is logged as unhandled once for
-/// each channel on the connection.
-fn carry_chat(
-  session session: Session,
-  effects effects: List(chat.Effect),
-) -> exchange.Handled(Session) {
-  let #(session, written) = chat_effects(session:, effects:)
-  Continue(session, written)
 }
 
 /// The connection's effects for what the chat decided, in order, and the session

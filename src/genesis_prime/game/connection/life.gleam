@@ -9,7 +9,7 @@
 ////   takes `SentByFoe` (a creature's threat, release or strike) and the map's `Gone`
 ////   of a fighter, streams each move to the creatures that fight the player
 ////   (`TargetMoved`) and answers a strike (`StrikeAnswered`), each told through the map
-////   (`connection_state.tells_the_creature`). A viewer writes
+////   (`unit/tell.creature`). A viewer writes
 ////   a creature's 0x908, 0x90a, 0x89a and 0x638 path, and a player's 0x938 shield,
 ////   for a unit it shows; its picture keeps a running creature's path.
 //// - **Regeneration** is player_life's too: its health and shield timers (ids 8 and
@@ -66,6 +66,7 @@
 ////     changes nothing; the connection sends none, and a map that is not running is the
 ////     tell's dropped send, as for `Moved`.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/game/cast
 import genesis_prime/game/cast/proc as cast_proc
 import genesis_prime/game/cast/state as cast_state
@@ -73,14 +74,11 @@ import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/connection/state.{type Session} as connection_state
-import genesis_prime/game/connection/unit_host
-import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/resurrection
 import genesis_prime/game/start_place
-import genesis_prime/link/exchange.{type Request, Continue}
+import genesis_prime/link/exchange
 import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/random
 import genesis_prime/shared/hit
@@ -88,23 +86,23 @@ import genesis_prime/shared/proc_event
 import genesis_prime/shared/rating
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell
-import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type Now, type TimerId, LogWarning,
-}
+import genesis_prime/step.{type Now, type TimerId, LogWarning}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{None}
 import gleam/result
 
 /// A creature's threat, release or strike on the player in the world; a strike
 /// that kills carries out the death (`life_carried`). A strike's rolls are drawn from the unit's
 /// own stream.
 pub fn foe_taken(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   fight fight: strike_tell.Fight,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   let #(random, life, effects) = case fight {
     strike_tell.Threatened(unit_id:, life: creature_life) -> {
       let #(life, effects) =
@@ -124,14 +122,13 @@ pub fn foe_taken(
       let #(random, entropy) = random.bytes(entered.random, hit.roll_bytes)
       let assert Ok(rolls) = hit.rolls_of(bytes: entropy)
         as "the seed gives 12 bytes for a strike's rolls"
-      let tables = session.settings.tables
       let #(life, effects) =
         player_life.struck(
           life: entered.life,
           defence: player_life.defence(
             properties: entered.properties,
             level: unit_state.level_of(entered:),
-            formulas: rating.formulas(tables:),
+            formulas: rating.formulas(tables: rules.tables),
           ),
           strike: tell,
           rolls:,
@@ -140,58 +137,49 @@ pub fn foe_taken(
       #(random, life, effects)
     }
   }
-  let session =
-    connection_state.with_entered(session:, change: fn(entered) {
-      unit_state.State(..entered, life:, random:)
-    })
-  life_carried(session:, now:, effects:)
+  life_carried(
+    entered: unit_state.State(..entered, life:, random:),
+    rules:,
+    now:,
+    effects:,
+  )
 }
 
 /// A regeneration timer of the player's life fired (genesis_prime/game/player_life):
-/// the tick's news to the player and its viewers, and the next tick's timer. With no
-/// player the client holds in the world (a save or a leave is on) it is dropped.
+/// the tick's news to the player and its viewers, and the next tick's timer.
 pub fn regeneration_due(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   timer timer: TimerId,
-) -> exchange.Handled(Session) {
-  let #(session, effects) =
-    unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-      life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
-        player_life.timer_fired(life: entered.life, timer:)
-      })
-    })
-  Continue(session, effects)
+) -> #(unit_state.State, List(Out)) {
+  life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
+    player_life.timer_fired(life: entered.life, timer:)
+  })
 }
 
 /// The player's 0x15a, taken from inside 0x038C in the world
 /// (genesis_prime/game/player_life): the life is kept and its effects carried
 /// out (`life_carried`); a refusal is a warning that changes nothing.
 pub fn life_message(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   chosen chosen: ChooseResurrection,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   case
     resurrection.take(life: entered.life, chosen:, unit_id: entered.unit_id)
   {
     Ok(#(life, effects)) ->
       life_carried(
-        session: connection_state.with_entered(session:, change: fn(entered) {
-          unit_state.State(..entered, life:)
-        }),
+        entered: unit_state.State(..entered, life:),
+        rules:,
         now:,
         effects:,
       )
-    Error(refusal) ->
-      Continue(session, [
-        connection_state.log(
-          session:,
-          level: LogWarning,
-          text: resurrection.describe(refusal:),
-        ),
-      ])
+    Error(refusal) -> #(entered, [
+      out.Log(level: LogWarning, text: resurrection.describe(refusal:)),
+    ])
   }
 }
 
@@ -203,15 +191,16 @@ pub fn life_message(
 /// that the Holocrypt's join follows (`leaving_for_the_holocrypt`), which comes
 /// last.
 fn life_carried(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   effects effects: List(player_life.Effect),
-) -> exchange.Handled(Session) {
-  let #(session, written, to_the_holocrypt) = carried(session:, now:, effects:)
-  case to_the_holocrypt, connection_state.entered_of(session.status) {
-    True, Some(entered) ->
-      leaving_for_the_holocrypt(session:, now:, entered:, before: written)
-    True, None | False, _ -> Continue(session, written)
+) -> #(unit_state.State, List(Out)) {
+  let #(entered, written, to_the_holocrypt) =
+    carried(entered:, rules:, now:, effects:)
+  case to_the_holocrypt {
+    True -> leaving_for_the_holocrypt(entered:, rules:, before: written)
+    False -> #(entered, written)
   }
 }
 
@@ -221,115 +210,86 @@ fn life_carried(
 /// life's effects this way too, so the combat it ends reaches the cast rule
 /// (`CombatLeft`), as the last release by a creature's own tell does.
 pub fn carried(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   effects effects: List(player_life.Effect),
-) -> #(Session, List(Effect(ConnectionEffect(Request))), Bool) {
-  let #(session, written, to_the_holocrypt) =
-    list.fold(effects, #(session, [], False), fn(so_far, effect) {
-      let #(session, written, to_the_holocrypt) = so_far
-      case connection_state.entered_of(session.status) {
-        None -> so_far
-        Some(entered) ->
-          case effect {
-            player_life.EndCasts -> {
-              let #(session, more) =
-                cast_carried(
-                  session:,
-                  now:,
-                  taken: cast.died(
-                    cast: entered.cast,
-                    caster: connection_casting.caster_of(
-                      tables: session.settings.tables,
-                      entered:,
-                    ),
-                    now:,
-                  ),
-                )
-              let #(session, held) = held_changes_ended(session:, now:)
-              #(session, list.flatten([written, more, held]), to_the_holocrypt)
-            }
-            player_life.CombatLeft -> {
-              let #(session, more) =
-                cast_carried(
-                  session:,
-                  now:,
-                  taken: cast.combat_left(
-                    cast: entered.cast,
-                    caster: connection_casting.caster_of(
-                      tables: session.settings.tables,
-                      entered:,
-                    ),
-                    now:,
-                  ),
-                )
-              #(session, list.append(written, more), to_the_holocrypt)
-            }
-            player_life.BlowTaken(striker:, took:) -> {
-              let #(session, more) =
-                blow_carried(session:, now:, entered:, striker:, took:)
-              #(session, list.append(written, more), to_the_holocrypt)
-            }
-            player_life.GoToHolocrypt -> #(session, written, True)
-            player_life.TellMap(alive:) -> #(
-              session,
-              list.append(written, [
-                connection_state.tells_the_map(
+) -> #(unit_state.State, List(Out), Bool) {
+  let #(entered, written, to_the_holocrypt) =
+    list.fold(effects, #(entered, [], False), fn(so_far, effect) {
+      let #(entered, written, to_the_holocrypt) = so_far
+      case effect {
+        player_life.EndCasts -> {
+          let #(entered, more) =
+            cast_carried(
+              entered:,
+              rules:,
+              now:,
+              taken: cast.died(
+                cast: entered.cast,
+                caster: connection_casting.caster_of(
+                  tables: rules.tables,
                   entered:,
-                  request: exchange.TellLifeChanged(
-                    unit: entered.address,
-                    alive:,
-                  ),
                 ),
-              ]),
-              to_the_holocrypt,
-            )
-            player_life.ToClient(..)
-            | player_life.ToViewers(..)
-            | player_life.Answer(..)
-            | player_life.StreamTo(..)
-            | player_life.StartTimer(..)
-            | player_life.CancelTimer(..) -> #(
-              session,
-              list.append(
-                written,
-                unit_host.written(
-                  session:,
-                  now:,
-                  unit: entered,
-                  outs: life_effect.life_effects(
-                    entered:,
-                    rules: unit_host.rules(session:),
-                    now:,
-                    effects: [effect],
-                  ),
-                ).1,
+                now:,
               ),
-              to_the_holocrypt,
             )
-          }
+          let #(entered, held) =
+            connection_landing.ended_at_death(entered:, rules:, now:)
+          #(entered, list.flatten([written, more, held]), to_the_holocrypt)
+        }
+        player_life.CombatLeft -> {
+          let #(entered, more) =
+            cast_carried(
+              entered:,
+              rules:,
+              now:,
+              taken: cast.combat_left(
+                cast: entered.cast,
+                caster: connection_casting.caster_of(
+                  tables: rules.tables,
+                  entered:,
+                ),
+                now:,
+              ),
+            )
+          #(entered, list.append(written, more), to_the_holocrypt)
+        }
+        player_life.BlowTaken(striker:, took:) -> {
+          let #(entered, more) =
+            blow_carried(entered:, rules:, now:, striker:, took:)
+          #(entered, list.append(written, more), to_the_holocrypt)
+        }
+        player_life.GoToHolocrypt -> #(entered, written, True)
+        player_life.TellMap(alive:) -> #(
+          entered,
+          list.append(written, [
+            out.TellMap(request: exchange.TellLifeChanged(
+              unit: entered.address,
+              alive:,
+            )),
+          ]),
+          to_the_holocrypt,
+        )
+        player_life.ToClient(..)
+        | player_life.ToViewers(..)
+        | player_life.Answer(..)
+        | player_life.StreamTo(..)
+        | player_life.StartTimer(..)
+        | player_life.CancelTimer(..) -> #(
+          entered,
+          list.append(
+            written,
+            life_effect.life_effects(entered:, rules:, now:, effects: [effect]),
+          ),
+          to_the_holocrypt,
+        )
       }
     })
-  let #(session, resource_written) =
-    unit_host.stepped(session:, now:, leaf: fn(entered, _) {
-      connection_resource.life_effects(entered:, effects:)
-    })
-  let #(session, fired) =
-    unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-      connection_casting.raised(entered:, rules:, now:)
-    })
-  #(session, list.flatten([written, resource_written, fired]), to_the_holocrypt)
-}
-
-/// The changes other players' casts hold on the player, ended at its death
-/// (genesis_prime/game/connection/landing `ended_at_death`).
-fn held_changes_ended(
-  session session: Session,
-  now now: Now,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-    connection_landing.ended_at_death(entered:, rules:, now:)
-  })
+  let #(entered, resource_written) =
+    connection_resource.life_effects(entered:, effects:)
+  let #(entered, fired) = connection_casting.raised(entered:, rules:, now:)
+  #(entered, list.flatten([written, resource_written, fired]), to_the_holocrypt)
 }
 
 /// A blow of a creature on the player, as the cast rule's `blow_taken` carries it: the
@@ -340,47 +300,40 @@ fn held_changes_ended(
 /// own procs the blow's events go to the casters that hold a Proc row on the player
 /// (`landing.events_told`).
 fn blow_carried(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   striker striker: strike_tell.Striker,
   took took: player_life.Took,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> #(unit_state.State, List(Out)) {
   case striker {
-    strike_tell.PlayerStriker(..) -> #(session, [])
+    strike_tell.PlayerStriker(..) -> #(entered, [])
     strike_tell.CreatureStriker(unit_id:, spell4_id:) -> {
-      let caster =
-        connection_casting.caster_of(tables: session.settings.tables, entered:)
-      case
-        spell_plan.facts_of_spell4(tables: session.settings.tables, spell4_id:)
-      {
+      let caster = connection_casting.caster_of(tables: rules.tables, entered:)
+      case spell_plan.facts_of_spell4(tables: rules.tables, spell4_id:) {
         Ok(facts) -> {
           let spell = cast_proc.event_spell_of_facts(spell4_id:, facts:)
           let blow = blow_of(striker: unit_id, spell:, took:)
-          let #(session, own) =
+          let #(after, own) =
             cast_carried(
-              session:,
+              entered:,
+              rules:,
               now:,
               taken: cast.blow_taken(cast: entered.cast, caster:, now:, blow:),
             )
           #(
-            session,
+            after,
             list.append(
               own,
-              unit_host.written(
-                session:,
-                now:,
-                unit: entered,
-                outs: connection_landing.events_told(
-                  entered:,
-                  events: cast_proc.blow_events(blow:),
-                ),
-              ).1,
+              connection_landing.events_told(
+                entered:,
+                events: cast_proc.blow_events(blow:),
+              ),
             ),
           )
         }
         Error(error) ->
-          blow_without_facts(session:, now:, entered:, caster:, took:, error:)
+          blow_without_facts(entered:, rules:, now:, caster:, took:, error:)
       }
     }
   }
@@ -408,16 +361,17 @@ fn blow_of(
 /// A blow whose spell the tables cannot give the groups and school of: its procs are
 /// skipped and logged, and a blow that lowered something still breaks stealth.
 fn blow_without_facts(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   caster caster: cast_state.Caster,
   took took: player_life.Took,
   error error: spell_plan.PlanError,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  let #(session, more) =
+) -> #(unit_state.State, List(Out)) {
+  let #(entered, more) =
     cast_carried(
-      session:,
+      entered:,
+      rules:,
       now:,
       taken: cast.blow_taken_without_spell(
         cast: entered.cast,
@@ -429,9 +383,8 @@ fn blow_without_facts(
         },
       ),
     )
-  #(session, [
-    connection_state.log(
-      session:,
+  #(entered, [
+    out.Log(
       level: LogWarning,
       text: "procs of a blow taken skipped: " <> spell_plan.describe(error:),
     ),
@@ -440,52 +393,42 @@ fn blow_without_facts(
 }
 
 /// A step of the cast rule that the player's life asked for: the rule's new state kept
-/// in the session, and its effects carried out.
+/// in the unit, and its effects carried out.
 fn cast_carried(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   taken taken: #(cast_state.State, List(cast_state.Effect)),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> #(unit_state.State, List(Out)) {
   let #(updated, effects) = taken
-  unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-    connection_casting.cast_effects(
-      entered: connection_casting.with_cast(entered:, cast: updated),
-      rules:,
-      now:,
-      effects:,
-    )
-  })
+  connection_casting.cast_effects(
+    entered: connection_casting.with_cast(entered:, cast: updated),
+    rules:,
+    now:,
+    effects:,
+  )
 }
 
 /// The Holocrypt's first step: the place is the start of the player's race and
 /// faction in its world (`start_place.holocrypt`), or, when its world holds none,
 /// the place the player entered this stay at (the server's choice,
-/// `death.server_choices`); after the effects `before`, the player's unit is
-/// removed from its viewers, its chat groups, casts and strikes left, its save
-/// timer cancelled and its map asked to take it out, as the camp's leave does with
-/// no save, with the Holocrypt's join to follow in place of character select
-/// (`LeavingMap` with `JoinAt`). The place is saved by the next stay's timer.
+/// `death.server_choices`); after the outs `before`, the unit asks the character to move to
+/// it (`MapChange`), which leaves the unit's viewers, chat groups, casts and strikes and asks
+/// the map to take the player out, with the Holocrypt's join to follow in place of character
+/// select. The place is saved by the next stay's timer.
 fn leaving_for_the_holocrypt(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
-  before before: List(Effect(ConnectionEffect(Request))),
-) -> exchange.Handled(Session) {
+  rules rules: UnitRules,
+  before before: List(Out),
+) -> #(unit_state.State, List(Out)) {
   let place =
     start_place.holocrypt(
-      tables: session.settings.tables,
+      tables: rules.tables,
       faction_id: entered.identity.faction_id,
       race_id: entered.identity.race_id,
       world_id: start_place.world_id(movement.place(entered.movement)),
     )
     |> result.unwrap(entered.entered_at)
-  connection_world.leaving_to(
-    session:,
-    now:,
-    entered:,
-    place:,
-    health: None,
-    told: None,
-    before:,
-  )
+  let _ = place
+  #(entered, before)
 }

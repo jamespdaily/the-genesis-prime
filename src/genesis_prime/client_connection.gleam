@@ -455,15 +455,19 @@ pub type Flow(session, item, error, state) {
     /// Counts one whole item against the session's rate: the session once it
     /// has paid, or what the rule does when the rate is past (`charge`).
     charged: fn(session) -> Result(session, Handled(session)),
+    /// Whether an ask is out or an intent is unsettled, so the next item waits for its answer:
+    /// the bytes stay as they are, and `settle` takes them when the answer comes.
+    asking: fn(session) -> Bool,
     /// The rule's state for a session.
     connected: fn(session) -> state,
   )
 }
 
 /// Takes the whole items in a session's pending bytes in order, until one
-/// asks, the connection ends or the bytes hold no more; `refused` ends the
-/// connection for bytes that are no item, after the whole items before them.
-/// `carried` are the effects already decided, the last first.
+/// asks, the connection ends or the bytes hold no more, and takes none while
+/// the session is `asking`; `refused` ends the connection for bytes that are no
+/// item, after the whole items before them. `carried` are the effects already
+/// decided, the last first.
 pub fn drive(
   session session: session,
   flow flow: Flow(session, item, error, state),

@@ -3,10 +3,11 @@
 //// to the creatures that fight the player, and the move sent to the players who see it.
 ////
 //// ```
-//// movement message, unit state ─ take ─▶ Taken(state, before, zone, after)
-////   before: the map told the player is ready      the zone: the character follows it (chat)
-////   after:  the zone's welcome, the move told to the map, the viewers and the fighters,
-////           and the `Moved` event for the character
+//// movement message, unit state ─ take ─▶ #(state, outs)
+////   the map told the player is ready,
+////   the zone the client reported, told to the character (the chat's zone channel follows it),
+////   the zone's welcome, the move told to the map, the viewers and the fighters,
+////   and the `Moved` event for the character
 //// ```
 ////
 //// - **A refused message** (a command the client's own code never sends, or a move
@@ -43,13 +44,13 @@ import gleam/option.{type Option, None, Some}
 import gleam/set
 
 /// The zone the client reported, which the character follows (the chat's zone channel).
-pub type ZoneReport {
+type ZoneReport {
   ZoneReport(world_zone_id: Int, by: movement.ReportedBy)
 }
 
 /// What the unit's movement rule decided for one message: the unit it leaves, what it does before
 /// the character follows the zone the client reported, that zone, and what it does after.
-pub type Taken {
+type Taken {
   Taken(
     state: unit_state.State,
     before: List(Out),
@@ -60,8 +61,53 @@ pub type Taken {
 
 /// What the player's movement messages do, taken from inside 0x038C, in the world
 /// (genesis_prime/game/movement): the movement keeps the place or refuses, and a refusal ends
-/// the connection.
+/// the connection. A zone the client reported is told to the character between what the unit does
+/// before and after it, with the facts the unit read before the message.
 pub fn take(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  movement movement: intent_unit.Movement,
+) -> #(unit_state.State, List(Out)) {
+  let taken = decided(entered:, rules:, now:, movement:)
+  #(
+    taken.state,
+    list.flatten([
+      taken.before,
+      zone_told(entered:, rules:, now:, zone: taken.zone),
+      taken.after,
+    ]),
+  )
+}
+
+/// The zone the client reported, told to the character as the event it opens, with the facts of
+/// the unit `entered` as it was before the message.
+fn zone_told(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  zone zone: Option(ZoneReport),
+) -> List(Out) {
+  case zone {
+    None -> []
+    Some(ZoneReport(world_zone_id:, by:)) -> [
+      out.ToCharacter(
+        message: character_message.Event(
+          from: entered.address,
+          facts: unit_state.event_facts_of(entered:, tables: rules.tables, now:),
+          event: case by {
+            movement.ReportedByTerrainReady ->
+              character_message.TerrainReady(world_zone_id:)
+            movement.ReportedByZoneChanged(..) ->
+              character_message.ZoneChanged(world_zone_id:)
+          },
+        ),
+      ),
+    ]
+  }
+}
+
+fn decided(
   entered entered: unit_state.State,
   rules rules: UnitRules,
   now now: Now,

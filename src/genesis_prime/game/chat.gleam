@@ -70,6 +70,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 
@@ -893,10 +894,24 @@ pub fn said(
   incarnation incarnation: Int,
   said said: Said,
 ) -> List(Effect) {
+  case said_frame(own_faction_id:, map:, incarnation:, said:) {
+    Some(frame) -> [Send(frame)]
+    None -> []
+  }
+}
+
+/// The 0x1c8 a line of local chat the map relayed is written as for the player in the world,
+/// when the line is for this player's run, and none otherwise.
+pub fn said_frame(
+  own_faction_id own_faction_id: Int,
+  map map: MapId,
+  incarnation incarnation: Int,
+  said said: Said,
+) -> Option(Frame) {
   let chat_tell.Said(speaker:, line:) = said
   case speaker.map == map && speaker.incarnation == incarnation {
-    True -> [Send(line_frame(own_faction_id:, speaker:, line:))]
-    False -> []
+    True -> Some(line_frame(own_faction_id:, speaker:, line:))
+    False -> None
   }
 }
 

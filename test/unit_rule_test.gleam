@@ -8,8 +8,10 @@ import genesis_prime/character/message as character_message
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/forward
 import genesis_prime/game/connection/frames
+import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/report
+import genesis_prime/game/connection/unit_sent
 import genesis_prime/game/connection/unit_timer
 import genesis_prime/game/departures
 import genesis_prime/game/intent/character as intent_character
@@ -19,6 +21,9 @@ import genesis_prime/game/player_life
 import genesis_prime/game/quest
 import genesis_prime/game/start_place
 import genesis_prime/game/strike
+import genesis_prime/link/exchange
+import genesis_prime/map/message as map_message
+import genesis_prime/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/message/quest_abandon.{QuestAbandon}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/random
@@ -26,10 +31,13 @@ import genesis_prime/shared/character_address.{CharacterAddress}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/cooldown
 import genesis_prime/shared/copy.{type Revisions, Revisions}
+import genesis_prime/shared/kill_credit.{Credit}
+import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_facts
+import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_report.{Report}
 import genesis_prime/step.{TimerId}
-import genesis_prime/table/id.{ClassId, RaceId}
+import genesis_prime/table/id.{ClassId, Creature2Id, Faction2Id, RaceId}
 import genesis_prime/unit/message.{
   type Arrival, type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
   Identity, UnitStart,
@@ -38,10 +46,10 @@ import genesis_prime/unit/out
 import genesis_prime/unit/readiness
 import genesis_prime/unit/rules.{UnitRules}
 import genesis_prime/unit/state.{type Derived, Derived}
+import genesis_prime/world_map/unit_address
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/result
 import gleam/set
 import owned_test
 import player_life_support
@@ -247,6 +255,7 @@ fn unit_rules() -> rules.UnitRules {
     projector_landings: projector_support.landings(),
     server_proxies: server_proxy_support.none(),
     visibility: dict.new(),
+    ask_deadline_ms: 15_000,
   )
 }
 
@@ -299,48 +308,141 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     let #(timer, family, reason) = row
     assert unit_timer.of(timer:) == family as reason
   })
+  let landing = player_life_support.place()
+  let landed = state.State(..entered, departing: Some(landing))
   let rows = [
-    // #(timer, expected outs, reason)
+    // #(unit, timer, character paused, expected outs, reason)
     #(
+      dashed,
       message.ResourceTimer(timer: class_resource.dash_timer),
-      Ok([
+      False,
+      [
         out.Write(frames.resource_frame(
           unit_id: entered.unit_id,
           slot: class_resource.dash_slot,
           value: 106.25,
         )),
         out.StartTimer(timer: TimerId(15), after_ms: 250),
-      ]),
+      ],
       "the dash energy refills a tick and starts the next",
     ),
     #(
+      dashed,
       message.CastTimer(timer: TimerId(1000)),
-      Ok([]),
+      False,
+      [],
       "a cast timer of no cast the unit holds goes nowhere",
     ),
-    #(message.StrikeTimer, Ok([]), "no strike round is open, so none closes"),
     #(
-      message.RegenerationTimer(timer: TimerId(8)),
-      Error(Nil),
-      "the life takes its regeneration where it is decided",
+      dashed,
+      message.StrikeTimer,
+      False,
+      [],
+      "no strike round is open, so none closes",
     ),
     #(
+      state.State(..entered, life: player_life_support.alive()),
+      message.RegenerationTimer(timer: TimerId(8)),
+      False,
+      [],
+      "a unit at its maximum health has nothing to regenerate: the tick changes nothing",
+    ),
+    #(
+      entered,
       message.DeparturesTimer,
-      Error(Nil),
-      "the departures terminal takes its move where it is decided",
+      False,
+      [],
+      "a unit with no landing kept has nowhere to go",
+    ),
+    #(
+      state.State(..landed, life: player_life_support.dead()),
+      message.DeparturesTimer,
+      False,
+      [],
+      "a dead unit does not leave: the landing is dropped",
+    ),
+    #(
+      state.State(..landed, life: player_life_support.alive()),
+      message.DeparturesTimer,
+      False,
+      [
+        out.ToCharacter(character_message.MapChange(
+          from: entered.address,
+          place: landing,
+          health: Some(736),
+          told: None,
+        )),
+      ],
+      "a live unit with a landing asks the character to move it, at the health a save keeps (a level-1 class 4: 736)",
+    ),
+    #(
+      landed,
+      message.DeparturesTimer,
+      True,
+      [out.StartTimer(timer: departures.timer, after_ms: 100)],
+      "the character is paused (the link waits to claim the account): the timer starts again",
+    ),
+    #(
+      entered,
+      message.DeparturesTimer,
+      True,
+      [],
+      "paused with no landing kept: nothing starts again",
     ),
   ]
   list.each(rows, fn(row) {
-    let #(timer, expected, reason) = row
-    let taken =
+    let #(unit, timer, paused, expected, reason) = row
+    let #(_, outs) =
       unit_timer.fired(
-        entered: dashed,
+        entered: unit,
         rules: unit_rules(),
         now: world_entry_support.now(),
         timer:,
+        paused:,
       )
-    assert result.map(taken, fn(done) { done.1 }) == expected as reason
+    assert outs == expected as reason
   })
+  // The departure clears the landing it takes, whatever it decides.
+  let #(left, _) =
+    unit_timer.fired(
+      entered: landed,
+      rules: unit_rules(),
+      now: world_entry_support.now(),
+      timer: message.DeparturesTimer,
+      paused: False,
+    )
+  assert left.departing == None as "the landing is taken"
+}
+
+/// A health tick of the life's timer 8 writes the player's own 0x092F, tells its viewers the
+/// health through the map and asks the next tick while the player is below its maximum
+/// (`player_life.timer_fired`): 736 health at 0.025 each 500 ms adds 18, so 700 becomes 718
+/// (the migration 0015 choices and UnitProperty2 8 = 1.0, as `game_connection_regeneration_test`).
+pub fn a_health_tick_is_written_told_and_asked_again_by_the_unit_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let hurt = state.State(..entered(), life: life_entering(saved: Some(700)))
+  let #(after, outs) =
+    unit_timer.fired(
+      entered: hurt,
+      rules: unit_rules(),
+      now: world_entry_support.now(),
+      timer: message.RegenerationTimer(timer: TimerId(8)),
+      paused: False,
+    )
+  let assert [
+    out.Write(frame),
+    out.TellMap(exchange.TellBroadcast(
+      news: unit_news.PeerNews(
+        news: unit_news.Health(health: 718, dead: False),
+        ..,
+      ),
+      ..,
+    )),
+    out.StartTimer(timer: TimerId(8), after_ms: 500),
+  ] = outs
+    as "the player's 0x092F, the health told to the viewers and the next tick"
+  assert frame.message_id == 0x092F
+  assert player_life.health(life: after.life) == 718
 }
 
 /// The unit forwards what the character decides on as `ToCharacter(Event(..))`, with the facts it
@@ -360,15 +462,21 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
         new_world_zone_id: 2,
       )),
     )
-  assert taken.zone
-    == Some(connection_movement.ZoneReport(
-      world_zone_id: 2,
-      by: movement.ReportedByZoneChanged(old_world_zone_id: 1),
-    ))
+  let #(_, outs) = taken
+  let assert [
+    out.ToCharacter(character_message.Event(
+      from: zone_from,
+      facts: zone_facts,
+      event: zone_event,
+    )),
+    out.ToCharacter(character_message.Event(from:, facts:, event:)),
+  ] = outs
+    as "the zone the client reported is told first, then the move's event"
+  assert zone_from == entered.address
+  assert zone_event == character_message.ZoneChanged(world_zone_id: 2)
     as "the zone is the character's to follow"
-  let assert [out.ToCharacter(character_message.Event(from:, facts:, event:))] =
-    taken.after
-    as "one event follows the zone report"
+  assert zone_facts.place == entered.entered_at
+    as "the zone's facts are the place before the message, the move's the place after it"
   assert from == entered.address
   assert event == character_message.Moved
   assert start_place.world_zone_id(facts.place) == 2
@@ -503,4 +611,174 @@ pub fn a_report_is_answered_with_the_place_and_health_at_the_answer_test() -> Ni
       as reason
     assert after.report_seq == expected.revision as reason
   })
+}
+
+/// A kill's credit is the character's: the unit tells it `Event(Killed(credit))` with the facts it
+/// reads at that moment, and keeps itself as it was (the kill's experience and objectives are the
+/// character's). Facts as in the zone row of `the_unit_forwards_each_event_as_a_character_message_test`.
+pub fn a_kills_credit_is_told_to_the_character_with_the_facts_read_when_it_comes_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let entered = entered()
+  let credit =
+    Credit(
+      unit_id: 77,
+      creature_id: Creature2Id(52_900),
+      faction_id: Faction2Id(171),
+      level: 3,
+    )
+  let #(after, outs) =
+    unit_sent.taken(
+      entered:,
+      rules: unit_rules(),
+      now: world_entry_support.now(),
+      address: entered.address,
+      sent: exchange.SentByKill(credit:),
+    )
+  let assert [out.ToCharacter(character_message.Event(from:, facts:, event:))] =
+    outs
+    as "the kill is one event"
+  assert from == entered.address
+  assert event == character_message.Killed(credit:)
+  assert facts.place == movement.place(entered.movement)
+  assert facts.life == player_life.own(life: entered.life)
+  assert facts.units == dict.new() as "no quest of the player counts units"
+  assert after == entered as "telling the kill changes nothing of the unit"
+}
+
+/// A send names the unit it was sent to, and the unit takes it only when that is its own address:
+/// one sent to an earlier unit (before a camp or the Holocrypt) changes nothing and writes
+/// nothing (the Design of #1483, 4.2a). Taken for its own, the same send does its kind's work.
+pub fn a_send_to_an_earlier_units_address_is_dropped_and_one_to_its_own_is_taken_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let entered = entered()
+  let earlier =
+    unit_address.issue(
+      map: entered.map,
+      incarnation: entered.incarnation,
+      number: unit_address.number(address: entered.address) + 1,
+      rank: unit_address.rank(address: entered.address),
+    )
+  let credit =
+    Credit(
+      unit_id: 77,
+      creature_id: Creature2Id(52_900),
+      faction_id: Faction2Id(171),
+      level: 3,
+    )
+  let sends = [
+    // #(send, taken for its own: is anything changed or done, reason)
+    #(
+      exchange.SentByKill(credit:),
+      fn(after: state.State, outs: List(out.Out)) {
+        after == entered && outs != []
+      },
+      "a kill's credit is told to the character",
+    ),
+    #(
+      exchange.SentByMap(notice: map_message.Gone(unit_id: 9)),
+      fn(after: state.State, _outs: List(out.Out)) {
+        set.contains(after.gone, 9)
+      },
+      "the map's Gone marks the unit gone",
+    ),
+    #(
+      exchange.SentByPeer(news: unit_news.PeerNews(
+        unit_id: 9,
+        news: unit_news.Removed,
+      )),
+      fn(after: state.State, outs: List(out.Out)) {
+        after == entered && outs == []
+      },
+      "the removal of a unit the client does not show writes nothing",
+    ),
+    #(
+      exchange.SentByFoe(fight: strike_tell.Released(unit_id: 9)),
+      fn(after: state.State, _outs: List(out.Out)) { after == entered },
+      "a creature's release of a player that no fight holds changes nothing",
+    ),
+  ]
+  list.each(sends, fn(row) {
+    let #(sent, takes, reason) = row
+    let dropped =
+      unit_sent.taken(
+        entered:,
+        rules: unit_rules(),
+        now: world_entry_support.now(),
+        address: earlier,
+        sent:,
+      )
+    assert dropped == #(entered, [])
+      as { reason <> ": sent to an earlier unit" }
+    let #(after, outs) =
+      unit_sent.taken(
+        entered:,
+        rules: unit_rules(),
+        now: world_entry_support.now(),
+        address: entered.address,
+        sent:,
+      )
+    assert takes(after, outs) as { reason <> ": sent to its own address" }
+  })
+}
+
+/// The unit moves the player to another world by telling the character (`MapChange`), after its
+/// own last frames and as the last of what it does: the Holocrypt's choice, taken by a dead
+/// player (`resurrection.take`), writes the coming back and then asks for the move to the
+/// race's and faction's start in the world it is in (`start_place.holocrypt`: the server's
+/// choice), with a full health and no system line. A camp's leave and the map change's end
+/// (`Left`) are the entry's build.
+pub fn a_map_change_and_a_camp_are_the_characters_messages_after_the_units_last_frames_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let dead = state.State(..entered(), life: player_life_support.dead())
+  let #(after, outs) =
+    connection_life.life_message(
+      entered: dead,
+      rules: unit_rules(),
+      now: world_entry_support.now(),
+      chosen: ChooseResurrection(
+        unit_id: dead.unit_id,
+        choice: 2,
+        caster_unit_id: 0,
+      ),
+    )
+  let assert #(frames_first, [last]) = list.split(outs, list.length(outs) - 1)
+    as "the outs end with one message"
+  let assert out.ToCharacter(character_message.MapChange(
+    from:,
+    place:,
+    health:,
+    told:,
+  )) = last
+    as "the unit's last out is the move"
+  assert from == dead.address
+  assert health == None as "the Holocrypt's join gives a full health"
+  assert told == None as "the Holocrypt writes no system line"
+  assert start_place.world_id(place) == start_place.world_id(dead.entered_at)
+    as "the Holocrypt is in the world the player is in"
+  assert !list.any(frames_first, fn(each) {
+    case each {
+      out.ToCharacter(..) | out.End(..) -> True
+      out.Write(..)
+      | out.TellMap(..)
+      | out.TellMove(..)
+      | out.StartTimer(..)
+      | out.CancelTimer(..)
+      | out.Log(..) -> False
+    }
+  })
+    as "everything the unit does before is a frame, a tell, a timer or a line"
+  assert list.any(frames_first, fn(each) {
+    case each {
+      out.Write(frame) -> frame.message_id == 0x088C
+      out.ToCharacter(..)
+      | out.End(..)
+      | out.TellMap(..)
+      | out.TellMove(..)
+      | out.StartTimer(..)
+      | out.CancelTimer(..)
+      | out.Log(..) -> False
+    }
+  })
+    as "the coming back is written first (0x088C, opcode.0x88c)"
+  assert player_life.state(life: after.life) == player_life.Alive
 }

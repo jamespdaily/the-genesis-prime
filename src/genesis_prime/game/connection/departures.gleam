@@ -6,7 +6,7 @@
 ////
 //// ```
 //// timer ─▶ due ─ in the world, alive, departing = Some(place)
-////                  ─▶ world.leaving_to: world_left; map run: Leave(connection)   (LeavingMap, JoinAt(place, health, None))
+////                  ─▶ MapChange(place, health) to the character: world_left; map run: Leave(connection)   (LeavingMap, JoinAt(place, health, None))
 ////           Left ─▶ the map's watch dropped; the landing's map: Join(.., health)
 ////           Joined ─▶ 0xad, 0x262, .. 0x61, with no 0x25e and no 0x35f (`InWorldEntry`)
 ////      └ fired in a wait whose answer returns the player to the world (a purchase, a sale,
@@ -29,70 +29,55 @@
 ////   while a landing is kept; `due` leaves only for a player in the world. A firing that
 ////   comes while an ask is out waits in the mailbox until the answer (`ask_test`).
 
-import genesis_prime/game/connection/state.{
-  type Session, NoPlayer, Paused, Present,
-} as connection_state
-import genesis_prime/game/connection/world as connection_world
+import genesis_prime/character/message as character_message
 import genesis_prime/game/departures
 import genesis_prime/game/player_life
-import genesis_prime/link/exchange.{type Request, Continue}
-import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type Now, OwnEffect, StartTimer,
-}
+import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
+import gleam/bool
 import gleam/option.{None, Some}
 
-/// The departure timer fired: the leave of the tutorial map begins when the player is in
-/// the world, alive, with a landing kept in `State.departing`, and the landing is cleared
-/// either way. A connection that holds the player but waits to claim its account, with a landing
-/// kept, starts the timer again instead.
+/// The departure timer fired: the leave of the tutorial map begins when the player is alive
+/// with a landing kept in `State.departing`, and the landing is cleared either way. While the
+/// character is `paused` (the link waits to claim its account) a landing kept starts the timer
+/// again instead.
 pub fn due(
-  session session: Session,
-  now now: Now,
-) -> exchange.Handled(Session) {
-  case connection_state.standing(session) {
-    Present(entered:, ..) -> leaving(session:, now:, entered:)
-    Paused(..) -> Continue(session, again(session:))
-    NoPlayer -> Continue(session, [])
-  }
+  entered entered: unit_state.State,
+  paused paused: Bool,
+) -> #(unit_state.State, List(Out)) {
+  use <- bool.guard(when: paused, return: #(entered, again(entered:)))
+  leaving(entered:)
 }
 
 /// How long the timer waits before it asks again while the connection leaves, camps or
 /// waits to claim.
 const retry_ms = 100
 
-/// The timer started again for a connection that holds a player with a landing kept and does
-/// not stand in the world, and nothing for one that holds none.
-fn again(session session: Session) -> List(Effect(ConnectionEffect(Request))) {
-  case connection_state.entered_of(session.status) {
-    Some(unit_state.State(departing: Some(_), ..)) -> [
-      OwnEffect(StartTimer(timer: departures.timer, after_ms: retry_ms)),
+/// The timer started again for a unit with a landing kept, and nothing for one with none.
+fn again(entered entered: unit_state.State) -> List(Out) {
+  case entered.departing {
+    Some(_) -> [
+      out.StartTimer(timer: departures.timer, after_ms: retry_ms),
     ]
-    Some(_) | None -> []
+    None -> []
   }
 }
 
-/// The leave of the tutorial map for a player in the world, or nothing for a player that
+/// The leave of the tutorial map for a player alive in the world, or nothing for a player that
 /// is dead or has no landing kept.
 fn leaving(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   let cleared = unit_state.State(..entered, departing: None)
-  let session =
-    connection_state.with_entered(session:, change: fn(_) { cleared })
   case entered.departing, player_life.state(life: entered.life) {
-    None, _ | _, player_life.Dead -> Continue(session, [])
-    Some(place), player_life.Alive ->
-      connection_world.leaving_to(
-        session:,
-        now:,
-        entered: cleared,
+    None, _ | _, player_life.Dead -> #(cleared, [])
+    Some(place), player_life.Alive -> #(cleared, [
+      out.ToCharacter(message: character_message.MapChange(
+        from: cleared.address,
         place:,
         health: Some(player_life.saved_health(life: entered.life)),
         told: None,
-        before: [],
-      )
+      )),
+    ])
   }
 }

@@ -177,11 +177,6 @@ pub type Session {
     /// delivers each at once, after that step's effects and before the next input
     /// (`genesis_prime/game/connection/link_host`).
     to_link: List(link_message.Message),
-    /// What the unit told the character while the connection's step ran, oldest first: the host
-    /// takes each at once, after that step's effects (genesis_prime/game/connection/character
-    /// `delivered`). The unit's modules that the character's copies reach cannot call the
-    /// character, so they leave their event here.
-    to_character: List(character_message.Message),
     /// The ids of the chat channel types already logged as unhandled on this
     /// connection (`chat.Unhandled`): once for each.
     unhandled_channels_logged: Set(Int),
