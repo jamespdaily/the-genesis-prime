@@ -581,6 +581,17 @@ fn quiet_in_time(
   )
 }
 
+/// Whether the table says quiet, waiting as long as an answer that must come may take.
+fn quiet_answered(
+  replay: wire_replay.Replay,
+) -> Result(Result(Nil, replay_table.Mismatch), replay_table.Unanswered) {
+  replay_table.await_quiet(
+    table: table_of(replay),
+    connection: support.rule_recording_file(),
+    within_ms: ask_support.beyond_the_test_ms,
+  )
+}
+
 pub fn the_replay_table_counts_shell_0_once_the_link_calls_finished_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -591,16 +602,16 @@ pub fn the_replay_table_counts_shell_0_once_the_link_calls_finished_test() -> Ni
       support.Closed(0, Client),
     ])
   assert link.clock(Accepted) == support.now_at(1)
-  assert quiet_in_time(replay) == Ok(Ok(Nil))
+  assert quiet_answered(replay) == Ok(Ok(Nil))
     as "a link that has not called finished is no shell of the work count"
   link.finished()
-  assert quiet_in_time(replay) == Ok(Ok(Nil))
+  assert quiet_answered(replay) == Ok(Ok(Nil))
     as "the link's first step has ended"
   assert link.clock(PeerClosed) == support.now_at(2)
   assert quiet_in_time(replay) == Error(replay_table.NotInTime)
     as "the link has begun a step it has not ended: the client does not act"
   link.finished()
-  assert quiet_in_time(replay) == Ok(Ok(Nil)) as "the link ended its step"
+  assert quiet_answered(replay) == Ok(Ok(Nil)) as "the link ended its step"
   let _lines = wire_replay.finish(replay)
   Nil
 }

@@ -770,7 +770,7 @@ fn hooked(time time: driven_time.Time, hooks hooks: Subject(Hook)) -> Scripts {
   }
 }
 
-pub fn the_connection_shell_calls_dispatched_before_a_send_to_a_unit_and_finished_at_each_steps_end_test() -> Nil {
+pub fn the_connection_shell_does_not_count_a_send_to_a_unit_as_its_players_work_and_finishes_each_step_test() -> Nil {
   use <- owned_test.run(30_000)
   let hooks = process.new_subject()
   let server =
@@ -795,16 +795,14 @@ pub fn the_connection_shell_calls_dispatched_before_a_send_to_a_unit_and_finishe
     wait_ms: 0,
   )
   assert [
-      open_wait.received(from: hooks, what: "the count of the send"),
       open_wait.received(from: hooks, what: "the send"),
       open_wait.received(from: hooks, what: "the step's end"),
     ]
     == [
-      Dispatched,
       Delivered(to: step.Unit(address: map_support.address(number: 3))),
       Finished,
     ]
-    as "the message to a unit was counted before it was sent, and the step ended after it"
+    as "a message to a unit is a viewer's, taken by the viewer's connection: it is no work of this player's shells"
   ask_support.command(
     client:,
     letter: signalling_rule.tell_connection_command,
