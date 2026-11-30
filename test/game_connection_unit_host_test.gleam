@@ -280,6 +280,66 @@ pub fn a_save_pull_goes_to_the_unit_process_and_its_answer_is_the_next_input_tes
     as "a saved place needs nothing more: the player goes on playing"
 }
 
+pub fn a_character_frame_before_the_first_entered_is_written_after_it_in_two_processes_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The host takes the map's answer: the character has frames for the entry (the chat burst,
+  // 0x1DA and 0x1BC) and the unit, a process of its own, has not entered. The frames wait. The
+  // unit's `Entered` then reaches the host as a message of another process: the unit's burst is
+  // written first and the character's frames right after it, and a frame the unit writes later
+  // follows them (Design 4.2, T21).
+  let #(state, joining) = game_connection_support.joining()
+  let answer = game_connection_support.map_answer(joining)
+  let assert Some(ask) = support.asked(joining) as "the step asks the map"
+  let assert map_message.Joined(address:, ..) = answer
+    as "the map took the player"
+  let #(waiting, hosted) =
+    game_connection.step(
+      state,
+      Input(
+        now: now(),
+        event: OwnEvent(step.Answered(
+          ask: ask.ask,
+          outcome: step.Answer(connection_exchange.FromGame(FromMap(answer))),
+        )),
+      ),
+    )
+  assert game_connection_support.written_ids(hosted) == []
+    as "the character's frames of the entry wait for the unit's burst"
+  let burst = Frame(message_id: 0x00AD, body: <<1>>)
+  let #(attached, entered) =
+    game_connection.step(
+      waiting,
+      Input(
+        now: now(),
+        event: OwnEvent(
+          Woken(message: SentToLink(
+            stamp: now(),
+            mail: exchange.Entered(from: address, frames: [burst]),
+          )),
+        ),
+      ),
+    )
+  assert game_connection_support.written_ids(entered)
+    == [0x00AD, 0x01DA, 0x01BC]
+    as "the unit's burst first, then the character's chat burst (opcode.0x1da, opcode.0x1bc) that waited for it"
+  let later = Frame(message_id: 0x0262, body: <<2>>)
+  let #(_, wrote) =
+    game_connection.step(
+      attached,
+      Input(
+        now: now(),
+        event: OwnEvent(
+          Woken(message: SentToLink(
+            stamp: now(),
+            mail: exchange.Wrote(from: address, frames: [later]),
+          )),
+        ),
+      ),
+    )
+  assert game_connection_support.written_ids(wrote) == [0x0262]
+    as "a frame the attached unit writes later is written at once"
+}
+
 /// Where `wanted` stands among `effects`.
 fn position(
   effects effects: List(step.Effect(step.ConnectionEffect(exchange.Request))),
