@@ -896,7 +896,7 @@ pub type Listed {
 pub const list_path = "test/code_rule/pong_barriers.txt"
 
 /// The most rows the list may hold: its length now.
-pub const most_rows = 12
+pub const most_rows = 11
 
 /// The module the settled read is tried in, whose pongs show what a pong read misses.
 const primitive_module = "game_wire_settled_test"
