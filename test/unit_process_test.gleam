@@ -169,11 +169,18 @@ pub fn a_unit_writes_in_the_order_its_step_made_them_around_a_message_to_the_cha
   let now = world_entry_support.now()
   let message = character_message.UnitLost(from: unit.address)
   let sent =
-    unit_process.effects_of(unit:, link:, stamp: now, burst: False, outs: [
-      out.Write(marked(1, 1)),
-      out.ToCharacter(message),
-      out.Write(marked(2, 2)),
-    ])
+    unit_process.effects_of(
+      unit:,
+      link:,
+      stamp: now,
+      burst: False,
+      held: [],
+      outs: [
+        out.Write(marked(1, 1)),
+        out.ToCharacter(message),
+        out.Write(marked(2, 2)),
+      ],
+    )
     |> sends
   assert sent
     == [
@@ -561,6 +568,7 @@ pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_
       link:,
       stamp: now,
       burst: False,
+      held: [],
       outs:,
     ))
   let assert [

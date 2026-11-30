@@ -1192,8 +1192,10 @@ pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_
         quests: unit_take_support.loaded_quests(),
       )),
     )
-  assert list.last(ids(outs: burst)) == Ok(0x0092)
-    as "the held 0x92 follows the burst"
+  assert !list.contains(ids(outs: burst), 0x0092)
+    as "the held 0x92 is not in the burst: the shell sends it after the burst and the character's frames of the entry"
+  assert unit_entry.held(state: waiting) == [countdown]
+    as "the unit's held frames are the 0x92, oldest first, for the shell to send after the burst"
 }
 
 // ---- the sender ----

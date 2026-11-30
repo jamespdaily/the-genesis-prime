@@ -334,6 +334,7 @@ fn unit_takes(
   input input: unit_input.Input,
 ) -> Run {
   let before = held.unit.stage
+  let held_while_entering = unit_entry.held(state: held.unit)
   let #(unit, outs) =
     take.take(state: held.unit, rules: held.rules, now:, input:)
   let #(unit, settled) = case unit.stage {
@@ -355,8 +356,9 @@ fn unit_takes(
   let held = Held(..held, unit:)
   let run = Run(..run, held: Some(held))
   let outs = list.append(outs, settled)
-  // The burst is one message: every frame the step writes, ahead of its other outs.
-  let outs = case burst {
+  // The burst is one message: every frame the step writes, ahead of its other outs, and the
+  // frames the unit held while entering follow it as one message.
+  case burst {
     True -> {
       let #(writes, others) =
         list.partition(outs, fn(each) {
@@ -371,11 +373,19 @@ fn unit_takes(
             | out.End(..) -> False
           }
         })
-      list.append(writes, others)
+      let run = outs_carried(run:, now:, burst:, outs: writes, pending: [])
+      let run =
+        outs_carried(
+          run:,
+          now:,
+          burst: False,
+          outs: list.map(held_while_entering, fn(frame) { out.Write(frame:) }),
+          pending: [],
+        )
+      outs_carried(run:, now:, burst: False, outs: others, pending: [])
     }
-    False -> outs
+    False -> outs_carried(run:, now:, burst:, outs:, pending: [])
   }
-  outs_carried(run:, now:, burst:, outs:, pending: [])
 }
 
 /// The outs of one step of the unit in order: a run of writes is one message to the link,

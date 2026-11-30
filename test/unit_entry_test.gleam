@@ -194,6 +194,7 @@ pub fn the_unit_holds_its_own_writes_while_entering_and_writes_them_after_the_bu
   let assert stage.Entering(held:, ..) = unit.stage
   assert held == [create, news, notice]
     as "the writes wait in the order the unit made them"
+  let before_begin = unit
   let #(unit, outs) =
     unit_entry.begin(
       state: unit,
@@ -202,12 +203,11 @@ pub fn the_unit_holds_its_own_writes_while_entering_and_writes_them_after_the_bu
       rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
     )
-  assert list.drop(ids(outs:), list.length(ids(outs:)) - 3)
-    == [0x0262, 0x0932, 0x0B1C]
-    as "the held writes follow the burst's 0x61, oldest first"
-  assert list.last(list.take(ids(outs:), list.length(ids(outs:)) - 3))
-    == Ok(0x0061)
-    as "the burst ends with 0x61 before the first held write"
+  assert unit_entry.held(state: before_begin) == [create, news, notice]
+    as "the held writes wait for the shell in the order the unit made them, and are sent after the burst"
+  assert list.filter(ids(outs:), fn(id) { id == 0x0932 || id == 0x0B1C }) == []
+    as "begin's outs hold none of the held writes: they follow the burst and the character's frames, not the burst"
+  assert list.last(ids(outs:)) == Ok(0x0061) as "the burst ends with 0x61"
   // After `Begin`: a write is written at once, after what was held.
   let #(_, after) =
     unit_entry.holding(state: unit, outs: [out.Write(frame: news)])
