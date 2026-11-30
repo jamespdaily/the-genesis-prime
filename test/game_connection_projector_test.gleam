@@ -33,6 +33,7 @@ import genesis_prime/message/float32
 import genesis_prime/message/movement_rotation.{MovementRotation}
 import genesis_prime/message/quest_abandon.{QuestAbandon}
 import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
+import genesis_prime/message/quest_state
 import genesis_prime/message/relayed_movement
 import genesis_prime/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
@@ -278,12 +279,13 @@ pub fn the_combat_projector_moves_the_player_to_warfare_woods_at_the_casts_end_t
     pressed(state: exile_before_the_combat_projector())
   assert list.contains(connection_support.written_ids(started), 0x07FD)
     as "opcode.0x7fd: the press confirms the cast"
-  let #(_, _, steps) = run_to(state:, pending:, until_ms: 1000)
+  let #(_, _, steps) =
+    run_to_with_turn_in_answered(state:, pending:, until_ms: 1000)
   let frames = frames_of(steps:)
   let ids = ids_of(frames:)
-  assert list.drop(ids, list.length(ids) - 4)
+  assert list.filter(ids, list.contains([0x083C, 0x0639, 0x0638, 0x0636], _))
     == [0x083C, 0x0639, 0x0638, 0x0636]
-    as "the placement is the last of the go's frames, in the client's order"
+    as "the placement's frames are written in the client's order (the unit's own order)"
   assert list.contains(ids, 0x07FE) as "opcode.0x7fe: the cast's finish"
   assert !list.contains(ids, 0x0811)
     as "the cast's only end is the finish before the move"
@@ -322,14 +324,27 @@ pub fn the_combat_projector_moves_the_player_to_warfare_woods_at_the_casts_end_t
     as "the use credits a type 12 objective, so the map is told to release the projector (a static object it leaves in place), then the landing with the move's number"
 }
 
+/// The client needs two orders of the frames the use writes, and no other
+/// (the part 10c issue's root-cause comment, section (a)): the cast's start before its
+/// finish before the placement (0x7F4, 0x7FE, 0x83C: the unit writes them, and 0x83C stops
+/// the current cast, `opcode.0x83c`), and the objective's 0x35C before the Completed one (the
+/// character writes them; the turn-in is asked after the objective's). Where the Completed
+/// 0x35C stands against the cast's finish and the placement is not read by the client: it
+/// redraws its quest lists from the quest data and reads no cast of the player's.
 pub fn the_move_is_written_after_the_casts_finish_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(state, _, pending) = pressed(state: exile_before_the_combat_projector())
+  let #(state, started, pending) =
+    pressed(state: exile_before_the_combat_projector())
   let #(state, pending, early) = run_to(state:, pending:, until_ms: 999)
   assert !list.contains(ids_of(frames: frames_of(steps: early)), 0x083C)
     as "no placement before the cast's end"
-  let #(_, _, steps) = run_to(state:, pending:, until_ms: 1000)
-  let ids = ids_of(frames: frames_of(steps:))
+  let #(_, _, steps) =
+    run_to_with_turn_in_answered(state:, pending:, until_ms: 1000)
+  let ids =
+    list.append(
+      connection_support.written_ids(started),
+      ids_of(frames: frames_of(steps:)),
+    )
   let position = fn(id) {
     let assert Ok(index) =
       list.index_map(ids, fn(found, index) { #(found, index) })
@@ -337,8 +352,18 @@ pub fn the_move_is_written_after_the_casts_finish_test() -> Nil {
       as "the frame is written"
     index
   }
+  assert position(0x07F4) < position(0x07FE)
+    as "opcode.0x7f4: the cast starts before it finishes"
   assert position(0x07FE) < position(0x083C)
     as "opcode.0x83c stops the current cast, so the finish is written before it"
+  assert connection_support.decoded(
+      frames_of(steps:),
+      0x035C,
+      quest_state.decode,
+    )
+    |> list.map(fn(quest_state) { quest_state.state })
+    == [2, 3]
+    as "the objective's 0x35C (Achieved) is written before the Completed one (opcode.0x35c states)"
 }
 
 /// Each projector's cast (Spell4Effects 227425, type 95, 1000 ms, aimed at the caster, keeps
@@ -419,7 +444,8 @@ pub fn abandoning_the_combat_quest_during_the_cast_is_refused_and_the_move_stand
     )
   assert connection_support.written_ids(abandoned) == []
     as "Quest2.flags of 10527 holds 0x4000, so CanAbandonQuest (0x140552930) refuses an Active quest: the abandon is dropped and no 0x35C is written"
-  let #(_, _, steps) = run_to(state:, pending:, until_ms: 1000)
+  let #(_, _, steps) =
+    run_to_with_turn_in_answered(state:, pending:, until_ms: 1000)
   let ids = ids_of(frames: frames_of(steps:))
   assert list.contains(ids, 0x083C) && list.contains(ids, 0x0638)
     as "the quest is still held at the go, so the projector moves the player"
