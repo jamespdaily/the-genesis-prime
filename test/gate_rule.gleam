@@ -99,7 +99,8 @@ pub fn step(
       opened(state:, key: timer_key_base + timer)
     OwnEvent(CreatureNotStarted(watch: WatchId(watch), ..)) ->
       opened(state:, key: -watch)
-    OwnEvent(step.UnitNotStarted(..)) -> panic as "the gate starts no unit"
+    OwnEvent(step.UnitNotStarted(..)) | OwnEvent(step.UnitStarted(..)) ->
+      panic as "the gate starts no unit"
     WatchEnded(watch: WatchId(key)) -> opened(state:, key:)
   }
 }

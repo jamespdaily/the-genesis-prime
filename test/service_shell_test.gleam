@@ -685,6 +685,7 @@ pub fn a_service_found_at_an_address_is_found_there_when_its_first_step_sends_te
             OwnEvent(ServiceTimerFired(..))
             | OwnEvent(CreatureNotStarted(..))
             | OwnEvent(step.UnitNotStarted(..))
+            | OwnEvent(step.UnitStarted(..))
             | OwnEvent(Asked(..))
             | OwnEvent(Told(..))
             | OwnEvent(step.ServiceAnswered(..))

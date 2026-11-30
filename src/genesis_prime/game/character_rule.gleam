@@ -428,10 +428,15 @@ fn taken(
     character_message.Fired(trigger:) -> fired(state:, trigger:)
     character_message.Faced(from:, probe:, facts:) ->
       faced(state:, rules:, now:, from:, probe:, facts:)
-    character_message.UnitFailed(from:, text:, notice:) ->
+    character_message.UnitFailed(from:, text:, notice:, report:) ->
       case unit_end_wanted(state:, from:) {
         False -> dropped(state:, what: "a failure")
-        True -> #(State(..state, unit_ended: True), [Fails(text:, notice:)])
+        True ->
+          last_report_taken(
+            state: State(..state, unit_ended: True),
+            report: Some(report),
+            then: fn(state) { #(state, [Fails(text:, notice:)]) },
+          )
       }
     character_message.UnitLost(from:) ->
       case unit_end_wanted(state:, from:) {

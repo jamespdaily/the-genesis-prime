@@ -35,7 +35,9 @@
 ////   **Unwatch** drops the monitor and flushes its DOWN, and does nothing for an id not open.
 //// - **A restart** drops the process's watches and timers; a rule opens what it needs again.
 //// - **StartCreature** has `reach` start it and watches it; failure is `CreatureNotStarted`.
-//// - **StartUnit** is the same for a unit, watched as `Unit(address)`; failure is `UnitNotStarted`.
+//// - **StartUnit** is the same for a unit, watched as `Unit(address)`, but it ends its step: the
+////   outcome, `UnitStarted` or `UnitNotStarted`, is the next input, and the rule publishes the unit
+////   only in the step that takes `UnitStarted`. An effect after it in its step ends the process.
 //// - **A `TellStamped`** is a tell from a shell of the same player: the input's time is what
 ////   the player's script gives for the stamp, as a connection shell's `caused` does
 ////   (genesis_prime/connection/script).
@@ -57,7 +59,7 @@ import genesis_prime/step.{
   CreatureNotStarted, Effects, EffectsThenAsk, Input, LogError, OwnEffect,
   OwnEvent, Register, Reply, Send, ServiceAnswered, ServiceTimerFired,
   StartCreature, StartServiceTimer, StartUnit, Started, StoppedWaiting, Stopping,
-  Told, UnitNotStarted, Unregister, WatchEnded,
+  Told, UnitNotStarted, UnitStarted, Unregister, WatchEnded,
 }
 import genesis_prime/step/asking.{type Kept}
 import genesis_prime/step/runtime.{Shutdown}
@@ -188,11 +190,12 @@ type Running(settings, state, request, message, answer, outgoing) {
   )
 }
 
-/// A creature or a unit a step named that did not start, kept to be given to the rule once
-/// the step's effects are carried out.
+/// What a creature or a unit a step named came to, kept to be given to the rule once the
+/// step's effects are carried out: a creature that did not start, and a unit's outcome.
 type Unstarted {
   CreatureUnstarted(watch: WatchId, reason: String)
   UnitUnstarted(watch: WatchId, reason: String)
+  UnitRunning(watch: WatchId)
 }
 
 /// The ask the `Started` step ended in, with the node's time for that input and the
@@ -471,6 +474,12 @@ fn settled(
         now: running.settings.time.clock(),
         event: OwnEvent(CreatureNotStarted(watch:, reason:)),
       )
+    [UnitRunning(watch:), ..later] ->
+      take(
+        running: Running(..running, unstarted: later),
+        now: running.settings.time.clock(),
+        event: OwnEvent(UnitStarted(watch:)),
+      )
     [UnitUnstarted(watch:, reason:), ..later] ->
       take(
         running: Running(..running, unstarted: later),
@@ -735,8 +744,9 @@ fn start_creature(
 }
 
 /// Starts the unit through the settings' `reach` and watches it as `Unit(address)` under the
-/// rule's watch when it runs; one that did not start is kept to be given to the rule as
-/// `UnitNotStarted` once the step's effects are carried out, as a creature's is.
+/// rule's watch when it runs; the outcome, `UnitStarted` or `UnitNotStarted`, is kept to be given
+/// to the rule as the next input once the step's effects are carried out. The effects after
+/// `StartUnit` in a step are a rule's bug (`carry` ends the process on one).
 fn start_unit(
   running _running: Running(settings, state, request, message, answer, outgoing),
   watch _watch: WatchId,

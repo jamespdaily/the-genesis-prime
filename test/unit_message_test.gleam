@@ -944,7 +944,12 @@ pub fn a_units_last_message_is_decided_by_one_function_for_the_host_the_link_and
     #("its map ended", character_message.MapEnded(from: unit, report:), True),
     #(
       "it failed",
-      character_message.UnitFailed(from: unit, text: "a fault", notice: None),
+      character_message.UnitFailed(
+        from: unit,
+        text: "a fault",
+        notice: None,
+        report:,
+      ),
       True,
     ),
     #("the host lost it", character_message.UnitLost(from: unit), True),

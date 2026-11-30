@@ -144,7 +144,7 @@ fn as_the_unit_ends(
     })
   {
     #(before, [out.End(text:, notice:), ..]) -> #(
-      unit_entry.stopped(state:),
+      stopped_by_a_failure(state:),
       list.append(before, [failure_of(state:, text:, notice:)]),
     )
     #(_, [_, ..]) | #(_, []) -> result
@@ -182,7 +182,7 @@ fn final_report(state state: unit_state.State) -> unit_report.Report {
 }
 
 /// The last message of a unit that failed: the text and notice of the leaf's `End`, from the
-/// unit's address, with no report.
+/// unit's address, with the report of the place it stood at as it stopped.
 fn failure_of(
   state state: unit_state.State,
   text text: String,
@@ -192,7 +192,15 @@ fn failure_of(
     from: state.address,
     text:,
     notice:,
+    report: final_report(state:),
   ))
+}
+
+/// The unit a failure stops: its last message is its last report, so it has numbered one more.
+fn stopped_by_a_failure(state state: unit_state.State) -> unit_state.State {
+  unit_entry.stopped(
+    state: unit_state.State(..state, report_seq: state.report_seq + 1),
+  )
 }
 
 fn a_bars_copy(
@@ -507,7 +515,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
           innate_index: 9,
         )),
       ),
-      #(unit_entry.stopped(state: unit), [
+      #(stopped_by_a_failure(state: unit), [
         failure_of(
           state: unit,
           text: innate_choice.describe(refusal:),
@@ -712,7 +720,7 @@ pub fn a_camp_message_takes_its_countdown_from_the_rules_and_a_finished_camp_tel
         notice: None,
       ),
     ]
-  assert refused == unit_entry.stopped(state: unit)
+  assert refused == stopped_by_a_failure(state: unit)
     as "a unit that failed stops: its last message is the failure"
 }
 
@@ -738,7 +746,7 @@ pub fn an_innate_choice_the_unit_refuses_ends_and_one_it_takes_is_logged_test() 
     as "a slot held is one debug line"
   assert string.contains(text, "0x016F")
   let #(after, outs) = unit_take_support.take(state: unit, input: chose(1))
-  assert after == unit_entry.stopped(state: unit)
+  assert after == stopped_by_a_failure(state: unit)
   let assert [
     out.ToCharacter(character_message.UnitFailed(text:, notice: None, ..)),
   ] = outs
@@ -1391,7 +1399,7 @@ pub fn a_copy_the_unit_cannot_take_ends_the_connection_with_the_clients_reason_8
       ),
     ]
     as "the client is told reason 8 and the text is logged"
-  assert after == unit_entry.stopped(state: unit)
+  assert after == stopped_by_a_failure(state: unit)
   let #(revision, change, before) = a_bars_copy(state: unit)
   let #(_, outs) =
     unit_take_support.take(

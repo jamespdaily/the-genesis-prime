@@ -167,6 +167,11 @@ pub type ServiceEvent(message, answer) {
   /// reason as the creature supervisor reported it, for the rule's log line. The
   /// watch was never opened, so no `WatchEnded` follows for it.
   CreatureNotStarted(watch: WatchId, reason: String)
+  /// The unit a `StartUnit` named under `watch` is running and watched: the next input after the
+  /// step that ended in `StartUnit`, before any other input. A rule that publishes something the
+  /// unit must be there for (the map's `Joined`) does it in the step that takes this, never in
+  /// the step of `StartUnit`.
+  UnitStarted(watch: WatchId)
   /// The unit a `StartUnit` named under `watch` was not started: the reason as the unit
   /// supervisor reported it, for the rule's log line. The watch was never opened, so no
   /// `WatchEnded` follows for it. A rule that starts no unit never takes it.
@@ -333,7 +338,12 @@ pub type ServiceEffect(outgoing) {
   /// Start the unit of the player whose address is `address`, from `launch`, wait for it to be
   /// running, then watch it under `watch` as `Unit(address)`, so the step's later effects (a
   /// `Send` to its `Unit` address) find it and its end comes back as `WatchEnded`. A unit
-  /// that does not start comes back as `UnitNotStarted`, with no watch opened. `launch` is a
+  /// that does not start comes back as `UnitNotStarted`, with no watch opened; one that runs
+  /// comes back as `UnitStarted`. It is the last effect of its step: the shell carries out the
+  /// effects before it, starts the unit and takes the outcome as the next input, so the rule's
+  /// remaining effects (a `Reply`, the sends that publish the unit) are those of the step that
+  /// takes the outcome, and a failed start publishes nothing. An effect after it in the same
+  /// step is a rule's bug and ends the process. `launch` is a
   /// value of the rule's own `outgoing` type, which only the rule's `Reach.start_unit` reads:
   /// the unit's start holds types of levels above this module's, so it cannot be named here
   /// (genesis_prime/unit/start `UnitLaunch`).

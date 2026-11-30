@@ -4168,7 +4168,16 @@ pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
   let #(entered, rules) = a_player_with(quests: [])
   let unit = entered.unit.address
   let failed = fn(notice) {
-    character_message.UnitFailed(from: unit, text: "the unit failed", notice:)
+    character_message.UnitFailed(
+      from: unit,
+      text: "the unit failed",
+      notice:,
+      report: the_unit_reports(
+        revision: 1,
+        at: movement.place(state: entered.unit.movement),
+        health: 100,
+      ),
+    )
   }
   // `end_for` writes no notice (`state.gleam`); a copy the unit cannot take tells the client
   // reason 8 and the character's step is undone (`take.gleam` `copied`).
@@ -4191,6 +4200,11 @@ pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
         from: map_support.address(number: 99),
         text: "x",
         notice: None,
+        report: the_unit_reports(
+          revision: 1,
+          at: movement.place(state: entered.unit.movement),
+          health: 100,
+        ),
       ),
     ),
     #("after a terminal message", [unit_ended(unit)], failed(None)),

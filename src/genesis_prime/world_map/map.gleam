@@ -1102,7 +1102,8 @@ pub fn step(
     Stopping(..) -> #(state, Effects([Stop]))
     OwnEvent(step.CreatureNotStarted(watch:, reason:)) ->
       creature_not_started(state:, watch:, reason:)
-    OwnEvent(step.UnitNotStarted(..)) -> panic as "the map starts no unit"
+    OwnEvent(step.UnitNotStarted(..)) | OwnEvent(step.UnitStarted(..)) ->
+      panic as "the map starts no unit"
     OwnEvent(ServiceTimerFired(timer:)) ->
       timer_fired(state:, timer:, now_ms: input.now.monotonic_ms)
     OwnEvent(Asked(

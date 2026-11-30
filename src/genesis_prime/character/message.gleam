@@ -132,8 +132,15 @@ pub type Message {
   UnitEnded(from: UnitAddress, carried: Carried, report: Option(Report))
   /// The unit `from` failed, the last message of a unit that had begun: the connection ends as
   /// `end_for` does for `notice: None` and as a failed copy does for a notice
-  /// (genesis_prime/unit/out `End`).
-  UnitFailed(from: UnitAddress, text: String, notice: Option(DisconnectReason))
+  /// (genesis_prime/unit/out `End`). `report` is the unit's last, taken as it stopped, so the
+  /// character saves the place the player last stood at although no unit holds it any more
+  /// (`take` `failed` makes it; the character takes it as `MapEnded`'s).
+  UnitFailed(
+    from: UnitAddress,
+    text: String,
+    notice: Option(DisconnectReason),
+    report: Report,
+  )
   /// The host saw the unit `from` stop with no last message: the character saves the last report
   /// it holds and ends with reason 8.
   UnitLost(from: UnitAddress)

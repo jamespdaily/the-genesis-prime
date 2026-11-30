@@ -205,16 +205,20 @@ pub fn failed(
           entry.stopped(state: after),
           list.append(before, [out.Log(level: step.LogError, text:)]),
         )
-        Entered | Ended | Stopped -> #(
-          entry.stopped(state: after),
-          list.append(before, [
-            out.ToCharacter(message: character_message.UnitFailed(
-              from: after.address,
-              text:,
-              notice:,
-            )),
-          ]),
-        )
+        Entered | Ended | Stopped -> {
+          let #(reported, report) = unit_state.reported(entered: after)
+          #(
+            entry.stopped(state: reported),
+            list.append(before, [
+              out.ToCharacter(message: character_message.UnitFailed(
+                from: after.address,
+                text:,
+                notice:,
+                report:,
+              )),
+            ]),
+          )
+        }
       }
     #(_, [_, ..]) -> #(after, outs)
   }

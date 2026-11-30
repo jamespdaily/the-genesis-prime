@@ -106,7 +106,8 @@ pub fn step(
       panic as "the hand-off takes Started, Asked and Stopping only; nothing tells it"
     OwnEvent(ServiceTimerFired(..))
     | OwnEvent(CreatureNotStarted(..))
-    | OwnEvent(step.UnitNotStarted(..)) ->
+    | OwnEvent(step.UnitNotStarted(..))
+    | OwnEvent(step.UnitStarted(..)) ->
       panic as "the hand-off starts no timer, no creature and no unit"
     WatchEnded(..) ->
       panic as "the hand-off takes Started, Asked and Stopping only; it watches no process"

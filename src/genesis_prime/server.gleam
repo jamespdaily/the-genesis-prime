@@ -7,6 +7,8 @@
 ////  ├─ database pool: pog's pool, named                  permanent
 ////  ├─ store: factory supervisor, named                  permanent
 ////  │    └─ one worker per ask                            temporary
+////  ├─ writers: factory supervisor, named                permanent
+////  │    └─ one writer per recorded connection (recording on only)  temporary
 ////  ├─ hand-off: service shell + hand-off rule, named    permanent
 ////  ├─ sessions: service shell + sessions rule, named    permanent
 ////  ├─ world supervisor (rest_for_one, 3 restarts in 10 s)  permanent
@@ -155,6 +157,7 @@ import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/wire_recording/recorder.{type WireRecorder}
+import genesis_prime/wire_recording/writer
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry.{type CreatureRegistry}
 import genesis_prime/world_map/creature_supervisor
@@ -187,6 +190,10 @@ pub type Settings {
     tree_restarts: Restarts,
     /// How long the hand-off has to stop.
     hand_off_shutdown_ms: Int,
+    /// The writer supervisor, whose children are the writers of the recorded connections.
+    writers: Name(writer.WriterSupervisor),
+    /// How long a writer has to stop.
+    writer_shutdown_ms: Int,
     /// The sessions service.
     sessions: Name(Call(account_session.Message, account_session.Outgoing)),
     /// How long Sessions has to stop.
@@ -325,6 +332,10 @@ pub fn start(
   |> supervisor.add(worker.supervised(
     name: settings.store,
     pool: pog.named_connection(settings.pool.pool_name),
+  ))
+  |> supervisor.add(writer.supervisor(
+    name: settings.writers,
+    shutdown_ms: settings.writer_shutdown_ms,
   ))
   |> supervisor.add(service_shell.supervised(
     name: settings.hand_off,
