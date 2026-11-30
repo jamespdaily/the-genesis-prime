@@ -701,7 +701,7 @@ pub fn entry_answered(
           now:,
         )
       {
-        Ok(world_entry.InTheWorld(character:, unit:, effects:, told:)) ->
+        Ok(world_entry.InTheWorld(character:, unit:, effects:, told:, ..)) ->
           in_the_world(
             session:,
             now:,

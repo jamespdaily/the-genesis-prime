@@ -48,6 +48,8 @@ pub fn rules(session session: Session) -> UnitRules {
     projector_landings: session.settings.projector_landings,
     server_proxies: session.settings.server_proxies,
     visibility: session.settings.visibility,
+    numbers: session.settings.numbers,
+    class_resources: session.settings.class_resources,
   )
 }
 

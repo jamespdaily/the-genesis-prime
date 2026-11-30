@@ -4,6 +4,7 @@
 //// a movement message, the answer to a report. Layer: pure rule, no process.
 
 import character_tables
+import class_resource_support
 import genesis_prime/character/message as character_message
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/forward
@@ -47,6 +48,7 @@ import owned_test
 import player_life_support
 import projector_support
 import server_proxy_support
+import spawn_support
 import world_entry_support
 import zone_welcome_support
 
@@ -92,6 +94,8 @@ fn start(
     identity:,
     arrival:,
     place: entered.entered_at,
+    saved_health: None,
+    moving: False,
     hidden: set.from_list([id.PrerequisiteId(7)]),
     bars: entered.copies.bars,
     quests: entered.copies.quests,
@@ -247,6 +251,8 @@ fn unit_rules() -> rules.UnitRules {
     projector_landings: projector_support.landings(),
     server_proxies: server_proxy_support.none(),
     visibility: dict.new(),
+    numbers: spawn_support.numbers,
+    class_resources: class_resource_support.classes(),
   )
 }
 

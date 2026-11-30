@@ -53,6 +53,7 @@ import genesis_prime/unit/message.{
   type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
 }
 import genesis_prime/unit/readiness.{type Readiness}
+import genesis_prime/unit/stage.{type Stage, Entering}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
@@ -123,6 +124,9 @@ pub type State {
     /// The place the player's departures terminal lands it at, from the end of its cast until
     /// the move begins (genesis_prime/game/departures); none otherwise.
     departing: Option(Place),
+    /// Where the unit is in its entry (genesis_prime/unit/stage): `Entering` from its start
+    /// until `Begin`, `Entered` while it plays, `Ended` once left.
+    stage: Stage,
   )
 }
 
@@ -195,6 +199,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     strike: strike.new(),
     hidden: start.hidden,
     departing: None,
+    stage: Entering(held: [], life: []),
   )
 }
 

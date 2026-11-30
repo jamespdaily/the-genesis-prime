@@ -502,6 +502,8 @@ fn carried_out(
           )
         }
       }
+    [ToUnit(unit_message.Begin(..)), ..] ->
+      panic as "the burst is written by world_entry.joined until the entry is split"
     [character_rule.CancelsStayTimers, ..rest] ->
       carried_out(
         session:,

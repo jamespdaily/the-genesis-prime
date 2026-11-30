@@ -201,8 +201,10 @@ import genesis_prime/table/id.{
   type PrerequisiteId, type Spell4BaseId, type UnitProperty2Id,
 }
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/message.{
-  type Arrival, ArrivesFromPlay, ArrivesFromWorld, Identity, UnitStart,
+  type Arrival, type UnitStart, ArrivesFromPlay, ArrivesFromWorld, Identity,
+  UnitStart,
 }
 import genesis_prime/unit/state.{Derived} as unit_state
 import genesis_prime/world_map/game_number.{type GameNumbers}
@@ -368,6 +370,15 @@ pub type Joined {
     unit: unit_state.State,
     effects: List(Effect),
     told: Option(String),
+    /// What the map's answer gives the unit beside `start`.
+    start: UnitStart,
+    placement: unit_entry.Placement,
+    /// The character's frames of the entry, between the unit's 0x19B and its 0x636
+    /// (`Begin`).
+    block: List(Frame),
+    /// What the carried barrier lets go as the new unit is attached, written right after the
+    /// burst.
+    released: barrier.Release,
   )
   /// The map refused the character (`map_message.NotJoined`); character select refuses
   /// the play, as it does for a character with no saved place.
@@ -893,6 +904,15 @@ pub fn joined(
           incarnation:,
           clock_origin_ms:,
         ) -> {
+          let placement =
+            unit_entry.Placement(
+              map:,
+              address:,
+              incarnation:,
+              unit:,
+              loadout:,
+              clock_origin_ms:,
+            )
           let worn = gear.of_items(tables:, items:, level: character.level)
           let assert Ok(resource) =
             class_resource.of_class(classes:, class_id: character.class_id)
@@ -983,30 +1003,34 @@ pub fn joined(
             )
           let bars = limited_action_set.held_bars(saved: action_sets)
           let quests_copy = character.quests_copy(quests:, buttons:)
+          let start =
+            UnitStart(
+              character: carried_character,
+              identity: Identity(
+                race_id: character.race_id,
+                class_id: character.class_id,
+                faction_id: character.faction_id,
+                gender: character.gender,
+                path: character.path,
+              ),
+              arrival: arrival_of(entry:),
+              place:,
+              saved_health:,
+              moving: movement.is_moving(state: movement),
+              hidden:,
+              bars:,
+              quests: quests_copy,
+              items:,
+              gear: worn,
+              revisions: carried.sent,
+              move_seq: origin.move_seq,
+              report_seq: origin.report_seq,
+              unrelayed_logged: origin.unrelayed_logged,
+              seed: origin.seed(stream_label(incarnation:, address:)),
+            )
           let unit_state =
             unit_state.new(
-              start: UnitStart(
-                character: carried_character,
-                identity: Identity(
-                  race_id: character.race_id,
-                  class_id: character.class_id,
-                  faction_id: character.faction_id,
-                  gender: character.gender,
-                  path: character.path,
-                ),
-                arrival: arrival_of(entry:),
-                place:,
-                hidden:,
-                bars:,
-                quests: quests_copy,
-                items:,
-                gear: worn,
-                revisions: carried.sent,
-                move_seq: origin.move_seq,
-                report_seq: origin.report_seq,
-                unrelayed_logged: origin.unrelayed_logged,
-                seed: origin.seed(stream_label(incarnation:, address:)),
-              ),
+              start:,
               derived: Derived(
                 map:,
                 address:,
@@ -1116,6 +1140,10 @@ pub fn joined(
               dropped_amps_warned(character:, dropped: judged.dropped_amps),
             ]),
             told: told_after(entry:),
+            start:,
+            placement:,
+            block: [],
+            released: barrier.Release(frames: [], settled: None),
           ))
         }
         map_message.NotJoined(reason:) -> {

@@ -40,6 +40,7 @@ import genesis_prime/shared/gear.{type Gear}
 import genesis_prime/step.{type TimerId}
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
+import gleam/option.{type Option}
 import gleam/set.{type Set}
 
 /// What the link sends the unit.
@@ -76,6 +77,12 @@ pub type CharacterMessage {
   /// A line of local chat the character accepted: the unit tells its map, which relays it to
   /// each player that sees the unit (genesis_prime/shared/chat_tell `Said`).
   Say(from: CharacterAddress, said: Said)
+  /// The map started the unit and the character built what the client is sent between the
+  /// unit's first frames and its last: the unit writes its burst with `block` as it is, then
+  /// the writes it held while it was `Entering` (genesis_prime/unit/entry `begin`). Taken once,
+  /// from the attached character; after a `Leave`, a `Left` or the character's end it is
+  /// dropped.
+  Begin(from: CharacterAddress, block: List(Frame))
 }
 
 /// One input of the unit's rule, by what sent it. A `Sent` input names no sender: the registry
@@ -97,6 +104,9 @@ pub type Input {
   MapEnded
   /// The watch on the unit's character ended.
   CharacterEnded
+  /// The map answered the character's leave: the unit has been taken out and takes nothing more
+  /// (`unit/stage` `Ended`); the host tells the character the unit has ended.
+  Left
 }
 
 /// A timer of the unit, by the family that owns its id (`cast_state.owns`, `strike.owns`,
@@ -144,6 +154,13 @@ pub type UnitStart {
     arrival: Arrival,
     /// The place the unit enters at.
     place: Place,
+    /// The health the player's last save kept, which a play enters at (`player_life.entering`),
+    /// and none at a join from inside the world, which enters at full health.
+    saved_health: Option(Int),
+    /// Whether the client's moves had the player moving when the stay it comes from ended, which
+    /// a join from inside the world keeps so that a held "started moving" proc does not fire on
+    /// the first move of the new stay (`movement.started_moving`); false at a play.
+    moving: Bool,
     /// The visibility prerequisites of the world that fail for the character as it enters.
     hidden: Set(PrerequisiteId),
     /// The character's values the unit reads, at the revisions the character holds: a copy the
