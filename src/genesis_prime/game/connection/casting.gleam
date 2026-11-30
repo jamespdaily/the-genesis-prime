@@ -96,7 +96,6 @@ import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/heal_split
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/interaction
@@ -948,7 +947,7 @@ pub fn caster_of(
     stats: stats_of(tables:, entered:),
     vitals: player_life.vitals(life:),
     heal_scaling: heal_split.scaling_of(properties: entered.properties),
-    quests: connection_state.quests_of(entered:),
+    quests: unit_state.quests_of(entered:),
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
   )

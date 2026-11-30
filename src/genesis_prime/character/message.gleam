@@ -27,7 +27,6 @@ import genesis_prime/game/chat
 import genesis_prime/game/experience.{type Credited}
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/objective
-import genesis_prime/game/quest_advance.{type Advance}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
@@ -35,6 +34,7 @@ import genesis_prime/message/play_character.{type PlayCharacter}
 import genesis_prime/shared/chat_tell.{type Tell}
 import genesis_prime/shared/copy
 import genesis_prime/shared/kill_credit.{type Credit}
+import genesis_prime/shared/objective_advance.{type Advance}
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/step.{type LogLevel}

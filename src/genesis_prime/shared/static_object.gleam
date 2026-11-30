@@ -116,7 +116,7 @@ pub type StaticObject {
     world_socket_id: Int,
     /// The creature's `prerequisiteIdVisibility`, `None` for 0: the player sees the
     /// object only while this prerequisite does not fail for them
-    /// (genesis_prime/game/visibility).
+    /// (genesis_prime/shared/visibility).
     visibility: Option(PrerequisiteId),
   )
 }

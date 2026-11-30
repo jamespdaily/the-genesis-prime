@@ -1,5 +1,5 @@
 //// The end-of-step check of the visibility prerequisites that fail for the
-//// connection's player (genesis_prime/game/visibility): after a step that may have
+//// connection's player (genesis_prime/shared/visibility): after a step that may have
 //// changed the quest log, a cast on the player or its faction, or the items the player
 //// holds (a type 13, 14 or 246 condition reads them), the hidden set is
 //// worked out again from the cast rule's subject (`cast_tick.subject_of`), and a set
@@ -20,8 +20,8 @@
 
 import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/connection/casting as connection_casting
-import genesis_prime/game/visibility
 import genesis_prime/link/exchange
+import genesis_prime/shared/visibility
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state

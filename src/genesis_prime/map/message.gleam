@@ -125,7 +125,7 @@ pub type Message {
   /// as the member of the address's group (`step.Register`) and watches it. `alive` is False for a player that
   /// enters dead (its saved health is 0, genesis_prime/game/player_life `entering`),
   /// True otherwise and for the Holocrypt's join. `hidden` is the visibility
-  /// prerequisites of the world that fail for the player (genesis_prime/game/visibility
+  /// prerequisites of the world that fail for the player (genesis_prime/shared/visibility
   /// `hidden_at_entry`): the map shows it no static object and no creature whose
   /// visibility prerequisite is in it, from the join on. An ask, answered `Joined`.
   Join(
@@ -169,7 +169,7 @@ pub type Message {
   LifeChanged(unit: UnitAddress, alive: Bool)
   /// The visibility prerequisites that fail for the connection's player are now
   /// `hidden`, as its connection's end-of-step check found
-  /// (genesis_prime/game/visibility `hidden`). A tell, sent only when the set
+  /// (genesis_prime/shared/visibility `hidden`). A tell, sent only when the set
   /// changed. The map shows the player each unit whose prerequisite left the set
   /// and hides each unit whose prerequisite entered it, within the player's sight:
   /// a shown static object is `ObjectsSeen`, a hidden one `ObjectsUnseen`; a shown

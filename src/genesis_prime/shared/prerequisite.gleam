@@ -2500,3 +2500,54 @@ pub fn gaps() -> List(gap.Entry) {
     ),
   ]
 }
+
+/// The Vital id of Shield Capacity (Vital.tbl id 3).
+pub const shield_vital = 3
+
+/// What a prerequisite may read about a player entering a world, before its unit and
+/// its casts exist: the player and the factions and the quest log they hold, `health`
+/// (the health it enters at against its maximum, the value world entry makes the
+/// player's life from; `None` leaves the vital unread), and the values a player starts
+/// with: no casts, not in combat, not stealthed and a full shield. The class resource
+/// slots and the positions are not held, so a prerequisite that reads those is
+/// `NotRead`, never `Fails` (genesis_prime/shared/visibility). None of the 68 condition
+/// types that the Creature2 rows' `prerequisiteIdVisibility` reach (2285 distinct
+/// root rows, nested rows followed) is type 64, which reads a resource slot, or type
+/// 108, the only type that reads a position, so no unit's visibility depends on them;
+/// types 71 and 73, which read a vital, are not among them either, but the health is
+/// held for a prerequisite the tables may add. The first step's check decides it all
+/// with the real values. The player's items and abilities arrive with the Joined message,
+/// after this check, so the subject holds no checker: types 13, 14, 246, 143 and 214 are
+/// `NotRead` and the creatures they gate stay shown until that first step's check.
+pub fn entering_subject(
+  player player: Player,
+  factions factions: Factions,
+  quests quests: QuestView,
+  health health: Option(Vital),
+) -> Subject {
+  let full = Vital(current: 1.0, maximum: 1.0)
+  Subject(
+    under: [],
+    second_unit: None,
+    in_combat: False,
+    vitals: dict.from_list(case health {
+      Some(held) -> [
+        #(health_vital, held),
+        #(shield_vital, full),
+      ]
+      None -> [#(shield_vital, full)]
+    }),
+    difficulty: None,
+    stealthed: Some(False),
+    resource_slots: None,
+    rolls: [],
+    positions: NotPlaced,
+    factions: Some(factions),
+    player: Some(player),
+    quests: Some(quests),
+    creature_index: None,
+    seen: WholeUnit,
+    checker: None,
+    first_unit: TheChecker,
+  )
+}

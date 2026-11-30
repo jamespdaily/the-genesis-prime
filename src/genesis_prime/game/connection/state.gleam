@@ -27,7 +27,6 @@ import genesis_prime/message/disconnect_reason.{
 }
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/prerequisite.{type Prerequisite}
-import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/zone_welcome.{type ZoneWelcomes}
@@ -94,7 +93,7 @@ pub type Settings {
     /// The loaded visibility prerequisites of each world, from the content load
     /// (genesis_prime/content/spawn `visibility`): the prerequisites the started
     /// spawns and sent objects of the world hide behind, which the connection checks
-    /// for its player to tell the map what to hide (genesis_prime/game/visibility).
+    /// for its player to tell the map what to hide (genesis_prime/shared/visibility).
     visibility: dict.Dict(Int, List(Prerequisite)),
     /// The quests no creature gives, in the order each faction is given them, from the
     /// content load (genesis_prime/content/tutorial_quest): a character entering World
@@ -128,12 +127,6 @@ pub type Settings {
     /// (genesis_prime/game/objective `counts`).
     script_rows: objective.ScriptRows,
   )
-}
-
-/// The quest view of a player in the world the cast and unit rules read quests through
-/// (genesis_prime/shared/quest_view): the unit's copy of the character's log.
-pub fn quests_of(entered entered: unit_state.State) -> QuestView {
-  entered.copies.quests.view
 }
 
 /// What the link is made with, from the connection's settings.

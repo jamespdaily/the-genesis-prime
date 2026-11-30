@@ -70,7 +70,7 @@ genesis_prime/game/connection/copy unit
 genesis_prime/game/connection/dash unit
 genesis_prime/game/connection/departures unit
 genesis_prime/game/connection/dev_command host
-genesis_prime/game/connection/dropped link
+genesis_prime/game/connection/dropped host
 genesis_prime/game/connection/effects host
 genesis_prime/game/connection/entry host
 genesis_prime/game/connection/forward unit
@@ -164,7 +164,6 @@ genesis_prime/game/vendor character
 genesis_prime/game/vendor_purchase character
 genesis_prime/game/vendor_sale character
 genesis_prime/game/vendor_trade character
-genesis_prime/game/visibility unit
 genesis_prime/game/world_entry character
 genesis_prime/game_settings platform
 genesis_prime/gap data
@@ -246,6 +245,7 @@ genesis_prime/shared/level shared
 genesis_prime/shared/loadout shared
 genesis_prime/shared/look shared
 genesis_prime/shared/move_stamp shared
+genesis_prime/shared/objective_advance shared
 genesis_prime/shared/objective_link shared
 genesis_prime/shared/player_change shared
 genesis_prime/shared/player_faction shared
@@ -285,6 +285,7 @@ genesis_prime/shared/unit_news shared
 genesis_prime/shared/unit_properties shared
 genesis_prime/shared/unit_report shared
 genesis_prime/shared/unit_state shared
+genesis_prime/shared/visibility shared
 genesis_prime/shared/worn_gear shared
 genesis_prime/shared/worn_visual shared
 genesis_prime/shared/zone_welcome shared

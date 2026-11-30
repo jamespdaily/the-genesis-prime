@@ -20,9 +20,9 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/game/objective
-import genesis_prime/game/quest_advance
 import genesis_prime/game/target_group
 import genesis_prime/shared/departures
+import genesis_prime/shared/objective_advance
 import genesis_prime/step.{type Now}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
@@ -82,7 +82,7 @@ pub fn advanced(
   entered entered: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
-  advances advances: List(quest_advance.Advance),
+  advances advances: List(objective_advance.Advance),
   with with: Option(objective.Event),
 ) -> #(unit_state.State, List(Out)) {
   told(

@@ -22,13 +22,13 @@ import genesis_prime/game/cast
 import genesis_prime/game/cast/state.{
   type Effect, type State, WithCast, WithNothing, WithUse,
 } as cast_state
-import genesis_prime/game/quest_advance.{Advance}
 import genesis_prime/game/shortcut_spell
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/message/cast_result
 import genesis_prime/message/spell_go
 import genesis_prime/shared/activate.{type Target}
+import genesis_prime/shared/objective_advance.{Advance}
 import genesis_prime/shared/spell_plan.{type Spell}
 import genesis_prime/shared/spend
 import genesis_prime/table/id
@@ -126,7 +126,7 @@ fn pressed(
 /// What the effects hand the connection: each `QuestAdvanced`'s advances and its event.
 fn advanced(
   effects effects: List(Effect),
-) -> List(#(List(quest_advance.Advance), cast_state.AdvanceWith)) {
+) -> List(#(List(objective_advance.Advance), cast_state.AdvanceWith)) {
   support.quest_advances(effects:)
 }
 
@@ -135,7 +135,7 @@ fn waits(effects effects: List(Effect)) -> List(Int) {
   list.map(support.started_timers(effects:), fn(started) { started.1 })
 }
 
-fn advance(quest quest: Int) -> quest_advance.Advance {
+fn advance(quest quest: Int) -> objective_advance.Advance {
   Advance(quest_id: quest, objective_index: 0, amount: 1)
 }
 
@@ -144,9 +144,9 @@ type GoCase {
     why: String,
     caster: cast_state.Caster,
     rows: List(spell_plan.QuestAdvance),
-    now: List(quest_advance.Advance),
+    now: List(objective_advance.Advance),
     waits_ms: List(Int),
-    fires: List(#(Int, List(quest_advance.Advance))),
+    fires: List(#(Int, List(objective_advance.Advance))),
   )
 }
 
@@ -430,7 +430,7 @@ type WithCase {
   WithCase(
     why: String,
     effects: List(Effect),
-    expected: List(#(List(quest_advance.Advance), cast_state.AdvanceWith)),
+    expected: List(#(List(objective_advance.Advance), cast_state.AdvanceWith)),
   )
 }
 
@@ -599,7 +599,7 @@ type OncePerCast {
   OncePerCast(
     why: String,
     rows: List(spell_plan.QuestAdvance),
-    advances: List(quest_advance.Advance),
+    advances: List(objective_advance.Advance),
   )
 }
 
@@ -607,7 +607,7 @@ type OncePerCast {
 fn all_advances(
   effects effects: List(Effect),
   fired fired: List(#(Int, List(Effect))),
-) -> List(quest_advance.Advance) {
+) -> List(objective_advance.Advance) {
   list.append(
     advanced(effects:),
     list.flat_map(fired, fn(step) { advanced(effects: step.1) }),

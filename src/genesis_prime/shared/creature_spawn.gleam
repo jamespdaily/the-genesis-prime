@@ -65,7 +65,7 @@ pub type Spawn {
     world_object_id: Int,
     /// The creature's `prerequisiteIdVisibility`, `None` for 0: the player sees the
     /// creature only while this prerequisite does not fail for them
-    /// (genesis_prime/game/visibility).
+    /// (genesis_prime/shared/visibility).
     visibility: Option(PrerequisiteId),
     /// The unit's bit in the mask of each checklist objective that counts it, 0 to 31
     /// (genesis_prime/world_map/checklist_index): the 0x262 sends it.

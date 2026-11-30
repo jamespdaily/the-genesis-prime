@@ -20,7 +20,6 @@ import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_life
 import genesis_prime/game/quest
-import genesis_prime/game/quest_advance
 import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/game/strike
@@ -40,6 +39,7 @@ import genesis_prime/shared/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/departures
 import genesis_prime/shared/kill_credit.{Credit}
+import genesis_prime/shared/objective_advance
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_news
@@ -502,7 +502,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
       by_item: False,
     )
   let advances = [
-    quest_advance.Advance(quest_id: 5, objective_index: 1, amount: 1),
+    objective_advance.Advance(quest_id: 5, objective_index: 1, amount: 1),
   ]
   let now = world_entry_support.now()
   let rows = [

@@ -26,18 +26,13 @@
 
 import genesis_prime/game/objective.{type Advanced, Advanced}
 import genesis_prime/game/quest_log.{type QuestLog}
+import genesis_prime/shared/objective_advance.{type Advance}
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view
 import genesis_prime/table/loader/store as table_store
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-
-/// One row of a spell's QuestAdvanceObjective effect: `amount` added to the progress of the
-/// objective at `objective_index` of the quest `quest_id`.
-pub type Advance {
-  Advance(quest_id: Int, objective_index: Int, amount: Int)
-}
 
 /// The log and the messages after a cast advanced these objectives, `with` the event of the
 /// cast's own use or cast, when it made one (`objective.Event`), which counts for the

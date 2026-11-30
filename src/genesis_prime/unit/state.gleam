@@ -42,6 +42,7 @@ import genesis_prime/shared/class_resource
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look
 import genesis_prime/shared/move_stamp
+import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties
@@ -291,4 +292,10 @@ pub fn with_creatures_resolved(
       viewer: viewer(entered:),
     ),
   )
+}
+
+/// The quest view of a player in the world the cast and unit rules read quests through
+/// (genesis_prime/shared/quest_view): the unit's copy of the character's log.
+pub fn quests_of(entered entered: State) -> QuestView {
+  entered.copies.quests.view
 }

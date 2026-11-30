@@ -162,7 +162,6 @@ import genesis_prime/game/objective
 import genesis_prime/game/quest_log.{type QuestLog}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/tutorial
-import genesis_prime/game/visibility
 import genesis_prime/gap
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
@@ -188,6 +187,7 @@ import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/reward_property
 import genesis_prime/shared/spell_tier
 import genesis_prime/shared/unit_report
+import genesis_prime/shared/visibility
 import genesis_prime/step.{type ConnectionId, type Now}
 import genesis_prime/store.{type AccountId, type Character, type CharacterId}
 import genesis_prime/table/id.{type PrerequisiteId, type Spell4BaseId}
@@ -262,7 +262,7 @@ pub opaque type State {
   /// keeps the stay's own, as the client keeps its Buyback tab across the world
   /// change (only a 0xBC replaces it).
   /// `hidden` is the visibility prerequisites of the world
-  /// that fail for the character as it enters (genesis_prime/game/visibility
+  /// that fail for the character as it enters (genesis_prime/shared/visibility
   /// `hidden_at_entry`), which the Join names and the connection then holds.
   Joining(
     character: Character,

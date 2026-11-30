@@ -65,7 +65,7 @@ pub type Request {
   TellLifeChanged(unit: UnitAddress, alive: Bool)
   /// What a `Tell` effect sends the run of a map: the visibility prerequisites that
   /// fail for the player of `unit` now, as its connection worked them out
-  /// (genesis_prime/world_map/map `VisibilityChanged`, genesis_prime/game/visibility),
+  /// (genesis_prime/world_map/map `VisibilityChanged`, genesis_prime/shared/visibility),
   /// so the map shows the player a unit with a prerequisite only while it does not
   /// fail. Told only when the set changed, once per change, after the step's own
   /// frames; never asked.
