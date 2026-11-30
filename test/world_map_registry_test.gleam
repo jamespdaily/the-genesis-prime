@@ -522,7 +522,7 @@ pub fn a_find_that_maps_takes_and_ends_before_answering_is_no_reply_in_time_at_t
   let stand_in = process.new_name("stand_in_maps")
   let took = process.new_subject()
   let registered = process.new_subject()
-  let _ =
+  let _stand_in_pid =
     process.spawn_unlinked(fn() {
       let assert Ok(Nil) = process.register(process.self(), stand_in)
         as "the stand-in holds the name Maps would"
