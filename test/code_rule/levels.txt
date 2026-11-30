@@ -75,6 +75,7 @@ genesis_prime/game/connection/dev_command character
 genesis_prime/game/connection/dropped link
 genesis_prime/game/connection/effects host
 genesis_prime/game/connection/entry host
+genesis_prime/game/connection/forward unit
 genesis_prime/game/connection/frames link
 genesis_prime/game/connection/healing unit
 genesis_prime/game/connection/item_spend character
@@ -94,6 +95,7 @@ genesis_prime/game/connection/report unit
 genesis_prime/game/connection/resource unit
 genesis_prime/game/connection/state host
 genesis_prime/game/connection/unit_host host
+genesis_prime/game/connection/unit_timer unit
 genesis_prime/game/connection/viewers unit
 genesis_prime/game/connection/visibility_check unit
 genesis_prime/game/connection/world host

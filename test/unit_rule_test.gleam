@@ -6,20 +6,27 @@
 import character_tables
 import genesis_prime/character/message as character_message
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/connection/forward
 import genesis_prime/game/connection/frames
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/report
-import genesis_prime/game/connection/resource
+import genesis_prime/game/connection/unit_timer
+import genesis_prime/game/departures
+import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
+import genesis_prime/game/quest
 import genesis_prime/game/start_place
+import genesis_prime/game/strike
+import genesis_prime/message/quest_abandon.{QuestAbandon}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/random
 import genesis_prime/shared/character_address.{CharacterAddress}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/cooldown
 import genesis_prime/shared/copy.{type Revisions, Revisions}
+import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report.{Report}
 import genesis_prime/step.{TimerId}
 import genesis_prime/table/id.{ClassId, RaceId}
@@ -34,6 +41,7 @@ import genesis_prime/unit/state.{type Derived, Derived}
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/set
 import owned_test
 import player_life_support
@@ -239,11 +247,14 @@ fn unit_rules() -> rules.UnitRules {
   )
 }
 
-/// The unit's own timers: the dash energy's refill runs while the slot is below its maximum,
-/// 25 points a second in 250 ms ticks (`class_resource_test`, the dash refill: a server guess), and
-/// a timer that is not running changes nothing and starts nothing. The save, quest and item
-/// timers are the character's, the cast, strike, regeneration and departures timers belong to
-/// the unit's core and picture.
+/// The unit's own timers: each id belongs to one family (the order is the host's: the cast rule's
+/// ids start at 1000 (`cast/state`), the strike rule's is 3 (`strike.strike_timer`), the class
+/// resource's dash refill is 15, the life's two regeneration timers 8 and 9 (`player_life`) and the
+/// departures terminal's 12 are the picture's and the life's), and the core takes the cast, strike and
+/// resource timers: the dash energy's refill runs while the slot is below its maximum, 25 points
+/// a second in 250 ms ticks (`class_resource_test`, the dash refill: a server guess), and a
+/// timer that holds nothing changes nothing and starts nothing. A timer no family owns is the
+/// connection's (the link's claim). The save, quest and item timers are the character's.
 pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
   use <- owned_test.run(20_000)
   let entered = entered()
@@ -252,26 +263,80 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
       class_resource.Payment(slot: class_resource.dash_slot, amount: 100),
     ])
   let dashed = state.State(..entered, resources:)
+  let owners = [
+    // #(timer, family, reason)
+    #(
+      TimerId(1000),
+      Ok(message.CastTimer(timer: TimerId(1000))),
+      "a cast timer",
+    ),
+    #(
+      strike.strike_timer,
+      Ok(message.StrikeTimer),
+      "the strike rounds' deadline",
+    ),
+    #(
+      class_resource.dash_timer,
+      Ok(message.ResourceTimer(timer: class_resource.dash_timer)),
+      "the dash energy's refill",
+    ),
+    #(
+      TimerId(8),
+      Ok(message.RegenerationTimer(timer: TimerId(8))),
+      "the health regeneration",
+    ),
+    #(departures.timer, Ok(message.DeparturesTimer), "the terminal's move"),
+    #(
+      TimerId(999),
+      Error(Nil),
+      "no family owns it: the link's claim timer is the connection's",
+    ),
+  ]
+  list.each(owners, fn(row) {
+    let #(timer, family, reason) = row
+    assert unit_timer.of(timer:) == family as reason
+  })
   let rows = [
     // #(timer, expected outs, reason)
     #(
-      class_resource.dash_timer,
-      [
+      message.ResourceTimer(timer: class_resource.dash_timer),
+      Ok([
         out.Write(frames.resource_frame(
           unit_id: entered.unit_id,
           slot: class_resource.dash_slot,
           value: 106.25,
         )),
         out.StartTimer(timer: TimerId(15), after_ms: 250),
-      ],
+      ]),
       "the dash energy refills a tick and starts the next",
     ),
-    #(TimerId(999), [], "a timer the rule does not run starts nothing"),
+    #(
+      message.CastTimer(timer: TimerId(1000)),
+      Ok([]),
+      "a cast timer of no cast the unit holds goes nowhere",
+    ),
+    #(message.StrikeTimer, Ok([]), "no strike round is open, so none closes"),
+    #(
+      message.RegenerationTimer(timer: TimerId(8)),
+      Error(Nil),
+      "the life takes its regeneration where it is decided",
+    ),
+    #(
+      message.DeparturesTimer,
+      Error(Nil),
+      "the departures terminal takes its move where it is decided",
+    ),
   ]
   list.each(rows, fn(row) {
     let #(timer, expected, reason) = row
-    let #(_, outs) = resource.timer_fired(entered: dashed, timer:)
-    assert outs == expected as reason
+    let taken =
+      unit_timer.fired(
+        entered: dashed,
+        rules: unit_rules(),
+        now: world_entry_support.now(),
+        timer:,
+      )
+    assert result.map(taken, fn(done) { done.1 }) == expected as reason
   })
 }
 
@@ -307,6 +372,78 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     as "the facts are read after the move"
   assert facts.life == player_life.own(life: entered.life)
   assert facts.units == dict.new() as "no quest of the player counts units"
+}
+
+/// A client intent the character decides is forwarded by the unit with the facts it reads when it
+/// takes it: its place, and its life with whether it is dead and in a fight and the health a save
+/// keeps (genesis_prime/shared/unit_facts). The unit is not changed, and a later news does not
+/// reach a forwarded intent (the Design of #1483, 4.5, X3). Health 736 is the class-4 level-1
+/// character's, as in the report rows below.
+pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_when_taken_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let entered = state.State(..entered(), life: player_life_support.alive())
+  let moved_to = player_life_support.place()
+  let intent =
+    intent_character.Quest(
+      asked: quest.AbandonAsked(request: QuestAbandon(quest_id: 5)),
+    )
+  let rows = [
+    // #(unit, expected facts, reason)
+    #(
+      entered,
+      unit_facts.Facts(
+        units: dict.new(),
+        life: unit_facts.OwnLife(
+          dead: False,
+          in_combat: False,
+          saved_health: 736,
+        ),
+        place: entered.entered_at,
+      ),
+      "alive, standing at its entry",
+    ),
+    #(
+      state.State(
+        ..entered,
+        movement: movement.placed(state: entered.movement, place: moved_to),
+      ),
+      unit_facts.Facts(
+        units: dict.new(),
+        life: unit_facts.OwnLife(
+          dead: False,
+          in_combat: False,
+          saved_health: 736,
+        ),
+        place: moved_to,
+      ),
+      "after a move: the place it stands at when taken",
+    ),
+    #(
+      state.State(..entered, life: player_life_support.dead()),
+      unit_facts.Facts(
+        units: dict.new(),
+        life: unit_facts.OwnLife(dead: True, in_combat: False, saved_health: 0),
+        place: entered.entered_at,
+      ),
+      "dead: the save keeps 0",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(unit, facts, reason) = row
+    let #(after, outs) =
+      forward.forwarded(
+        entered: unit,
+        now: world_entry_support.now(),
+        seq: 7,
+        intent:,
+      )
+    assert outs
+      == [
+        out.ToCharacter(character_message.Forwarded(seq: 7, intent:, facts:)),
+      ]
+      as reason
+    assert after == unit as "forwarding changes nothing of the unit"
+  })
 }
 
 /// The unit answers a pull of its place and health with its next report number, the place it
