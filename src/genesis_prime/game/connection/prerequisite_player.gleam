@@ -13,7 +13,6 @@
 ////   no parent to walk to, so it is the one zone the player is in.
 
 import genesis_prime/game/ability_book
-import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/movement
 import genesis_prime/game/start_place
 import genesis_prime/shared/prerequisite.{type Player}
@@ -46,7 +45,7 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
     items: entered.copies.items,
     book: ability_book.bag(
       loadout: entered.loadout,
-      level: connection_state.level_of(entered:),
+      level: unit_state.level_of(entered:),
     ),
     world_difficulty: prerequisite.world_difficulty,
   )
@@ -61,6 +60,6 @@ fn formula_level(entered entered: unit_state.State) -> Int {
     )
   {
     Ok(level) if level != 0 -> level
-    Ok(_) | Error(Nil) -> connection_state.level_of(entered:)
+    Ok(_) | Error(Nil) -> unit_state.level_of(entered:)
   }
 }

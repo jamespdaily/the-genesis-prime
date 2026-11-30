@@ -75,6 +75,7 @@ import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
@@ -129,7 +130,7 @@ pub fn foe_taken(
           life: entered.life,
           defence: player_life.defence(
             properties: entered.properties,
-            level: connection_state.level_of(entered:),
+            level: unit_state.level_of(entered:),
             formulas: rating.formulas(tables:),
           ),
           strike: tell,
@@ -155,8 +156,10 @@ pub fn regeneration_due(
   timer timer: TimerId,
 ) -> exchange.Handled(Session) {
   let #(session, effects) =
-    life_effect.life_changed(session:, now:, change: fn(entered) {
-      player_life.timer_fired(life: entered.life, timer:)
+    unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+      life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
+        player_life.timer_fired(life: entered.life, timer:)
+      })
     })
   Continue(session, effects)
 }
@@ -243,8 +246,7 @@ pub fn carried(
                     now:,
                   ),
                 )
-              let #(session, held) =
-                connection_landing.ended_at_death(session:, now:)
+              let #(session, held) = held_changes_ended(session:, now:)
               #(session, list.flatten([written, more, held]), to_the_holocrypt)
             }
             player_life.CombatLeft -> {
@@ -291,9 +293,17 @@ pub fn carried(
               session,
               list.append(
                 written,
-                life_effect.life_effects(session:, now:, entered:, effects: [
-                  effect,
-                ]),
+                unit_host.written(
+                  session:,
+                  now:,
+                  unit: entered,
+                  outs: life_effect.life_effects(
+                    entered:,
+                    rules: unit_host.rules(session:),
+                    now:,
+                    effects: [effect],
+                  ),
+                ).1,
               ),
               to_the_holocrypt,
             )
@@ -301,9 +311,22 @@ pub fn carried(
       }
     })
   let #(session, resource_written) =
-    connection_resource.life_effects(session:, effects:)
+    unit_host.stepped(session:, now:, leaf: fn(entered, _) {
+      connection_resource.life_effects(entered:, effects:)
+    })
   let #(session, fired) = connection_casting.raised(session:, now:)
   #(session, list.flatten([written, resource_written, fired]), to_the_holocrypt)
+}
+
+/// The changes other players' casts hold on the player, ended at its death
+/// (genesis_prime/game/connection/landing `ended_at_death`).
+fn held_changes_ended(
+  session session: Session,
+  now now: Now,
+) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+  unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+    connection_landing.ended_at_death(entered:, rules:, now:)
+  })
 }
 
 /// A blow of a creature on the player, as the cast rule's `blow_taken` carries it: the
@@ -341,10 +364,15 @@ fn blow_carried(
             session,
             list.append(
               own,
-              connection_landing.events_told(
-                entered:,
-                events: cast_proc.blow_events(blow:),
-              ),
+              unit_host.written(
+                session:,
+                now:,
+                unit: entered,
+                outs: connection_landing.events_told(
+                  entered:,
+                  events: cast_proc.blow_events(blow:),
+                ),
+              ).1,
             ),
           )
         }

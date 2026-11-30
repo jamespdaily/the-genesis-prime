@@ -14,6 +14,7 @@ import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/life_effect as connection_life_effect
 import genesis_prime/game/connection/state.{type Session} as connection_state
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/deadline_timer
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
@@ -115,12 +116,17 @@ pub fn carry_out(
     [Lives(effects: decided), ..rest] -> {
       let assert Some(entered) = connection_state.entered_of(session.status)
         as "a life decided while the connection holds a player"
-      let converted =
-        connection_life_effect.life_effects(
+      let #(session, converted) =
+        unit_host.written(
           session:,
           now:,
-          entered:,
-          effects: decided,
+          unit: entered,
+          outs: connection_life_effect.life_effects(
+            entered:,
+            rules: unit_host.rules(session:),
+            now:,
+            effects: decided,
+          ),
         )
       carry_out(
         session:,

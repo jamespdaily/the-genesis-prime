@@ -1,54 +1,47 @@
-//// What a player's life decided, as the connection's effects: the messages to the
+//// What a player's life decided, as the unit's outs: the messages to the
 //// player's own client, the news to the map, the answer told to the creature that
 //// struck it and the start of a fighter's stream (genesis_prime/game/player_life).
 //// The life's fights and its death are carried out by genesis_prime/game/connection/life,
 //// a change of the player's properties by genesis_prime/game/connection/properties;
-//// both turn the life's effects into the connection's here.
+//// both turn the life's effects into the unit's outs here.
 
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/movement as connection_movement
-import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/hit_radius
-import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type Now, CancelTimer, OwnEffect,
-  StartTimer,
-}
+import genesis_prime/step.{type Now}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import gleam/list
-import gleam/option.{None, Some}
 
-/// What player_life decided, as the connection's effects: its own unit's messages
-/// to its client, its news to the map, the answer told to the creature, and the
-/// start of a fighter's stream at the player's place now. The casts' end and the
-/// Holocrypt are `life_carried`'s.
+/// What player_life decided, as the unit's outs: its own unit's messages to its client, its
+/// news to the map, the answer told to the creature, and the start of a fighter's stream at the
+/// player's place now. The casts' end and the Holocrypt are `life_carried`'s.
 pub fn life_effects(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   effects effects: List(player_life.Effect),
-) -> List(Effect(ConnectionEffect(Request))) {
+) -> List(Out) {
   list.flat_map(effects, fn(effect) {
     case effect {
       player_life.ToClient(written:) -> [
-        connection_state.to_client(
-          session,
-          connection_frames.own_unit_frame(entered:, now:, written:),
-        ),
+        out.Write(connection_frames.own_unit_frame(entered:, now:, written:)),
       ]
       player_life.ToViewers(news:) -> [
-        connection_state.broadcast(entered:, news:),
+        out.TellMap(unit_tell.broadcast(entered:, news:)),
       ]
       player_life.Answer(unit_id:, life:, answered:) -> [
-        connection_state.tells_the_creature(
+        out.TellMap(unit_tell.creature(
           entered:,
           unit_id:,
           life:,
           payload: map_message.StrikeAnswered(answered:),
-        ),
+        )),
       ]
       player_life.StreamTo(unit_id:, life:) -> [
         connection_movement.tells_a_fighter_the_place(
@@ -57,15 +50,15 @@ pub fn life_effects(
           place: movement.place(entered.movement),
           seq: entered.move_seq,
           hit_radius: hit_radius.of_playing(
-            tables: session.settings.tables,
+            tables: rules.tables,
             race_id: entered.identity.race_id,
           ),
         ),
       ]
       player_life.StartTimer(timer:, after_ms:) -> [
-        OwnEffect(StartTimer(timer:, after_ms:)),
+        out.StartTimer(timer:, after_ms:),
       ]
-      player_life.CancelTimer(timer:) -> [OwnEffect(CancelTimer(timer:))]
+      player_life.CancelTimer(timer:) -> [out.CancelTimer(timer:)]
       player_life.BlowTaken(..)
       | player_life.CombatLeft
       | player_life.EndCasts
@@ -75,24 +68,16 @@ pub fn life_effects(
   })
 }
 
-/// The session with the player's life changed by `change`, which reads the player as it
-/// stands, and what the life decided carried out (`life_effects`). With no player held in
-/// the world (a save, a leave) the change is dropped.
+/// The unit with its life changed by `change`, which reads the unit as it stands, and what the
+/// life decided carried out (`life_effects`).
 pub fn life_changed(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   change change: fn(unit_state.State) ->
     #(player_life.Life, List(player_life.Effect)),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.held_in_the_world(session) {
-    None -> #(session, [])
-    Some(#(_, entered)) -> {
-      let #(life, effects) = change(entered)
-      let session =
-        connection_state.with_entered(session:, change: fn(entered) {
-          unit_state.State(..entered, life:)
-        })
-      #(session, life_effects(session:, now:, entered:, effects:))
-    }
-  }
+) -> #(unit_state.State, List(Out)) {
+  let #(life, effects) = change(entered)
+  let changed = unit_state.State(..entered, life:)
+  #(changed, life_effects(entered:, rules:, now:, effects:))
 }

@@ -14,13 +14,9 @@ import genesis_prime/game/deadline_timer
 import genesis_prime/game/held_tier
 import genesis_prime/game/level_up
 import genesis_prime/game/link as game_link
-import genesis_prime/game/movement
 import genesis_prime/game/objective
-import genesis_prime/game/player_address
-import genesis_prime/game/player_life
 import genesis_prime/game/projector
 import genesis_prime/game/shortcut_spell
-import genesis_prime/game/shown
 import genesis_prime/game/tutorial.{type Chain}
 import genesis_prime/game/vendor.{type Vendors}
 import genesis_prime/game/world_entry
@@ -40,10 +36,7 @@ import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
-import genesis_prime/shared/unit_facts
-import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news
-import genesis_prime/shared/unit_report
 import genesis_prime/step.{
   type About, type ConnectionEffect, type Effect, type Now, type TimerId, About,
   CancelTimer, LogWarning, OwnEffect, StartTimer, TimerId, WatchId, Write,
@@ -52,13 +45,13 @@ import genesis_prime/store
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/result
 import gleam/set.{type Set}
 
 /// What every game connection is made with, at start.
@@ -170,63 +163,6 @@ pub fn held_plans_of(
     ),
     proxies: session.settings.server_proxies,
   )
-}
-
-/// What the character's rules read of the unit of `entered` at `now`: its picture, its life
-/// and its place (genesis_prime/shared/unit_facts `Facts`).
-pub fn facts_of(
-  entered entered: unit_state.State,
-  now now: Now,
-) -> unit_facts.Facts {
-  shown.facts(
-    picture: entered.shown,
-    life: entered.life,
-    place: movement.place(state: entered.movement),
-    now_ms: now.monotonic_ms,
-  )
-}
-
-/// The facts an event of the unit carries: its life and place, and its units only when the
-/// player's quests count them (`objective.reads_units`), so a position that changes eight times a
-/// second is not a copy of the whole picture each time.
-pub fn event_facts_of(
-  session session: Session,
-  entered entered: unit_state.State,
-  now now: Now,
-) -> unit_facts.Facts {
-  case
-    objective.reads_units(
-      view: entered.copies.quests.view,
-      tables: session.settings.tables,
-    )
-  {
-    True -> facts_of(entered:, now:)
-    False ->
-      unit_facts.Facts(
-        units: dict.new(),
-        life: player_life.own(life: entered.life),
-        place: movement.place(state: entered.movement),
-      )
-  }
-}
-
-/// The session with the unit's `Moved` event left for the character (`Session.to_character`): the
-/// player's position, zone or terrain changed, so a marker or a visit may be reached.
-pub fn moved(session session: Session, now now: Now) -> Session {
-  case entered_of(session.status) {
-    None -> session
-    Some(entered) ->
-      Session(
-        ..session,
-        to_character: list.append(session.to_character, [
-          character_message.Event(
-            from: entered.address,
-            facts: event_facts_of(session:, entered:, now:),
-            event: character_message.Moved,
-          ),
-        ]),
-      )
-  }
 }
 
 /// The quest view of a player in the world the cast and unit rules read quests through
@@ -486,21 +422,6 @@ pub fn misrouted(
   end_for(session:, now:, text: game_link.misrouted_text(inner:))
 }
 
-/// The units that see the player, each with what the player's copy holds of that
-/// viewer (its unit id and the generation of its sight), in the order of their
-/// addresses.
-pub fn sorted_viewers(
-  entered entered: unit_state.State,
-) -> List(#(UnitAddress, player_address.Viewer)) {
-  unit_address.sorted_entries(entered.viewers)
-}
-
-/// The player's level: its unit's stat 10, 1 when it has none.
-pub fn level_of(entered entered: unit_state.State) -> Int {
-  unit_fields.stat(tail: entered.unit.tail, stat_id: unit_fields.level_stat)
-  |> result.unwrap(1)
-}
-
 /// Makes the connection's next ask, after the effects `before`, with the
 /// settings' deadline.
 pub fn ask(
@@ -582,13 +503,7 @@ pub fn broadcast(
   entered entered: unit_state.State,
   news news: unit_news.News,
 ) -> Effect(ConnectionEffect(Request)) {
-  tells_the_map(
-    entered:,
-    request: exchange.TellBroadcast(
-      unit: entered.address,
-      news: unit_news.PeerNews(unit_id: entered.unit_id, news:),
-    ),
-  )
+  tells_the_map(entered:, request: unit_tell.broadcast(entered:, news:))
 }
 
 /// The tell of `landing` to the run of the player's map, for the unit `to`: what the
@@ -600,10 +515,7 @@ pub fn tells_the_landing(
   to to: UnitAddress,
   landing landing: map_message.Landing,
 ) -> Effect(ConnectionEffect(Request)) {
-  tells_the_map(
-    entered:,
-    request: exchange.TellLanding(unit: entered.address, to:, landing:),
-  )
+  tells_the_map(entered:, request: unit_tell.landing(entered:, to:, landing:))
 }
 
 /// The tell of `request` to the run of the player's map, which no answer follows
@@ -632,12 +544,7 @@ pub fn tells_the_creature(
 ) -> Effect(ConnectionEffect(Request)) {
   tells_the_map(
     entered:,
-    request: exchange.TellCreature(
-      from: entered.address,
-      unit_id:,
-      life:,
-      payload:,
-    ),
+    request: unit_tell.creature(entered:, unit_id:, life:, payload:),
   )
 }
 
@@ -730,22 +637,6 @@ pub fn character_rules(
   )
 }
 
-/// The unit with its report counter raised, and the report of the unit of `entered` now: the
-/// place it stands at and the health a save keeps (the Design of #1483, 4.4).
-pub fn unit_report_of(
-  entered entered: unit_state.State,
-) -> #(unit_state.State, unit_report.Report) {
-  let revision = entered.report_seq + 1
-  #(
-    unit_state.State(..entered, report_seq: revision),
-    unit_report.Report(
-      revision:,
-      place: movement.place(state: entered.movement),
-      health: Some(player_life.saved_health(life: entered.life)),
-    ),
-  )
-}
-
 /// The connection waits for the answer to the character's ask, with `within_ms` to be answered,
 /// after the effects `before`: the ask itself is in `character.asking`.
 pub fn asking_character(
@@ -821,7 +712,7 @@ pub fn saving(
   let assert [character_rule.ToUnit(unit_message.ReportNow(request:, ..))] =
     pulled
     as "a save pulls one report"
-  let #(entered, report) = unit_report_of(entered:)
+  let #(entered, report) = unit_state.reported(entered:)
   let #(state, saved) =
     character_rule.step(
       state:,

@@ -60,12 +60,12 @@ import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/level_up as connection_level_up
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/link_host as connection_link_host
-import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{
   type Session, Asked, Entering, InWorld, NoPlayer, NotPlaying, Present, Session,
   Waiting,
 } as connection_state
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/connection/viewers as connection_viewers
 import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/connection/world as connection_world
@@ -88,6 +88,8 @@ import genesis_prime/link/exchange.{
 import genesis_prime/message/create_character
 import genesis_prime/message/world_message
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/player_change
+import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_facts
 import genesis_prime/step.{
   type ConnectionEffect, type ConnectionEvent, type ConnectionInput,
@@ -650,7 +652,7 @@ fn world_unit_intent(
       procs_after_movement(
         now:,
         from: entered.movement,
-        handled: connection_movement.movement_message(
+        handled: unit_host.moving(
           session:,
           now:,
           entered:,
@@ -717,7 +719,11 @@ fn zone_followed(
       now:,
       message: character_message.Event(
         from: entered.address,
-        facts: connection_state.event_facts_of(session:, entered:, now:),
+        facts: unit_state.event_facts_of(
+          entered:,
+          tables: session.settings.tables,
+          now:,
+        ),
         event:,
       ),
     )
@@ -750,7 +756,7 @@ fn world_character_intent(
     Ok(intent) -> {
       // Every character rule is given the units, the player's life and its place as
       // they stand now, never an empty stand-in.
-      let facts = connection_state.facts_of(entered:, now:)
+      let facts = unit_state.facts_of(entered:, now:)
       character_intent(session:, now:, facts:, intent:)
     }
   }
@@ -790,6 +796,32 @@ fn character_intent(
         input: game_link.IntentTaken(intent:),
       )
   }
+}
+
+/// The heal rows another player's connection told this player, taken by the unit.
+fn player_struck(
+  session session: Session,
+  now now: Now,
+  strike strike: strike_tell.PlayerStrike,
+) -> exchange.Handled(Session) {
+  let #(session, effects) =
+    unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+      connection_landing.struck(entered:, rules:, now:, strike:)
+    })
+  Continue(session, effects)
+}
+
+/// A change another player's cast holds on this player, taken by the unit.
+fn player_changed(
+  session session: Session,
+  now now: Now,
+  change change: player_change.PlayerChange,
+) -> exchange.Handled(Session) {
+  let #(session, effects) =
+    unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+      connection_landing.changed(entered:, rules:, now:, change:)
+    })
+  Continue(session, effects)
 }
 
 /// The ids of the client's messages the rule takes: each row of the routing
@@ -901,10 +933,8 @@ fn unit_sent(
           connection_casting.target_taken(session:, now:, entered:, answered:)
         exchange.SentByPlayer(tell:) ->
           case tell {
-            exchange.Strike(strike:) ->
-              connection_landing.struck(session:, now:, entered:, strike:)
-            exchange.Change(change:) ->
-              connection_landing.changed(session:, now:, entered:, change:)
+            exchange.Strike(strike:) -> player_struck(session:, now:, strike:)
+            exchange.Change(change:) -> player_changed(session:, now:, change:)
             exchange.Answer(answered:) ->
               connection_casting.player_taken(
                 session:,
@@ -928,7 +958,11 @@ fn unit_sent(
             now:,
             message: character_message.Event(
               from: entered.address,
-              facts: connection_state.event_facts_of(session:, entered:, now:),
+              facts: unit_state.event_facts_of(
+                entered:,
+                tables: session.settings.tables,
+                now:,
+              ),
               event: character_message.Killed(credit:),
             ),
           )
@@ -1009,7 +1043,9 @@ fn other_timer_fired(
     False, True, _, _, _ -> connection_casting.strike_due(session:, now:)
     False, False, True, _, _ -> {
       let #(session, written) =
-        connection_resource.resource_due(session:, timer:)
+        unit_host.stepped(session:, now:, leaf: fn(entered, _) {
+          connection_resource.timer_fired(entered:, timer:)
+        })
       let #(session, fired) = connection_casting.raised(session:, now:)
       Continue(session, list.append(written, fired))
     }

@@ -18,79 +18,63 @@
 //// is Focus, stat 1
 //// a step that moved the class's slot             ─▶ cast.raised (ResourceMoved), left
 ////                                                    pending for the caller's proc pass
-//// StartTimer, CancelTimer ─▶ the connection's own timers, as the cast rule's are
+//// StartTimer, CancelTimer ─▶ the unit's own timers, as the cast rule's are
 //// ```
 
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/frames as connection_frames
-import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/player_life
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/class_resource
-import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type TimerId, CancelTimer, OwnEffect,
-  StartTimer,
-}
+import genesis_prime/step.{type TimerId}
+import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 import gleam/list
-import gleam/option.{None, Some}
 
-/// The session with the player's resources changed by the rule's step `change`,
-/// and the connection's effects for what the step decided. With no player the
-/// client holds in the world (a save and a leave take no send) nothing changes.
+/// The unit with its resources changed by the rule's step `change`, and the outs for what the
+/// step decided.
 fn stepped(
-  session session: Session,
+  entered entered: unit_state.State,
   change change: fn(class_resource.Resources) ->
     #(class_resource.Resources, List(class_resource.Effect)),
   fired fired: Bool,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.held_in_the_world(session) {
-    None -> #(session, [])
-    Some(#(_, entered)) -> {
-      let #(resources, effects) = change(entered.resources)
-      let slot = class_resource.slot(resources: entered.resources)
-      let moved =
-        cast_state.ResourceMoved(
-          slot:,
-          from: class_resource.value(resources: entered.resources, slot:),
-          to: class_resource.value(resources:, slot:),
-          fired:,
-        )
-      let session =
-        connection_state.with_entered(session:, change: fn(entered) {
-          unit_state.State(
-            ..entered,
-            resources:,
-            cast: cast.raised(cast: entered.cast, facts: [moved]),
-          )
-        })
-      #(session, carried(session:, entered:, effects:))
-    }
-  }
+) -> #(unit_state.State, List(Out)) {
+  let #(resources, effects) = change(entered.resources)
+  let slot = class_resource.slot(resources: entered.resources)
+  let moved =
+    cast_state.ResourceMoved(
+      slot:,
+      from: class_resource.value(resources: entered.resources, slot:),
+      to: class_resource.value(resources:, slot:),
+      fired:,
+    )
+  #(
+    unit_state.State(
+      ..entered,
+      resources:,
+      cast: cast.raised(cast: entered.cast, facts: [moved]),
+    ),
+    carried(entered:, effects:),
+  )
 }
 
-/// The rule's effects as the connection's: a change as 0x935 of the player's own
-/// unit to its own client, and its timers.
+/// The rule's effects as the unit's outs: a change as 0x935 of the player's own unit to its own
+/// client, and its timers.
 fn carried(
-  session session: Session,
   entered entered: unit_state.State,
   effects effects: List(class_resource.Effect),
-) -> List(Effect(ConnectionEffect(Request))) {
+) -> List(Out) {
   list.map(effects, fn(effect) {
     case effect {
       class_resource.Changed(slot:, value:) ->
-        connection_state.to_client(
-          session,
-          connection_frames.resource_frame(
-            unit_id: entered.unit_id,
-            slot:,
-            value:,
-          ),
-        )
+        out.Write(connection_frames.resource_frame(
+          unit_id: entered.unit_id,
+          slot:,
+          value:,
+        ))
       class_resource.StartTimer(timer:, after_ms:) ->
-        OwnEffect(StartTimer(timer:, after_ms:))
-      class_resource.CancelTimer(timer:) -> OwnEffect(CancelTimer(timer:))
+        out.StartTimer(timer:, after_ms:)
+      class_resource.CancelTimer(timer:) -> out.CancelTimer(timer:)
     }
   })
 }
@@ -99,11 +83,11 @@ fn carried(
 /// child, and a child never pays (`cost.pulse_costs` gives a cast with a parent no cost, and a
 /// child starts with nothing reserved), so the move raises its event.
 pub fn paid(
-  session session: Session,
+  entered entered: unit_state.State,
   payments payments: List(class_resource.Payment),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> #(unit_state.State, List(Out)) {
   stepped(
-    session:,
+    entered:,
     change: class_resource.pay(resources: _, payments:),
     fired: False,
   )
@@ -112,40 +96,35 @@ pub fn paid(
 /// The gains a go gives (genesis_prime/game/cast `Gain`); the move raises no event when
 /// `fired` (a fired cast's).
 pub fn gained(
-  session session: Session,
+  entered entered: unit_state.State,
   gains gains: List(class_resource.Gain),
   fired fired: Bool,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  stepped(session:, change: class_resource.gain(resources: _, gains:), fired:)
+) -> #(unit_state.State, List(Out)) {
+  stepped(entered:, change: class_resource.gain(resources: _, gains:), fired:)
 }
 
 /// The player's properties changed: Focus takes the new pool, shares and cost modifier
 /// from the player's properties as they now stand.
 pub fn properties_followed(
-  session session: Session,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.entered_of(session.status) {
-    None -> #(session, [])
-    Some(entered) ->
-      stepped(
-        session:,
-        change: class_resource.properties_followed(
-          resources: _,
-          properties: entered.properties,
-        ),
-        fired: False,
-      )
-  }
+  entered entered: unit_state.State,
+) -> #(unit_state.State, List(Out)) {
+  stepped(
+    entered:,
+    change: class_resource.properties_followed(
+      resources: _,
+      properties: entered.properties,
+    ),
+    fired: False,
+  )
 }
 
-/// A timer of the rule fired. With no player in the world to take it, it is
-/// dropped.
-pub fn resource_due(
-  session session: Session,
+/// A timer of the rule fired, as the unit takes it.
+pub fn timer_fired(
+  entered entered: unit_state.State,
   timer timer: TimerId,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> #(unit_state.State, List(Out)) {
   stepped(
-    session:,
+    entered:,
     change: class_resource.timer_fired(resources: _, timer:),
     fired: False,
   )
@@ -155,14 +134,14 @@ pub fn resource_due(
 /// order player_life gave them: the death and the coming back (0x88c) and the
 /// combat flag (0x89a) the player's own client is written.
 pub fn life_effects(
-  session session: Session,
+  entered entered: unit_state.State,
   effects effects: List(player_life.Effect),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  list.fold(effects, #(session, []), fn(so_far, effect) {
-    let #(session, written) = so_far
+) -> #(unit_state.State, List(Out)) {
+  list.fold(effects, #(entered, []), fn(so_far, effect) {
+    let #(entered, written) = so_far
     let apply = fn(change) {
-      let #(session, more) = stepped(session:, change:, fired: False)
-      #(session, list.append(written, more))
+      let #(entered, more) = stepped(entered:, change:, fired: False)
+      #(entered, list.append(written, more))
     }
     case effect {
       player_life.ToClient(written:) ->
@@ -199,12 +178,8 @@ pub fn life_effects(
 }
 
 /// The player leaves its stay in the world: the rule's timers are cancelled.
-pub fn left(
-  session session: Session,
-  entered entered: unit_state.State,
-) -> List(Effect(ConnectionEffect(Request))) {
+pub fn left(entered entered: unit_state.State) -> List(Out) {
   carried(
-    session:,
     entered:,
     effects: class_resource.left(resources: entered.resources).1,
   )

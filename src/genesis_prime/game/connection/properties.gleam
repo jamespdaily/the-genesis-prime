@@ -44,34 +44,37 @@
 ////   refill factor; a pool is kept and capped at a lowered maximum, which the player's
 ////   client is told, and a raised maximum starts the timer that fills it
 ////   (`class_resource.properties_followed`).
-//// - **A player not held in the world** (a save, a leave) takes no change: its
-////   properties go with its `unit/state.State`.
+//// - **A player not held in the world** (a save, a leave) takes no change: the host runs the
+////   rule on the unit it holds (genesis_prime/game/connection/unit_host `stepped`).
 
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/player_life
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
-import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
+import genesis_prime/step.{type Now}
 import genesis_prime/table/id.{type UnitProperty2Id}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 
 /// A modifier of the player's own spell starts (genesis_prime/game/cast
 /// `CasterChangeStarts`).
 pub fn started(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   source source: unit_properties.Source,
   modifier modifier: unit_properties.Modifier,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> #(unit_state.State, List(Out)) {
   changed(
-    session:,
+    entered:,
+    rules:,
     now:,
     change: unit_properties.apply(properties: _, source:, modifier:),
     follow: player_life.properties_changed,
@@ -84,46 +87,42 @@ pub fn started(
 /// an armor above a lowered maximum until the next 0x938
 /// (`opcode.0x938.interrupt_armor`).
 pub fn ended(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   source source: unit_properties.Source,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.held_in_the_world(session) {
-    None -> #(session, [])
-    Some(#(_, entered)) -> {
-      let #(properties, entries) =
-        unit_properties.remove(properties: entered.properties, source:)
-      let #(session, armor) =
-        life_effect.life_changed(session:, now:, change: fn(entered) {
-          player_life.armor_followed(life: entered.life, properties:)
-        })
-      let assert Some(entered) = connection_state.entered_of(session.status)
-        as "the player is still held in the world: only its life changed"
-      let #(session, lowered) =
-        changed_to(
-          session:,
-          now:,
-          entered:,
-          properties:,
-          entries:,
-          follow: player_life.properties_changed,
-        )
-      #(session, list.append(armor, lowered))
-    }
-  }
+) -> #(unit_state.State, List(Out)) {
+  let #(properties, entries) =
+    unit_properties.remove(properties: entered.properties, source:)
+  let #(entered, armor) =
+    life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
+      player_life.armor_followed(life: entered.life, properties:)
+    })
+  let #(entered, lowered) =
+    changed_to(
+      entered:,
+      rules:,
+      now:,
+      properties:,
+      entries:,
+      follow: player_life.properties_changed,
+    )
+  #(entered, list.append(armor, lowered))
 }
 
 /// The gear of the player's worn items changes the bases of its properties (an equip, an
 /// unequip, a swap, a delete or a level-up): the same told entries and life changes as a
 /// modifier's.
 pub fn rebased(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   bases bases: List(#(UnitProperty2Id, Float)),
   shield shield: Option(item_property.Shield),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> #(unit_state.State, List(Out)) {
   changed(
-    session:,
+    entered:,
+    rules:,
     now:,
     change: unit_properties.rebased(properties: _, bases:),
     follow: fn(life, properties) {
@@ -132,56 +131,45 @@ pub fn rebased(
   )
 }
 
-/// The session with the properties changed by `change`, and for the entries it
-/// reports: the life taken to the new values by `follow`, 0x93a to the player's client
-/// and the news to each viewer, then what the life writes. The player's `unit/state.State` is
-/// updated once.
+/// The unit with the properties changed by `change`, and for the entries it reports: the life
+/// taken to the new values by `follow`, 0x93a to the player's client and the news to each
+/// viewer, then what the life writes.
 fn changed(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   change change: fn(unit_properties.Properties) ->
     #(unit_properties.Properties, List(unit_properties.Changed)),
   follow follow: fn(player_life.Life, unit_properties.Properties) ->
     #(player_life.Life, List(player_life.Effect)),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.held_in_the_world(session) {
-    None -> #(session, [])
-    Some(#(_, entered)) -> {
-      let #(properties, entries) = change(entered.properties)
-      changed_to(session:, now:, entered:, properties:, entries:, follow:)
-    }
-  }
+) -> #(unit_state.State, List(Out)) {
+  let #(properties, entries) = change(entered.properties)
+  changed_to(entered:, rules:, now:, properties:, entries:, follow:)
 }
 
-/// The player's `entered` with its properties now `properties`, which changed the
-/// `entries`: held as they are when none changed, else the life taken to the new values by
-/// `follow` and everything told.
+/// The unit `entered` with its properties now `properties`, which changed the `entries`: held
+/// as they are when none changed, else the life taken to the new values by `follow` and
+/// everything told.
 fn changed_to(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   properties properties: unit_properties.Properties,
   entries entries: List(unit_properties.Changed),
   follow follow: fn(player_life.Life, unit_properties.Properties) ->
     #(player_life.Life, List(player_life.Effect)),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> #(unit_state.State, List(Out)) {
   case entries {
-    [] -> #(
-      connection_state.with_entered(session:, change: fn(entered) {
-        unit_state.State(..entered, properties:)
-      }),
-      [],
-    )
+    [] -> #(unit_state.State(..entered, properties:), [])
     [_, ..] -> {
       let #(life, life_effects) = follow(entered.life, properties)
       let updated = unit_state.State(..entered, properties:, life:)
-      let session =
-        connection_state.with_entered(session:, change: fn(_) { updated })
-      let #(session, focus) = connection_resource.properties_followed(session:)
+      let #(followed, focus) =
+        connection_resource.properties_followed(entered: updated)
       #(
-        session,
+        followed,
         list.append(
-          told(session:, now:, entered: updated, entries:, life_effects:),
+          told(entered: updated, rules:, now:, entries:, life_effects:),
           focus,
         ),
       )
@@ -192,29 +180,26 @@ fn changed_to(
 /// 0x93a to the player's client and the news to the map, the same entries, then what
 /// the life writes for its new maxima and regeneration.
 fn told(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   entries entries: List(unit_properties.Changed),
   life_effects life_effects: List(player_life.Effect),
-) -> List(Effect(ConnectionEffect(Request))) {
+) -> List(Out) {
   let sent = unit_properties.entries(changed: entries)
   list.flatten([
     [
-      connection_state.to_client(
-        session,
-        connection_frames.properties_changed_frame(
-          unit_id: entered.unit_id,
-          properties: sent,
-        ),
-      ),
+      out.Write(connection_frames.properties_changed_frame(
+        unit_id: entered.unit_id,
+        properties: sent,
+      )),
     ],
     [
-      connection_state.broadcast(
+      out.TellMap(unit_tell.broadcast(
         entered:,
         news: unit_news.PropertiesChanged(properties: sent),
-      ),
+      )),
     ],
-    life_effect.life_effects(session:, now:, entered:, effects: life_effects),
+    life_effect.life_effects(entered:, rules:, now:, effects: life_effects),
   ])
 }

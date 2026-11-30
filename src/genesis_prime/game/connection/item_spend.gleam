@@ -98,7 +98,7 @@ pub fn pressed(
           from: entered.address,
           ref:,
           item_guid: item.item_guid,
-          facts: connection_state.facts_of(entered:, now:),
+          facts: unit_state.facts_of(entered:, now:),
         ),
       )
       |> client_connection.prepended(effects: written)

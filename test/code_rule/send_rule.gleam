@@ -153,9 +153,9 @@ const relay_path = "src/genesis_prime/world_map/relay.gleam"
 
 const message_path = "src/genesis_prime/map/message.gleam"
 
-const mover = "src/genesis_prime/game/connection/movement.gleam"
+const mover = "src/genesis_prime/game/connection/unit_host.gleam"
 
-const mover_function = "sends_the_move_to_the_viewers"
+const mover_function = "effect_of"
 
 const unit_news = "src/genesis_prime/shared/unit_news.gleam"
 
@@ -871,7 +871,7 @@ pub const copy_readers = [
   #(viewers_module, "viewer_unseen"),
   #(viewers_module, "unit_departed"),
   #(viewers_module, "viewers_changed"),
-  #("src/genesis_prime/game/connection/state.gleam", "sorted_viewers"),
+  #("src/genesis_prime/unit/state.gleam", "sorted_viewers"),
   #("src/genesis_prime/game/connection/casting.gleam", "caster_of"),
   #("src/genesis_prime/game/connection/casting.gleam", "attacker_of"),
   #("src/genesis_prime/game/connection/landing.gleam", "changed"),

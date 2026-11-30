@@ -99,6 +99,7 @@ import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/heal_split
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/interaction
@@ -573,6 +574,19 @@ fn link_of(
   }
 }
 
+/// The player placed at the landing of the projector `creature_id` after its cast went, and what
+/// is written for it (genesis_prime/game/connection/projector).
+fn projector_moved(
+  session session: Session,
+  now now: Now,
+  creature_id creature_id: Creature2Id,
+  link link: activate.Link,
+) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+  unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+    connection_projector.moved(entered:, rules:, now:, creature_id:, link:)
+  })
+}
+
 /// Whether the player's quest log opens the link of the creature a go used, as the press
 /// saw it (`link_of`).
 fn projector_link(
@@ -934,7 +948,7 @@ pub fn caster_of(
   entered entered: unit_state.State,
 ) -> cast_state.Caster {
   let life = entered.life
-  let level = connection_state.level_of(entered:)
+  let level = unit_state.level_of(entered:)
   cast_state.Caster(
     unit_id: entered.unit_id,
     place: movement.place(entered.movement),
@@ -994,7 +1008,7 @@ fn stats_of(
   tables tables: table_store.Tables,
   entered entered: unit_state.State,
 ) -> damage.Attacker {
-  let level = connection_state.level_of(entered:)
+  let level = unit_state.level_of(entered:)
   damage.attacker_of(
     properties: entered.properties,
     level:,
@@ -1494,7 +1508,7 @@ fn carried_out(
             let #(session, counted) =
               connection_objective.used(session:, now:, target:, event:)
             let #(session, moved) =
-              connection_projector.moved(
+              projector_moved(
                 session:,
                 now:,
                 creature_id: target.creature_id,
@@ -1531,32 +1545,47 @@ fn carried_out(
         )
       cast_state.QuestAdvanced(..), None -> #(session, [])
       cast_state.Pay(payments:), _ ->
-        connection_resource.paid(session:, payments:)
+        unit_host.stepped(session:, now:, leaf: fn(entered, _) {
+          connection_resource.paid(entered:, payments:)
+        })
       cast_state.Gain(gains:, fired:), _ ->
-        connection_resource.gained(session:, gains:, fired:)
+        unit_host.stepped(session:, now:, leaf: fn(entered, _) {
+          connection_resource.gained(entered:, gains:, fired:)
+        })
       cast_state.CasterChangeStarts(
         source:,
         change: cast_state.HeldChange(change:),
       ),
         _
       ->
-        connection_landing.started(
-          session:,
-          now:,
-          source:,
-          change: player_change.Applies(change:),
-        )
+        unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+          connection_landing.started(
+            entered:,
+            rules:,
+            now:,
+            source:,
+            change: player_change.Applies(change:),
+          )
+        })
       cast_state.CasterChangeStarts(
         change: cast_state.Heal(vital:, amount:),
         ..,
       ),
         _
-      -> connection_healing.healed(session:, now:, vital:, amount:)
+      ->
+        unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+          connection_healing.healed(entered:, rules:, now:, vital:, amount:)
+        })
       cast_state.CasterChangeStarts(source:, change: cast_state.Look(disguise:)),
         _
-      -> connection_look.started(session:, source:, disguise:)
+      ->
+        unit_host.stepped(session:, now:, leaf: fn(entered, _) {
+          connection_look.started(entered:, source:, disguise:)
+        })
       cast_state.CasterChangeEnds(source:), _ ->
-        connection_landing.ended(session:, now:, source:)
+        unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+          connection_landing.ended(entered:, rules:, now:, source:)
+        })
       cast_state.OtherPlayerChangeStarts(
         address:,
         source:,

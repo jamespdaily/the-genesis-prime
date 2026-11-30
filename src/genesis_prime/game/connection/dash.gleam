@@ -8,6 +8,7 @@
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state.{type Session} as connection_state
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/dash
 import genesis_prime/game/player_life
 import genesis_prime/link/exchange.{Continue}
@@ -33,7 +34,10 @@ pub fn take_message(
     )
   {
     Ok(dash.Pays(payments:)) -> {
-      let #(session, written) = connection_resource.paid(session:, payments:)
+      let #(session, written) =
+        unit_host.stepped(session:, now:, leaf: fn(entered, _) {
+          connection_resource.paid(entered:, payments:)
+        })
       Continue(session, written)
     }
     Ok(dash.Dropped(reason:)) ->

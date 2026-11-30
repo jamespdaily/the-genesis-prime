@@ -20,96 +20,74 @@
 ////   link opens, and the move is of the press that was offered.
 
 import genesis_prime/game/connection/movement as connection_movement
-import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/in_world_move
 import genesis_prime/game/player_life
 import genesis_prime/game/projector
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange.{type Request}
+import genesis_prime/link/exchange
 import genesis_prime/shared/activate.{type Link}
 import genesis_prime/shared/hit_radius
-import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
+import genesis_prime/step.{type Now}
 import genesis_prime/table/id.{type Creature2Id}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
 import gleam/list
-import gleam/option.{None, Some}
 
-/// The session and what is written after the cast of the creature `creature_id` went, with
-/// the link its objective had at the press (`link`): the player placed at the creature's
-/// landing for the player's faction when the projector is offered, or the session as it is.
+/// The unit and what is written after the cast of the creature `creature_id` went, with the
+/// link its objective had at the press (`link`): the player placed at the creature's landing for
+/// the player's faction when the projector is offered, or the unit as it is.
 pub fn moved(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   creature_id creature_id: Creature2Id,
   link link: Link,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.entered_of(session.status) {
-    None -> #(session, [])
-    Some(entered) ->
-      case
-        projector.landing(
-          landings: session.settings.projector_landings,
-          creature_id:,
-          faction_id: entered.unit.tail.faction_id,
-          link:,
-        )
-      {
-        Error(projector.NotAProjector) | Error(projector.NotOffered(..)) -> #(
-          session,
-          [],
-        )
-        Ok(place) -> placed_at(session:, now:, place:)
-      }
+) -> #(unit_state.State, List(Out)) {
+  case
+    projector.landing(
+      landings: rules.projector_landings,
+      creature_id:,
+      faction_id: entered.unit.tail.faction_id,
+      link:,
+    )
+  {
+    Error(projector.NotAProjector) | Error(projector.NotOffered(..)) -> #(
+      entered,
+      [],
+    )
+    Ok(place) -> placed_at(entered:, rules:, now:, place:)
   }
 }
 
-/// The session with the player placed at `place`, and what is written for it: the client's
-/// placement frames, the tell of the move to the player's map, the move to each viewer and
-/// the place to each creature fighting the player. A connection with no player in the world
-/// writes nothing.
+/// The unit placed at `place`, and what is written for it: the client's placement frames, the
+/// tell of the move to the player's map, the move to each viewer and the place to each creature
+/// fighting the player.
 pub fn placed_at(
-  session session: Session,
-  now now: Now,
-  place place: Place,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.entered_of(session.status) {
-    None -> #(session, [])
-    Some(entered) -> placed(session:, now:, entered:, place:)
-  }
-}
-
-fn placed(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   place place: Place,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> #(unit_state.State, List(Out)) {
   let echo_value = entered.move_seq + 1
   let #(placed, frames) =
     in_world_move.begin(entered:, place:, echo_value:, now:)
   let placed = unit_state.State(..placed, move_seq: echo_value)
-  let session =
-    connection_state.with_entered(session:, change: fn(_) { placed })
   let hit_radius =
     hit_radius.of_playing(
-      tables: session.settings.tables,
+      tables: rules.tables,
       race_id: placed.identity.race_id,
     )
   #(
-    session,
+    placed,
     list.flatten([
-      list.map(frames, fn(inner) {
-        connection_state.to_client(session:, inner:)
-      }),
+      list.map(frames, out.Write),
       [
-        connection_state.tells_the_map(
-          entered: placed,
-          request: exchange.TellMoved(
-            unit: placed.address,
-            place:,
-            seq: echo_value,
-          ),
-        ),
+        out.TellMap(exchange.TellMoved(
+          unit: placed.address,
+          place:,
+          seq: echo_value,
+        )),
       ],
       connection_movement.sends_the_move_to_the_viewers(
         entered: placed,

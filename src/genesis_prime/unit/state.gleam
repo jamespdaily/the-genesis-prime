@@ -30,6 +30,7 @@ import genesis_prime/game/copies
 import genesis_prime/game/held_changes
 import genesis_prime/game/move_stamp
 import genesis_prime/game/movement
+import genesis_prime/game/objective
 import genesis_prime/game/player_address
 import genesis_prime/game/player_life
 import genesis_prime/game/shown
@@ -41,8 +42,13 @@ import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look
+import genesis_prime/shared/unit_facts
+import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties
+import genesis_prime/shared/unit_report
+import genesis_prime/step.{type Now}
 import genesis_prime/table/id.{type PrerequisiteId}
+import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message.{
   type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
 }
@@ -50,7 +56,8 @@ import genesis_prime/unit/readiness.{type Readiness}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
 
 /// A player's unit in the world: the one process's state, which is one stay.
@@ -188,5 +195,64 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     strike: strike.new(),
     hidden: start.hidden,
     departing: None,
+  )
+}
+
+/// The units that see the player, each with what the player's copy holds of that
+/// viewer (its unit id and the generation of its sight), in the order of their
+/// addresses.
+pub fn sorted_viewers(
+  entered entered: State,
+) -> List(#(UnitAddress, player_address.Viewer)) {
+  unit_address.sorted_entries(entered.viewers)
+}
+
+/// The unit's level: its stat 10, 1 when it has none.
+pub fn level_of(entered entered: State) -> Int {
+  unit_fields.stat(tail: entered.unit.tail, stat_id: unit_fields.level_stat)
+  |> result.unwrap(1)
+}
+
+/// What the character's rules read of the unit at `now`: its picture, its life and its place
+/// (genesis_prime/shared/unit_facts `Facts`).
+pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
+  shown.facts(
+    picture: entered.shown,
+    life: entered.life,
+    place: movement.place(state: entered.movement),
+    now_ms: now.monotonic_ms,
+  )
+}
+
+/// The facts an event of the unit carries: its life and place, and its units only when the
+/// player's quests count them (`objective.reads_units`), so a position that changes eight times a
+/// second is not a copy of the whole picture each time.
+pub fn event_facts_of(
+  entered entered: State,
+  tables tables: table_store.Tables,
+  now now: Now,
+) -> unit_facts.Facts {
+  case objective.reads_units(view: entered.copies.quests.view, tables: tables) {
+    True -> facts_of(entered:, now:)
+    False ->
+      unit_facts.Facts(
+        units: dict.new(),
+        life: player_life.own(life: entered.life),
+        place: movement.place(state: entered.movement),
+      )
+  }
+}
+
+/// The unit with its report counter raised, and the report of the unit now: the place it stands
+/// at and the health a save keeps (the Design of #1483, 4.4).
+pub fn reported(entered entered: State) -> #(State, unit_report.Report) {
+  let revision = entered.report_seq + 1
+  #(
+    State(..entered, report_seq: revision),
+    unit_report.Report(
+      revision:,
+      place: movement.place(state: entered.movement),
+      health: Some(player_life.saved_health(life: entered.life)),
+    ),
   )
 }

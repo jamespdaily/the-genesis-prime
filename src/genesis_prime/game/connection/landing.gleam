@@ -33,69 +33,79 @@ import genesis_prime/game/connection/absorption as connection_absorption
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/look as connection_look
 import genesis_prime/game/connection/properties as connection_properties
-import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/held_changes
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/gap
-import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/player_change
 import genesis_prime/shared/proc_event
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
-import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
+import genesis_prime/step.{type Now}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/dict
 import gleam/list
-import gleam/option.{None, Some}
 
 /// The heal rows of `strike` applied to the player `entered`, and the answer told to
 /// the caster's unit, before the player's own news.
 pub fn struck(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   strike strike: strike_tell.PlayerStrike,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   let #(life, outcome, effects) =
     player_life.heals_taken(
       life: entered.life,
       properties: entered.properties,
       strike:,
     )
-  let #(session, news) =
-    life_effect.life_changed(session:, now:, change: fn(_) { #(life, effects) })
-  let answer: Effect(ConnectionEffect(Request)) =
-    connection_state.tells_the_landing(
+  let #(entered, news) =
+    life_effect.life_changed(entered:, rules:, now:, change: fn(_) {
+      #(life, effects)
+    })
+  let answer =
+    out.TellMap(unit_tell.landing(
       entered:,
       to: strike.from,
       landing: map_message.HealAnswer(answered: strike_tell.PlayerAnswered(
         key: strike.key,
         outcome:,
       )),
-    )
-  Continue(session, [answer, ..news])
+    ))
+  #(entered, [answer, ..news])
 }
 
 /// The change `change` of `source` put on the player, as the player's own cast's change of
 /// that kind is: a property modifier by the properties' function, an absorb pool by the
 /// life's.
 pub fn started(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   source source: unit_properties.Source,
   change change: player_change.Told,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> #(unit_state.State, List(Out)) {
   case change {
     player_change.Applies(change: player_change.Property(modifier:)) ->
-      connection_properties.started(session:, now:, source:, modifier:)
+      connection_properties.started(entered:, rules:, now:, source:, modifier:)
     player_change.Applies(change: player_change.Absorb(amount:, mask:)) ->
-      connection_absorption.started(session:, now:, source:, amount:, mask:)
-    player_change.Awaits(..) -> #(session, [])
+      connection_absorption.started(
+        entered:,
+        rules:,
+        now:,
+        source:,
+        amount:,
+        mask:,
+      )
+    player_change.Awaits(..) -> #(entered, [])
   }
 }
 
@@ -103,16 +113,17 @@ pub fn started(
 /// its absorb pool, each by the function the player's own cast's end uses, which ignores
 /// a source it does not hold.
 pub fn ended(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   source source: unit_properties.Source,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  let #(session, properties) =
-    connection_properties.ended(session:, now:, source:)
-  let #(session, look) = connection_look.ended(session:, source:)
-  let #(session, absorption) =
-    connection_absorption.ended(session:, now:, source:)
-  #(session, list.flatten([properties, look, absorption]))
+) -> #(unit_state.State, List(Out)) {
+  let #(entered, properties) =
+    connection_properties.ended(entered:, rules:, now:, source:)
+  let #(entered, look) = connection_look.ended(entered:, source:)
+  let #(entered, absorption) =
+    connection_absorption.ended(entered:, rules:, now:, source:)
+  #(entered, list.flatten([properties, look, absorption]))
 }
 
 /// What a caster's connection told the player (`PlayerTell.Change`). A start is taken
@@ -120,11 +131,11 @@ pub fn ended(
 /// from the caster that holds the source. A went is taken only from the caster that holds
 /// a source of the cast, and starts the cast for the viewers (`cast_went`).
 pub fn changed(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   change change: player_change.PlayerChange,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   case change {
     player_change.PlayerChangeStarts(
       from:,
@@ -139,49 +150,49 @@ pub fn changed(
         dict.get(entered.viewers, from)
       {
         player_life.Alive, Ok(viewer) -> {
-          let #(session, effects) = started(session:, now:, source:, change:)
-          let session =
-            connection_state.with_entered(session:, change: fn(entered) {
-              let #(held, _) =
-                held_changes.started(
-                  held: entered.held,
-                  by: from,
-                  unit_id: viewer.unit_id,
-                  source:,
-                  sight:,
-                  spell4_id:,
-                  effect:,
-                  trigger: held_changes.trigger_of(told: change),
-                )
-              unit_state.State(..entered, held:)
-            })
-          Continue(session, effects)
+          let #(started, effects) =
+            started(entered:, rules:, now:, source:, change:)
+          let #(held, _) =
+            held_changes.started(
+              held: started.held,
+              by: from,
+              unit_id: viewer.unit_id,
+              source:,
+              sight:,
+              spell4_id:,
+              effect:,
+              trigger: held_changes.trigger_of(told: change),
+            )
+          #(unit_state.State(..started, held:), effects)
         }
-        player_life.Alive, Error(Nil) | player_life.Dead, _ ->
-          Continue(session, [])
+        player_life.Alive, Error(Nil) | player_life.Dead, _ -> #(entered, [])
       }
     player_change.PlayerChangeEnds(from:, source:) ->
       case held_changes.released(held: entered.held, source:) {
         Ok(#(held, by)) if by == from -> {
-          let session =
-            connection_state.with_entered(session:, change: fn(entered) {
-              unit_state.State(..entered, held:)
-            })
-          let #(session, effects) = ended(session:, now:, source:)
-          let #(session, finished) = orphans_finished(session:)
-          Continue(
-            session,
+          let #(entered, effects) =
+            ended(
+              entered: unit_state.State(..entered, held:),
+              rules:,
+              now:,
+              source:,
+            )
+          let #(entered, finished) = orphans_finished(entered:)
+          #(
+            entered,
             list.flatten([
               effects,
               finished,
-              viewers_told_ended(session:, sources: [source]),
+              viewers_told_ended(entered:, sources: [source]),
             ]),
           )
         }
-        Ok(_) | Error(Nil) -> Continue(session, [])
+        Ok(_) | Error(Nil) -> #(entered, [])
       }
-    player_change.PlayerCastWent(from:, cast_id:) ->
-      cast_went(session:, now:, entered:, from:, cast_id:)
+    player_change.PlayerCastWent(from:, cast_id:) -> #(
+      entered,
+      cast_went(entered:, now:, from:, cast_id:),
+    )
   }
 }
 
@@ -190,15 +201,14 @@ pub fn changed(
 /// holds of the cast, for the map to relay to its viewers. The ledger
 /// is the whole guard: a dead player holds nothing (`ended_at_death`).
 fn cast_went(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  now now: Now,
   from from: UnitAddress,
   cast_id cast_id: Int,
-) -> exchange.Handled(Session) {
+) -> List(Out) {
   use <- bool.guard(
     when: !held_changes.holds_cast_from(held: entered.held, cast_id:, by: from),
-    return: Continue(session, []),
+    return: [],
   )
   case
     list.find(
@@ -217,14 +227,14 @@ fn cast_went(
           place: movement.place(entered.movement),
           now_ms: now.monotonic_ms,
         )
-      Continue(session, [
-        connection_state.broadcast(
+      [
+        out.TellMap(unit_tell.broadcast(
           entered:,
           news: unit_news.HeldCastStarted(start:, go:),
-        ),
-      ])
+        )),
+      ]
     }
-    Error(Nil) -> Continue(session, [])
+    Error(Nil) -> []
   }
 }
 
@@ -232,11 +242,12 @@ fn cast_went(
 /// `by` that ends with its caster's sight is taken off, in the order they started; a
 /// source of a spell that outlives sight stays.
 pub fn caster_unseen(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   by by: UnitAddress,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  released_ended(session:, now:, release: held_changes.released_unseen(
+) -> #(unit_state.State, List(Out)) {
+  released_ended(entered:, rules:, now:, release: held_changes.released_unseen(
     held: _,
     by:,
   ))
@@ -245,14 +256,17 @@ pub fn caster_unseen(
 /// The unit `unit_id` is gone (the map's `Gone`): each source whose caster it is is taken
 /// off, in the order they started, whether or not its spell outlives sight.
 pub fn caster_removed(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   unit_id unit_id: Int,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  released_ended(session:, now:, release: held_changes.released_with_unit(
-    held: _,
-    unit_id:,
-  ))
+) -> #(unit_state.State, List(Out)) {
+  released_ended(
+    entered:,
+    rules:,
+    now:,
+    release: held_changes.released_with_unit(held: _, unit_id:),
+  )
 }
 
 /// What the player tells the casters of Proc rows it holds, for a creature's blow that raised
@@ -262,7 +276,7 @@ pub fn caster_removed(
 pub fn events_told(
   entered entered: unit_state.State,
   events events: List(proc_event.Event),
-) -> List(Effect(ConnectionEffect(Request))) {
+) -> List(Out) {
   use <- bool.guard(
     when: player_life.state(life: entered.life) != player_life.Alive,
     return: [],
@@ -273,14 +287,16 @@ pub fn events_told(
       list.filter(events, fn(event) { list.contains(triggers, event.trigger) })
     case dict.get(entered.viewers, caster), waited_for {
       Ok(_), [_, ..] ->
-        Ok(connection_state.tells_the_landing(
-          entered:,
-          to: caster,
-          landing: map_message.AllyEvent(event: strike_tell.PlayerEvent(
-            unit_id: entered.unit_id,
-            events: waited_for,
+        Ok(
+          out.TellMap(unit_tell.landing(
+            entered:,
+            to: caster,
+            landing: map_message.AllyEvent(event: strike_tell.PlayerEvent(
+              unit_id: entered.unit_id,
+              events: waited_for,
+            )),
           )),
-        ))
+        )
       Ok(_), [] | Error(Nil), _ -> Error(Nil)
     }
   })
@@ -289,45 +305,42 @@ pub fn events_told(
 /// The player has died: every source it holds from other players is taken off, in the
 /// order they started.
 pub fn ended_at_death(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  released_ended(session:, now:, release: fn(held) {
+) -> #(unit_state.State, List(Out)) {
+  released_ended(entered:, rules:, now:, release: fn(held) {
     #(held_changes.new(), held_changes.all(held:))
   })
 }
 
 fn released_ended(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   release release: fn(held_changes.Held) ->
     #(held_changes.Held, List(unit_properties.Source)),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.entered_of(session.status) {
-    None -> #(session, [])
-    Some(entered) -> {
-      let #(held, sources) = release(entered.held)
-      let session =
-        connection_state.with_entered(session:, change: fn(entered) {
-          unit_state.State(..entered, held:)
-        })
-      let #(session, effects) =
-        list.fold(sources, #(session, []), fn(so_far, source) {
-          let #(session, done) = so_far
-          let #(session, more) = ended(session:, now:, source:)
-          #(session, list.append(done, more))
-        })
-      let #(session, finished) = orphans_finished(session:)
-      #(
-        session,
-        list.flatten([
-          effects,
-          finished,
-          viewers_told_ended(session:, sources:),
-        ]),
-      )
-    }
-  }
+) -> #(unit_state.State, List(Out)) {
+  let #(held, sources) = release(entered.held)
+  let #(entered, effects) =
+    list.fold(
+      sources,
+      #(unit_state.State(..entered, held:), []),
+      fn(so_far, source) {
+        let #(entered, done) = so_far
+        let #(entered, more) = ended(entered:, rules:, now:, source:)
+        #(entered, list.append(done, more))
+      },
+    )
+  let #(entered, finished) = orphans_finished(entered:)
+  #(
+    entered,
+    list.flatten([
+      effects,
+      finished,
+      viewers_told_ended(entered:, sources:),
+    ]),
+  )
 }
 
 /// The tell of `HeldCastEnded` to the map for each cast of `sources` of
@@ -335,22 +348,18 @@ fn released_ended(
 /// player's own client: the viewers that were listed the cast by the player's create and
 /// not told it by its caster end it themselves (genesis_prime/game/connection/viewers).
 fn viewers_told_ended(
-  session session: Session,
+  entered entered: unit_state.State,
   sources sources: List(unit_properties.Source),
-) -> List(Effect(ConnectionEffect(Request))) {
-  case connection_state.entered_of(session.status) {
-    None -> []
-    Some(entered) ->
-      list.map(
-        held_changes.casts_left(held: entered.held, released: sources),
-        fn(cast_id) {
-          connection_state.broadcast(
-            entered:,
-            news: unit_news.HeldCastEnded(cast_id:),
-          )
-        },
-      )
-  }
+) -> List(Out) {
+  list.map(
+    held_changes.casts_left(held: entered.held, released: sources),
+    fn(cast_id) {
+      out.TellMap(unit_tell.broadcast(
+        entered:,
+        news: unit_news.HeldCastEnded(cast_id:),
+      ))
+    },
+  )
 }
 
 /// The 0x7fe of each cast the client holds with no caster (`client_casts.orphans`) of
@@ -358,38 +367,26 @@ fn viewers_told_ended(
 /// the source that ended last: with the caster's unit removed, no frame of the caster
 /// reaches the client, so the player's connection ends the cast (`cast.target_node_end`).
 fn orphans_finished(
-  session session: Session,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.entered_of(session.status) {
-    None -> #(session, [])
-    Some(entered) -> {
-      let done =
-        held_changes.casts_without_source(
-          held: entered.held,
-          cast_ids: client_casts.orphans(casts: entered.client_casts),
-        )
-      use <- bool.guard(when: done == [], return: #(session, []))
-      let session =
-        connection_state.with_entered(session:, change: fn(entered) {
-          unit_state.State(
-            ..entered,
-            client_casts: client_casts.orphans_ended(
-              casts: entered.client_casts,
-              cast_ids: done,
-            ),
-          )
-        })
-      #(
-        session,
-        list.map(done, fn(cast_id) {
-          connection_state.to_client(
-            session,
-            cast_frame.finished_frame(cast_id:),
-          )
-        }),
-      )
-    }
-  }
+  entered entered: unit_state.State,
+) -> #(unit_state.State, List(Out)) {
+  let done =
+    held_changes.casts_without_source(
+      held: entered.held,
+      cast_ids: client_casts.orphans(casts: entered.client_casts),
+    )
+  use <- bool.guard(when: done == [], return: #(entered, []))
+  #(
+    unit_state.State(
+      ..entered,
+      client_casts: client_casts.orphans_ended(
+        casts: entered.client_casts,
+        cast_ids: done,
+      ),
+    ),
+    list.map(done, fn(cast_id) {
+      out.Write(cast_frame.finished_frame(cast_id:))
+    }),
+  )
 }
 
 /// What a change or a heal told by another player does not do that the player's own does.

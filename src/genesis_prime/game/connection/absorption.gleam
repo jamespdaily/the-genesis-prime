@@ -22,27 +22,29 @@
 ////   when it is used up, at its end and at the player's death.
 //// - **A pool that moves nothing** (a dead player, an amount of 0, an end for a source not
 ////   held) writes nothing (genesis_prime/game/player_life).
-//// - **A player not held in the world** (a save, a leave) takes no pool: the life goes with
-////   its `unit/state.State`.
+//// - **A player not held in the world** (a save, a leave) takes no pool: the host runs the
+////   rule on the unit it holds (genesis_prime/game/connection/unit_host `stepped`).
 
 import genesis_prime/game/connection/life_effect
-import genesis_prime/game/connection/state.{type Session}
 import genesis_prime/game/player_life
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/shared/unit_properties
-import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
+import genesis_prime/step.{type Now}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/state as unit_state
 
 /// The player's life takes the pool of the cast effect `source` (genesis_prime/game/cast
 /// `Absorb`): the life is kept and what it decided is written to the player's client and
-/// told to its viewers. With no player in the world it is dropped.
+/// told to its viewers.
 pub fn started(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   source source: unit_properties.Source,
   amount amount: Int,
   mask mask: Int,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  life_effect.life_changed(session:, now:, change: fn(entered) {
+) -> #(unit_state.State, List(Out)) {
+  life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
     player_life.absorb_started(life: entered.life, source:, amount:, mask:)
   })
 }
@@ -51,11 +53,12 @@ pub fn started(
 /// `CasterChangeEnds`): the life drops it when it holds it and tells the new sum. A source
 /// the life holds nothing for changes nothing.
 pub fn ended(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   source source: unit_properties.Source,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  life_effect.life_changed(session:, now:, change: fn(entered) {
+) -> #(unit_state.State, List(Out)) {
+  life_effect.life_changed(entered:, rules:, now:, change: fn(entered) {
     player_life.absorb_ended(life: entered.life, source:)
   })
 }

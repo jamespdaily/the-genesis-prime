@@ -1,27 +1,45 @@
 //// The pure rule of a player's unit (`genesis_prime/unit/state`): how a unit starts, from what
 //// the character gave it (`UnitStart`) and what the map and the tables gave the host
-//// (`Derived`). Layer: pure rule, no process.
+//// (`Derived`), and what its leaf rules decide from its state and `UnitRules`: a resource timer,
+//// a movement message, the answer to a report. Layer: pure rule, no process.
 
 import character_tables
+import genesis_prime/character/message as character_message
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/connection/frames
+import genesis_prime/game/connection/movement as connection_movement
+import genesis_prime/game/connection/report
+import genesis_prime/game/connection/resource
+import genesis_prime/game/intent/unit as intent_unit
+import genesis_prime/game/movement
 import genesis_prime/game/player_life
+import genesis_prime/game/start_place
+import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/random
 import genesis_prime/shared/character_address.{CharacterAddress}
+import genesis_prime/shared/class_resource
 import genesis_prime/shared/cooldown
 import genesis_prime/shared/copy.{type Revisions, Revisions}
+import genesis_prime/shared/unit_report.{Report}
+import genesis_prime/step.{TimerId}
 import genesis_prime/table/id.{ClassId, RaceId}
 import genesis_prime/unit/message.{
   type Arrival, type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
   Identity, UnitStart,
 }
+import genesis_prime/unit/out
 import genesis_prime/unit/readiness
+import genesis_prime/unit/rules.{UnitRules}
 import genesis_prime/unit/state.{type Derived, Derived}
+import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import owned_test
 import player_life_support
+import projector_support
 import world_entry_support
+import zone_welcome_support
 
 /// A unit as the entry of a Dominion character of the class 4 builds it: the held record the
 /// start and the derived values are read from.
@@ -210,4 +228,139 @@ pub fn a_unit_starts_with_an_empty_cooldown_book_test() -> Nil {
   assert unit.cast.global_cooldown_ends_ms == None
   assert unit.cast.current == None
   assert unit.cast == cast_state.new()
+}
+
+/// The tables and content loads a unit's leaf rules read, as the connection's tests make them.
+fn unit_rules() -> rules.UnitRules {
+  UnitRules(
+    tables: character_tables.shared(),
+    zone_welcomes: zone_welcome_support.none(),
+    projector_landings: projector_support.landings(),
+  )
+}
+
+/// The unit's own timers: the dash energy's refill runs while the slot is below its maximum,
+/// 25 points a second in 250 ms ticks (`class_resource_test`, the dash refill: a server guess), and
+/// a timer that is not running changes nothing and starts nothing. The save, quest and item
+/// timers are the character's, the cast, strike, regeneration and departures timers belong to
+/// the unit's core and picture.
+pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let entered = entered()
+  let #(resources, _) =
+    class_resource.pay(resources: entered.resources, payments: [
+      class_resource.Payment(slot: class_resource.dash_slot, amount: 100),
+    ])
+  let dashed = state.State(..entered, resources:)
+  let rows = [
+    // #(timer, expected outs, reason)
+    #(
+      class_resource.dash_timer,
+      [
+        out.Write(frames.resource_frame(
+          unit_id: entered.unit_id,
+          slot: class_resource.dash_slot,
+          value: 106.25,
+        )),
+        out.StartTimer(timer: TimerId(15), after_ms: 250),
+      ],
+      "the dash energy refills a tick and starts the next",
+    ),
+    #(TimerId(999), [], "a timer the rule does not run starts nothing"),
+  ]
+  list.each(rows, fn(row) {
+    let #(timer, expected, reason) = row
+    let #(_, outs) = resource.timer_fired(entered: dashed, timer:)
+    assert outs == expected as reason
+  })
+}
+
+/// The unit forwards what the character decides on as `ToCharacter(Event(..))`, with the facts it
+/// reads at that moment (genesis_prime/shared/unit_facts): the zone the client reports changes
+/// the unit's place, and the event that follows it carries the place it now stands at and its
+/// life, and no units, since the character's quests count none.
+pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let entered = entered()
+  let taken =
+    connection_movement.take(
+      entered:,
+      rules: unit_rules(),
+      now: world_entry_support.now(),
+      movement: intent_unit.ZoneChanged(change: WorldZoneChanged(
+        old_world_zone_id: 1,
+        new_world_zone_id: 2,
+      )),
+    )
+  assert taken.zone
+    == Some(connection_movement.ZoneReport(
+      world_zone_id: 2,
+      by: movement.ReportedByZoneChanged(old_world_zone_id: 1),
+    ))
+    as "the zone is the character's to follow"
+  let assert [out.ToCharacter(character_message.Event(from:, facts:, event:))] =
+    taken.after
+    as "one event follows the zone report"
+  assert from == entered.address
+  assert event == character_message.Moved
+  assert start_place.world_zone_id(facts.place) == 2
+    as "the facts are read after the move"
+  assert facts.life == player_life.own(life: entered.life)
+  assert facts.units == dict.new() as "no quest of the player counts units"
+}
+
+/// The unit answers a pull of its place and health with its next report number, the place it
+/// stands at now and the health a save keeps: 0 while dead (`player_life.saved_health`, the
+/// design of #1483, 4.4).
+pub fn a_report_is_answered_with_the_place_and_health_at_the_answer_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let entered = state.State(..entered(), life: player_life_support.alive())
+  let moved_to = player_life_support.place()
+  let rows = [
+    // #(unit, expected report, reason)
+    #(
+      entered,
+      Report(
+        revision: entered.report_seq + 1,
+        place: entered.entered_at,
+        health: Some(736),
+      ),
+      "standing",
+    ),
+    #(
+      state.State(
+        ..entered,
+        movement: movement.placed(state: entered.movement, place: moved_to),
+      ),
+      Report(
+        revision: entered.report_seq + 1,
+        place: moved_to,
+        health: Some(736),
+      ),
+      "mid-move: the place it stands at now",
+    ),
+    #(
+      state.State(..entered, life: player_life_support.dead()),
+      Report(
+        revision: entered.report_seq + 1,
+        place: entered.entered_at,
+        health: Some(0),
+      ),
+      "dead: the save keeps 0",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(unit, expected, reason) = row
+    let #(after, outs) = report.pulled(entered: unit, request: 12)
+    assert outs
+      == [
+        out.ToCharacter(character_message.Reported(
+          from: unit.address,
+          request: 12,
+          report: expected,
+        )),
+      ]
+      as reason
+    assert after.report_seq == expected.revision as reason
+  })
 }
