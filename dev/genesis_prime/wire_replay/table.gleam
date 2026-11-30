@@ -200,7 +200,13 @@ pub opaque type Command {
 
 /// What a recording says of a connection, which no state of its entry changes.
 type Plan {
-  Plan(name: String, ordinal: Int, seed: Seed, closing_line: Int)
+  Plan(
+    name: String,
+    ordinal: Int,
+    seed: Seed,
+    closing_line: Int,
+    last_input_at: Option(Now),
+  )
 }
 
 /// The recorded inputs the shell has still to take.
@@ -831,6 +837,9 @@ fn entry_of(prepared: Prepared) -> Entry {
       ordinal: prepared.ordinal,
       seed: prepared.seed,
       closing_line: prepared.closing_line,
+      last_input_at: option.from_result(list.last(
+        list.map(prepared.inputs, fn(recorded) { recorded.at }),
+      )),
     ),
     progress: Progress(
       pending: Untouched(inputs: prepared.inputs),
@@ -1141,6 +1150,13 @@ fn take_input(
   taking taking: Input,
 ) -> Result(#(Progress, Now), Mismatch) {
   case progress.pending {
+    // The connection's end ends the watch its unit's shell holds on it, an input
+    // after the last the recording holds, with the time the connection ended at.
+    Untouched(inputs: []) if shell > 0 && taking == wire_recording.WatchEnded ->
+      case plan.last_input_at {
+        Some(at) -> Ok(#(progress, at))
+        None -> Error(Unrecorded(line: plan.closing_line))
+      }
     Untouched(inputs: []) -> Error(Unrecorded(line: plan.closing_line))
     Untouched(inputs: [first, ..later]) ->
       match_input(plan:, progress:, shell:, first:, later:, have: 0, taking:)

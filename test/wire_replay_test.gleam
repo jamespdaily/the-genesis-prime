@@ -41,6 +41,7 @@ import genesis_prime/wire_replay.{
   TookUnrecordedInput, Undecoded, Unexpected,
 }
 import genesis_prime/wire_replay/table as replay_table
+import gleam/bit_array
 import gleam/bool
 import gleam/dict
 import gleam/erlang/process
@@ -122,6 +123,22 @@ pub fn a_session_whose_bytes_the_server_writes_again_replays_to_its_end_test() -
   use folder <- recording_support.in_folder
   assert replayed(folder:, connections: one(), steps: echo_session()) == Ok(Nil)
     as "the replay client sent the echo and the server wrote its record"
+  // The server writes a pong, then an envelope; the recording holds the
+  // envelope, then the pong: the same two sequences.
+  let read = <<
+    command(letter: replay_rule.frame_command, n: 16, milliseconds: pong_id):bits,
+    command(letter: replay_rule.frame_command, n: 1, milliseconds: envelope_id):bits,
+  >>
+  assert replayed(folder: folder <> "/pong", connections: one(), steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), Read(read)),
+      support.Out(0, envelope(1)),
+      support.Out(0, pong(16)),
+      support.In(0, support.now_at(3), PeerClosed),
+      support.Closed(0, Client),
+    ])
+    == Ok(Nil)
+    as "a pong written elsewhere among the game frames replays to its end"
 }
 
 pub fn a_changed_byte_the_server_writes_fails_naming_the_connection_the_line_and_the_first_differing_byte_test() -> Nil {
@@ -637,123 +654,88 @@ const pong_id = 0x0001
 
 const envelope_id = 0x03DC
 
-/// A client's read of the frame commands, in the order the server writes them.
-fn frames_read(commands: List(#(Int, Int))) -> BitArray {
-  list.fold(commands, <<>>, fn(bytes, written) {
-    <<
-      bytes:bits,
-      command(
-        letter: replay_rule.frame_command,
-        n: written.1,
-        milliseconds: written.0,
-      ):bits,
-    >>
+fn pong(n: Int) -> BitArray {
+  replay_rule.framed(id: pong_id, n:)
+}
+
+fn envelope(n: Int) -> BitArray {
+  replay_rule.framed(id: envelope_id, n:)
+}
+
+pub fn the_two_sequences_of_frames_are_compared_each_in_order_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let pong_size = bit_array.byte_size(pong(16))
+  // (recorded, written, the first difference, why)
+  let rows = [
+    #(
+      bit_array.concat([envelope(1), pong(16)]),
+      bit_array.concat([pong(16), envelope(1)]),
+      Ok(Nil),
+      "a pong elsewhere among the game frames passes",
+    ),
+    #(
+      bit_array.concat([pong(16), envelope(1), envelope(2)]),
+      bit_array.concat([envelope(1), pong(16), envelope(2)]),
+      Ok(Nil),
+      "a pong between two game frames where the recording holds it first passes",
+    ),
+    #(
+      bit_array.concat([envelope(1), pong(16)]),
+      envelope(1),
+      Error(Difference(
+        offset: pong_size,
+        recorded: wire_replay.decode(pong(16)),
+        written: Undecoded(<<>>),
+      )),
+      "a pong the recording holds and the server does not write fails, at the end of what was written",
+    ),
+    #(
+      envelope(1),
+      bit_array.concat([pong(16), envelope(1)]),
+      Error(Difference(
+        offset: 0,
+        recorded: Undecoded(<<>>),
+        written: wire_replay.decode(pong(16)),
+      )),
+      "a pong the server writes and the recording does not hold fails, at its offset",
+    ),
+    #(
+      bit_array.concat([envelope(1), pong(17)]),
+      bit_array.concat([pong(16), envelope(1)]),
+      Error(Difference(
+        offset: 13,
+        recorded: wire_replay.decode(pong(17)),
+        written: wire_replay.decode(pong(16)),
+      )),
+      "a pong with another number fails at its last byte",
+    ),
+    #(
+      bit_array.concat([envelope(1), envelope(2)]),
+      bit_array.concat([envelope(2), envelope(1)]),
+      Error(Difference(
+        offset: 13,
+        recorded: wire_replay.decode(envelope(1)),
+        written: wire_replay.decode(envelope(2)),
+      )),
+      "two game frames in the other order fail",
+    ),
+    #(
+      bit_array.concat([envelope(1), pong(16), envelope(2)]),
+      bit_array.concat([envelope(1), envelope(2)]),
+      Error(Difference(
+        offset: bit_array.byte_size(
+          bit_array.concat([envelope(1), envelope(2)]),
+        ),
+        recorded: wire_replay.decode(pong(16)),
+        written: Undecoded(<<>>),
+      )),
+      "a missing pong fails though every game frame is as recorded",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(recorded, written, expected, reason) = row
+    assert wire_replay.compare_frames(recorded:, written:) == expected as reason
   })
-}
-
-fn frames_session(
-  read read: BitArray,
-  written written: List(BitArray),
-) -> List(support.Step) {
-  list.flatten([
-    [
-      support.In(0, support.now_at(1), Accepted),
-      support.In(0, support.now_at(2), Read(read)),
-    ],
-    list.map(written, support.Out(0, _)),
-    [support.In(0, support.now_at(3), PeerClosed), support.Closed(0, Client)],
-  ])
-}
-
-pub fn a_pong_written_in_another_place_among_the_game_frames_replays_to_its_end_test() -> Nil {
-  use <- owned_test.run(30_000)
-  use folder <- recording_support.in_folder
-  // The server writes the pong, then the envelope; the recording holds the
-  // envelope, then the pong.
-  let steps =
-    frames_session(
-      read: frames_read([#(pong_id, 16), #(envelope_id, 1)]),
-      written: [
-        replay_rule.framed(id: envelope_id, n: 1),
-        replay_rule.framed(id: pong_id, n: 16),
-      ],
-    )
-  assert replayed(folder:, connections: one(), steps:) == Ok(Nil)
-    as "the pong stands elsewhere among the game frames, which the client's network layer never reads"
-}
-
-pub fn a_pong_the_recording_holds_and_the_server_does_not_write_fails_as_silent_test() -> Nil {
-  use <- owned_test.run(30_000)
-  use folder <- recording_support.in_folder
-  let steps =
-    frames_session(read: frames_read([#(envelope_id, 1)]), written: [
-      replay_rule.framed(id: envelope_id, n: 1),
-      replay_rule.framed(id: pong_id, n: 16),
-    ])
-  assert giving_up(folder:, connections: one(), steps:)
-    == Error(Silent(
-      connection: support.rule_recording_file(),
-      line: 4,
-      expected: wire_replay.decode(replay_rule.framed(id: pong_id, n: 16)),
-    ))
-    as "the pong of the second write line is never written"
-}
-
-pub fn a_pong_the_server_writes_and_the_recording_does_not_hold_fails_as_unexpected_test() -> Nil {
-  use <- owned_test.run(30_000)
-  use folder <- recording_support.in_folder
-  let steps =
-    frames_session(
-      read: frames_read([#(pong_id, 16), #(envelope_id, 1)]),
-      written: [replay_rule.framed(id: envelope_id, n: 1)],
-    )
-  assert replayed(folder:, connections: one(), steps:)
-    == Error(Unexpected(
-      connection: support.rule_recording_file(),
-      line: 4,
-      written: wire_replay.decode(replay_rule.framed(id: pong_id, n: 16)),
-    ))
-    as "the pong stands in the stream before the envelope, and the recording ends without it"
-}
-
-pub fn a_pong_with_another_number_than_recorded_fails_as_a_difference_test() -> Nil {
-  use <- owned_test.run(30_000)
-  use folder <- recording_support.in_folder
-  let steps =
-    frames_session(
-      read: frames_read([#(pong_id, 16), #(envelope_id, 1)]),
-      written: [
-        replay_rule.framed(id: envelope_id, n: 1),
-        replay_rule.framed(id: pong_id, n: 17),
-      ],
-    )
-  let assert Error(Differs(line: 4, difference:, ..)) =
-    replayed(folder:, connections: one(), steps:)
-    as "the pong's number differs"
-  assert difference.recorded
-    == wire_replay.decode(replay_rule.framed(id: pong_id, n: 17))
-  assert difference.written
-    == wire_replay.decode(replay_rule.framed(id: pong_id, n: 16))
-}
-
-pub fn two_game_frames_written_in_the_other_order_fail_as_a_difference_test() -> Nil {
-  use <- owned_test.run(30_000)
-  use folder <- recording_support.in_folder
-  let steps =
-    frames_session(
-      read: frames_read([#(envelope_id, 1), #(envelope_id, 2)]),
-      written: [
-        replay_rule.framed(id: envelope_id, n: 2),
-        replay_rule.framed(id: envelope_id, n: 1),
-      ],
-    )
-  let assert Error(Differs(line: 3, difference:, ..)) =
-    replayed(folder:, connections: one(), steps:)
-    as "the enveloped frames swapped"
-  assert difference.recorded
-    == wire_replay.decode(replay_rule.framed(id: envelope_id, n: 2))
-  assert difference.written
-    == wire_replay.decode(replay_rule.framed(id: envelope_id, n: 1))
 }
 
 // ---- the plan ----
