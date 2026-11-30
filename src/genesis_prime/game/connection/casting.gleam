@@ -196,7 +196,9 @@ pub fn cast_message(
         now:,
         effects:,
       )
-    Error(refusal) -> #(entered, [out.End(text: cast_frame.describe(refusal))])
+    Error(refusal) -> #(entered, [
+      out.End(text: cast_frame.describe(refusal), notice: None),
+    ])
   }
 }
 
@@ -229,7 +231,9 @@ pub fn activate_message(
         now:,
         effects:,
       )
-    Error(refusal) -> #(entered, [out.End(text: cast_frame.describe(refusal))])
+    Error(refusal) -> #(entered, [
+      out.End(text: cast_frame.describe(refusal), notice: None),
+    ])
   }
 }
 
@@ -315,7 +319,9 @@ pub fn item_use_message(
           cast_effects(entered:, rules:, now:, effects:)
         },
       )
-    Error(refusal) -> #(entered, [out.End(text: cast_frame.describe(refusal))])
+    Error(refusal) -> #(entered, [
+      out.End(text: cast_frame.describe(refusal), notice: None),
+    ])
   }
 }
 
@@ -356,7 +362,9 @@ pub fn shortcut_message(
         now:,
         effects:,
       )
-    Error(refusal) -> #(entered, [out.End(text: cast_frame.describe(refusal))])
+    Error(refusal) -> #(entered, [
+      out.End(text: cast_frame.describe(refusal), notice: None),
+    ])
   }
 }
 

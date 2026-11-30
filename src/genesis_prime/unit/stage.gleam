@@ -2,14 +2,14 @@
 //// and the rules of `unit/entry` read. Types only.
 ////
 //// ```
-////
-//// `Ended` is read by `unit/entry` `begin` only. The nested host sets it at the unit's leave and
-//// still takes the unit's other messages; no rule makes `Left`, `MapEnded` or `CharacterEnded`
-//// end a unit, since no rule takes the unit's inputs.
 //// start ─▶ Entering ── Begin(block) ─▶ Entered
 ////             │                           │
 ////             └─ Leave | Left | MapEnded | CharacterEnded ─▶ Ended ◀─ the same, once Entered
 //// ```
+////
+//// `unit/take` ends the unit at its leave, its map's end and its character's end, and when the
+//// map answers the leave (`Left`); an `Ended` unit drops the client's messages, the sends and the
+//// timers, and still takes the character's messages and the map's end.
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/player_life

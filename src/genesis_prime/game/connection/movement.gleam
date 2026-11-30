@@ -315,7 +315,7 @@ fn refused(
 ) -> Taken {
   Taken(
     state: entered,
-    before: [out.End(text: movement.describe(refusal))],
+    before: [out.End(text: movement.describe(refusal), notice: None)],
     zone: None,
     after: [],
   )

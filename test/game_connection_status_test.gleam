@@ -6,9 +6,7 @@
 import game_connection_support as support
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/character
-import genesis_prime/game/character_ask.{
-  Camped, Leaving, Playing, ToCharacterSelect,
-}
+import genesis_prime/game/character_ask.{ToCharacterSelect}
 import genesis_prime/game/connection/state.{
   type Status, Asked, Entering, FromCharacterSelect, InWorld, NotPlaying,
   Waiting,
@@ -16,6 +14,7 @@ import genesis_prime/game/connection/state.{
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off
 import genesis_prime/message/play_character.{PlayCharacter}
+import genesis_prime/shared/after_save.{Camped, Leaving, Playing}
 import genesis_prime/shared/unit_casts
 import genesis_prime/store.{AccountId}
 import genesis_prime/table/id.{Creature2Id}

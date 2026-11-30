@@ -63,9 +63,8 @@ import genesis_prime/connection/exchange.{
   Continue, Done, FromGame, FromHandOff, FromSessions, FromStore,
 } as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/camp
 import genesis_prime/game/character
-import genesis_prime/game/character_ask.{Camped, Leaving, Playing}
+import genesis_prime/game/character_ask
 import genesis_prime/game/character_frame
 import genesis_prime/game/character_rule
 import genesis_prime/game/chat
@@ -75,14 +74,11 @@ import genesis_prime/game/connection/effects.{
   type Decided, Chats, StartsSaveTimer, ToClient, Warning, WatchesMap,
 } as connection_effects
 import genesis_prime/game/connection/entry as connection_entry
-import genesis_prime/game/connection/report
 import genesis_prime/game/connection/state.{
   type EntryFrom, type Session, type Status, Asked, Entering,
   FromCharacterSelect, FromInWorld, InWorld, NotPlaying, Session, Waiting,
 } as connection_state
 import genesis_prime/game/connection/unit_host
-import genesis_prime/game/innate_choice
-import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
 import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
@@ -90,7 +86,7 @@ import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/shared/after_save.{Camped, Leaving, Playing}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item_expiry
 import genesis_prime/shared/top_zone
@@ -102,66 +98,11 @@ import genesis_prime/store
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/take as unit_take
 import gleam/list
 import gleam/option.{type Option}
-
-/// What the camp messages do, taken from inside 0x038C, in the world
-/// (genesis_prime/game/camp): the camp is kept, its effects are carried out,
-/// and a refusal ends the connection.
-pub fn camp_message(
-  session session: Session,
-  now now: Now,
-  entered entered: unit_state.State,
-  asked asked: intent_unit.Camp,
-) -> exchange.Handled(Session) {
-  case
-    camp.take(
-      camp: entered.camp,
-      asked:,
-      countdown_ms: session.settings.game.camp_countdown_ms,
-    )
-  {
-    Ok(#(running, effects)) ->
-      connection_effects.carry_out(
-        session: connection_state.with_entered(session:, change: fn(_) {
-          unit_state.State(..entered, camp: running)
-        }),
-        now:,
-        effects: list.map(effects, connection_effects.from_camp),
-        written: [],
-      )
-    Error(refusal) ->
-      connection_state.end_for(session:, now:, text: camp.describe(refusal))
-  }
-}
-
-/// What the innate message does, taken from inside 0x038C, in the world
-/// (genesis_prime/game/innate_choice): its log line is written, and a refusal ends
-/// the connection.
-pub fn innate_message(
-  session session: Session,
-  now now: Now,
-  entered entered: unit_state.State,
-  chosen chosen: InnateIndexChosen,
-) -> exchange.Handled(Session) {
-  case innate_choice.take(innate: entered.loadout.innate, chosen:) {
-    Ok(effects) ->
-      Continue(
-        session,
-        list.map(effects, fn(effect) {
-          let innate_choice.Log(level:, text:) = effect
-          connection_state.log(session:, level:, text:)
-        }),
-      )
-    Error(refusal) ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: innate_choice.describe(refusal:),
-      )
-  }
-}
 
 /// A save, quest reset or quest deadline timer fired while the player is not in the
 /// world. The three run only while the player is in the world, and the shell takes no timer
@@ -398,9 +339,11 @@ pub fn map_watch_ended(
     // While the claim's ask is out the unit is not held, so the end is taken as nothing; the
     // shell holds a watch end until the answer, so none arrives then.
     InWorld(..), id if id == connection_state.map_watch ->
-      connection_character.unit_taken(session:, now:, leaf: fn(entered, _) {
-        report.map_ended(entered:)
-      })
+      connection_character.unit_input(
+        session:,
+        now:,
+        input: unit_message.MapEnded,
+      )
     InWorld(..), _ | NotPlaying, _ | Waiting(..), _ ->
       connection_state.end_for(
         session:,
@@ -560,15 +503,30 @@ fn unit_ended(
   before before: List(Effect(ConnectionEffect(Request))),
 ) -> exchange.Handled(Session) {
   case character.leaving {
-    option.Some(character.Leaving(unit:, left: True, ended: False, ..)) -> {
+    option.Some(character.Leaving(left: True, ended: False, ..)) -> {
       // The player is in no map now: the watch on it is dropped with the leave's answer.
       let before =
         list.append(before, [Unwatch(watch: connection_state.map_watch)])
+      let #(ended, outs) =
+        unit_take.take(
+          state: entered,
+          rules: unit_host.rules(session:),
+          now:,
+          paused: session.paused,
+          input: unit_message.Left,
+        )
+      let message = case outs {
+        [unit_out.ToCharacter(message:)] -> message
+        [] | [_, ..] ->
+          panic as "the unit that ended tells the character it ended, and nothing else"
+      }
       case
         connection_character.step_message(
-          session:,
+          session: connection_state.with_entered(session:, change: fn(_) {
+            ended
+          }),
           now:,
-          message: character_message.UnitEnded(from: unit),
+          message:,
         )
       {
         connection_chat.Taken(handled:) ->
