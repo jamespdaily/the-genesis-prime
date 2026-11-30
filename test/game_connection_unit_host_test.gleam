@@ -23,6 +23,7 @@ import genesis_prime/step.{
   Input, Now, OwnEffect, OwnEvent, Watch, WatchEnded, Woken,
 }
 import genesis_prime/unit/exchange.{FromMap, SentToCharacter, SentToLink}
+import genesis_prime/unit/mail
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/process as unit_process
 import genesis_prime/unit/start.{Placement, UnitLaunch}
@@ -32,7 +33,9 @@ import gleam/option.{None, Some}
 import gleam/set
 import map_support
 import owned_test
+import place_support
 import player_life_support
+import spawn_support
 import unit_take_support
 import world_entry_support
 
@@ -338,6 +341,155 @@ pub fn a_character_frame_before_the_first_entered_is_written_after_it_in_two_pro
     )
   assert game_connection_support.written_ids(wrote) == [0x0262]
     as "a frame the attached unit writes later is written at once"
+}
+
+/// How the unit takes the map's notice of another unit and the host's `Begin`.
+type EntryOrder {
+  NoticeFirst
+  BeginFirst
+}
+
+pub fn the_news_the_unit_took_while_entering_is_written_after_the_characters_chat_burst_in_both_orders_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Main's order for a player entering a map that holds another unit: the burst (0x61 last but
+  // for the standing spells), the character's chat burst (0x1DA, 0x1BC), then the other unit's creation, whether the map's
+  // notice reaches the unit before `Begin` or after it. The unit is a process of its own: its
+  // messages to the link are fed to the host in the order they were sent.
+  let #(state, joining) = game_connection_support.joining()
+  let answer = game_connection_support.map_answer(joining)
+  let assert Some(ask) = support.asked(joining) as "the step asks the map"
+  let assert connection_exchange.AskGame(exchange.AskMap(
+    map:,
+    message: map_message.Join(joiner:, start:, ordinal:, stamp:, ..),
+  )) = ask.request
+    as "the ask is the join of the player's unit"
+  let assert map_message.Joined(
+    unit:,
+    loadout:,
+    address:,
+    incarnation:,
+    clock_origin_ms:,
+  ) = answer
+    as "the map took the player"
+  let #(waiting, hosted) =
+    game_connection.step(
+      state,
+      Input(
+        now: now(),
+        event: OwnEvent(step.Answered(
+          ask: ask.ask,
+          outcome: step.Answer(connection_exchange.FromGame(FromMap(answer))),
+        )),
+      ),
+    )
+  let assert OwnEffect(step.Tell(
+    request: connection_exchange.AskGame(exchange.TellUnit(told:, ..)),
+    ..,
+  )) = the_begin_tell(effects: support.effects_of(hosted), address:)
+    as "the host tells the unit to begin"
+  let launch =
+    UnitLaunch(
+      start:,
+      placement: Placement(
+        map:,
+        address:,
+        incarnation:,
+        unit:,
+        loadout:,
+        clock_origin_ms:,
+      ),
+      link: joiner,
+      ordinal:,
+      stamp:,
+    )
+  let object =
+    spawn_support.holoring(
+      number: 9,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 6009,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+    )
+  let notice =
+    mail.StaySent(
+      sent: exchange.SentByMap(
+        map_message.ObjectsSeen(units: [
+          spawn_support.seen(object:, unit_id: 900),
+        ]),
+      ),
+    )
+  let begin = mail.FromHost(told:)
+  list.each(
+    [#(NoticeFirst, [notice, begin]), #(BeginFirst, [begin, notice])],
+    fn(row) {
+      let #(order, mails) = row
+      let assert Ok(settings) =
+        unit_process.settings(
+          launch:,
+          rules: unit_take_support.the_rules(),
+          entry_deadline_ms: 10_000,
+        )
+        as "the tables hold the unit's rows"
+      let events = [step.Started, ..list.map(mails, step.Told)]
+      let #(_, sent) =
+        list.fold(events, #(unit_process.new(settings), []), fn(so_far, event) {
+          let #(process_state, sent) = so_far
+          let #(next, taken) =
+            unit_process.step(
+              state: process_state,
+              input: Input(
+                now: world_entry_support.now(),
+                event: OwnEvent(event),
+              ),
+            )
+          #(next, list.append(sent, support.effects_of(taken)))
+        })
+      let to_the_link =
+        list.filter_map(sent, fn(effect) {
+          case effect {
+            OwnEffect(step.Send(message: mail.ToLink(mail: link_mail, ..), ..)) ->
+              Ok(link_mail)
+            OwnEffect(..)
+            | Watch(..)
+            | step.Unwatch(..)
+            | step.Log(..)
+            | step.Stop -> Error(Nil)
+          }
+        })
+      let #(_, written) =
+        list.fold(to_the_link, #(waiting, []), fn(so_far, link_mail) {
+          let #(host, written) = so_far
+          let #(next, hosted) =
+            game_connection.step(
+              host,
+              Input(
+                now: now(),
+                event: OwnEvent(
+                  Woken(message: SentToLink(stamp: now(), mail: link_mail)),
+                ),
+              ),
+            )
+          #(
+            next,
+            list.append(written, game_connection_support.written_ids(hosted)),
+          )
+        })
+      assert list.drop(written, list.length(written) - 3)
+        == [0x01DA, 0x01BC, 0x0262]
+        as {
+          "the chat burst, then the other unit's creation, with the "
+          <> case order {
+            NoticeFirst -> "notice before Begin"
+            BeginFirst -> "notice after Begin"
+          }
+        }
+      assert list.contains(list.take(written, list.length(written) - 3), 0x0061)
+        as "the creation is after the burst's 0x61, and the chat burst is after the burst"
+    },
+  )
 }
 
 /// Where `wanted` stands among `effects`.
