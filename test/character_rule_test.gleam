@@ -60,6 +60,7 @@ import genesis_prime/shared/item_charge
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/spawn
 import genesis_prime/shared/top_zone
+import genesis_prime/shared/unit_carried
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report
 import genesis_prime/shared/worn_gear
@@ -88,6 +89,20 @@ import world_entry_support
 import worn_item_support
 
 const medic = 4
+
+/// The unit's end with no counters of interest and no report of its own.
+fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
+  character_message.UnitEnded(
+    from:,
+    carried: unit_carried.Carried(
+      move_seq: 0,
+      report_seq: 0,
+      unrelayed_logged: set.new(),
+      moving: False,
+    ),
+    report: None,
+  )
+}
 
 fn frame(id: Int) -> Frame {
   Frame(id, <<>>)
@@ -1106,13 +1121,13 @@ pub fn the_save_rows_test() -> Nil {
     #(
       "the unit ended unexpectedly: the last report held is saved, then reason 8",
       [pull, reported(unit, 1, first), answered],
-      character_message.UnitEnded(from: unit),
+      unit_ended(unit),
       SavesReport(2, first, lost, True),
     ),
     #(
       "the unit ended unexpectedly before any report: the place it entered at is saved, reason 8",
       [],
-      character_message.UnitEnded(from: unit),
+      unit_ended(unit),
       SavesReport(1, entry, lost, True),
     ),
     #(
@@ -1187,7 +1202,7 @@ pub fn a_character_that_holds_no_report_saves_nothing_when_the_unit_is_late_or_e
     as "a late unit that never reported: nothing is saved, a warning says so, the player goes on"
   let #(after, outs) =
     steps(state: bare, rules:, messages: [
-      character_message.UnitEnded(from: entered.unit.address),
+      unit_ended(entered.unit.address),
     ])
   let assert [Log(level: LogWarning, ..), SaveDone(then: done)] = outs
     as "a unit that ended before any report: nothing is saved"
@@ -1866,7 +1881,7 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
     }),
     #("Camped", fn(from) { character_message.Camped(from:, report:) }),
     #("MapEnded", fn(from) { character_message.MapEnded(from:, report:) }),
-    #("UnitEnded", fn(from) { character_message.UnitEnded(from:) }),
+    #("UnitEnded", fn(from) { unit_ended(from) }),
     #("Applied", fn(from) {
       character_message.Applied(from:, kind: BarsKind, revision: 1)
     }),
@@ -2478,8 +2493,7 @@ pub fn a_fallback_save_never_writes_a_place_older_than_one_already_saved_test() 
         ),
       ),
     ])
-  let #(_, outs) =
-    steps(state:, rules:, messages: [character_message.UnitEnded(from: unit)])
+  let #(_, outs) = steps(state:, rules:, messages: [unit_ended(unit)])
   let assert [
     Log(..),
     Ask(request: store.Move(store.SavePlace(place:, ..)), ..),
@@ -3351,9 +3365,12 @@ pub fn the_leave_and_join_rows_test() -> Nil {
   let change =
     character_message.MapChange(
       from: unit,
-      place: there,
-      health: Some(40),
-      told: Some("moved"),
+      move: character_message.Move(
+        place: there,
+        health: Some(40),
+        told: Some("moved"),
+        kind: character_message.Ordered,
+      ),
     )
   let to_select = character_ask.ToCharacterSelect
   let join_at =
@@ -3389,7 +3406,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
     == Some(character.Leaving(unit:, then: join_at, left: False, ended: False))
     as "the move's leave is held"
   // Both orders of the map's answer and the unit's end. Source: R6.
-  let ended = character_message.UnitEnded(from: unit)
+  let ended = unit_ended(unit)
   let rows = [
     #("camp, Left then the unit's end", camped, [answered(mapped), ended], [
       "to select",
@@ -3536,9 +3553,12 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
       "!go into another world is the character's leave",
       character_message.MapChange(
         from: unit,
-        place: there,
-        health: None,
-        told: Some("moved"),
+        move: character_message.Move(
+          place: there,
+          health: None,
+          told: Some("moved"),
+          kind: character_message.Ordered,
+        ),
       ),
       "asks the move's leave",
     ),
@@ -3592,8 +3612,7 @@ pub fn a_new_unit_that_ends_before_it_reports_has_its_entry_place_saved_test() -
     the_unit_reports(revision: 0, at: entered.unit.entered_at, health: 70)
   let #(state, _) =
     attached(state: entered.character, address: other, report: entry)
-  let #(_, outs) =
-    steps(state:, rules:, messages: [character_message.UnitEnded(from: other)])
+  let #(_, outs) = steps(state:, rules:, messages: [unit_ended(other)])
   let assert [
     Log(level: LogWarning, ..),
     Ask(request: store.Move(store.SavePlace(place:, health:, ..)), ..),
@@ -3601,4 +3620,612 @@ pub fn a_new_unit_that_ends_before_it_reports_has_its_entry_place_saved_test() -
     as "the unit's end with no leave out saves the report held, with a warning first"
   assert #(place, health) == #(entry.place, entry.health)
     as "the place it entered at and its health"
+}
+
+// ---- part 10a: the probe, the pulls, the pause and the unit's last messages ----
+
+/// The request numbers of the reports `outs` ask the unit for.
+fn pulls_of(outs outs: List(Out)) -> List(Int) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.ReportNow(request:, ..)) -> Ok(request)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The pulls whose deadline `outs` start.
+fn deadlines_started(outs outs: List(Out)) -> List(Int) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.StartsReportDeadline(request:) -> Ok(request)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The pulls whose deadline `outs` cancel.
+fn deadlines_cancelled(outs outs: List(Out)) -> List(Int) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.CancelsReportDeadline(request:) -> Ok(request)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn is_debug_line(outs outs: List(Out)) -> Bool {
+  case outs {
+    [Log(level: LogDebug, ..)] -> True
+    _ -> False
+  }
+}
+
+const periodic_save = character_message.Timer(timer: character_message.SaveTimer)
+
+fn the_answer_to_a_save() -> character_message.Message {
+  character_message.Answered(
+    outcome: character_ask.Answered(answer: store.ForMove(
+      answer: store.PlaceSaved,
+    )),
+  )
+}
+
+pub fn a_trigger_that_reads_unit_facts_is_probed_and_taken_with_the_units_facts_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let rules = Rules(..rules, dev_commands: True)
+  let unit = entered.unit.address
+  let facts = facts_support.none()
+  // The trigger, and the input it was before the character asked the unit for the facts
+  // (Design 4.5, X3 and its mirror D2): the answer gives that input.
+  let rows = [
+    #(
+      "the item expiry timer (`world.gleam`)",
+      character_message.ItemExpiry,
+      character_message.Expiring(facts:),
+    ),
+    #(
+      "the end of an input that owes a quest (`character.gleam` `completing`)",
+      character_message.QuestCompletion,
+      character_message.Completing(facts:),
+    ),
+    #(
+      "a development command's !item",
+      character_message.ItemGiven(
+        item2_id: Item2Id(91_747),
+        count: 1,
+        logged_as: "dev command !item 91747 1",
+      ),
+      character_message.ItemsGiven(
+        facts:,
+        item2_id: Item2Id(91_747),
+        count: 1,
+        logged_as: "dev command !item 91747 1",
+      ),
+    ),
+    #(
+      "a development command's !quest N done",
+      character_message.QuestFinished(quest_id: 5972),
+      character_message.QuestDone(facts:, quest_id: 5972),
+    ),
+    #(
+      "what the player holds changed",
+      character_message.HeldChange,
+      character_message.HeldChanged(facts:),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, trigger, direct) = row
+    let #(probing, asked) =
+      steps(state: entered.character, rules:, messages: [
+        character_message.Fired(trigger:),
+      ])
+    let assert [ToUnit(unit_message.Probe(from:, probe:))] = asked as name
+    assert from == entered.character.address as name
+    assert probing.probing == [character.Probing(probe:, trigger:)] as name
+    let #(answered, outs) =
+      character_rule.step(
+        state: probing,
+        rules:,
+        now: world_entry_support.now(),
+        message: character_message.Faced(from: unit, probe:, facts:),
+      )
+    let #(taken_directly, expected) =
+      character_rule.step(
+        state: entered.character,
+        rules:,
+        now: world_entry_support.now(),
+        message: direct,
+      )
+    assert outs == expected as name
+    assert answered == State(..taken_directly, probing: [], probe_counter: 1)
+      as name
+  })
+}
+
+pub fn a_second_firing_of_a_trigger_while_its_probe_is_out_sends_no_second_probe_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let fire = character_message.Fired(trigger: character_message.ItemExpiry)
+  let #(once, first) = steps(state: entered.character, rules:, messages: [fire])
+  assert list.length(first) == 1
+  let #(twice, second) = steps(state: once, rules:, messages: [fire])
+  assert !list.any(second, fn(out) {
+    case out {
+      ToUnit(..) -> True
+      _ -> False
+    }
+  })
+    as "a trigger that fires again while its probe is out sends no second probe"
+  assert twice.probing == once.probing as "and keeps the one in flight"
+  // Another trigger has its own probe.
+  let #(both, other) =
+    steps(state: once, rules:, messages: [
+      character_message.Fired(trigger: character_message.QuestCompletion),
+    ])
+  assert list.length(both.probing) == 2
+  let assert [ToUnit(unit_message.Probe(probe:, ..))] = other
+  assert Ok(probe)
+    != list.first(list.map(once.probing, fn(each) { each.probe }))
+    as "each probe has its own number"
+}
+
+pub fn a_faced_from_an_old_unit_or_for_no_probe_is_dropped_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let facts = facts_support.none()
+  let #(probing, asked) =
+    steps(state: entered.character, rules:, messages: [
+      character_message.Fired(trigger: character_message.ItemExpiry),
+    ])
+  let assert [ToUnit(unit_message.Probe(probe:, ..))] = asked
+  let rows = [
+    #(
+      "from a unit that is not attached",
+      probing,
+      character_message.Faced(
+        from: map_support.address(number: 99),
+        probe:,
+        facts:,
+      ),
+    ),
+    #(
+      "for a probe that was never sent",
+      probing,
+      character_message.Faced(from: unit, probe: probe + 40, facts:),
+    ),
+    #(
+      "with no probe out",
+      entered.character,
+      character_message.Faced(from: unit, probe:, facts:),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, state, message) = row
+    let #(after, outs) =
+      character_rule.step(
+        state:,
+        rules:,
+        now: world_entry_support.now(),
+        message:,
+      )
+    assert is_debug_line(outs) as name
+    assert after == state as name
+  })
+  // Answered once, a second answer to the same probe is dropped.
+  let #(answered, _) =
+    steps(state: probing, rules:, messages: [
+      character_message.Faced(from: unit, probe:, facts:),
+    ])
+  let #(_, outs) =
+    steps(state: answered, rules:, messages: [
+      character_message.Faced(from: unit, probe:, facts:),
+    ])
+  assert is_debug_line(outs) as "a second answer to a probe is dropped"
+}
+
+pub fn a_pull_takes_its_id_from_its_own_counter_and_not_the_save_sequence_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let here = entered.unit.entered_at
+  // A login that has asked five saves: the next save is 6, and the first pull is still 1.
+  let state =
+    State(
+      ..entered.character,
+      saves: character.Saves(..entered.character.saves, save_sequence: 5),
+    )
+  let #(pulling, outs) = steps(state:, rules:, messages: [periodic_save])
+  assert pulls_of(outs:) == [1]
+    as "a pull takes the next number of its own counter, not the save sequence's"
+  assert pulling.pull_counter == 1
+  let #(saved, _) =
+    steps(state: pulling, rules:, messages: [
+      character_message.Reported(
+        from: unit,
+        request: 1,
+        report: the_unit_reports(revision: 1, at: here, health: 90),
+      ),
+      the_answer_to_a_save(),
+    ])
+  assert saved.saves.save_sequence == 6 as "the save took the next save number"
+  let #(_, outs) = steps(state: saved, rules:, messages: [periodic_save])
+  assert pulls_of(outs:) == [2]
+    as "the second pull is 2, though the next save is 7"
+}
+
+pub fn a_camp_pull_supersedes_an_outstanding_periodic_pull_and_the_late_report_is_dropped_by_its_id_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let there = moved_to(place: entered.unit.entered_at, x: 100.0)
+  let before_camp = the_unit_reports(revision: 1, at: there, health: 90)
+  let after_camp = the_unit_reports(revision: 2, at: there, health: 80)
+  let camp = character_message.Save(then: after_save.Camped)
+  let reported = fn(request, report) {
+    character_message.Reported(from: unit, request:, report:)
+  }
+  // A periodic pull, then the camp's: the camp's supersedes it.
+  let #(periodic, _) =
+    steps(state: entered.character, rules:, messages: [periodic_save])
+  let #(camping, outs) = steps(state: periodic, rules:, messages: [camp])
+  assert pulls_of(outs:) == [2] as "the camp pulls with a number of its own"
+  assert deadlines_cancelled(outs:) == [1]
+    as "the periodic pull's deadline is cancelled: it fires for nothing"
+  assert deadlines_started(outs:) == [2]
+  assert camping.pulling
+    == Some(character.Pulling(request: 2, then: after_save.Camped))
+  let #(late, outs) =
+    steps(state: camping, rules:, messages: [reported(1, before_camp)])
+  assert is_debug_line(outs)
+    as "the periodic pull's late report is dropped by its id"
+  assert late.pulling == camping.pulling
+  let #(saving, _) =
+    steps(state: camping, rules:, messages: [reported(2, after_camp)])
+  assert saving.report == Some(after_camp)
+    as "the camp saves with its own report, taken after its cleanup"
+  assert saving.asking
+    == Some(character_ask.SavingPlace(then: after_save.Camped))
+  // The camp first, then a periodic save: it sends no pull while one is out.
+  let #(camping, _) = steps(state: entered.character, rules:, messages: [camp])
+  let #(still, outs) = steps(state: camping, rules:, messages: [periodic_save])
+  assert pulls_of(outs:) == []
+    as "a periodic save sends no pull while one is out"
+  assert deadlines_started(outs:) == []
+  assert still.pulling == camping.pulling
+    && still.pull_counter == camping.pull_counter
+  let #(saving, _) =
+    steps(state: still, rules:, messages: [reported(1, after_camp)])
+  assert saving.report == Some(after_camp)
+    as "the camp saves with its own report"
+  assert saving.asking
+    == Some(character_ask.SavingPlace(then: after_save.Camped))
+}
+
+pub fn the_report_deadline_is_per_pull_and_a_superseded_pulls_deadline_fires_for_nothing_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let camp = character_message.Save(then: after_save.Camped)
+  let #(camping, _) =
+    steps(state: entered.character, rules:, messages: [periodic_save, camp])
+  let #(after, outs) =
+    steps(state: camping, rules:, messages: [
+      character_message.ReportLate(request: 1),
+    ])
+  assert is_debug_line(outs) as "a superseded pull's deadline fires for nothing"
+  assert after == camping
+  let #(_, outs) =
+    steps(state: camping, rules:, messages: [
+      character_message.ReportLate(request: 2),
+    ])
+  let assert [Log(level: LogWarning, ..), Ask(..)] = outs
+    as "the camp's own deadline saves the last report held, with a warning"
+  Nil
+}
+
+pub fn a_pull_starts_the_report_deadline_and_an_answer_cancels_it_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let #(pulling, outs) =
+    steps(state: entered.character, rules:, messages: [periodic_save])
+  assert outs
+    == [
+      ToUnit(unit_message.ReportNow(from: entered.character.address, request: 1)),
+      character_rule.StartsReportDeadline(request: 1),
+    ]
+    as "a pull asks the unit and starts its deadline"
+  let #(_, outs) =
+    steps(state: pulling, rules:, messages: [
+      character_message.Reported(
+        from: unit,
+        request: 1,
+        report: the_unit_reports(
+          revision: 1,
+          at: entered.unit.entered_at,
+          health: 90,
+        ),
+      ),
+    ])
+  let assert [character_rule.CancelsReportDeadline(request: 1), Ask(..)] = outs
+    as "the answer cancels the deadline, then saves"
+  Nil
+}
+
+pub fn a_report_not_answered_in_time_saves_with_the_last_report_held_and_a_warning_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let entry = entered.character.report
+  let #(pulling, pulled) =
+    steps(state: entered.character, rules:, messages: [periodic_save])
+  assert deadlines_started(outs: pulled) == [1]
+    as "the pull started the deadline the host's timer fires"
+  let #(after, outs) =
+    steps(state: pulling, rules:, messages: [
+      character_message.ReportLate(request: 1),
+    ])
+  let assert [Log(level: LogWarning, ..), Ask(..)] = outs
+    as "a warning, then the save of the report held"
+  assert after.report == entry && after.pulling == None
+}
+
+pub fn a_report_that_comes_after_the_deadline_is_dropped_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let #(pulling, pulled) =
+    steps(state: entered.character, rules:, messages: [periodic_save])
+  assert deadlines_started(outs: pulled) == [1]
+    as "the pull started the deadline the host's timer fires"
+  let #(late, _) =
+    steps(state: pulling, rules:, messages: [
+      character_message.ReportLate(request: 1),
+    ])
+  let #(after, outs) =
+    steps(state: late, rules:, messages: [
+      character_message.Reported(
+        from: unit,
+        request: 1,
+        report: the_unit_reports(
+          revision: 1,
+          at: entered.unit.entered_at,
+          health: 90,
+        ),
+      ),
+    ])
+  assert is_debug_line(outs)
+    as "a report that comes after its deadline is dropped"
+  assert after == late
+}
+
+pub fn a_map_change_taken_while_paused_is_bounced_whole_to_the_unit_and_one_taken_after_the_resume_is_carried_out_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let there = moved_to(place: entered.unit.entered_at, x: 500.0)
+  let landing =
+    character_message.Move(
+      place: there,
+      health: Some(736),
+      told: None,
+      kind: character_message.Landing,
+    )
+  // A command's move for a dead player: its saved health is 0 and it goes through.
+  let command =
+    character_message.Move(
+      place: there,
+      health: Some(0),
+      told: Some("moved to the Holocrypt"),
+      kind: character_message.Ordered,
+    )
+  let move_of = fn(move) { character_message.MapChange(from: unit, move:) }
+  let paused = character_message.Pause
+  let resumed = character_message.Resume
+  let carried_out = fn(move) {
+    steps(state: entered.character, rules:, messages: [move_of(move)])
+  }
+  let list_rows = [
+    #("a departure", landing),
+    #("an administrative move with its line and saved health", command),
+  ]
+  list.each(list_rows, fn(row) {
+    let #(name, move) = row
+    // Pause, then the move: bounced whole to the unit, nothing else done.
+    let #(held, outs) =
+      steps(state: entered.character, rules:, messages: [paused, move_of(move)])
+    assert outs
+      == [
+        ToUnit(unit_message.DepartureHeld(
+          from: entered.character.address,
+          move:,
+        )),
+      ]
+      as name
+    assert held.leaving == None && held.asking == None
+      as "a bounced move starts no leave"
+    // The move, then the pause: the leave began and the pause changes nothing of it.
+    let #(expected_state, expected_outs) = carried_out(move)
+    let #(leaving, outs) =
+      steps(state: entered.character, rules:, messages: [move_of(move), paused])
+    assert outs == [] as name
+    assert leaving.leaving == expected_state.leaving as name
+    assert expected_outs != [] as name
+    // Resume, then the move: carried out as it is with no pause.
+    let #(_, outs) =
+      steps(state: entered.character, rules:, messages: [
+        paused,
+        resumed,
+        move_of(move),
+      ])
+    assert outs == expected_outs as name
+  })
+  // A move from an old unit is dropped, paused or not.
+  let #(_, outs) =
+    steps(state: entered.character, rules:, messages: [
+      paused,
+      character_message.MapChange(
+        from: map_support.address(number: 99),
+        move: landing,
+      ),
+    ])
+  assert is_debug_line(outs) as "a move from an old unit is dropped"
+}
+
+pub fn a_unit_gone_with_no_terminal_message_saves_the_last_report_and_ends_with_reason_8_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let entry = entered.character.report
+  let lost = after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
+  // The unit stopped in the entry window: the report the character holds is the entry report.
+  let #(after, outs) =
+    steps(state: entered.character, rules:, messages: [
+      character_message.UnitLost(from: unit),
+    ])
+  let assert [Log(level: LogWarning, ..), Ask(request: store.Move(..), kind:)] =
+    outs
+    as "a warning, then the entry report is saved"
+  assert kind == character_ask.SavingPlace(then: lost)
+  assert after.report == entry
+  // After a terminal message already taken, or from another unit, it is dropped.
+  let rows = [
+    #("after a terminal message", [unit_ended(unit)], unit),
+    #("from another unit", [], map_support.address(number: 99)),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, before, from) = row
+    let #(held, _) = steps(state: entered.character, rules:, messages: before)
+    let #(after, outs) =
+      steps(state: held, rules:, messages: [character_message.UnitLost(from:)])
+    assert is_debug_line(outs) as name
+    assert after == held as name
+  })
+}
+
+pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let failed = fn(notice) {
+    character_message.UnitFailed(from: unit, text: "the unit failed", notice:)
+  }
+  // `end_for` writes no notice (`state.gleam`); a copy the unit cannot take tells the client
+  // reason 8 and the character's step is undone (`take.gleam` `copied`).
+  let rows = [
+    #("a refused innate choice or an invalid camp: no notice", None),
+    #("a failed copy: reason 8", Some(disconnect_reason.LostUserServer)),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, notice) = row
+    let #(_, outs) =
+      steps(state: entered.character, rules:, messages: [failed(notice)])
+    assert outs == [character_rule.Fails(text: "the unit failed", notice:)]
+      as name
+  })
+  let rows = [
+    #(
+      "another unit's",
+      [],
+      character_message.UnitFailed(
+        from: map_support.address(number: 99),
+        text: "x",
+        notice: None,
+      ),
+    ),
+    #("after a terminal message", [unit_ended(unit)], failed(None)),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, before, message) = row
+    let #(held, _) = steps(state: entered.character, rules:, messages: before)
+    let #(after, outs) = steps(state: held, rules:, messages: [message])
+    assert is_debug_line(outs) as name
+    assert after == held as name
+  })
+}
+
+pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second_answer_is_dropped_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let here = entered.unit.entered_at
+  let there = moved_to(place: here, x: 100.0)
+  let last = the_unit_reports(revision: 5, at: there, health: 70)
+  let lost = after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
+  // A pull is out when the map ends: the last message answers it, and the save carries its report.
+  let #(pulling, _) =
+    steps(state: entered.character, rules:, messages: [periodic_save])
+  let #(after, outs) =
+    steps(state: pulling, rules:, messages: [
+      character_message.MapEnded(from: unit, report: last),
+    ])
+  assert deadlines_cancelled(outs:) == [1]
+    as "the pull is answered: its deadline is cancelled"
+  let assert [_, Log(level: LogWarning, ..), Ask(..)] = outs
+  assert after.report == Some(last)
+    && after.pulling == None
+    && after.asking == Some(character_ask.SavingPlace(then: lost))
+    as "it is saved with the last message's report"
+  let #(_, outs) =
+    steps(state: after, rules:, messages: [
+      character_message.Reported(
+        from: unit,
+        request: 1,
+        report: the_unit_reports(revision: 6, at: there, health: 60),
+      ),
+    ])
+  assert is_debug_line(outs)
+    as "a report that follows the last message is not wanted"
+  // No pull is out and a leave is: the report is only held, and the leave goes on.
+  let leaving =
+    State(
+      ..entered.character,
+      leaving: Some(character.Leaving(
+        unit:,
+        then: character_ask.ToCharacterSelect,
+        left: True,
+        ended: False,
+      )),
+    )
+  let #(after, outs) =
+    steps(state: leaving, rules:, messages: [
+      character_message.UnitEnded(
+        from: unit,
+        carried: unit_carried.Carried(
+          move_seq: 0,
+          report_seq: 5,
+          unrelayed_logged: set.new(),
+          moving: False,
+        ),
+        report: Some(last),
+      ),
+    ])
+  assert after.report == Some(last) as "with no pull out the report is held"
+  assert deadlines_cancelled(outs:) == []
+  // A report that answered the pull is not answered again by a later end: the older report of
+  // the end is not newer than the one held, so the held one is saved.
+  let #(answered, _) =
+    steps(state: pulling, rules:, messages: [
+      character_message.Reported(
+        from: unit,
+        request: 1,
+        report: the_unit_reports(revision: 3, at: there, health: 90),
+      ),
+      the_answer_to_a_save(),
+    ])
+  let #(_, outs) =
+    steps(state: answered, rules:, messages: [
+      character_message.MapEnded(
+        from: unit,
+        report: the_unit_reports(revision: 2, at: here, health: 10),
+      ),
+    ])
+  assert deadlines_cancelled(outs:) == []
+    as "no pull is out, so none is answered"
+  let assert [
+    Log(level: LogWarning, ..),
+    Ask(request: store.Move(store.SavePlace(place:, ..)), ..),
+  ] = outs
+  assert place == there as "the report held, which is newer, is the one saved"
 }

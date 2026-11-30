@@ -80,7 +80,6 @@ pub fn client(
           state: entered,
           rules: unit_host.rules(session:),
           now:,
-          paused: session.paused,
           input: unit_message.FromLink(message:),
         )
       delivering(
@@ -127,7 +126,7 @@ pub fn unit_input(
   input input: unit_message.Input,
 ) -> Handled(Session) {
   unit_taken(session:, now:, leaf: fn(entered, rules) {
-    unit_take.take(state: entered, rules:, now:, paused: session.paused, input:)
+    unit_take.take(state: entered, rules:, now:, input:)
   })
 }
 
@@ -468,6 +467,7 @@ fn carried_out(
         link_message.Frames(..)
         | link_message.Settled(..)
         | link_message.Refused(..)
+        | link_message.UnitNamed(..)
         | link_message.Ended(..) -> session
       }
       let effects =
@@ -651,6 +651,9 @@ fn carried_out(
           ),
         ]),
       )
+    [character_rule.StartsReportDeadline(..), ..]
+    | [character_rule.CancelsReportDeadline(..), ..]
+    | [character_rule.Fails(..), ..] -> panic as "not carried yet"
     [character_rule.Breaks(text:), ..rest] ->
       case rest {
         [_, ..] ->
@@ -699,7 +702,6 @@ fn to_unit(
           state: entered,
           rules: unit_host.rules(session:),
           now:,
-          paused: session.paused,
           input: unit_message.FromCharacter(message:),
         )
       case outs {
@@ -749,6 +751,8 @@ fn unit_delivered(
     unit_message.Copy(..)
     | unit_message.ReportNow(..)
     | unit_message.Release(..)
+    | unit_message.Probe(..)
+    | unit_message.DepartureHeld(..)
     | unit_message.Say(..) -> nested
   }
 }
@@ -782,7 +786,9 @@ fn without_a_unit(
     | unit_message.ReportNow(..)
     | unit_message.Release(..)
     | unit_message.Leave(..)
-    | unit_message.Begin(..) ->
+    | unit_message.Begin(..)
+    | unit_message.Probe(..)
+    | unit_message.DepartureHeld(..) ->
       panic as "the character sent the unit of the player in the world a message with no unit held"
   }
 }

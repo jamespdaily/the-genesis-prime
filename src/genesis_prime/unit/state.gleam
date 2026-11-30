@@ -23,6 +23,7 @@
 //// - `random` is the unit's own stream, from the seed of its start; the unit's draws take the
 ////   connection's stream.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/game/camp
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/client_casts
@@ -42,6 +43,7 @@ import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look
 import genesis_prime/shared/move_stamp
 import genesis_prime/shared/quest_view.{type QuestView}
+import genesis_prime/shared/unit_carried
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties
@@ -49,11 +51,11 @@ import genesis_prime/shared/unit_report
 import genesis_prime/step.{type Now}
 import genesis_prime/table/id.{type PrerequisiteId}
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/unit/message.{
-  type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
-}
 import genesis_prime/unit/readiness.{type Readiness}
 import genesis_prime/unit/stage.{type Stage, Entering}
+import genesis_prime/unit/start.{
+  type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
+}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
@@ -124,6 +126,9 @@ pub type State {
     /// The place the player's departures terminal lands it at, from the end of its cast until
     /// the move begins (genesis_prime/shared/departures); none otherwise.
     departing: Option(Place),
+    /// The move the character bounced while it was paused, which the unit sends again when its
+    /// departures timer fires (`DepartureHeld`); none otherwise.
+    held_move: Option(character_message.Move),
     /// Where the unit is in its entry (genesis_prime/unit/stage): `Entering` from its start
     /// until `Begin`, `Entered` while it plays, `Ended` once left.
     stage: Stage,
@@ -199,6 +204,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     strike: strike.new(),
     hidden: start.hidden,
     departing: None,
+    held_move: None,
     stage: Entering(held: [], life: []),
   )
 }
@@ -221,6 +227,15 @@ pub fn level_of(entered entered: State) -> Int {
 pub fn level_in(unit unit: UnitCreatePlayer) -> Int {
   unit_fields.stat(tail: unit.tail, stat_id: unit_fields.level_stat)
   |> result.unwrap(1)
+}
+
+/// The label of a unit's random stream under the connection's base seed: the incarnation and the
+/// unit's address number, 64 bits each, a pair never issued twice on a node.
+pub fn stream_label(
+  incarnation incarnation: Int,
+  address address: UnitAddress,
+) -> BitArray {
+  <<incarnation:size(64), unit_address.number(address:):size(64)>>
 }
 
 /// What the character's rules read of the unit at `now`: its picture, its life and its place
@@ -266,6 +281,16 @@ pub fn reported(entered entered: State) -> #(State, unit_report.Report) {
       place: movement.place(state: entered.movement),
       health: Some(player_life.saved_health(life: entered.life)),
     ),
+  )
+}
+
+/// What the unit leaves for the next stay: its counters and whether it is moving.
+pub fn carried(entered _entered: State) -> unit_carried.Carried {
+  unit_carried.Carried(
+    move_seq: 0,
+    report_seq: 0,
+    unrelayed_logged: set.new(),
+    moving: False,
   )
 }
 

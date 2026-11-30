@@ -30,7 +30,6 @@ import genesis_prime/game/link as game_link
 import genesis_prime/game/objective
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor.{type Vendors}
-import genesis_prime/game/world_entry
 import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/hand_off.{Holder, NoHolder, Taken}
 import genesis_prime/login/guid
@@ -123,6 +122,7 @@ import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, AskMap, AskMapRun, ForUnit, FromMap,
   SentByMap, SentByPeer, SentBySessions, TellChat, TellMoved,
 }
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
 import genesis_prime/world_map/map_id.{type MapId, MapId}
@@ -1004,7 +1004,7 @@ pub fn unit_stream() -> random.Random {
     as "the map takes the player"
   random.new(seed: random.sub_seed(
     random.new(seed: support.seed(1)),
-    label: world_entry.stream_label(incarnation:, address:),
+    label: unit_state.stream_label(incarnation:, address:),
   ))
 }
 

@@ -36,6 +36,7 @@ import genesis_prime/shared/copy
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/objective_advance.{type Advance}
 import genesis_prime/shared/objective_event
+import genesis_prime/shared/unit_carried.{type Carried}
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report.{type Report}
 import genesis_prime/step.{type LogLevel}
@@ -124,19 +125,29 @@ pub type Message {
   Camped(from: UnitAddress, report: Report)
   /// The unit `from` saw its map end: its last report.
   MapEnded(from: UnitAddress, report: Report)
-  /// The unit `from` ended: after the map's `Left` this is the end the leave waits for (the camp
-  /// goes on to character select, a map change to its join); with no leave out it is an end
-  /// with no camp and no map end.
-  UnitEnded(from: UnitAddress)
-  /// The unit `from` asks to move to `place`, in another world: the Holocrypt, a departures
-  /// terminal's landing, or a `!go`. `health` is the saved health the join enters at (`None` is
-  /// a full one) and `told` the system line written after the entry burst.
-  MapChange(
-    from: UnitAddress,
-    place: Place,
-    health: Option(Int),
-    told: Option(String),
-  )
+  /// The unit `from` ended, the last message of a unit that had begun: after the map's `Left`
+  /// this is the end the leave waits for (the camp goes on to character select, a map change to
+  /// its join); with no leave out it is an end with no camp and no map end. `carried` is what
+  /// the next stay goes on from and `report` the unit's last, taken after its cleanup.
+  UnitEnded(from: UnitAddress, carried: Carried, report: Option(Report))
+  /// The unit `from` failed, the last message of a unit that had begun: the connection ends as
+  /// `end_for` does for `notice: None` and as a failed copy does for a notice
+  /// (genesis_prime/unit/out `End`).
+  UnitFailed(from: UnitAddress, text: String, notice: Option(DisconnectReason))
+  /// The host saw the unit `from` stop with no last message: the character saves the last report
+  /// it holds and ends with reason 8.
+  UnitLost(from: UnitAddress)
+  /// A trigger of the character's own that reads the unit's facts fired: the character asks the
+  /// unit for them (`Probe` in genesis_prime/unit/message) and takes the trigger as the input it
+  /// was when the answer comes.
+  Fired(trigger: Trigger)
+  /// The unit `from` answers the probe numbered `probe` with the facts at the moment it took it.
+  Faced(from: UnitAddress, probe: Int, facts: unit_facts.Facts)
+  /// The unit `from` asks to move to another world, or the connection does for a development
+  /// command: the character leaves the stay and the map of the move's place takes the player. A
+  /// move taken while the character is paused is bounced whole to the unit (`DepartureHeld` in
+  /// genesis_prime/unit/message).
+  MapChange(from: UnitAddress, move: Move)
   /// The connection asks the character to save the player's place now, then `then`: an end,
   /// the quest deadline's botch, the unit's camp.
   Save(then: AfterSave)
@@ -187,4 +198,34 @@ pub type Timer {
 /// line and the notice 0x036A with a reason, each when there is one.
 pub type Ending {
   Ending(log: Option(#(LogLevel, String)), notice: Option(DisconnectReason))
+}
+
+/// Where a move goes and how it is told: the place the next stay enters at, the health it
+/// enters with (none is a full one) and the system line written after the entry burst.
+pub type Move {
+  Move(place: Place, health: Option(Int), told: Option(String), kind: MoveKind)
+}
+
+/// Who made a move, which decides what the unit does when the character bounces it.
+pub type MoveKind {
+  /// The landing of a departures terminal: sent again only while the player is alive.
+  Landing
+  /// The Holocrypt's move or a development command's: sent again as it was, the player dead or
+  /// alive.
+  Ordered
+}
+
+/// What the character itself starts that reads the unit's facts, each taken as the input of that
+/// name once the unit has answered (`Faced`).
+pub type Trigger {
+  /// The item expiry timer fired (`Expiring`).
+  ItemExpiry
+  /// The end of an input that owes a quest (`Completing`).
+  QuestCompletion
+  /// A development command's `!item` (`ItemsGiven`).
+  ItemGiven(item2_id: Item2Id, count: Int, logged_as: String)
+  /// A development command's `!quest N done` (`QuestDone`).
+  QuestFinished(quest_id: Int)
+  /// What the player holds changed in a way a development command decides (`HeldChanged`).
+  HeldChange
 }

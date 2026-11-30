@@ -189,7 +189,7 @@ fn entry_steps() -> List(#(String, step.ConnectionStep(Request))) {
   ]
 }
 
-pub fn an_entering_players_standing_spells_are_told_to_the_map_after_its_watch_opens_test() -> Nil {
+pub fn the_standing_spells_news_at_entry_reaches_an_open_watch_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each(entry_steps(), fn(entry) {
     let #(kind, taken) = entry

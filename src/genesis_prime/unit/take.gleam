@@ -3,7 +3,7 @@
 //// outs it returns; it decides nothing.
 ////
 //// ```
-//// Input ─▶ take(state, rules, now, paused) ─▶ #(state, List(Out))
+//// Input ─▶ take(state, rules, now) ─▶ #(state, List(Out))
 ////            │ Ended: a client message, a send and a timer are dropped
 ////            │ Entering: what the leaf writes is held for `begin` (`entry.holding`)
 ////            │ a character's message: its `from` is the attached character, or it is dropped
@@ -24,7 +24,6 @@
 //// - **A copy of the attached character that is not above the held revision** is a panic, as
 ////   the senders never make one (`connection/copy` `applied`); another character's is dropped
 ////   before its revision is read.
-//// - **`paused`** is the one fact the unit cannot know: the connection holds it.
 
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/exchange as connection_exchange
@@ -54,7 +53,7 @@ import genesis_prime/unit/exchange
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
-import genesis_prime/unit/stage.{Ended, Entered, Entering}
+import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/list
@@ -65,7 +64,6 @@ pub fn take(
   state state: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
-  paused paused: Bool,
   input input: unit_message.Input,
 ) -> #(unit_state.State, List(Out)) {
   case input {
@@ -83,7 +81,7 @@ pub fn take(
       })
     unit_message.TimerFired(timer:) ->
       while_alive(state:, then: fn() {
-        unit_timer.fired(entered: state, rules:, now:, timer:, paused:)
+        unit_timer.fired(entered: state, rules:, now:, timer:)
       })
     unit_message.MapEnded ->
       ending(state:, taken: connection_report.map_ended(entered: state))
@@ -94,6 +92,8 @@ pub fn take(
         taken: #(state, [
           out.ToCharacter(message: character_message.UnitEnded(
             from: state.address,
+            carried: unit_state.carried(entered: state),
+            report: None,
           )),
         ]),
       )
@@ -143,8 +143,12 @@ fn from_character(
           taken: connection_leave.left(entered: state, rules:, now:),
         )
       })
-    unit_message.Begin(from:, block:) ->
-      entry.begin(state:, from:, block:, rules:, now:)
+    unit_message.Begin(from:, block:, quests:) ->
+      entry.begin_with(state:, from:, block:, quests:, rules:, now:)
+    unit_message.Probe(from:, probe: _) ->
+      attached(state:, from:, then: fn() { #(state, []) })
+    unit_message.DepartureHeld(from:, move: _) ->
+      attached(state:, from:, then: fn() { #(state, []) })
   }
 }
 
@@ -305,7 +309,7 @@ fn while_alive(
   then then: fn() -> #(unit_state.State, List(Out)),
 ) -> #(unit_state.State, List(Out)) {
   case state.stage {
-    Ended -> #(state, [
+    Ended | Stopped -> #(state, [
       out.Log(
         level: LogDebug,
         text: "an input for a unit that has ended is dropped",

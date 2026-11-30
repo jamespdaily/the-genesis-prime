@@ -53,13 +53,12 @@ pub fn of(timer timer: TimerId) -> Result(Timer, Nil) {
 /// What the unit does when its timer `timer` fires (the taker's timer arm): a cast's go, child cast or held press, the
 /// closing of the strike rounds past their deadline, or the class resource's refill, each
 /// followed by the procs it raised; the life's next regeneration tick; the departures
-/// terminal's leave, which waits while the character is `paused`.
+/// terminal's leave.
 pub fn fired(
   entered entered: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
   timer timer: Timer,
-  paused paused: Bool,
 ) -> #(unit_state.State, List(Out)) {
   case timer {
     message.CastTimer(timer:) ->
@@ -73,6 +72,6 @@ pub fn fired(
     }
     message.RegenerationTimer(timer:) ->
       connection_life.regeneration_due(entered:, rules:, now:, timer:)
-    message.DeparturesTimer -> connection_departures.due(entered:, paused:)
+    message.DeparturesTimer -> connection_departures.due(entered:)
   }
 }

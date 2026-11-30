@@ -283,6 +283,7 @@ genesis_prime/shared/telegraph_entries shared
 genesis_prime/shared/telegraph_window shared
 genesis_prime/shared/ticking shared
 genesis_prime/shared/top_zone shared
+genesis_prime/shared/unit_carried shared
 genesis_prime/shared/unit_casts shared
 genesis_prime/shared/unit_facts shared
 genesis_prime/shared/unit_fields shared
@@ -315,11 +316,13 @@ genesis_prime/table/loader/tbl_file data
 genesis_prime/terrain data
 genesis_prime/unit/entry unit
 genesis_prime/unit/exchange unit
+genesis_prime/unit/mail unit
 genesis_prime/unit/message unit
 genesis_prime/unit/out unit
 genesis_prime/unit/readiness unit
 genesis_prime/unit/rules unit
 genesis_prime/unit/stage unit
+genesis_prime/unit/start unit
 genesis_prime/unit/state unit
 genesis_prime/unit/take unit
 genesis_prime/unit/tell unit

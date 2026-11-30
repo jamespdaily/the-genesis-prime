@@ -20,6 +20,12 @@ pub fn new(seed seed: BitArray) -> Random {
   Random(seed:, counter: 0)
 }
 
+/// The seed this source was made from, for the stream a unit derives from it for its address
+/// (`sub_seed`): it is the connection's recorded seed, so the unit's draws replay.
+pub fn base_seed(random random: Random) -> BitArray {
+  random.seed
+}
+
 /// The next `count` bytes and the source after them. A draw takes whole
 /// blocks of 32 bytes and drops what it does not use, so the bytes of two
 /// draws never overlap.

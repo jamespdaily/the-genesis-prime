@@ -26,26 +26,16 @@
 ////   peers and the other players send (`Sent`), its timers and the two watches' ends. The
 ////   character's outputs hold a `CharacterMessage`, so it cannot build a map notice.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/chat_tell.{type Said}
-import genesis_prime/shared/copy.{
-  type Bars, type Change, type Quests, type Revisions,
-}
-import genesis_prime/shared/gear.{type Gear}
-import genesis_prime/shared/loadout.{type Loadout}
+import genesis_prime/shared/copy.{type Change, type Quests}
 import genesis_prime/step.{type TimerId}
-import genesis_prime/store.{type HeldItem}
-import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
 import genesis_prime/unit/exchange.{type StaySent}
-import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
-import gleam/option.{type Option}
-import gleam/set.{type Set}
 
 /// What the link sends the unit.
 pub type LinkMessage {
@@ -81,12 +71,20 @@ pub type CharacterMessage {
   /// A line of local chat the character accepted: the unit tells its map, which relays it to
   /// each player that sees the unit (genesis_prime/shared/chat_tell `Said`).
   Say(from: CharacterAddress, said: Said)
+  /// A trigger of the character's that reads the unit's facts fired (`Fired`): the unit answers
+  /// `Faced` with the facts at the moment it takes this, numbered `probe`.
+  Probe(from: CharacterAddress, probe: Int)
+  /// The character bounced `move`, which it took while paused: the unit keeps it whole and
+  /// sends it again after 100 ms (`departures`), the player dead or alive for an `Ordered` move,
+  /// alive only for a `Landing`. A second one replaces the first.
+  DepartureHeld(from: CharacterAddress, move: character_message.Move)
   /// The map started the unit and the character built what the client is sent between the
-  /// unit's first frames and its last: the unit writes its burst with `block` as it is, then
-  /// the writes it held while it was `Entering` (genesis_prime/unit/entry `begin`). Taken once,
-  /// from the attached character; after a `Leave`, a `Left` or the character's end it is
-  /// dropped.
-  Begin(from: CharacterAddress, block: List(Frame))
+  /// unit's first frames and its last: the unit takes `quests`, the quest copy the login
+  /// settled, as its own value with no frame (the frames are in `block`), writes its burst with
+  /// `block` as it is, then the writes it held while it was `Entering`
+  /// (genesis_prime/unit/entry `begin`). Taken once, from the attached character; after a
+  /// `Leave`, a `Left` or the character's end it is dropped.
+  Begin(from: CharacterAddress, block: List(Frame), quests: Quests)
 }
 
 /// One input of the unit's rule, by what sent it: the unit's taker (genesis_prime/unit/take)
@@ -123,81 +121,4 @@ pub type Timer {
   ResourceTimer(timer: TimerId)
   RegenerationTimer(timer: TimerId)
   DeparturesTimer
-}
-
-/// What the character is, as the unit's rules read it: its race, class and faction (the
-/// client's formulas, the prerequisites and the cast's targets read them), its gender and
-/// path (the prerequisites). It is the same for the unit's life.
-pub type Identity {
-  Identity(
-    race_id: RaceId,
-    class_id: ClassId,
-    faction_id: Int,
-    gender: Int,
-    path: Int,
-  )
-}
-
-/// Which way the player comes into a world: a play from character select, or a join from
-/// inside the world (the Holocrypt, a departures landing, a `!go`), which leaves the client's
-/// ghost moving until the join's 0xAD reaches it (`readiness`).
-pub type Arrival {
-  ArrivesFromPlay
-  ArrivesFromWorld
-}
-
-/// What the map's answer to the join gives the unit, with the map's id, which the answer
-/// (`map_message.Joined`) does not hold and the character knows: the unit's record with its
-/// unit id, the loadout, the address and incarnation the map issued and the map's clock origin.
-/// It is the one value the character's start effect carries from the answer to the host and
-/// `unit/entry` `start`, so that the six reach it together.
-pub type Placement {
-  Placement(
-    map: MapId,
-    address: UnitAddress,
-    incarnation: Int,
-    unit: UnitCreatePlayer,
-    loadout: Loadout,
-    clock_origin_ms: Int,
-  )
-}
-
-/// What the character gives the unit it asks the map to start. The map adds its own answer
-/// (`Placement`), and the unit works out its life, properties, look, resources and movement
-/// from these and the tables (genesis_prime/unit/entry `start`). The link's address is not
-/// here: a unit has one link for its life and no stale link can reach it.
-pub type UnitStart {
-  UnitStart(
-    /// The character the unit is for, and the only one it takes a message from.
-    character: CharacterAddress,
-    identity: Identity,
-    arrival: Arrival,
-    /// The place the unit enters at.
-    place: Place,
-    /// The health the player's last save kept, which a play enters at (`player_life.entering`),
-    /// and none at a join from inside the world, which enters at full health.
-    saved_health: Option(Int),
-    /// Whether the client's moves had the player moving when the stay it comes from ended, which
-    /// a join from inside the world keeps so that a held "started moving" proc does not fire on
-    /// the first move of the new stay (`movement.started_moving`); false at a play.
-    moving: Bool,
-    /// The visibility prerequisites of the world that fail for the character as it enters.
-    hidden: Set(PrerequisiteId),
-    /// The character's values the unit reads, at the revisions the character holds: a copy the
-    /// character sent an earlier unit leaves no barrier waiting. The unit starts with none
-    /// unconfirmed (genesis_prime/game/copies `entering`).
-    bars: Bars,
-    quests: Quests,
-    items: List(HeldItem),
-    gear: Gear,
-    revisions: Revisions,
-    /// The counters of the connection's life the unit goes on from: the move sequence
-    /// number, the number of its last report and the movement kinds already logged as not
-    /// relayed.
-    move_seq: Int,
-    report_seq: Int,
-    unrelayed_logged: Set(Int),
-    /// The seed of the unit's random stream (the Design of #1483, 6.5).
-    seed: BitArray,
-  )
 }

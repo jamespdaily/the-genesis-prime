@@ -62,9 +62,9 @@ import genesis_prime/step.{LogDebug, TimerId}
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
-import genesis_prime/unit/message.{ArrivesFromPlay, UnitStart} as unit_message
+import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/rules.{type UnitRules, UnitRules}
+import genesis_prime/unit/rules.{UnitRules}
 import genesis_prime/unit/stage
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
@@ -73,72 +73,24 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import owned_test
+import unit_take_support
 import world_entry_support
-
-fn the_rules() -> UnitRules {
-  world_entry_support.unit_rules()
-}
-
-/// A Dominion Spellslinger of level 1 that is started and not begun.
-fn entering() -> unit_state.State {
-  let #(start, placement) =
-    world_entry_support.start_inputs(class_id: 4, level: 1)
-  let assert Ok(unit) =
-    unit_entry.start(
-      start: UnitStart(..start, arrival: ArrivesFromPlay),
-      placement:,
-      rules: the_rules(),
-    )
-    as "the tables hold the level's rows"
-  unit
-}
-
-fn the_character() -> CharacterAddress {
-  let #(start, _) = world_entry_support.start_inputs(class_id: 4, level: 1)
-  start.character
-}
 
 /// Another character: the unit is attached to none but `the_character`.
 fn another_character() -> CharacterAddress {
   CharacterAddress(play: 99)
 }
 
-/// The same unit begun, with no block.
-fn entered() -> unit_state.State {
-  let #(unit, _) =
-    unit_entry.begin(
-      state: entering(),
-      from: the_character(),
-      block: [],
-      rules: the_rules(),
-      now: world_entry_support.now(),
-    )
-  unit
-}
-
 /// The unit as the stage says: `Entering`, `Entered`, or `Ended` by the map's leave and answer.
 fn in_stage(stage stage: String) -> unit_state.State {
   case stage {
-    "entering" -> entering()
-    "entered" -> entered()
-    _ -> unit_entry.ended(state: entered())
+    "entering" -> unit_take_support.entering()
+    "entered" -> unit_take_support.entered()
+    _ -> unit_entry.ended(state: unit_take_support.entered())
   }
 }
 
 const stages = ["entering", "entered", "ended"]
-
-fn take(
-  state state: unit_state.State,
-  input input: unit_message.Input,
-) -> #(unit_state.State, List(Out)) {
-  unit_take.take(
-    state:,
-    rules: the_rules(),
-    now: world_entry_support.now(),
-    paused: False,
-    input:,
-  )
-}
 
 fn from_character(
   message message: unit_message.CharacterMessage,
@@ -163,7 +115,11 @@ fn only_a_debug_line(outs outs: List(Out)) -> Bool {
 }
 
 fn tells_the_unit_ended(state state: unit_state.State) -> Out {
-  out.ToCharacter(message: character_message.UnitEnded(from: state.address))
+  out.ToCharacter(message: character_message.UnitEnded(
+    from: state.address,
+    carried: unit_state.carried(entered: state),
+    report: None,
+  ))
 }
 
 fn a_bars_copy(
@@ -203,7 +159,7 @@ fn copy_taken(
   let assert Ok(done) =
     connection_copy.applied(
       entered: state,
-      rules: the_rules(),
+      rules: unit_take_support.the_rules(),
       now: world_entry_support.now(),
       revision:,
       change:,
@@ -214,7 +170,7 @@ fn copy_taken(
     True ->
       connection_casting.standing_changed(
         entered: done.state,
-        rules: the_rules(),
+        rules: unit_take_support.the_rules(),
         now: world_entry_support.now(),
       )
     False -> #(done.state, [])
@@ -240,7 +196,7 @@ fn left_by(state state: unit_state.State) -> #(unit_state.State, List(Out)) {
   let #(unit, outs) =
     connection_leave.left(
       entered: state,
-      rules: the_rules(),
+      rules: unit_take_support.the_rules(),
       now: world_entry_support.now(),
     )
   #(unit_entry.ended(state: unit), outs)
@@ -287,8 +243,8 @@ fn a_character_intent() -> intent_character.Intent {
 /// `each_unit_input_has_one_row_test` sees one arm per kind, not the right one).
 pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
   use <- owned_test.run(60_000)
-  let unit = entered()
-  let rules = the_rules()
+  let unit = unit_take_support.entered()
+  let rules = unit_take_support.the_rules()
   let now = world_entry_support.now()
   let #(revision, change, before) = a_bars_copy(state: unit)
   let said = Said(speaker: a_speaker(), line: a_line())
@@ -367,7 +323,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #("the life's", unit_message.RegenerationTimer(timer: TimerId(8))),
     #("a departure's", unit_message.DeparturesTimer),
   ]
-  let #(starting, _) = #(entering(), Nil)
+  let #(starting, _) = #(unit_take_support.entering(), Nil)
   let rows = [
     // #(kind, the unit, the input, what the leaf of the kind makes of it)
     #(
@@ -500,7 +456,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       "Copy",
       unit,
       from_character(unit_message.Copy(
-        from: the_character(),
+        from: unit_take_support.the_character(),
         revision:,
         change:,
         before:,
@@ -510,13 +466,19 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "ReportNow",
       unit,
-      from_character(unit_message.ReportNow(from: the_character(), request: 5)),
+      from_character(unit_message.ReportNow(
+        from: unit_take_support.the_character(),
+        request: 5,
+      )),
       report.pulled(entered: unit, request: 5),
     ),
     #(
       "Release",
       unit,
-      from_character(unit_message.Release(from: the_character(), unit_id: 8)),
+      from_character(unit_message.Release(
+        from: unit_take_support.the_character(),
+        unit_id: 8,
+      )),
       #(unit, [
         out.TellMap(
           request: connection_exchange.AskGame(exchange.TellReleased(unit_id: 8)),
@@ -526,7 +488,10 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "Say",
       unit,
-      from_character(unit_message.Say(from: the_character(), said:)),
+      from_character(unit_message.Say(
+        from: unit_take_support.the_character(),
+        said:,
+      )),
       #(unit, [
         out.TellMap(
           request: connection_exchange.AskGame(exchange.TellSay(
@@ -539,16 +504,22 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "Leave",
       unit,
-      from_character(unit_message.Leave(from: the_character())),
+      from_character(
+        unit_message.Leave(from: unit_take_support.the_character()),
+      ),
       left_by(state: unit),
     ),
     #(
       "Begin",
       starting,
-      from_character(unit_message.Begin(from: the_character(), block: [])),
+      from_character(unit_message.Begin(
+        from: unit_take_support.the_character(),
+        block: [],
+        quests: unit_take_support.loaded_quests(),
+      )),
       unit_entry.begin(
         state: starting,
-        from: the_character(),
+        from: unit_take_support.the_character(),
         block: [],
         rules:,
         now:,
@@ -575,13 +546,13 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
         family <> " timer",
         unit,
         unit_message.TimerFired(timer:),
-        unit_timer.fired(entered: unit, rules:, now:, timer:, paused: False),
+        unit_timer.fired(entered: unit, rules:, now:, timer:),
       )
     })
   ]
   list.each(rows, fn(row) {
     let #(kind, state, input, expected) = row
-    assert take(state:, input:) == expected as kind
+    assert unit_take_support.take(state:, input:) == expected as kind
   })
   // The kind of a row is found by the leaf's result, so two kinds that both did nothing would
   // not be told apart: the rows that do something differ from each other.
@@ -598,7 +569,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
 /// as the host carried them; `camp.take`).
 pub fn a_camp_message_takes_its_countdown_from_the_rules_and_a_finished_camp_tells_the_character_to_save_test() -> Nil {
   use <- owned_test.run(20_000)
-  let unit = entered()
+  let unit = unit_take_support.entered()
   let asked = fn(start) {
     unit_message.Intended(
       intent: intent_unit.Camping(
@@ -618,9 +589,11 @@ pub fn a_camp_message_takes_its_countdown_from_the_rules_and_a_finished_camp_tel
       let #(running, outs) =
         unit_take.take(
           state: unit,
-          rules: UnitRules(..the_rules(), camp_countdown_ms: countdown_ms),
+          rules: UnitRules(
+            ..unit_take_support.the_rules(),
+            camp_countdown_ms: countdown_ms,
+          ),
           now: world_entry_support.now(),
-          paused: False,
           input: asked(1),
         )
       let assert Ok(#(_, [camp.Write(frame:)])) =
@@ -638,19 +611,20 @@ pub fn a_camp_message_takes_its_countdown_from_the_rules_and_a_finished_camp_tel
   assert list.unique(frames) == frames
     as "two countdowns give two answers: it is read from the rules"
   // A cancel clears the camp and writes nothing.
-  let #(running, _) = take(state: unit, input: asked(1))
-  let #(cancelled, outs) = take(state: running, input: asked(0))
+  let #(running, _) = unit_take_support.take(state: unit, input: asked(1))
+  let #(cancelled, outs) =
+    unit_take_support.take(state: running, input: asked(0))
   assert outs == []
   assert cancelled.camp == camp.none()
   // A finish tells the character to save the place with the camp to follow.
-  let #(finished, outs) = take(state: running, input: over)
+  let #(finished, outs) = unit_take_support.take(state: running, input: over)
   assert outs
     == [
       out.ToCharacter(message: character_message.Save(then: after_save.Camped)),
     ]
   assert finished == running as "the unit is as it was"
   // A finish with no camp is refused and ends the connection.
-  let #(refused, outs) = take(state: unit, input: over)
+  let #(refused, outs) = unit_take_support.take(state: unit, input: over)
   assert outs
     == [out.End(text: camp.describe(camp.FinishedWithNoCamp), notice: None)]
   assert refused == unit
@@ -660,7 +634,7 @@ pub fn a_camp_message_takes_its_countdown_from_the_rules_and_a_finished_camp_tel
 /// the connection with no notice (`innate_choice.take`, opcode.0x16f).
 pub fn an_innate_choice_the_unit_refuses_ends_and_one_it_takes_is_logged_test() -> Nil {
   use <- owned_test.run(20_000)
-  let unit = entered()
+  let unit = unit_take_support.entered()
   let assert Some(_) = unit.loadout.innate
     as "a class 4 unit holds the class's innate"
   let none_held =
@@ -672,17 +646,17 @@ pub fn an_innate_choice_the_unit_refuses_ends_and_one_it_takes_is_logged_test() 
       )),
     )
   }
-  let #(after, outs) = take(state: unit, input: chose(0))
+  let #(after, outs) = unit_take_support.take(state: unit, input: chose(0))
   assert after == unit as "a slot held changes nothing"
   let assert [out.Log(level: LogDebug, text:)] = outs
     as "a slot held is one debug line"
   assert string.contains(text, "0x016F")
-  let #(after, outs) = take(state: unit, input: chose(1))
+  let #(after, outs) = unit_take_support.take(state: unit, input: chose(1))
   assert after == unit
   let assert [out.End(text:, notice: None)] = outs
     as "a slot the client never sends ends the connection with no notice"
   assert string.contains(text, "0x016F")
-  let #(_, outs) = take(state: none_held, input: chose(0))
+  let #(_, outs) = unit_take_support.take(state: none_held, input: chose(0))
   let assert [out.End(notice: None, ..)] = outs
     as "a unit with no innate holds no slot"
   Nil
@@ -697,7 +671,7 @@ pub fn a_leave_then_left_ends_the_unit_with_its_last_frames_and_tells_the_charac
   use <- owned_test.run(20_000)
   let a_camp = fn(unit: unit_state.State) {
     let #(running, _) =
-      take(
+      unit_take_support.take(
         state: unit,
         input: unit_message.Intended(
           intent: intent_unit.Camping(
@@ -709,17 +683,27 @@ pub fn a_leave_then_left_ends_the_unit_with_its_last_frames_and_tells_the_charac
   }
   let rows = [
     // #(the unit, whether the left follows a leave, reason)
-    #(a_camp(entered()), True, "a camp: the player pressed Exit, the camp ran"),
-    #(entered(), True, "a map change: the unit leaves with no camp"),
-    #(entered(), False, "a Left with no Leave before it"),
+    #(
+      a_camp(unit_take_support.entered()),
+      True,
+      "a camp: the player pressed Exit, the camp ran",
+    ),
+    #(
+      unit_take_support.entered(),
+      True,
+      "a map change: the unit leaves with no camp",
+    ),
+    #(unit_take_support.entered(), False, "a Left with no Leave before it"),
   ]
   list.each(rows, fn(row) {
     let #(unit, leaves, reason) = row
     let #(after_leave, leave_outs) = case leaves {
       True ->
-        take(
+        unit_take_support.take(
           state: unit,
-          input: from_character(unit_message.Leave(from: the_character())),
+          input: from_character(
+            unit_message.Leave(from: unit_take_support.the_character()),
+          ),
         )
       False -> #(unit, [])
     }
@@ -733,7 +717,7 @@ pub fn a_leave_then_left_ends_the_unit_with_its_last_frames_and_tells_the_charac
       }
       as reason
     let #(after_left, left_outs) =
-      take(state: after_leave, input: unit_message.Left)
+      unit_take_support.take(state: after_leave, input: unit_message.Left)
     assert left_outs == [tells_the_unit_ended(state: unit)] as reason
     assert after_left.stage == stage.Ended as reason
   })
@@ -753,37 +737,45 @@ pub fn a_unit_ended_before_its_begin_writes_no_burst_and_drops_a_later_begin_tes
   list.each(ends, fn(row) {
     let #(reason, input) = row
     let #(waiting, _) =
-      unit_entry.holding(state: entering(), outs: [out.Write(frame: held)])
-    let #(ended, outs) = take(state: waiting, input:)
+      unit_entry.holding(state: unit_take_support.entering(), outs: [
+        out.Write(frame: held),
+      ])
+    let #(ended, outs) = unit_take_support.take(state: waiting, input:)
     assert ids(outs:) == [] as { reason <> " writes nothing" }
     assert ended.stage == stage.Ended as reason
     let #(after, begun) =
-      take(
+      unit_take_support.take(
         state: ended,
-        input: from_character(
-          unit_message.Begin(from: the_character(), block: [
+        input: from_character(unit_message.Begin(
+          from: unit_take_support.the_character(),
+          block: [
             marked(message_id: 0x092C, mark: 1),
-          ]),
-        ),
+          ],
+          quests: unit_take_support.loaded_quests(),
+        )),
       )
     assert only_a_debug_line(outs: begun)
       as { reason <> ": a Begin after it is a debug line and no burst" }
     assert after == ended as { reason <> ": and changes nothing" }
   })
   let #(begun, burst) =
-    take(
-      state: entering(),
-      input: from_character(
-        unit_message.Begin(from: the_character(), block: []),
-      ),
+    unit_take_support.take(
+      state: unit_take_support.entering(),
+      input: from_character(unit_message.Begin(
+        from: unit_take_support.the_character(),
+        block: [],
+        quests: unit_take_support.loaded_quests(),
+      )),
     )
   assert ids(outs: burst) != [] as "the first Begin writes the burst"
   let #(again, second) =
-    take(
+    unit_take_support.take(
       state: begun,
-      input: from_character(
-        unit_message.Begin(from: the_character(), block: []),
-      ),
+      input: from_character(unit_message.Begin(
+        from: unit_take_support.the_character(),
+        block: [],
+        quests: unit_take_support.loaded_quests(),
+      )),
     )
   assert only_a_debug_line(outs: second) as "a second Begin is a debug line"
   assert again == begun
@@ -796,7 +788,8 @@ pub fn a_map_end_gives_the_last_report_and_ends_the_unit_test() -> Nil {
   use <- owned_test.run(20_000)
   list.each(["entering", "entered"], fn(name) {
     let unit = in_stage(stage: name)
-    let #(after, outs) = take(state: unit, input: unit_message.MapEnded)
+    let #(after, outs) =
+      unit_take_support.take(state: unit, input: unit_message.MapEnded)
     let #(_, report) = unit_state.reported(entered: unit)
     assert outs
       == [
@@ -810,7 +803,8 @@ pub fn a_map_end_gives_the_last_report_and_ends_the_unit_test() -> Nil {
       }
     assert after.report_seq == report.revision as name
     assert after.stage == stage.Ended as name
-    let #(after, outs) = take(state: unit, input: unit_message.CharacterEnded)
+    let #(after, outs) =
+      unit_take_support.take(state: unit, input: unit_message.CharacterEnded)
     assert outs == [] as name
     assert after.stage == stage.Ended as name
     assert after.report_seq == unit.report_seq as name
@@ -840,9 +834,10 @@ fn the_matrix() -> List(
     fn(unit_state.State) -> #(unit_state.State, List(Out)),
   ),
 ) {
-  let rules = the_rules()
+  let rules = unit_take_support.the_rules()
   let now = world_entry_support.now()
-  let #(revision, change, before) = a_bars_copy(state: entered())
+  let #(revision, change, before) =
+    a_bars_copy(state: unit_take_support.entered())
   let credit =
     Credit(
       unit_id: 77,
@@ -894,7 +889,7 @@ fn the_matrix() -> List(
     #(
       "a send",
       unit_message.Sent(
-        address: entered().address,
+        address: unit_take_support.entered().address,
         sent: exchange.SentByKill(credit:),
       ),
       Alive,
@@ -918,14 +913,13 @@ fn the_matrix() -> List(
           rules:,
           now:,
           timer: unit_message.StrikeTimer,
-          paused: False,
         )
       },
     ),
     #(
       "a copy",
       from_character(unit_message.Copy(
-        from: the_character(),
+        from: unit_take_support.the_character(),
         revision:,
         change:,
         before:,
@@ -937,13 +931,19 @@ fn the_matrix() -> List(
     ),
     #(
       "a report pull",
-      from_character(unit_message.ReportNow(from: the_character(), request: 6)),
+      from_character(unit_message.ReportNow(
+        from: unit_take_support.the_character(),
+        request: 6,
+      )),
       Always,
       fn(unit: unit_state.State) { report.pulled(entered: unit, request: 6) },
     ),
     #(
       "a release",
-      from_character(unit_message.Release(from: the_character(), unit_id: 8)),
+      from_character(unit_message.Release(
+        from: unit_take_support.the_character(),
+        unit_id: 8,
+      )),
       Always,
       fn(unit: unit_state.State) {
         #(unit, [
@@ -957,7 +957,10 @@ fn the_matrix() -> List(
     ),
     #(
       "a line said",
-      from_character(unit_message.Say(from: the_character(), said:)),
+      from_character(unit_message.Say(
+        from: unit_take_support.the_character(),
+        said:,
+      )),
       Always,
       fn(unit: unit_state.State) {
         #(unit, [
@@ -972,7 +975,9 @@ fn the_matrix() -> List(
     ),
     #(
       "a leave",
-      from_character(unit_message.Leave(from: the_character())),
+      from_character(
+        unit_message.Leave(from: unit_take_support.the_character()),
+      ),
       Ending,
       fn(unit: unit_state.State) {
         connection_leave.left(entered: unit, rules:, now:)
@@ -995,12 +1000,16 @@ fn the_matrix() -> List(
     ),
     #(
       "a begin",
-      from_character(unit_message.Begin(from: the_character(), block: [])),
+      from_character(unit_message.Begin(
+        from: unit_take_support.the_character(),
+        block: [],
+        quests: unit_take_support.loaded_quests(),
+      )),
       Burst,
       fn(unit: unit_state.State) {
         unit_entry.begin(
           state: unit,
-          from: the_character(),
+          from: unit_take_support.the_character(),
           block: [],
           rules:,
           now:,
@@ -1023,7 +1032,7 @@ pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_
     list.each(stages, fn(name) {
       let unit = in_stage(stage: name)
       let reason = kind <> " while " <> name
-      let taken = take(state: unit, input:)
+      let taken = unit_take_support.take(state: unit, input:)
       let held = fn(result: #(unit_state.State, List(Out))) {
         unit_entry.holding(state: result.0, outs: result.1)
       }
@@ -1043,9 +1052,9 @@ pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_
         Burst, _ ->
           unit_entry.begin(
             state: unit,
-            from: the_character(),
+            from: unit_take_support.the_character(),
             block: [],
-            rules: the_rules(),
+            rules: unit_take_support.the_rules(),
             now: world_entry_support.now(),
           )
       }
@@ -1054,8 +1063,8 @@ pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_
   })
   // The camp's writes while entering wait for the burst, and come after it once begun.
   let #(waiting, at_once) =
-    take(
-      state: entering(),
+    unit_take_support.take(
+      state: unit_take_support.entering(),
       input: unit_message.Intended(
         intent: intent_unit.Camping(
           camp: intent_unit.CampAsked(request: CampRequest(start: 1)),
@@ -1067,21 +1076,33 @@ pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_
     as "the 0x92 waits"
   assert countdown.message_id == 0x0092
   let #(_, burst) =
-    take(
+    unit_take_support.take(
       state: waiting,
-      input: from_character(
-        unit_message.Begin(from: the_character(), block: []),
-      ),
+      input: from_character(unit_message.Begin(
+        from: unit_take_support.the_character(),
+        block: [],
+        quests: unit_take_support.loaded_quests(),
+      )),
     )
   assert list.last(ids(outs: burst)) == Ok(0x0092)
     as "the held 0x92 follows the burst"
   // A repeated Left or end of the map is taken as the first was.
-  let #(ended, _) = take(state: entered(), input: unit_message.Left)
-  let #(again, outs) = take(state: ended, input: unit_message.Left)
+  let #(ended, _) =
+    unit_take_support.take(
+      state: unit_take_support.entered(),
+      input: unit_message.Left,
+    )
+  let #(again, outs) =
+    unit_take_support.take(state: ended, input: unit_message.Left)
   assert outs == [tells_the_unit_ended(state: ended)]
   assert again.stage == stage.Ended
-  let #(ended, _) = take(state: entered(), input: unit_message.MapEnded)
-  let #(again, outs) = take(state: ended, input: unit_message.MapEnded)
+  let #(ended, _) =
+    unit_take_support.take(
+      state: unit_take_support.entered(),
+      input: unit_message.MapEnded,
+    )
+  let #(again, outs) =
+    unit_take_support.take(state: ended, input: unit_message.MapEnded)
   assert list.length(outs) == 1
     as "the repeated end of the map gives its report"
   assert again.report_seq == ended.report_seq + 1
@@ -1097,20 +1118,29 @@ pub fn a_message_from_an_unattached_character_is_dropped_by_the_unit_for_each_ki
   use <- owned_test.run(20_000)
   let other = another_character()
   let said = Said(speaker: a_speaker(), line: a_line())
-  let #(revision, change, before) = a_bars_copy(state: entered())
+  let #(revision, change, before) =
+    a_bars_copy(state: unit_take_support.entered())
   let messages = [
     #("Copy", unit_message.Copy(from: other, revision:, change:, before:)),
     #("ReportNow", unit_message.ReportNow(from: other, request: 5)),
     #("Release", unit_message.Release(from: other, unit_id: 8)),
     #("Leave", unit_message.Leave(from: other)),
     #("Say", unit_message.Say(from: other, said:)),
-    #("Begin", unit_message.Begin(from: other, block: [])),
+    #(
+      "Begin",
+      unit_message.Begin(
+        from: other,
+        block: [],
+        quests: unit_take_support.loaded_quests(),
+      ),
+    ),
   ]
   list.each(messages, fn(row) {
     let #(kind, message) = row
     list.each(stages, fn(name) {
       let unit = in_stage(stage: name)
-      let #(after, outs) = take(state: unit, input: from_character(message))
+      let #(after, outs) =
+        unit_take_support.take(state: unit, input: from_character(message))
       assert only_a_debug_line(outs:) as { kind <> " while " <> name }
       assert after == unit as { kind <> " while " <> name }
     })
@@ -1123,14 +1153,17 @@ pub fn a_message_from_an_unattached_character_is_dropped_by_the_unit_for_each_ki
 pub fn a_report_is_answered_in_every_stage_with_the_place_and_health_at_the_answer_test() -> Nil {
   use <- owned_test.run(20_000)
   let after_leave =
-    take(
-      state: entered(),
-      input: from_character(unit_message.Leave(from: the_character())),
+    unit_take_support.take(
+      state: unit_take_support.entered(),
+      input: from_character(
+        unit_message.Leave(from: unit_take_support.the_character()),
+      ),
     ).0
-  let after_left = take(state: after_leave, input: unit_message.Left).0
+  let after_left =
+    unit_take_support.take(state: after_leave, input: unit_message.Left).0
   let rows = [
-    #("entering", entering()),
-    #("entered", entered()),
+    #("entering", unit_take_support.entering()),
+    #("entered", unit_take_support.entered()),
     #("after the leave", after_leave),
     #("after the map's answer", after_left),
   ]
@@ -1138,10 +1171,10 @@ pub fn a_report_is_answered_in_every_stage_with_the_place_and_health_at_the_answ
     let #(name, unit) = row
     let #(counted, _) = unit_state.reported(entered: unit)
     let #(after, outs) =
-      take(
+      unit_take_support.take(
         state: unit,
         input: from_character(unit_message.ReportNow(
-          from: the_character(),
+          from: unit_take_support.the_character(),
           request: 7,
         )),
       )
@@ -1155,7 +1188,7 @@ pub fn a_report_is_answered_in_every_stage_with_the_place_and_health_at_the_answ
     assert report.place == unit.entered_at as name
     assert after.report_seq == counted.report_seq as name
     let #(after, outs) =
-      take(
+      unit_take_support.take(
         state: unit,
         input: from_character(unit_message.ReportNow(
           from: another_character(),
@@ -1175,12 +1208,12 @@ pub fn a_report_is_answered_in_every_stage_with_the_place_and_health_at_the_answ
 /// attached character's copy at or below is a panic: `the_attached_characters_old_copy_ends_the_unit_process_test`).
 pub fn an_old_characters_copy_is_dropped_before_its_revision_is_read_test() -> Nil {
   use <- owned_test.run(20_000)
-  let unit = entered()
+  let unit = unit_take_support.entered()
   let held = unit.copies.revisions.bars
   let change = copy.BarsChanged(bars: copy.Bars(held_tiers: [], held_amps: []))
   list.each([held - 1, held, held + 1], fn(revision) {
     let #(after, outs) =
-      take(
+      unit_take_support.take(
         state: unit,
         input: from_character(
           unit_message.Copy(
@@ -1203,17 +1236,17 @@ pub fn an_old_characters_copy_is_dropped_before_its_revision_is_read_test() -> N
 /// the enforcement.
 pub fn the_attached_characters_old_copy_ends_the_unit_process_test() -> Nil {
   use <- owned_test.run(30_000)
-  let unit = entered()
+  let unit = unit_take_support.entered()
   let held = unit.copies.revisions.bars
   list.each([held, held - 1], fn(revision) {
     let reason =
       ask_support.ended_running(fn() {
         let #(_, _) =
-          take(
+          unit_take_support.take(
             state: unit,
             input: from_character(
               unit_message.Copy(
-                from: the_character(),
+                from: unit_take_support.the_character(),
                 revision:,
                 change: copy.BarsChanged(
                   bars: copy.Bars(held_tiers: [], held_amps: []),
@@ -1238,12 +1271,12 @@ pub fn the_attached_characters_old_copy_ends_the_unit_process_test() -> Nil {
 /// copy it can take has no end (`gear.describe`, `connection/copy`).
 pub fn a_copy_the_unit_cannot_take_ends_the_connection_with_the_clients_reason_8_test() -> Nil {
   use <- owned_test.run(20_000)
-  let unit = entered()
+  let unit = unit_take_support.entered()
   let #(revision, change, before) = a_copy_the_unit_cannot_take(state: unit)
   let assert Error(error) =
     connection_copy.applied(
       entered: unit,
-      rules: the_rules(),
+      rules: unit_take_support.the_rules(),
       now: world_entry_support.now(),
       revision:,
       change:,
@@ -1251,10 +1284,10 @@ pub fn a_copy_the_unit_cannot_take_ends_the_connection_with_the_clients_reason_8
     )
     as "the tables have no bases for level 100000"
   let #(after, outs) =
-    take(
+    unit_take_support.take(
       state: unit,
       input: from_character(unit_message.Copy(
-        from: the_character(),
+        from: unit_take_support.the_character(),
         revision:,
         change:,
         before:,
@@ -1266,10 +1299,10 @@ pub fn a_copy_the_unit_cannot_take_ends_the_connection_with_the_clients_reason_8
   assert after == unit
   let #(revision, change, before) = a_bars_copy(state: unit)
   let #(_, outs) =
-    take(
+    unit_take_support.take(
       state: unit,
       input: from_character(unit_message.Copy(
-        from: the_character(),
+        from: unit_take_support.the_character(),
         revision:,
         change:,
         before:,

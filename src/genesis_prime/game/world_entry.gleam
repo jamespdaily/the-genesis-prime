@@ -192,14 +192,13 @@ import genesis_prime/step.{type ConnectionId, type Now}
 import genesis_prime/store.{type AccountId, type Character, type CharacterId}
 import genesis_prime/table/id.{type PrerequisiteId, type Spell4BaseId}
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/unit/message.{
+import genesis_prime/unit/start.{
   type Arrival, type Placement, type UnitStart, ArrivesFromPlay,
   ArrivesFromWorld, Identity, Placement, UnitStart,
 }
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/map_id.{type MapId, MapId}
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns, SpawnId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -312,27 +311,32 @@ pub type Loaded {
   Fault(text: String)
 }
 
-/// The label of the unit's random stream under the connection's seed: the incarnation and the
-/// unit's address number, 64 bits each, a pair never issued twice on a node.
-pub fn stream_label(
-  incarnation incarnation: Int,
-  address address: UnitAddress,
-) -> BitArray {
-  <<incarnation:size(64), unit_address.number(address:):size(64)>>
-}
-
 /// What a join starts its unit from beside the character: the play the link numbered (a
 /// play's character is named by it, and a map change keeps the earlier one), the counters of
-/// the connection's life the unit goes on from, and the seed of its random stream, made from
-/// a label the join names (the incarnation and the unit's number).
+/// the connection's life the unit goes on from, and the base seed of its random stream.
 pub type Origin {
   Origin(
     play: Int,
     move_seq: Int,
     report_seq: Int,
     unrelayed_logged: Set(Int),
-    seed: fn(BitArray) -> BitArray,
+    /// The base seed of the unit's random stream: the connection's own, from which the unit
+    /// derives its stream for its address (`unit/state` `stream_label`).
+    seed: BitArray,
   )
+}
+
+/// What a join starts its unit from beside the character, built from what the rows and the
+/// tables give and nothing of the map's answer: the character's items, gear, bars and revisions,
+/// the visibility it fails, who it is, the quests as loaded (the login's settle comes with
+/// `Begin`), the counters and the base seed of the unit's random stream. `Error(Nil)` when the
+/// tables hold no row the start needs.
+pub fn start_at_join(
+  state _state: State,
+  tables _tables: table_store.Tables,
+  origin _origin: Origin,
+) -> Result(UnitStart, Nil) {
+  panic as "the start is built at the answer"
 }
 
 /// What the map's answer to the join leads to.
@@ -898,7 +902,7 @@ pub fn joined(
               move_seq: origin.move_seq,
               report_seq: origin.report_seq,
               unrelayed_logged: origin.unrelayed_logged,
-              seed: origin.seed(stream_label(incarnation:, address:)),
+              seed: origin.seed,
             )
           // The block the client is sent between the unit's 0x19B and its 0x636, built at this
           // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the quest log, the
@@ -981,6 +985,11 @@ pub fn joined(
                 )),
               )),
               pulling: None,
+              pull_counter: 0,
+              probe_counter: 0,
+              probing: [],
+              paused: False,
+              unit_ended: False,
               asking: None,
               leaving: None,
               rolling: None,

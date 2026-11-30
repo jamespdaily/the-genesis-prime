@@ -168,7 +168,10 @@ pub fn contract(level: Level) -> List(String) {
     Character -> [
       "genesis_prime/character/message", "genesis_prime/game/intent/character",
     ]
-    Unit -> ["genesis_prime/unit/exchange", "genesis_prime/unit/message"]
+    Unit -> [
+      "genesis_prime/unit/exchange", "genesis_prime/unit/mail",
+      "genesis_prime/unit/message", "genesis_prime/unit/start",
+    ]
     Map -> ["genesis_prime/map/message"]
     Data | Platform | Shared | Host | Root -> []
   }

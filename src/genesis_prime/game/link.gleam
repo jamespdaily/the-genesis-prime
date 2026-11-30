@@ -60,6 +60,7 @@ import genesis_prime/step.{
 import genesis_prime/store.{type AccountId}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
+import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/message as unit_message
 import gleam/int
 import gleam/list
@@ -195,6 +196,8 @@ pub type Input {
   EndsFor(cause: Cause)
   /// What the character sent.
   CharacterSent(message: link_message.Message)
+  /// What the unit sent: its entry, its frames and its end.
+  UnitSent(mail: unit_mail.LinkMail)
   /// The host took a client frame whose intent a feature of the character decides after the
   /// unit (`CharacterAfterUnit` in genesis_prime/game/routing): the link numbers it, tells the
   /// unit and takes no frame until the character settles it.
@@ -268,6 +271,7 @@ pub fn step(
     TimerDue(timer:) -> timer_due(state:, timer:)
     EndsFor(cause:) -> ending(state:, now:, cause:)
     CharacterSent(message:) -> character_sent(state:, message:)
+    UnitSent(mail: _) -> #(state, [])
     IntentTaken(intent:) -> intent_taken(state:, intent:)
     NotTaken(message_id:) ->
       case state.stage {
@@ -954,6 +958,7 @@ fn character_sent(
         | WaitingToClaim(..)
         | InCharacterSelect(..) -> no_player_sent(state:)
       }
+    link_message.UnitNamed(..) -> #(state, [])
     link_message.Settled(seq:, frames:) -> settled(state:, seq:, frames:)
     link_message.Frames(frames:) ->
       case state.stage {

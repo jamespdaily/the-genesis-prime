@@ -437,9 +437,12 @@ fn leaving_for_the_holocrypt(
     list.append(before, [
       out.ToCharacter(message: character_message.MapChange(
         from: entered.address,
-        place:,
-        health: None,
-        told: None,
+        move: character_message.Move(
+          place:,
+          health: None,
+          told: None,
+          kind: character_message.Ordered,
+        ),
       )),
     ]),
   )

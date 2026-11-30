@@ -74,7 +74,9 @@ import genesis_prime/game/vendor_trade
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/message/action_set_save.{type ActionSetSave}
-import genesis_prime/message/disconnect_reason.{LostUserServer}
+import genesis_prime/message/disconnect_reason.{
+  type DisconnectReason, LostUserServer,
+}
 import genesis_prime/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/message/vendor_buyback
 import genesis_prime/message/vendor_purchase as vendor_purchase_message
@@ -213,6 +215,15 @@ pub type Out {
   RunCommand(command: dev_command.Command)
   /// Start or cancel the item expiry timer, for the earliest moment a held item runs out.
   MovesItemExpiry(move: DeadlineTimer)
+  /// Start the deadline of the pull numbered `request`: when it passes the host sends
+  /// `ReportLate(request)`.
+  StartsReportDeadline(request: Int)
+  /// The pull numbered `request` was answered or superseded: its deadline is cancelled.
+  CancelsReportDeadline(request: Int)
+  /// The unit failed (`UnitFailed`): the connection ends as `end_for` does when `notice` is none
+  /// and, with a notice, tells the client it first, with the character's step undone as a copy
+  /// the unit cannot take is. It ends the step.
+  Fails(text: String, notice: Option(DisconnectReason))
   /// The connection ends with this error line and nothing written to the client: a message its
   /// own code never sends, or the server's own state broken. The player's place is saved as in
   /// the world. It ends the step.
@@ -249,6 +260,10 @@ fn sent_by(
     | character_message.MapEnded(from:, ..)
     | character_message.MapChange(from:, ..) -> Some(from)
     character_message.UnitEnded(..)
+    | character_message.UnitFailed(..)
+    | character_message.UnitLost(..)
+    | character_message.Faced(..)
+    | character_message.Fired(..)
     | character_message.Start(..)
     | character_message.Stop(..)
     | character_message.Pause
@@ -333,7 +348,7 @@ fn taken(
         then: after_save.Leaving(notice: Some(LostUserServer)),
         warning: Some("the unit's map ended"),
       )
-    character_message.UnitEnded(from:) ->
+    character_message.UnitEnded(from:, ..) ->
       case state.leaving {
         Some(leaving) if leaving.unit == from ->
           leave_progressed(
@@ -376,11 +391,21 @@ fn taken(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
-    character_message.MapChange(from:, place:, health:, told:) ->
+    character_message.MapChange(from:, move:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a map change")
-        True -> map_change_taken(state:, place:, health:, told:)
+        True ->
+          map_change_taken(
+            state:,
+            place: move.place,
+            health: move.health,
+            told: move.told,
+          )
       }
+    character_message.Fired(..)
+    | character_message.Faced(..)
+    | character_message.UnitFailed(..)
+    | character_message.UnitLost(..) -> panic as "not built"
     character_message.Start(..)
     | character_message.Stop(..)
     | character_message.Pause

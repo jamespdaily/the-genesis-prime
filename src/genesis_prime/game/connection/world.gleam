@@ -99,6 +99,7 @@ import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/start as unit_start
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
 import gleam/list
@@ -449,9 +450,12 @@ pub fn leaving_to(
     now:,
     message: character_message.MapChange(
       from: entered.address,
-      place:,
-      health:,
-      told:,
+      move: character_message.Move(
+        place:,
+        health:,
+        told:,
+        kind: character_message.Ordered,
+      ),
     ),
   )
   |> client_connection.prepended(effects: before)
@@ -512,7 +516,6 @@ fn unit_ended(
           state: entered,
           rules: unit_host.rules(session:),
           now:,
-          paused: session.paused,
           input: unit_message.Left,
         )
       let message = case outs {
@@ -707,15 +710,15 @@ pub fn entry_answered(
 }
 
 /// What the unit of a join starts from beside the character: the connection's play, the counters
-/// its last unit left, and a seed for its random stream made from its address, which is never
-/// issued twice (genesis_prime/random `sub_seed`).
+/// its last unit left, and the connection's seed, from which the unit derives its stream for
+/// its address (genesis_prime/unit/state `stream_label`).
 fn origin_of(session session: Session) -> world_entry.Origin {
   world_entry.Origin(
     play: session.plays,
     move_seq: session.carried.move_seq,
     report_seq: session.carried.report_seq,
     unrelayed_logged: session.carried.unrelayed_logged,
-    seed: fn(label) { client_connection.sub_seed(session.link, label:) },
+    seed: client_connection.seed(session.link),
   )
 }
 
@@ -824,8 +827,8 @@ fn in_the_world(
   now now: Now,
   holder holder: Holder,
   character character: character.State,
-  start start: unit_message.UnitStart,
-  placement placement: unit_message.Placement,
+  start start: unit_start.UnitStart,
+  placement placement: unit_start.Placement,
   block block: List(Frame),
   warnings warnings: List(String),
   told told: Option(String),
@@ -866,6 +869,7 @@ fn in_the_world(
         character_rule.ToUnit(unit_message.Begin(
           from: character.address,
           block:,
+          quests: character.sent_quests,
         )),
         ..attached
       ])
