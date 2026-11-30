@@ -9,11 +9,24 @@
 //// - Erlang orders signals per sender, so a test that sends the table two
 ////   commands from one process knows the table takes them in that order.
 
-import genesis_prime/wire_recording.{Accepted, Client, PeerClosed}
+import ask_support
+import event_wait
+import genesis_prime/connection/script
+import genesis_prime/step.{type Now}
+import genesis_prime/step/runtime
+import genesis_prime/wire_recording.{
+  Accepted, Client, PeerClosed, Read, TimerFired, WatchEnded, Woken,
+}
 import genesis_prime/wire_replay
 import genesis_prime/wire_replay/table as replay_table
-import gleam/erlang/process
+import gleam/dict
+import gleam/erlang/atom
+import gleam/erlang/process.{type Subject}
 import gleam/erlang/reference
+import gleam/int
+import gleam/list
+import gleam/option.{None, Some}
+import open_wait
 import owned_test
 import recording_support
 import replay_rule
@@ -97,4 +110,461 @@ pub fn a_replay_whose_table_process_ends_fails_as_a_replay_failure_test() -> Nil
     )
   assert result == Error(wire_replay.TableLost)
     as "the client's next call to the table found it gone, and the replay says so"
+}
+
+// ---- a player of several shells ----
+
+/// A session of one connection holding `steps`, replayed against no listener:
+/// the connection's own script handed out, and the replay.
+fn handed_out(
+  folder folder: String,
+  steps steps: List(support.Step),
+) -> #(wire_replay.Replay, script.Script) {
+  support.write(
+    folder:,
+    connections: [
+      support.Planted(rule: "replay_rule", seed: support.seed(1), ordinal: 1),
+    ],
+    steps:,
+  )
+  let replay = support.start_replay(support.load(folder))
+  let assert Ok(issued) = replay.scripts() as "the connection's script"
+  #(replay, issued.script)
+}
+
+fn table_of(replay: wire_replay.Replay) -> Subject(replay_table.Command) {
+  process.named_subject(replay.table.name)
+}
+
+/// What the table answers a shell's take of an input.
+fn took(
+  replay replay: wire_replay.Replay,
+  shell shell: Int,
+  input input: wire_recording.Input,
+) -> Result(Now, replay_table.Mismatch) {
+  replay_table.take(
+    table: table_of(replay),
+    connection: support.rule_recording_file(),
+    shell:,
+    taking: input,
+    within_ms: ask_support.beyond_the_test_ms,
+  )
+}
+
+fn answer() -> wire_recording.Input {
+  wire_recording.Answered(outcome: wire_recording.Answer)
+}
+
+pub fn a_stamped_take_gets_the_senders_time_and_touches_no_recorded_line_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), Read(<<1, 2, 3, 4, 5, 6, 7, 8>>)),
+      support.In(0, support.now_at(3), Woken),
+      support.In(0, support.now_at(4), Read(<<9, 9>>)),
+      support.In(0, support.now_at(5), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  let assert Ok(second) = replay.players(1) as "a second shell"
+  let assert Ok(progress) =
+    dict.get(replay.progress, support.rule_recording_file())
+    as "the connection's progress"
+  // A stamped take of a message the link sent: the time is the stamp's, which
+  // no recorded line holds, and what the link has taken and has still to take
+  // are as they were.
+  let stamped = fn(stamp: Now, taken: Int, next_read: option.Option(Int)) {
+    second.dispatched()
+    assert second.caused(stamp) == stamp
+      as "the stamped take gives the sender's time"
+    assert wire_replay.taken(progress) == taken
+      as "no recorded input is counted for it"
+    assert link.next_read() == next_read
+      as "the next recorded read is the one it was"
+  }
+  assert link.clock(Accepted) == support.now_at(1)
+  stamped(support.now_at(100), 1, Some(8))
+  assert link.clock(Read(<<1, 2, 3, 4, 5, 6, 7, 8>>)) == support.now_at(2)
+  stamped(support.now_at(101), 2, Some(2))
+  assert link.clock(Woken) == support.now_at(3)
+    as "the recorded message of line 3 was not consumed by the stamped take before it"
+  assert link.clock(Read(<<9, 9>>)) == support.now_at(4)
+  stamped(support.now_at(102), 4, None)
+  assert link.clock(PeerClosed) == support.now_at(5)
+  stamped(support.now_at(103), 5, None)
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
+pub fn an_unstamped_input_of_a_recorded_kind_is_matched_in_order_from_any_shell_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, _link) =
+    handed_out(folder: folder <> "/order", steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), answer()),
+      support.In(0, support.now_at(3), answer()),
+      support.In(0, support.now_at(4), TimerFired(5)),
+      support.In(0, support.now_at(5), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  assert took(replay:, shell: 0, input: Accepted) == Ok(support.now_at(1))
+  assert took(replay:, shell: 1, input: answer()) == Ok(support.now_at(2))
+    as "the answer a second shell took is the next recorded one"
+  assert replay_table.taken(
+      table: table_of(replay),
+      connection: support.rule_recording_file(),
+      within_ms: ask_support.beyond_the_test_ms,
+    )
+    == Ok(2)
+    as "the second shell's take is counted"
+  assert took(replay:, shell: 0, input: answer()) == Ok(support.now_at(3))
+  assert took(replay:, shell: 1, input: PeerClosed)
+    == Error(replay_table.OutOfOrder(
+      line: 4,
+      expected: TimerFired(5),
+      taken: PeerClosed,
+    ))
+    as "a kind other than the recorded next fails, whichever shell took it, and no later line is taken in its place"
+  let _lines = wire_replay.finish(replay)
+  let #(replay, _link) =
+    handed_out(folder: folder <> "/last", steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  assert took(replay:, shell: 0, input: Accepted) == Ok(support.now_at(1))
+  assert took(replay:, shell: 1, input: PeerClosed) == Ok(support.now_at(2))
+  assert took(replay:, shell: 1, input: answer())
+    == Error(replay_table.Unrecorded(line: 3))
+    as "a kind after the last recorded line fails as an unrecorded input, before the closing line"
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
+pub fn a_payload_less_recorded_input_taken_by_a_second_shell_fails_as_ambiguous_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // The recording holds no value for a delivered message or the end of a
+  // watch, so the line cannot say which shell took it: the first shell to take
+  // the kind owns it, and a take by another fails.
+  let rows = [
+    #(Woken, 1, 0, Error(replay_table.Ambiguous(line: 3, taken: Woken))),
+    #(Woken, 0, 1, Error(replay_table.Ambiguous(line: 3, taken: Woken))),
+    #(Woken, 0, 0, Ok(support.now_at(3))),
+    #(Woken, 1, 1, Ok(support.now_at(3))),
+    #(
+      WatchEnded,
+      1,
+      0,
+      Error(replay_table.Ambiguous(line: 3, taken: WatchEnded)),
+    ),
+    #(
+      WatchEnded,
+      0,
+      1,
+      Error(replay_table.Ambiguous(line: 3, taken: WatchEnded)),
+    ),
+    #(WatchEnded, 0, 0, Ok(support.now_at(3))),
+  ]
+  list.each(
+    list.index_map(rows, fn(row, index) { #(index, row) }),
+    fn(numbered) {
+      let #(index, #(kind, first, second, expected)) = numbered
+      let #(replay, _link) =
+        handed_out(folder: folder <> "/" <> int.to_string(index), steps: [
+          support.In(0, support.now_at(1), Accepted),
+          support.In(0, support.now_at(2), kind),
+          support.In(0, support.now_at(3), kind),
+          support.Closed(0, Client),
+        ])
+      assert took(replay:, shell: 0, input: Accepted) == Ok(support.now_at(1))
+      assert took(replay:, shell: first, input: kind) == Ok(support.now_at(2))
+      assert took(replay:, shell: second, input: kind) == expected
+        as { "row " <> int.to_string(index) }
+      let _lines = wire_replay.finish(replay)
+      Nil
+    },
+  )
+  // A read, an answer and a timer carry values, so either shell may take them.
+  let #(replay, _link) =
+    handed_out(folder: folder <> "/values", steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), Read(<<1, 2>>)),
+      support.In(0, support.now_at(3), answer()),
+      support.In(0, support.now_at(4), TimerFired(7)),
+      support.Closed(0, Client),
+    ])
+  assert took(replay:, shell: 0, input: Accepted) == Ok(support.now_at(1))
+  assert took(replay:, shell: 1, input: Read(<<1, 2>>)) == Ok(support.now_at(2))
+  assert took(replay:, shell: 0, input: answer()) == Ok(support.now_at(3))
+  assert took(replay:, shell: 1, input: TimerFired(7)) == Ok(support.now_at(4))
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
+/// A started timer, as a shell's scheduler tells the table.
+fn started() -> replay_table.Started {
+  replay_table.Started(
+    subject: process.new_subject(),
+    reference: reference.new(),
+  )
+}
+
+/// A replay whose connection's own shell has taken its accept, so the table
+/// holds a running connection, and what the table answers is about its timers.
+fn running(folder: String) -> wire_replay.Replay {
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.Closed(0, Client),
+    ])
+  assert link.clock(Accepted) == support.now_at(1)
+  replay
+}
+
+fn start_by(
+  replay replay: wire_replay.Replay,
+  shell shell: Int,
+  timer timer: replay_table.Started,
+) -> Nil {
+  replay_table.timer_started_by(
+    table: table_of(replay),
+    connection: support.rule_recording_file(),
+    shell:,
+    timer: 5,
+    started: timer,
+  )
+}
+
+fn cancel_by(
+  replay replay: wire_replay.Replay,
+  shell shell: Int,
+  timer timer: replay_table.Started,
+) -> Nil {
+  replay_table.timer_cancelled_by(
+    table: table_of(replay),
+    connection: support.rule_recording_file(),
+    shell:,
+    timer: 5,
+    reference: timer.reference,
+  )
+}
+
+/// The start of timer 5 the client's wait gets, as its reference.
+fn awaited(replay: wire_replay.Replay) -> Result(reference.Reference, Nil) {
+  case
+    replay_table.await_timer(
+      table: table_of(replay),
+      connection: support.rule_recording_file(),
+      timer: 5,
+      within_ms: ask_support.beyond_the_test_ms,
+    )
+  {
+    Ok(replay_table.Started(reference:, ..)) -> Ok(reference)
+    Error(replay_table.NotInTime) | Error(replay_table.TableEnded) -> Error(Nil)
+  }
+}
+
+pub fn timers_of_two_shells_are_kept_apart_by_the_shell_that_started_them_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let first_start = started()
+  let second_start = started()
+  // Both start timer 5 and the line fires it: which shell's it is is not said.
+  let replay = running(folder <> "/shared")
+  start_by(replay:, shell: 0, timer: first_start)
+  start_by(replay:, shell: 1, timer: second_start)
+  assert awaited(replay) == Error(Nil)
+    as "two shells started timer 5, so the wait ends with no start"
+  assert replay_table.failure_of(
+      table: table_of(replay),
+      connection: support.rule_recording_file(),
+      within_ms: ask_support.beyond_the_test_ms,
+    )
+    == Ok(Some(replay_table.TimerShared(timer: 5)))
+    as "and the connection holds the failure that names the timer"
+  let _lines = wire_replay.finish(replay)
+  // Both start it and the second shell cancels its own: the first's is left,
+  // which the second's start would have overwritten under a key of the timer
+  // alone.
+  let replay = running(folder <> "/second_cancels")
+  start_by(replay:, shell: 0, timer: first_start)
+  start_by(replay:, shell: 1, timer: second_start)
+  cancel_by(replay:, shell: 1, timer: second_start)
+  assert awaited(replay) == Ok(first_start.reference)
+    as "the first shell's start fires"
+  let _lines = wire_replay.finish(replay)
+  // Both start it and the first cancels its own: the second's is left.
+  let replay = running(folder <> "/first_cancels")
+  start_by(replay:, shell: 0, timer: first_start)
+  start_by(replay:, shell: 1, timer: second_start)
+  cancel_by(replay:, shell: 0, timer: first_start)
+  assert awaited(replay) == Ok(second_start.reference)
+    as "the second shell's start fires"
+  let _lines = wire_replay.finish(replay)
+  // One starts, it fires, the other starts it again and it fires: a reuse of
+  // the number after a firing is no collision.
+  let replay = running(folder <> "/reuse")
+  start_by(replay:, shell: 0, timer: first_start)
+  assert awaited(replay) == Ok(first_start.reference)
+  start_by(replay:, shell: 1, timer: second_start)
+  assert awaited(replay) == Ok(second_start.reference)
+  let _lines = wire_replay.finish(replay)
+  // A wait with no time left holds its place: the start that comes goes to it
+  // and is not kept, so the next wait gets the start that follows from the
+  // other shell.
+  let replay = running(folder <> "/waiting")
+  assert replay_table.await_timer(
+      table: table_of(replay),
+      connection: support.rule_recording_file(),
+      timer: 5,
+      within_ms: 0,
+    )
+    == Error(replay_table.NotInTime)
+    as "nothing has started timer 5"
+  start_by(replay:, shell: 1, timer: second_start)
+  start_by(replay:, shell: 0, timer: first_start)
+  assert awaited(replay) == Ok(first_start.reference)
+    as "the start the first wait took is gone, and the next wait gets the shell 0's"
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
+pub fn the_connections_end_is_awaited_on_its_first_shell_and_every_shells_logs_are_its_own_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), answer()),
+      support.Closed(0, Client),
+    ])
+  assert link.clock(Accepted) == support.now_at(1)
+  let assert Ok(second) = replay.players(1) as "a second shell"
+  let done = process.new_subject()
+  let stand_in =
+    process.spawn(fn() {
+      // The second shell takes an input of its own, which is no stamped take.
+      assert second.clock(answer()) == support.now_at(2)
+      runtime.log(step.LogWarning, "the stand-in's warning", step.no_one)
+      process.send(done, process.self())
+    })
+  assert open_wait.received(from: done, what: "the stand-in's warning")
+    == stand_in
+  let table = table_of(replay)
+  assert replay_table.shell_of(
+      table:,
+      connection: support.rule_recording_file(),
+      within_ms: ask_support.beyond_the_test_ms,
+    )
+    == Ok(Some(process.self()))
+    as "the connection's shell stays the one that took its accept, though the stand-in took after it"
+  assert replay_table.shells_of(
+      table:,
+      connection: support.rule_recording_file(),
+      within_ms: ask_support.beyond_the_test_ms,
+    )
+    == Ok([process.self(), stand_in])
+    as "both processes are shells of the connection, the first first"
+  assert list.contains(
+    wire_replay.finish(replay),
+    wire_replay.Logged(
+      connection: support.rule_recording_file(),
+      level: "warning",
+      text: "the stand-in's warning",
+    ),
+  )
+    as "the stand-in's warning is a log line of the connection"
+}
+
+@external(erlang, "erlang", "process_info")
+fn process_info(pid: process.Pid, item: atom.Atom) -> #(atom.Atom, atom.Atom)
+
+/// A client's wait for the work in flight to end, in a process of its own,
+/// and where its answer arrives; it gives up after `give_up_wait_ms`, so a wait
+/// the table never answers shows as `NotInTime`. It returns once the wait is in the table: the
+/// process sent its call before it blocked, and a send to a process of this node
+/// is in the receiver's queue when it returns.
+fn waiting_for_quiet(
+  replay: wire_replay.Replay,
+) -> Subject(
+  Result(Result(Nil, replay_table.Mismatch), replay_table.Unanswered),
+) {
+  let answers = process.new_subject()
+  let waiter =
+    process.spawn_unlinked(fn() {
+      process.send(
+        answers,
+        replay_table.await_quiet(
+          table: table_of(replay),
+          connection: support.rule_recording_file(),
+          within_ms: support.give_up_wait_ms,
+        ),
+      )
+    })
+  event_wait.until("the client's wait is in the table", fn() {
+    let #(_item, status) = process_info(waiter, atom.create("status"))
+    atom.to_string(status) == "waiting"
+  })
+  answers
+}
+
+pub fn a_shells_mismatch_answers_the_clients_waits_for_work_in_flight_with_it_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), Read(<<1, 2>>)),
+      support.In(0, support.now_at(3), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  let assert Ok(second) = replay.players(1) as "a second shell"
+  assert link.clock(Accepted) == support.now_at(1)
+  second.dispatched()
+  let waiting = waiting_for_quiet(replay)
+  let mismatch =
+    replay_table.OutOfOrder(
+      line: 2,
+      expected: Read(<<1, 2>>),
+      taken: PeerClosed,
+    )
+  assert took(replay:, shell: 1, input: PeerClosed) == Error(mismatch)
+    as "the second shell took the end of the connection where a read is recorded"
+  assert open_wait.received(from: waiting, what: "the wait's answer")
+    == Ok(Error(mismatch))
+    as "the wait that was queued when the shell failed is answered with the mismatch"
+  assert replay_table.await_quiet(
+      table: table_of(replay),
+      connection: support.rule_recording_file(),
+      within_ms: support.give_up_wait_ms,
+    )
+    == Ok(Error(mismatch))
+    as "a wait that comes after the failure is answered with it too"
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
+pub fn the_last_message_in_flight_being_taken_answers_the_clients_wait_for_it_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  let assert Ok(second) = replay.players(1) as "a second shell"
+  second.dispatched()
+  let waiting = waiting_for_quiet(replay)
+  // The link takes the message the second shell sent; no step of the second
+  // shell ends after it, so only this take can end the wait.
+  assert link.caused(support.now_at(100)) == support.now_at(100)
+  assert open_wait.received(from: waiting, what: "the wait's answer")
+    == Ok(Ok(Nil))
+    as "no message is in flight and the second shell has begun no step"
+  let _lines = wire_replay.finish(replay)
+  Nil
 }

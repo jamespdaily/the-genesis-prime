@@ -8,6 +8,9 @@
 //// 'E' n     write the record 'e' n       'T' n ms  start timer n, which fires after ms
 //// 'X' n     cancel timer n               'W' n     watch n on Sessions
 //// 'R' n     refuse: log a warning that names n, and stop
+//// 'A' n ms  ask the directory (the request holds nothing, the answer holds
+////           nothing), which has ms milliseconds; the commands after it wait for
+////           the answer
 //// ```
 ////
 //// Each record the rule writes is nine bytes: a letter and a 64-bit number.
@@ -18,21 +21,22 @@
 //// ```
 ////
 //// The rule stops when the client closes, when the server stops and when it
-//// takes an input it has no use for (a delivered message, an answer).
+//// takes an input it has no use for (a delivered message).
 
 import connection_rule_support
 import genesis_prime/step.{
   type ConnectionEffect, type ConnectionInput, type ConnectionRule,
-  type ConnectionStep, type Effect, Accepted, CancelTimer, Effects, Input,
-  OwnEffect, OwnEvent, PeerClosed, Read, ReadFailed, Rule, Sessions, StartTimer,
-  Stop, TimerFired, TimerId, Watch, WatchEnded, WatchId, WriteFailed,
+  type ConnectionStep, type Effect, Accepted, Answered, Ask, AskId, CancelTimer,
+  Effects, EffectsThenAsk, Input, OwnEffect, OwnEvent, PeerClosed, Read,
+  ReadFailed, Rule, Sessions, StartTimer, Stop, TimerFired, TimerId, Watch,
+  WatchEnded, WatchId, WriteFailed,
 }
 import gleam/int
 import gleam/list
 
-/// The commands not yet run.
+/// The commands not yet run and the next ask's number.
 pub type State {
-  State(pending: BitArray)
+  State(pending: BitArray, next_ask: Int)
 }
 
 /// The letters of the commands.
@@ -45,6 +49,8 @@ pub const cancel_command = 0x58
 pub const watch_command = 0x57
 
 pub const refuse_command = 0x52
+
+pub const ask_command = 0x41
 
 /// The letters that start a record.
 pub const echoed = 0x65
@@ -65,7 +71,7 @@ pub fn rule() -> ConnectionRule(Nil, State, Nil, Nil, Nil) {
 
 /// The rule's first state.
 pub fn new(_settings: Nil) -> State {
-  State(pending: <<>>)
+  State(pending: <<>>, next_ask: 1)
 }
 
 /// One input in, the new state and what the shell must do out.
@@ -73,11 +79,12 @@ pub fn step(
   state state: State,
   input input: ConnectionInput(Nil, Nil),
 ) -> #(State, ConnectionStep(Nil)) {
-  let Input(event:, ..) = input
+  let Input(now:, event:) = input
   case event {
     OwnEvent(Accepted(..)) -> #(state, Effects([]))
     OwnEvent(Read(bytes:)) ->
-      run(State(pending: <<state.pending:bits, bytes:bits>>), [])
+      run(State(..state, pending: <<state.pending:bits, bytes:bits>>), now, [])
+    OwnEvent(Answered(..)) -> run(state, now, [])
     OwnEvent(TimerFired(timer: TimerId(n))) -> #(
       state,
       Effects([connection_rule_support.record(letter: timer_fired, number: n)]),
@@ -91,7 +98,7 @@ pub fn step(
       state,
       Effects([connection_rule_support.warn("the socket failed"), Stop]),
     )
-    OwnEvent(step.Woken(..)) | OwnEvent(step.Answered(..)) -> #(
+    OwnEvent(step.Woken(..)) -> #(
       state,
       Effects([
         connection_rule_support.warn("an input the replay rule does not take"),
@@ -106,17 +113,32 @@ pub fn step(
 /// not run.
 fn run(
   state: State,
+  now: step.Now,
   effects: List(Effect(ConnectionEffect(Nil))),
 ) -> #(State, ConnectionStep(Nil)) {
   case state.pending {
     <<letter, n, _:16, rest:bytes>> if letter == refuse_command -> #(
-      State(pending: rest),
+      State(..state, pending: rest),
       Effects(
         list.reverse([Stop, connection_rule_support.warn(refusal(n)), ..effects]),
       ),
     )
+    <<letter, _, milliseconds:16, rest:bytes>> if letter == ask_command -> #(
+      State(pending: rest, next_ask: state.next_ask + 1),
+      EffectsThenAsk(
+        effects: list.reverse(effects),
+        ask: Ask(
+          ask: AskId(state.next_ask),
+          request: Nil,
+          deadline_ms: now.monotonic_ms + milliseconds,
+        ),
+      ),
+    )
     <<letter, n, milliseconds:16, rest:bytes>> ->
-      run(State(pending: rest), [command(letter:, n:, milliseconds:), ..effects])
+      run(State(..state, pending: rest), now, [
+        command(letter:, n:, milliseconds:),
+        ..effects
+      ])
     _ -> #(state, Effects(list.reverse(effects)))
   }
 }

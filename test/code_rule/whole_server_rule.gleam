@@ -50,7 +50,7 @@ import gleam/string
 
 /// The most whole-server tests the repository holds: those that start the
 /// listener or the application, directly or through a support function.
-pub const ceiling = 179
+pub const ceiling = 186
 
 /// A function that starts the server's listener or application.
 pub type Starter {

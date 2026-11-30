@@ -193,6 +193,9 @@ fn scripted(
         node_monotonic_ms: fn(_now) { runtime.monotonic_ms() },
         schedule: fn(_subject, _timer, _reference, _after_ms) { fn() { Nil } },
         next_read: fn() { None },
+        caused: fn(stamp) { stamp },
+        dispatched: fn() { Nil },
+        finished: fn() { Nil },
       ),
     ))
   }

@@ -33,11 +33,12 @@ import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/login/auth_connection
 import genesis_prime/login/sts_connection
+import genesis_prime/seed.{type Seed}
 import genesis_prime/step.{Now}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/world
 import genesis_prime/wire_recording.{
-  type Line, Answered, Read, Recording, Took, Wrote,
+  type Line, Answered, Header, Read, Recording, Took, Wrote,
 }
 import genesis_prime/wire_recording/recorder
 import genesis_prime/wire_replay.{Differs}
@@ -121,6 +122,46 @@ fn changed(path: String, change: fn(List(Line)) -> List(Line)) -> Nil {
   let assert Ok(Nil) = simplifile.write(path, rewritten)
     as "the changed recording was written"
   Nil
+}
+
+/// The recording at `path` with the seed of its header replaced by `seed`.
+fn reseeded(path: String, seed: Seed) -> Nil {
+  let assert Ok(text) = simplifile.read(path) as "the recording reads"
+  let assert Ok(Recording(header:, lines:, closing: Some(closing))) =
+    wire_recording.read(text)
+    as "the recording is whole"
+  let rewritten =
+    wire_recording.encode_header(Header(..header, seed:))
+    <> string.concat(list.map(lines, wire_recording.encode_line))
+    <> wire_recording.encode_closing(closing)
+  let assert Ok(Nil) = simplifile.write(path, rewritten)
+    as "the reseeded recording was written"
+  Nil
+}
+
+/// The game connection's seed is the root of every draw its rule makes. The
+/// committed session holds no byte that depends on it: replayed under two other
+/// seeds (a draw that reached a byte would change it), each writes the bytes
+/// the live session did. This says no sub-seed reaches a byte, not that no draw
+/// is made.
+pub fn no_byte_of_the_committed_session_depends_on_the_game_connections_seed_test() -> Nil {
+  use <- owned_test.run(240_000)
+  use <- unitest.guard(client_tables.present())
+  use folder <- recording_support.in_folder
+  list.each([#("one", support.seed(1)), #("two", support.seed(2))], fn(named) {
+    let #(name, seed) = named
+    let copy = folder <> "/" <> name
+    let game =
+      copy_of_the_session(
+        session: support.committed_session,
+        folder: copy,
+        rule: game_connection.rule_name,
+      )
+    reseeded(game, seed)
+    let #(result, _logged) = support.replay_tree(folder: copy)
+    assert result == Ok(Nil)
+      as "the bytes of every connection are the live session's under another game seed"
+  })
 }
 
 pub fn the_committed_session_replays_to_its_recorded_bytes_with_the_recorded_seed_and_times_test() -> Nil {
