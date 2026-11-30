@@ -1,0 +1,314 @@
+//// What the host does with the unit that is a process of its own (layer: the host's rule, with
+//// the messages a unit sends it; no process): it watches the unit before it tells it to begin,
+//// ends the connection with reason 8 when the unit is lost, ended without a leave or never
+//// started, and drops every message of a unit it does not hold. The unit's own decisions are
+//// `unit_take_test`'s and `unit_process_test`'s. Expected values come from these places.
+//// - The Design of #1483, 4.2, 4.2a and 4.8 (D11): the host takes the unit's end from its last
+////   message, a watch end with none is the unit's loss, and a message of another unit is dropped.
+//// - The client: 0x036A with reason 8 is "Lost connection with user server"
+////   (`disconnect_reason.LostUserServer`), which the host tells when the unit is gone.
+
+import connection_rule_support as support
+import game_connection_support
+import genesis_prime/character/message as character_message
+import genesis_prime/connection/exchange as connection_exchange
+import genesis_prime/connection/frame.{Frame}
+import genesis_prime/game/connection as game_connection
+import genesis_prime/game/connection/state as connection_state
+import genesis_prime/map/message as map_message
+import genesis_prime/message/disconnect_reason.{LostUserServer}
+import genesis_prime/shared/unit_carried
+import genesis_prime/shared/unit_report
+import genesis_prime/step.{
+  Input, Now, OwnEffect, OwnEvent, Watch, WatchEnded, Woken,
+}
+import genesis_prime/unit/exchange.{FromMap, SentToCharacter, SentToLink}
+import genesis_prime/unit/message as unit_message
+import genesis_prime/world_map/unit_address.{type UnitAddress}
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/set
+import map_support
+import owned_test
+import player_life_support
+
+fn now() -> step.Now {
+  Now(monotonic_ms: support.now_ms, filetime: game_connection_support.filetime)
+}
+
+fn the_last_report() -> unit_report.Report {
+  unit_report.Report(
+    revision: 1,
+    place: player_life_support.place(),
+    health: None,
+  )
+}
+
+/// The player in the world, with its unit's address.
+fn in_the_world() -> #(game_connection.State, UnitAddress) {
+  #(game_connection_support.in_world(), game_connection_support.own_address())
+}
+
+/// The connection's step on the unit's message `message`, at the time `stamp`.
+fn told(
+  state state: game_connection.State,
+  message message: exchange.Message,
+) -> #(game_connection.State, step.ConnectionStep(exchange.Request)) {
+  game_connection_support.feed(state:, event: OwnEvent(Woken(message:)))
+}
+
+pub fn the_host_watches_the_unit_of_the_map_answer_before_it_tells_it_to_begin_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The step that takes the map's answer, as the rule decides it with no unit beside it: the
+  // watch on the unit comes before the tell that begins it, so a unit that ends in between is seen
+  // to end (Design 4.2, D11).
+  let #(state, joining) = game_connection_support.joining()
+  let answer = game_connection_support.map_answer(joining)
+  let assert Some(ask) = support.asked(joining) as "the step asks the map"
+  let #(_, step) =
+    game_connection.step(
+      state,
+      Input(
+        now: now(),
+        event: OwnEvent(step.Answered(
+          ask: ask.ask,
+          outcome: step.Answer(connection_exchange.FromGame(FromMap(answer))),
+        )),
+      ),
+    )
+  let assert map_message.Joined(address: joined_address, ..) = answer
+    as "the map took the player"
+  let effects = support.effects_of(step)
+  let watched =
+    position(
+      effects,
+      Watch(connection_state.unit_watch, step.Unit(joined_address)),
+    )
+  let begun =
+    position(effects, the_begin_tell(effects:, address: joined_address))
+  assert watched < begun
+    as "the unit is watched under the host's watch id before it is told to begin"
+}
+
+/// Where `wanted` stands among `effects`.
+fn position(
+  effects effects: List(step.Effect(step.ConnectionEffect(exchange.Request))),
+  wanted wanted: step.Effect(step.ConnectionEffect(exchange.Request)),
+) -> Int {
+  let assert Ok(#(_, at)) =
+    list.index_map(effects, fn(effect, at) { #(effect, at) })
+    |> list.find(fn(indexed) { indexed.0 == wanted })
+    as "the step carries the effect"
+  at
+}
+
+/// The effect that tells the unit at `address` to begin, found in `effects`.
+fn the_begin_tell(
+  effects effects: List(step.Effect(step.ConnectionEffect(exchange.Request))),
+  address address: UnitAddress,
+) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
+  let assert Ok(found) =
+    list.find(effects, fn(effect) {
+      case effect {
+        OwnEffect(step.Tell(
+          to: step.Unit(address: to),
+          request: connection_exchange.AskGame(exchange.TellUnit(
+            told: unit_message.FromCharacterTold(unit_message.Begin(..)),
+            ..,
+          )),
+        )) -> to == address
+        OwnEffect(..)
+        | Watch(..)
+        | step.Unwatch(..)
+        | step.Log(..)
+        | step.Stop -> False
+      }
+    })
+    as "the step tells the unit to begin"
+  found
+}
+
+pub fn a_unit_that_ends_without_a_leave_ends_the_connection_with_reason_8_after_a_save_with_the_last_report_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let report = the_last_report()
+  // Rows 5 and 6 of the failure table: the unit's last message with no leave out (its map ended,
+  // or it ended with no camp), and the end of its watch with none.
+  let rows = [
+    #("the unit's map ended", fn(state, address) {
+      told(
+        state:,
+        message: SentToCharacter(
+          stamp: now(),
+          from: address,
+          message: character_message.MapEnded(from: address, report:),
+        ),
+      )
+    }),
+    #("the unit ended with no camp", fn(state, address) {
+      told(
+        state:,
+        message: SentToCharacter(
+          stamp: now(),
+          from: address,
+          message: character_message.UnitEnded(
+            from: address,
+            carried: unit_carried.Carried(
+              move_seq: 0,
+              report_seq: 0,
+              unrelayed_logged: set.new(),
+              moving: False,
+            ),
+            report: Some(report),
+          ),
+        ),
+      )
+    }),
+    #("the unit failed", fn(state, address) {
+      told(
+        state:,
+        message: SentToCharacter(
+          stamp: now(),
+          from: address,
+          message: character_message.UnitFailed(
+            from: address,
+            text: "a copy the unit could not take",
+            notice: Some(LostUserServer),
+            report:,
+          ),
+        ),
+      )
+    }),
+    #("the unit stopped with no last message", fn(state, _address) {
+      game_connection_support.feed(
+        state:,
+        event: WatchEnded(connection_state.unit_watch),
+      )
+    }),
+  ]
+  list.each(rows, fn(row) {
+    let #(reason, end) = row
+    let #(state, address) = in_the_world()
+    let #(state, taken) = end(state, address)
+    let assert Some(ask) = support.asked(taken)
+      as { reason <> ": the place is saved first" }
+    let assert connection_exchange.AskStore(_) = ask.request
+      as { reason <> ": the save is a store ask" }
+    let #(_, ended) =
+      game_connection_support.answer(
+        state:,
+        taken:,
+        outcome: game_connection_support.place_saved(),
+      )
+    assert game_connection_support.disconnect(
+        ended,
+        game_connection_support.keyed(),
+      )
+      == LostUserServer
+      as { reason <> ": the client is told reason 8 once the place is saved" }
+  })
+}
+
+pub fn a_unit_whose_start_failed_ends_the_connection_with_reason_8_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Row 1 of the failure table: the map answers the join with `UnitFailedToStart`; no unit exists
+  // and the player is in no map, so nothing is saved and the client is told reason 8.
+  let #(state, joining) = game_connection_support.joining()
+  let #(_, taken) =
+    game_connection_support.answer(
+      state:,
+      taken: joining,
+      outcome: step.Answer(
+        connection_exchange.FromGame(
+          FromMap(map_message.UnitFailedToStart(
+            reason: "the unit supervisor is not running",
+          )),
+        ),
+      ),
+    )
+  assert game_connection_support.disconnect(
+      taken,
+      game_connection_support.keyed(),
+    )
+    == LostUserServer
+    as "the client is told reason 8"
+  assert support.asked(taken) == None
+    as "no player is in the world, so no place is saved"
+  let assert [line] = support.logs_of(step: taken, level: step.LogError)
+    as "the supervisor's reason is logged as an error"
+  assert support.says(line, "the unit supervisor is not running")
+}
+
+pub fn a_message_from_an_address_that_is_not_the_attached_unit_is_dropped_at_the_host_for_each_kind_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let foreign = map_support.address(number: 99)
+  let report = the_last_report()
+  let kinds = [
+    #(
+      "the burst of another unit",
+      SentToLink(
+        stamp: now(),
+        mail: exchange.Entered(from: foreign, frames: [
+          Frame(message_id: 0x019B, body: <<1>>),
+        ]),
+      ),
+    ),
+    #(
+      "frames of another unit",
+      SentToLink(
+        stamp: now(),
+        mail: exchange.Wrote(from: foreign, frames: [
+          Frame(message_id: 0x0262, body: <<2>>),
+        ]),
+      ),
+    ),
+    #(
+      "the end of another unit, to the link",
+      SentToLink(stamp: now(), mail: exchange.Gone(from: foreign)),
+    ),
+    #(
+      "a report of another unit",
+      SentToCharacter(
+        stamp: now(),
+        from: foreign,
+        message: character_message.Reported(from: foreign, request: 1, report:),
+      ),
+    ),
+    #(
+      "the last message of another unit",
+      SentToCharacter(
+        stamp: now(),
+        from: foreign,
+        message: character_message.UnitFailed(
+          from: foreign,
+          text: "a fault",
+          notice: None,
+          report:,
+        ),
+      ),
+    ),
+    #(
+      "a message of the unit the connection holds, named as another's",
+      SentToCharacter(
+        stamp: now(),
+        from: foreign,
+        message: character_message.MapEnded(
+          from: game_connection_support.own_address(),
+          report:,
+        ),
+      ),
+    ),
+  ]
+  list.each(kinds, fn(kind) {
+    let #(name, message) = kind
+    let #(state, _) = in_the_world()
+    let #(after, taken) = told(state:, message:)
+    assert after == state as { name <> ": the connection is as it was" }
+    assert support.writes(taken) == [] as { name <> ": nothing is written" }
+    assert support.asked(taken) == None && !support.stops(taken)
+      as { name <> ": the connection goes on" }
+    assert list.all(support.logs(taken), fn(line) {
+      line.level == step.LogDebug
+    })
+      as { name <> ": at most a debug line says so" }
+  })
+}

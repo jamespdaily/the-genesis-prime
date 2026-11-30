@@ -100,6 +100,9 @@ pub const tell_creature_command = 0x4B
 
 pub const tell_unit_command = 0x4D
 
+/// Watches the unit at the address of number `n` (`map_support.address`).
+pub const watch_unit_command = 0x5B
+
 /// The letters that start a record.
 pub const accepted = 0x63
 
@@ -249,6 +252,8 @@ fn command(
   case letter {
     _ if letter == watch_command -> Watch(WatchId(n), Sessions)
     _ if letter == unwatch_command -> Unwatch(WatchId(n))
+    _ if letter == watch_unit_command ->
+      Watch(WatchId(n), step.Unit(address: map_support.address(number: n)))
     _ if letter == tell_connection_command ->
       OwnEffect(step.Tell(
         to: step.Connection(step.ConnectionId(n)),

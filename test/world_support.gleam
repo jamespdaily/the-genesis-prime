@@ -6,7 +6,6 @@
 import ask_support
 import character_tables
 import driven_time
-import genesis_prime/account_session
 import genesis_prime/connection/registry.{type Registry}
 import genesis_prime/connection/script
 import genesis_prime/group_registry
@@ -15,15 +14,13 @@ import genesis_prime/server
 import genesis_prime/service
 import genesis_prime/shared/creature_spawn.{type Spawn}
 import genesis_prime/step.{type Address, Connection, ConnectionId}
-import genesis_prime/unit/exchange.{
-  type Message, ForUnit, SentByChat, SentBySessions,
-}
-import genesis_prime/unit/registry as unit_registry
+import genesis_prime/unit/exchange.{type StaySent}
+import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
 import genesis_prime/world_map/creature_registry.{type CreatureRegistry}
 import genesis_prime/world_map/creature_supervisor
 import genesis_prime/world_map/registry as world_map_registry
+import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/erlang/process.{type Pid, type Subject}
-import gleam/function
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
@@ -33,6 +30,14 @@ import send_gate.{type Gate}
 import spawn_support
 import supervisor_children
 import world_entry_support
+
+/// What a stand-in connection is handed: a send of the map or a creature to its player's unit
+/// (the stand-in is its own unit), and the marker `sent_before_the_marker` sends through the
+/// registry.
+pub type Message {
+  ForUnit(address: UnitAddress, sent: StaySent)
+  Marker
+}
 
 /// A running world: its supervisor, Maps, the creatures' registry, the registry the
 /// players' connections are found in and the driven clock its maps and creatures run on.
@@ -45,6 +50,7 @@ pub type World {
     creatures: CreatureRegistry,
     creature_supervisor: process.Name(creature_supervisor.CreatureSupervisor),
     connections: Registry(Message),
+    units: UnitRegistry,
   )
 }
 
@@ -103,18 +109,41 @@ fn started(
   let creatures = creature_registry.new()
   let creature_supervisor = process.new_name("creature_supervisor")
   let key = spawn_support.key_with(spawns:, respawn_ms:)
+  let units = unit_registry.new()
   let world =
     server.World(
       maps:,
       map_supervisor: process.new_name("map_supervisor"),
       maps_call_ms: ask_support.beyond_the_test_ms,
-      maps_reach: function.identity,
+      maps_reach: fn(reach) {
+        service.Reach(
+          ..reach,
+          send: fn(to, outgoing) {
+            case to {
+              step.Unit(address:) ->
+                told_to_the_stand_in(units:, gate:, address:, outgoing:)
+              step.Sessions
+              | step.HandOff
+              | step.Store
+              | step.Maps
+              | step.Map(..)
+              | step.Connection(..)
+              | step.Creature(..)
+              | step.CharacterNamed(..)
+              | step.ZoneChannel(..) -> reach.send(to, outgoing)
+            }
+          },
+          start_unit: fn(outgoing) {
+            stand_in_started(connections:, units:, outgoing:)
+          },
+        )
+      },
       map_shutdown_ms: 1000,
       creatures:,
       map_tells: group_registry.new(label: "map_tells"),
       creature_supervisor:,
       creature_shutdown_ms: 1000,
-      units: unit_registry.new(),
+      units:,
       unit_supervisor: process.new_name("unit_supervisor"),
       unit_shutdown_ms: 1000,
       unit_entry_deadline_ms: 60_000,
@@ -134,15 +163,15 @@ fn started(
       realm_id: 1,
       tables: character_tables.shared(),
       reach: service.Reach(
-        locate: fn(address) { locate(connections:, address:) },
-        send: fn(to, outgoing) { send(connections:, gate:, to:, outgoing:) },
+        locate: fn(address) { locate(connections:, units:, address:) },
+        send: fn(_to, _outgoing) { Error(Nil) },
         start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
         start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
       ),
       unit_rules: world_entry_support.unit_rules(),
       players: script.operating_system_player,
       unit_reach: service.watch_only(locate: fn(address) {
-        locate(connections:, address:)
+        locate(connections:, units:, address:)
       }),
     )
     |> supervisor.start
@@ -157,6 +186,7 @@ fn started(
     creatures:,
     creature_supervisor:,
     connections:,
+    units:,
   )
 }
 
@@ -170,11 +200,12 @@ pub fn stop(world world: World) -> Nil {
 
 fn locate(
   connections connections: Registry(Message),
+  units units: UnitRegistry,
   address address: Address,
 ) -> Result(Pid, Nil) {
   case address {
     Connection(connection:) -> registry.find(connections, connection)
-    step.Unit(..) -> registry.find_unit(connections, address)
+    step.Unit(address: unit) -> unit_registry.find(units, unit)
     step.Sessions
     | step.HandOff
     | step.Store
@@ -186,43 +217,59 @@ fn locate(
   }
 }
 
-fn send(
+/// The map's start of a unit stood in for: the connection the launch names, a plain process of the
+/// test, becomes the unit at the launch's address, so what the map sends the unit reaches the
+/// test and no unit process starts.
+fn stand_in_started(
   connections connections: Registry(Message),
-  gate gate: Option(Gate),
-  to to: Address,
+  units units: UnitRegistry,
   outgoing outgoing: map_message.Outgoing,
-) -> Result(Nil, Nil) {
-  case to {
-    step.Unit(..) ->
-      case gate {
-        None -> deliver(connections:, to:, outgoing:)
-        Some(gate) -> {
-          send_gate.send(gate:, carry: fn() {
-            let _delivered = deliver(connections:, to:, outgoing:)
-            Nil
-          })
+) -> Result(Nil, service.StartChildError) {
+  case server.unit_launch(outgoing:) {
+    Ok(launch) ->
+      case registry.find(connections, launch.link) {
+        Ok(stand_in) -> {
+          group_registry.join(
+            unit_registry.scope(units),
+            step.Unit(address: launch.placement.address),
+            stand_in,
+          )
           Ok(Nil)
         }
+        Error(Nil) -> Error(service.SupervisorNotRunning)
       }
-    step.Sessions
-    | step.HandOff
-    | step.Store
-    | step.Maps
-    | step.Map(..)
-    | step.Connection(..)
-    | step.Creature(..)
-    | step.CharacterNamed(..)
-    | step.ZoneChannel(..) -> Error(Nil)
+    Error(Nil) -> Error(service.SupervisorNotRunning)
+  }
+}
+
+/// What the map sent the unit at `address`, handed to the stand-in that is the unit, or held at
+/// the gate.
+fn told_to_the_stand_in(
+  units units: UnitRegistry,
+  gate gate: Option(Gate),
+  address address: UnitAddress,
+  outgoing outgoing: map_message.Outgoing,
+) -> Result(Nil, Nil) {
+  case gate {
+    None -> deliver(units:, address:, outgoing:)
+    Some(gate) -> {
+      send_gate.send(gate:, carry: fn() {
+        let _delivered = deliver(units:, address:, outgoing:)
+        Nil
+      })
+      Ok(Nil)
+    }
   }
 }
 
 fn deliver(
-  connections connections: Registry(Message),
-  to to: Address,
+  units units: UnitRegistry,
+  address address: UnitAddress,
   outgoing outgoing: map_message.Outgoing,
 ) -> Result(Nil, Nil) {
-  server.map_message(to:, outgoing:)
-  |> result.try(registry.deliver_unit(connections, to, _))
+  use sent <- result.try(server.stay_sent(outgoing:))
+  use pid <- result.map(unit_registry.find(units, address))
+  group_registry.deliver_to(pid, ForUnit(address:, sent:))
 }
 
 /// The gate the maps' sends to connections pass, of a world made with `start_gated`.
@@ -298,7 +345,7 @@ pub fn sent_before_the_marker(
     registry.deliver(
       registry: world.connections,
       connection: ConnectionId(id),
-      message: SentBySessions(message: account_session.Claimed),
+      message: Marker,
     )
     as "the connection is a member of the registry"
   until_the_marker(received:, before: [])
@@ -314,10 +361,8 @@ fn until_the_marker(
       what: "the marker sent through the connection to come back",
     )
   {
-    SentBySessions(message: account_session.Claimed) -> list.reverse(before)
-    SentBySessions(message: account_session.TakenOver) as other
-    | ForUnit(..) as other
-    | SentByChat(..) as other ->
+    Marker -> list.reverse(before)
+    ForUnit(..) as other ->
       until_the_marker(received:, before: [other, ..before])
   }
 }

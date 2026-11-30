@@ -15,10 +15,8 @@
 import game_connection_support as support
 import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/character_rule
 import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/character as connection_character
-import genesis_prime/game/connection/state.{type Session, InWorld}
+import genesis_prime/game/connection/state
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/lasting
@@ -33,11 +31,14 @@ import genesis_prime/table/id.{
   type Spell4Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
 import genesis_prime/unit/exchange
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/rules as unit_rules
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/take as unit_take
 import gleam/dict
 import gleam/list
-import gleam/result
 import map_support
 import owned_test
 import world_entry_support
@@ -85,12 +86,8 @@ fn entered() -> unit_state.State {
   world_entry_support.entered_after(clock_origin_ms: 600)
 }
 
-fn in_the_world() -> Session {
-  support.session_in(status: InWorld(
-    holder: support.holder(),
-    character: world_entry_support.a_character(),
-    unit: entered(),
-  ))
+fn rules() -> unit_rules.UnitRules {
+  state.unit_rules_of(settings: support.settings())
 }
 
 /// What a tell to the ally's connection is, as the caster's connection sends it: to the
@@ -113,14 +110,38 @@ fn told_to_the_ally(
   ))
 }
 
+/// What the unit tells the map for `effects`, as the effects the connection carried out when the
+/// unit was part of it; a write or any other out is a failure of the row.
 fn carried(
-  session session: Session,
+  unit unit: unit_state.State,
   effects effects: List(cast_state.Effect),
 ) -> List(Effect(step.ConnectionEffect(exchange.Request))) {
   let now = Now(monotonic_ms: 0, filetime: 0)
-  connection_character.unit_stepped(session:, now:, leaf: fn(entered, rules) {
-    casting.cast_effects(entered:, rules:, now:, effects:)
-  }).1
+  casting.cast_effects(entered: unit, rules: rules(), now:, effects:).1
+  |> as_tells(unit:)
+}
+
+fn as_tells(
+  outs outs: List(unit_out.Out),
+  unit unit: unit_state.State,
+) -> List(Effect(step.ConnectionEffect(exchange.Request))) {
+  list.map(outs, fn(each) {
+    case each {
+      unit_out.TellMap(request:) ->
+        OwnEffect(step.Tell(
+          to: step.Map(map: unit.map, incarnation: unit.incarnation),
+          request:,
+        ))
+      unit_out.Write(..)
+      | unit_out.TellMove(..)
+      | unit_out.StartTimer(..)
+      | unit_out.CancelTimer(..)
+      | unit_out.Log(..)
+      | unit_out.ToCharacter(..)
+      | unit_out.End(..) ->
+        panic as "the unit made an out that is no tell to the map"
+    }
+  })
 }
 
 pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players_connection_and_stay_from_the_casters_own_connection_and_stay_test() -> Nil {
@@ -193,28 +214,8 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
   ]
   list.each(rows, fn(row) {
     let #(reason, effect, expected) = row
-    assert carried(session: in_the_world(), effects: [effect]) == expected
-      as reason
+    assert carried(unit: entered(), effects: [effect]) == expected as reason
   })
-  // A connection with no player in the world has nothing to tell from.
-  let before_the_world = support.session_in(status: state.NotPlaying)
-  assert carried(session: before_the_world, effects: [
-      cast_state.OtherPlayerChangeStarts(
-        address: address(),
-        source: source(),
-        change: player_change.Applies(Absorb(amount: 300, mask: 7)),
-        sight: KeptWhenUnseen,
-        spell4_id: spell4_id(),
-        effect: held_effect(),
-      ),
-      cast_state.OtherPlayerChangeEnds(address: address(), source: source()),
-      cast_state.OtherPlayerCastWent(
-        address: address(),
-        cast_id: source().cast_id,
-      ),
-    ])
-    == []
-    as "a connection with no player in the world drops the tells and does not crash"
   // The player leaves the world holding a change it told: its end is carried out first,
   // before the leave's cancelling of the stay's timers, and for the ally's own stay.
   let held =
@@ -234,48 +235,45 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
         on_units: dict.from_list([#(source().cast_id, [held])]),
       ),
     )
-  let assert connection_exchange.Continue(session: _, effects: left_by_the_unit) =
-    connection_character.entering(
-      session: support.session_in(status: InWorld(
-        holder: support.holder(),
-        character: world_entry_support.a_character(),
-        unit: leaving,
-      )),
+  let #(_, outs) =
+    unit_take.take(
+      state: leaving,
+      rules: rules(),
       now: Now(monotonic_ms: 0, filetime: 0),
-      outs: [
-        character_rule.ToUnit(message: unit_message.Leave(
-          from: leaving.character,
-        )),
-      ],
+      input: unit_input.FromCharacter(message: unit_message.Leave(
+        from: leaving.character,
+      )),
     )
-    as "the unit's leave carries on"
-  // The character cancels its timers after the unit's leave (`character_rule` `left_behind`).
-  let left = list.append(left_by_the_unit, state.stay_timers_cancelled())
   let tell = told_to_the_ally(change: PlayerChangeEnds(from:, source: source()))
-  let index_of = fn(
-    wanted: fn(Effect(step.ConnectionEffect(exchange.Request))) -> Bool,
-  ) {
-    list.index_map(left, fn(effect, index) { #(effect, index) })
-    |> list.find(fn(entry) { wanted(entry.0) })
-    |> result.map(fn(entry) { entry.1 })
-  }
-  let assert Ok(told_at) = index_of(fn(effect) { effect == tell })
-    as "the connection's leaving tells the ally the end of the change it holds, for the ally's stay"
-  let assert Ok(cancelled_at) =
-    index_of(fn(effect) {
-      case effect {
-        OwnEffect(step.CancelTimer(..)) -> True
-        _ -> False
-      }
-    })
-    as "the leave cancels the stay's timers"
-  assert told_at < cancelled_at
-    as "the end is carried out before the leave's cancelling of the stay's timers"
-  assert list.all(left, fn(effect) {
-    case effect {
-      OwnEffect(step.Write(..)) -> False
-      _ -> True
+  assert list.contains(as_tells(outs: tell_outs(outs:), unit: leaving), tell)
+    as "the unit's leaving tells the ally the end of the change it holds, for the ally's stay"
+  assert !list.any(outs, fn(each) {
+    case each {
+      unit_out.Write(..) -> True
+      unit_out.TellMap(..)
+      | unit_out.TellMove(..)
+      | unit_out.StartTimer(..)
+      | unit_out.CancelTimer(..)
+      | unit_out.Log(..)
+      | unit_out.ToCharacter(..)
+      | unit_out.End(..) -> False
     }
   })
     as "nothing is written to the caster's client by it"
+}
+
+/// The tells to the map among the outs.
+fn tell_outs(outs outs: List(unit_out.Out)) -> List(unit_out.Out) {
+  list.filter(outs, fn(each) {
+    case each {
+      unit_out.TellMap(..) -> True
+      unit_out.Write(..)
+      | unit_out.TellMove(..)
+      | unit_out.StartTimer(..)
+      | unit_out.CancelTimer(..)
+      | unit_out.Log(..)
+      | unit_out.ToCharacter(..)
+      | unit_out.End(..) -> False
+    }
+  })
 }

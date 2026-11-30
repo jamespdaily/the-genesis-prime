@@ -7,7 +7,9 @@
 //// `MessageModule`).
 
 import genesis_prime/account_session
+import genesis_prime/character/message as character_message
 import genesis_prime/connection/exchange
+import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/map/message.{type Inbound, type Landing} as map_message
 import genesis_prime/shared/chat_tell.{
@@ -21,6 +23,7 @@ import genesis_prime/shared/strike_tell.{
   type PlayerStrike,
 }
 import genesis_prime/shared/unit_news.{type PeerNews}
+import genesis_prime/step.{type Now}
 import genesis_prime/table/id.{type PrerequisiteId}
 import genesis_prime/unit/message.{type HostTold}
 import genesis_prime/world_map/generation.{type Generation}
@@ -131,10 +134,10 @@ pub type GameAsk {
   TellCreature(from: UnitAddress, unit_id: Int, life: Int, payload: Inbound)
   /// What a `Tell` effect sends the unit of the connection's own player, which is a process
   /// of its own: the link's, the character's or the decoded client message it takes
-  /// (genesis_prime/unit/message `HostTold`). The shell counts it as a tell to a peer of the
-  /// player (genesis_prime/connection/script `dispatched`), as it counts none of a tell to a
-  /// viewer's unit (`TellMove`). Never asked.
-  TellUnit(unit: UnitAddress, told: HostTold)
+  /// (genesis_prime/unit/message `HostTold`), with the time `stamp` of the input the rule was
+  /// taking, which the unit takes as the time of its own input. The shell counts it as a tell to
+  /// a peer of the player (genesis_prime/connection/script `dispatched`). Never asked.
+  TellUnit(unit: UnitAddress, told: HostTold, stamp: Now)
 }
 
 /// What a player's connection lands on the connection of another player, or answers it,
@@ -168,18 +171,36 @@ pub type GameAnswer {
 /// it. Only the game rule is sent anything; the login's rules take `Nil`.
 pub type Message {
   SentBySessions(message: account_session.Outgoing)
-  /// What another process sent the connection without waiting, to the unit `address`
-  /// of its player (genesis_prime/step `Unit`): the connection takes it only while that
-  /// address is its player's own, and drops it otherwise.
-  ForUnit(address: UnitAddress, sent: StaySent)
+  /// What the player's unit sent the link, at the time `stamp` of the input the unit was taking
+  /// (genesis_prime/unit/mail `ToLink`): the connection takes it only while the unit is the one
+  /// it holds, and drops it otherwise.
+  SentToLink(stamp: Now, mail: LinkMail)
+  /// What the player's unit `from` sent the character, in its place among its writes
+  /// (genesis_prime/unit/mail `ToCharacter`): taken only from the unit the connection holds.
+  SentToCharacter(
+    stamp: Now,
+    from: UnitAddress,
+    message: character_message.Message,
+  )
   /// What the connection of another player sent it without waiting: a chat line
   /// or a whisper's reply, written while this player is in the world
   /// (genesis_prime/game/chat).
   SentByChat(tell: ChatTell)
 }
 
-/// What another process sends a connection for its player's unit, inside
-/// `ForUnit`.
+/// What the link takes from a unit.
+pub type LinkMail {
+  /// The unit has written its burst and the client holds the player: the link attaches it and
+  /// writes `frames` first, then what the character wrote before it.
+  Entered(from: UnitAddress, frames: List(Frame))
+  /// Frames the attached unit writes.
+  Wrote(from: UnitAddress, frames: List(Frame))
+  /// The unit has ended: the link holds the character's frames until the next unit enters.
+  Gone(from: UnitAddress)
+}
+
+/// What another process sends a unit: the map's notices and relays, a viewer's move, another
+/// player's tell and a creature's fight (genesis_prime/unit/mail `StaySent`).
 pub type StaySent {
   /// What a map sends the connection of a player in it: who sees this
   /// connection's player (`SeenBy`, `UnseenBy`), and a unit whose owner ended

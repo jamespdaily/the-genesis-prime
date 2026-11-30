@@ -59,6 +59,8 @@ pub opaque type Watches(sender) {
     /// The way to tell the target of each watch that found one, with the
     /// address the watch names.
     senders: Dict(WatchId, #(Address, sender)),
+    /// The address each open watch names, whether or not it found a process.
+    addresses: Dict(WatchId, Address),
   )
 }
 
@@ -69,6 +71,7 @@ pub fn new() -> Watches(sender) {
     by_monitor: dict.new(),
     unheld: [],
     senders: dict.new(),
+    addresses: dict.new(),
   )
 }
 
@@ -86,24 +89,18 @@ pub fn open(
     dict.has_key(watches.monitors, watch),
     list.contains(watches.unheld, watch)
   {
-    False, False ->
+    False, False -> {
+      let watches =
+        Watches(
+          ..watches,
+          addresses: dict.insert(watches.addresses, watch, address),
+        )
       case target {
-        Ok(found) -> {
-          let monitor = process.monitor(found.pid)
-          Watches(
-            ..watches,
-            monitors: dict.insert(watches.monitors, watch, monitor),
-            by_monitor: dict.insert(watches.by_monitor, monitor, watch),
-            senders: case found {
-              Watched(..) -> watches.senders
-              Tellable(sender:, ..) ->
-                dict.insert(watches.senders, watch, #(address, sender))
-            },
-          )
-        }
+        Ok(found) -> monitored(watches:, watch:, address:, found:)
         Error(Nil) ->
           Watches(..watches, unheld: list.append(watches.unheld, [watch]))
       }
+    }
     _, _ -> {
       runtime.log(
         LogError,
@@ -115,6 +112,27 @@ pub fn open(
       panic as "a rule opened a watch whose id is already open"
     }
   }
+}
+
+/// The watches with `watch` open on the process `found` is, monitored, with the way to tell it
+/// when the lookup found one.
+fn monitored(
+  watches watches: Watches(sender),
+  watch watch: WatchId,
+  address address: Address,
+  found found: Found(sender),
+) -> Watches(sender) {
+  let monitor = process.monitor(found.pid)
+  Watches(
+    ..watches,
+    monitors: dict.insert(watches.monitors, watch, monitor),
+    by_monitor: dict.insert(watches.by_monitor, monitor, watch),
+    senders: case found {
+      Watched(..) -> watches.senders
+      Tellable(sender:, ..) ->
+        dict.insert(watches.senders, watch, #(address, sender))
+    },
+  )
 }
 
 /// Closes watch `watch`: its monitor is dropped and its DOWN flushed, or, for
@@ -132,6 +150,7 @@ pub fn close(
       Watches(
         ..watches,
         unheld: list.filter(watches.unheld, fn(held) { held != watch }),
+        addresses: dict.delete(watches.addresses, watch),
       )
   }
 }
@@ -167,10 +186,10 @@ pub fn sender_at(
 /// balanced by the unit's `finished`; a delivery that finds no process (the unit died right after
 /// it started) never gets one, so the shell calls `finished` itself for it.
 pub fn names(
-  watches _watches: Watches(sender),
-  address _address: Address,
+  watches watches: Watches(sender),
+  address address: Address,
 ) -> Bool {
-  panic as "shape: a watch keeps its address whether or not it found a process"
+  list.contains(dict.values(watches.addresses), address)
 }
 
 /// The watch of a target no process holds that was opened first and has not
@@ -180,7 +199,15 @@ pub fn next_unheld_end(
   watches watches: Watches(sender),
 ) -> Result(#(WatchId, Watches(sender)), Nil) {
   case watches.unheld {
-    [watch, ..later] -> Ok(#(watch, Watches(..watches, unheld: later)))
+    [watch, ..later] ->
+      Ok(#(
+        watch,
+        Watches(
+          ..watches,
+          unheld: later,
+          addresses: dict.delete(watches.addresses, watch),
+        ),
+      ))
     [] -> Error(Nil)
   }
 }
@@ -205,5 +232,6 @@ fn forget(
     monitors: dict.delete(watches.monitors, watch),
     by_monitor: dict.delete(watches.by_monitor, monitor),
     senders: dict.delete(watches.senders, watch),
+    addresses: dict.delete(watches.addresses, watch),
   )
 }

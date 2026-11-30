@@ -80,11 +80,12 @@ import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news.{
-  Appeared, CastFinished, LookChanged, PeerNews, PropertiesChanged, Removed,
+  type PeerNews, Appeared, CastFinished, LookChanged, PeerNews,
+  PropertiesChanged, Removed,
 }
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{
-  LogError, LogInfo, LogWarning, Map, OwnEffect, OwnEvent, Woken,
+  LogError, LogInfo, LogWarning, Map, OwnEffect, OwnEvent,
 }
 import genesis_prime/store.{Character, ForItems, ForSelect, ItemsSaved, Listed}
 import genesis_prime/table/id.{ClassId, Spell4EffectsId, Spell4Id}
@@ -113,6 +114,7 @@ import quest_support
 import server_proxy_support
 import simple_unit_support
 import spawn_support
+import unit_driver
 import world_entry_support
 import world_watch_support
 
@@ -1105,12 +1107,7 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
   // `ObjectsSeen` names it), and the use of a unit reads it from the picture
   // (`casting.spawned_unit`), with the unit id the use is released by.
   let entered = world_entry_support.entered_after(clock_origin_ms: 600)
-  let session =
-    game_connection_support.session_in(status: connection_state.InWorld(
-      holder: game_connection_support.holder(),
-      character: world_entry_support.a_character(),
-      unit: entered,
-    ))
+  let session = game_connection_support.in_world_holding_unit(entered: entered)
   let now = step.Now(monotonic_ms: 0, filetime: 0)
   let place =
     place_support.at(
@@ -1122,7 +1119,7 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
     )
   let beast = spawn_support.beast_at(number: 31, place:)
   let assert connection_exchange.Continue(session:, ..) =
-    game_connection_support.viewer_takes(
+    viewing_viewer_takes(
       session: session,
       now: now,
       news: PeerNews(
@@ -1149,7 +1146,7 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
     )
     as "a viewer takes the creature's 0x262 news"
   let assert connection_exchange.Continue(session:, ..) =
-    game_connection_support.map_sent(
+    viewing_map_sent(
       session: session,
       now: now,
       notice: map_message.ObjectsSeen(units: [
@@ -1160,7 +1157,7 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
       ]),
     )
     as "the player takes the map's notice of an object"
-  let assert Some(entered) = connection_state.entered_of(session.status)
+  let assert Some(entered) = unit_driver.unit_of(session)
     as "the player is in the world"
   let assert Ok(creature) = dict.get(entered.shown, 40)
     as "the creature is shown"
@@ -2947,12 +2944,12 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
       z: -40.0,
     )
   let take = fn(
-    session: connection_state.Session,
+    session: game_connection.State,
     unit_id: Int,
     news: unit_news.News,
   ) {
     let assert connection_exchange.Continue(session:, ..) =
-      game_connection_support.viewer_takes(
+      viewing_viewer_takes(
         session: session,
         now: step.Now(monotonic_ms: 0, filetime: 0),
         news: PeerNews(unit_id:, news:),
@@ -2960,8 +2957,8 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
       as "a viewer takes the news"
     session
   }
-  let copy_of = fn(session: connection_state.Session, unit_id: Int) {
-    let assert Some(entered) = connection_state.entered_of(session.status)
+  let copy_of = fn(session: game_connection.State, unit_id: Int) {
+    let assert Some(entered) = unit_driver.unit_of(session)
       as "the player is in the world"
     let assert Ok(shown.ShownPlayer(state:)) = dict.get(entered.shown, unit_id)
       as "the unit is a shown player"
@@ -2974,11 +2971,7 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
   }
   let session =
     take(
-      game_connection_support.session_in(status: connection_state.InWorld(
-        holder: game_connection_support.holder(),
-        character: world_entry_support.a_character(),
-        unit: entered,
-      )),
+      game_connection_support.in_world_holding_unit(entered: entered),
       9,
       Appeared(
         unit: player_with(
@@ -3004,8 +2997,8 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
     as "a Health news without it sets the player alive again"
   // A death by the Health news alone (no Died news follows) also empties what the copy holds
   // (`shown.with_alive`: a dead unit holds no crowd-control state).
-  let held_of = fn(session: connection_state.Session, unit_id: Int) {
-    let assert Some(entered) = connection_state.entered_of(session.status)
+  let held_of = fn(session: game_connection.State, unit_id: Int) {
+    let assert Some(entered) = unit_driver.unit_of(session)
       as "the player is in the world"
     let assert Ok(shown.ShownPlayer(state:)) = dict.get(entered.shown, unit_id)
       as "the unit is a shown player"
@@ -3046,13 +3039,12 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
   assert copy_of(other_property, 9) == #(True, 3000, 7000)
     as "a PropertiesChanged news without property 7 keeps the maximum"
   let unshown = take(grown, 77, unit_news.Health(health: 1, dead: False))
-  let assert Some(before) = connection_state.entered_of(grown.status)
-  let assert Some(after) = connection_state.entered_of(unshown.status)
+  let assert Some(before) = unit_driver.unit_of(grown)
+  let assert Some(after) = unit_driver.unit_of(unshown)
   assert after.shown == before.shown
     as "a Health news for a player not shown changes nothing"
   let unshown_properties = take(grown, 77, property_7(1))
-  let assert Some(after) =
-    connection_state.entered_of(unshown_properties.status)
+  let assert Some(after) = unit_driver.unit_of(unshown_properties)
   assert after.shown == before.shown
     as "a PropertiesChanged news for a player not shown changes nothing"
 }
@@ -3118,7 +3110,7 @@ const removed_unit_id = 40
 /// The player in the world, its client holding what the scene says of unit 40: the casts the
 /// unit's own frames started, the casts an ally listed, and a held change of a spell that
 /// outlives its caster's sight for each cast in `kept_when_unseen`.
-fn viewer_of(scene scene: RemovedScene) -> connection_state.Session {
+fn viewer_of(scene scene: RemovedScene) -> game_connection.State {
   let entered = world_entry_support.entered_after(clock_origin_ms: 600)
   let casts =
     list.fold(scene.written, client_casts.new(), fn(casts, cast_id) {
@@ -3163,11 +3155,7 @@ fn viewer_of(scene scene: RemovedScene) -> connection_state.Session {
       client_casts: casts,
       held:,
     )
-  game_connection_support.session_in(status: connection_state.InWorld(
-    holder: game_connection_support.holder(),
-    character: world_entry_support.a_character(),
-    unit: entered,
-  ))
+  game_connection_support.in_world_holding_unit(entered: entered)
 }
 
 pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller_and_keeps_only_what_a_removal_keeps_test() -> Nil {
@@ -3277,7 +3265,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
       let #(session, effects, ended) = case remover {
         ByRemovedNews -> {
           let assert connection_exchange.Continue(session:, effects:) =
-            game_connection_support.viewer_takes(
+            viewing_viewer_takes(
               session: session,
               now: now,
               news: PeerNews(unit_id: unit, news: Removed),
@@ -3287,7 +3275,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
         }
         ByMapsGone -> {
           let assert connection_exchange.Continue(session:, effects:) =
-            game_connection_support.map_sent(
+            viewing_map_sent(
               session: session,
               now: now,
               notice: map_message.Gone(unit_id: unit),
@@ -3297,7 +3285,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
         }
         ByObjectsUnseen -> {
           let assert connection_exchange.Continue(session:, effects:) =
-            game_connection_support.map_sent(
+            viewing_map_sent(
               session: session,
               now: now,
               notice: map_message.ObjectsUnseen(unit_ids: [unit]),
@@ -3307,7 +3295,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
         }
         ByUnitUnseen -> {
           let assert connection_exchange.Continue(session:, effects:) =
-            game_connection_support.map_sent(
+            viewing_map_sent(
               session: session,
               now: now,
               notice: map_message.UnitUnseen(
@@ -3319,7 +3307,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
           #(session, effects, [])
         }
         Directly(keeping:) -> {
-          game_connection_support.unit_removed(
+          viewing_unit_removed(
             session: session,
             now: now,
             unit_id: unit,
@@ -3335,7 +3323,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
         as reason
       assert ended == []
         as { reason <> ": the player's casts hold no node on the unit" }
-      let assert Some(after) = connection_state.entered_of(session.status)
+      let assert Some(after) = unit_driver.unit_of(session)
         as "the player is still in the world"
       assert list.filter([100, 101, 102, 103], fn(cast_id) {
           client_casts.is_held(casts: after.client_casts, cast_id:, now_ms: 0)
@@ -3353,12 +3341,12 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
   list.each([casts, not_shown], fn(scene) {
     let session = viewer_of(scene:)
     let assert connection_exchange.Continue(session:, ..) =
-      game_connection_support.map_sent(
+      viewing_map_sent(
         session: session,
         now: step.Now(monotonic_ms: 0, filetime: 0),
         notice: map_message.Gone(unit_id: unit),
       )
-    let assert Some(after) = connection_state.entered_of(session.status)
+    let assert Some(after) = unit_driver.unit_of(session)
       as "the player is still in the world"
     assert set.contains(after.gone, unit)
   })
@@ -3480,16 +3468,19 @@ pub fn a_failed_write_while_a_viewer_takes_a_relayed_burst_ends_the_connection_a
     )
   let assert [first, _second] =
     list.filter_map(support.sends(relayed), fn(sent) {
-      server.map_message(
-        to: step.Unit(map_support.address(number: sent.0)),
-        outgoing: sent.1,
-      )
+      server.stay_sent(outgoing: sent.1)
+      |> result.map(fn(told) {
+        game_connection_support.for_unit(
+          address: map_support.address(number: sent.0),
+          sent: told,
+        )
+      })
     })
     as "the burst is relayed as two messages for the viewer"
   let #(viewer, _) =
     game_connection_support.feed(
       state: game_connection_support.in_world(),
-      event: OwnEvent(Woken(first)),
+      event: first,
     )
   // The step's write fails: the connection ends, and writes nothing more.
   let #(_, failed) =
@@ -3577,43 +3568,123 @@ fn move_of_unit_9(
 }
 
 /// The player in the world, its client holding nothing yet.
-fn moving_viewer() -> connection_state.Session {
-  game_connection_support.session_in(status: connection_state.InWorld(
-    holder: game_connection_support.holder(),
-    character: world_entry_support.a_character(),
-    unit: world_entry_support.entered_after(clock_origin_ms: 600),
-  ))
+fn moving_viewer() -> game_connection.State {
+  game_connection_support.in_world_holding_unit(
+    entered: world_entry_support.entered_after(clock_origin_ms: 600),
+  )
 }
 
 /// What a viewer's function of a message about a unit does.
 type Done =
   step.Step(exchange.Request, step.ConnectionEffect(exchange.Request))
 
-/// The session after a message about a unit, and what it does.
+/// The connection after a message about a unit, and what it does.
 type Taken =
-  #(connection_state.Session, Done)
+  #(game_connection.State, Done)
 
-fn taken_from(handled: exchange.Handled(connection_state.Session)) -> Taken {
+fn taken_from(handled: exchange.Handled(game_connection.State)) -> Taken {
   let assert connection_exchange.Continue(session:, effects:) = handled
     as "the viewer continues"
   #(session, step.Effects(effects:))
 }
 
-fn entered_of(session session: connection_state.Session) -> unit_state.State {
-  let assert Some(entered) = connection_state.entered_of(session.status)
+fn entered_of(session session: game_connection.State) -> unit_state.State {
+  let assert Some(entered) = unit_driver.unit_of(session)
     as "the player is in the world"
   entered
+}
+
+/// The unit takes the news `news` of the unit it names, at the time `now`: the connection's step,
+/// as the old function of the unit's rule gave it.
+fn viewing_viewer_takes(
+  session session: game_connection.State,
+  now now: step.Now,
+  news news: PeerNews,
+) -> exchange.Handled(game_connection.State) {
+  let #(state, taken) =
+    game_connection_support.feed(
+      session,
+      game_connection_support.sent_by_a_peer(news),
+    )
+  let _now = now
+  connection_exchange.Continue(state, support.effects_of(taken))
+}
+
+/// The unit takes the map's notice, as `viewing_viewer_takes` takes news.
+fn viewing_map_sent(
+  session session: game_connection.State,
+  now now: step.Now,
+  notice notice: map_message.Notice,
+) -> exchange.Handled(game_connection.State) {
+  let #(state, taken) =
+    game_connection_support.feed(
+      session,
+      game_connection_support.sent_by_the_map(notice),
+    )
+  let _now = now
+  connection_exchange.Continue(state, support.effects_of(taken))
+}
+
+/// The unit takes a chunk of another player's move.
+fn viewing_move_sent(
+  session session: game_connection.State,
+  now now: step.Now,
+  move move: move_stamp.Move,
+) -> exchange.Handled(game_connection.State) {
+  let #(state, taken) =
+    game_connection_support.feed(
+      session,
+      game_connection_support.sent_by_a_mover(move),
+    )
+  let _now = now
+  connection_exchange.Continue(state, support.effects_of(taken))
+}
+
+/// The unit `unit_id` removed from what the player's client shows (genesis_prime/game/connection/
+/// viewers `unit_removed`), the casts in `keeping` held with no caster: the connection, what was
+/// written to the client and what the player's own casts asked.
+fn viewing_unit_removed(
+  session session: game_connection.State,
+  now now: step.Now,
+  unit_id unit_id: Int,
+  keeping keeping: List(Int),
+) -> #(
+  game_connection.State,
+  List(step.Effect(step.ConnectionEffect(exchange.Request))),
+  List(step.Effect(step.ConnectionEffect(exchange.Request))),
+) {
+  let entered = entered_of(session:)
+  let #(unit, removal) =
+    viewers.unit_removed(
+      entered:,
+      rules: connection_state.unit_rules_of(
+        settings: game_connection_support.settings(),
+      ),
+      now:,
+      unit_id:,
+      keeping:,
+    )
+  let #(state, written) =
+    unit_driver.carried_outs(state: session, now:, unit:, outs: removal.written)
+  let #(state, ended) =
+    unit_driver.carried_outs(
+      state:,
+      now:,
+      unit: entered_of(session: state),
+      outs: removal.ended,
+    )
+  #(state, support.effects_of(written), support.effects_of(ended))
 }
 
 const at_ms_zero = step.Now(monotonic_ms: 0, filetime: 0)
 
 /// The unit `unit_id` is created in the viewer's client, for the sight `sight_number`.
 fn appeared(
-  session session: connection_state.Session,
+  session session: game_connection.State,
   unit_id unit_id: Int,
   sight_number sight_number: Int,
 ) -> Taken {
-  game_connection_support.viewer_takes(
+  viewing_viewer_takes(
     session: session,
     now: at_ms_zero,
     news: PeerNews(
@@ -3632,10 +3703,10 @@ fn appeared(
 
 /// The sight `sight_number` of the unit 9 ends.
 fn departed_at(
-  session session: connection_state.Session,
+  session session: game_connection.State,
   sight_number sight_number: Int,
 ) -> Taken {
-  game_connection_support.map_sent(
+  viewing_map_sent(
     session: session,
     now: at_ms_zero,
     notice: map_message.PlayerUnseen(
@@ -3647,8 +3718,8 @@ fn departed_at(
 }
 
 /// The map reports the unit 9 gone.
-fn reported_gone(session session: connection_state.Session) -> Taken {
-  game_connection_support.map_sent(
+fn reported_gone(session session: game_connection.State) -> Taken {
+  viewing_map_sent(
     session: session,
     now: at_ms_zero,
     notice: map_message.Gone(unit_id: 9),
@@ -3658,14 +3729,10 @@ fn reported_gone(session session: connection_state.Session) -> Taken {
 
 /// The viewer takes a chunk of a move.
 fn moved(
-  session session: connection_state.Session,
+  session session: game_connection.State,
   move move: move_stamp.Move,
 ) -> Taken {
-  game_connection_support.move_sent(
-    session: session,
-    now: at_ms_zero,
-    move: move,
-  )
+  viewing_move_sent(session: session, now: at_ms_zero, move: move)
   |> taken_from
 }
 
@@ -3698,7 +3765,7 @@ fn written_xs(taken taken: Done) -> List(Int) {
 
 /// The chunks the viewer holds for the unit `unit_id`.
 fn chunks_held(
-  session session: connection_state.Session,
+  session session: game_connection.State,
   unit_id unit_id: Int,
 ) -> Int {
   case dict.get({ entered_of(session:) }.viewing.holds, unit_id) {
@@ -3708,7 +3775,7 @@ fn chunks_held(
 }
 
 /// The place the picture holds for the unit 9.
-fn picture_place(session session: connection_state.Session) -> Option(Place) {
+fn picture_place(session session: game_connection.State) -> Option(Place) {
   let assert Ok(shown.ShownPlayer(state:)) =
     dict.get({ entered_of(session:) }.shown, 9)
     as "the unit 9 is a shown player"

@@ -99,7 +99,7 @@ fn stay_sent() -> List(Row) {
       type_name: "StaySent",
       variants: ["SentByKill"],
       cover: Owner(
-        "unit_delivery_test.a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test",
+        "world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test",
       ),
     ),
     Row(
@@ -115,7 +115,7 @@ fn stay_sent() -> List(Row) {
       type_name: "StaySent",
       variants: ["SentByPeer", "SentByMove"],
       cover: Owner(
-        "unit_delivery_test.a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test",
+        "world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test",
       ),
     ),
     Row(
@@ -123,7 +123,7 @@ fn stay_sent() -> List(Row) {
       type_name: "StaySent",
       variants: ["SentByMap"],
       cover: Owner(
-        "unit_delivery_test.a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test",
+        "world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test",
       ),
     ),
     Row(
@@ -705,9 +705,9 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: connection,
       type_name: "Message",
-      variants: ["ForUnit"],
+      variants: ["SentToLink", "SentToCharacter"],
       cover: Owner(
-        "unit_delivery_test.a_message_for_an_earlier_address_reaches_no_unit_for_each_kind_test",
+        "game_connection_unit_host_test.a_message_from_an_address_that_is_not_the_attached_unit_is_dropped_at_the_host_for_each_kind_test",
       ),
     ),
     Row(
@@ -802,20 +802,11 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: the_connection,
       type_name: "timer_due",
-      variants: ["connection_character.unit_input"],
-      cover: Owner(
-        "world_relay_test.the_map_delivers_a_relay_held_past_the_strike_deadline_unchanged_and_the_round_decides_that_it_is_late_test",
-      ),
-    ),
-    Row(
-      module: the_connection,
-      type_name: "timer_due",
       variants: [
         "save_timer",
         "quest_reset_timer",
         "quest_deadline_timer",
         "item_expiry_timer",
-        "claim_wait_over",
       ],
       cover: Independent(not_a_relation_fact),
     ),

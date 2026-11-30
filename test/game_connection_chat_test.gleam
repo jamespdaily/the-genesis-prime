@@ -44,7 +44,7 @@ import genesis_prime/step.{
 import genesis_prime/store.{CharacterLoaded, ForSelect, ForWorld, Listed}
 import genesis_prime/table/id.{Creature2Id, Spell4Id}
 import genesis_prime/unit/exchange.{
-  type Answer, type Message, type Request, ForUnit, FromMap, SentByPeer,
+  type Answer, type Message, type Request, FromMap, SentByPeer,
 }
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/generation
@@ -59,6 +59,7 @@ import map_spawn_support
 import message_support
 import owned_test
 import spawn_support
+import world_support
 
 // ---- chat: the speaker, the reader and the routing ----
 
@@ -1446,19 +1447,22 @@ pub fn with_the_setting_on_a_summon_line_starts_the_creature_at_the_players_plac
         connection: ConnectionId(1),
       ),
       fn(delivered) {
-        server.relayed_message(
-          delivered:,
+        world_support.ForUnit(
           address: game_connection_support.own_address(),
+          sent: server.relayed_sent(delivered:),
         )
       },
     )
   let assert [message] = appeared
     as "the creature's snapshot, relayed by the map, is the player's 0x262"
   let #(_, written) =
-    game_connection_support.feed(state:, event: OwnEvent(Woken(message)))
+    game_connection_support.feed(
+      state:,
+      event: game_connection_support.event_of_the_stand_in(message:),
+    )
   assert game_connection_support.written_ids(written) == [0x0262]
     as "opcode.0x262: the player's client is shown the creature"
-  let assert ForUnit(
+  let assert world_support.ForUnit(
     sent: SentByPeer(PeerNews(news: CreatureAppeared(unit:, ..), ..)),
     ..,
   ) = message

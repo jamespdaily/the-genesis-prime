@@ -51,6 +51,7 @@ import genesis_prime/step.{
   OwnEvent, Send, Stop,
 }
 import genesis_prime/unit/entry
+import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/message as unit_message
@@ -312,6 +313,39 @@ pub fn effects_of(
   burst burst: Bool,
   outs outs: List(Out),
 ) -> List(Effect(step.ServiceEffect(Outgoing))) {
+  case burst {
+    True -> {
+      // The burst is one message: every frame the step writes, ahead of the step's other
+      // effects, so the link writes what the character held right after the whole burst.
+      let #(writes, others) =
+        list.partition(outs, fn(each) {
+          case each {
+            out.Write(..) -> True
+            out.ToCharacter(..)
+            | out.TellMap(..)
+            | out.TellMove(..)
+            | out.StartTimer(..)
+            | out.CancelTimer(..)
+            | out.Log(..)
+            | out.End(..) -> False
+          }
+        })
+      list.append(
+        in_runs(unit:, link:, stamp:, burst:, outs: writes),
+        in_runs(unit:, link:, stamp:, burst: False, outs: others),
+      )
+    }
+    False -> in_runs(unit:, link:, stamp:, burst:, outs:)
+  }
+}
+
+fn in_runs(
+  unit unit: unit_state.State,
+  link link: ConnectionId,
+  stamp stamp: Now,
+  burst burst: Bool,
+  outs outs: List(Out),
+) -> List(Effect(step.ServiceEffect(Outgoing))) {
   let #(pending, done) =
     list.fold(outs, #(Pending(burst:, run: []), []), fn(so_far, each) {
       let #(pending, done) = so_far
@@ -357,8 +391,8 @@ fn flushed(
     [_, ..] -> {
       let frames = list.reverse(pending.run)
       let mail = case pending.burst {
-        True -> mail.Entered(from: unit.address, frames:)
-        False -> mail.Wrote(from: unit.address, frames:)
+        True -> exchange.Entered(from: unit.address, frames:)
+        False -> exchange.Wrote(from: unit.address, frames:)
       }
       #(Pending(burst: False, run: []), [
         OwnEffect(Send(
@@ -382,7 +416,7 @@ fn effect_of(
     out.ToCharacter(message:) -> [
       OwnEffect(Send(
         to: step.Connection(connection: link),
-        message: mail.ToCharacter(stamp:, message:),
+        message: mail.ToCharacter(stamp:, from: unit.address, message:),
       )),
     ]
     out.TellMap(request:) ->

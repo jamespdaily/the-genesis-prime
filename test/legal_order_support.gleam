@@ -39,7 +39,7 @@ import genesis_prime/shared/creature_unit
 import genesis_prime/shared/strike_tell
 import genesis_prime/step.{
   type ConnectionEvent, type Event, type ServiceEvent, Connection, ConnectionId,
-  Creature, OwnEffect, OwnEvent, Send, Told, Woken,
+  Creature, OwnEffect, OwnEvent, Send, Told,
 }
 import genesis_prime/unit/exchange.{type Answer, type Message}
 import genesis_prime/world_map/creature
@@ -521,12 +521,15 @@ pub fn mail_of_the_map_for(
         // The viewer is connection 1: its unit is the one ranked 1.
         case unit_address.rank(address:) == 1 {
           True ->
-            case server.map_message(to: step.Unit(address), outgoing: message) {
+            case server.stay_sent(outgoing: message) {
               Ok(sent) ->
                 Ok(order_explorer.Mail(
                   to: ViewerProcess,
                   from: FromMap,
-                  input: ToViewer(OwnEvent(Woken(sent))),
+                  input: ToViewer(game_connection_support.for_unit(
+                    address:,
+                    sent:,
+                  )),
                   name: "map " <> map_outgoing_name(message),
                 ))
               Error(Nil) -> Error(Nil)

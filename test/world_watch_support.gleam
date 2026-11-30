@@ -24,7 +24,7 @@ import genesis_prime/shared/unit_properties.{Change}
 import genesis_prime/step.{ConnectionId}
 import genesis_prime/store.{type Character}
 import genesis_prime/table/id.{UnitProperty2Id}
-import genesis_prime/unit/exchange.{type Message, ForUnit, SentByMap, SentByPeer}
+import genesis_prime/unit/exchange.{SentByMap, SentByPeer}
 import genesis_prime/wire_recording
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry
@@ -41,7 +41,7 @@ import map_support
 import open_wait
 import place_support
 import spawn_support
-import world_support.{type World}
+import world_support.{type Message, type World, ForUnit, Marker}
 
 pub const ship = MapId(world_id: 3460, instance: 0)
 
@@ -168,8 +168,7 @@ pub fn moved(message: Message) -> Result(Path, Nil) {
   case message {
     ForUnit(sent: SentByPeer(PeerNews(news: CreatureMoved(path:), ..)), ..) ->
       Ok(path)
-    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-      Error(Nil)
+    ForUnit(..) | Marker -> Error(Nil)
   }
 }
 
@@ -301,8 +300,7 @@ pub fn appeared_news(message: Message) -> Result(PeerNews, Nil) {
       sent: SentByPeer(PeerNews(news: CreatureAppeared(..), ..) as news),
       ..,
     ) -> Ok(news)
-    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-      Error(Nil)
+    ForUnit(..) | Marker -> Error(Nil)
   }
 }
 
@@ -371,8 +369,7 @@ pub fn strike_told(message: Message) -> Result(strike_tell.Key, Nil) {
       sent: exchange.SentByFoe(strike_tell.Attacks(tell: Strike(key:, ..))),
       ..,
     ) -> Ok(key)
-    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-      Error(Nil)
+    ForUnit(..) | Marker -> Error(Nil)
   }
 }
 
@@ -386,8 +383,7 @@ pub fn answer_to(
     ForUnit(sent: exchange.SentByTarget(answered:), ..)
       if answered.key.cast_id == cast_id
     -> Ok(answered.outcome)
-    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-      Error(Nil)
+    ForUnit(..) | Marker -> Error(Nil)
   }
 }
 
@@ -526,7 +522,7 @@ pub fn is_removal(message: Message) -> Bool {
   case message {
     ForUnit(sent: SentByPeer(PeerNews(news: unit_news.Removed, ..)), ..) -> True
     ForUnit(sent: SentByMap(map_message.UnitUnseen(..)), ..) -> True
-    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) -> False
+    ForUnit(..) | Marker -> False
   }
 }
 
@@ -548,8 +544,7 @@ pub fn removals_waiting(received received: Subject(Message)) -> Int {
 pub fn gone_unit(message: Message) -> Result(Int, Nil) {
   case message {
     ForUnit(sent: SentByMap(map_message.Gone(unit_id:)), ..) -> Ok(unit_id)
-    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-      Error(Nil)
+    ForUnit(..) | Marker -> Error(Nil)
   }
 }
 

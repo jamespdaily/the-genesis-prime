@@ -44,11 +44,10 @@ import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{
   Broken, Bytes, Connect, Inside, Otherwise, Settled,
 }
-import genesis_prime/connection/exchange.{Continue} as connection_exchange
 import genesis_prime/connection/frame.{type Frame, type FrameError}
 import genesis_prime/game/character_ask
-import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/character as connection_character
+import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/dev_command as connection_dev_command
 import genesis_prime/game/connection/dropped as connection_dropped
 import genesis_prime/game/connection/link_host as connection_link_host
@@ -56,9 +55,6 @@ import genesis_prime/game/connection/state.{
   type Session, Asked, Entering, InWorld, NoPlayer, NotPlaying, Present, Session,
   Waiting,
 } as connection_state
-import genesis_prime/game/connection/unit_port
-import genesis_prime/game/connection/unit_timer
-import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/intent
 import genesis_prime/game/intent/character as intent_character
@@ -69,18 +65,17 @@ import genesis_prime/game/routing
 import genesis_prime/message/create_character
 import genesis_prime/message/world_message
 import genesis_prime/shared/unit_carried
-import genesis_prime/shared/unit_facts
 import genesis_prime/step.{
   type ConnectionEvent, type ConnectionInput, type ConnectionRule,
   type ConnectionStep, type Event, type Now, type Outcome, type TimerId,
   type WatchId, OwnEvent, Stopping, TimerFired, WatchEnded, Woken,
 }
 import genesis_prime/unit/exchange.{
-  type Answer, type GameAsk, type Message, type Request, ForUnit, SentByChat,
-  SentBySessions,
+  type Answer, type GameAsk, type Message, type Request, SentByChat,
+  SentBySessions, SentToCharacter, SentToLink,
 }
-import genesis_prime/unit/input as unit_input
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/unit/message as unit_message
+import genesis_prime/world_map/unit_address
 import gleam/bool
 import gleam/list
 import gleam/option.{None, Some}
@@ -199,8 +194,13 @@ fn connected(
   case event {
     OwnEvent(Woken(message: SentBySessions(message:))) ->
       settled(handled: sessions_sent(session:, now:, message:), now:)
-    OwnEvent(Woken(message: ForUnit(address:, sent:))) ->
-      settled(handled: unit_sent(session:, now:, address:, sent:), now:)
+    OwnEvent(Woken(message: SentToLink(mail:, ..))) ->
+      settled(
+        handled: connection_world.unit_linked(session:, now:, mail:),
+        now:,
+      )
+    OwnEvent(Woken(message: SentToCharacter(from:, message:, ..))) ->
+      settled(handled: unit_told(session:, now:, from:, message:), now:)
     OwnEvent(Woken(message: SentByChat(tell:))) ->
       settled(handled: connection_character.told(session:, now:, tell:), now:)
     WatchEnded(watch:) ->
@@ -304,67 +304,16 @@ fn settled(
 }
 
 /// What every input of a player decided, finished in one order: what the rest sent the link
-/// delivered, the casts whose
-/// persistence stopped holding ended, each creature told what the player's casts now hold
-/// on it, the sight rechecked and the turn-in completed. The two that follow change no cast
-/// state, so nothing after the tell changes a node.
+/// delivered, then the turn-in completed and the link's and the rest's view of the player
+/// checked.
 fn input_settled(
   handled handled: exchange.Handled(Session),
   now now: Now,
 ) -> exchange.Handled(Session) {
   connection_link_host.agreed(handled: connection_character.completing(
-    handled: connection_character.unit_after(
-      handled: creatures_told(
-        handled: connection_character.unit_after(
-          handled: connection_link_host.delivered(handled:, now:),
-          now:,
-          leaf: fn(entered, rules) {
-            connection_casting.persisted(entered:, rules:, now:)
-          },
-        ),
-        now:,
-      ),
-      now:,
-      leaf: fn(entered, rules) { visibility_check.checked(entered:, rules:) },
-    ),
+    handled: connection_link_host.delivered(handled:, now:),
     now:,
   ))
-}
-
-/// What an input decided, with each creature told what the player's casts now hold on it
-/// (`creature_view.compared`) after the input's own effects. It runs at the end of each
-/// input of a player in the world that goes on, an ask's status included (an input held or
-/// dropped while an ask is out), and keeps the compare's record in whatever status the player
-/// is held in, so a change is told once: the answer's handler reads the record back from the
-/// status. An input that ends in an ask is told at the end of the next input that goes on,
-/// the compare being against what each creature was told.
-fn creatures_told(
-  handled handled: exchange.Handled(Session),
-  now now: Now,
-) -> exchange.Handled(Session) {
-  case handled {
-    Continue(session:, effects:) ->
-      case connection_state.entered_of(session.status) {
-        Some(entered) -> {
-          let #(compared, told) = connection_casting.creatures_settled(entered:)
-          let #(session, written) =
-            connection_character.unit_written(
-              session: connection_state.with_entered_in_any_status(
-                session:,
-                change: fn(entered) {
-                  unit_port.with_cast(entered:, cast: compared)
-                },
-              ),
-              now:,
-              unit: entered,
-              outs: told,
-            )
-          Continue(session, list.append(effects, written))
-        }
-        None -> handled
-      }
-    connection_exchange.Asking(..) | connection_exchange.Done(..) -> handled
-  }
 }
 
 /// Whether an ask is in flight, so the frames after the one that asked wait: the link's
@@ -586,7 +535,7 @@ fn world_carried(
       )
     Ok(whole) ->
       case connection_state.standing(session) {
-        Present(entered:, ..) -> world_owned(session:, now:, entered:, whole:)
+        Present(..) -> world_owned(session:, now:, whole:)
         NoPlayer | connection_state.Paused(..) ->
           unhandled(session:, now:, message_id: whole.message_id)
       }
@@ -598,7 +547,6 @@ fn world_carried(
 fn world_owned(
   session session: Session,
   now now: Now,
-  entered entered: unit_port.Unit,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
   case
@@ -614,7 +562,7 @@ fn world_owned(
       world_unit_message(session:, now:, whole:)
     Ok(routing.Routed(owner: routing.Character, ..))
     | Ok(routing.Routed(owner: routing.CharacterAfterUnit, ..)) ->
-      world_character_intent(session:, now:, entered:, whole:)
+      world_character_intent(session:, now:, whole:)
     Error(Nil) -> unhandled(session:, now:, message_id: whole.message_id)
   }
 }
@@ -635,22 +583,21 @@ fn world_unit_message(
         text: intent_reader.describe(refusal:),
       )
     Ok(intent) ->
-      connection_character.unit_input(
+      connection_character.to_the_unit(
         session:,
         now:,
-        input: unit_input.Intended(intent:),
+        told: unit_message.IntentTold(intent:),
       )
   }
 }
 
 /// A message of the character's: its bytes are read into an intent
 /// (genesis_prime/game/intent/character), and a body the client's reader would
-/// refuse ends the connection. The facts of the unit are read once, now, and given to the
-/// character's rule with the intent.
+/// refuse ends the connection. A chat line is the character's own; the rest go to the unit,
+/// which reads the facts the character's rule needs and forwards the intent with them.
 fn world_character_intent(
   session session: Session,
   now now: Now,
-  entered entered: unit_port.Unit,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
   case intent.for_character(message_id: whole.message_id, body: whole.body) {
@@ -662,12 +609,7 @@ fn world_character_intent(
         now:,
         text: intent_reader.describe(refusal:),
       )
-    Ok(intent) -> {
-      // Every character rule is given the units, the player's life and its place as
-      // they stand now, never an empty stand-in.
-      let facts = unit_port.facts_of(entered:, now:)
-      character_intent(session:, now:, facts:, intent:)
-    }
+    Ok(intent) -> character_intent(session:, now:, intent:)
   }
 }
 
@@ -675,12 +617,11 @@ fn world_character_intent(
 fn character_intent(
   session session: Session,
   now now: Now,
-  facts facts: unit_facts.Facts,
   intent intent: intent_character.Intent,
 ) -> exchange.Handled(Session) {
   case intent {
     intent_character.Chat(asked:) ->
-      connection_dev_command.chat_message(session:, now:, facts:, asked:)
+      connection_dev_command.chat_message(session:, now:, asked:)
     intent_character.ActionSetSaved(..) ->
       connection_link_host.taken(
         session:,
@@ -786,23 +727,29 @@ fn answered(
   }
 }
 
-/// What another process sent to a unit of the connection (`ForUnit`), taken at this one entry
-/// point: only while the player is in the world, and only when the address is the player's own
-/// (genesis_prime/world_map/unit_address). Any other is dropped: it was sent to an earlier unit
-/// of the connection, before a camp or the Holocrypt, and reaches a later one whose client holds
-/// none of the earlier units and whose creatures and viewers are others. A dropped strike finds
-/// no answer, and the caster's deadline leaves the player out.
-fn unit_sent(
+/// What the player's unit sent the character, taken at this one entry point: only from the unit the
+/// connection holds (`unit_handle`), which the character takes as the message it is. A development
+/// command's `!go` the unit's facts are in is run here (`connection_dev_command.went`), since
+/// that module imports the world's.
+fn unit_told(
   session session: Session,
   now now: Now,
-  address address: UnitAddress,
-  sent sent: exchange.StaySent,
+  from from: unit_address.UnitAddress,
+  message message: character_message.Message,
 ) -> exchange.Handled(Session) {
-  connection_character.unit_input(
-    session:,
-    now:,
-    input: unit_input.Sent(address:, sent:),
-  )
+  case connection_world.unit_told(session:, now:, from:, message:) {
+    connection_chat.Taken(handled:) -> handled
+    connection_chat.Went(session:, written:, destination:, facts:) ->
+      connection_dev_command.went(
+        session:,
+        now:,
+        facts:,
+        written:,
+        destination:,
+      )
+    connection_chat.Command(..) | connection_chat.Rejoin(..) ->
+      panic as "the unit's message is neither a chat command nor an unhandled join"
+  }
 }
 
 /// One of the connection's own timers fired: the claim's, or one the stay runs.
@@ -867,25 +814,14 @@ fn timer_due(
   }
 }
 
-/// A timer fired that is not the save, quest reset or quest deadline timer: a cast's,
-/// a strike's, the class resource's, the player's regeneration's, a departures
-/// terminal's move's, or the claim's.
+/// A timer fired that is not the save, quest reset, quest deadline, item expiry or report deadline
+/// timer: the claim's. The unit's timers are the unit's own.
 fn other_timer_fired(
   session session: Session,
   now now: Now,
   timer timer: TimerId,
 ) -> exchange.Handled(Session) {
-  case unit_timer.of(timer:) {
-    Error(Nil) -> claim_wait_over(session:, now:, timer:)
-    // With the claim's ask out no unit is held and the timer is taken as nothing; the shell
-    // holds a timer until the answer, so none arrives then.
-    Ok(owned) ->
-      connection_character.unit_input(
-        session:,
-        now:,
-        input: unit_input.TimerFired(timer: owned),
-      )
-  }
+  claim_wait_over(session:, now:, timer:)
 }
 
 /// The claim timer fired: the link claims again. A timer the rule did not start, or one that
@@ -916,9 +852,9 @@ fn watch_ended(
     True, InWorld(..) ->
       case connection_character.whisper_watch_ended(session:, now:, watch:) {
         Ok(handled) -> handled
-        Error(Nil) -> connection_world.map_watch_ended(session:, now:, watch:)
+        Error(Nil) -> connection_world.unit_watch_ended(session:, now:, watch:)
       }
-    True, _ -> connection_world.map_watch_ended(session:, now:, watch:)
+    True, _ -> connection_world.unit_watch_ended(session:, now:, watch:)
     False, _ ->
       connection_link_host.taken(
         session:,

@@ -14,11 +14,9 @@ import cast_support
 import connection_rule_support as support
 import game_client
 import game_connection_support
-import genesis_prime/connection/cipher
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/message/float32
 import genesis_prime/message/unit_float_stat_changed.{
@@ -35,9 +33,9 @@ import genesis_prime/step.{type ConnectionStep, Now, OwnEvent, TimerFired}
 import genesis_prime/store.{Character}
 import genesis_prime/table/id.{ClassId}
 import genesis_prime/unit/exchange.{type Request}
+import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/state as unit_state
 import gleam/list
-import gleam/option.{Some}
 import gleam/result
 import owned_test
 import resource_frames_support
@@ -470,36 +468,24 @@ pub fn a_gain_of_a_fired_cast_moves_the_resource_and_raises_no_resource_event_te
   let failures =
     list.filter_map(rows, fn(row) {
       let #(name, fired, fires) = row
-      let session =
-        game_connection_support.session_in(status: connection_state.InWorld(
-          holder: game_connection_support.holder(),
-          character: world_entry_support.a_character(),
-          unit: unit_state.State(..entered, cast: held),
-        ))
       let now = Now(monotonic_ms: 1000, filetime: 0)
-      let #(session, written) =
-        connection_character.unit_stepped(
-          session:,
+      let #(after, outs) =
+        casting.cast_effects(
+          entered: unit_state.State(..entered, cast: held),
+          rules: connection_state.unit_rules_of(
+            settings: game_connection_support.settings(),
+          ),
           now:,
-          leaf: fn(entered, rules) {
-            casting.cast_effects(entered:, rules:, now:, effects: [
-              cast_state.Gain(
-                gains: [class_resource.Gain(slot: 1, amount: 180)],
-                fired:,
-              ),
-            ])
-          },
+          effects: [
+            cast_state.Gain(
+              gains: [class_resource.Gain(slot: 1, amount: 180)],
+              fired:,
+            ),
+          ],
         )
-      let assert Some(after) = connection_state.entered_of(session.status)
-        as "the player is in the world"
       let moved = class_resource.value(resources: after.resources, slot: 1)
       let started =
-        game_connection_support.started_spells(
-          frames: game_connection_support.heard(
-            step.Effects(effects: written),
-            cipher.base(),
-          ),
-        )
+        game_connection_support.started_spells(frames: unit_out.frames(outs:))
         |> list.count(fn(spell4_id) { spell4_id == 39_127 })
       case moved == 180.0 && started == fires {
         True -> Error(Nil)

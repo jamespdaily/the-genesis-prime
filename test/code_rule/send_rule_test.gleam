@@ -617,11 +617,10 @@ fn paths_breaking(rule: Rule) -> List(String) {
 pub fn the_places_the_rows_allow_exist_test() -> Nil {
   use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
-  let mover = game_directory <> "/connection/unit_host.gleam"
-  assert paths_breaking(MoveTold) == [mover]
-    as "the mover is the one file that builds a move's request"
-  assert paths_breaking(ConnectionMoves) == [mover]
-    as "a move is told to a connection by the mover's file alone"
+  assert paths_breaking(MoveTold) == []
+    as "no file builds a move's request: the unit sends a move to its viewer's unit as a message of the unit's mail"
+  assert paths_breaking(ConnectionMoves) == []
+    as "a move is told to no connection"
   assert list.flat_map(send_rule.real_files(rule: RegistryTold), fn(file) {
       send_rule.registry_tellers(file:)
     })

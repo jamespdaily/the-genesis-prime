@@ -80,7 +80,7 @@ fn fired(
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let event: step.Event(ConnectionEvent(Message, Answer)) =
     OwnEvent(TimerFired(timer))
-  game_connection.step(state, support.input_at(filetime:, event:))
+  game_connection_support.step(state, support.input_at(filetime:, event:))
 }
 
 /// The timers the step starts with their waits, in order.

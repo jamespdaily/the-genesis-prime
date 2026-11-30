@@ -160,7 +160,8 @@ fn finishing(
   case state.stage {
     Stopped -> dropped(state:)
     Entering(..) -> #(entry.stopped(state:), [])
-    Ended -> last_message(state:, before: [], end:)
+    // A unit that has left only reports: its end after the leave is its end whatever ended it.
+    Ended -> last_message(state:, before: [], end: LeftByMap)
     Entered -> {
       let #(left, cleanup) = connection_leave.left(entered: state, rules:, now:)
       last_message(state: left, before: cleanup, end:)

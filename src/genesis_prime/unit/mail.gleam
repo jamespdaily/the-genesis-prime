@@ -22,24 +22,12 @@
 ////   it makes of it.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/move_stamp.{type Move}
 import genesis_prime/step.{type Now}
-import genesis_prime/unit/exchange.{type StaySent}
+import genesis_prime/unit/exchange.{type LinkMail, type StaySent}
 import genesis_prime/unit/message.{type HostTold}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
-
-/// What the link takes from a unit.
-pub type LinkMail {
-  /// The unit has written its burst and the client holds the player: the link attaches it and
-  /// writes `frames` first, then what the character wrote before it.
-  Entered(from: UnitAddress, frames: List(Frame))
-  /// Frames the attached unit writes.
-  Wrote(from: UnitAddress, frames: List(Frame))
-  /// The unit has ended: the link holds the character's frames until the next unit enters.
-  Gone(from: UnitAddress)
-}
 
 /// What another process sends the unit process; the unit's rule takes each as the `Input` of its
 /// kind (genesis_prime/unit/process `input_of`).
@@ -63,7 +51,7 @@ pub type Outgoing {
   ToLink(stamp: Now, mail: LinkMail)
   /// To the host's character, at `Connection(link)`, in the order the unit's step made it
   /// among its writes: the unit's reply to the character, and its last message.
-  ToCharacter(stamp: Now, message: character_message.Message)
+  ToCharacter(stamp: Now, from: UnitAddress, message: character_message.Message)
   /// To the run of the unit's map, at `Map(map, incarnation)`: a tell the map admits by its own
   /// checks (genesis_prime/unit/tell).
   ToMap(message: map_message.Message)

@@ -146,16 +146,17 @@ import genesis_prime/step/watch
 import genesis_prime/store/worker.{type Job}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/exchange.{
-  type Answer, type Message, type Request, AskMap, AskMapRun, ForUnit, FromMap,
-  SentByChat, SentByFoe, SentByKill, SentByLine, SentByMap, SentByPeer,
-  SentByPlayer, SentBySessions, SentByTarget, TellBroadcast, TellChat,
-  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
-  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
-  TellVisibilityChanged,
+  type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
+  FromMap, SentByChat, SentByFoe, SentByKill, SentByLine, SentByMap, SentByPeer,
+  SentByPlayer, SentBySessions, SentByTarget, SentToCharacter, SentToLink,
+  TellBroadcast, TellChat, TellCreature, TellLanding, TellLifeChanged, TellMove,
+  TellMoved, TellReady, TellReleased, TellSay, TellSnapshot, TellStealthChanged,
+  TellUnit, TellVisibilityChanged,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
 import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/start
 import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/wire_recording/recorder.{type WireRecorder}
@@ -451,7 +452,7 @@ fn locate(settings: Settings) -> Locate {
       step.CharacterNamed(folded_name:) ->
         registry.find_named(registry, folded_name)
       step.ZoneChannel(..) -> Error(Nil)
-      step.Unit(..) -> registry.find_unit(registry, address)
+      step.Unit(address: unit) -> unit_registry.find(settings.world.units, unit)
       step.Creature(map:, incarnation:, unit_id:, life:) ->
         creature_registry.find(
           settings.world.creatures,
@@ -588,7 +589,43 @@ fn connection_deliver(
   settings: Settings,
 ) -> fn(step.Address, Request) -> Result(Nil, Nil) {
   fn(to: step.Address, request: Request) {
-    tell_a_connection(registry: settings.registry, to:, request:)
+    case to {
+      step.Unit(address:) ->
+        tell_own_unit(units: settings.world.units, address:, request:)
+      step.Connection(..)
+      | step.ZoneChannel(..)
+      | step.Sessions
+      | step.HandOff
+      | step.Store
+      | step.Maps
+      | step.Map(..)
+      | step.Creature(..)
+      | step.CharacterNamed(..) ->
+        tell_a_connection(registry: settings.registry, to:, request:)
+    }
+  }
+}
+
+/// Carries out one `Tell` of a connection's rule to its own player's unit through the unit
+/// registry (`unit_registry.tell_stamped`), with the time of the input that made it: `Error(Nil)`
+/// for a request that is no tell to a unit (an error line, nothing sent) and for a unit that is
+/// not running (a tell to a gone process is dropped).
+pub fn tell_own_unit(
+  units units: UnitRegistry,
+  address address: UnitAddress,
+  request request: Request,
+) -> Result(Nil, Nil) {
+  case tell_route.told_to_a_unit(request:) {
+    Ok(#(mail, stamp)) ->
+      unit_registry.tell_stamped(units, address, mail, stamp)
+    Error(Nil) -> {
+      runtime.log(
+        LogError,
+        "a rule told a unit something other than what its player's host tells it",
+        step.no_one,
+      )
+      Error(Nil)
+    }
   }
 }
 
@@ -658,8 +695,8 @@ fn send_to_a_connection(
     step.Connection(connection:) ->
       registry.deliver(registry, connection, message)
     step.ZoneChannel(..) -> registry.deliver_group(registry, to, message)
-    step.Unit(..) -> registry.deliver_unit(registry, to, message)
-    step.Sessions
+    step.Unit(..)
+    | step.Sessions
     | step.HandOff
     | step.Store
     | step.Maps
@@ -669,63 +706,49 @@ fn send_to_a_connection(
   }
 }
 
-/// The message a connection takes what a map sends to the address `to`: a notice or a
-/// relay for the unit `to` names, as `ForUnit(to, ..)`. Any other outgoing of a map is an
-/// answer or a creature's, and a send to any address but a unit is no connection's: none
-/// has a message.
-pub fn map_message(
-  to to: step.Address,
+/// What a unit takes what a map sends it as: a notice or a relay as the `StaySent` it is
+/// (`SentByMap`, `SentByPeer`, `SentByLine`, `SentByPlayer`, `SentByFoe`, `SentByTarget`,
+/// `SentByKill`). Any other outgoing of a map is an answer, a start, the leave's end or a
+/// creature's: no send of a unit's mail.
+pub fn stay_sent(
   outgoing outgoing: map_message.Outgoing,
-) -> Result(Message, Nil) {
-  case outgoing, to {
-    map_message.Noticed(notice:), step.Unit(address:) ->
-      Ok(ForUnit(address:, sent: SentByMap(notice:)))
-    map_message.Relayed(delivered:), step.Unit(address:) ->
-      Ok(relayed_message(delivered:, address:))
-    map_message.Noticed(..), _
-    | map_message.Relayed(..), _
-    | map_message.Joined(..), _
-    | map_message.Summoned(..), _
-    | map_message.NotSummoned(..), _
-    | map_message.NotJoined(..), _
-    | map_message.Left, _
-    | map_message.StartsUnit(..), _
-    | map_message.UnitFailedToStart(..), _
-    | map_message.Seen(..), _
-    | map_message.Unseen(..), _
-    | map_message.Retire, _
-    | map_message.Approached(..), _
-    | map_message.Withdrew(..), _
-    | map_message.PlayerDied(..), _
-    | map_message.CasterGone(..), _
-    | map_message.ToldCreature(..), _
-    -> Error(Nil)
+) -> Result(StaySent, Nil) {
+  case outgoing {
+    map_message.Noticed(notice:) -> Ok(SentByMap(notice:))
+    map_message.Relayed(delivered:) -> Ok(relayed_sent(delivered:))
+    map_message.Joined(..)
+    | map_message.Summoned(..)
+    | map_message.NotSummoned(..)
+    | map_message.NotJoined(..)
+    | map_message.Left
+    | map_message.StartsUnit(..)
+    | map_message.UnitFailedToStart(..)
+    | map_message.Seen(..)
+    | map_message.Unseen(..)
+    | map_message.Retire
+    | map_message.Approached(..)
+    | map_message.Withdrew(..)
+    | map_message.PlayerDied(..)
+    | map_message.CasterGone(..)
+    | map_message.ToldCreature(..) -> Error(Nil)
   }
 }
 
-/// The message a connection takes what a creature or a player told it through the map
-/// as: the news of a unit as `SentByPeer`, a local chat line as `SentByLine`, what another
-/// player landed on it as `SentByPlayer`, the creature's threat, release or strike as
-/// `SentByFoe`, the answer to its strike as `SentByTarget`, and the credit for its
-/// death as `SentByKill`, each for the unit `address` the relay was sent to.
-pub fn relayed_message(
-  delivered delivered: map_message.Delivered,
-  address address: UnitAddress,
-) -> Message {
+/// What a unit takes what a creature or a player told it through the map as: the news of a unit as
+/// `SentByPeer`, a local chat line as `SentByLine`, what another player landed on it as
+/// `SentByPlayer`, the creature's threat, release or strike as `SentByFoe`, the answer to its
+/// strike as `SentByTarget`, and the credit for its death as `SentByKill`.
+pub fn relayed_sent(delivered delivered: map_message.Delivered) -> StaySent {
   case delivered {
-    map_message.News(news:) -> ForUnit(address:, sent: SentByPeer(news:))
+    map_message.News(news:) -> SentByPeer(news:)
     map_message.Landed(landing:) ->
-      ForUnit(
-        address:,
-        sent: SentByPlayer(tell: tell_route.player_tell_of(landing:)),
-      )
-    map_message.Said(said:) -> ForUnit(address:, sent: SentByLine(said:))
+      SentByPlayer(tell: tell_route.player_tell_of(landing:))
+    map_message.Said(said:) -> SentByLine(said:)
     map_message.Tell(payload: map_message.Struck(answered:)) ->
-      ForUnit(address:, sent: SentByTarget(answered))
+      SentByTarget(answered)
     map_message.Tell(payload: map_message.KillCredit(credit:)) ->
-      ForUnit(address:, sent: SentByKill(credit))
-    map_message.Tell(payload: map_message.Fight(told:)) ->
-      ForUnit(address:, sent: SentByFoe(told))
+      SentByKill(credit)
+    map_message.Tell(payload: map_message.Fight(told:)) -> SentByFoe(told)
   }
 }
 
@@ -742,12 +765,12 @@ fn world(
     time: settings.service_time,
     realm_id: settings.game.settings.realm_id,
     tables: settings.game.settings.tables,
-    reach: connection_reach(settings, fn(to, outgoing) {
-      map_message(to:, outgoing:)
-    }),
+    reach: connection_reach(settings, fn(_to, _outgoing) { Error(Nil) }),
     unit_rules: connection_state.unit_rules_of(settings: settings.game.settings),
     players: settings.game.players,
-    unit_reach: service.watch_only(locate: locate(settings)),
+    unit_reach: connection_reach(settings, fn(_to, outgoing) {
+      unit_sent_to_a_connection(outgoing:)
+    }),
   )
 }
 
@@ -887,22 +910,60 @@ fn reach_locate(
   }
 }
 
-/// A map's reach: the given one for everything but its creatures, which it finds and
-/// sends each `Outgoing` through the creature registry as the creature's message
-/// (`creature.told_by_map`), the tells of players among them, and starts under the creature
-/// supervisor. The creature registry is told here and nowhere else: a creature hears about a
-/// player from its map alone.
+/// A map's reach: the given one for everything but its creatures and its units. A creature is
+/// found and sent each `Outgoing` through the creature registry as the creature's message
+/// (`creature.told_by_map`), the tells of players among them, and started under the creature
+/// supervisor; the creature registry is told here and nowhere else: a creature hears about a
+/// player from its map alone. A unit is sent the notices and relays through the unit registry
+/// (`unit_told_by_map`) and started under the unit supervisor. `world.maps_reach` wraps the
+/// reach as it stands for everything but the creatures' tells, so a test or a load tool can hold
+/// a unit's news back or stand in for a unit.
 fn map_reach(
   world world: World,
   reach reach: Reach(map_message.Outgoing),
 ) -> Reach(map_message.Outgoing) {
-  let reach = world.maps_reach(reach)
+  let hooked =
+    world.maps_reach(
+      service.Reach(
+        locate: reach.locate,
+        send: fn(to, outgoing) {
+          case to {
+            step.Unit(address:) -> unit_told_by_map(world:, address:, outgoing:)
+            step.Creature(..)
+            | step.Sessions
+            | step.HandOff
+            | step.Store
+            | step.Maps
+            | step.Map(..)
+            | step.Connection(..)
+            | step.CharacterNamed(..)
+            | step.ZoneChannel(..) -> reach.send(to, outgoing)
+          }
+        },
+        start_creature: fn(creature) {
+          creature_supervisor.start_creature(
+            supervisor: world.creature_supervisor,
+            creature:,
+          )
+        },
+        start_unit: fn(outgoing) {
+          case unit_launch(outgoing:) {
+            Ok(launch) ->
+              unit_supervisor.start_unit(
+                supervisor: world.unit_supervisor,
+                launch:,
+              )
+            Error(Nil) -> Error(service.SupervisorNotRunning)
+          }
+        },
+      ),
+    )
   service.Reach(
     locate: reach_locate(
       world:,
       kind: Creatures,
       own_run: None,
-      base: reach.locate,
+      base: hooked.locate,
     ),
     send: fn(to, outgoing) {
       case to {
@@ -918,46 +979,46 @@ fn map_reach(
               message:,
             )
           })
-        step.Unit(address:) -> unit_told_by_map(world:, address:, outgoing:)
-        step.Sessions
+        step.Unit(..)
+        | step.Sessions
         | step.HandOff
         | step.Store
         | step.Maps
         | step.Map(..)
         | step.Connection(..)
         | step.CharacterNamed(..)
-        | step.ZoneChannel(..) -> reach.send(to, outgoing)
+        | step.ZoneChannel(..) -> hooked.send(to, outgoing)
       }
     },
-    start_creature: fn(creature) {
-      creature_supervisor.start_creature(
-        supervisor: world.creature_supervisor,
-        creature:,
-      )
-    },
-    start_unit: fn(outgoing) {
-      case outgoing {
-        map_message.StartsUnit(launch:) ->
-          unit_supervisor.start_unit(supervisor: world.unit_supervisor, launch:)
-        map_message.Joined(..)
-        | map_message.NotJoined(..)
-        | map_message.UnitFailedToStart(..)
-        | map_message.Summoned(..)
-        | map_message.NotSummoned(..)
-        | map_message.Left
-        | map_message.Noticed(..)
-        | map_message.Relayed(..)
-        | map_message.Seen(..)
-        | map_message.Unseen(..)
-        | map_message.Retire
-        | map_message.Approached(..)
-        | map_message.Withdrew(..)
-        | map_message.PlayerDied(..)
-        | map_message.CasterGone(..)
-        | map_message.ToldCreature(..) -> Error(service.SupervisorNotRunning)
-      }
-    },
+    start_creature: hooked.start_creature,
+    start_unit: hooked.start_unit,
   )
+}
+
+/// The launch a map's `StartsUnit` carries, or `Error(Nil)` for any other outgoing, which starts
+/// nothing.
+pub fn unit_launch(
+  outgoing outgoing: map_message.Outgoing,
+) -> Result(start.UnitLaunch, Nil) {
+  case outgoing {
+    map_message.StartsUnit(launch:) -> Ok(launch)
+    map_message.Joined(..)
+    | map_message.NotJoined(..)
+    | map_message.UnitFailedToStart(..)
+    | map_message.Summoned(..)
+    | map_message.NotSummoned(..)
+    | map_message.Left
+    | map_message.Noticed(..)
+    | map_message.Relayed(..)
+    | map_message.Seen(..)
+    | map_message.Unseen(..)
+    | map_message.Retire
+    | map_message.Approached(..)
+    | map_message.Withdrew(..)
+    | map_message.PlayerDied(..)
+    | map_message.CasterGone(..)
+    | map_message.ToldCreature(..) -> Error(Nil)
+  }
 }
 
 /// What the map sends the unit at `address`, as the unit's mail: its notices and relays as the
@@ -968,13 +1029,26 @@ fn unit_told_by_map(
   address address: UnitAddress,
   outgoing outgoing: map_message.Outgoing,
 ) -> Result(Nil, Nil) {
-  case outgoing, map_message(to: step.Unit(address:), outgoing:) {
+  case outgoing, stay_sent(outgoing:) {
     map_message.Left, _ ->
       unit_registry.tell(world.units, address, unit_mail.TakenOut)
-    _, Ok(ForUnit(sent:, ..)) ->
+    _, Ok(sent) ->
       unit_registry.tell(world.units, address, unit_mail.StaySent(sent:))
-    _, Ok(SentBySessions(..)) | _, Ok(SentByChat(..)) | _, Error(Nil) ->
-      Error(Nil)
+    _, Error(Nil) -> Error(Nil)
+  }
+}
+
+/// What a connection takes what a unit sends it as: the link's mail and the character's message,
+/// each with the time of the input the unit was taking. A send to the map's run or a viewer's
+/// unit is no send to a connection.
+fn unit_sent_to_a_connection(
+  outgoing outgoing: unit_mail.Outgoing,
+) -> Result(Message, Nil) {
+  case outgoing {
+    unit_mail.ToLink(stamp:, mail:) -> Ok(SentToLink(stamp:, mail:))
+    unit_mail.ToCharacter(stamp:, from:, message:) ->
+      Ok(SentToCharacter(stamp:, from:, message:))
+    unit_mail.ToMap(..) | unit_mail.ToUnit(..) -> Error(Nil)
   }
 }
 

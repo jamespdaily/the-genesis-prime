@@ -20,12 +20,9 @@ import client_tables
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection
-import genesis_prime/connection/exchange.{Continue} as _
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/player_address.{PlayerAddress}
 import genesis_prime/game/shown
@@ -51,6 +48,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/exchange.{type Answer, type Message, type Request}
+import genesis_prime/unit/rules as unit_rules
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/generation
 import gleam/dict
@@ -74,7 +72,7 @@ fn pressed(
   client_cast_id client_cast_id: Int,
   ms ms: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  game_connection.step(
+  connection_support.step(
     state,
     support.input_at_ms(
       ms:,
@@ -426,7 +424,7 @@ fn struck_at(
   state state: game_connection.State,
   ms ms: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  game_connection.step(
+  connection_support.step(
     state,
     support.input_at_ms(
       ms:,
@@ -794,7 +792,7 @@ fn proc_casts_after(
 ) -> Int {
   use state <- with_rows(rows:)
   let #(_, struck) =
-    game_connection.step(state, support.input_at_ms(ms: 1000, event:))
+    connection_support.step(state, support.input_at_ms(ms: 1000, event:))
   started_count(taken: struck, spell4_id: 63_366)
 }
 
@@ -931,7 +929,7 @@ const ally_unit = 40
 fn caster_holding_an_ally_proc(
   chance chance: Float,
   limit_count limit_count: Int,
-) -> state.Session {
+) -> unit_state.State {
   let entered = world_entry_support.entered_after(clock_origin_ms: 600)
   let source =
     Source(cast_id: 2_147_500_000, effect_id: Spell4EffectsId(86_457))
@@ -972,28 +970,24 @@ fn caster_holding_an_ally_proc(
         ]),
       ]),
     )
-  connection_support.session_in(status: state.InWorld(
-    holder: connection_support.holder(),
-    character: world_entry_support.a_character(),
-    unit: unit_state.State(
-      ..entered,
-      cast:,
-      viewers: dict.from_list([
-        #(
-          map_support.address(number: 2),
-          player_address.Viewer(
-            unit_id: ally_unit,
-            generation: generation.first(),
-          ),
+  unit_state.State(
+    ..entered,
+    cast:,
+    viewers: dict.from_list([
+      #(
+        map_support.address(number: 2),
+        player_address.Viewer(
+          unit_id: ally_unit,
+          generation: generation.first(),
         ),
-      ]),
-      shown: dict.insert(
-        entered.shown,
-        ally_unit,
-        shown.ShownPlayer(state: player_state_support.a_player()),
       ),
+    ]),
+    shown: dict.insert(
+      entered.shown,
+      ally_unit,
+      shown.ShownPlayer(state: player_state_support.a_player()),
     ),
-  ))
+  )
 }
 
 /// The event an ally's connection tells of a creature's blow on it, `blows` times in one tell.
@@ -1019,9 +1013,9 @@ fn ally_blow_tell(blows blows: Int) -> strike_tell.PlayerEvent {
 
 /// The times the caster's entry for the ally has fired, and the Spell4 ids of the casts the
 /// caster has live.
-fn fires_and_casts(session session: state.Session) -> #(List(Int), List(Int)) {
-  let assert Some(entered) = state.entered_of(session.status)
-    as "the caster is in the world"
+fn fires_and_casts(
+  entered entered: unit_state.State,
+) -> #(List(Int), List(Int)) {
   let assert [fired] = dict.values(entered.cast.procs)
     as "the caster holds one entry"
   #(
@@ -1045,10 +1039,7 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
   // fires.
   // The caster's unit starts its own stream: the sub-seed of the base seed `world_entry_support`
   // gives every entry, <<0>>, for the label its address makes (Design 6.5).
-  let assert Some(caster) =
-    state.entered_of(
-      caster_holding_an_ally_proc(chance: 0.0, limit_count: 2).status,
-    )
+  let caster = caster_holding_an_ally_proc(chance: 0.0, limit_count: 2)
   let source =
     random.new(seed: random.sub_seed(
       random.new(seed: <<0>>),
@@ -1086,43 +1077,31 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
   ]
   list.each(rows, fn(row) {
     let #(reason, chance) = row
-    let session = caster_holding_an_ally_proc(chance:, limit_count: 2)
-    let assert Continue(session, _) =
-      connection_character.unit_taken(
-        session:,
+    let caster = caster_holding_an_ally_proc(chance:, limit_count: 2)
+    let #(caster, _) =
+      casting.ally_event_taken(
+        entered: caster,
+        rules: unit_rules(),
         now: Now(monotonic_ms: 1500, filetime: 0),
-        leaf: fn(entered, rules) {
-          casting.ally_event_taken(
-            entered:,
-            rules:,
-            now: Now(monotonic_ms: 1500, filetime: 0),
-            event: ally_blow_tell(blows: 2),
-          )
-        },
+        event: ally_blow_tell(blows: 2),
       )
     let below = fn(fraction) { fraction <. chance }
     let fired_by_the_first_tell =
       list.filter([first, second], below) |> list.map(fn(_) { 1500 })
-    assert fires_and_casts(session:).0 == fired_by_the_first_tell
+    assert fires_and_casts(entered: caster).0 == fired_by_the_first_tell
       as {
         reason
         <> ": the first tell's two events take the first two words in order"
       }
-    let assert Continue(session, _) =
-      connection_character.unit_taken(
-        session:,
+    let #(caster, _) =
+      casting.ally_event_taken(
+        entered: caster,
+        rules: unit_rules(),
         now: Now(monotonic_ms: 5000, filetime: 0),
-        leaf: fn(entered, rules) {
-          casting.ally_event_taken(
-            entered:,
-            rules:,
-            now: Now(monotonic_ms: 5000, filetime: 0),
-            event: ally_blow_tell(blows: 1),
-          )
-        },
+        event: ally_blow_tell(blows: 1),
       )
     // A fire at 5000 leaves only itself in the 2000 ms window.
-    assert fires_and_casts(session:).0
+    assert fires_and_casts(entered: caster).0
       == case below(third) {
         True -> [5000]
         False -> fired_by_the_first_tell
@@ -1130,27 +1109,20 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
       as { reason <> ": the second tell takes the third word" }
   })
   // A tell for an ally the caster holds no entry for draws nothing and fires nothing.
-  let session = caster_holding_an_ally_proc(chance: 0.5, limit_count: 2)
-  let assert Continue(after, effects) =
-    connection_character.unit_taken(
-      session:,
+  let caster = caster_holding_an_ally_proc(chance: 0.5, limit_count: 2)
+  let #(after, outs) =
+    casting.ally_event_taken(
+      entered: caster,
+      rules: unit_rules(),
       now: Now(monotonic_ms: 1500, filetime: 0),
-      leaf: fn(entered, rules) {
-        casting.ally_event_taken(
-          entered:,
-          rules:,
-          now: Now(monotonic_ms: 1500, filetime: 0),
-          event: strike_tell.PlayerEvent(
-            ..ally_blow_tell(blows: 1),
-            unit_id: 99,
-          ),
-        )
-      },
+      event: strike_tell.PlayerEvent(..ally_blow_tell(blows: 1), unit_id: 99),
     )
-  assert fires_and_casts(session: after) == #([], [])
+  assert fires_and_casts(entered: after) == #([], [])
     as "an event of another unit fires no entry"
-  assert effects == [] as "and writes nothing"
-  assert client_connection.draw(after.link, 4).1
-    == client_connection.draw(session.link, 4).1
-    as "and draws nothing from the seed"
+  assert outs == [] as "and writes nothing"
+  assert after.random == caster.random as "and draws nothing from the seed"
+}
+
+fn unit_rules() -> unit_rules.UnitRules {
+  state.unit_rules_of(settings: connection_support.settings())
 }

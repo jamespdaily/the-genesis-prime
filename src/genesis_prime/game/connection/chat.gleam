@@ -26,6 +26,7 @@ import genesis_prime/game/connection/state.{type Session, Session} as connection
 import genesis_prime/game/dev_command
 import genesis_prime/game/start_place
 import genesis_prime/shared/chat_channel
+import genesis_prime/shared/unit_facts
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, LogWarning, OwnEffect, Unwatch, Watch,
 }
@@ -49,6 +50,14 @@ pub type Taken {
     session: Session,
     written: List(Effect(ConnectionEffect(Request))),
     command: dev_command.Command,
+  )
+  /// A `!go` the unit's facts are in: the host runs the command's checks against `facts`, with
+  /// the effects `written` first.
+  Went(
+    session: Session,
+    written: List(Effect(ConnectionEffect(Request))),
+    destination: dev_command.Destination,
+    facts: unit_facts.Facts,
   )
   /// The old unit has ended after a map change's leave: the host joins the map of `place`'s
   /// world with the effects `written` first. The character cannot do it itself: the join's

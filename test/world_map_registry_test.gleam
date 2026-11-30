@@ -421,8 +421,9 @@ pub fn a_map_gives_each_player_a_unit_id_and_never_gives_one_twice_after_a_leave
   let first_connection = connection(world, 1)
   assert joined(found, 1) == #(1, found.incarnation)
     as "the first player of the map is unit 1, in the run Maps started"
+  let _second = connection(world, 2)
   assert joined(found, 2) == #(2, found.incarnation)
-    as "the second joins as a connection that is not in the map's registry: its watch ends at once, and it is still a unit of its own"
+    as "the second joins and is a unit of its own"
   let ended = process.monitor(first_connection)
   process.kill(first_connection)
   let _reason =
@@ -674,6 +675,7 @@ pub fn an_ask_of_a_run_that_is_not_the_running_one_or_of_a_map_not_running_is_no
     })
     == Error(Nil)
     as "another incarnation is another run: the player the asker had is not in the running one"
+  let _seventh = connection(world, 7)
   assert joined(first, 7) == #(1, first.incarnation)
     as "the refused ask's join never reached the running map: the next join is its first unit"
   let nobody = process.new_name("no_maps")
@@ -694,6 +696,7 @@ pub fn an_ask_of_the_running_run_reaches_it_and_its_answer_goes_to_the_reply_tes
   let time = driven_time.new()
   let world = start_driven_world(time:)
   let first = started(world, ship)
+  let _third = connection(world, 3)
   let #(sent, answer) =
     ask_support.ask_and_wait(send: fn(reply) {
       open_wait.named("Maps to answer the ask", fn() {
@@ -730,4 +733,47 @@ pub fn an_ask_of_a_run_when_maps_does_not_answer_in_time_is_sent_nowhere_and_lef
     })
     == Ok(service.NoReplyInTime)
     as "Maps gave no answer, so the ask is not NotRunning, which would let a live map keep a stale unit: the directory says so, and the shell gives its rule NoAnswerInTime"
+}
+
+/// A map gives each join an address of its own: a player that leaves and joins again holds a new
+/// address, and the unit registry, which finds the unit process by the address, holds no member of
+/// the earlier one once that unit has ended, so a message sent to the earlier address reaches no
+/// process (the Design of #1483, 4.2a and 6.2).
+pub fn the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let world = start_driven_world(time:)
+  let found = started(world, ship)
+  let _connection = connection(world, 1)
+  let assert map_message.Joined(address: first, ..) =
+    joined_as(
+      found:,
+      id: 1,
+      character: character_support.character(number: 101),
+    )
+  event_wait.until("the registry finds the first unit by its address", fn() {
+    unit_registry.find(world.units, first) != Error(Nil)
+  })
+  let #(_, left) =
+    ask_support.ask_and_wait(send: fn(reply) {
+      service.call_subject(found.subject, map_message.Leave(unit: first), reply)
+    })
+  assert left == map_message.Left as "the map answered the leave"
+  event_wait.until(
+    "the registry noticed the end of the first unit by itself, so it finds no process at its address",
+    fn() { unit_registry.find(world.units, first) == Error(Nil) },
+  )
+  let assert map_message.Joined(address: second, ..) =
+    joined_as(
+      found:,
+      id: 1,
+      character: character_support.character(number: 101),
+    )
+  assert second != first
+    as "a join after a leave is a new address, never the first again"
+  event_wait.until("the registry finds the second unit by its address", fn() {
+    unit_registry.find(world.units, second) != Error(Nil)
+  })
+  assert unit_registry.find(world.units, first) == Error(Nil)
+    as "the earlier address still names no process"
 }

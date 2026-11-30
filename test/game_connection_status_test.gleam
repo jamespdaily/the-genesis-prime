@@ -4,52 +4,31 @@
 //// reaches, whose record of what the connection already did an answer's handler reads back.
 
 import game_connection_support as support
-import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/character
 import genesis_prime/game/character_ask.{ToCharacterSelect}
 import genesis_prime/game/connection/state.{
   type Status, Asked, Entering, FromCharacterSelect, InWorld, NotPlaying,
   Waiting,
 } as connection_state
+import genesis_prime/game/connection/unit_handle
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off
 import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/shared/after_save.{Camped, Leaving, Playing}
-import genesis_prime/shared/unit_casts
 import genesis_prime/store.{AccountId}
 import genesis_prime/table/id.{Creature2Id}
-import genesis_prime/unit/state as unit_state
-import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test
 import world_entry_support
 
-/// What the compare of a cast leaves in `creature_told`: the Beast's node told at life 1.
-fn told() -> dict.Dict(#(Int, Int), cast_state.Told) {
-  dict.from_list([
-    #(
-      #(5, 40),
-      cast_state.Told(
-        life: 1,
-        target: unit_casts.ViewTarget(unit_id: 40, count: 1, effects: []),
-      ),
-    ),
-  ])
+/// The unit as the host holds it before and after the unit's `Entered` reached it.
+fn unattached(unit: unit_handle.Unit) -> unit_handle.Unit {
+  unit_handle.Unit(..unit, attachment: unit_handle.Starting)
 }
 
-fn telling(entered: unit_state.State) -> unit_state.State {
-  unit_state.State(
-    ..entered,
-    cast: cast_state.State(..entered.cast, creature_told: told()),
-  )
-}
-
-fn forgetting(entered: unit_state.State) -> unit_state.State {
-  unit_state.State(
-    ..entered,
-    cast: cast_state.State(..entered.cast, creature_told: dict.new()),
-  )
+fn attached(unit: unit_handle.Unit) -> unit_handle.Unit {
+  unit_handle.Unit(..unit, attachment: unit_handle.Attached)
 }
 
 /// A row of the table: a status, whether it holds the player in the world, and whether a
@@ -58,7 +37,7 @@ type Row {
   Row(name: String, status: Status, holds_player: Bool, takes_a_send: Bool)
 }
 
-fn rows(entered entered: unit_state.State) -> List(Row) {
+fn rows(entered entered: unit_handle.Unit) -> List(Row) {
   let holder = support.holder()
   let #(entering, _) =
     world_entry.take(
@@ -135,7 +114,7 @@ fn rows(entered entered: unit_state.State) -> List(Row) {
 /// The status of a connection whose character has the ask `kind` out.
 fn asked(
   holder holder: hand_off.Holder,
-  entered entered: unit_state.State,
+  entered entered: unit_handle.Unit,
   kind kind: character_ask.Kind,
 ) -> Status {
   Waiting(
@@ -156,11 +135,11 @@ fn asked(
 /// `with_entered` reaches only the statuses that take a send.
 pub fn a_record_written_to_the_player_is_kept_in_each_status_that_holds_one_test() -> Nil {
   use <- owned_test.run(10_000)
-  let entered = world_entry_support.entered_after(clock_origin_ms: 600)
+  let entered = unattached(support.the_unit())
   list.each(rows(entered:), fn(row) {
     let session = support.session_in(status: row.status)
     let written =
-      connection_state.with_entered_in_any_status(session:, change: telling)
+      connection_state.with_entered_in_any_status(session:, change: attached)
     assert option.is_some(connection_state.entered_of(row.status))
       == row.holds_player
       as { row.name <> ": the status holds a player exactly when the row says" }
@@ -168,12 +147,12 @@ pub fn a_record_written_to_the_player_is_kept_in_each_status_that_holds_one_test
       True -> {
         let assert Some(kept) = connection_state.entered_of(written.status)
           as { row.name <> ": the player is still held" }
-        assert kept.cast.creature_told == told()
-          as { row.name <> ": the told record is kept" }
+        assert kept.attachment == unit_handle.Attached
+          as { row.name <> ": the record is kept" }
         let restored =
           connection_state.with_entered_in_any_status(
             session: written,
-            change: forgetting,
+            change: unattached,
           )
         assert restored.status == row.status
           as { row.name <> ": nothing else of the status changed" }
@@ -183,12 +162,12 @@ pub fn a_record_written_to_the_player_is_kept_in_each_status_that_holds_one_test
           as { row.name <> ": no player is held, so the status is as it was" }
       }
     }
-    let sent = connection_state.with_entered(session:, change: telling)
+    let sent = connection_state.with_entered(session:, change: attached)
     case row.takes_a_send {
       True -> {
         let assert Some(kept) = connection_state.entered_of(sent.status)
           as { row.name <> ": the player is still held" }
-        assert kept.cast.creature_told == told()
+        assert kept.attachment == unit_handle.Attached
           as { row.name <> ": a status that takes a send is written" }
       }
       False -> {

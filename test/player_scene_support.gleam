@@ -457,13 +457,13 @@ pub fn mail_of_the_map(
 ) -> List(Mail) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Send(to: step.Unit(address) as to, message:)) ->
-        case server.map_message(to:, outgoing: message) {
+      OwnEffect(step.Send(to: step.Unit(address), message:)) ->
+        case server.stay_sent(outgoing: message) {
           Ok(sent) ->
             Ok(order_explorer.Mail(
               to: ConnectionProcess(unit_address.rank(address:)),
               from: FromMap,
-              input: ToConnection(OwnEvent(Woken(sent))),
+              input: ToConnection(connection_support.for_unit(address:, sent:)),
               name: "map "
                 <> outgoing_name(message:)
                 <> " to "
@@ -619,21 +619,23 @@ fn tells_of_the_connection(
               <> request_name(request:),
           )
         })
-      OwnEffect(step.Tell(to: step.Unit(address) as to, request:)) ->
-        tell_route.told_to_a_connection(to:, request:)
-        |> result.map(fn(message) {
-          order_explorer.Mail(
-            to: ConnectionProcess(unit_address.rank(address:)),
-            from: FromConnection(connection),
-            input: ToConnection(OwnEvent(Woken(message))),
-            name: "tell of "
-              <> int_name(connection)
-              <> " to "
-              <> int_name(unit_address.rank(address:))
-              <> ": "
-              <> request_name(request:),
-          )
-        })
+      OwnEffect(step.Tell(
+        to: step.Unit(address),
+        request: connection_exchange.AskGame(exchange.TellMove(move:)),
+      )) ->
+        Ok(order_explorer.Mail(
+          to: ConnectionProcess(unit_address.rank(address:)),
+          from: FromConnection(connection),
+          input: ToConnection(connection_support.for_unit(
+            address:,
+            sent: exchange.SentByMove(move:),
+          )),
+          name: "tell of "
+            <> int_name(connection)
+            <> " to "
+            <> int_name(unit_address.rank(address:))
+            <> ": TellMove",
+        ))
       OwnEffect(_)
       | step.Watch(..)
       | step.Unwatch(..)

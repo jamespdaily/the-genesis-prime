@@ -21,7 +21,7 @@ import genesis_prime/service
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_unit
 import genesis_prime/shared/strike_tell.{Threatened}
-import genesis_prime/unit/exchange.{ForUnit, SentByFoe}
+import genesis_prime/unit/exchange.{SentByFoe}
 import gleam/erlang/process
 import gleam/int
 import gleam/list
@@ -30,7 +30,7 @@ import map_support
 import owned_test
 import place_support
 import spawn_support
-import world_support
+import world_support.{ForUnit, Marker}
 import world_watch_support
 
 pub fn a_creature_that_expired_is_removed_and_created_again_by_a_new_life_under_the_same_unit_id_and_the_old_address_finds_no_creature_test() -> Nil {
@@ -252,8 +252,7 @@ pub fn two_ring_players_are_both_aggroed_by_the_life_that_replaces_their_killed_
       list.filter_map(heard, fn(message) {
         case message {
           ForUnit(sent: SentByFoe(Threatened(unit_id:, ..)), ..) -> Ok(unit_id)
-          ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-            Error(Nil)
+          ForUnit(..) | Marker -> Error(Nil)
         }
       })
     assert threatened == [beast.unit_id]

@@ -30,7 +30,6 @@ import game_connection_support as support
 import genesis_prime/connection/exchange.{AskGame} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/held_changes
@@ -1015,20 +1014,12 @@ pub fn the_allys_ledger_clears_every_caster_at_its_death_test() -> Nil {
       == list.length(holds)
       as { reason <> ": the ledger holds each source before the death" }
     let now = step.Now(monotonic_ms: 0, filetime: 0)
-    let #(session, _) =
-      connection_character.unit_stepped(
-        session: support.session_in(status: connection_state.InWorld(
-          holder: support.holder(),
-          character: world_entry_support.a_character(),
-          unit: held_by_a_player_in_the_world,
-        )),
+    let #(after, _) =
+      connection_landing.ended_at_death(
+        entered: held_by_a_player_in_the_world,
+        rules: connection_state.unit_rules_of(settings: support.settings()),
         now:,
-        leaf: fn(entered, rules) {
-          connection_landing.ended_at_death(entered:, rules:, now:)
-        },
       )
-    let assert Some(after) = connection_state.entered_of(session.status)
-      as "the player is still in the world"
     assert held_changes.all(held: after.held) == []
       as { reason <> ": the death clears every source" }
     assert held_changes.casters(held: after.held) == []

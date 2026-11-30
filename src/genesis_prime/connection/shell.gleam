@@ -19,10 +19,13 @@
 //// - A message no selector takes is dropped with a warning naming its kind, never its contents.
 //// - Once the socket is held the parent's exit is `Stopping`; another process's is dropped.
 //// - One `Now` per input, one call of the script's clock, none for a dropped message.
+//// - After a close or a failed read the socket is read no more: a rule that has not stopped (it
+////   waits for its unit's report to save the place) takes its mailbox, timers and watches.
 //// - A failed write skips the step's later effects and becomes `WriteFailed`; past the send
 ////   deadline it fails as `SendTimedOut` and closes the socket.
 //// - `Stop`: the remaining effects run, the socket closes and the closing line is recorded;
-////   a rule must return `Stop` after `PeerClosed` or `ReadFailed`.
+////   a rule ends the connection with `Stop` after `PeerClosed` or `ReadFailed`, and may take what
+////   its mailbox and timers bring first.
 //// - The server's stop is `Stopping` with a deadline of shutdown less the send deadline;
 ////   a rule not stopped in time is killed, its recording unclosed.
 //// - A crash ends the actor with its reason; nothing restarts it and its recording never replays.
@@ -33,8 +36,9 @@
 ////   watch's `Tellable`, dropped with a warning when none; a `Creature` tell is a rule bug.
 //// - **The player's other shell is counted** (genesis_prime/connection/script): `finished` is
 ////   called when each step's effects are done, so a replay knows when the link has no step in
-////   progress. A tell to a `Unit` is not counted: until a connection tells its own unit, the
-////   unit it tells is a viewer's, taken by the viewer's connection.
+////   progress, and `dispatched` before a tell to a `Unit` the shell holds a watch on (its own
+////   player's); a tell to another unit is a viewer's and not counted. A tell that finds no
+////   process is balanced by the shell's own `finished`.
 //// - `TellWatched` sends by the watch's own way, dropped silently when the watch found none.
 //// - `JoinGroup`/`LeaveGroup` go through the registry in effect order.
 //// - A delivered message is taken between steps as `OwnEvent(Woken)`; one during an ask waits.
@@ -202,6 +206,11 @@ type Running(state, request) {
     /// before it stops, so the step that stops is not always the one that took
     /// the close, and the side is kept from that input.
     closed_by: Side,
+    /// Whether the socket has closed or failed: the shell reads it no more, and takes only the
+    /// mailbox, the timers and the watches until the rule stops, so a rule that waits for the
+    /// player's unit before it ends the connection (its save's report) is not given the same
+    /// close again.
+    socket_closed: Bool,
   )
 }
 
@@ -521,6 +530,7 @@ fn accepted(
       timers: timer_book.new(),
       stopping: None,
       closed_by: wire_recording.Server,
+      socket_closed: False,
     ),
     now:,
     event: OwnEvent(Accepted(
@@ -620,6 +630,7 @@ fn take(
       at: now,
       taken_ms: running.script.node_monotonic_ms(now),
       closed_by: closing,
+      socket_closed: running.socket_closed || closed_the_socket(event:),
     )
   case step {
     Effects(effects:) ->
@@ -1047,10 +1058,28 @@ fn tell(
   request request: request,
 ) -> Nil {
   case to {
-    step.Connection(..) | step.ZoneChannel(..) | step.Unit(..) -> {
+    step.Connection(..) | step.ZoneChannel(..) -> {
       let _delivered = connection.settings.deliver(to, request)
       Nil
     }
+    // A tell to the unit this connection watches is a tell to a peer shell of its player, which
+    // the script counts as work in flight until that unit finishes the step it takes it in; one
+    // that finds no process is never taken, so the count is balanced here. A tell to any other
+    // unit is a viewer's and counts for nothing.
+    step.Unit(..) ->
+      case watch.names(watches: running.watches, address: to) {
+        True -> {
+          running.script.dispatched()
+          case connection.settings.deliver(to, request) {
+            Ok(Nil) -> Nil
+            Error(Nil) -> running.script.finished()
+          }
+        }
+        False -> {
+          let _delivered = connection.settings.deliver(to, request)
+          Nil
+        }
+      }
     step.Creature(..) ->
       runtime.log(
         LogError,
@@ -1180,11 +1209,33 @@ fn wait_for_input(
         event: Stopping(deadline_ms:),
       )
     Error(Nil), None ->
-      case read_once(running.socket) {
-        Ok(Nil) -> keep_open(connection:, running:)
-        Error(failure) ->
-          take_next(connection:, running:, event: arm_failed(failure))
+      case running.socket_closed {
+        True -> keep_open(connection:, running:)
+        False ->
+          case read_once(running.socket) {
+            Ok(Nil) -> keep_open(connection:, running:)
+            Error(failure) ->
+              take_next(connection:, running:, event: arm_failed(failure))
+          }
       }
+  }
+}
+
+/// Whether the input is the socket's close or failure to read, after which the socket is read
+/// no more.
+fn closed_the_socket(
+  event event: Event(ConnectionEvent(message, answer)),
+) -> Bool {
+  case event {
+    OwnEvent(step.PeerClosed) | OwnEvent(ReadFailed(..)) -> True
+    OwnEvent(Accepted(..))
+    | OwnEvent(step.Read(..))
+    | OwnEvent(Answered(..))
+    | OwnEvent(step.TimerFired(..))
+    | OwnEvent(WriteFailed(..))
+    | OwnEvent(step.Woken(..))
+    | step.WatchEnded(..)
+    | Stopping(..) -> False
   }
 }
 

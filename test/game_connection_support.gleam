@@ -21,9 +21,8 @@ import genesis_prime/connection/exchange.{
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/character as connection_character
-import genesis_prime/game/connection/state.{type Settings, Settings}
-import genesis_prime/game/connection/viewers
+import genesis_prime/game/connection/state.{type Settings, Settings} as connection_state
+import genesis_prime/game/connection/unit_handle
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/link as game_link
 import genesis_prime/game/objective
@@ -119,8 +118,8 @@ import genesis_prime/table/id.{
 }
 import genesis_prime/table/loader/store as store_tables
 import genesis_prime/unit/exchange.{
-  type Answer, type Message, type Request, AskMap, AskMapRun, ForUnit, FromMap,
-  SentByMap, SentByPeer, SentBySessions, TellChat, TellMoved,
+  type Answer, type Message, type Request, AskMap, AskMapRun, FromMap, SentByMap,
+  SentByPeer, SentBySessions, TellChat, TellMoved,
 }
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/generation
@@ -145,7 +144,9 @@ import server_proxy_support
 import spawn_support
 import strike_support
 import tutorial_support
+import unit_driver
 import world_entry_support
+import world_support
 import zone_welcome_support
 
 /// What the tests' game connections are made with: a realm id and a
@@ -228,12 +229,24 @@ pub fn fed(
 }
 
 /// An event that reaches the connection at this system time, as a FILETIME.
+/// The connection's step on `input`, with the player's unit beside it (`unit_driver`).
+pub fn step(
+  state state: game_connection.State,
+  input input: step.Input(ConnectionEvent(Message, Answer)),
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  unit_driver.step(
+    state:,
+    default_rules: connection_state.unit_rules_of(settings: settings()),
+    input:,
+  )
+}
+
 pub fn feed_at(
   state state: game_connection.State,
   filetime filetime: Int,
   event event: Event(ConnectionEvent(Message, Answer)),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  game_connection.step(state, support.input_at(filetime:, event:))
+  step(state:, input: support.input_at(filetime:, event:))
 }
 
 pub fn read(
@@ -296,6 +309,7 @@ fn joined(
 pub fn accepted(
   settings: game_connection.Settings,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  unit_driver.use_rules(rules: connection_state.unit_rules_of(settings:))
   feed(
     state: game_connection.new(settings),
     event: step.OwnEvent(step.Accepted(
@@ -1021,6 +1035,16 @@ pub fn entered() -> #(game_connection.State, ConnectionStep(Request)) {
 /// The connection in the world, with its burst taken.
 pub fn in_world() -> game_connection.State {
   entered().0
+}
+
+/// The connection in the world whose unit is `entered`, which takes the tests' player's address
+/// so that what the tests send the player reaches it.
+pub fn in_world_holding_unit(
+  entered entered: unit_state.State,
+) -> game_connection.State {
+  unit_driver.with_unit(state: in_world(), change: fn(unit) {
+    unit_state.State(..entered, address: unit.address)
+  })
 }
 
 /// The connection in the world as a map other than the tests' answered its join: `address` is
@@ -1779,7 +1803,18 @@ pub fn for_unit(
   address address: UnitAddress,
   sent sent: exchange.StaySent,
 ) -> Event(ConnectionEvent(Message, Answer)) {
-  OwnEvent(Woken(ForUnit(address:, sent:)))
+  unit_driver.event(to_unit: unit_driver.Sent(address:, sent:))
+}
+
+/// The event of a send of the map or a creature to a unit, as `world_support` hands it to a
+/// stand-in: for the unit it names.
+pub fn event_of_the_stand_in(
+  message message: world_support.Message,
+) -> Event(ConnectionEvent(Message, Answer)) {
+  case message {
+    world_support.ForUnit(address:, sent:) -> for_unit(address:, sent:)
+    world_support.Marker -> panic as "a marker is no send to a unit"
+  }
 }
 
 /// The same message as `event`, sent to the tests' player's first unit, for
@@ -1796,8 +1831,7 @@ pub fn in_unit(
   count count: Int,
   event event: Event(ConnectionEvent(Message, Answer)),
 ) -> Event(ConnectionEvent(Message, Answer)) {
-  let assert OwnEvent(Woken(ForUnit(sent:, ..))) = event
-    as "a message for a unit"
+  let assert Ok(sent) = unit_driver.sent_of(event:) as "a message for a unit"
   for_unit(
     address: map_support.address_for(incarnation:, number: 4 + count, rank: 1),
     sent:,
@@ -3555,7 +3589,7 @@ pub fn at(
     step.ConnectionEvent(exchange.Message, exchange.Answer),
   ),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  game_connection.step(state, support.input_at_ms(ms:, event:))
+  step(state:, input: support.input_at_ms(ms:, event:))
 }
 
 /// The connection after `timer` fired at the monotonic time `ms`.
@@ -4009,82 +4043,21 @@ pub fn turn_in_saved(taken taken: ConnectionStep(Request)) -> Outcome(Answer) {
   )
 }
 
-/// What the unit does with news of a unit its client shows (genesis_prime/game/connection/viewers
-/// `viewer_takes`), run as `connection_character.unit_taken` runs a rule.
-pub fn viewer_takes(
-  session session: state.Session,
-  now now: step.Now,
-  news news: unit_news.PeerNews,
-) -> exchange.Handled(state.Session) {
-  connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-    viewers.viewer_takes(entered:, rules:, now:, news:)
-  })
-}
-
-/// What the unit does with a notice of the map (`viewers.map_sent`), run as `unit_taken` runs
-/// a rule.
-pub fn map_sent(
-  session session: state.Session,
-  now now: step.Now,
-  notice notice: map_message.Notice,
-) -> exchange.Handled(state.Session) {
-  connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-    viewers.map_sent(entered:, rules:, now:, notice:)
-  })
-}
-
-/// What the unit does with a chunk of another player's move (`viewers.move_sent`), run as
-/// `unit_taken` runs a rule.
-pub fn move_sent(
-  session session: state.Session,
-  now now: step.Now,
-  move move: move_stamp.Move,
-) -> exchange.Handled(state.Session) {
-  connection_character.unit_taken(session:, now:, leaf: fn(entered, _) {
-    viewers.move_sent(entered:, now:, move:)
-  })
-}
-
-/// The unit `unit_id` removed from what the player's client shows (genesis_prime/game/connection/
-/// viewers `unit_removed`), the casts in `keeping` held with no caster: the session, what was
-/// written to the client and what the player's own casts asked.
-pub fn unit_removed(
-  session session: state.Session,
-  now now: step.Now,
-  unit_id unit_id: Int,
-  keeping keeping: List(Int),
-) -> #(
-  state.Session,
-  List(step.Effect(step.ConnectionEffect(exchange.Request))),
-  List(step.Effect(step.ConnectionEffect(exchange.Request))),
-) {
-  let assert Some(entered) = state.entered_of(session.status)
-    as "the player is in the world"
-  let #(unit, removal) =
-    viewers.unit_removed(
-      entered:,
-      rules: state.unit_rules(session:),
-      now:,
-      unit_id:,
-      keeping:,
-    )
-  let #(session, written) =
-    connection_character.unit_kept(session:, now:, unit:, outs: removal.written)
-  let #(session, ended) =
-    connection_character.unit_written(
-      session:,
-      now:,
-      unit:,
-      outs: removal.ended,
-    )
-  #(session, written, ended)
+/// The handle of the unit the tests' map started for the tests' player, not yet entered.
+pub fn the_unit() -> unit_handle.Unit {
+  unit_handle.started(
+    placement: world_entry_support.start_inputs(class_id: 4, level: 1).1,
+    character: world_entry_support.a_character().address,
+  )
 }
 
 /// A connection's session in `status`, on the tests' settings, as its first input finds
 /// it: for a test that gives a function of the connection's rule a session directly.
-pub fn session_in(status status: state.Status) -> state.Session {
+pub fn session_in(
+  status status: connection_state.Status,
+) -> connection_state.Session {
   let settings = settings()
-  state.Session(
+  connection_state.Session(
     settings:,
     link: client_connection.link(
       connection: ConnectionId(1),
@@ -4096,7 +4069,7 @@ pub fn session_in(status status: state.Status) -> state.Session {
     ),
     pending: <<>>,
     linking: game_link.accepted(
-      settings: state.link_settings(settings),
+      settings: connection_state.link_settings(settings),
       connection: ConnectionId(1),
     ).0,
     to_link: [],

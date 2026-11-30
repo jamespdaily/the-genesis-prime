@@ -86,7 +86,7 @@ fn read_at(
   ms ms: Int,
   bytes bytes: BitArray,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  game_connection.step(
+  game_connection_support.step(
     state,
     support.input_at_ms(ms:, event: OwnEvent(step.Read(bytes))),
   )

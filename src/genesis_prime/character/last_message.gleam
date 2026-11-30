@@ -4,6 +4,7 @@
 //// none.
 
 import genesis_prime/character/message.{type Message}
+import genesis_prime/shared/unit_carried.{type Carried}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 
 /// The unit that sent `message` as its last, or `Error(Nil)` for any other message.
@@ -14,6 +15,44 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.UnitFailed(from:, ..)
     | message.UnitLost(from:) -> Ok(from)
     message.Start(..)
+    | message.Stop(..)
+    | message.Pause
+    | message.Resume
+    | message.Forwarded(..)
+    | message.Event(..)
+    | message.Expiring(..)
+    | message.ItemsGiven(..)
+    | message.CurrencySet(..)
+    | message.Credited(..)
+    | message.HeldChanged(..)
+    | message.QuestDone(..)
+    | message.Spend(..)
+    | message.Timer(..)
+    | message.Completing(..)
+    | message.Drawn(..)
+    | message.Answered(..)
+    | message.Reported(..)
+    | message.ReportLate(..)
+    | message.Camped(..)
+    | message.Fired(..)
+    | message.Faced(..)
+    | message.MapChange(..)
+    | message.Save(..)
+    | message.Applied(..)
+    | message.Chatted(..)
+    | message.Told(..) -> Error(Nil)
+  }
+}
+
+/// What the next stay goes on from, when `message` is the unit's end after its leave
+/// (`UnitEnded`); `Error(Nil)` for any other message.
+pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
+  case message {
+    message.UnitEnded(carried:, ..) -> Ok(carried)
+    message.MapEnded(..)
+    | message.UnitFailed(..)
+    | message.UnitLost(..)
+    | message.Start(..)
     | message.Stop(..)
     | message.Pause
     | message.Resume

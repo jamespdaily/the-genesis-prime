@@ -172,7 +172,7 @@ pub fn at(
     step.ConnectionEvent(exchange.Message, exchange.Answer),
   ),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  game_connection.step(state, Input(now: clock(after_ms:), event:))
+  game_connection_support.step(state, Input(now: clock(after_ms:), event:))
 }
 
 /// The client's bytes `after_ms` after the entry.

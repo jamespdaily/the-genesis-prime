@@ -154,10 +154,6 @@ const relay_path = "src/genesis_prime/world_map/relay.gleam"
 
 const message_path = "src/genesis_prime/map/message.gleam"
 
-const mover = "src/genesis_prime/game/connection/unit_host.gleam"
-
-const mover_function = "effect_of"
-
 const unit_news = "src/genesis_prime/shared/unit_news.gleam"
 
 const viewers_module = "src/genesis_prime/game/connection/viewers.gleam"
@@ -215,13 +211,13 @@ pub fn allowed(rule rule: Rule) -> List(#(String, Option(String))) {
   case rule {
     RegistryTold -> [#(server_path, Some("map_reach"))]
     CreatureWatch -> [#(creature_path, None)]
-    MoveTold -> [#(mover, None)]
-    ConnectionMoves -> [#(mover, Some(mover_function))]
     GenerationMade -> [
       #("src/genesis_prime/world_map/map.gleam", None),
       #("src/genesis_prime/world_map/generation.gleam", None),
     ]
     RelayTable(..)
+    | MoveTold
+    | ConnectionMoves
     | Audience
     | ConnectionTells
     | CreatureSends

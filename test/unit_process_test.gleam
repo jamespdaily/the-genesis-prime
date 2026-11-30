@@ -27,6 +27,7 @@ import genesis_prime/step.{
   Send, ServiceTimerFired, StartServiceTimer, Started, Stop, Stopping, Told,
   WatchEnded,
 }
+import genesis_prime/unit/exchange
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out
@@ -172,15 +173,18 @@ pub fn a_unit_writes_in_the_order_its_step_made_them_around_a_message_to_the_cha
         Connection(link),
         mail.ToLink(
           stamp: now,
-          mail: mail.Wrote(from: unit.address, frames: [marked(1, 1)]),
+          mail: exchange.Wrote(from: unit.address, frames: [marked(1, 1)]),
         ),
       ),
-      #(Connection(link), mail.ToCharacter(stamp: now, message:)),
+      #(
+        Connection(link),
+        mail.ToCharacter(stamp: now, from: unit.address, message:),
+      ),
       #(
         Connection(link),
         mail.ToLink(
           stamp: now,
-          mail: mail.Wrote(from: unit.address, frames: [marked(2, 2)]),
+          mail: exchange.Wrote(from: unit.address, frames: [marked(2, 2)]),
         ),
       ),
     ]
@@ -192,7 +196,7 @@ pub fn the_begin_step_sends_its_first_run_of_writes_as_entered_with_no_wrote_bef
   let #(_, effects) = taken(state:, event: begin())
   let assert [#(_, mail.ToLink(mail: first, ..)), ..] = sends(effects:)
     as "the burst is the step's first send"
-  let assert mail.Entered(from:, frames:) = first
+  let assert exchange.Entered(from:, frames:) = first
     as "the first run of a Begin is Entered, never a Wrote"
   assert from == launch().placement.address
   assert frames != []
@@ -310,7 +314,7 @@ pub fn a_unit_started_under_the_supervisor_joins_its_address_and_takes_a_message
   let assert Ok(Nil) =
     unit_registry.tell(world.registry, launch.placement.address, begin_mail())
   let #(_, sent) = process.receive_forever(world.sink)
-  let assert mail.ToLink(mail: mail.Entered(..), ..) = sent
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = sent
     as "the burst reaches the host first"
   Nil
 }
@@ -520,6 +524,7 @@ pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_
         Connection(link),
         mail.ToCharacter(
           stamp: now,
+          from: unit.address,
           message: character_message.UnitFailed(
             from: unit.address,
             text: gear.describe(error:),
@@ -551,7 +556,7 @@ pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_
       outs:,
     ))
   let assert [
-    #(_, mail.ToLink(mail: mail.Wrote(frames: [written], ..), ..)),
+    #(_, mail.ToLink(mail: exchange.Wrote(frames: [written], ..), ..)),
     #(_, mail.ToCharacter(message: character_message.UnitFailed(..), ..)),
   ] = sent
     as "the write, then the failure"

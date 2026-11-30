@@ -21,7 +21,7 @@ import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_news.{
   CrowdControlEnded, PeerNews, PropertiesChanged,
 }
-import genesis_prime/unit/exchange.{type Message, ForUnit, SentByPeer}
+import genesis_prime/unit/exchange.{SentByPeer}
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process.{type Subject}
@@ -30,7 +30,7 @@ import gleam/otp/system
 import inbound_support
 import mailbox_support
 import owned_test
-import world_support
+import world_support.{type Message, ForUnit, Marker}
 import world_watch_support.{type Watched}
 
 /// The beast's life in these worlds: the first creature a player sees has life 2.
@@ -57,8 +57,7 @@ fn heard(
           Ok(PropertiesWritten)
         ForUnit(sent: SentByPeer(PeerNews(news: CrowdControlEnded(..), ..)), ..) ->
           Ok(ControlEnded)
-        ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-          Error(Nil)
+        ForUnit(..) | Marker -> Error(Nil)
       }
     },
   )

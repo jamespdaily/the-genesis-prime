@@ -116,6 +116,7 @@ import genesis_prime/content/creature_kind as content_creature_kind
 import genesis_prime/content/game_number as content_game_number
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/group_registry
 import genesis_prime/load_deadline
 import genesis_prime/load_join
 import genesis_prime/load_judged.{Judged}
@@ -148,9 +149,10 @@ import genesis_prime/step/runtime
 import genesis_prime/store.{Character, NameStands}
 import genesis_prime/table/id.{ClassId, Creature2Id, RaceId}
 import genesis_prime/unit/exchange.{
-  type Message, type StaySent, ForUnit, SentByFoe, SentByMap, SentByPeer,
-  SentByTarget,
+  type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,
 }
+import genesis_prime/unit/mail as unit_mail
+import genesis_prime/unit/registry as unit_registry
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/registry as world_map_registry
@@ -287,7 +289,7 @@ pub fn main() -> Nil {
         False -> Nil
       }
       server.Settings(
-        ..load_run.on_free_ports(settings),
+        ..load_join.walkers_are_their_units(load_run.on_free_ports(settings)),
         service_time: case scene.recorded {
           True ->
             service_shell.ServiceTime(
@@ -527,8 +529,8 @@ fn walker(
       let connection = ConnectionId(id)
       registry.join(settings.registry, connection:)
       let selector =
-        registry.select_delivered(
-          settings.registry,
+        group_registry.select_delivered(
+          unit_registry.scope(settings.world.units),
           process.new_selector(),
           fn(message) { message },
         )
@@ -543,7 +545,10 @@ fn walker(
             place: start,
             alive: True,
             hidden: set.new(),
-            start: load_join.start(),
+            start: load_join.start(
+              place: start,
+              tables: settings.game.settings.tables,
+            ),
             ordinal: 1,
           ),
           fn(answer) { process.send(replies, answer) },
@@ -617,7 +622,7 @@ fn walk(
   answers answers: Subject(Answer),
   settings settings: server.Settings,
   run run: world_map_registry.MapProcess,
-  selector selector: process.Selector(Message),
+  selector selector: process.Selector(unit_registry.Delivered),
   address address: UnitAddress,
   id id: Int,
   step step: Int,
@@ -888,7 +893,7 @@ fn hear(
   settings settings: server.Settings,
   run run: world_map_registry.MapProcess,
   address address: UnitAddress,
-  selector selector: process.Selector(Message),
+  selector selector: process.Selector(unit_registry.Delivered),
   until_ms until_ms: Int,
   fighters fighters: Dict(Int, Int),
   counts counts: Counts,
@@ -909,7 +914,7 @@ fn hear(
   let received =
     process.selector_receive(selector, int.max(0, until_ms - now()))
   let counts = case received {
-    Ok(ForUnit(sent:, ..)) ->
+    Ok(service.TellCall(message: unit_mail.StaySent(sent:))) ->
       case load_round.is_answer_to_strike(sent:) {
         True -> Counts(..counts, answered_to_own: counts.answered_to_own + 1)
         False -> counts
@@ -918,16 +923,20 @@ fn hear(
   }
   case received {
     Error(Nil) -> #(fighters, counts)
-    Ok(ForUnit(
-      sent: SentByFoe(fight: strike_tell.Threatened(unit_id:, life:)),
-      ..,
-    )) -> again(dict.insert(fighters, unit_id, life), counts)
-    Ok(ForUnit(sent: SentByFoe(fight: strike_tell.Released(unit_id:)), ..)) ->
+    Ok(service.TellCall(message: unit_mail.StaySent(sent: SentByFoe(fight: strike_tell.Threatened(
+      unit_id:,
+      life:,
+    ))))) -> again(dict.insert(fighters, unit_id, life), counts)
+    Ok(service.TellCall(message: unit_mail.StaySent(sent: SentByFoe(fight: strike_tell.Released(
+      unit_id:,
+    ))))) ->
       again(
         dict.delete(fighters, unit_id),
         marked(counts:, unit_id:, sign: load_round.Released),
       )
-    Ok(ForUnit(sent: SentByFoe(fight: strike_tell.Attacks(tell:)), ..)) -> {
+    Ok(service.TellCall(message: unit_mail.StaySent(sent: SentByFoe(fight: strike_tell.Attacks(
+      tell:,
+    ))))) -> {
       let taken_us = load_sample.microseconds()
       let counts = Counts(..counts, strikes: counts.strikes + 1)
       case
@@ -952,7 +961,9 @@ fn hear(
         Error(Nil) -> again(fighters, counts)
       }
     }
-    Ok(ForUnit(sent: SentByPeer(news:) as sent, ..)) -> {
+    Ok(service.TellCall(message: unit_mail.StaySent(
+      sent: SentByPeer(news:) as sent,
+    ))) -> {
       let counts = Counts(..counts, creature_news: counts.creature_news + 1)
       let counts = respawn_told(counts:, sent:)
       case sign_of(news.news) {
@@ -961,13 +972,10 @@ fn hear(
         Error(Nil) -> again(fighters, counts)
       }
     }
-    Ok(ForUnit(
-      sent: SentByTarget(answered: strike_tell.Answered(
-        key:,
-        outcome: strike_tell.Landed(controls:, ..),
-      )),
-      ..,
-    )) ->
+    Ok(service.TellCall(message: unit_mail.StaySent(sent: SentByTarget(answered: strike_tell.Answered(
+      key:,
+      outcome: strike_tell.Landed(controls:, ..),
+    ))))) ->
       case
         list.any(controls, fn(control) { option.is_some(control.interrupted) })
       {
@@ -978,7 +986,7 @@ fn hear(
           )
         False -> again(fighters, counts)
       }
-    Ok(ForUnit(sent: SentByMap(..) as sent, ..)) ->
+    Ok(service.TellCall(message: unit_mail.StaySent(sent: SentByMap(..) as sent))) ->
       again(
         fighters,
         respawn_told(

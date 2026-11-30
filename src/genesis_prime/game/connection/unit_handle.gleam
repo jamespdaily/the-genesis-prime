@@ -29,12 +29,15 @@
 
 import genesis_prime/connection/exchange.{AskGame} as _
 import genesis_prime/shared/character_address.{type CharacterAddress}
-import genesis_prime/step.{type ConnectionEffect, type Effect, OwnEffect}
+import genesis_prime/step.{
+  type ConnectionEffect, type Effect, type Now, OwnEffect,
+}
 import genesis_prime/unit/exchange.{type Request, TellUnit}
 import genesis_prime/unit/message.{type HostTold}
 import genesis_prime/unit/start.{type Placement}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
+import gleam/bool
 
 /// What the host holds of the unit of its player's stay.
 pub type Unit {
@@ -73,13 +76,11 @@ pub fn started(
   )
 }
 
-/// The handle after the unit `from` entered: `Attached`, or `Error(Nil)` for a message of another
-/// unit, which the host drops.
-pub fn attached(
-  unit _unit: Unit,
-  from _from: UnitAddress,
-) -> Result(Unit, Nil) {
-  panic as "shape: an Entered of the unit attaches it, one of another unit is dropped"
+/// The handle after the unit `from` entered: `Attached`, or `Error(Nil)` for a message of
+/// another unit, which the host drops. A second `Entered` of the unit leaves it attached.
+pub fn attached(unit unit: Unit, from from: UnitAddress) -> Result(Unit, Nil) {
+  use <- bool.guard(when: !from_the_unit(unit:, from:), return: Error(Nil))
+  Ok(Unit(..unit, attachment: Attached))
 }
 
 /// Whether a message of the unit `from` is the host's unit's: the host drops each kind from an
@@ -88,13 +89,15 @@ pub fn from_the_unit(unit unit: Unit, from from: UnitAddress) -> Bool {
   unit.address == from
 }
 
-/// The tell of `told` to the unit, which no answer follows.
+/// The tell of `told` to the unit, which no answer follows, at the time `now` of the input that
+/// made it.
 pub fn tells(
   unit unit: Unit,
   told told: HostTold,
+  now now: Now,
 ) -> Effect(ConnectionEffect(Request)) {
   OwnEffect(step.Tell(
     to: step.Unit(address: unit.address),
-    request: AskGame(TellUnit(unit: unit.address, told:)),
+    request: AskGame(TellUnit(unit: unit.address, told:, stamp: now)),
   ))
 }

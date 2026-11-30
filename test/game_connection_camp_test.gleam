@@ -10,10 +10,9 @@ import game_connection_support
 import genesis_prime/account_session.{Claimed}
 import genesis_prime/connection/exchange.{
   AskStore, FromGame, FromHandOff, FromSessions, FromStore,
-} as connection_exchange
+} as _
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection/effects as connection_effects
 import genesis_prime/game/connection/state.{Settings} as connection_state
 import genesis_prime/game/limited_action_set
 import genesis_prime/game_settings.{GameSettings}
@@ -29,7 +28,7 @@ import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{
   type ConnectionEvent, type Event, type Outcome, CancelTimer, EndedBeforeAnswer,
-  LogError, LogWarning, Map, NoAnswerInTime, NotRunning, OtherSocketFailure,
+  LogError, LogWarning, NoAnswerInTime, NotRunning, OtherSocketFailure,
   OwnEffect, OwnEvent, StartTimer, StoppedWaiting, TimerId, Unwatch, WatchEnded,
   WatchId,
 }
@@ -45,6 +44,7 @@ import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test
+import unit_driver
 import world_entry_support
 
 // ---- the camp ----
@@ -280,8 +280,13 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
       OwnEffect(CancelTimer(TimerId(10))),
       OwnEffect(CancelTimer(TimerId(11))),
       OwnEffect(CancelTimer(TimerId(13))),
+      OwnEffect(StartTimer(
+        connection_state.report_deadline_timer(request: 1),
+        game_connection_support.settings().ask_deadline_ms,
+      )),
+      OwnEffect(CancelTimer(connection_state.report_deadline_timer(request: 1))),
     ]
-    as "the player leaves its chat groups, and the 60 s save timer, the quest reset timer, the quest deadline timer and the item expiry timer are cancelled before the save, so none fires while the player leaves"
+    as "the player leaves its chat groups, and the 60 s save timer, the quest reset timer, the quest deadline timer and the item expiry timer are cancelled before the save, so none fires while the player leaves; the pull of the unit's report starts its deadline, and the unit's report cancels it"
   assert game_connection_support.ask_request(taken)
     == game_connection_support.save_asked(
       1,
@@ -314,7 +319,7 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
     as "vector.opcode.0x594.body: the byte 01 is the bit set and reason 0, which returns to character select"
   assert support.asked(taken) == None && !support.stops(taken)
   assert list.first(support.effects_of(taken)) == Ok(Unwatch(WatchId(2)))
-    as "the watch on the map is dropped before 0x0594 is written: the map holds the player no longer"
+    as "the watch on the unit is dropped before 0x0594 is written: the unit has sent its last message"
   assert support.logs(taken) == []
 }
 
@@ -446,15 +451,9 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
     as "opcode.0x262: the client refuses a unit id it has seen, so the play is a new unit: the map's next id after the five it gave"
   assert support.watches(taken)
     == [
-      #(
-        WatchId(2),
-        Map(
-          game_connection_support.camp_map(),
-          game_connection_support.incarnation,
-        ),
-      ),
+      #(WatchId(2), step.Unit(game_connection_support.own_address_again())),
     ]
-    as "the map is watched again, under the same watch id the leave dropped"
+    as "the new unit is watched, under the same watch id the leave dropped"
   assert list.contains(
     support.effects_of(taken),
     OwnEffect(StartTimer(TimerId(2), 60_000)),
@@ -826,7 +825,6 @@ pub fn an_answer_in_the_camp_save_that_is_not_the_stores_is_a_bug_with_reason_8_
 /// `effects.world_left`.
 pub fn a_camp_tells_the_creatures_the_ends_of_its_holdings_in_the_step_that_starts_its_save_before_any_ask_test() -> Nil {
   use <- owned_test.run(10_000)
-  let entered = world_entry_support.entered_after(clock_origin_ms: 600)
   let source = unit_properties.Source(cast_id: 6, effect_id: Spell4EffectsId(1))
   // A cast of the player's that landed a state on the Beast 40 (life 3), held until 9000.
   let stunning =
@@ -853,7 +851,7 @@ pub fn a_camp_tells_the_creatures_the_ends_of_its_holdings_in_the_step_that_star
       handed_down: None,
       fired: False,
     )
-  let holding =
+  let holding = fn(entered: unit_state.State) {
     unit_state.State(
       ..entered,
       cast: cast_state.State(
@@ -879,21 +877,25 @@ pub fn a_camp_tells_the_creatures_the_ends_of_its_holdings_in_the_step_that_star
         ]),
       ),
     )
-  let session =
-    game_connection_support.session_in(status: connection_state.InWorld(
-      holder: game_connection_support.holder(),
-      character: world_entry_support.a_character(),
-      unit: holding,
-    ))
-  let assert connection_exchange.Asking(effects:, ask:, ..) =
-    connection_effects.carry_out(
-      session:,
-      now: step.Now(monotonic_ms: 0, filetime: 0),
-      effects: [connection_effects.LeavesWorld],
-      written: [],
+  }
+  let playing =
+    unit_driver.with_unit(
+      state: game_connection_support.in_world(),
+      change: holding,
     )
+  let #(camping, _) =
+    game_connection_support.read(
+      state: playing,
+      bytes: game_connection_support.camp_request_message(True),
+    )
+  let #(_, taken) =
+    game_connection_support.read(
+      state: camping,
+      bytes: game_connection_support.camp_finished_message(),
+    )
+  let assert Some(ask) = support.asked(taken)
     as "the camp's step ends in the save's ask"
-  let tells = game_connection_support.creature_tells(step.Effects(effects))
+  let tells = game_connection_support.creature_tells(taken)
   assert !list.any(tells, fn(tell) {
     case tell.2 {
       map_message.ControlsEnd(..) -> True

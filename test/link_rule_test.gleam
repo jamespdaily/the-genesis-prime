@@ -56,7 +56,6 @@ import genesis_prime/step.{
 }
 import genesis_prime/store.{AccountId, Listed, Select, Unavailable}
 import genesis_prime/unit/exchange.{FromMap}
-import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/message as unit_message
 import genesis_prime/world_map/unit_address
 import gleam/bit_array
@@ -930,9 +929,9 @@ pub fn the_claim_timer_and_watch_rows_test() -> Nil {
           bug_watch,
         ),
         Row(
-          "the map's watch, in select",
+          "the unit's watch, in select",
           selecting(),
-          WatchEnded(connection_state.map_watch),
+          WatchEnded(connection_state.unit_watch),
           selecting(),
           bug_watch,
         ),
@@ -2371,7 +2370,7 @@ fn named(unit: unit_address.UnitAddress) -> Input {
 }
 
 fn entered(unit: unit_address.UnitAddress, frames: List(Frame)) -> Input {
-  UnitSent(unit_mail.Entered(from: unit, frames:))
+  UnitSent(exchange.Entered(from: unit, frames:))
 }
 
 fn character_frames(frames: List(Frame)) -> Input {
@@ -2443,7 +2442,7 @@ pub fn a_character_frame_before_the_first_entered_is_written_after_it_test() -> 
       [
         named(a_unit()),
         entered(a_unit(), [burst]),
-        UnitSent(unit_mail.Gone(from: a_unit())),
+        UnitSent(exchange.Gone(from: a_unit())),
         character_frames([after_burst]),
         named(another_unit()),
         entered(another_unit(), [burst]),
@@ -2543,10 +2542,10 @@ pub fn a_message_the_unit_sends_is_taken_in_every_legal_order_with_the_hosts_own
     mail(from: ByUnit, name:, input: UnitSent(sent))
   }
   let entered_mail =
-    from_unit("Entered", unit_mail.Entered(from: a_unit(), frames: [burst]))
+    from_unit("Entered", exchange.Entered(from: a_unit(), frames: [burst]))
   let wrote_mail =
-    from_unit("Wrote", unit_mail.Wrote(from: a_unit(), frames: [wrote_later]))
-  let gone_mail = from_unit("Gone", unit_mail.Gone(from: a_unit()))
+    from_unit("Wrote", exchange.Wrote(from: a_unit(), frames: [wrote_later]))
+  let gone_mail = from_unit("Gone", exchange.Gone(from: a_unit()))
   let character_frames_mail =
     mail(
       from: ByCharacter,

@@ -59,8 +59,9 @@ import genesis_prime/step.{
 }
 import genesis_prime/store.{type AccountId}
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
-import genesis_prime/unit/mail as unit_mail
+import genesis_prime/unit/exchange.{
+  type Answer, type LinkMail, type Request, FromMap,
+}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/int
@@ -219,7 +220,7 @@ pub type Input {
   CharacterSent(message: link_message.Message)
   /// What the unit sent: its entry, its frames and its end. The link takes a unit's message
   /// only from the unit the character named, and its `Entered` once.
-  UnitSent(mail: unit_mail.LinkMail)
+  UnitSent(mail: LinkMail)
   /// The host took a client frame whose intent a feature of the character decides after the
   /// unit (`CharacterAfterUnit` in genesis_prime/game/routing): the link numbers it, tells the
   /// unit and takes no frame until the character settles it.
@@ -1003,30 +1004,27 @@ fn character_sent(
 /// before the character's, its frames are written in the order it made them, and its end leaves
 /// the link waiting for the next unit. A message from a unit the character did not name, or an
 /// `Entered` of a unit already attached, is dropped.
-fn unit_sent(
-  state state: State,
-  mail mail: unit_mail.LinkMail,
-) -> #(State, List(Out)) {
+fn unit_sent(state state: State, mail mail: LinkMail) -> #(State, List(Out)) {
   case mail, state.unit {
-    unit_mail.Entered(from:, frames:), Unattached(named: Some(named), held:)
+    exchange.Entered(from:, frames:), Unattached(named: Some(named), held:)
       if from == named
     -> {
       let #(state, replayed) =
         replayed(state: State(..state, unit: Attached(unit: from)), held:)
       #(state, list.append(written(state:, frames:), replayed))
     }
-    unit_mail.Wrote(from:, frames:), Attached(unit:) if from == unit -> #(
+    exchange.Wrote(from:, frames:), Attached(unit:) if from == unit -> #(
       state,
       written(state:, frames:),
     )
-    unit_mail.Gone(from:), Attached(unit:) if from == unit -> #(
+    exchange.Gone(from:), Attached(unit:) if from == unit -> #(
       State(..state, unit: Unattached(named: None, held: [])),
       [],
     )
-    unit_mail.Gone(from:), Unattached(named: Some(named), held:)
+    exchange.Gone(from:), Unattached(named: Some(named), held:)
       if from == named
     -> #(State(..state, unit: Unattached(named: None, held:)), [])
-    unit_mail.Entered(..), _ | unit_mail.Wrote(..), _ | unit_mail.Gone(..), _ -> #(
+    exchange.Entered(..), _ | exchange.Wrote(..), _ | exchange.Gone(..), _ -> #(
       state,
       [
         Log(

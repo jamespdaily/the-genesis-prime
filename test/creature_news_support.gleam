@@ -15,13 +15,14 @@ import genesis_prime/step.{
   type ConnectionId, type QuietServiceStep, Connection, ConnectionId, Effects,
   OwnEffect, Send, Stop,
 }
-import genesis_prime/unit/exchange.{type Message, ForUnit, SentByPeer}
+import genesis_prime/unit/exchange.{SentByPeer}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/int
 import gleam/list
 import map_support
+import world_support
 
 /// The name of one news: the opcode of the frame the viewer's connection writes for it, with
 /// the values the tests tell apart.
@@ -79,18 +80,17 @@ pub fn name_of(news: News) -> String {
 /// is one of `names`, so a test lists the frames it asserts on and no others.
 pub fn named_among(
   names names: List(String),
-) -> fn(Message) -> Result(String, Nil) {
+) -> fn(world_support.Message) -> Result(String, Nil) {
   fn(message) {
     case message {
-      ForUnit(sent: SentByPeer(PeerNews(news:, ..)), ..) -> {
+      world_support.ForUnit(sent: SentByPeer(PeerNews(news:, ..)), ..) -> {
         let name = name_of(news)
         case list.contains(names, name) {
           True -> Ok(name)
           False -> Error(Nil)
         }
       }
-      ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-        Error(Nil)
+      world_support.ForUnit(..) | world_support.Marker -> Error(Nil)
     }
   }
 }

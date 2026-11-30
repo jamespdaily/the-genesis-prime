@@ -41,6 +41,7 @@ import argv
 import genesis_prime/connection/registry
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/start_place
+import genesis_prime/group_registry
 import genesis_prime/load_join
 import genesis_prime/load_moves
 import genesis_prime/load_queue
@@ -55,7 +56,9 @@ import genesis_prime/step.{ConnectionId}
 import genesis_prime/step/runtime
 import genesis_prime/store.{Character, NameStands}
 import genesis_prime/table/id.{ClassId, RaceId}
-import genesis_prime/unit/exchange.{type Message, ForUnit, SentByPeer}
+import genesis_prime/unit/exchange.{SentByPeer}
+import genesis_prime/unit/mail as unit_mail
+import genesis_prime/unit/registry as unit_registry
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/registry as world_map_registry
 import genesis_prime/world_map/unit_address.{type UnitAddress}
@@ -124,7 +127,10 @@ fn now_us() -> Int {
 
 pub fn main() -> Nil {
   let started_at = now()
-  let settings = load_run.start_server_with(change: load_run.on_free_ports)
+  let settings =
+    load_run.start_server_with(change: fn(settings) {
+      load_join.walkers_are_their_units(load_run.on_free_ports(settings))
+    })
   io.println(
     "the server started in "
     <> int.to_string(now() - started_at)
@@ -203,8 +209,8 @@ fn player(
     process.spawn_unlinked(fn() {
       registry.join(settings.registry, connection: ConnectionId(id))
       let selector =
-        registry.select_delivered(
-          settings.registry,
+        group_registry.select_delivered(
+          unit_registry.scope(settings.world.units),
           process.new_selector(),
           fn(message) { message },
         )
@@ -227,7 +233,10 @@ fn player(
             place: place(x:, y:, z:),
             alive: True,
             hidden: set.new(),
-            start: load_join.start(),
+            start: load_join.start(
+              place: place(x:, y:, z:),
+              tables: settings.game.settings.tables,
+            ),
             ordinal: 1,
           ),
           fn(answer) { process.send(replies, answer) },
@@ -268,7 +277,7 @@ const join_quiet_ms = 500
 
 fn walk_steps(
   run run: world_map_registry.MapProcess,
-  selector selector: process.Selector(Message),
+  selector selector: process.Selector(unit_registry.Delivered),
   address address: UnitAddress,
   step step: Int,
   steps steps: Int,
@@ -312,14 +321,16 @@ fn walk_steps(
 /// (newest first) added to `found`: it listens for `wait()` milliseconds after each
 /// message and stops when that passes with none.
 fn collect(
-  selector selector: process.Selector(Message),
+  selector selector: process.Selector(unit_registry.Delivered),
   wait wait: fn() -> Int,
   found found: List(Int),
 ) -> List(Int) {
   case process.selector_receive(selector, within: wait()) {
     Error(Nil) -> found
-    Ok(ForUnit(sent: SentByPeer(PeerNews(news: CreatureAppeared(..), ..)), ..)) ->
-      collect(selector:, wait:, found: [now_us(), ..found])
+    Ok(service.TellCall(message: unit_mail.StaySent(sent: SentByPeer(PeerNews(
+      news: CreatureAppeared(..),
+      ..,
+    ))))) -> collect(selector:, wait:, found: [now_us(), ..found])
     Ok(_other) -> collect(selector:, wait:, found:)
   }
 }
