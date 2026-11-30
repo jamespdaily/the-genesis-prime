@@ -40,6 +40,7 @@
 //// - 0x0241 and the dropped rows are taken with nothing sent or logged (opcode.0x241).
 
 import genesis_prime/account_session
+import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{
   Broken, Bytes, Connect, Inside, Otherwise, Settled,
 }
@@ -55,6 +56,7 @@ import genesis_prime/game/connection/state.{
   type Session, Asked, Entering, InWorld, NoPlayer, NotPlaying, Present, Session,
   Waiting,
 } as connection_state
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/connection/unit_timer
 import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/connection/world as connection_world
@@ -66,6 +68,7 @@ import genesis_prime/game/link as game_link
 import genesis_prime/game/routing
 import genesis_prime/message/create_character
 import genesis_prime/message/world_message
+import genesis_prime/shared/unit_carried
 import genesis_prime/shared/unit_facts
 import genesis_prime/step.{
   type ConnectionEvent, type ConnectionInput, type ConnectionRule,
@@ -77,7 +80,6 @@ import genesis_prime/unit/exchange.{
   SentBySessions,
 }
 import genesis_prime/unit/message as unit_message
-import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/list
@@ -157,10 +159,11 @@ pub fn step(
               unhandled_channels_logged: set.new(),
               unknown_zones_logged: set.new(),
               next_whisper: 1,
-              carried: connection_state.Carried(
+              carried: unit_carried.Carried(
                 move_seq: 0,
                 report_seq: 0,
                 unrelayed_logged: set.new(),
+                moving: False,
               ),
               plays: 0,
               paused: False,
@@ -348,7 +351,7 @@ fn creatures_told(
               session: connection_state.with_entered_in_any_status(
                 session:,
                 change: fn(entered) {
-                  unit_state.State(..entered, cast: compared)
+                  unit_host.with_cast(entered:, cast: compared)
                 },
               ),
               now:,
@@ -594,7 +597,7 @@ fn world_carried(
 fn world_owned(
   session session: Session,
   now now: Now,
-  entered entered: unit_state.State,
+  entered entered: unit_host.Unit,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
   case
@@ -646,7 +649,7 @@ fn world_unit_message(
 fn world_character_intent(
   session session: Session,
   now now: Now,
-  entered entered: unit_state.State,
+  entered entered: unit_host.Unit,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
   case intent.for_character(message_id: whole.message_id, body: whole.body) {
@@ -661,7 +664,7 @@ fn world_character_intent(
     Ok(intent) -> {
       // Every character rule is given the units, the player's life and its place as
       // they stand now, never an empty stand-in.
-      let facts = unit_state.facts_of(entered:, now:)
+      let facts = unit_host.facts_of(entered:, now:)
       character_intent(session:, now:, facts:, intent:)
     }
   }
@@ -850,7 +853,16 @@ fn timer_due(
       connection_world.quest_deadline_due(session:, now:)
     _ if timer == connection_state.item_expiry_timer ->
       connection_world.item_expiry_due(session:, now:)
-    _ -> other_timer_fired(session:, now:, timer:)
+    _ ->
+      case connection_state.report_deadline_of(timer:) {
+        Ok(request) ->
+          connection_character.taken(
+            session:,
+            now:,
+            message: character_message.ReportLate(request:),
+          )
+        Error(Nil) -> other_timer_fired(session:, now:, timer:)
+      }
   }
 }
 

@@ -58,11 +58,11 @@ import genesis_prime/shared/chat_tell
 import genesis_prime/shared/place_save
 import genesis_prime/step.{type Now, type WatchId, OwnEffect, StartTimer}
 import genesis_prime/unit/exchange.{type Handled}
+import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/rules.{type UnitRules}
-import genesis_prime/unit/state as unit_state
-import genesis_prime/unit/take as unit_take
+import genesis_prime/unit/stage
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -76,7 +76,7 @@ pub fn client(
   case message, connection_state.entered_of(session.status) {
     unit_message.Client(..), Some(entered) -> {
       let #(unit, outs) =
-        unit_take.take(
+        unit_host.take(
           state: entered,
           rules: unit_host.rules(session:),
           now:,
@@ -101,8 +101,8 @@ pub fn client(
 pub fn unit_taken(
   session session: Session,
   now now: Now,
-  leaf leaf: fn(unit_state.State, UnitRules) ->
-    #(unit_state.State, List(unit_out.Out)),
+  leaf leaf: fn(unit_host.Unit, UnitRules) ->
+    #(unit_host.Unit, List(unit_out.Out)),
 ) -> Handled(Session) {
   case connection_state.held_in_the_world(session) {
     None -> Continue(session, [])
@@ -126,7 +126,7 @@ pub fn unit_input(
   input input: unit_message.Input,
 ) -> Handled(Session) {
   unit_taken(session:, now:, leaf: fn(entered, rules) {
-    unit_take.take(state: entered, rules:, now:, input:)
+    unit_host.take(state: entered, rules:, now:, input:)
   })
 }
 
@@ -135,8 +135,8 @@ pub fn unit_input(
 pub fn unit_stepped(
   session session: Session,
   now now: Now,
-  leaf leaf: fn(unit_state.State, UnitRules) ->
-    #(unit_state.State, List(unit_out.Out)),
+  leaf leaf: fn(unit_host.Unit, UnitRules) ->
+    #(unit_host.Unit, List(unit_out.Out)),
 ) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
   written(handled: unit_taken(session:, now:, leaf:))
 }
@@ -146,7 +146,7 @@ pub fn unit_stepped(
 pub fn unit_kept(
   session session: Session,
   now now: Now,
-  unit unit: unit_state.State,
+  unit unit: unit_host.Unit,
   outs outs: List(unit_out.Out),
 ) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
   unit_written(
@@ -162,7 +162,7 @@ pub fn unit_kept(
 pub fn unit_written(
   session session: Session,
   now now: Now,
-  unit unit: unit_state.State,
+  unit unit: unit_host.Unit,
   outs outs: List(unit_out.Out),
 ) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
   written(handled: delivering(session:, now:, unit:, outs:))
@@ -195,8 +195,8 @@ pub fn standing_changed(
 pub fn unit_after(
   handled handled: Handled(Session),
   now now: Now,
-  leaf leaf: fn(unit_state.State, UnitRules) ->
-    #(unit_state.State, List(unit_out.Out)),
+  leaf leaf: fn(unit_host.Unit, UnitRules) ->
+    #(unit_host.Unit, List(unit_out.Out)),
 ) -> Handled(Session) {
   use session <- client_connection.then(handled)
   unit_taken(session:, now:, leaf:)
@@ -207,7 +207,7 @@ pub fn unit_after(
 fn delivering(
   session session: Session,
   now now: Now,
-  unit unit: unit_state.State,
+  unit unit: unit_host.Unit,
   outs outs: List(unit_out.Out),
 ) -> Handled(Session) {
   unit_host.carried(
@@ -304,11 +304,81 @@ pub fn told(
 
 fn finished(taken: connection_chat.Taken) -> Handled(Session) {
   case taken {
-    connection_chat.Taken(handled:) -> handled
+    connection_chat.Taken(handled:) -> without_settled_deadlines(handled:)
     connection_chat.Command(..) ->
       panic as "only the client's chat line can be a command"
     connection_chat.Rejoin(..) ->
       panic as "only the end of a leaving unit can start a join"
+  }
+}
+
+/// The step's effects without a report deadline the same step started and cancelled: the unit is
+/// part of this process and answers the pull at once, so the timer never runs.
+fn without_settled_deadlines(
+  handled handled: Handled(Session),
+) -> Handled(Session) {
+  case handled {
+    Continue(session, effects) -> Continue(session, settled_out(effects:))
+    connection_exchange.Asking(session, effects, ask) ->
+      connection_exchange.Asking(session, settled_out(effects:), ask)
+    Done(session, effects) -> Done(session, settled_out(effects:))
+  }
+}
+
+fn settled_out(
+  effects effects: List(step.Effect(step.ConnectionEffect(exchange.Request))),
+) -> List(step.Effect(step.ConnectionEffect(exchange.Request))) {
+  let kinds = list.map(effects, deadline_effect)
+  let started =
+    list.filter_map(kinds, fn(kind) {
+      case kind {
+        StartsDeadline(request:) -> Ok(request)
+        CancelsDeadline(..) | NotADeadline -> Error(Nil)
+      }
+    })
+  let settled =
+    list.filter(started, fn(request) {
+      list.contains(kinds, CancelsDeadline(request:))
+    })
+  list.filter(effects, fn(effect) {
+    case deadline_effect(effect) {
+      StartsDeadline(request:) | CancelsDeadline(request:) ->
+        !list.contains(settled, request)
+      NotADeadline -> True
+    }
+  })
+}
+
+/// What an effect does to a report deadline.
+type DeadlineEffect {
+  StartsDeadline(request: Int)
+  CancelsDeadline(request: Int)
+  NotADeadline
+}
+
+fn deadline_effect(
+  effect effect: step.Effect(step.ConnectionEffect(exchange.Request)),
+) -> DeadlineEffect {
+  case effect {
+    OwnEffect(StartTimer(timer:, ..)) ->
+      case connection_state.report_deadline_of(timer:) {
+        Ok(request) -> StartsDeadline(request:)
+        Error(Nil) -> NotADeadline
+      }
+    OwnEffect(step.CancelTimer(timer:)) ->
+      case connection_state.report_deadline_of(timer:) {
+        Ok(request) -> CancelsDeadline(request:)
+        Error(Nil) -> NotADeadline
+      }
+    OwnEffect(step.Write(..))
+    | OwnEffect(step.Tell(..))
+    | OwnEffect(step.TellWatched(..))
+    | OwnEffect(step.JoinGroup(..))
+    | OwnEffect(step.LeaveGroup(..))
+    | step.Watch(..)
+    | step.Unwatch(..)
+    | step.Log(..)
+    | step.Stop -> NotADeadline
   }
 }
 
@@ -327,6 +397,7 @@ fn stepped(
   now now: Now,
   message message: character_message.Message,
 ) -> connection_chat.Taken {
+  let session = link_told_of_unit_end(session:, now:, message:)
   case
     connection_state.character_of(session.status),
     connection_state.holder_of(session.status)
@@ -349,6 +420,56 @@ fn stepped(
     }
     Some(_), None | None, Some(_) | None, None ->
       connection_chat.Taken(Continue(session, []))
+  }
+}
+
+/// The session with the link told, as the unit tells it, that the unit has ended when `message`
+/// is the unit's last: the link then holds what the character writes until the next unit enters.
+fn link_told_of_unit_end(
+  session session: Session,
+  now now: Now,
+  message message: character_message.Message,
+) -> Session {
+  case message {
+    character_message.UnitEnded(from:, ..)
+    | character_message.MapEnded(from:, ..)
+    | character_message.UnitFailed(from:, ..)
+    | character_message.UnitLost(from:) -> {
+      let #(linking, _) =
+        game_link.step(
+          session.linking,
+          now,
+          game_link.UnitSent(mail: unit_mail.Gone(from:)),
+        )
+      Session(..session, linking:)
+    }
+    character_message.Start(..)
+    | character_message.Stop(..)
+    | character_message.Pause
+    | character_message.Resume
+    | character_message.Forwarded(..)
+    | character_message.Event(..)
+    | character_message.Expiring(..)
+    | character_message.ItemsGiven(..)
+    | character_message.CurrencySet(..)
+    | character_message.Credited(..)
+    | character_message.HeldChanged(..)
+    | character_message.QuestDone(..)
+    | character_message.Spend(..)
+    | character_message.Timer(..)
+    | character_message.Completing(..)
+    | character_message.Drawn(..)
+    | character_message.Answered(..)
+    | character_message.Reported(..)
+    | character_message.ReportLate(..)
+    | character_message.Camped(..)
+    | character_message.Fired(..)
+    | character_message.Faced(..)
+    | character_message.MapChange(..)
+    | character_message.Save(..)
+    | character_message.Applied(..)
+    | character_message.Chatted(..)
+    | character_message.Told(..) -> session
   }
 }
 
@@ -651,9 +772,52 @@ fn carried_out(
           ),
         ]),
       )
-    [character_rule.StartsReportDeadline(..), ..]
-    | [character_rule.CancelsReportDeadline(..), ..]
-    | [character_rule.Fails(..), ..] -> panic as "not carried yet"
+    [character_rule.StartsReportDeadline(request:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(StartTimer(
+            timer: connection_state.report_deadline_timer(request:),
+            after_ms: session.settings.ask_deadline_ms,
+          )),
+        ]),
+      )
+    [character_rule.CancelsReportDeadline(request:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(
+            step.CancelTimer(timer: connection_state.report_deadline_timer(
+              request:,
+            )),
+          ),
+        ]),
+      )
+    [character_rule.Fails(text:, notice:), ..rest] ->
+      case rest {
+        [_, ..] -> panic as "the character decided outputs after the unit failed"
+        [] ->
+          connection_chat.Taken(
+            case notice {
+              None -> connection_state.end_for(session:, now:, text:)
+              Some(reason) ->
+                connection_state.told(
+                  session: Session(..session, status: original.status),
+                  now:,
+                  reason:,
+                  level: step.LogError,
+                  text:,
+                )
+            }
+            |> client_connection.prepended(effects: written),
+          )
+      }
     [character_rule.Breaks(text:), ..rest] ->
       case rest {
         [_, ..] ->
@@ -698,14 +862,18 @@ fn to_unit(
     None -> without_a_unit(session:, original:, now:, message:, rest:, written:)
     Some(entered) -> {
       let #(unit, outs) =
-        unit_take.take(
+        unit_host.take(
           state: entered,
           rules: unit_host.rules(session:),
           now:,
           input: unit_message.FromCharacter(message:),
         )
+      let session = link_told_of_entry(session:, now:, entered: unit, message:)
       case outs {
-        [unit_out.End(notice: Some(_), ..), ..] ->
+        [
+          unit_out.ToCharacter(character_message.UnitFailed(notice: Some(_), ..)),
+          ..
+        ] ->
           connection_chat.Taken(
             delivering(
               session: Session(..session, status: original.status),
@@ -728,6 +896,39 @@ fn to_unit(
   }
 }
 
+/// The session with the link told, as the unit tells it, that the unit has entered when `message`
+/// is the `Begin` the unit took: the link then writes what the character wrote while it waited.
+/// The unit's own frames are written by the host in the order the unit made them.
+fn link_told_of_entry(
+  session session: Session,
+  now now: Now,
+  entered entered: unit_host.Unit,
+  message message: unit_message.CharacterMessage,
+) -> Session {
+  case message, entered.stage {
+    unit_message.Begin(..), stage.Entered -> {
+      let #(linking, _) =
+        game_link.step(
+          session.linking,
+          now,
+          game_link.UnitSent(
+            mail: unit_mail.Entered(from: entered.address, frames: []),
+          ),
+        )
+      Session(..session, linking:)
+    }
+    unit_message.Begin(..), _
+    | unit_message.Copy(..), _
+    | unit_message.ReportNow(..), _
+    | unit_message.Release(..), _
+    | unit_message.Leave(..), _
+    | unit_message.Say(..), _
+    | unit_message.Probe(..), _
+    | unit_message.DepartureHeld(..), _
+    -> session
+  }
+}
+
 /// The unit the taker left kept and its outs carried out in order, then what the host adds for
 /// the kind of message: the leave copies the whisper number, a begun unit starts the standing
 /// spells.
@@ -735,7 +936,7 @@ fn unit_delivered(
   session session: Session,
   now now: Now,
   message message: unit_message.CharacterMessage,
-  unit unit: unit_state.State,
+  unit unit: unit_host.Unit,
   outs outs: List(unit_out.Out),
 ) -> Handled(Session) {
   let nested =
@@ -898,15 +1099,15 @@ pub fn completing(
   case handled {
     Continue(session, effects) ->
       case connection_state.standing(session) {
-        connection_state.Present(character:, entered:, ..) ->
+        connection_state.Present(character:, ..) ->
           case character.completing {
             [] -> handled
             [_, ..] ->
               taken(
                 session:,
                 now:,
-                message: character_message.Completing(
-                  facts: unit_state.facts_of(entered:, now:),
+                message: character_message.Fired(
+                  trigger: character_message.QuestCompletion,
                 ),
               )
               |> client_connection.prepended(effects:)
@@ -921,7 +1122,11 @@ pub fn completing(
 /// character's end of the play.
 fn carrying_the_unit(session session: Session) -> Session {
   case connection_state.entered_of(session.status) {
-    Some(unit) -> connection_state.carrying(session:, unit:)
+    Some(unit) ->
+      connection_state.carrying(
+        session:,
+        carried: unit_host.counters(entered: unit),
+      )
     None -> session
   }
 }

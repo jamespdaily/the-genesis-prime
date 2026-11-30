@@ -100,6 +100,7 @@ import genesis_prime/shared/server_proxy
 import genesis_prime/shared/spawn
 import genesis_prime/shared/static_object.{type Created}
 import genesis_prime/shared/strike_tell
+import genesis_prime/shared/unit_carried
 import genesis_prime/shared/unit_news.{
   type News, type PeerNews, Appeared, CreatureAppeared, PeerNews,
 }
@@ -4066,10 +4067,11 @@ pub fn session_in(status status: state.Status) -> state.Session {
     unhandled_channels_logged: set.new(),
     unknown_zones_logged: set.new(),
     next_whisper: 1,
-    carried: state.Carried(
+    carried: unit_carried.Carried(
       move_seq: 0,
       report_seq: 0,
       unrelayed_logged: set.new(),
+      moving: False,
     ),
     plays: 0,
     paused: False,

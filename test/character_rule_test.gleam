@@ -2048,8 +2048,8 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   assert outs
     == [
       character_rule.StartsSaveTimer,
-      ToUnit(unit_message.ReportNow(from: after_a_save.address, request: 2)),
       character_rule.StartsReportDeadline(request: 2),
+      ToUnit(unit_message.ReportNow(from: after_a_save.address, request: 2)),
     ]
     as "the next pull is numbered 2"
   assert pulling.pulling
@@ -2113,8 +2113,8 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   assert outs
     == [
       character_rule.StartsSaveTimer,
-      ToUnit(unit_message.ReportNow(from: after_a_turn_in.address, request: 1)),
       character_rule.StartsReportDeadline(request: 1),
+      ToUnit(unit_message.ReportNow(from: after_a_turn_in.address, request: 1)),
     ]
     as "the first pull is numbered 1 whatever the turn-in's save was: pulls have their own count"
   let #(_, outs) =
@@ -3395,8 +3395,8 @@ pub fn the_leave_and_join_rows_test() -> Nil {
       character_message.Save(then: after_save.Camped),
     ])
   assert leave_words(started)
-    == ["chat", "unit leaves", "timers", "report", "report deadline"]
-    as "a camp starts with the leave's clean-up, then pulls the report and starts its deadline"
+    == ["chat", "unit leaves", "timers", "report deadline", "report"]
+    as "a camp starts with the leave's clean-up, then starts the report's deadline and pulls it"
   let assert Some(character.Pulling(request:, ..)) = camping.pulling
   let #(saving, asked) =
     steps(state: camping, rules:, messages: [
@@ -3947,10 +3947,10 @@ pub fn a_pull_starts_the_report_deadline_and_an_answer_cancels_it_test() -> Nil 
   assert outs
     == [
       character_rule.StartsSaveTimer,
-      ToUnit(unit_message.ReportNow(from: entered.character.address, request: 1)),
       character_rule.StartsReportDeadline(request: 1),
+      ToUnit(unit_message.ReportNow(from: entered.character.address, request: 1)),
     ]
-    as "a pull asks the unit and starts its deadline, after the next save's timer"
+    as "a pull starts its deadline, then asks the unit, after the next save's timer"
   let #(_, outs) =
     steps(state: pulling, rules:, messages: [
       character_message.Reported(

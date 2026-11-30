@@ -29,6 +29,7 @@ import genesis_prime/shared/class_resource
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
+import genesis_prime/shared/unit_carried
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/step.{
@@ -148,11 +149,11 @@ pub fn link_settings(settings settings: Settings) -> game_link.Settings {
 /// sequence number of the last 0x637 accepted and told, so a creature never takes a move of an
 /// earlier stay for a newer one (genesis_prime/world_map/creature_fight); the number of the
 /// last report the unit gave the character, so a report of an earlier stay is never above a
-/// newer one (genesis_prime/shared/unit_report); and the kinds of movement command already named
-/// in a log line as not relayed to other players.
-pub type Carried {
-  Carried(move_seq: Int, report_seq: Int, unrelayed_logged: Set(Int))
-}
+/// newer one (genesis_prime/shared/unit_report); the kinds of movement command already named
+/// in a log line as not relayed to other players; and whether the player was moving, which a join
+/// from inside the world keeps. The unit gives them in its last message (`UnitEnded`).
+pub type Carried =
+  unit_carried.Carried
 
 /// What an accepted connection keeps.
 pub type Session {
@@ -256,6 +257,24 @@ pub const quest_deadline_timer = TimerId(11)
 /// The timer that fires when the earliest moment a held timed item runs out comes, while the
 /// player is in the world (genesis_prime/shared/item_expiry `next_deadline`).
 pub const item_expiry_timer = TimerId(13)
+
+/// The first timer number of the report deadlines, above every number the connection's own timers
+/// and the unit's families use.
+const report_deadline_base = 2_000_000_000
+
+/// The timer of the deadline of the pull numbered `request`.
+pub fn report_deadline_timer(request request: Int) -> TimerId {
+  TimerId(report_deadline_base + request)
+}
+
+/// The pull a report deadline timer is for, when `timer` is one.
+pub fn report_deadline_of(timer timer: TimerId) -> Result(Int, Nil) {
+  let TimerId(number) = timer
+  case number >= report_deadline_base {
+    True -> Ok(number - report_deadline_base)
+    False -> Error(Nil)
+  }
+}
 
 /// The timers the player's stay in the world runs, which the claim made again and the leaving
 /// of the world cancel and the claim starts again.
@@ -635,8 +654,12 @@ pub fn saving(
       now:,
       message: character_message.Save(then:),
     )
-  let assert [character_rule.ToUnit(unit_message.ReportNow(request:, ..))] =
-    pulled
+  // The unit is part of this process, so the report is taken at once and the pull's deadline
+  // is never started.
+  let assert [
+    character_rule.StartsReportDeadline(..),
+    character_rule.ToUnit(unit_message.ReportNow(request:, ..)),
+  ] = pulled
     as "a save pulls one report"
   let #(entered, report) = unit_state.reported(entered:)
   let #(state, saved) =
@@ -650,7 +673,10 @@ pub fn saving(
         report:,
       ),
     )
-  let assert [character_rule.Ask(request: asked, ..)] = saved
+  let assert [
+    character_rule.CancelsReportDeadline(..),
+    character_rule.Ask(request: asked, ..),
+  ] = saved
     as "the report that answers the pull is saved"
   asking_character(
     session:,
@@ -867,16 +893,6 @@ pub fn character_of(status: Status) -> Option(character.State) {
 }
 
 /// The session carrying the counters of `unit`, which leaves its stay.
-pub fn carrying(
-  session session: Session,
-  unit unit: unit_state.State,
-) -> Session {
-  Session(
-    ..session,
-    carried: Carried(
-      move_seq: unit.move_seq,
-      report_seq: unit.report_seq,
-      unrelayed_logged: unit.unrelayed_logged,
-    ),
-  )
+pub fn carrying(session session: Session, carried carried: Carried) -> Session {
+  Session(..session, carried:)
 }

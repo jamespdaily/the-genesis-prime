@@ -3233,8 +3233,9 @@ fn pull(
           superseded,
           before,
           [
-            ToUnit(unit_message.ReportNow(from: state.address, request:)),
+            // The deadline starts before the question: an answer taken at once cancels it.
             StartsReportDeadline(request:),
+            ToUnit(unit_message.ReportNow(from: state.address, request:)),
           ],
         ]),
       )

@@ -90,6 +90,7 @@ import genesis_prime/shared/after_save.{Camped, Leaving, Playing}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item_expiry
 import genesis_prime/shared/top_zone
+import genesis_prime/shared/unit_carried
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome, type WatchId,
   LogWarning, Unwatch,
@@ -100,8 +101,6 @@ import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/start as unit_start
-import genesis_prime/unit/state as unit_state
-import genesis_prime/unit/take as unit_take
 import gleam/list
 import gleam/option.{type Option}
 
@@ -289,14 +288,11 @@ pub fn item_expiry_due(
   now now: Now,
 ) -> exchange.Handled(Session) {
   case connection_state.in_the_world(session.status) {
-    option.Some(#(_, _, entered)) ->
+    option.Some(_) ->
       connection_character.taken(
         session:,
         now:,
-        message: character_message.Expiring(facts: unit_state.facts_of(
-          entered:,
-          now:,
-        )),
+        message: character_message.Fired(trigger: character_message.ItemExpiry),
       )
     option.None -> outside_the_world(session:, now:)
   }
@@ -312,9 +308,13 @@ pub fn paused(
 ) -> exchange.Handled(Session) {
   case connection_state.in_the_world(session.status) {
     option.Some(_) if !session.paused ->
-      Continue(
-        Session(..session, paused: True),
-        connection_state.stay_timers_cancelled(),
+      connection_character.taken(
+        session: Session(..session, paused: True),
+        now:,
+        message: character_message.Pause,
+      )
+      |> client_connection.prepended(
+        effects: connection_state.stay_timers_cancelled(),
       )
     // The character left the world before the pause came: the link's legal order.
     option.None if session.status == NotPlaying -> Continue(session, [])
@@ -382,8 +382,13 @@ fn resumed(
   now now: Now,
   character character: character.State,
 ) -> exchange.Handled(Session) {
-  connection_effects.carry_out(
+  use session <- client_connection.then(connection_character.taken(
     session: Session(..session, paused: False),
+    now:,
+    message: character_message.Resume,
+  ))
+  connection_effects.carry_out(
+    session:,
     now:,
     effects: [StartsSaveTimer],
     written: [],
@@ -439,7 +444,7 @@ fn in_world_status(session session: Session, holder holder: Holder) -> Status {
 pub fn leaving_to(
   session session: Session,
   now now: Now,
-  entered entered: unit_state.State,
+  entered entered: unit_host.Unit,
   place place: Place,
   health health: Option(Int),
   told told: Option(String),
@@ -503,7 +508,7 @@ fn unit_ended(
   now now: Now,
   holder holder: Holder,
   character character: character.State,
-  entered entered: unit_state.State,
+  entered entered: unit_host.Unit,
   before before: List(Effect(ConnectionEffect(Request))),
 ) -> exchange.Handled(Session) {
   case character.leaving {
@@ -512,16 +517,20 @@ fn unit_ended(
       let before =
         list.append(before, [Unwatch(watch: connection_state.map_watch)])
       let #(ended, outs) =
-        unit_take.take(
+        unit_host.take(
           state: entered,
           rules: unit_host.rules(session:),
           now:,
           input: unit_message.Left,
         )
-      let message = case outs {
-        [unit_out.ToCharacter(message:)] -> message
+      let #(message, carried) = case outs {
+        [
+          unit_out.ToCharacter(
+            message: character_message.UnitEnded(carried:, ..) as message,
+          ),
+        ] -> #(message, carried)
         [] | [_, ..] ->
-          panic as "the unit that ended tells the character it ended, and nothing else"
+          panic as "the unit that ended tells the character it ended with its last message, which carries what the next stay goes on from, and nothing else"
       }
       case
         connection_character.step_message(
@@ -540,7 +549,7 @@ fn unit_ended(
             now:,
             holder:,
             character:,
-            entered:,
+            carried:,
             place:,
             health:,
             told:,
@@ -563,7 +572,7 @@ fn rejoin(
   now now: Now,
   holder holder: Holder,
   character character: character.State,
-  entered entered: unit_state.State,
+  carried carried: unit_carried.Carried,
   place place: Place,
   health health: Option(Int),
   told told: Option(String),
@@ -572,7 +581,7 @@ fn rejoin(
   let #(entry, effects) =
     world_entry.rejoining(
       character:,
-      moving: movement.is_moving(state: entered.movement),
+      moving: carried.moving,
       place:,
       health:,
       told:,
@@ -581,7 +590,7 @@ fn rejoin(
       visibility: session.settings.visibility,
     )
   connection_entry.entering_world(
-    session: connection_state.carrying(session:, unit: entered),
+    session: connection_state.carrying(session:, carried:),
     now:,
     holder:,
     entry:,
@@ -866,6 +875,7 @@ fn in_the_world(
         written: [],
       )
       |> then_character(now:, outs: [
+        character_rule.ToLink(link_message.UnitNamed(unit: placement.address)),
         character_rule.ToUnit(unit_message.Begin(
           from: character.address,
           block:,

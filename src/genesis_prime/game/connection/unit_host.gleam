@@ -24,19 +24,59 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
 import genesis_prime/connection/exchange.{Continue} as connection_exchange
+import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/objective
 import genesis_prime/game/tell_route
+import genesis_prime/shared/unit_carried
+import genesis_prime/shared/unit_facts
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, CancelTimer, OwnEffect,
   StartTimer,
 }
 import genesis_prime/unit/exchange.{type Request}
+import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/take as unit_take
 import gleam/option.{None, Some}
 import gleam/result
+
+/// The unit as the host holds it: a value the host passes on and reads through this module, so the
+/// unit can become a process of its own without a decision of the host changing.
+pub type Unit =
+  unit_state.State
+
+/// The unit after `input`, and what it does, in order (genesis_prime/unit/take).
+pub fn take(
+  state state: Unit,
+  rules rules: UnitRules,
+  now now: Now,
+  input input: unit_message.Input,
+) -> #(Unit, List(Out)) {
+  unit_take.take(state:, rules:, now:, input:)
+}
+
+/// What the character's rules read of the unit at `now` (genesis_prime/unit/state `facts_of`).
+pub fn facts_of(entered entered: Unit, now now: Now) -> unit_facts.Facts {
+  unit_state.facts_of(entered:, now:)
+}
+
+/// What the unit leaves for the next stay (genesis_prime/unit/state `carried`).
+pub fn counters(entered entered: Unit) -> unit_carried.Carried {
+  unit_state.carried(entered:)
+}
+
+/// The unit with the cast state the creatures were last told of (`creatures_settled`).
+pub fn with_cast(entered entered: Unit, cast cast: cast_state.State) -> Unit {
+  unit_state.State(..entered, cast:)
+}
+
+/// The unit with no landing kept, as a development command's move clears it.
+pub fn without_landing(entered entered: Unit) -> Unit {
+  unit_state.State(..entered, departing: None)
+}
 
 /// What the unit's rules read of the connection's settings.
 pub fn rules(session session: Session) -> UnitRules {
