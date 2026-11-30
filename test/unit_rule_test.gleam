@@ -46,6 +46,7 @@ import gleam/set
 import owned_test
 import player_life_support
 import projector_support
+import server_proxy_support
 import world_entry_support
 import zone_welcome_support
 
@@ -244,6 +245,8 @@ fn unit_rules() -> rules.UnitRules {
     tables: character_tables.shared(),
     zone_welcomes: zone_welcome_support.none(),
     projector_landings: projector_support.landings(),
+    server_proxies: server_proxy_support.none(),
+    visibility: dict.new(),
   )
 }
 

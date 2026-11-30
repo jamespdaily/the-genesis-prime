@@ -77,7 +77,6 @@
 ////   frames it takes and everything else), and the casts it ends are written after what
 ////   the input wrote itself.
 
-import genesis_prime/client_connection
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/ability_book
 import genesis_prime/game/cast
@@ -98,14 +97,13 @@ import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/connection/state.{type Session, Session} as connection_state
-import genesis_prime/game/connection/unit_host
+import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/heal_split
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
 import genesis_prime/game/item_use
-import genesis_prime/link/exchange.{type Request, Continue}
+import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
 import genesis_prime/shared/activate
@@ -147,10 +145,7 @@ import genesis_prime/shared/strike_tell.{
 }
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_state as held_unit_state
-import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type Now, type TimerId, CancelTimer,
-  LogWarning, OwnEffect, StartTimer,
-}
+import genesis_prime/step.{type Now, type TimerId, LogWarning}
 import genesis_prime/table/creature2
 import genesis_prime/table/eldan_augmentation
 import genesis_prime/table/id.{
@@ -158,8 +153,12 @@ import genesis_prime/table/id.{
 }
 import genesis_prime/table/item2
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules} as unit_rules
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/world_map/spawn_id.{type SpawnId}
+import genesis_prime/world_map/unit_address
 import gleam/bit_array
 import gleam/bool
 import gleam/dict
@@ -175,30 +174,30 @@ import gleam/result
 /// (`caster_of`), and the unit a press names is judged from the player's picture
 /// (`activate_target`).
 pub fn cast_message(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   asked asked: intent_unit.Cast,
-) -> exchange.Handled(Session) {
-  let WorldCast(caster:, target_of:, ..) = world_cast(session:, now:, entered:)
+) -> #(unit_state.State, List(Out)) {
+  let WorldCast(caster:, target_of:, ..) = world_cast(rules:, now:, entered:)
   case
     cast.take(
       cast: entered.cast,
       asked:,
       caster:,
-      plans: connection_state.held_plans_of(session:, entered:),
+      plans: unit_rules.held_plans(rules:, entered:),
       target_of:,
       now:,
     )
   {
     Ok(#(updated, effects)) ->
-      carry_cast(session: with_cast(session:, cast: updated), now:, effects:)
-    Error(refusal) ->
-      connection_state.end_for(
-        session:,
+      cast_effects(
+        entered: with_cast(entered:, cast: updated),
+        rules:,
         now:,
-        text: cast_frame.describe(refusal),
+        effects:,
       )
+    Error(refusal) -> #(entered, [out.End(text: cast_frame.describe(refusal))])
   }
 }
 
@@ -206,32 +205,32 @@ pub fn cast_message(
 /// cast rule decides what the unit is to the player from the picture (`activate_target`),
 /// refuses or starts the activate cast, and a refusal of the frame ends the connection.
 pub fn activate_message(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   press press: CastActivate,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   let WorldCast(caster:, caster_radius:, target_of:) =
-    world_cast(session:, now:, entered:)
+    world_cast(rules:, now:, entered:)
   case
     cast.activate(
       cast: entered.cast,
       press:,
       caster:,
-      activations: connection_state.activations_of(session:),
+      activations: unit_rules.activations(rules:),
       target_of:,
       caster_radius:,
       now:,
     )
   {
     Ok(#(updated, effects)) ->
-      carry_cast(session: with_cast(session:, cast: updated), now:, effects:)
-    Error(refusal) ->
-      connection_state.end_for(
-        session:,
+      cast_effects(
+        entered: with_cast(entered:, cast: updated),
+        rules:,
         now:,
-        text: cast_frame.describe(refusal),
+        effects:,
       )
+    Error(refusal) -> #(entered, [out.End(text: cast_frame.describe(refusal))])
   }
 }
 
@@ -242,14 +241,14 @@ pub fn activate_message(
 /// connection counts at its go as an activate cast's is counted. A refusal of the frame ends
 /// the connection.
 pub fn item_use_message(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   press press: item_use_message.ItemUse,
-) -> exchange.Handled(Session) {
-  let tables = session.settings.tables
+) -> #(unit_state.State, List(Out)) {
+  let tables = rules.tables
   let WorldCast(caster:, caster_radius:, target_of:) =
-    world_cast(session:, now:, entered:)
+    world_cast(rules:, now:, entered:)
   case
     cast.use_item(
       cast: entered.cast,
@@ -283,8 +282,8 @@ pub fn item_use_message(
           prerequisite:,
         )
       },
-      activations: connection_state.activations_of(session:),
-      shortcuts: connection_state.shortcut_spells_of(session:),
+      activations: unit_rules.activations(rules:),
+      shortcuts: unit_rules.shortcut_spells(rules:),
       item_cast_of: fn(item) {
         cast_state.Item(
           item_level: passed_in_value.level_of_item(tables:, item2_id: item),
@@ -300,22 +299,24 @@ pub fn item_use_message(
     )
   {
     Ok(cast_state.Frames(cast: updated, effects:)) ->
-      carry_cast(session: with_cast(session:, cast: updated), now:, effects:)
+      cast_effects(
+        entered: with_cast(entered:, cast: updated),
+        rules:,
+        now:,
+        effects:,
+      )
     Ok(cast_state.Started(press:, start:)) ->
       connection_item_spend.pressed(
-        session:,
-        now:,
         entered:,
+        rules:,
+        now:,
         press:,
         start:,
-        release: cast_effects,
+        release: fn(entered, effects) {
+          cast_effects(entered:, rules:, now:, effects:)
+        },
       )
-    Error(refusal) ->
-      connection_state.end_for(
-        session:,
-        now:,
-        text: cast_frame.describe(refusal),
-      )
+    Error(refusal) -> #(entered, [out.End(text: cast_frame.describe(refusal))])
   }
 }
 
@@ -325,22 +326,22 @@ pub fn item_use_message(
 /// `shown.in_group`), and starts the cast, whose first go the connection counts for the
 /// objectives (`cast.ShortcutCast`). A refusal of the frame ends the connection.
 pub fn shortcut_message(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   press press: CastObjectiveAbility,
-) -> exchange.Handled(Session) {
-  let tables = session.settings.tables
+) -> #(unit_state.State, List(Out)) {
+  let tables = rules.tables
   let WorldCast(caster:, caster_radius:, target_of:) =
-    world_cast(session:, now:, entered:)
+    world_cast(rules:, now:, entered:)
   case
     cast.shortcut(
       cast: entered.cast,
       press:,
       caster:,
-      shortcuts: connection_state.shortcut_spells_of(session:),
+      shortcuts: unit_rules.shortcut_spells(rules:),
       held: entered.copies.quests.held_buttons,
-      activations: connection_state.activations_of(session:),
+      activations: unit_rules.activations(rules:),
       target_of:,
       in_cast_group: fn(group, unit_id) {
         shown.in_group(tables:, picture: entered.shown, group:, unit_id:)
@@ -350,13 +351,13 @@ pub fn shortcut_message(
     )
   {
     Ok(#(updated, effects)) ->
-      carry_cast(session: with_cast(session:, cast: updated), now:, effects:)
-    Error(refusal) ->
-      connection_state.end_for(
-        session:,
+      cast_effects(
+        entered: with_cast(entered:, cast: updated),
+        rules:,
         now:,
-        text: cast_frame.describe(refusal),
+        effects:,
       )
+    Error(refusal) -> #(entered, [out.End(text: cast_frame.describe(refusal))])
   }
 }
 
@@ -371,11 +372,11 @@ type WorldCast {
 }
 
 fn world_cast(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
 ) -> WorldCast {
-  let tables = session.settings.tables
+  let tables = rules.tables
   let caster = caster_of(tables:, entered:)
   // The player's Race row is in the tables (the load fails otherwise), so a missing one
   // crashes.
@@ -399,7 +400,7 @@ fn world_cast(
       now_ms: now.monotonic_ms,
       link_of: link_of(
         tables:,
-        activations: connection_state.activations_of(session:),
+        activations: unit_rules.activations(rules:),
         state: entered.cast,
         caster:,
       ),
@@ -413,14 +414,14 @@ fn world_cast(
 /// unit counts for an open objective (`objective.use_targets`); the caller that holds the
 /// quest log builds it.
 pub fn activate_unit_message(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   activation activation: ClientActivateUnit,
   use_targets use_targets: fn(target_group.Unit, Int, objective.SpawnedUnit) ->
     Bool,
-) -> exchange.Handled(Session) {
-  let tables = session.settings.tables
+) -> #(unit_state.State, List(Out)) {
+  let tables = rules.tables
   let caster = caster_of(tables:, entered:)
   // The player's Race row is in the tables (the load fails otherwise), so a missing one
   // crashes.
@@ -432,14 +433,14 @@ pub fn activate_unit_message(
       cast: entered.cast,
       used: activation,
       caster:,
-      activations: connection_state.activations_of(session:),
+      activations: unit_rules.activations(rules:),
       unit_of: used_unit(
         tables:,
         picture: entered.shown,
         use_targets:,
         link_of: link_of(
           tables:,
-          activations: connection_state.activations_of(session:),
+          activations: unit_rules.activations(rules:),
           state: entered.cast,
           caster:,
         ),
@@ -447,7 +448,7 @@ pub fn activate_unit_message(
       ),
       caster_radius:,
     )
-  carry_cast(session:, now:, effects:)
+  cast_effects(entered:, rules:, now:, effects:)
 }
 
 /// What the creature or object a 0xb3 names is to the player, from the units the client
@@ -577,31 +578,30 @@ fn link_of(
 /// The player placed at the landing of the projector `creature_id` after its cast went, and what
 /// is written for it (genesis_prime/game/connection/projector).
 fn projector_moved(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   creature_id creature_id: Creature2Id,
   link link: activate.Link,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-    connection_projector.moved(entered:, rules:, now:, creature_id:, link:)
-  })
+) -> #(unit_state.State, List(Out)) {
+  connection_projector.moved(entered:, rules:, now:, creature_id:, link:)
 }
 
 /// Whether the player's quest log opens the link of the creature a go used, as the press
 /// saw it (`link_of`).
 fn projector_link(
-  session session: Session,
+  rules rules: UnitRules,
   entered entered: unit_state.State,
   target target: target_group.Unit,
   unit_id unit_id: Int,
   checklist_index checklist_index: Int,
 ) -> activate.Link {
-  let tables = session.settings.tables
+  let tables = rules.tables
   case creature2.get(tables:, id: target.creature_id) {
     Ok(row) ->
       link_of(
         tables:,
-        activations: connection_state.activations_of(session:),
+        activations: unit_rules.activations(rules:),
         state: entered.cast,
         caster: caster_of(tables:, entered:),
       )(unit_id, row, checklist_index)
@@ -734,188 +734,141 @@ fn usable(
 /// the cast rule's `went`; an answer for a round that is closed is dropped
 /// (genesis_prime/game/strike).
 pub fn target_taken(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   answered answered: Answered,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   let #(updated, effects) =
     strike.answered(strike: entered.strike, answer: answered, now:)
-  round_carried(session:, now:, updated:, effects:)
+  round_carried(entered:, rules:, now:, updated:, effects:)
 }
 
 /// A healed player's answer to a heal this player told in this stay (`stay_sent`): filed
 /// as a creature's is, so the round that closes is the cast rule's `went`
 /// (genesis_prime/game/strike `player_answered`).
 pub fn player_taken(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   answered answered: PlayerAnswered,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   let #(updated, effects) =
     strike.player_answered(strike: entered.strike, answer: answered, now:)
-  round_carried(session:, now:, updated:, effects:)
+  round_carried(entered:, rules:, now:, updated:, effects:)
 }
 
 /// The events of a blow on the ally `event.unit_id` that its connection told this caster
 /// (`PlayerTell.Event`): they are pending as events of that ally, and the pass that draws and
 /// fires follows (`raised`), so the entries the cast holds on that ally take their chance words
-/// from this connection's seed. A tell for a stay this connection has left is dropped by the stay
-/// fence (`connection.stay_sent`), and one for an ally no entry is held on draws and fires nothing.
+/// from the unit's own stream. A tell for a stay this unit has left is dropped by the stay
+/// fence (`connection.stay_sent`), and one for an ally no entry is held on draws and fires
+/// nothing.
 pub fn ally_event_taken(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   event event: PlayerEvent,
-) -> exchange.Handled(Session) {
-  let #(session, fired) =
-    raised(
-      session: with_cast(
-        session:,
-        cast: cast.ally_events_raised(
-          cast: entered.cast,
-          unit_id: event.unit_id,
-          events: event.events,
-        ),
+) -> #(unit_state.State, List(Out)) {
+  raised(
+    entered: with_cast(
+      entered:,
+      cast: cast.ally_events_raised(
+        cast: entered.cast,
+        unit_id: event.unit_id,
+        events: event.events,
       ),
-      now:,
-    )
-  Continue(session, fired)
+    ),
+    rules:,
+    now:,
+  )
 }
 
 /// The strike state an answer left and the effects it asked for, carried out in order.
 fn round_carried(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   updated updated: strike.State,
   effects effects: List(strike.Effect),
-) -> exchange.Handled(Session) {
-  let #(session, written) =
-    carry_strike(
-      session: with_strike(session:, strike: updated),
-      now:,
-      effects:,
-    )
-  Continue(session, written)
+) -> #(unit_state.State, List(Out)) {
+  carry_strike(
+    entered: with_strike(entered:, strike: updated),
+    rules:,
+    now:,
+    effects:,
+  )
 }
 
 /// The strike timer fired: the rounds whose deadline has passed close with the
 /// units that answered (genesis_prime/game/strike `timer_fired`).
 pub fn strike_due(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
-) -> exchange.Handled(Session) {
-  case connection_state.held_in_the_world(session) {
-    None -> Continue(session, [])
-    Some(#(_, entered)) -> {
-      let #(updated, effects) = strike.timer_fired(strike: entered.strike, now:)
-      let #(session, written) =
-        carry_strike(
-          session: with_strike(session:, strike: updated),
-          now:,
-          effects:,
-        )
-      Continue(session, written)
-    }
-  }
+) -> #(unit_state.State, List(Out)) {
+  let #(updated, effects) = strike.timer_fired(strike: entered.strike, now:)
+  carry_strike(
+    entered: with_strike(entered:, strike: updated),
+    rules:,
+    now:,
+    effects:,
+  )
 }
 
 /// A timer of the player's cast rule fired: its go, child cast or held press.
-/// With no player in the world to take it, it is dropped.
 pub fn cast_due(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   timer timer: TimerId,
-) -> exchange.Handled(Session) {
-  case connection_state.held_in_the_world(session) {
-    None -> Continue(session, [])
-    Some(#(_, entered)) -> {
-      let #(updated, effects) =
-        cast.timer_fired(
-          cast: entered.cast,
-          timer:,
-          caster: caster_of(tables: session.settings.tables, entered:),
-          now:,
-        )
-      carry_cast(session: with_cast(session:, cast: updated), now:, effects:)
-    }
-  }
+) -> #(unit_state.State, List(Out)) {
+  let #(updated, effects) =
+    cast.timer_fired(
+      cast: entered.cast,
+      timer:,
+      caster: caster_of(tables: rules.tables, entered:),
+      now:,
+    )
+  cast_effects(
+    entered: with_cast(entered:, cast: updated),
+    rules:,
+    now:,
+    effects:,
+  )
 }
 
-/// What an input decided, with the casts whose persistence stopped holding ended after
-/// the input's own effects (genesis_prime/game/cast `persisted`). It runs at the end of
-/// each input of a player in the world that goes on: with no player in the world, or no
-/// cast whose spell has a persistence column, it changes nothing. The input's effects
-/// come first, as the server writes them in order.
+/// What an input decided, with the casts whose persistence stopped holding ended after the
+/// input's own effects (genesis_prime/game/cast `persisted`). With no cast whose spell has a
+/// persistence column it changes nothing and draws nothing.
 pub fn persisted(
-  handled handled: exchange.Handled(Session),
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
-) -> exchange.Handled(Session) {
-  case handled {
-    Continue(session:, effects:) ->
-      case connection_state.held_in_the_world(session) {
-        Some(#(_, entered)) ->
-          case cast_persist.persists(cast: entered.cast) {
-            False -> handled
-            True -> {
-              let #(updated, ended) =
-                cast.persisted(
-                  cast: entered.cast,
-                  caster: caster_of(tables: session.settings.tables, entered:),
-                  now:,
-                )
-              let #(session, written) =
-                cast_effects(
-                  session: with_cast(session:, cast: updated),
-                  now:,
-                  effects: ended,
-                )
-              Continue(session, list.append(effects, written))
-            }
-          }
-        None -> handled
-      }
-    exchange.Asking(..) | exchange.Done(..) -> handled
-  }
-}
-
-/// What an input decided, with each creature told what the player's casts now hold on it
-/// (`creature_view.compared`) after the input's own effects. It runs at the end of each
-/// input of a player in the world that goes on, an ask's status included (an input held or
-/// dropped while an ask is out), and keeps the compare's record in whatever status the player
-/// is held in, so a change is told once: the answer's handler reads the record back from the
-/// status. An input that ends in an ask is told at the end of the next input that goes on,
-/// the compare being against what each creature was told.
-pub fn creatures_told(
-  handled handled: exchange.Handled(Session),
-) -> exchange.Handled(Session) {
-  case handled {
-    Continue(session:, effects:) ->
-      case connection_state.entered_of(session.status) {
-        Some(entered) -> {
-          let #(compared, told) = creatures_settled(entered:)
-          Continue(
-            connection_state.with_entered_in_any_status(
-              session:,
-              change: fn(entered) {
-                unit_state.State(..entered, cast: compared)
-              },
-            ),
-            list.append(effects, told),
-          )
-        }
-        None -> handled
-      }
-    exchange.Asking(..) | exchange.Done(..) -> handled
-  }
+) -> #(unit_state.State, List(Out)) {
+  use <- bool.guard(
+    when: !cast_persist.persists(cast: entered.cast),
+    return: #(entered, []),
+  )
+  let #(updated, ended) =
+    cast.persisted(
+      cast: entered.cast,
+      caster: caster_of(tables: rules.tables, entered:),
+      now:,
+    )
+  cast_effects(
+    entered: with_cast(entered:, cast: updated),
+    rules:,
+    now:,
+    effects: ended,
+  )
 }
 
 /// The player's cast state compared against what the creatures were told
 /// (`creature_view.compared`), and the tell of each change.
 pub fn creatures_settled(
   entered entered: unit_state.State,
-) -> #(cast_state.State, List(Effect(ConnectionEffect(Request)))) {
+) -> #(cast_state.State, List(Out)) {
   let #(compared, changes) =
     creature_view.compared(cast: entered.cast, caster_unit_id: entered.unit_id)
   #(
@@ -923,14 +876,14 @@ pub fn creatures_settled(
     list.map(changes, fn(change) {
       case change {
         creature_view.ViewSet(unit_id:, life:, view:) ->
-          connection_state.tells_the_creature(
+          tell_creature(
             entered:,
             unit_id:,
             life:,
             payload: map_message.CastViewSet(view:),
           )
         creature_view.ViewEnds(unit_id:, life:, cast_id:) ->
-          connection_state.tells_the_creature(
+          tell_creature(
             entered:,
             unit_id:,
             life:,
@@ -1016,14 +969,12 @@ fn stats_of(
   )
 }
 
-/// The session with the player's cast state replaced.
+/// The unit with its cast state replaced.
 pub fn with_cast(
-  session session: Session,
+  entered entered: unit_state.State,
   cast cast: cast_state.State,
-) -> Session {
-  connection_state.with_entered(session:, change: fn(entered) {
-    unit_state.State(..entered, cast:)
-  })
+) -> unit_state.State {
+  unit_state.State(..entered, cast:)
 }
 
 /// The spell the player's standing casts should hold from the loadout's innate passive, as
@@ -1176,41 +1127,27 @@ pub fn wanted_of(
 /// spell no longer wanted (`cast.standing_changed`), and its effects are carried out as any
 /// cast's are.
 pub fn standing_changed(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  let assert Some(entered) = connection_state.entered_of(session.status)
-    as "the standing spells change while the connection holds a player"
+) -> #(unit_state.State, List(Out)) {
   let wanted =
-    wanted_of(
-      entered:,
-      tables: session.settings.tables,
-      plans: connection_state.plans_of(session:),
-    )
+    wanted_of(entered:, tables: rules.tables, plans: unit_rules.plans(rules:))
   let #(logged, unbuilt) =
     cast.standing_unbuilt(cast: entered.cast, spell4_ids: wanted.left_out)
   let #(changed, decided) =
     cast.standing_changed(
       cast: logged,
-      caster: caster_of(tables: session.settings.tables, entered:),
+      caster: caster_of(tables: rules.tables, entered:),
       wanted: wanted.standing,
       now:,
     )
   cast_effects(
-    session: with_cast(session:, cast: changed),
+    entered: with_cast(entered:, cast: changed),
+    rules:,
     now:,
     effects: list.flatten([wanted.warnings, unbuilt, decided]),
   )
-}
-
-/// What the cast rule decided, carried out in order.
-fn carry_cast(
-  session session: Session,
-  now now: Now,
-  effects effects: List(cast_state.Effect),
-) -> exchange.Handled(Session) {
-  let #(session, written) = cast_effects(session:, now:, effects:)
-  Continue(session, written)
 }
 
 /// The unit a go's use counts for, with its checklist index and the shown unit: a creature
@@ -1345,20 +1282,19 @@ fn advance_event(
   }
 }
 
-/// The connection's effects for what the cast rule decided, with the session as
-/// they leave it: a write, a tell of news to a viewer in the run of the player's
-/// map, a timer or a log line, a stealth change written to the player, told to its
-/// viewers and last to the player's map, a press's costs paid from the class resource and a
-/// go's gains given to it (genesis_prime/game/connection/resource), and a go asked,
-/// which selects and strikes its targets
-/// (`strike_begins`). A tell with no player in the world is dropped.
+/// What the unit does for what the cast rule decided, in order: a write, a tell of news to a
+/// viewer in the run of the player's map, a timer or a log line, a stealth change written to the
+/// player, told to its viewers and last to the player's map, a press's costs paid from the class
+/// resource and a go's gains given to it (genesis_prime/game/connection/resource), and a go
+/// asked, which selects and strikes its targets (`strike_begins`).
 pub fn cast_effects(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   effects effects: List(cast_state.Effect),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  carried_out(session:, now:, effects:)
-  |> procs_fired(now:)
+) -> #(unit_state.State, List(Out)) {
+  carried_out(entered:, rules:, now:, effects:)
+  |> procs_fired(rules:, now:)
 }
 
 /// The held procs fire for the events raised outside a cast rule's step: a change of the
@@ -1366,353 +1302,276 @@ pub fn cast_effects(
 /// (`moved`), already pending in the player's cast state. With nothing pending it draws
 /// nothing.
 pub fn raised(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  procs_fired(done: #(session, []), now:)
+) -> #(unit_state.State, List(Out)) {
+  procs_fired(done: #(entered, []), rules:, now:)
 }
 
 /// The held procs fire for a start of moving: the player's movement is not moving in `from`,
-/// the movement before a message of the client's, and is moving in the session now
+/// the movement before a message of the client's, and is moving in the unit now
 /// (`movement.started_moving`). Nothing is raised, and nothing drawn, when it is not.
 pub fn moved(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   from from: movement.State,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.entered_of(session.status) {
-    Some(entered) ->
-      case movement.started_moving(from:, to: entered.movement) {
-        True ->
-          raised(
-            session: with_cast(
-              session:,
-              cast: cast.raised(cast: entered.cast, facts: [
-                cast_state.StartedMoving,
-              ]),
-            ),
-            now:,
-          )
-        False -> #(session, [])
-      }
-    None -> #(session, [])
-  }
+) -> #(unit_state.State, List(Out)) {
+  use <- bool.guard(
+    when: !movement.started_moving(from:, to: entered.movement),
+    return: #(entered, []),
+  )
+  raised(
+    entered: with_cast(
+      entered:,
+      cast: cast.raised(cast: entered.cast, facts: [cast_state.StartedMoving]),
+    ),
+    rules:,
+    now:,
+  )
 }
 
 /// What the move `moved` of an activation writes first: its 0x83c stops the cast the activation
 /// made (`opcode.0x83c`), so that cast's end (`cast.activation_stopped`) is carried out before the
 /// move's frames. Nothing when the activation moved no one or made no cast.
 fn stopped_by_move(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   cast_id cast_id: Option(Int),
-  moved moved: List(Effect(ConnectionEffect(Request))),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case moved, cast_id, connection_state.entered_of(session.status) {
-    [_, ..], Some(cast_id), Some(entered) -> {
+  moved moved: List(Out),
+) -> #(unit_state.State, List(Out)) {
+  case moved, cast_id {
+    [_, ..], Some(cast_id) -> {
       let #(stopped, effects) =
         cast.activation_stopped(cast: entered.cast, cast_id:)
-      carried_out(session: with_cast(session:, cast: stopped), now:, effects:)
+      carried_out(
+        entered: with_cast(entered:, cast: stopped),
+        rules:,
+        now:,
+        effects:,
+      )
     }
-    [], _, _ | _, None, _ | _, _, None -> #(session, [])
+    [], _ | _, None -> #(entered, [])
   }
 }
 
 /// The player's current cast stopped by a placement the server made, as the client's 0x83c
 /// stops it (`cast.stopped_by_placement`): the cast's end is written before the placement's
-/// frames. A player with no current cast, or none in the world, changes nothing.
+/// frames. A player with no current cast changes nothing.
 pub fn stopped_by_placement(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.entered_of(session.status) {
-    Some(entered) -> {
-      let #(stopped, effects) =
-        cast.stopped_by_placement(
-          cast: entered.cast,
-          caster: caster_of(tables: session.settings.tables, entered:),
-          now:,
-        )
-      cast_effects(session: with_cast(session:, cast: stopped), now:, effects:)
-    }
-    None -> #(session, [])
-  }
+) -> #(unit_state.State, List(Out)) {
+  let #(stopped, effects) =
+    cast.stopped_by_placement(
+      cast: entered.cast,
+      caster: caster_of(tables: rules.tables, entered:),
+      now:,
+    )
+  cast_effects(
+    entered: with_cast(entered:, cast: stopped),
+    rules:,
+    now:,
+    effects:,
+  )
 }
 
 /// The effects carried out in order, with no proc fired: a strike's own results are carried
 /// out inside the effect that asked for them, and the pending events wait for the input's
 /// effects to end (`cast_effects`).
 fn carried_out(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   effects effects: List(cast_state.Effect),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  list.fold(effects, #(session, []), fn(so_far, effect) {
-    let #(session, done) = so_far
-    let #(session, more) = case
-      effect,
-      connection_state.entered_of(session.status)
-    {
-      cast_state.Send(frame:), _ -> #(session, [
-        connection_state.to_client(session, frame),
-      ])
-      cast_state.Broadcast(news:), Some(entered) -> #(session, [
-        connection_state.broadcast(entered:, news:),
-      ])
-      cast_state.Broadcast(..), None -> #(session, [])
-      cast_state.StartTimer(timer:, after_ms:), _ -> #(session, [
-        OwnEffect(StartTimer(timer:, after_ms:)),
-      ])
-      cast_state.CancelTimer(timer:), _ -> #(session, [
-        OwnEffect(CancelTimer(timer:)),
-      ])
-      cast_state.Log(level:, text:), _ -> #(session, [
-        connection_state.log(session:, level:, text:),
-      ])
-      cast_state.Strike(asked:), Some(entered) ->
-        strike_begins(session:, now:, entered:, asked:)
-      cast_state.Strike(..), None -> #(session, [])
-      cast_state.TickStrike(asked:), Some(entered) ->
-        tick_strike_begins(session:, now:, entered:, asked:)
-      cast_state.TickStrike(..), None -> #(session, [])
-      cast_state.FindProxyTickUnits(asked:), Some(entered) ->
-        proxy_tick_units_found(session:, now:, entered:, asked:)
-      cast_state.FindProxyTickUnits(..), None -> #(session, [])
-      cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..),
-        Some(entered)
-      ->
-        // The go is raised even when the unit has left the picture or died, and a use
-        // of a creature the player no longer sees, or that died since the press, counts
-        // for no objective (`SetUnitDeathState` 0x14045e740 cancels the player's current
-        // cast that targets a unit when the unit's death state is set).
-        case
-          use_event(
-            tables: session.settings.tables,
-            entered:,
-            unit_id:,
-            alive_at_press:,
-            by_item:,
-          )
-        {
-          Ok(#(target, checklist_index, event)) -> {
-            // The projector's link is read before the count, which can close the
-            // objective it opens; the move follows the count's writes.
-            let link =
-              projector_link(
-                session:,
-                entered:,
-                target:,
-                unit_id:,
-                checklist_index:,
-              )
-            let #(session, counted) =
-              connection_objective.used(session:, now:, target:, event:)
-            let #(session, moved) =
-              projector_moved(
-                session:,
-                now:,
-                creature_id: target.creature_id,
-                link:,
-              )
-            let #(session, stopped) =
-              stopped_by_move(session:, now:, cast_id:, moved:)
-            #(session, list.flatten([counted, stopped, moved]))
-          }
-          Error(Nil) -> #(session, [])
+) -> #(unit_state.State, List(Out)) {
+  list.fold(effects, #(entered, []), fn(so_far, effect) {
+    let #(entered, done) = so_far
+    let #(entered, more) = effect_carried(entered:, rules:, now:, effect:)
+    #(entered, list.append(done, more))
+  })
+}
+
+/// One effect of the cast rule carried out on the unit as it is.
+fn effect_carried(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  effect effect: cast_state.Effect,
+) -> #(unit_state.State, List(Out)) {
+  let tables = rules.tables
+  case effect {
+    cast_state.Send(frame:) -> #(entered, [out.Write(frame:)])
+    cast_state.Broadcast(news:) -> #(entered, [broadcast(entered:, news:)])
+    cast_state.StartTimer(timer:, after_ms:) -> #(entered, [
+      out.StartTimer(timer:, after_ms:),
+    ])
+    cast_state.CancelTimer(timer:) -> #(entered, [out.CancelTimer(timer:)])
+    cast_state.Log(level:, text:) -> #(entered, [out.Log(level:, text:)])
+    cast_state.Strike(asked:) -> strike_begins(entered:, rules:, now:, asked:)
+    cast_state.TickStrike(asked:) ->
+      tick_strike_begins(entered:, rules:, now:, asked:)
+    cast_state.FindProxyTickUnits(asked:) ->
+      proxy_tick_units_found(entered:, rules:, now:, asked:)
+    cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->
+      // The go is raised even when the unit has left the picture or died, and a use
+      // of a creature the player no longer sees, or that died since the press, counts
+      // for no objective (`SetUnitDeathState` 0x14045e740 cancels the player's current
+      // cast that targets a unit when the unit's death state is set).
+      case use_event(tables:, entered:, unit_id:, alive_at_press:, by_item:) {
+        Ok(#(target, checklist_index, event)) -> {
+          // The projector's link is read before the count, which can close the
+          // objective it opens; the move follows the count's writes.
+          let link =
+            projector_link(
+              rules:,
+              entered:,
+              target:,
+              unit_id:,
+              checklist_index:,
+            )
+          let #(entered, counted) =
+            connection_objective.used(entered:, rules:, now:, target:, event:)
+          let #(entered, moved) =
+            projector_moved(
+              entered:,
+              rules:,
+              now:,
+              creature_id: target.creature_id,
+              link:,
+            )
+          let #(entered, stopped) =
+            stopped_by_move(entered:, rules:, now:, cast_id:, moved:)
+          #(entered, list.flatten([counted, stopped, moved]))
         }
-      cast_state.Activated(..), None -> #(session, [])
-      cast_state.ShortcutCast(spell4_id:, target:), Some(entered) ->
-        // A cast at a unit the player no longer sees, or that died since the press,
-        // counts for no objective, as a use does.
-        case
-          cast_event(
-            tables: session.settings.tables,
-            entered:,
-            spell4_id:,
-            target:,
-          )
-        {
-          Ok(event) -> connection_objective.counted(session:, now:, event:)
-          Error(Nil) -> #(session, [])
-        }
-      cast_state.ShortcutCast(..), None -> #(session, [])
-      cast_state.QuestAdvanced(advances:, with:), Some(entered) ->
-        connection_objective.advanced(
-          session:,
-          now:,
-          advances:,
-          with: advance_event(tables: session.settings.tables, entered:, with:),
-        )
-      cast_state.QuestAdvanced(..), None -> #(session, [])
-      cast_state.Pay(payments:), _ ->
-        unit_host.stepped(session:, now:, leaf: fn(entered, _) {
-          connection_resource.paid(entered:, payments:)
-        })
-      cast_state.Gain(gains:, fired:), _ ->
-        unit_host.stepped(session:, now:, leaf: fn(entered, _) {
-          connection_resource.gained(entered:, gains:, fired:)
-        })
-      cast_state.CasterChangeStarts(
+        Error(Nil) -> #(entered, [])
+      }
+    cast_state.ShortcutCast(spell4_id:, target:) ->
+      // A cast at a unit the player no longer sees, or that died since the press,
+      // counts for no objective, as a use does.
+      case cast_event(tables:, entered:, spell4_id:, target:) {
+        Ok(event) ->
+          connection_objective.counted(entered:, rules:, now:, event:)
+        Error(Nil) -> #(entered, [])
+      }
+    cast_state.QuestAdvanced(advances:, with:) ->
+      connection_objective.advanced(
+        entered:,
+        rules:,
+        now:,
+        advances:,
+        with: advance_event(tables:, entered:, with:),
+      )
+    cast_state.Pay(payments:) -> connection_resource.paid(entered:, payments:)
+    cast_state.Gain(gains:, fired:) ->
+      connection_resource.gained(entered:, gains:, fired:)
+    cast_state.CasterChangeStarts(
+      source:,
+      change: cast_state.HeldChange(change:),
+    ) ->
+      connection_landing.started(
+        entered:,
+        rules:,
+        now:,
         source:,
-        change: cast_state.HeldChange(change:),
-      ),
-        _
-      ->
-        unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-          connection_landing.started(
-            entered:,
-            rules:,
-            now:,
+        change: player_change.Applies(change:),
+      )
+    cast_state.CasterChangeStarts(change: cast_state.Heal(vital:, amount:), ..) ->
+      connection_healing.healed(entered:, rules:, now:, vital:, amount:)
+    cast_state.CasterChangeStarts(source:, change: cast_state.Look(disguise:)) ->
+      connection_look.started(entered:, source:, disguise:)
+    cast_state.CasterChangeEnds(source:) ->
+      connection_landing.ended(entered:, rules:, now:, source:)
+    cast_state.OtherPlayerChangeStarts(
+      address:,
+      source:,
+      change:,
+      sight:,
+      spell4_id:,
+      effect:,
+    ) -> #(entered, [
+      tell_landing(
+        entered:,
+        to: address.address,
+        landing: map_message.ChangeStart(
+          change: player_change.PlayerChangeStarts(
+            from: entered.address,
             source:,
-            change: player_change.Applies(change:),
-          )
-        })
-      cast_state.CasterChangeStarts(
-        change: cast_state.Heal(vital:, amount:),
-        ..,
-      ),
-        _
-      ->
-        unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-          connection_healing.healed(entered:, rules:, now:, vital:, amount:)
-        })
-      cast_state.CasterChangeStarts(source:, change: cast_state.Look(disguise:)),
-        _
-      ->
-        unit_host.stepped(session:, now:, leaf: fn(entered, _) {
-          connection_look.started(entered:, source:, disguise:)
-        })
-      cast_state.CasterChangeEnds(source:), _ ->
-        unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-          connection_landing.ended(entered:, rules:, now:, source:)
-        })
-      cast_state.OtherPlayerChangeStarts(
-        address:,
-        source:,
-        change:,
-        sight:,
-        spell4_id:,
-        effect:,
-      ),
-        Some(entered)
-      -> #(session, [
-        connection_state.tells_the_landing(
-          entered:,
-          to: address.address,
-          landing: map_message.ChangeStart(
-            change: player_change.PlayerChangeStarts(
-              from: entered.address,
-              source:,
-              change:,
-              sight:,
-              spell4_id:,
-              effect:,
-            ),
+            change:,
+            sight:,
+            spell4_id:,
+            effect:,
           ),
         ),
-      ])
-      cast_state.OtherPlayerChangeEnds(address:, source:), Some(entered) -> #(
-        session,
-        [
-          connection_state.tells_the_landing(
-            entered:,
-            to: address.address,
-            landing: map_message.ChangeEnd(
-              change: player_change.PlayerChangeEnds(
-                from: entered.address,
-                source:,
-              ),
-            ),
-          ),
-        ],
-      )
-      cast_state.OtherPlayerCastWent(address:, cast_id:), Some(entered) -> #(
-        session,
-        [
-          connection_state.tells_the_landing(
-            entered:,
-            to: address.address,
-            landing: map_message.CastWent(change: player_change.PlayerCastWent(
-              from: entered.address,
-              cast_id:,
-            )),
-          ),
-        ],
-      )
-      cast_state.OtherPlayerChangeStarts(..), None
-      | cast_state.OtherPlayerChangeEnds(..), None
-      | cast_state.OtherPlayerCastWent(..), None
-      -> #(session, [])
-      cast_state.StealthChanged(stealthed:), Some(entered) -> #(
-        session,
-        list.flatten([
-          [
-            connection_state.to_client(
-              session,
-              connection_frames.unit_stealth_frame(
-                unit_id: entered.unit_id,
-                stealthed:,
-              ),
-            ),
-          ],
-          [
-            connection_state.broadcast(
-              entered:,
-              news: unit_news.Stealth(stealthed:),
-            ),
-          ],
-          // The map keeps a stealthed player out of every creature's ring: the server's
-          // choice. Told last, after the owner's 0x8f5 and the viewers' news.
-          [
-            connection_state.tells_the_map(
-              entered:,
-              request: exchange.TellStealthChanged(
-                unit: entered.address,
-                stealthed:,
-              ),
-            ),
-          ],
-        ]),
-      )
-      cast_state.StealthChanged(..), None -> #(session, [])
-      cast_state.TargetChangeStarts(unit_id:, life:, source:, modifier:),
-        Some(entered)
-      -> #(session, [
-        connection_state.tells_the_creature(
+      ),
+    ])
+    cast_state.OtherPlayerChangeEnds(address:, source:) -> #(entered, [
+      tell_landing(
+        entered:,
+        to: address.address,
+        landing: map_message.ChangeEnd(change: player_change.PlayerChangeEnds(
+          from: entered.address,
+          source:,
+        )),
+      ),
+    ])
+    cast_state.OtherPlayerCastWent(address:, cast_id:) -> #(entered, [
+      tell_landing(
+        entered:,
+        to: address.address,
+        landing: map_message.CastWent(change: player_change.PlayerCastWent(
+          from: entered.address,
+          cast_id:,
+        )),
+      ),
+    ])
+    cast_state.StealthChanged(stealthed:) -> #(entered, [
+      out.Write(frame: connection_frames.unit_stealth_frame(
+        unit_id: entered.unit_id,
+        stealthed:,
+      )),
+      broadcast(entered:, news: unit_news.Stealth(stealthed:)),
+      // The map keeps a stealthed player out of every creature's ring: the server's
+      // choice. Told last, after the owner's 0x8f5 and the viewers' news.
+      out.TellMap(request: exchange.TellStealthChanged(
+        unit: entered.address,
+        stealthed:,
+      )),
+    ])
+    cast_state.TargetChangeStarts(unit_id:, life:, source:, modifier:) -> #(
+      entered,
+      [
+        tell_creature(
           entered:,
           unit_id:,
           life:,
           payload: map_message.ModifierStarts(source:, modifier:),
         ),
-      ])
-      cast_state.TargetChangeStarts(..), None -> #(session, [])
-      cast_state.TargetChangeEnds(unit_id:, life:, source:), Some(entered) -> #(
-        session,
-        [
-          connection_state.tells_the_creature(
-            entered:,
-            unit_id:,
-            life:,
-            payload: map_message.ModifierEnds(source:),
-          ),
-        ],
-      )
-      cast_state.TargetChangeEnds(..), None -> #(session, [])
-      cast_state.ForcedMoveStarts(unit_id:, life:, move:), Some(entered) -> {
-        let #(session, tell) =
-          creature_thrown(session:, entered:, unit_id:, life:, move:)
-        #(session, [tell])
-      }
-      cast_state.ForcedMoveStarts(..), None -> #(session, [])
-      cast_state.CreatureDespawns(unit_id:, life:, went_at_ms:, delay_ms:),
-        Some(entered)
-      -> #(session, [
-        creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:),
-      ])
-      cast_state.CreatureDespawns(..), None -> #(session, [])
-      cast_state.CreatureHoldsUnitStates(unit_id:, life:, went_at_ms:, rows:),
-        Some(entered)
-      -> #(session, [
+      ],
+    )
+    cast_state.TargetChangeEnds(unit_id:, life:, source:) -> #(entered, [
+      tell_creature(
+        entered:,
+        unit_id:,
+        life:,
+        payload: map_message.ModifierEnds(source:),
+      ),
+    ])
+    cast_state.ForcedMoveStarts(unit_id:, life:, move:) -> {
+      let #(entered, tell) =
+        creature_thrown(entered:, rules:, unit_id:, life:, move:)
+      #(entered, [tell])
+    }
+    cast_state.CreatureDespawns(unit_id:, life:, went_at_ms:, delay_ms:) -> #(
+      entered,
+      [creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:)],
+    )
+    cast_state.CreatureHoldsUnitStates(unit_id:, life:, went_at_ms:, rows:) -> #(
+      entered,
+      [
         creature_holds_unit_states(
           entered:,
           unit_id:,
@@ -1720,50 +1579,67 @@ fn carried_out(
           went_at_ms:,
           rows:,
         ),
-      ])
-      cast_state.CreatureHoldsUnitStates(..), None -> #(session, [])
-      cast_state.CreatureControlsEnd(unit_id:, life:, cast_id:), Some(entered)
-      -> #(session, [
-        connection_state.tells_the_creature(
-          entered:,
-          unit_id:,
-          life:,
-          payload: map_message.ControlsEnd(cast_id:),
-        ),
-      ])
-      cast_state.CreatureControlsEnd(..), None -> #(session, [])
-    }
-    #(session, list.append(done, more))
-  })
+      ],
+    )
+    cast_state.CreatureControlsEnd(unit_id:, life:, cast_id:) -> #(entered, [
+      tell_creature(
+        entered:,
+        unit_id:,
+        life:,
+        payload: map_message.ControlsEnd(cast_id:),
+      ),
+    ])
+  }
+}
+
+/// The tell of `news` about the unit's own unit, for the map to relay to its viewers.
+fn broadcast(
+  entered entered: unit_state.State,
+  news news: unit_news.News,
+) -> Out {
+  out.TellMap(request: unit_tell.broadcast(entered:, news:))
+}
+
+/// The tell of `landing` for the unit `to`, through the run of the player's map.
+fn tell_landing(
+  entered entered: unit_state.State,
+  to to: unit_address.UnitAddress,
+  landing landing: map_message.Landing,
+) -> Out {
+  out.TellMap(request: unit_tell.landing(entered:, to:, landing:))
+}
+
+/// The tell of `payload` to the creature `unit_id` of life `life`, through the run of the
+/// player's map.
+fn tell_creature(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  life life: Int,
+  payload payload: map_message.Inbound,
+) -> Out {
+  out.TellMap(request: unit_tell.creature(entered:, unit_id:, life:, payload:))
 }
 
 /// The held procs fire for the events the input raised (genesis_prime/game/cast
-/// `State.pending`), after the input's own effects: the connection draws what the pending
-/// events need from its seed (`cast_proc.proc_draws_needed`: the chance words first, then the
-/// gate rolls) and gives the rule the poses, checklist indexes and kinds of the units the
+/// `State.pending`), after the input's own effects: the unit draws what the pending
+/// events need from its own stream (`cast_proc.proc_draws_needed`: the chance words first, then
+/// the gate rolls) and gives the rule the poses, checklist indexes and kinds of the units the
 /// events name that its picture holds, then carries out the effects of the fires, which end
 /// in the same pass for what they raise. A fire's own go is a later input, so the passes end:
 /// an input with nothing pending draws nothing and makes no second call.
 fn procs_fired(
-  done done: #(Session, List(Effect(ConnectionEffect(Request)))),
+  done done: #(unit_state.State, List(Out)),
+  rules rules: UnitRules,
   now now: Now,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  let #(session, written) = done
-  let pending = case connection_state.entered_of(session.status) {
-    Some(entered) ->
-      case cast_proc.has_pending(cast: entered.cast) {
-        True -> Some(entered)
-        False -> None
-      }
-    None -> None
-  }
-  case pending {
-    Some(entered) -> {
+) -> #(unit_state.State, List(Out)) {
+  let #(entered, written) = done
+  case cast_proc.has_pending(cast: entered.cast) {
+    True -> {
       let #(words, rolls) = cast_proc.proc_draws_needed(cast: entered.cast)
-      let #(link, bytes) =
-        client_connection.draw(
-          session.link,
-          words * proc_word_bytes + rolls * prerequisite.roll_bytes,
+      let #(entered, bytes) =
+        drawn(
+          entered:,
+          count: words * proc_word_bytes + rolls * prerequisite.roll_bytes,
         )
       let assert Ok(word_bytes) =
         bit_array.slice(bytes, 0, words * proc_word_bytes)
@@ -1779,7 +1655,7 @@ fn procs_fired(
       let #(updated, fired) =
         cast.procs_fire(
           cast: entered.cast,
-          caster: caster_of(tables: session.settings.tables, entered:),
+          caster: caster_of(tables: rules.tables, entered:),
           now:,
           poses: shown.poses_of(
             picture: entered.shown,
@@ -1796,46 +1672,57 @@ fn procs_fired(
           draws: random.words(bytes: word_bytes),
           rolls: prerequisite.rolls_of(bytes: roll_bytes),
         )
-      let #(session, more) =
+      let #(entered, more) =
         cast_effects(
-          session: with_cast(session: Session(..session, link:), cast: updated),
+          entered: with_cast(entered:, cast: updated),
+          rules:,
           now:,
           effects: fired,
         )
-      #(session, list.append(written, more))
+      #(entered, list.append(written, more))
     }
-    None -> done
+    False -> done
   }
+}
+
+/// The unit with its stream moved on by `count` bytes, and the bytes: every draw of the unit's
+/// rule (a proc's, a throw's, a strike's rolls) takes its own stream, which starts from the
+/// seed of its start.
+fn drawn(
+  entered entered: unit_state.State,
+  count count: Int,
+) -> #(unit_state.State, BitArray) {
+  let #(stream, bytes) = random.bytes(entered.random, count)
+  #(unit_state.State(..entered, random: stream), bytes)
 }
 
 /// The bytes of a chance draw: one 32-bit word (`random.words`).
 const proc_word_bytes = 4
 
 /// The throw of the creature `unit_id` of `life`, told through the player's map as a
-/// strike's tell goes: the connection draws `forced_move.draw_bytes` from its seed
-/// (`client_connection.draw`), reads the two fractions (`forced_move.draws_of`), takes the
-/// player's place now and race radius as the `Reference` and tells the creature `Thrown`.
-/// The session it returns holds the link after the draw.
+/// strike's tell goes: the unit draws `forced_move.draw_bytes` from its stream, reads the two
+/// fractions (`forced_move.draws_of`), takes the player's place now and race radius as the
+/// `Reference` and tells the creature `Thrown`. The unit it returns holds the stream after the
+/// draw.
 fn creature_thrown(
-  session session: Session,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
   unit_id unit_id: Int,
   life life: Int,
   move move: forced_move.Move,
-) -> #(Session, Effect(ConnectionEffect(Request))) {
-  let #(link, bytes) =
-    client_connection.draw(session.link, forced_move.draw_bytes)
+) -> #(unit_state.State, Out) {
+  let #(entered, bytes) = drawn(entered:, count: forced_move.draw_bytes)
   let reference =
     forced_move.Reference(
       place: movement.place(entered.movement),
       radius: hit_radius.of_playing(
-        tables: session.settings.tables,
+        tables: rules.tables,
         race_id: entered.identity.race_id,
       ),
     )
   #(
-    Session(..session, link:),
-    connection_state.tells_the_creature(
+    entered,
+    tell_creature(
       entered:,
       unit_id:,
       life:,
@@ -1849,7 +1736,7 @@ fn creature_thrown(
 }
 
 /// The removal of the creature `unit_id` of `life`, told through the player's map as a
-/// strike's tell goes: the connection tells the creature `Despawn` with `delay_ms` and
+/// strike's tell goes: the unit tells the creature `Despawn` with `delay_ms` and
 /// `went_at_ms`, and draws nothing.
 fn creature_despawned(
   entered entered: unit_state.State,
@@ -1857,8 +1744,8 @@ fn creature_despawned(
   life life: Int,
   went_at_ms went_at_ms: Int,
   delay_ms delay_ms: Int,
-) -> Effect(ConnectionEffect(Request)) {
-  connection_state.tells_the_creature(
+) -> Out {
+  tell_creature(
     entered:,
     unit_id:,
     life:,
@@ -1867,7 +1754,7 @@ fn creature_despawned(
 }
 
 /// The unit states the go holds on the creature `unit_id` of `life`, told through the
-/// player's map as a removal goes: the connection tells the creature `UnitStates` with the
+/// player's map as a removal goes: the unit tells the creature `UnitStates` with the
 /// go's `rows` and its time, and draws nothing.
 fn creature_holds_unit_states(
   entered entered: unit_state.State,
@@ -1875,8 +1762,8 @@ fn creature_holds_unit_states(
   life life: Int,
   went_at_ms went_at_ms: Int,
   rows rows: List(held_unit_state.Row),
-) -> Effect(ConnectionEffect(Request)) {
-  connection_state.tells_the_creature(
+) -> Out {
+  tell_creature(
     entered:,
     unit_id:,
     life:,
@@ -1885,16 +1772,16 @@ fn creature_holds_unit_states(
 }
 
 /// A go asked: its targets are selected from the units the client shows, the
-/// caster's rolls are drawn from the connection's seed, and the strike rule begins
+/// caster's rolls are drawn from the unit's stream, and the strike rule begins
 /// its round (genesis_prime/game/strike).
 fn strike_begins(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   asked asked: cast_state.GoAsked,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  let tables = session.settings.tables
-  let attacker = attacker_of(session:, entered:)
+) -> #(unit_state.State, List(Out)) {
+  let tables = rules.tables
+  let attacker = attacker_of(rules:, entered:)
   let selection =
     strike.select(
       asked:,
@@ -1903,8 +1790,8 @@ fn strike_begins(
       areas: spell_area.areas(tables:),
       now_ms: now.monotonic_ms,
     )
-  let #(link, entropy) =
-    client_connection.draw(session.link, strike.entropy_needed(selection:))
+  let #(entered, entropy) =
+    drawn(entered:, count: strike.entropy_needed(selection:))
   let unit_ids =
     list.append(
       list.map(selection.units, fn(aimed) { aimed.unit_id }),
@@ -1938,33 +1825,35 @@ fn strike_begins(
       now:,
     )
   strike_carried_out(
-    session: with_strike(session: Session(..session, link:), strike: updated),
+    entered: with_strike(entered:, strike: updated),
+    rules:,
     now:,
     effects:,
   )
 }
 
 /// A tick asked: the strike rule begins its round of the one unit the tick lands on,
-/// with the caster's rolls drawn from the connection's seed as a go's are.
+/// with the caster's rolls drawn from the unit's stream as a go's are.
 fn tick_strike_begins(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   asked asked: cast_state.TickAsked,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  let #(link, entropy) =
-    client_connection.draw(session.link, strike.tick_entropy_needed(asked:))
+) -> #(unit_state.State, List(Out)) {
+  let #(entered, entropy) =
+    drawn(entered:, count: strike.tick_entropy_needed(asked:))
   let #(updated, effects) =
     strike.begin_tick(
       strike: entered.strike,
       asked:,
-      attacker: attacker_of(session:, entered:),
-      formulas: rating.formulas(tables: session.settings.tables),
+      attacker: attacker_of(rules:, entered:),
+      formulas: rating.formulas(tables: rules.tables),
       entropy:,
       now:,
     )
   strike_carried_out(
-    session: with_strike(session: Session(..session, link:), strike: updated),
+    entered: with_strike(entered:, strike: updated),
+    rules:,
     now:,
     effects:,
   )
@@ -1976,16 +1865,16 @@ fn tick_strike_begins(
 /// answers in the same input (`cast.proxy_tick_units_found`), its children carried out in
 /// place of the ask. No creature is asked and nothing waits.
 fn proxy_tick_units_found(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   asked asked: cast_state.ProxyTickAsked,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  let tables = session.settings.tables
+) -> #(unit_state.State, List(Out)) {
+  let tables = rules.tables
   let unit_ids =
     strike.select_proxy_tick(
       asked:,
-      attacker: attacker_of(session:, entered:),
+      attacker: attacker_of(rules:, entered:),
       picture: entered.shown,
       areas: spell_area.areas(tables:),
       now_ms: now.monotonic_ms,
@@ -2010,7 +1899,12 @@ fn proxy_tick_units_found(
         caster_unit: entered.unit_id,
       ),
     )
-  carried_out(session: with_cast(session:, cast: updated), now:, effects:)
+  carried_out(
+    entered: with_cast(entered:, cast: updated),
+    rules:,
+    now:,
+    effects:,
+  )
 }
 
 /// The player as its strikes take it: who it is, where it stands and faces, which
@@ -2018,7 +1912,7 @@ fn proxy_tick_units_found(
 /// Support Rating), its health and shield as they are now (a formula's caster kinds
 /// read them) and its properties.
 fn attacker_of(
-  session session: Session,
+  rules rules: UnitRules,
   entered entered: unit_state.State,
 ) -> strike.Attacker {
   let place = movement.place(entered.movement)
@@ -2032,11 +1926,11 @@ fn attacker_of(
     place:,
     move_seq: entered.move_seq,
     hit_radius: hit_radius.of_playing(
-      tables: session.settings.tables,
+      tables: rules.tables,
       race_id: entered.identity.race_id,
     ),
     faction:,
-    stats: stats_of(tables: session.settings.tables, entered:),
+    stats: stats_of(tables: rules.tables, entered:),
     vitals: player_life.vitals(life: entered.life),
     properties: entered.properties,
     players_in_sight: player_address.in_sight(
@@ -2046,65 +1940,59 @@ fn attacker_of(
   )
 }
 
-/// The session with the player's strike state replaced.
+/// The unit with its strike state replaced.
 pub fn with_strike(
-  session session: Session,
+  entered entered: unit_state.State,
   strike strike: strike.State,
-) -> Session {
-  connection_state.with_entered(session:, change: fn(entered) {
-    unit_state.State(..entered, strike:)
-  })
+) -> unit_state.State {
+  unit_state.State(..entered, strike:)
 }
 
-/// What the strike rule decided, carried out in order, with the session as they leave
+/// What the strike rule decided, carried out in order, with the unit as they leave
 /// it: a strike told to a creature through the player's map, a timer, a closed
 /// round's go (the cast rule's `went`), the news held for the round's units, or a log
 /// line.
 pub fn carry_strike(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   effects effects: List(strike.Effect),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  strike_carried_out(session:, now:, effects:)
-  |> procs_fired(now:)
+) -> #(unit_state.State, List(Out)) {
+  strike_carried_out(entered:, rules:, now:, effects:)
+  |> procs_fired(rules:, now:)
 }
 
 /// The strike's effects carried out in order, with no proc fired: a strike begun inside the
 /// effect that asked for it leaves the pending events to the input's end (`cast_effects`).
 fn strike_carried_out(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   effects effects: List(strike.Effect),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  list.fold(effects, #(session, []), fn(so_far, effect) {
-    let #(session, done) = so_far
-    let #(session, more) = case
-      effect,
-      connection_state.entered_of(session.status)
-    {
-      _, None -> #(session, [])
-      strike.TellStrike(unit_id:, life:, tell:), Some(entered) -> #(session, [
-        connection_state.tells_the_creature(
+) -> #(unit_state.State, List(Out)) {
+  list.fold(effects, #(entered, []), fn(so_far, effect) {
+    let #(entered, done) = so_far
+    let #(entered, more) = case effect {
+      strike.TellStrike(unit_id:, life:, tell:) -> #(entered, [
+        tell_creature(
           entered:,
           unit_id:,
           life:,
           payload: map_message.Strike(tell:),
         ),
       ])
-      strike.TellPlayerStrike(address:, strike:), Some(entered) -> #(session, [
-        connection_state.tells_the_landing(
+      strike.TellPlayerStrike(address:, strike:) -> #(entered, [
+        tell_landing(
           entered:,
           to: address.address,
           landing: map_message.HealStrike(strike:),
         ),
       ])
-      strike.StartTimer(timer:, after_ms:), Some(_) -> #(session, [
-        OwnEffect(StartTimer(timer:, after_ms:)),
+      strike.StartTimer(timer:, after_ms:) -> #(entered, [
+        out.StartTimer(timer:, after_ms:),
       ])
-      strike.CancelTimer(timer:), Some(_) -> #(session, [
-        OwnEffect(CancelTimer(timer:)),
-      ])
-      strike.Went(asked:, struck:, gates_passed:), Some(entered) -> {
+      strike.CancelTimer(timer:) -> #(entered, [out.CancelTimer(timer:)])
+      strike.Went(asked:, struck:, gates_passed:) -> {
         let needed =
           cast_gate.rolls_needed(
             cast: entered.cast,
@@ -2113,8 +2001,8 @@ fn strike_carried_out(
             phase: asked.phase,
             struck:,
           )
-        let #(link, bytes) =
-          client_connection.draw(session.link, needed * prerequisite.roll_bytes)
+        let #(entered, bytes) =
+          drawn(entered:, count: needed * prerequisite.roll_bytes)
         // A row aimed at the primary target reaches it though no hit names it (it
         // deflected the strike), and its target apply prerequisite reads that unit too.
         let unit_ids =
@@ -2122,13 +2010,13 @@ fn strike_carried_out(
         let #(updated, cast_effects_out) =
           cast.went(
             cast: entered.cast,
-            caster: caster_of(tables: session.settings.tables, entered:),
+            caster: caster_of(tables: rules.tables, entered:),
             now:,
             cast_id: asked.cast_id,
             phase: asked.phase,
             spell: result.map(
               spell_area.of_spell(
-                areas: spell_area.areas(tables: session.settings.tables),
+                areas: spell_area.areas(tables: rules.tables),
                 spell4_id: asked.spell4_id,
               ),
               fn(area) { area.spell },
@@ -2154,46 +2042,45 @@ fn strike_carried_out(
             fired: asked.fired,
           )
         carried_out(
-          session: with_cast(session: Session(..session, link:), cast: updated),
+          entered: with_cast(entered:, cast: updated),
+          rules:,
           now:,
           effects: cast_effects_out,
         )
       }
-      strike.Ticked(asked:, struck:), Some(entered) -> {
+      strike.Ticked(asked:, struck:) -> {
         let #(updated, cast_effects_out) =
           cast.ticked(
             cast: entered.cast,
-            caster: caster_of(tables: session.settings.tables, entered:),
+            caster: caster_of(tables: rules.tables, entered:),
             now:,
             asked:,
             struck:,
           )
         carried_out(
-          session: with_cast(session:, cast: updated),
+          entered: with_cast(entered:, cast: updated),
+          rules:,
           now:,
           effects: cast_effects_out,
         )
       }
-      strike.Released(unit_id:, news:), Some(entered) -> #(
-        session,
-        creature_news_frames(session:, entered:, unit_id:, news:),
+      strike.Released(unit_id:, news:) -> #(
+        entered,
+        creature_news_frames(entered:, unit_id:, news:),
       )
-      strike.Log(level:, text:), Some(_) -> #(session, [
-        connection_state.log(session:, level:, text:),
-      ])
+      strike.Log(level:, text:) -> #(entered, [out.Log(level:, text:)])
     }
-    #(session, list.append(done, more))
+    #(entered, list.append(done, more))
   })
 }
 
 /// The frame of a creature's news, when its client still shows the creature: 0x937
 /// for its health, 0x88c for its death.
 pub fn creature_news_frames(
-  session session: Session,
   entered entered: unit_state.State,
   unit_id unit_id: Int,
   news news: unit_news.News,
-) -> List(Effect(ConnectionEffect(Request))) {
+) -> List(Out) {
   use <- bool.guard(when: !dict.has_key(entered.shown, unit_id), return: [])
   case news {
     unit_news.Health(health:, dead:) -> {
@@ -2202,24 +2089,13 @@ pub fn creature_news_frames(
           UnitHealth(unit_id:, health:, dead: connection_frames.bit(dead)),
           unit_health.encode,
         )
-      [
-        connection_state.to_client(
-          session,
-          Frame(message_id: unit_health.message_id, body:),
-        ),
-      ]
+      [out.Write(frame: Frame(message_id: unit_health.message_id, body:))]
     }
     unit_news.Died -> [
-      connection_state.to_client(
-        session,
-        connection_frames.death_state_frame(unit_id:, dead: True),
-      ),
+      out.Write(frame: connection_frames.death_state_frame(unit_id:, dead: True)),
     ]
     unit_news.Shield(shield:) -> [
-      connection_state.to_client(
-        session,
-        connection_frames.shield_frame(unit_id:, shield:),
-      ),
+      out.Write(frame: connection_frames.shield_frame(unit_id:, shield:)),
     ]
     unit_news.CameBack
     | unit_news.DeathLogged

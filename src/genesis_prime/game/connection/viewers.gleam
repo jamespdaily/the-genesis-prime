@@ -833,12 +833,13 @@ pub fn viewer_takes(
     unit_news.Health(health:, dead:) ->
       creature_news(
         session:,
+        now:,
         entered:,
         unit_id:,
         news: unit_news.Health(health:, dead:),
       )
     unit_news.Died ->
-      creature_news(session:, entered:, unit_id:, news: unit_news.Died)
+      creature_news(session:, now:, entered:, unit_id:, news: unit_news.Died)
     unit_news.CameBack | unit_news.DeathLogged | unit_news.CameBackLogged ->
       life_news(session:, entered:, unit_id:, news: news.news)
     unit_news.CreatureMoved(path:) -> {
@@ -948,6 +949,7 @@ pub fn viewer_takes(
     unit_news.Shield(shield:) ->
       creature_news(
         session:,
+        now:,
         entered:,
         unit_id:,
         news: unit_news.Shield(shield:),
@@ -1413,6 +1415,7 @@ fn viewing_set(
 /// the news and the cast by two senders, which no order holds.
 fn creature_news(
   session session: Session,
+  now now: Now,
   entered entered: unit_state.State,
   unit_id unit_id: Int,
   news news: unit_news.News,
@@ -1473,22 +1476,28 @@ fn creature_news(
   case strike.holds(strike: entered.strike, unit_id:) {
     True ->
       Continue(
-        connection_casting.with_strike(
-          session:,
-          strike: strike.hold(strike: entered.strike, unit_id:, news:),
-        ),
+        connection_state.with_entered(session:, change: fn(held) {
+          connection_casting.with_strike(
+            entered: held,
+            strike: strike.hold(strike: entered.strike, unit_id:, news:),
+          )
+        }),
         [],
       )
-    False ->
-      Continue(
-        session,
-        connection_casting.creature_news_frames(
+    False -> {
+      let #(session, written) =
+        unit_host.written(
           session:,
-          entered:,
-          unit_id:,
-          news:,
-        ),
-      )
+          now:,
+          unit: entered,
+          outs: connection_casting.creature_news_frames(
+            entered:,
+            unit_id:,
+            news:,
+          ),
+        )
+      Continue(session, written)
+    }
   }
 }
 
@@ -2002,11 +2011,14 @@ fn cast_loses_unit(
           unit_id:,
           now_ms: now.monotonic_ms,
         )
-      connection_casting.cast_effects(
-        session: connection_casting.with_cast(session:, cast: updated),
-        now:,
-        effects:,
-      )
+      unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+        connection_casting.cast_effects(
+          entered: connection_casting.with_cast(entered:, cast: updated),
+          rules:,
+          now:,
+          effects:,
+        )
+      })
     }
   }
 }

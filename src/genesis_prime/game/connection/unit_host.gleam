@@ -22,6 +22,8 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
+import genesis_prime/game/connection/casting as connection_casting
+import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/intent/unit as intent_unit
@@ -44,6 +46,8 @@ pub fn rules(session session: Session) -> UnitRules {
     tables: session.settings.tables,
     zone_welcomes: session.settings.zone_welcomes,
     projector_landings: session.settings.projector_landings,
+    server_proxies: session.settings.server_proxies,
+    visibility: session.settings.visibility,
   )
 }
 
@@ -61,6 +65,40 @@ pub fn stepped(
       kept(session:, now:, unit:, outs:)
     }
   }
+}
+
+/// The session with the player's standing spells started and ended to what the held AMPs and the
+/// worn items want (genesis_prime/game/connection/casting `standing_changed`), and what that did
+/// carried out. The unit is the one the session holds in any status that holds one; a session
+/// with none has no standing spells to change.
+pub fn standing_changed(
+  session session: Session,
+  now now: Now,
+) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+  case connection_state.entered_of(session.status) {
+    Some(entered) -> {
+      let #(unit, outs) =
+        connection_casting.standing_changed(
+          entered:,
+          rules: rules(session:),
+          now:,
+        )
+      kept(session:, now:, unit:, outs:)
+    }
+    None -> #(session, [])
+  }
+}
+
+/// The session with the unit left (genesis_prime/game/connection/leave `left`) as the unit it
+/// holds, and what the leave did carried out.
+pub fn left(
+  session session: Session,
+  now now: Now,
+  entered entered: unit_state.State,
+) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+  let #(unit, outs) =
+    connection_leave.left(entered:, rules: rules(session:), now:)
+  kept(session:, now:, unit:, outs:)
 }
 
 /// The session with `unit` as the unit it holds in the world, and `outs` carried out: the

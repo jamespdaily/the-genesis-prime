@@ -15,129 +15,96 @@
 ////   player's quests count them (`unit_state.event_facts_of`).
 //// - **An event never asks or ends the connection**: only a kill's level can (and the kill is
 ////   taken in `connection`); `Completing` is the one that asks, at the end of each input.
+//// - **The unit only tells**: each function here returns the unit and a `ToCharacter` out; the
+////   host delivers it to the character at its place among the unit's writes.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/game/connection/character as connection_character
-import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/departures
 import genesis_prime/game/objective
 import genesis_prime/game/quest_advance
 import genesis_prime/game/target_group
-import genesis_prime/link/exchange.{type Handled, type Request}
-import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type Now, OwnEffect, StartTimer,
-}
+import genesis_prime/step.{type Now}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option, Some}
 
-/// The session and what is written after the player's yes finished a cast that used the unit
-/// `target`: the use, `event` of `objective.Used`, is counted, and when the unit is a departures
-/// terminal whose landing the player's log still opens (`departures.landing`, asked before the
-/// count, which can finish the quest), the landing is kept in `State.departing` and the 0 ms
-/// timer that starts the move is asked for (`connection/departures.due`). A use `by_item`
+/// The unit and what it does after the player's yes finished a cast that used the unit
+/// `target`: the use, `event` of `objective.Used`, is told to the character, and when the unit is
+/// a departures terminal whose landing the player's log still opens (`departures.landing`, asked
+/// before the count, which can finish the quest), the landing is kept in `State.departing` and the
+/// 0 ms timer that starts the move is asked for (`connection/departures.due`). A use `by_item`
 /// counts for no objective that waits for the creature's own activate cast
-/// (`objective.Used`). A player not in the world counts nothing.
+/// (`objective.Used`).
 pub fn used(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   target target: target_group.Unit,
   event event: objective.Event,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  let landing = case connection_state.entered_of(session.status) {
-    None -> Error(departures.NotATerminal)
-    Some(entered) ->
-      departures.landing(
-        tables: session.settings.tables,
-        quests: entered.copies.quests.view,
-        creature_id: target.creature_id,
-      )
-  }
-  let #(session, written) = counted(session:, now:, event:)
+) -> #(unit_state.State, List(Out)) {
+  let landing =
+    departures.landing(
+      tables: rules.tables,
+      quests: entered.copies.quests.view,
+      creature_id: target.creature_id,
+    )
+  let #(entered, told) = counted(entered:, rules:, now:, event:)
   case landing {
     Ok(place) -> #(
-      connection_state.with_entered(session:, change: fn(entered) {
-        unit_state.State(..entered, departing: Some(place))
-      }),
-      list.append(written, [
-        OwnEffect(StartTimer(timer: departures.timer, after_ms: 0)),
+      unit_state.State(..entered, departing: Some(place)),
+      list.append(told, [
+        out.StartTimer(timer: departures.timer, after_ms: 0),
       ]),
     )
     Error(departures.NotATerminal) | Error(departures.TravelClosed) -> #(
-      session,
-      written,
+      entered,
+      told,
     )
   }
 }
 
-/// The session and what is written after the player did this to a creature, and then after
-/// what that opened is counted as well. A connection with no player in the world counts nothing.
+/// The unit and what it does after the player did this to a creature: the character is told.
 pub fn counted(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   event event: objective.Event,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  told(session:, now:, event: character_message.Counted(event:))
+) -> #(unit_state.State, List(Out)) {
+  told(entered:, rules:, now:, event: character_message.Counted(event:))
 }
 
-/// The session and what is written after a cast's QuestAdvanceObjective rows advanced the
-/// player's objectives (genesis_prime/game/quest_advance), `with` the event of the cast's own
-/// use or cast when it made one, and then after what that opened is counted as well.
+/// The unit and what it does after a cast's QuestAdvanceObjective rows advanced the player's
+/// objectives (genesis_prime/game/quest_advance), `with` the event of the cast's own use or cast
+/// when it made one: the character is told.
 pub fn advanced(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   advances advances: List(quest_advance.Advance),
   with with: Option(objective.Event),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  told(session:, now:, event: character_message.Advanced(advances:, with:))
+) -> #(unit_state.State, List(Out)) {
+  told(
+    entered:,
+    rules:,
+    now:,
+    event: character_message.Advanced(advances:, with:),
+  )
 }
 
-/// The session and what is written after what the player holds changed (the spend of a charge) or
-/// a quest was taken: what that opens is counted. `Error` is the connection's end when that
-/// changed the gear to one the unit cannot work out.
-pub fn settled(
-  session session: Session,
-  now now: Now,
-) -> Result(
-  #(Session, List(Effect(ConnectionEffect(Request)))),
-  Handled(Session),
-) {
-  case connection_state.entered_of(session.status) {
-    None -> Ok(#(session, []))
-    Some(entered) ->
-      connection_character.written_or_ended(handled: connection_character.taken(
-        session:,
-        now:,
-        message: character_message.HeldChanged(facts: unit_state.event_facts_of(
-          entered:,
-          tables: session.settings.tables,
-          now:,
-        )),
-      ))
-  }
-}
-
-/// The unit's event, taken by the character with the facts the unit reads now.
+/// The unit's event for the character, with the facts the unit reads now.
 fn told(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   event event: character_message.Event,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.entered_of(session.status) {
-    None -> #(session, [])
-    Some(entered) ->
-      connection_character.written(handled: connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Event(
-          from: entered.address,
-          facts: unit_state.event_facts_of(
-            entered:,
-            tables: session.settings.tables,
-            now:,
-          ),
-          event:,
-        ),
-      ))
-  }
+) -> #(unit_state.State, List(Out)) {
+  #(entered, [
+    out.ToCharacter(message: character_message.Event(
+      from: entered.address,
+      facts: unit_state.event_facts_of(entered:, tables: rules.tables, now:),
+      event:,
+    )),
+  ])
 }

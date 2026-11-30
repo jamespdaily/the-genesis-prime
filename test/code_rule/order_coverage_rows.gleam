@@ -794,7 +794,7 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: the_connection,
       type_name: "timer_due",
-      variants: ["strike"],
+      variants: ["unit_taken"],
       cover: Owner(
         "world_relay_test.the_map_delivers_a_relay_held_past_the_strike_deadline_unchanged_and_the_round_decides_that_it_is_late_test",
       ),
@@ -807,11 +807,6 @@ pub fn family_rows() -> List(Row) {
         "quest_reset_timer",
         "quest_deadline_timer",
         "item_expiry_timer",
-        "cast_state",
-        "class_resource",
-        "player_life",
-        "departures",
-        "claim_wait_over",
       ],
       cover: Independent(not_a_relation_fact),
     ),

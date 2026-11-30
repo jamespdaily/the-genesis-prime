@@ -11,12 +11,9 @@ import genesis_prime/game/character
 import genesis_prime/game/character_ask.{type AfterSave}
 import genesis_prime/game/character_rule
 import genesis_prime/game/deadline_timer
-import genesis_prime/game/held_tier
-import genesis_prime/game/level_up
 import genesis_prime/game/link as game_link
 import genesis_prime/game/objective
 import genesis_prime/game/projector
-import genesis_prime/game/shortcut_spell
 import genesis_prime/game/tutorial.{type Chain}
 import genesis_prime/game/vendor.{type Vendors}
 import genesis_prime/game/world_entry
@@ -29,13 +26,10 @@ import genesis_prime/map/message.{type Inbound} as map_message
 import genesis_prime/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
-import genesis_prime/shared/activate
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/spell_tier
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{
   type About, type ConnectionEffect, type Effect, type Now, type TimerId, About,
@@ -136,58 +130,10 @@ pub type Settings {
   )
 }
 
-/// The ability trees the cast rule reads for the standing spells, every ability at tier 1: the
-/// client's, with the server's Proxies planted into them (genesis_prime/shared/server_proxy). A
-/// press reads `held_plans_of`.
-pub fn plans_of(session session: Session) -> spell_plan.Plans {
-  server_proxy.planted_into(
-    plans: spell_plan.plans_with_later(session.settings.tables),
-    proxies: session.settings.server_proxies,
-  )
-}
-
-/// The ability trees a press reads for a player in the world: `plans_of`'s, with the plan of the
-/// tier the player holds in the active set put under each ability they hold above tier 1
-/// (genesis_prime/game/held_tier), then the server's Proxies planted into those plans.
-pub fn held_plans_of(
-  session session: Session,
-  entered entered: unit_state.State,
-) -> spell_plan.Plans {
-  let tables = session.settings.tables
-  server_proxy.planted_into(
-    plans: held_tier.plans_of(
-      plans: spell_plan.plans_with_later(tables),
-      tier_plans: spell_plan.tier_plans(tables),
-      tiers: spell_tier.tiers(tables),
-      held: entered.copies.bars.held_tiers,
-    ),
-    proxies: session.settings.server_proxies,
-  )
-}
-
 /// The quest view of a player in the world the cast and unit rules read quests through
 /// (genesis_prime/shared/quest_view): the unit's copy of the character's log.
 pub fn quests_of(entered entered: unit_state.State) -> QuestView {
   entered.copies.quests.view
-}
-
-/// The activate spells' plans and prerequisites the cast rule reads
-/// (genesis_prime/shared/activate).
-pub fn activations_of(session session: Session) -> activate.Activations {
-  activate.activations(tables: session.settings.tables)
-}
-
-/// The plans of the spells the cast-a-spell objectives name
-/// (genesis_prime/game/shortcut_spell).
-pub fn shortcut_spells_of(
-  session session: Session,
-) -> shortcut_spell.Shortcuts {
-  shortcut_spell.shortcuts(tables: session.settings.tables)
-}
-
-/// The plans of the level-up fanfares (genesis_prime/game/level_up).
-pub fn level_ups_of(session session: Session) -> level_up.Fanfares {
-  level_up.fanfares(tables: session.settings.tables)
 }
 
 /// What the link is made with, from the connection's settings.
@@ -251,16 +197,6 @@ pub type Session {
     /// The number of plays the link has started on this connection: the next play's character
     /// is `CharacterAddress(plays)` (genesis_prime/shared/character_address).
     plays: Int,
-    /// Starts and ends the player's standing spells to what the held AMPs want
-    /// (genesis_prime/game/connection/casting `standing_changed`): the copy of the bars that
-    /// changes them calls it, and the cast module is above the modules that copy.
-    standing: fn(Session, Now) ->
-      #(Session, List(Effect(ConnectionEffect(Request)))),
-    /// The unit's leave (genesis_prime/game/connection/leave `left`), which the character's
-    /// `ToUnit(Leave)` carries out: the leave's module imports the cast module, which imports the
-    /// character's host.
-    unit_leaves: fn(Session, Now, unit_state.State) ->
-      #(Session, unit_state.State, List(Effect(ConnectionEffect(Request)))),
     /// Whether the link paused the character (`Pause`) while it claims the account again
     /// with the player in the world: the stay's timers are cancelled until `Resume`. Only a
     /// player in the world is paused.
