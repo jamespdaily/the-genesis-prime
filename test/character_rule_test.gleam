@@ -2871,6 +2871,66 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
   })
 }
 
+/// A chat command typed while a level is unapplied is run at once, and only the frames it writes
+/// wait for the level's `Applied`: the host takes a command, or the ask a `!summon` makes, as the
+/// last out of the step of a chat line, and cannot take one at an `Applied` (it would end the
+/// connection). The 0x1c2 that answers the line is written at the `Applied`, in its order.
+/// Source: `dev_command.gleam` (a command is run by the connection that owns what it changes);
+/// `opcode.0x1c2` is the speaker's own answer.
+pub fn a_chat_command_typed_while_a_level_is_pending_is_run_at_once_and_its_frames_wait_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, _) = a_chatter()
+  let rules = Rules(..rules, dev_commands: True)
+  let #(waiting, revision) =
+    barrier.sent(barrier: state.barrier, kind: copy.LevelKind)
+  let pending = State(..state, barrier: waiting)
+  let step_on = fn(state, message) {
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message:,
+    )
+  }
+  let is_ask_or_command = fn(out) {
+    case out {
+      character_rule.AskMap(..) | character_rule.RunCommand(..) -> True
+      _ -> False
+    }
+  }
+  list.each(
+    [
+      #("a !summon, which asks the map", "!summon 73464"),
+      #("an !item, which a command runs", "!item 90021 3"),
+    ],
+    fn(row) {
+      let #(name, text) = row
+      let #(held, outs) =
+        step_on(pending, said_by_the_player(chat_channel.Say, 0, text))
+      assert list.any(outs, is_ask_or_command)
+        as { name <> ": it is carried out at once, not held for the level" }
+      assert seen(outs).frames == []
+        as { name <> ": its 0x1c2 waits for the level's Applied" }
+      let #(_, released) =
+        step_on(
+          State(..held, asking: None),
+          character_message.Applied(
+            from: held.unit,
+            kind: copy.LevelKind,
+            revision:,
+          ),
+        )
+      assert seen(released).frames == [chat_line_accepted.message_id]
+        as { name <> ": the Applied writes the 0x1c2 held" }
+      assert !list.any(released, is_ask_or_command)
+        as {
+          name
+          <> ": the Applied asks and runs nothing, which the host could not take"
+        }
+    },
+  )
+}
+
 pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules, _) = a_chatter()
