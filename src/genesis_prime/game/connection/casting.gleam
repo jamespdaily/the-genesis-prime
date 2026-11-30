@@ -77,6 +77,7 @@
 ////   frames it takes and everything else), and the casts it ends are written after what
 ////   the input wrote itself.
 
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/cast
 import genesis_prime/game/cast/creature_view
@@ -99,7 +100,6 @@ import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/heal_split
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/item_use
-import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
 import genesis_prime/shared/ability_book
@@ -113,6 +113,7 @@ import genesis_prime/shared/innate
 import genesis_prime/shared/interaction_player
 import genesis_prime/shared/item_lookup
 import genesis_prime/shared/item_property
+import genesis_prime/unit/exchange
 
 import genesis_prime/game/movement
 import genesis_prime/game/passed_in_value
@@ -1544,10 +1545,12 @@ fn effect_carried(
       broadcast(entered:, news: unit_news.Stealth(stealthed:)),
       // The map keeps a stealthed player out of every creature's ring: the server's
       // choice. Told last, after the owner's 0x8f5 and the viewers' news.
-      out.TellMap(request: exchange.TellStealthChanged(
-        unit: entered.address,
-        stealthed:,
-      )),
+      out.TellMap(
+        request: connection_exchange.AskGame(exchange.TellStealthChanged(
+          unit: entered.address,
+          stealthed:,
+        )),
+      ),
     ])
     cast_state.TargetChangeStarts(unit_id:, life:, source:, modifier:) -> #(
       entered,

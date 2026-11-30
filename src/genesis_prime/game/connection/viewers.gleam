@@ -180,6 +180,7 @@
 ////   sent one: a send to a process that has ended is dropped, and one for a unit
 ////   the viewer does not show is dropped by it.
 
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/cast/frame as cast_frame
 import genesis_prime/game/cast/proc as cast_proc
@@ -197,7 +198,6 @@ import genesis_prime/game/player_state.{type PlayerState, PlayerState}
 import genesis_prime/game/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/strike
-import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
 import genesis_prime/message/crowd_control_state.{type CrowdControlState}
@@ -235,6 +235,7 @@ import genesis_prime/step.{type Now}
 import genesis_prime/table/creature2_display_info
 import genesis_prime/table/id.{Creature2DisplayInfoId, Creature2Id, RaceId}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
@@ -278,28 +279,30 @@ pub fn map_sent(
       )),
       [
         out.TellMap(
-          request: exchange.TellSnapshot(
-            unit: entered.address,
-            viewer: by,
-            generation:,
-            burst: [
-              unit_news.PeerNews(
-                unit_id: entered.unit_id,
-                news: unit_news.Appeared(
-                  unit: appearance(entered:, now:),
-                  generation:,
-                ),
-              ),
-              ..case player_life.in_combat(life: entered.life) {
-                True -> [
-                  unit_news.PeerNews(
-                    unit_id: entered.unit_id,
-                    news: unit_news.CombatState(in_combat: True),
+          request: connection_exchange.AskGame(
+            exchange.TellSnapshot(
+              unit: entered.address,
+              viewer: by,
+              generation:,
+              burst: [
+                unit_news.PeerNews(
+                  unit_id: entered.unit_id,
+                  news: unit_news.Appeared(
+                    unit: appearance(entered:, now:),
+                    generation:,
                   ),
-                ]
-                False -> []
-              }
-            ],
+                ),
+                ..case player_life.in_combat(life: entered.life) {
+                  True -> [
+                    unit_news.PeerNews(
+                      unit_id: entered.unit_id,
+                      news: unit_news.CombatState(in_combat: True),
+                    ),
+                  ]
+                  False -> []
+                }
+              ],
+            ),
           ),
         ),
       ],

@@ -28,13 +28,11 @@ import experience_support
 import game_client
 import game_connection_dev_command_support as dev_support
 import game_connection_support as support
+import genesis_prime/connection/exchange.{AskGame, AskStore, FromStore} as connection_exchange
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/dev_command as connection_dev_command
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange.{
-  type Answer, type Request, AskMap, AskStore, FromStore, TellMoved,
-}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/message/disconnect_reason.{
@@ -54,6 +52,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/store.{Items, Move, SavePlace}
 import genesis_prime/table/id.{Item2Id}
+import genesis_prime/unit/exchange.{type Answer, type Request, AskMap, TellMoved}
 import genesis_prime/world_map/map_id.{type MapId, MapId}
 import gleam/int
 import gleam/list
@@ -221,7 +220,7 @@ fn asked_for(
   held held: Int,
   make make: List(store.NewStack),
 ) -> exchange.Request {
-  exchange.AskStore(
+  connection_exchange.AskStore(
     store.Items(store.BuyFromVendor(
       account_id: store.AccountId(7),
       character_id: store.character_id(42),
@@ -251,7 +250,7 @@ pub fn an_item_answer_updates_the_items_and_writes_the_frames_and_one_line_test(
       state:,
       taken:,
       outcome: step.Answer(
-        exchange.FromStore(
+        connection_exchange.FromStore(
           store.ForItems(
             store.Bought(amount: 0, made: [
               item_expiry_support.held(
@@ -275,8 +274,10 @@ pub fn an_item_answer_updates_the_items_and_writes_the_frames_and_one_line_test(
   assert item_expiry_support.times_left(taken: answered) == [#(900, 1_800_000)]
     as "opcode.0x111.time_left: the new item is sent with its whole lifetime"
   let #(_, next) = dev_support.said(state:, text: "!item 90021")
-  let assert exchange.AskStore(Items(store.BuyFromVendor(make: [second], ..))) =
-    support.ask_request(next)
+  let assert connection_exchange.AskStore(Items(store.BuyFromVendor(
+    make: [second],
+    ..,
+  ))) = support.ask_request(next)
     as "the next item is asked for"
   assert second.bag_index == 1
     as "the connection holds the new stack in slot 0, so the next one goes to slot 1"
@@ -675,11 +676,13 @@ pub fn a_go_in_the_same_world_places_the_player_at_once_and_tells_the_map_test()
       assert support.system_lines(taken) == [row.line] as row.why
       assert support.told_the_map_but_creatures(taken)
         == [
-          support.map_tell(TellMoved(
-            unit: support.own_address(),
-            place: row.place,
-            seq: 1,
-          )),
+          support.map_tell(
+            AskGame(TellMoved(
+              unit: support.own_address(),
+              place: row.place,
+              seq: 1,
+            )),
+          ),
         ]
         as "the map is told the move with the echo's number"
       assert list.count(support.viewer_moves(taken:), fn(tell) {
@@ -888,7 +891,9 @@ pub fn a_kill_after_a_go_to_another_world_still_gives_experience_test() -> Nil {
     support.answer(
       state:,
       taken: joining,
-      outcome: step.Answer(exchange.FromMap(answer)),
+      outcome: step.Answer(
+        connection_exchange.FromGame(exchange.FromMap(answer)),
+      ),
     )
   let #(_, killed) =
     experience_support.credited_in(
@@ -955,10 +960,10 @@ pub fn a_go_to_another_world_leaves_the_map_then_joins_the_new_one_at_the_place_
         },
       )
       let #(state, joining) = dev_support.left_the_map(state:, leaving:)
-      let assert AskMap(
+      let assert AskGame(AskMap(
         map: map_id,
         message: map_message.Join(place:, alive:, ..),
-      ) = support.ask_request(joining)
+      )) = support.ask_request(joining)
         as "the answer to the leave is the new world's join"
       assert map_id == MapId(world_id: 870, instance: 0) as row.why
       assert alive as "a player holding a health of 1 is alive"

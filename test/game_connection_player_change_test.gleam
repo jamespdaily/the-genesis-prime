@@ -13,12 +13,12 @@
 ////   `Entered`; the ally is connection 2 in the stay `map_support.stay(count: 2)`.
 
 import game_connection_support as support
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{type Session, InWorld}
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
-import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/lasting
 import genesis_prime/shared/player_change.{
@@ -31,6 +31,7 @@ import genesis_prime/step.{type Effect, Now, OwnEffect}
 import genesis_prime/table/id.{
   type Spell4Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
+import genesis_prime/unit/exchange
 import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/list
@@ -102,11 +103,11 @@ fn told_to_the_ally(
   }
   OwnEffect(step.Tell(
     to: step.Map(map: entered().map, incarnation: entered().incarnation),
-    request: exchange.TellLanding(
+    request: connection_exchange.AskGame(exchange.TellLanding(
       unit: entered().address,
       to: address().address,
       landing:,
-    ),
+    )),
   ))
 }
 

@@ -8,13 +8,13 @@
 import connection_rule_support as support
 import game_connection_support
 import genesis_prime/account_session.{Claimed, TakenOver}
+import genesis_prime/connection/exchange.{
+  AskStore, FromHandOff, FromSessions, FromStore,
+} as _
 import genesis_prime/connection/frame
 import genesis_prime/coverage/sent_message
 import genesis_prime/game/connection as game_connection
 import genesis_prime/hand_off.{Kept}
-import genesis_prime/link/exchange.{
-  type Request, AskStore, FromHandOff, FromSessions, FromStore, SentBySessions,
-}
 import genesis_prime/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }
@@ -25,6 +25,7 @@ import genesis_prime/step.{
   WatchId, Woken,
 }
 import genesis_prime/store.{AccountId, ListCharacters, Select, Unavailable}
+import genesis_prime/unit/exchange.{type Request, SentBySessions}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

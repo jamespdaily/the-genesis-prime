@@ -6,16 +6,17 @@ import character_support
 import connection_rule_support as rule_support
 import departures_support
 import game_connection_support as support
+import genesis_prime/connection/exchange.{AskGame, AskStore, FromGame, FromStore} as connection_exchange
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange.{
-  type Answer, type Request, AskMap, AskStore, FromMap, FromStore, SentByMap,
-}
 import genesis_prime/map/message as map_message
 import genesis_prime/step.{type ConnectionStep, type Outcome, OwnEvent}
 import genesis_prime/store
 import genesis_prime/table/id.{ClassId}
+import genesis_prime/unit/exchange.{
+  type Answer, type Request, AskMap, FromMap, SentByMap,
+}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map
 import genesis_prime/world_map/unit_address
@@ -79,7 +80,9 @@ pub fn in_world_holding_currencies(
   support.answer(
     state:,
     taken:,
-    outcome: step.Answer(exchange.FromMap(support.map_answer(taken))),
+    outcome: step.Answer(
+      connection_exchange.FromGame(exchange.FromMap(support.map_answer(taken))),
+    ),
   ).0
 }
 
@@ -137,7 +140,7 @@ fn joined_among_watchers(
       saved_experience: Some(experience),
       quests: [],
     )
-  let assert AskMap(message:, ..) = support.ask_request(joining)
+  let assert AskGame(AskMap(message:, ..)) = support.ask_request(joining)
     as "the player's first join is asked of the map"
   let #(map_state, joined) =
     map.step(
@@ -152,7 +155,7 @@ fn joined_among_watchers(
     support.answer(
       state:,
       taken: joining,
-      outcome: step.Answer(FromMap(answer)),
+      outcome: step.Answer(FromGame(FromMap(answer))),
     )
   let state =
     list.fold(rule_support.sends(joined), state, fn(state, sent) {
@@ -253,7 +256,7 @@ pub fn left_the_map(
   support.answer(
     state:,
     taken: leaving,
-    outcome: step.Answer(FromMap(map_message.Left)),
+    outcome: step.Answer(FromGame(FromMap(map_message.Left))),
   )
 }
 
@@ -286,7 +289,7 @@ pub fn saved_place(state state: game_connection.State) -> Place {
       state:,
       event: OwnEvent(step.TimerFired(connection_state.save_timer)),
     )
-  let assert exchange.AskStore(store.Move(store.SavePlace(place:, ..))) =
+  let assert connection_exchange.AskStore(store.Move(store.SavePlace(place:, ..))) =
     support.ask_request(taken)
     as "the save timer asks the store to save the place"
   place

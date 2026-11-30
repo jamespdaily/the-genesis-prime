@@ -3,11 +3,12 @@ genesis_prime/account_session platform
 genesis_prime/application root
 genesis_prime/character/message character
 genesis_prime/client_archive platform
-genesis_prime/client_connection link
+genesis_prime/client_connection platform
 genesis_prime/connection/cipher platform
 genesis_prime/connection/client_refusal platform
 genesis_prime/connection/closer platform
 genesis_prime/connection/encrypted_frame platform
+genesis_prime/connection/exchange platform
 genesis_prime/connection/frame platform
 genesis_prime/connection/hello platform
 genesis_prime/connection/listener platform
@@ -167,7 +168,6 @@ genesis_prime/game_settings platform
 genesis_prime/gap data
 genesis_prime/group_registry platform
 genesis_prime/hand_off platform
-genesis_prime/link/exchange link
 genesis_prime/link/message link
 genesis_prime/login/auth_connection platform
 genesis_prime/login/guid platform
@@ -313,6 +313,7 @@ genesis_prime/table/loader/store data
 genesis_prime/table/loader/tbl_file data
 genesis_prime/terrain data
 genesis_prime/unit/entry unit
+genesis_prime/unit/exchange unit
 genesis_prime/unit/message unit
 genesis_prime/unit/out unit
 genesis_prime/unit/readiness unit

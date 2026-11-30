@@ -11,13 +11,14 @@
 //// - `world_entry.rejoining` before the split: a join from inside the world keeps the moving
 ////   flag of the stay it leaves, so a "started moving" proc does not fire on the first move.
 
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/movement
-import genesis_prime/link/exchange
 import genesis_prime/shared/character_address.{CharacterAddress}
 import genesis_prime/step.{LogDebug, TimerId}
 import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/exchange
 import genesis_prime/unit/message.{ArrivesFromPlay, ArrivesFromWorld, UnitStart}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/stage
@@ -172,7 +173,10 @@ pub fn the_unit_holds_its_own_writes_while_entering_and_writes_them_after_the_bu
   let create = marked(message_id: 0x0262, mark: 9)
   let news = marked(message_id: 0x0932, mark: 8)
   let notice = marked(message_id: 0x0B1C, mark: 7)
-  let tell = out.TellMap(request: exchange.TellReleased(unit_id: 5))
+  let tell =
+    out.TellMap(
+      request: connection_exchange.AskGame(exchange.TellReleased(unit_id: 5)),
+    )
   let timer = out.StartTimer(timer: TimerId(40), after_ms: 250)
   let unit =
     entering(saved_health: None, arrival: ArrivesFromPlay, moving: False)

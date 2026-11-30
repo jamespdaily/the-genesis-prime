@@ -25,10 +25,10 @@ import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/viewers as connection_viewers
-import genesis_prime/link/exchange.{type StaySent}
 import genesis_prime/shared/chat_frame
 import genesis_prime/shared/chat_tell
 import genesis_prime/step.{type Now}
+import genesis_prime/unit/exchange.{type StaySent}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state

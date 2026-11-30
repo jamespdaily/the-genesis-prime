@@ -37,13 +37,13 @@
 //// Gaps: no scene of the run throws a creature, so `interrupt` counts only what a
 //// walker did not mark as its own state; a cancel with no sign near it is `unexplained`.
 
-import genesis_prime/link/exchange.{
-  type StaySent, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
-  SentByPeer, SentByPlayer, SentByTarget,
-}
 import genesis_prime/load_deadline.{type Deadline}
 import genesis_prime/load_sample
 import genesis_prime/shared/strike_tell
+import genesis_prime/unit/exchange.{
+  type StaySent, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
+  SentByPeer, SentByPlayer, SentByTarget,
+}
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Pid}
 import gleam/int

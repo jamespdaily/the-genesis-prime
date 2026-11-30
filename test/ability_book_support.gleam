@@ -7,9 +7,9 @@ import cast_support
 import experience_support
 import fixture_tables
 import game_connection_support as support
+import genesis_prime/connection/exchange.{FromGame} as _
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Request, FromMap}
 import genesis_prime/message/ability_tier.{type AbilityTier}
 import genesis_prime/message/ability_tiers
 import genesis_prime/message/item_added
@@ -19,6 +19,7 @@ import genesis_prime/store
 import genesis_prime/table/id.{ClassId, XpPerLevelId}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/xp_per_level
+import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/list
 import gleam/option.{None, Some}
 import world_entry_support
@@ -126,7 +127,7 @@ pub fn entered_holding_action_sets(
   support.answer(
     state:,
     taken:,
-    outcome: step.Answer(FromMap(support.map_answer(taken))),
+    outcome: step.Answer(FromGame(FromMap(support.map_answer(taken)))),
   ).0
 }
 

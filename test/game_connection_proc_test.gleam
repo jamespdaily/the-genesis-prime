@@ -21,6 +21,7 @@ import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/client_connection
+import genesis_prime/connection/exchange.{Continue} as _
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting
@@ -28,9 +29,6 @@ import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/player_address.{PlayerAddress}
 import genesis_prime/game/shown
-import genesis_prime/link/exchange.{
-  type Answer, type Message, type Request, Continue,
-}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/spell_finished
 import genesis_prime/message/spell_go
@@ -52,6 +50,7 @@ import genesis_prime/step.{
   OwnEvent,
 }
 import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/exchange.{type Answer, type Message, type Request}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/generation
 import gleam/dict

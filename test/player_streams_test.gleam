@@ -13,9 +13,9 @@
 
 import fixture_tables
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/strike
 import genesis_prime/game/tell_route
-import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/movement_mode
 import genesis_prime/message/relayed_movement
@@ -29,6 +29,7 @@ import genesis_prime/shared/unit_properties.{Source}
 import genesis_prime/step
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
 import genesis_prime/world_map/unit_address
@@ -874,7 +875,7 @@ fn c_tells_t_a_move(
   let assert Ok(message) =
     tell_route.told_to_a_connection(
       to: step.Unit(address),
-      request: exchange.TellMove(move:),
+      request: connection_exchange.AskGame(exchange.TellMove(move:)),
     )
     as "a move is a tell to a connection"
   scene.Scene(

@@ -59,6 +59,9 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
+import genesis_prime/connection/exchange.{
+  Continue, Done, FromGame, FromHandOff, FromSessions, FromStore,
+} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/camp
 import genesis_prime/game/character
@@ -85,10 +88,6 @@ import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
-import genesis_prime/link/exchange.{
-  type Answer, type Request, Continue, Done, FromHandOff, FromMap, FromSessions,
-  FromStore,
-}
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
@@ -101,6 +100,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/store
 import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import gleam/list
@@ -252,7 +252,7 @@ fn then_carried(
         effects: decided,
         written: list.reverse(effects),
       )
-    exchange.Asking(..) | exchange.Done(..) -> handled
+    connection_exchange.Asking(..) | connection_exchange.Done(..) -> handled
   }
 }
 
@@ -473,7 +473,7 @@ pub fn save_answered(
         Camped ->
           panic as "a camp's save goes on to the map's leave inside the character"
       }
-    exchange.Asking(..) as ended | Done(..) as ended -> ended
+    connection_exchange.Asking(..) as ended | Done(..) as ended -> ended
   }
 }
 
@@ -526,7 +526,8 @@ pub fn ask_answered(
   outcome outcome: Outcome(Answer),
 ) -> exchange.Handled(Session) {
   case connection_character.answered_step(session:, now:, outcome:) {
-    connection_chat.Taken(handled: exchange.Asking(..) as asked) -> asked
+    connection_chat.Taken(handled: connection_exchange.Asking(..) as asked) ->
+      asked
     connection_chat.Taken(handled: Done(..) as ended) -> ended
     connection_chat.Taken(handled: Continue(session, effects)) ->
       case in_world_status(session:, holder:) {
@@ -677,7 +678,7 @@ pub fn entry_answered(
         Error(Nil) -> entry_unasked(session, now)
       }
     }
-    step.Answer(FromMap(answer)) ->
+    step.Answer(FromGame(FromMap(answer))) ->
       case
         world_entry.joined(
           entry,

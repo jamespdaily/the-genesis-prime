@@ -6,6 +6,7 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Bucket, type Link}
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
+import genesis_prime/connection/exchange.{AskStore, Asking, Done} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
 import genesis_prime/game/character_ask.{type AfterSave}
@@ -18,7 +19,6 @@ import genesis_prime/game/vendor.{type Vendors}
 import genesis_prime/game/world_entry
 import genesis_prime/game_settings.{type GameSettings}
 import genesis_prime/hand_off.{type Holder}
-import genesis_prime/link/exchange.{type Request, AskStore, Asking, Done}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message.{type Inbound} as map_message
 import genesis_prime/message/disconnect_reason.{
@@ -36,6 +36,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/store
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
@@ -602,11 +603,11 @@ pub fn asking_map(
       status: Waiting(holder:, on: Asked(character:, unit: entered)),
     ),
     now:,
-    request: exchange.AskMapRun(
+    request: connection_exchange.AskGame(exchange.AskMapRun(
       map: entered.map,
       incarnation: entered.incarnation,
       message:,
-    ),
+    )),
     before:,
   )
 }

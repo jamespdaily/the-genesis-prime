@@ -17,8 +17,8 @@
 import cast_support
 import game_client
 import game_connection_support as support
+import genesis_prime/connection/exchange.{AskGame} as _
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Request, TellMoved}
 import genesis_prime/message/float32
 import genesis_prime/message/movement_command
 import genesis_prime/message/movement_move_asked.{MovementMoveAsked}
@@ -30,6 +30,7 @@ import genesis_prime/message/relayed_movement
 import genesis_prime/message/spell_go
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/step.{type ConnectionStep, Map, OwnEffect}
+import genesis_prime/unit/exchange.{type Request, TellMoved}
 import gleam/int
 import gleam/list
 import gleam/option.{None}
@@ -118,7 +119,11 @@ pub fn a_blink_the_client_reports_after_the_go_is_taken_and_relayed_as_any_move_
     == [
       OwnEffect(step.Tell(
         to: Map(support.camp_map(), support.incarnation),
-        request: TellMoved(unit: support.own_address(), place: landing, seq: 1),
+        request: AskGame(TellMoved(
+          unit: support.own_address(),
+          place: landing,
+          seq: 1,
+        )),
       )),
     ]
     as "the landing 20 m from where the player stood is the place the movement keeps: no forced-move check refuses it"

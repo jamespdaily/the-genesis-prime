@@ -8,6 +8,7 @@
 //// the shell takes no send or timer, so they wait in the mailbox for its answer (`ask_test`).
 
 import game_connection_support
+import genesis_prime/connection/exchange.{Asking, Continue, Done} as _
 import genesis_prime/game/character_select
 import genesis_prime/game/connection/state.{
   type Session, Entering, FromCharacterSelect, InWorld, NotPlaying, Session,
@@ -17,13 +18,13 @@ import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/link.{ClaimingSession, Playing, WaitingToClaim} as game_link
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
-import genesis_prime/link/exchange.{Asking, Continue, Done}
 import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/shared/place_save
 import genesis_prime/step.{
   CancelTimer, ConnectionId, LogError, OwnEffect, StartTimer, TimerId,
 }
 import genesis_prime/store.{AccountId}
+import genesis_prime/unit/exchange
 import gleam/list
 import gleam/option
 import owned_test

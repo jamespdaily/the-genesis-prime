@@ -8,14 +8,11 @@ import connection_rule_support as support
 import creature_news_support
 import game_client
 import game_connection_support
+import genesis_prime/connection/exchange.{FromGame, FromStore} as connection_exchange
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/limited_action_set
-import genesis_prime/link/exchange.{
-  type Answer, type Message, type Request, ForUnit, FromMap, FromStore,
-  SentByPeer,
-}
 import genesis_prime/map/message.{
   CreatureRefused, Left, NoPlayerHere, NotSummoned, SeenBy, Summoned,
 } as map_message
@@ -46,6 +43,9 @@ import genesis_prime/step.{
 }
 import genesis_prime/store.{CharacterLoaded, ForSelect, ForWorld, Listed}
 import genesis_prime/table/id.{Creature2Id, Spell4Id}
+import genesis_prime/unit/exchange.{
+  type Answer, type Message, type Request, ForUnit, FromMap, SentByPeer,
+}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
@@ -69,8 +69,10 @@ fn chat_tells(
 ) -> List(#(step.Address, chat_tell.Tell)) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(to:, request: exchange.TellChat(tell:))) ->
-        Ok(#(to, tell))
+      OwnEffect(step.Tell(
+        to:,
+        request: connection_exchange.AskGame(exchange.TellChat(tell:)),
+      )) -> Ok(#(to, tell))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
     }
@@ -86,7 +88,7 @@ fn said_to_the_map(
     case effect {
       OwnEffect(step.Tell(
         to: step.Map(..),
-        request: exchange.TellSay(unit:, said:),
+        request: connection_exchange.AskGame(exchange.TellSay(unit:, said:)),
       )) -> Ok(#(unit, said))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -697,11 +699,11 @@ pub fn a_0x1d4_in_the_world_watches_the_targets_name_and_tells_through_that_watc
     Watch(watch, target),
     OwnEffect(step.TellWatched(
       watch: told_through,
-      request: exchange.TellChat(chat_tell.Whisper(
+      request: connection_exchange.AskGame(exchange.TellChat(chat_tell.Whisper(
         whisper: 1,
         from: ConnectionId(1),
         ..,
-      )),
+      ))),
     )),
   ] = whisper_watch_effects(taken)
   assert target == step.CharacterNamed("cd ef")
@@ -793,7 +795,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   let #(state, taken) =
     game_connection_support.read(state, game_connection_support.select_start())
@@ -833,7 +835,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(joined)),
+      outcome: step.Answer(FromGame(FromMap(joined))),
     )
   let #(_, second) =
     game_connection_support.read(
@@ -1118,8 +1120,11 @@ pub fn a_level_the_map_refused_is_a_system_line_naming_it_and_the_player_goes_on
       game_connection_support.in_world_with_dev_commands(),
       game_connection_support.chat_line_message(4, "!summon 73465 102"),
     )
-  let assert exchange.AskMapRun(map: _, message:, ..) =
-    game_connection_support.ask_request(taken)
+  let assert connection_exchange.AskGame(exchange.AskMapRun(
+    map: _,
+    message:,
+    ..,
+  )) = game_connection_support.ask_request(taken)
   let #(map_state, _) =
     game_connection_support.mapped(
       map_state: game_connection_support.map_with_four_players(),
@@ -1138,7 +1143,7 @@ pub fn a_level_the_map_refused_is_a_system_line_naming_it_and_the_player_goes_on
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(answer)),
+      outcome: step.Answer(FromGame(FromMap(answer))),
     )
   assert game_connection_support.system_lines(answered)
     == ["not summoned: CreatureLevel 102 has no row"]
@@ -1155,7 +1160,7 @@ pub fn a_summoned_answer_writes_nothing_and_the_player_goes_on_test() -> Nil {
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(Summoned(unit_id: 9))),
+      outcome: step.Answer(FromGame(FromMap(Summoned(unit_id: 9)))),
     )
   assert support.writes(answered) == []
     as "the creature sent its own 0x262 as it started, so the connection writes nothing"
@@ -1177,7 +1182,7 @@ pub fn a_line_the_client_sent_while_the_summon_was_asked_is_taken_when_the_answe
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(Summoned(unit_id: 9))),
+      outcome: step.Answer(FromGame(FromMap(Summoned(unit_id: 9)))),
     )
   assert game_connection_support.written_ids(answered) == [0x01C2]
     as "opcode.0x1c2: the held line is taken once the player is back in the world, and answered"
@@ -1190,7 +1195,7 @@ pub fn a_map_with_no_player_of_the_connection_answers_one_system_line_that_says_
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(NotSummoned(reason: NoPlayerHere))),
+      outcome: step.Answer(FromGame(FromMap(NotSummoned(reason: NoPlayerHere)))),
     )
   assert game_connection_support.system_lines(answered)
     == ["not summoned: the player is not in the map"]
@@ -1230,7 +1235,7 @@ pub fn a_refused_creature_answers_one_system_line_naming_the_reason_test() -> Ni
         game_connection_support.answer(
           state:,
           taken:,
-          outcome: step.Answer(FromMap(NotSummoned(reason: row.0))),
+          outcome: step.Answer(FromGame(FromMap(NotSummoned(reason: row.0)))),
         )
       assert game_connection_support.system_lines(answered) == [row.1]
         as "the design: one system line, with the map's reason"
@@ -1352,7 +1357,7 @@ pub fn with_the_setting_on_a_summon_line_starts_the_creature_at_the_players_plac
     game_connection_support.answer(
       state: joining,
       taken: joining_taken,
-      outcome: step.Answer(FromMap(join_answer)),
+      outcome: step.Answer(FromGame(FromMap(join_answer))),
     )
   let standing = game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5)
   let #(state, moved) =
@@ -1379,7 +1384,7 @@ pub fn with_the_setting_on_a_summon_line_starts_the_creature_at_the_players_plac
   assert game_connection_support.ask_request(asked)
     == game_connection_support.summon_asked(73_465, None)
     as "the line asks the player's map run, as one"
-  let assert exchange.AskMapRun(message:, ..) =
+  let assert connection_exchange.AskGame(exchange.AskMapRun(message:, ..)) =
     game_connection_support.ask_request(asked)
   let #(map_state, summoned) =
     map.step(
@@ -1410,7 +1415,7 @@ pub fn with_the_setting_on_a_summon_line_starts_the_creature_at_the_players_plac
     game_connection_support.answer(
       state:,
       taken: asked,
-      outcome: step.Answer(FromMap(answer)),
+      outcome: step.Answer(FromGame(FromMap(answer))),
     )
   assert support.writes(answered) == []
   // The creature, started from the summon as the server builds it.

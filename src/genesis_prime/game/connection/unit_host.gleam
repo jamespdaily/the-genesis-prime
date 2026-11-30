@@ -23,13 +23,14 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
+import genesis_prime/connection/exchange.{Continue} as connection_exchange
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/tell_route
-import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, CancelTimer, OwnEffect,
   StartTimer,
 }
+import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/state as unit_state
@@ -74,13 +75,13 @@ pub fn carried(
             Continue(session, answered) ->
               carried(session:, now:, unit:, outs: rest, for_the_character:)
               |> client_connection.prepended(effects: answered)
-            exchange.Asking(..) as asked ->
+            connection_exchange.Asking(..) as asked ->
               case rest {
                 [] -> asked
                 [_, ..] ->
                   panic as "the unit made an out after a message that made the character ask"
               }
-            exchange.Done(..) as ended -> ended
+            connection_exchange.Done(..) as ended -> ended
           }
         out.Write(..)
         | out.TellMap(..)
@@ -122,7 +123,7 @@ fn effect_of(
       Ok(
         OwnEffect(step.Tell(
           to: step.Unit(to),
-          request: exchange.TellMove(move:),
+          request: connection_exchange.AskGame(exchange.TellMove(move:)),
         )),
       )
     out.StartTimer(timer:, after_ms:) ->

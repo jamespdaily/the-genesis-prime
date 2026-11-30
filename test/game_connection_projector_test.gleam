@@ -22,10 +22,10 @@ import connection_rule_support as support
 import departures_support
 import game_client
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{AskGame, AskStore, FromStore} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange.{type Request, AskStore, FromStore, TellMoved}
 import genesis_prime/map/message.{ObjectsUnseen} as map_message
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/client_control_echoed.{ClientControlEchoed}
@@ -42,6 +42,7 @@ import genesis_prime/step.{
   type ConnectionStep, type TimerId, OwnEvent, TimerFired,
 }
 import genesis_prime/store
+import genesis_prime/unit/exchange.{type Request, TellMoved}
 import gleam/list
 import gleam/option.{Some}
 import owned_test
@@ -305,14 +306,18 @@ pub fn the_combat_projector_moves_the_player_to_warfare_woods_at_the_casts_end_t
     as "WorldLocation2 51615: the unit stands at Warfare Woods"
   assert told_the_map(steps:)
     == [
-      connection_support.map_tell(exchange.TellReleased(
-        unit_id: departures_support.terminal_unit,
-      )),
-      connection_support.map_tell(TellMoved(
-        unit: connection_support.own_address(),
-        place: warfare_woods(),
-        seq: 1,
-      )),
+      connection_support.map_tell(
+        connection_exchange.AskGame(exchange.TellReleased(
+          unit_id: departures_support.terminal_unit,
+        )),
+      ),
+      connection_support.map_tell(
+        AskGame(TellMoved(
+          unit: connection_support.own_address(),
+          place: warfare_woods(),
+          seq: 1,
+        )),
+      ),
     ]
     as "the use credits a type 12 objective, so the map is told to release the projector (a static object it leaves in place), then the landing with the move's number"
 }
@@ -537,10 +542,12 @@ pub fn the_entrys_0x635_is_taken_without_a_warning_test() -> Nil {
 pub fn a_move_before_the_clients_terrain_is_ready_still_tells_the_map_ready_test() -> Nil {
   use <- owned_test.run(60_000)
   let expected = [
-    connection_support.map_tell(exchange.TellReady(
-      unit: connection_support.own_address(),
-      seq: 1,
-    )),
+    connection_support.map_tell(
+      connection_exchange.AskGame(exchange.TellReady(
+        unit: connection_support.own_address(),
+        seq: 1,
+      )),
+    ),
   ]
   // The go runs before the stay's first 0xF2, which then arrives while the placement
   // is not yet echoed.

@@ -31,15 +31,13 @@ import experience_support
 import facts_support
 import fixture_tables
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{AskStore, FromStore} as _
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/interaction
 import genesis_prime/game/start_place
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_sale
-import genesis_prime/link/exchange.{
-  type Answer, type Message, AskStore, FromStore,
-}
 import genesis_prime/message/buyback_list.{BuybackList}
 import genesis_prime/message/buyback_removed
 import genesis_prime/message/currency_changed.{CurrencyChanged}
@@ -70,6 +68,7 @@ import genesis_prime/step.{type ConnectionEvent, type Event, LogWarning}
 import genesis_prime/store
 import genesis_prime/table/id
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/list
 import gleam/option.{None}
 import gleam/set

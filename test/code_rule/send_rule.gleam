@@ -274,7 +274,7 @@ pub fn breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
     MoveTold ->
       references_in_functions(
         file:,
-        from: "genesis_prime/link/exchange",
+        from: "genesis_prime/unit/exchange",
         named: ["TellMove"],
       )
     MoveImport -> list.map(imports_a_move(file:), fn(module) { #(1, module) })
@@ -451,9 +451,22 @@ fn called_variant(expression expression: glance.Expression) -> String {
   }
 }
 
+/// The request a `Tell` effect gives, without the platform's `AskGame` that wraps each of
+/// the game's own asks.
+fn game_ask(expression expression: glance.Expression) -> glance.Expression {
+  case expression {
+    glance.Call(arguments: [glance.UnlabelledField(item:)], ..) ->
+      case called_variant(expression:) {
+        "AskGame" -> item
+        _ -> expression
+      }
+    _ -> expression
+  }
+}
+
 fn request_told(request request: Option(glance.Expression)) -> String {
   case request {
-    Some(expression) -> called_variant(expression:)
+    Some(expression) -> called_variant(expression: game_ask(expression:))
     None -> ""
   }
 }
@@ -572,7 +585,7 @@ fn creature_told(file file: SourceFile) -> List(#(Int, String)) {
     {
       Some(request) ->
         syntax.calls_variant(
-          request,
+          game_ask(expression: request),
           qualifier: "exchange",
           name: "TellCreature",
         )

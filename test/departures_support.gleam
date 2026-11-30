@@ -7,11 +7,11 @@ import cast_support
 import character_tables
 import connection_rule_support as support
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{AskGame, FromGame} as _
 import genesis_prime/game/cast/press as cast_press
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange.{type Request, AskMap, FromMap}
 import genesis_prime/map/message.{Join, ObjectsSeen}
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/client_side_interaction_result.{
@@ -30,6 +30,7 @@ import genesis_prime/step.{
 import genesis_prime/store.{type QuestRow}
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Creature2Id}
+import genesis_prime/unit/exchange.{type Request, AskMap, FromMap}
 import genesis_prime/world_map/map_id.{type MapId, MapId}
 import genesis_prime/world_map/spawn_id.{type SpawnId}
 import gleam/list
@@ -229,7 +230,7 @@ pub fn timer_fires(
 
 /// The place and the map the join the step asks is for.
 pub fn join_of(taken taken: ConnectionStep(Request)) -> #(MapId, Place, Bool) {
-  let assert AskMap(map: map_id, message: Join(place:, alive:, ..)) =
+  let assert AskGame(AskMap(map: map_id, message: Join(place:, alive:, ..))) =
     connection_support.ask_request(taken)
     as "the step asks a map to join the player"
   #(map_id, place, alive)
@@ -253,7 +254,7 @@ pub fn joined_at(
   connection_support.answer(
     state:,
     taken: joining,
-    outcome: step.Answer(FromMap(answer)),
+    outcome: step.Answer(FromGame(FromMap(answer))),
   )
 }
 

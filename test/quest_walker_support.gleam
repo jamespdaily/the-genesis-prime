@@ -2,11 +2,11 @@
 //// 10528 and receives quest 10520, for the quest tests that need a creature in reach.
 
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/shown
 import genesis_prime/game/start_place
-import genesis_prime/link/exchange.{type Answer, type Message}
 import genesis_prime/shared/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_spawn.{Spawn}
@@ -17,6 +17,7 @@ import genesis_prime/step.{type ConnectionEvent, type Event}
 import genesis_prime/store
 import genesis_prime/table/id
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange.{type Answer, type Message}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/dict
 import gleam/option
@@ -104,7 +105,11 @@ pub fn in_world_as(
   connection_support.answer(
     state:,
     taken:,
-    outcome: step.Answer(exchange.FromMap(connection_support.map_answer(taken))),
+    outcome: step.Answer(
+      connection_exchange.FromGame(
+        exchange.FromMap(connection_support.map_answer(taken)),
+      ),
+    ),
   ).0
 }
 

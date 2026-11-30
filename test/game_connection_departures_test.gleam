@@ -22,8 +22,8 @@ import connection_rule_support as support
 import departures_support
 import game_client
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{AskStore, FromGame} as _
 import genesis_prime/game/start_place
-import genesis_prime/link/exchange.{AskStore, FromMap}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/message/enter_world
 import genesis_prime/message/float32
@@ -40,6 +40,7 @@ import genesis_prime/step
 import genesis_prime/store.{
   AccountId, Character, ListCharacters, SavePlace, Select,
 }
+import genesis_prime/unit/exchange.{FromMap}
 import genesis_prime/world_map/map_id.{MapId}
 import gleam/list
 import gleam/option.{Some}
@@ -129,7 +130,7 @@ pub fn the_yes_moves_the_player_to_the_northern_wilds_test() -> Nil {
     connection_support.answer(
       state:,
       taken: leaving,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   let #(map_id, place, alive) = departures_support.join_of(taken: joining)
   assert map_id == MapId(world_id: 426, instance: 0)
@@ -213,7 +214,7 @@ pub fn the_yes_at_crimson_isle_lands_at_mondos_beachhead_test() -> Nil {
     connection_support.answer(
       state:,
       taken: leaving,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   let #(map_id, place, _) = departures_support.join_of(taken: joining)
   assert map_id == MapId(world_id: 870, instance: 0)
@@ -322,7 +323,7 @@ pub fn a_second_yes_in_state_2_moves_the_player_without_counting_test() -> Nil {
     connection_support.answer(
       state:,
       taken: leaving,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   let #(map_id, place, _) = departures_support.join_of(taken: joining)
   assert map_id == MapId(world_id: 426, instance: 0)
@@ -368,7 +369,7 @@ pub fn a_completed_quest_lands_at_the_yes_without_a_count_test() -> Nil {
     connection_support.answer(
       state:,
       taken: leaving,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   let #(map_id, place, _) = departures_support.join_of(taken: joining)
   assert map_id == MapId(world_id: 426, instance: 0)
@@ -402,7 +403,7 @@ pub fn a_move_sent_before_the_landing_is_dropped_test() -> Nil {
     connection_support.answer(
       state:,
       taken: leaving,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   let #(state, burst) =
     departures_support.joined_at(state:, joining:, world: 426)
@@ -451,7 +452,7 @@ pub fn a_relog_after_the_move_enters_at_the_landing_test() -> Nil {
     connection_support.answer(
       state:,
       taken: leaving,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   let #(state, _) = departures_support.joined_at(state:, joining:, world: 426)
   let #(state, _) =
@@ -543,7 +544,7 @@ pub fn a_landing_map_that_refuses_the_join_returns_to_character_select_test() ->
     connection_support.answer(
       state:,
       taken: leaving,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   let #(map_id, _, _) = departures_support.join_of(taken: joining)
   assert map_id == MapId(world_id: 426, instance: 0)
@@ -553,11 +554,13 @@ pub fn a_landing_map_that_refuses_the_join_returns_to_character_select_test() ->
       state:,
       taken: joining,
       outcome: step.Answer(
-        FromMap(
-          map_message.NotJoined(reason: map_message.NoLoadout(
-            class_id: 1,
-            faction_id: 166,
-          )),
+        FromGame(
+          FromMap(
+            map_message.NotJoined(reason: map_message.NoLoadout(
+              class_id: 1,
+              faction_id: 166,
+            )),
+          ),
         ),
       ),
     )

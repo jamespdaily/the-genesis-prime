@@ -32,7 +32,6 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/ability_tier.{AbilityTier}
 import genesis_prime/message/ability_tiers
 import genesis_prime/message/action_set
@@ -50,6 +49,7 @@ import genesis_prime/shared/ability_book
 import genesis_prime/shared/loadout
 import genesis_prime/step.{type ConnectionStep, OwnEvent}
 import genesis_prime/table/id.{ClassId}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None}
 import number_support

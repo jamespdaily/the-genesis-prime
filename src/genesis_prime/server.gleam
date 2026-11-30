@@ -101,6 +101,10 @@
 
 import genesis_prime/account_session
 import genesis_prime/connection/closer
+import genesis_prime/connection/exchange.{
+  AskGame, AskHandOff, AskSessions, AskStore, FromGame, FromHandOff,
+  FromSessions, FromStore,
+} as _
 import genesis_prime/connection/listener.{Listener}
 import genesis_prime/connection/registry.{type Registry}
 import genesis_prime/connection/script.{type Scripts}
@@ -112,14 +116,6 @@ import genesis_prime/game/connection as game_connection
 import genesis_prime/game/tell_route
 import genesis_prime/group_registry.{type Scope}
 import genesis_prime/hand_off
-import genesis_prime/link/exchange.{
-  type Answer, type Message, type Request, AskHandOff, AskMap, AskMapRun,
-  AskSessions, AskStore, ForUnit, FromHandOff, FromMap, FromSessions, FromStore,
-  SentByChat, SentByFoe, SentByKill, SentByLine, SentByMap, SentByPeer,
-  SentByPlayer, SentBySessions, SentByTarget, TellBroadcast, TellChat,
-  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
-  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
-}
 import genesis_prime/login/auth_connection
 import genesis_prime/login/sts_connection
 import genesis_prime/map/message as map_message
@@ -135,6 +131,13 @@ import genesis_prime/step/runtime
 import genesis_prime/step/watch
 import genesis_prime/store/worker.{type Job}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange.{
+  type Answer, type Message, type Request, AskMap, AskMapRun, ForUnit, FromMap,
+  SentByChat, SentByFoe, SentByKill, SentByLine, SentByMap, SentByPeer,
+  SentByPlayer, SentBySessions, SentByTarget, TellBroadcast, TellChat,
+  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
+  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
+}
 import genesis_prime/wire_recording/recorder.{type WireRecorder}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry.{type CreatureRegistry}
@@ -357,35 +360,35 @@ fn directory(settings: Settings) -> Directory {
         service.call(sessions, message, fn(answer) {
           reply(FromSessions(answer))
         })
-      AskMap(map:, message:) ->
+      AskGame(AskMap(map:, message:)) ->
         world_map_registry.find_or_start(maps_name, map, deadline_ms)
         |> result.try(fn(found) {
           service.call_subject(found.subject, message, fn(answer) {
-            reply(FromMap(answer))
+            reply(FromGame(FromMap(answer)))
           })
         })
-      AskMapRun(map:, incarnation:, message:) ->
+      AskGame(AskMapRun(map:, incarnation:, message:)) ->
         world_map_registry.ask_run(
           maps: maps_name,
           map:,
           incarnation:,
           message:,
           deadline_ms:,
-          reply: fn(answer) { reply(FromMap(answer)) },
+          reply: fn(answer) { reply(FromGame(FromMap(answer))) },
         )
-      TellMoved(..)
-      | TellReady(..)
-      | TellStealthChanged(..)
-      | TellLifeChanged(..)
-      | TellVisibilityChanged(..)
-      | TellReleased(..)
-      | TellMove(..)
-      | TellChat(..)
-      | TellCreature(..)
-      | TellBroadcast(..)
-      | TellSnapshot(..)
-      | TellLanding(..)
-      | TellSay(..) -> Error(Nil)
+      AskGame(TellMoved(..))
+      | AskGame(TellReady(..))
+      | AskGame(TellStealthChanged(..))
+      | AskGame(TellLifeChanged(..))
+      | AskGame(TellVisibilityChanged(..))
+      | AskGame(TellReleased(..))
+      | AskGame(TellMove(..))
+      | AskGame(TellChat(..))
+      | AskGame(TellCreature(..))
+      | AskGame(TellBroadcast(..))
+      | AskGame(TellSnapshot(..))
+      | AskGame(TellLanding(..))
+      | AskGame(TellSay(..)) -> Error(Nil)
     }
   }
 }
@@ -484,24 +487,24 @@ fn connection_locate(
 /// logged as an error, and nothing is sent.
 fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
   case request {
-    TellChat(tell:) -> registry.deliver_to(pid, SentByChat(tell:))
-    TellMoved(..)
-    | TellReady(..)
-    | TellStealthChanged(..)
-    | TellLifeChanged(..)
-    | TellVisibilityChanged(..)
-    | TellReleased(..)
-    | TellMove(..)
-    | TellCreature(..)
-    | TellBroadcast(..)
-    | TellSnapshot(..)
-    | TellLanding(..)
-    | TellSay(..)
+    AskGame(TellChat(tell:)) -> registry.deliver_to(pid, SentByChat(tell:))
+    AskGame(TellMoved(..))
+    | AskGame(TellReady(..))
+    | AskGame(TellStealthChanged(..))
+    | AskGame(TellLifeChanged(..))
+    | AskGame(TellVisibilityChanged(..))
+    | AskGame(TellReleased(..))
+    | AskGame(TellMove(..))
+    | AskGame(TellCreature(..))
+    | AskGame(TellBroadcast(..))
+    | AskGame(TellSnapshot(..))
+    | AskGame(TellLanding(..))
+    | AskGame(TellSay(..))
     | AskStore(..)
     | AskHandOff(..)
     | AskSessions(..)
-    | AskMap(..)
-    | AskMapRun(..) ->
+    | AskGame(AskMap(..))
+    | AskGame(AskMapRun(..)) ->
       runtime.log(
         LogError,
         "a rule told a connection by name something other than a chat tell",

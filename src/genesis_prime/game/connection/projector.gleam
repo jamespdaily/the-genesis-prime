@@ -19,16 +19,17 @@
 //// - **The link is read before the count** because the count can close the objective the
 ////   link opens, and the move is of the press that was offered.
 
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/in_world_move
 import genesis_prime/game/player_life
 import genesis_prime/game/projector
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange
 import genesis_prime/shared/activate.{type Link}
 import genesis_prime/shared/hit_radius
 import genesis_prime/step.{type Now}
 import genesis_prime/table/id.{type Creature2Id}
+import genesis_prime/unit/exchange
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
@@ -83,11 +84,13 @@ pub fn placed_at(
     list.flatten([
       list.map(frames, out.Write),
       [
-        out.TellMap(exchange.TellMoved(
-          unit: placed.address,
-          place:,
-          seq: echo_value,
-        )),
+        out.TellMap(
+          connection_exchange.AskGame(exchange.TellMoved(
+            unit: placed.address,
+            place:,
+            seq: echo_value,
+          )),
+        ),
       ],
       connection_movement.sends_the_move_to_the_viewers(
         entered: placed,

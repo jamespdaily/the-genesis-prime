@@ -9,9 +9,9 @@ import genesis_prime/game/connection/state.{
 }
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/play_character.{type PlayCharacter}
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 
 /// The link's `Start`: world entry takes the client's 0x07DD for `holder`'s

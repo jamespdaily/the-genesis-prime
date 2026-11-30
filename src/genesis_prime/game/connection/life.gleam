@@ -67,6 +67,7 @@
 ////     tell's dropped send, as for `Moved`.
 
 import genesis_prime/character/message as character_message
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/cast
 import genesis_prime/game/cast/proc as cast_proc
 import genesis_prime/game/cast/state as cast_state
@@ -78,7 +79,6 @@ import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/resurrection
 import genesis_prime/game/start_place
-import genesis_prime/link/exchange
 import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/random
 import genesis_prime/shared/hit
@@ -87,6 +87,7 @@ import genesis_prime/shared/rating
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell
 import genesis_prime/step.{type Now, type TimerId, LogWarning}
+import genesis_prime/unit/exchange
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
@@ -264,10 +265,12 @@ pub fn carried(
         player_life.TellMap(alive:) -> #(
           entered,
           list.append(written, [
-            out.TellMap(request: exchange.TellLifeChanged(
-              unit: entered.address,
-              alive:,
-            )),
+            out.TellMap(
+              request: connection_exchange.AskGame(exchange.TellLifeChanged(
+                unit: entered.address,
+                alive:,
+              )),
+            ),
           ]),
           to_the_holocrypt,
         )

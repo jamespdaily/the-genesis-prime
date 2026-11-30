@@ -6,10 +6,10 @@
 import connection_rule_support as support
 import game_client
 import game_connection_support
+import genesis_prime/connection/exchange.{FromStore} as _
 import genesis_prime/connection/frame
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/start_place.{Facing}
-import genesis_prime/link/exchange.{type Answer, type Message, FromStore}
 import genesis_prime/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }
@@ -26,6 +26,7 @@ import genesis_prime/step.{
   StartTimer, StoppedWaiting, TimerFired, TimerId, Unwatch, WatchEnded, WatchId,
 }
 import genesis_prime/store.{ForMove, NothingSaved, PlaceRefused}
+import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/bit_array
 import gleam/list
 import gleam/option.{None, Some}

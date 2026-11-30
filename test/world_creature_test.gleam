@@ -26,7 +26,6 @@ import creature_news_support
 import driven_time
 import event_wait
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/link/exchange.{type Message, ForUnit, SentByMap, SentByPeer}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/combat_result
 import genesis_prime/message/damage_type
@@ -43,6 +42,7 @@ import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news.{PeerNews}
 import genesis_prime/step
 import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
+import genesis_prime/unit/exchange.{type Message, ForUnit, SentByMap, SentByPeer}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/registry.{type MapProcess}

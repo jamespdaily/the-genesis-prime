@@ -3,15 +3,17 @@
 //// landing is delivered as (genesis_prime/server holds the directory; the game's
 //// connection host sends its map tells the same way).
 
-import genesis_prime/link/exchange.{
-  type Message, type PlayerTell, type Request, Answer, AskHandOff, AskMap,
-  AskMapRun, AskSessions, AskStore, Change, Event, ForUnit, SentByChat,
-  SentByMove, Strike, TellBroadcast, TellChat, TellCreature, TellLanding,
-  TellLifeChanged, TellMove, TellMoved, TellReady, TellReleased, TellSay,
-  TellSnapshot, TellStealthChanged, TellVisibilityChanged,
-}
+import genesis_prime/connection/exchange.{
+  AskGame, AskHandOff, AskSessions, AskStore,
+} as _
 import genesis_prime/map/message as map_message
 import genesis_prime/step.{type Address}
+import genesis_prime/unit/exchange.{
+  type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun, Change,
+  Event, ForUnit, SentByChat, SentByMove, Strike, TellBroadcast, TellChat,
+  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
+  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
+}
 
 /// The message a map takes a `Tell` effect's request as, or `Error(Nil)` for a request that is
 /// no tell of a map: an ask, or a tell to a connection.
@@ -19,30 +21,32 @@ pub fn told_to_the_map(
   request request: Request,
 ) -> Result(map_message.Message, Nil) {
   case request {
-    TellMoved(unit:, place:, seq:) -> Ok(map_message.Moved(unit:, place:, seq:))
-    TellReady(unit:, seq:) -> Ok(map_message.Ready(unit:, seq:))
-    TellStealthChanged(unit:, stealthed:) ->
+    AskGame(TellMoved(unit:, place:, seq:)) ->
+      Ok(map_message.Moved(unit:, place:, seq:))
+    AskGame(TellReady(unit:, seq:)) -> Ok(map_message.Ready(unit:, seq:))
+    AskGame(TellStealthChanged(unit:, stealthed:)) ->
       Ok(map_message.StealthChanged(unit:, stealthed:))
-    TellVisibilityChanged(unit:, hidden:) ->
+    AskGame(TellVisibilityChanged(unit:, hidden:)) ->
       Ok(map_message.VisibilityChanged(unit:, hidden:))
-    TellLifeChanged(unit:, alive:) -> Ok(map_message.LifeChanged(unit:, alive:))
-    TellReleased(unit_id:) -> Ok(map_message.Released(unit_id:))
-    TellCreature(from:, unit_id:, life:, payload:) ->
+    AskGame(TellLifeChanged(unit:, alive:)) ->
+      Ok(map_message.LifeChanged(unit:, alive:))
+    AskGame(TellReleased(unit_id:)) -> Ok(map_message.Released(unit_id:))
+    AskGame(TellCreature(from:, unit_id:, life:, payload:)) ->
       Ok(map_message.TellCreature(from:, unit_id:, life:, payload:))
-    TellBroadcast(unit:, news:) ->
+    AskGame(TellBroadcast(unit:, news:)) ->
       Ok(map_message.PlayerBroadcast(from: unit, news:))
-    TellSnapshot(unit:, viewer:, generation:, burst:) ->
+    AskGame(TellSnapshot(unit:, viewer:, generation:, burst:)) ->
       Ok(map_message.PlayerSnapshot(by: unit, viewer:, generation:, burst:))
-    TellLanding(unit:, to:, landing:) ->
+    AskGame(TellLanding(unit:, to:, landing:)) ->
       Ok(map_message.TellLanding(from: unit, to:, landing:))
-    TellSay(unit:, said:) -> Ok(map_message.Say(from: unit, said:))
-    TellMove(..)
-    | TellChat(..)
+    AskGame(TellSay(unit:, said:)) -> Ok(map_message.Say(from: unit, said:))
+    AskGame(TellMove(..))
+    | AskGame(TellChat(..))
     | AskStore(..)
     | AskHandOff(..)
     | AskSessions(..)
-    | AskMap(..)
-    | AskMapRun(..) -> Error(Nil)
+    | AskGame(AskMap(..))
+    | AskGame(AskMapRun(..)) -> Error(Nil)
   }
 }
 
@@ -54,26 +58,26 @@ pub fn told_to_a_connection(
   request request: Request,
 ) -> Result(Message, Nil) {
   case request, to {
-    TellMove(move:), step.Unit(address:) ->
+    AskGame(TellMove(move:)), step.Unit(address:) ->
       Ok(ForUnit(address:, sent: SentByMove(move:)))
-    TellMove(..), _ -> Error(Nil)
-    TellChat(tell:), _ -> Ok(SentByChat(tell:))
-    TellMoved(..), _
-    | TellReady(..), _
-    | TellStealthChanged(..), _
-    | TellLifeChanged(..), _
-    | TellVisibilityChanged(..), _
-    | TellReleased(..), _
-    | TellCreature(..), _
-    | TellBroadcast(..), _
-    | TellSnapshot(..), _
-    | TellLanding(..), _
-    | TellSay(..), _
+    AskGame(TellMove(..)), _ -> Error(Nil)
+    AskGame(TellChat(tell:)), _ -> Ok(SentByChat(tell:))
+    AskGame(TellMoved(..)), _
+    | AskGame(TellReady(..)), _
+    | AskGame(TellStealthChanged(..)), _
+    | AskGame(TellLifeChanged(..)), _
+    | AskGame(TellVisibilityChanged(..)), _
+    | AskGame(TellReleased(..)), _
+    | AskGame(TellCreature(..)), _
+    | AskGame(TellBroadcast(..)), _
+    | AskGame(TellSnapshot(..)), _
+    | AskGame(TellLanding(..)), _
+    | AskGame(TellSay(..)), _
     | AskStore(..), _
     | AskHandOff(..), _
     | AskSessions(..), _
-    | AskMap(..), _
-    | AskMapRun(..), _
+    | AskGame(AskMap(..)), _
+    | AskGame(AskMapRun(..)), _
     -> Error(Nil)
   }
 }

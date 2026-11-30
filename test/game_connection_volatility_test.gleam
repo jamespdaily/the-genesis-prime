@@ -17,7 +17,6 @@ import connection_rule_support as support
 import fixture_tables
 import game_connection_support
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/float32
 import genesis_prime/message/spell_failed
 import genesis_prime/message/unit_float_stat_changed.{
@@ -32,6 +31,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/table/id.{Spell4Id}
 import genesis_prime/table/spell4
+import genesis_prime/unit/exchange.{type Request}
 import gleam/int
 import gleam/list
 import gleam/string

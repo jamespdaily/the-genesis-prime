@@ -27,7 +27,6 @@ import fixture_tables
 import game_connection_support as support
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/map/message.{SeenBy}
 import genesis_prime/message/float32
 import genesis_prime/message/player_health
@@ -38,6 +37,7 @@ import genesis_prime/shared/unit_news.{
 }
 import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired, TimerId}
 import genesis_prime/table/loader/store as store_tables
+import genesis_prime/unit/exchange.{type Request}
 import gleam/float
 import gleam/int
 import gleam/list

@@ -29,12 +29,9 @@ import game_client
 import game_connection_dev_command_support as dev_support
 import game_connection_support as connection_support
 import genesis_prime/account_session.{Claimed}
+import genesis_prime/connection/exchange.{FromGame, FromSessions, FromStore} as connection_exchange
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/link/exchange.{
-  type Answer, type Message, type Request, FromMap, FromSessions, FromStore,
-  SentByKill,
-}
 import genesis_prime/map/message.{Left}
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/message/currency_changed.{CurrencyChanged}
@@ -66,6 +63,9 @@ import genesis_prime/step.{
 import genesis_prime/store.{HeldItem, ItemsSaved, NewStack}
 import genesis_prime/table/id.{
   Creature2Id, Faction2Id, Item2Id, Spell4BaseId, Spell4Id,
+}
+import genesis_prime/unit/exchange.{
+  type Answer, type Message, type Request, FromMap, SentByKill,
 }
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
@@ -269,8 +269,10 @@ pub fn a_creature_strike_during_a_turn_in_is_taken_after_the_answer_test() -> Ni
     ])
   let #(state, taken) =
     connection_support.read(state:, bytes: turn_in_of(quest_id: 5859))
-  let assert exchange.AskStore(store.Items(store.TurnInQuest(placed:, ..))) =
-    connection_support.ask_request(taken)
+  let assert connection_exchange.AskStore(store.Items(store.TurnInQuest(
+    placed:,
+    ..,
+  ))) = connection_support.ask_request(taken)
     as "the accepted turn-in is the store's ask"
   let made =
     list.index_map(placed, fn(one, index) {
@@ -510,7 +512,7 @@ fn moving_an_item() -> #(game_connection.State, step.ConnectionStep(Request)) {
 fn expect_the_place_save_asked(
   taken taken: step.ConnectionStep(Request),
 ) -> Nil {
-  let assert exchange.AskStore(store.Move(store.SavePlace(..))) =
+  let assert connection_exchange.AskStore(store.Move(store.SavePlace(..))) =
     connection_support.ask_request(taken)
     as "the step ends in the store's ask to save the place"
   Nil
@@ -677,7 +679,7 @@ pub fn a_departure_due_during_a_buy_leaves_once_the_store_answers_test() -> Nil 
     connection_support.answer(
       state:,
       taken: answered,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   let #(map_id, _, _) = departures_support.join_of(taken: joining)
   assert map_id == MapId(world_id: 426, instance: 0)
@@ -959,7 +961,7 @@ pub fn go_to_another_world_enters_it_and_the_first_maps_watcher_sees_the_unit_le
     connection_support.answer(
       state:,
       taken: leaving,
-      outcome: step.Answer(FromMap(left)),
+      outcome: step.Answer(FromGame(FromMap(left))),
     )
   let second_map =
     connection_support.map_of_world_with_four_players(
@@ -973,7 +975,7 @@ pub fn go_to_another_world_enters_it_and_the_first_maps_watcher_sees_the_unit_le
     connection_support.answer(
       state:,
       taken: joining,
-      outcome: step.Answer(FromMap(joined)),
+      outcome: step.Answer(FromGame(FromMap(joined))),
     )
   let frames = connection_support.written(taken: burst)
   let assert [entered] =

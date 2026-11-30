@@ -2,7 +2,6 @@
 //// tests that read what a viewer was sent.
 
 import connection_rule_support as support
-import genesis_prime/link/exchange.{type Message, ForUnit, SentByPeer}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/creature_turn
 import genesis_prime/shared/strike_tell.{
@@ -16,6 +15,7 @@ import genesis_prime/step.{
   type ConnectionId, type QuietServiceStep, Connection, ConnectionId, Effects,
   OwnEffect, Send, Stop,
 }
+import genesis_prime/unit/exchange.{type Message, ForUnit, SentByPeer}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/unit_address.{type UnitAddress}

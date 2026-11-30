@@ -26,7 +26,6 @@ import connection_rule_support as support
 import game_connection_support
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Answer, type Message}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_creature
 import genesis_prime/message/unit_create_player
@@ -42,6 +41,7 @@ import genesis_prime/step.{
   type ConnectionEvent, type Event, type ServiceEvent, Connection, ConnectionId,
   Creature, OwnEffect, OwnEvent, Send, Told, Woken,
 }
+import genesis_prime/unit/exchange.{type Answer, type Message}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/map
 import genesis_prime/world_map/spawn_id.{SpawnId}
