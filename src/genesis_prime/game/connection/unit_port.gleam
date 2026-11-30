@@ -18,7 +18,6 @@
 import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection/report as connection_report
 import genesis_prime/shared/unit_carried
 import genesis_prime/shared/unit_facts
 import genesis_prime/step.{type Now}
@@ -96,18 +95,4 @@ pub fn with_cast(entered entered: Unit, cast cast: cast_state.State) -> Unit {
 /// The unit with no landing kept, as a development command's move clears it.
 pub fn without_landing(entered entered: Unit) -> Unit {
   unit_state.State(..entered, departing: None)
-}
-
-/// What a unit that has stopped answers to the pull `request`: nothing, as `take` gives it, so
-/// while the host still holds the unit it gives the report of the state the unit stopped in, and
-/// the character saves the place a failed unit last stood at.
-pub fn stopped_report(
-  entered entered: Unit,
-  request request: Int,
-) -> #(Unit, character_message.Message) {
-  case connection_report.pulled(entered:, request:) {
-    #(entered, [out.ToCharacter(message:)]) -> #(entered, message)
-    #(_, _) ->
-      panic as "a report answers a pull with its report and nothing else"
-  }
 }

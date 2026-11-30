@@ -24,9 +24,10 @@
 //// - **The first run of writes of a `Begin` is `Entered`**, never a `Wrote`: the link drops a
 ////   `Wrote` until it holds the unit, so the client would get no 0xAD (the link's `Entered` arm,
 ////   genesis_prime/game/link). The standing spells that follow in the same step are in the run.
-//// - **The after leaves** run after each input of a unit that goes on: the casts whose
-////   persistence stopped holding end, each creature is told what the casts hold on it, the
-////   sight is rechecked (`take` `settled`), in that order.
+//// - **The after leaves** run after each input of a unit that has not stopped, whatever its
+////   stage: the casts whose persistence stopped holding end, each creature is told what the
+////   casts hold on it, the sight is rechecked (`take` `settled`), in that order. A unit still
+////   `Entering` holds the writes they make for its burst.
 //// - **A unit's last message is the last thing it sends**: the taker's terminal message
 ////   (`UnitEnded`, `MapEnded`, `UnitFailed`) is followed by `Stop`, once, and only by a unit that
 ////   has begun. A unit that has not begun stops silent, and its host takes the end of its watch
@@ -40,7 +41,7 @@
 ////   player's script's reading of the stamp. The unit's draws come from `UnitStart.seed`, so
 ////   no reading of the script's seed is here (D13).
 //// - **Gaps**: the `TellMap` of a request that is no tell of the map is an error line, and nothing
-////   is sent. The after leaves run only for a unit that has begun and not ended.
+////   is sent.
 
 import genesis_prime/connection/frame
 import genesis_prime/game/connection/unit_timer
@@ -217,8 +218,8 @@ fn failing(
   carried(state:, now:, unit:, outs:)
 }
 
-/// One input through the taker, then the after leaves of a unit that goes on, then the outs
-/// as effects.
+/// One input through the taker, then the after leaves of a unit that has not stopped (a unit
+/// still `Entering` holds their writes for its burst), then the outs as effects.
 fn taking(
   state state: State,
   now now: Now,
@@ -227,8 +228,11 @@ fn taking(
   let rules = state.settings.rules
   let #(unit, outs) = take.take(state: state.unit, rules:, now:, input:)
   let #(unit, settled) = case unit.stage {
-    Entered -> take.settled(state: unit, rules:, now:)
-    Entering(..) | stage.Ended | stage.Stopped -> #(unit, [])
+    Entering(..) | Entered | stage.Ended -> {
+      let #(settled, outs) = take.settled(state: unit, rules:, now:)
+      entry.holding(state: settled, outs:)
+    }
+    stage.Stopped -> #(unit, [])
   }
   carried(state:, now:, unit:, outs: list.append(outs, settled))
 }

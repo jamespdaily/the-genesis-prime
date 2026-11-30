@@ -323,7 +323,7 @@ fn taken(
     character_message.Drawn(entropy:) -> drawn(state:, rules:, now:, entropy:)
     character_message.Answered(outcome:) ->
       answered(state:, rules:, now:, outcome:)
-    character_message.Save(then:) -> pull(state:, then:)
+    character_message.Save(then:) -> pull(state:, rules:, now:, then:)
     character_message.Reported(from:, request:, report:) ->
       reported(state:, rules:, now:, from:, request:, report:)
     character_message.ReportLate(request:) ->
@@ -3147,7 +3147,7 @@ fn timer_fired(
 ) -> #(State, List(Out)) {
   case timer {
     character_message.SaveTimer -> {
-      let #(state, outs) = pull(state:, then: after_save.Playing)
+      let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])
     }
     character_message.QuestResetTimer ->
@@ -3192,7 +3192,7 @@ fn timer_fired(
       // A quest that ran out is saved, so the botch outlasts the connection.
       let #(state, saved) = case botched {
         [] -> #(state, [])
-        [_, ..] -> pull(state:, then: after_save.Playing)
+        [_, ..] -> pull(state:, rules:, now:, then: after_save.Playing)
       }
       #(state, list.flatten([written, tail, saved]))
     }
@@ -3204,11 +3204,26 @@ fn timer_fired(
 /// The unit is asked for its place and health, numbered by the character's own count of pulls
 /// and not by the save's number. A periodic save sends none while a pull is out; a camp's, a
 /// leave's or a stop's supersedes the one out: its deadline is cancelled, its late report is
-/// dropped by its number, and the save is made with the new pull's own report.
+/// dropped by its number, and the save is made with the new pull's own report. A unit that has
+/// sent its last message answers nothing, so the pull is answered by the report that message
+/// carried, saved as `final` saves an end's.
 fn pull(
   state state: State,
+  rules rules: Rules,
+  now now: Now,
   then then: after_save.AfterSave,
 ) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(when: state.unit_ended, return: fn() {
+    final(
+      state:,
+      rules:,
+      now:,
+      from: state.unit,
+      report: state.report,
+      then:,
+      warning: None,
+    )
+  })
   case then, state.pulling {
     after_save.Playing, Some(_) -> #(state, [])
     after_save.Playing, None

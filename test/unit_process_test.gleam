@@ -21,6 +21,7 @@ import genesis_prime/shared/character_address
 import genesis_prime/shared/copy
 import genesis_prime/shared/gear
 import genesis_prime/shared/unit_fields
+import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_report
 import genesis_prime/step.{
   type Address, type Effect, Connection, ConnectionId, Map, OwnEffect, OwnEvent,
@@ -680,6 +681,21 @@ pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_
     })
     == [
       map_message.Released(unit_id: 3),
+      map_message.PlayerBroadcast(
+        from: address,
+        news: unit_news.PeerNews(
+          unit_id: entering.unit_id,
+          news: unit_news.CastFinished(cast_id: buff),
+        ),
+      ),
+      map_message.PlayerBroadcast(
+        from: address,
+        news: unit_news.PeerNews(
+          unit_id: entering.unit_id,
+          news: unit_news.Stealth(stealthed: False),
+        ),
+      ),
+      map_message.StealthChanged(unit: address, stealthed: False),
       map_message.TellCreature(
         from: address,
         unit_id: unit_take_support.creature_told_of_the_cast,
@@ -688,7 +704,7 @@ pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_
       ),
       map_message.VisibilityChanged(unit: address, hidden: set.new()),
     ]
-    as "the input's own tell, then the creature told the view ended, then the sight rechecked"
+    as "the input's own tell, then what ending the cast tells the viewers and the map (the cast finished, the stealth left), then the creature told the view ended, then the sight rechecked"
   assert list.all(sends(effects:), fn(sent) {
     case sent.1 {
       mail.ToLink(..) -> False
