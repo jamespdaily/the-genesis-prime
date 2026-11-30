@@ -156,6 +156,7 @@ genesis_prime/game/start_place data
 genesis_prime/game/strike unit
 genesis_prime/game/target_group data
 genesis_prime/game/target_group_kind data
+genesis_prime/game/tell_route host
 genesis_prime/game/tutorial character
 genesis_prime/game/vendor character
 genesis_prime/game/vendor_purchase character

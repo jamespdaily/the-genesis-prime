@@ -9,8 +9,8 @@
 ////   own connection, so a message the client sends is mail of its own queue. Each process
 ////   keeps a clock of its own.
 //// - What a connection's step tells is what the server delivers it as: the same two
-////   functions the server's shell uses (`client_connection.told_to_the_map`,
-////   `client_connection.told_to_a_connection`, `server.map_message`).
+////   functions the server's shell uses (`tell_route.told_to_the_map`,
+////   `tell_route.told_to_a_connection`, `server.map_message`).
 //// - A connection that asks the map takes no other input until the answer: the shell waits
 ////   for it in a selective receive (`connection/shell` "An ask"), and the answer is no
 ////   message of the map's ordinary queue to that connection. An ask is mail of the asking
@@ -36,12 +36,12 @@ import cast_support
 import connection_rule_support as support
 import creature_news_support
 import game_connection_support as connection_support
-import genesis_prime/client_connection
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/start_place.{type Place}
+import genesis_prime/game/tell_route
 import genesis_prime/link/exchange.{type Answer, type Message}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/spell_finished
@@ -571,7 +571,7 @@ fn tells_of_the_connection(
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(to: step.Map(..), request:)) ->
-        client_connection.told_to_the_map(request:)
+        tell_route.told_to_the_map(request:)
         |> result.map(fn(message) {
           order_explorer.Mail(
             to: MapProcess,
@@ -587,7 +587,7 @@ fn tells_of_the_connection(
         to: step.Connection(ConnectionId(other)) as to,
         request:,
       )) ->
-        client_connection.told_to_a_connection(to:, request:)
+        tell_route.told_to_a_connection(to:, request:)
         |> result.map(fn(message) {
           order_explorer.Mail(
             to: ConnectionProcess(other),
@@ -602,7 +602,7 @@ fn tells_of_the_connection(
           )
         })
       OwnEffect(step.Tell(to: step.Unit(address) as to, request:)) ->
-        client_connection.told_to_a_connection(to:, request:)
+        tell_route.told_to_a_connection(to:, request:)
         |> result.map(fn(message) {
           order_explorer.Mail(
             to: ConnectionProcess(unit_address.rank(address:)),

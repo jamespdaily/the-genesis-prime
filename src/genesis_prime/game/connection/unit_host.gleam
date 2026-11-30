@@ -24,6 +24,7 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
 import genesis_prime/game/connection/state.{type Session} as connection_state
+import genesis_prime/game/tell_route
 import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, CancelTimer, OwnEffect,
@@ -113,7 +114,7 @@ fn effect_of(
     out.Write(frame:) -> Ok(connection_state.to_client(session, frame))
     out.TellMap(request:) ->
       // The map's own split of tells from the rest, so the two cannot drift.
-      client_connection.told_to_the_map(request:)
+      tell_route.told_to_the_map(request:)
       |> result.map(fn(_) {
         connection_state.tells_the_map(entered: unit, request:)
       })

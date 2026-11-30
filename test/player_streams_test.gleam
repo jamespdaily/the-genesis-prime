@@ -13,8 +13,8 @@
 
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection
 import genesis_prime/game/strike
+import genesis_prime/game/tell_route
 import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/movement_mode
@@ -872,7 +872,7 @@ fn c_tells_t_a_move(
   move move: move_stamp.Move,
 ) -> scene.Scene {
   let assert Ok(message) =
-    client_connection.told_to_a_connection(
+    tell_route.told_to_a_connection(
       to: step.Unit(address),
       request: exchange.TellMove(move:),
     )

@@ -22,9 +22,9 @@ import client_tables
 import connection_rule_support as rule_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/client_connection
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/game/tell_route
 import genesis_prime/link/exchange.{type Request, SentByPlayer}
 import genesis_prime/map/message.{SeenBy}
 import genesis_prime/message/spell_go.{type SpellGo}
@@ -180,7 +180,7 @@ fn told_in(
         )) -> [
           Change(
             to: unit_address.number(address: to),
-            change: client_connection.player_tell_of(landing:),
+            change: tell_route.player_tell_of(landing:),
           ),
         ]
         _ -> []

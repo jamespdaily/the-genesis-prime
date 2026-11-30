@@ -100,7 +100,6 @@
 ////   that each give their connections `connection_shutdown_ms`.
 
 import genesis_prime/account_session
-import genesis_prime/client_connection
 import genesis_prime/connection/closer
 import genesis_prime/connection/listener.{Listener}
 import genesis_prime/connection/registry.{type Registry}
@@ -110,6 +109,7 @@ import genesis_prime/content/creature_kind as content_creature_kind
 import genesis_prime/content/game_number as content_game_number
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/connection as game_connection
+import genesis_prime/game/tell_route
 import genesis_prime/group_registry.{type Scope}
 import genesis_prime/hand_off
 import genesis_prime/link/exchange.{
@@ -517,7 +517,7 @@ pub fn tell_the_run(
   subject subject: Subject(Call(map_message.Message, map_message.Outgoing)),
   request request: Request,
 ) -> Nil {
-  case client_connection.told_to_the_map(request:) {
+  case tell_route.told_to_the_map(request:) {
     Ok(message) -> {
       let _sent = service.tell_subject(subject, message)
       Nil
@@ -555,7 +555,7 @@ pub fn tell_a_connection(
   to to: step.Address,
   request request: Request,
 ) -> Result(Nil, Nil) {
-  case client_connection.told_to_a_connection(to:, request:) {
+  case tell_route.told_to_a_connection(to:, request:) {
     Ok(message) -> send_to_a_connection(registry:, to:, message:)
     Error(Nil) -> {
       runtime.log(
@@ -736,7 +736,7 @@ pub fn relayed_message(
     map_message.Landed(landing:) ->
       ForUnit(
         address:,
-        sent: SentByPlayer(tell: client_connection.player_tell_of(landing:)),
+        sent: SentByPlayer(tell: tell_route.player_tell_of(landing:)),
       )
     map_message.Said(said:) -> ForUnit(address:, sent: SentByLine(said:))
     map_message.Tell(payload: map_message.Struck(answered:)) ->
