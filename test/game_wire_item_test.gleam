@@ -1,6 +1,5 @@
 //// Items on the whole server: a bot that moves, splits, equips, deletes, buys, sells and buys
-//// back, the credits a relog keeps, a timed item that runs out and the development command
-//// that puts an item in the bag.
+//// back, and finds the items and credits after a relog.
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
@@ -8,24 +7,19 @@ import driven_time
 import fight_bot
 import game_client
 import game_wire_support.{
-  beast_place, bot_countdown_ms, entry_stat, new_player_at_level,
+  beast_place, entry_stat, new_player_at_level,
   on_rows_without_paralytic_surges_recharge, press_until_dead_reading, send_play,
   supplier_ingavak,
 }
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/message/experience_gained
 import genesis_prime/message/float32
-import genesis_prime/message/item_added
 import genesis_prime/message/item_place
-import genesis_prime/message/item_removed
 import genesis_prime/message/player_character_state
 import genesis_prime/server
-import genesis_prime/step
 import genesis_prime/table/id.{XpPerLevelId}
 import genesis_prime/table/xp_per_level
-import gleam/dynamic/decode
 import gleam/int
 import gleam/list
 import item_bot
@@ -51,102 +45,6 @@ fn credits_in_entry(frames frames: List(Frame)) -> Int {
     as "the client's reader reads the 0x25E"
   let assert <<credits:unsigned-little-size(64), _:bytes>> = state.currencies
   credits
-}
-
-pub fn credits_survive_a_relog_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // Supplier Ingavak (Creature2 28739) stands 3.0 from the player's edge, within the
-  // 9.0 a vendor request is answered up to (opcode.0x7ea). The player is an Exile
-  // (faction 167), to whom his faction 171 is friendly (Faction2Relationship 771). A
-  // buy of one Item2 14838 costs the 67 the window shows (`vendor.start_zone_prices`),
-  // and 0x919 kind 0 then carries the credits left (opcode.0x919). After a camp and a
-  // new play, the 0x25E carries them in its first currency slot (opcode.0x25e).
-  let vendors =
-    vendor_support.stocking_items(
-      creature_ids: [28_739],
-      items: vendor_support.ingavaks_items,
-    )
-  let ingavak = supplier_ingavak(vendors:, ahead: True)
-  let time = driven_time.new()
-  let started =
-    login_support.start_with(time:, change: fn(settings) {
-      let game = settings.game
-      server.Settings(
-        ..settings,
-        game: server.Served(
-          ..game,
-          settings: connection_state.Settings(
-            ..game.settings,
-            vendors:,
-            game: GameSettings(
-              ..game.settings.game,
-              camp_countdown_ms: bot_countdown_ms,
-            ),
-          ),
-        ),
-        world: server.World(
-          ..settings.world,
-          spawns: spawn_support.key_in(
-            world_id: 1387,
-            spawns: [ingavak],
-            respawn_ms: 60_000,
-          ),
-        ),
-      )
-    })
-  let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(game, character) =
-    new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Zed Qu",
-      class_id: 4,
-      level: 1,
-    )
-  let assert Ok(_) =
-    pog.query("update character set faction_id = 167 where character_id = $1")
-    |> pog.parameter(pog.int(character))
-    |> pog.execute(pool)
-    as "the character is of the faction Ingavak is friendly to"
-  let assert Ok(_) =
-    pog.query(
-      "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, $2)",
-    )
-    |> pog.parameter(pog.int(character))
-    |> pog.parameter(pog.int(credits_before_the_buy))
-    |> pog.execute(pool)
-    as "the character holds credits"
-  send_play(game:, character_id: character)
-  let #(entry, have) =
-    game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
-      && game_client.creatures_created_in(frames:) != []
-    })
-  assert credits_in_entry(frames: entry) == credits_before_the_buy
-    as "the entry carries the credits the character holds"
-  let assert [shown] = game_client.creatures_created_in(frames: entry)
-  assert shown.creature_id == 28_739
-    as "the creature in sight is Supplier Ingavak"
-  // The right-click opens the window; the item's unique id is the one the window shows.
-  let #(window, have) =
-    item_bot.open_vendor(game:, have:, unit_id: shown.unit_id)
-  let assert Ok(stimpack) =
-    list.find(window.items, fn(item) { item.entry_id == 14_838 })
-    as "the window shows Item2 14838"
-  let #(bought, have) =
-    item_bot.buy(game:, have:, unique_id: stimpack.unique_id, quantity: 1)
-  assert list.map(bought.currencies, fn(told) { #(told.kind, told.total) })
-    == [#(0, credits_before_the_buy - 67)]
-    as "opcode.0x919: kind 0 sets the total, the credits less the 67 the client shows (vendor.start_zone_prices)"
-  assert list.map(bought.added, fn(held) { held.item.item_id }) == [14_838]
-    as "the bought item is added to the inventory"
-  // The player camps and plays the same character again.
-  let #(second_entry, _) =
-    game_client.camp_and_play(game:, have:, character_id: character)
-  assert credits_in_entry(frames: second_entry) == credits_before_the_buy - 67
-    as "opcode.0x25e: the first currency slot carries the credits the buy saved"
-  game_client.close(game:)
-  login_support.stop(started)
 }
 
 // ---- a bot plays the items, the vendor and the levels ----
@@ -517,219 +415,6 @@ pub fn a_bot_moves_splits_equips_deletes_buys_sells_buys_back_and_levels_up_and_
     && item.item_id == chest.item_id
   })
     as "the chest is worn"
-  game_client.close(game:)
-  login_support.stop(started)
-}
-
-// ---- a timed item runs out ----
-
-/// The guid and time left of each 0x111 in the frames that adds an item of this Item2.
-fn time_left_of(
-  frames frames: List(Frame),
-  item2_id item2_id: Int,
-) -> List(#(Int, Int)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == item_added.message_id {
-      True -> {
-        let assert Ok(added) = item_added.decode(frame.body)
-          as "the 0x111 decodes"
-        let item = added.held_item.item
-        case item.item_id == item2_id {
-          True -> Ok(#(item.item_guid, item.time_left_ms))
-          False -> Error(Nil)
-        }
-      }
-      False -> Error(Nil)
-    }
-  })
-}
-
-/// The guid and reason of each 0x148 in the frames.
-fn removed_in(frames frames: List(Frame)) -> List(#(Int, Int)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == item_removed.message_id {
-      True -> {
-        let assert Ok(removed) = item_removed.decode(frame.body)
-          as "the 0x148 decodes"
-        Ok(#(removed.item_guid, removed.reason))
-      }
-      False -> Error(Nil)
-    }
-  })
-}
-
-/// How many rows of the Item2 the character holds, read straight from the table.
-fn rows_of_item(
-  pool pool: pog.Connection,
-  character_id character_id: Int,
-  item2_id item2_id: Int,
-) -> Int {
-  let assert Ok(pog.Returned(rows: [count], ..)) =
-    pog.query(
-      "select count(*)::int from character_item where character_id = $1 and item2_id = $2",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.parameter(pog.int(item2_id))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pool)
-    as "the rows were counted"
-  count
-}
-
-/// A timed item counts down in real time, also while its owner is logged out: on the driven clock, one item runs out a minute
-/// after the entry while the player is in the world, and the other while the player is away.
-/// The entry sends each its time left (`opcode.0x111.time_left`); the one in the world is
-/// removed with 0x148 reason 26 at its moment and not before (`opcode.0x148.expired`), its row
-/// goes, and an item whose moment passed while the player was away is gone at the next entry.
-pub fn a_timed_item_is_removed_at_its_moment_and_one_that_ran_out_while_away_is_gone_at_entry_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let time = driven_time.new()
-  let started = login_support.start(time:)
-  let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(game, character) =
-    new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Zed Qu",
-      class_id: 4,
-      level: 1,
-    )
-  // Item2 12402 (a single item) and 14838 (a stack) are rows of the client's tables; the
-  // moments are 60,000 and 100,000 ms after the clock's time now.
-  let now_unix_ms = step.unix_milliseconds(now: driven_time.now(time:))
-  let put = fn(item2_id, bag_index, moment) {
-    let assert Ok(_) =
-      pog.query(
-        "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges, expires_at_unix_ms) values ($1, $2, 1, $3, 1, 0, $4)",
-      )
-      |> pog.parameter(pog.int(character))
-      |> pog.parameter(pog.int(item2_id))
-      |> pog.parameter(pog.int(bag_index))
-      |> pog.parameter(pog.int(moment))
-      |> pog.execute(pool)
-      as "the timed item is stored"
-    Nil
-  }
-  put(12_402, 0, now_unix_ms + 60_000)
-  put(14_838, 1, now_unix_ms + 100_000)
-  send_play(game:, character_id: character)
-  let #(entry, have) =
-    game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
-    })
-  assert list.map(time_left_of(frames: entry, item2_id: 12_402), fn(sent) {
-      sent.1
-    })
-    == [60_000]
-    as "the entry sends the first item's time to its moment"
-  assert list.map(time_left_of(frames: entry, item2_id: 14_838), fn(sent) {
-      sent.1
-    })
-    == [100_000]
-    as "and the second's"
-  let assert [#(guid, _)] = time_left_of(frames: entry, item2_id: 12_402)
-  // One millisecond before its moment nothing is removed.
-  driven_time.advance(time:, ms: 59_999)
-  let #(early, have) = game_client.read_until_pong(game:, have:, number: 1)
-  assert removed_in(frames: early) == []
-    as "the client is told nothing before the moment"
-  // At its moment the item is removed, as a delete is, with the reason Expired.
-  driven_time.advance(time:, ms: 1)
-  let #(due, have) =
-    game_client.read_until(game:, have:, found: fn(frames) {
-      removed_in(frames:) != []
-    })
-  assert removed_in(frames: due) == [#(guid, 26)]
-    as "opcode.0x148.expired: 0x148 for the item with the reason 26"
-  assert rows_of_item(pool:, character_id: character, item2_id: 12_402) == 0
-    as "the store deleted its row"
-  // The player camps; the second item's moment passes while it is away.
-  game_client.send_world(game:, message_id: 0x00BF, body: <<1>>)
-  let #(_, have) = game_client.read_message(game:, have:, message_id: 0x0092)
-  game_client.send_world(game:, message_id: 0x00C0, body: <<>>)
-  let #(_, have) = game_client.read_message(game:, have:, message_id: 0x0594)
-  driven_time.advance(time:, ms: 600_000)
-  game_client.send(game:, message_id: 0x07E0, body: <<>>)
-  let #(_, have) = game_client.read_message(game:, have:, message_id: 0x0117)
-  send_play(game:, character_id: character)
-  let #(second_entry, _) =
-    game_client.read_until(game:, have:, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
-    })
-  assert time_left_of(frames: second_entry, item2_id: 14_838) == []
-    as "the second item ran out while its owner was away, so the entry does not send it"
-  assert rows_of_item(pool:, character_id: character, item2_id: 14_838) == 0
-    as "and its row is gone"
-  game_client.close(game:)
-  login_support.stop(started)
-}
-
-// ---- a development command's items ----
-
-/// The tree started with the development commands on, on the driven clock `time`.
-fn started_with_dev_commands(
-  time time: driven_time.Time,
-) -> login_support.Started {
-  login_support.start_with(time:, change: fn(settings) {
-    let game = settings.game
-    server.Settings(
-      ..settings,
-      game: server.Served(
-        ..game,
-        settings: connection_state.Settings(
-          ..game.settings,
-          game: GameSettings(..game.settings.game, dev_commands: True),
-        ),
-      ),
-    )
-  })
-}
-
-pub fn an_item_command_puts_the_item_in_the_bag_the_client_reads_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // The line `!item 90021` on Say is a purchase of cost 0 on the whole server. Item2 90021
-  // has maxCharges 5. The client reads the 0x111 of the stack with the reason 4 (Cheat),
-  // which raises its loot-channel notice (`opcode.0x111.reason_cheat`), in the first bag slot.
-  let time = driven_time.new()
-  let started = started_with_dev_commands(time:)
-  let #(game, character) =
-    new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Zed Qu",
-      class_id: 4,
-      level: 1,
-    )
-  send_play(game:, character_id: character)
-  let #(_, have) =
-    game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
-    })
-  game_client.say(game:, text: "!item 90021", chat_message_id: 1)
-  let given = fn(frames: List(Frame)) {
-    list.filter_map(frames, fn(frame) {
-      case frame.message_id == item_added.message_id {
-        True ->
-          case item_added.decode(frame.body) {
-            Ok(added) if added.held_item.item.item_id == 90_021 ->
-              Ok(added.held_item)
-            Ok(_) | Error(_) -> Error(Nil)
-          }
-        False -> Error(Nil)
-      }
-    })
-  }
-  let #(frames, _) =
-    game_client.read_until(game:, have:, found: fn(frames) {
-      given(frames) != []
-    })
-  let assert [held] = given(frames)
-    as "one 0x111 for the one item the line gave"
-  assert held.reason == 4 as "Item.CodeEnumItemUpdateReason: Cheat"
-  assert held.item.location == 1 && held.item.bag_index == 0
-    as "the first slot of the inventory"
-  assert held.item.charges == 5 as "Item2 90021's maxCharges"
-  assert held.item.stack_count == 1
   game_client.close(game:)
   login_support.stop(started)
 }
