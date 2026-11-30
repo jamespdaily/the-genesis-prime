@@ -253,7 +253,7 @@ fn unit_rules() -> rules.UnitRules {
 /// The unit's own timers: each id belongs to one family (the order is the host's: the cast rule's
 /// ids start at 1000 (`cast/state`), the strike rule's is 3 (`strike.strike_timer`), the class
 /// resource's dash refill is 15, the life's two regeneration timers 8 and 9 (`player_life`) and the
-/// departures terminal's 12 are the picture's and the life's), and the core takes the cast, strike and
+/// departures terminal's 12; the life's and the departures' are taken where they are decided), and the core takes the cast, strike and
 /// resource timers: the dash energy's refill runs while the slot is below its maximum, 25 points
 /// a second in 250 ms ticks (`class_resource_test`, the dash refill: a server guess), and a
 /// timer that holds nothing changes nothing and starts nothing. A timer no family owns is the

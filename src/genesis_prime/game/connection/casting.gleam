@@ -15,8 +15,8 @@
 ////   0x355 is written).
 //// - **Strikes** are a feature of their own (genesis_prime/game/strike): a go the cast
 ////   rule asks for (`cast.Strike`) selects its targets from the units the client
-////   shows, draws the caster's rolls from the connection's seed, and tells each
-////   creature a `Strike` through the player's map (`connection_state.tells_the_creature`),
+////   shows, draws the caster's rolls from the unit's own stream, and tells each
+////   creature a `Strike` through the player's map (`unit/tell.creature`),
 ////   which passes it on to the creature. The creature
 ////   answers by a send, taken as `SentByTarget`; the round closes when each answer is in
 ////   or the one strike timer, `strike.strike_timer`, fires for its deadline, and the

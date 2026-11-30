@@ -25,6 +25,7 @@ import genesis_prime/game/move_stamp
 import genesis_prime/game/objective
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor.{type Vendors}
+import genesis_prime/game/world_entry
 import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/hand_off.{Holder, NoHolder, Taken}
 import genesis_prime/link/exchange.{
@@ -975,12 +976,10 @@ pub fn unit_stream() -> random.Random {
   let #(_, taken) = joining()
   let assert map_message.Joined(incarnation:, address:, ..) = map_answer(taken)
     as "the map takes the player"
-  random.new(
-    seed: random.sub_seed(random.new(seed: support.seed(1)), label: <<
-      incarnation:size(64),
-      unit_address.number(address:):size(64),
-    >>),
-  )
+  random.new(seed: random.sub_seed(
+    random.new(seed: support.seed(1)),
+    label: world_entry.stream_label(incarnation:, address:),
+  ))
 }
 
 /// The connection after the map took the player: the burst is written.
