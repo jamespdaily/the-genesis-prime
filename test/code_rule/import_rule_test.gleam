@@ -1257,6 +1257,22 @@ pub fn every_contract_module_is_types_only_test() -> Nil {
       |> list.map(fn(breach) { breach.rule })
     assert found == ["a message module holds no function, and planted is one"]
       as { path <> ": a function planted in it is found" }
+    let with_constant =
+      planted.file(
+        path,
+        list.append(string.split(source.read(path), "\n"), [
+          "",
+          "pub const planted_constant = 1",
+        ]),
+      )
+    let found_constant =
+      list.flat_map(reading, fn(rule) {
+        import_rule.breaches(rule:, files: [with_constant])
+      })
+      |> list.map(fn(breach) { breach.rule })
+    assert found_constant
+      == ["a message module holds no constant, and planted_constant is one"]
+      as { path <> ": a constant planted in it is found" }
   })
 }
 

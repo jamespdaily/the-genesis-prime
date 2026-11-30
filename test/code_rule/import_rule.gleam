@@ -822,8 +822,8 @@ fn file_breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
 
 // ── The message module ──────────────────────────────────────────────────────
 
-/// A breach for each function of the file, at the function's line, and for each of the
-/// `types` that the file does not define, at line 1.
+/// A breach for each function and each constant of the file, at its line, and for each
+/// of the `types` that the file does not define, at line 1.
 fn message_module_breaches(
   file file: SourceFile,
   types types: List(String),
@@ -839,6 +839,20 @@ fn message_module_breaches(
           byte_offset: definition.definition.location.start,
         ),
         rule: "a message module holds no function, and "
+          <> definition.definition.name
+          <> " is one",
+      )
+    })
+  let constants =
+    module.constants
+    |> list.map(fn(definition) {
+      Breach(
+        path: file.path,
+        line: syntax.line_of(
+          text: file.text,
+          byte_offset: definition.definition.location.start,
+        ),
+        rule: "a message module holds no constant, and "
           <> definition.definition.name
           <> " is one",
       )
@@ -859,7 +873,7 @@ fn message_module_breaches(
     })
   list.append(
     missing,
-    list.sort(functions, fn(first, second) {
+    list.sort(list.append(functions, constants), fn(first, second) {
       int.compare(first.line, second.line)
     }),
   )
