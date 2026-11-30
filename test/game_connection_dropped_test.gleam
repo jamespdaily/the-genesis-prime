@@ -17,14 +17,15 @@ import character_support
 import connection_rule_support as support
 import dropped_support.{type Recorded, Recorded}
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{FromGame, FromHandOff, FromStore} as _
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/limited_action_set
 import genesis_prime/hand_off.{Taken}
-import genesis_prime/link/exchange.{FromHandOff, FromMap, FromStore}
 import genesis_prime/step.{LogError}
 import genesis_prime/store.{
   Character, CharacterLoaded, ForSelect, ForWorld, Listed,
 }
+import genesis_prime/unit/exchange.{FromMap}
 import gleam/bit_array
 import gleam/list
 import gleam/option.{None}
@@ -210,7 +211,9 @@ pub fn pre_game_activity_before_world_entry_is_dropped_test() -> Nil {
     connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(connection_support.map_answer(taken))),
+      outcome: step.Answer(
+        FromGame(FromMap(connection_support.map_answer(taken))),
+      ),
     )
   assert support.unhandled_ids(taken) == []
     as "then the frame that waited is taken in the world, and logs nothing as unhandled"

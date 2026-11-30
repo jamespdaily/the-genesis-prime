@@ -17,7 +17,6 @@
 ////   taken for a newer save's.
 
 import genesis_prime/game/barrier.{type Barrier}
-import genesis_prime/game/buyback.{type Buyback}
 import genesis_prime/game/character_ask
 import genesis_prime/game/chat
 import genesis_prime/game/currency.{type Currencies}
@@ -28,6 +27,7 @@ import genesis_prime/game/quest_turn_in
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_purchase
+import genesis_prime/shared/buyback.{type Buyback}
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/copy
 import genesis_prime/shared/gear.{type Gear}

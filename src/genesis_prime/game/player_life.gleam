@@ -234,6 +234,7 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
+import genesis_prime/shared/entry_health
 import genesis_prime/shared/heal_parts
 import genesis_prime/shared/hit.{type Defence, type Rolls}
 import genesis_prime/shared/item_property
@@ -608,9 +609,9 @@ pub fn entering(
   regeneration regeneration: Regeneration,
   place place: Place,
 ) -> #(Life, List(Effect)) {
-  let health = entering_health(saved:, max_health:)
+  let health = entry_health.entering_health(saved:, max_health:)
   let life = Life(..new(health: max_health, shield:, regeneration:), health:)
-  case saved_dead(saved:) {
+  case entry_health.saved_dead(saved:) {
     True -> #(Life(..life, shield: 0, state: Dead), [
       ToClient(GhostCreated(place:)),
       ToClient(OwnResurrectionWindow(dead: True)),
@@ -618,23 +619,6 @@ pub fn entering(
     ])
     False -> health_clock_settled(life:)
   }
-}
-
-/// The health a player enters at: `saved` capped at `max_health`, or `max_health`
-/// when nothing was saved. `entering` makes the life with it, and the join's
-/// visibility check reads it before the life exists.
-pub fn entering_health(
-  saved saved: Option(Int),
-  max_health max_health: Int,
-) -> Int {
-  int.min(option.unwrap(saved, or: max_health), max_health)
-}
-
-/// Whether a saved health is a player that left dead: 0. `entering` starts such a player
-/// dead, and the map's `Join` names it `alive` False (`death.enter_dead`). No save is a
-/// player that enters alive.
-pub fn saved_dead(saved saved: Option(Int)) -> Bool {
-  saved == Some(0)
 }
 
 /// The health a save keeps: the player's health now, 0 while it is dead, so a

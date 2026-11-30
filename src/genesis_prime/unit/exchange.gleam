@@ -1,37 +1,47 @@
-//// What a connection rule asks other processes, what comes back, what other processes send
-//// it, and what taking one request, frame or answer decided: the vocabulary of the game
-//// connection's rule that the link, the character and the unit all write or read
-//// (genesis_prime/client_connection holds what every rule does with them). Types only
-//// (`code_rule/import_rule`, row `MessageModule`).
+//// What the game's connection rule asks the map beyond the platform's asks, what comes
+//// back, and what other processes send it: the vocabulary of the game connection's rule
+//// that the link, the character and the unit all write or read. The platform's half (what
+//// every connection rule asks the store, the hand-off and the sessions, and what one step
+//// decided) is `genesis_prime/connection/exchange`; this module fills its `game` place
+//// (`Request`, `Answer`, `Handled`). Types only (`code_rule/import_rule`, row
+//// `MessageModule`).
 
 import genesis_prime/account_session
-import genesis_prime/game/move_stamp
+import genesis_prime/connection/exchange
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/hand_off
 import genesis_prime/map/message.{type Inbound, type Landing} as map_message
 import genesis_prime/shared/chat_tell.{
   type Said as ChatSaid, type Tell as ChatTell,
 }
 import genesis_prime/shared/kill_credit.{type Credit}
+import genesis_prime/shared/move_stamp
 import genesis_prime/shared/player_change.{type PlayerChange}
 import genesis_prime/shared/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
   type PlayerStrike,
 }
 import genesis_prime/shared/unit_news.{type PeerNews}
-import genesis_prime/step.{type ConnectionEffect, type Effect}
-import genesis_prime/store
 import genesis_prime/table/id.{type PrerequisiteId}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/set.{type Set}
 
-/// What a connection rule asks.
-pub type Request {
-  AskStore(request: store.Request)
-  AskHandOff(message: hand_off.Message)
-  AskSessions(message: account_session.Message)
+/// What a connection rule asks, by the process asked: the platform's asks and the game's
+/// (`GameAsk`).
+pub type Request =
+  exchange.Request(GameAsk)
+
+/// What comes back from an ask, by the process asked.
+pub type Answer =
+  exchange.Answer(GameAnswer)
+
+/// What taking one request or frame, or one answer, decided.
+pub type Handled(session) =
+  exchange.Handled(session, GameAsk)
+
+/// What the game's connection rule asks beyond the store, the hand-off and the sessions.
+pub type GameAsk {
   /// Ask the map, which Maps starts when it is not running
   /// (genesis_prime/world_map/registry).
   AskMap(map: MapId, message: map_message.Message)
@@ -65,7 +75,7 @@ pub type Request {
   TellLifeChanged(unit: UnitAddress, alive: Bool)
   /// What a `Tell` effect sends the run of a map: the visibility prerequisites that
   /// fail for the player of `unit` now, as its connection worked them out
-  /// (genesis_prime/world_map/map `VisibilityChanged`, genesis_prime/game/visibility),
+  /// (genesis_prime/world_map/map `VisibilityChanged`, genesis_prime/shared/visibility),
   /// so the map shows the player a unit with a prerequisite only while it does not
   /// fail. Told only when the set changed, once per change, after the step's own
   /// frames; never asked.
@@ -80,7 +90,7 @@ pub type Request {
   /// What a `Tell` effect sends the connection of a player who sees this one
   /// (genesis_prime/step `Unit`, the viewer's address): a chunk of this player's move,
   /// stamped with the generation of the relation, which the mover's copy of
-  /// its viewers holds (genesis_prime/game/move_stamp). The only message of a player's
+  /// its viewers holds (genesis_prime/shared/move_stamp). The only message of a player's
   /// move: no map carries one. Never asked, and never told to a map.
   TellMove(move: move_stamp.Move)
   /// What a `Tell` effect sends the run of a map: news of the player's own unit, for the
@@ -142,11 +152,8 @@ pub type PlayerTell {
   Event(event: PlayerEvent)
 }
 
-/// What comes back from an ask, by the process asked.
-pub type Answer {
-  FromStore(answer: store.Answer)
-  FromHandOff(answer: hand_off.Answer)
-  FromSessions(answer: account_session.Outgoing)
+/// What comes back from an ask of the game's part, by the process asked.
+pub type GameAnswer {
   FromMap(answer: map_message.Outgoing)
 }
 
@@ -176,7 +183,7 @@ pub type StaySent {
   /// unit (genesis_prime/game/connection).
   SentByPeer(news: PeerNews)
   /// What the connection of another player sends it of that player's move, stamped
-  /// with the generation of the sight (genesis_prime/game/move_stamp).
+  /// with the generation of the sight (genesis_prime/shared/move_stamp).
   SentByMove(move: move_stamp.Move)
   /// What the map relays to the connection of a player that sees a speaker: a local chat
   /// line (`Said`) for this stay, written by the chat feature (genesis_prime/game/chat).
@@ -198,20 +205,4 @@ pub type StaySent {
   /// the credit for the kill, told in the stay of the strike that killed it, which
   /// the experience rule turns into experience (genesis_prime/game/experience).
   SentByKill(credit: Credit)
-}
-
-/// What taking one request or frame, or one answer, decided.
-pub type Handled(session) {
-  /// Go on to the next request or frame in the bytes.
-  Continue(session: session, effects: List(Effect(ConnectionEffect(Request))))
-  /// Carry out the effects, then ask; what follows in the bytes waits.
-  Asking(
-    session: session,
-    effects: List(Effect(ConnectionEffect(Request))),
-    ask: step.Ask(Request),
-  )
-  /// Carry out the effects, then take no frame until another input. The
-  /// effects of a rule that ends the connection hold `Stop`; one that waits for
-  /// a timer or a process holds none.
-  Done(session: session, effects: List(Effect(ConnectionEffect(Request))))
 }

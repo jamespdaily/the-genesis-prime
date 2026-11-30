@@ -65,7 +65,6 @@ import genesis_prime/table/quest2
 import genesis_prime/table/quest_objective
 import genesis_prime/table/spell4_effects
 import genesis_prime/table/world_location2
-import gleam/dict
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
@@ -129,7 +128,7 @@ fn settle_sets(
     items: [],
     zones: [],
     place:,
-    shown: dict.new(),
+    standing: fn() { [] },
     numbers: spawn_support.numbers,
     arrival_objectives: arrivals,
     held_objectives: held,
@@ -584,7 +583,7 @@ pub fn a_timed_stand_in_completes_before_its_deadline_and_not_after_test() -> Ni
       items: [],
       zones: [],
       place: away(),
-      shown: dict.new(),
+      standing: fn() { [] },
       numbers: spawn_support.numbers,
       arrival_objectives: set.new(),
       held_objectives: set.new(),

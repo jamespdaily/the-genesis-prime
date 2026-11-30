@@ -18,7 +18,7 @@
 //// - **Built once**, when the tables load (genesis_prime/table/loader/derivation), for the
 ////   rules that read a faction's level per request (genesis_prime/game/communicator);
 ////   `build` is the same walk's input for a reader that has the tables and no load
-////   (genesis_prime/world_map/spawn).
+////   (genesis_prime/shared/spawn).
 
 import genesis_prime/shared/creature_combat
 import genesis_prime/table/faction2

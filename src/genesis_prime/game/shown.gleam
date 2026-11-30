@@ -19,7 +19,7 @@
 ////   its faction level toward that faction is Hostile or Neutral, 7 or less
 ////   (`0x1403ad540`, `Creature2.73464`), which the creature's own news carries for each
 ////   player faction (worked out when the content loads, since Faction2 is a content-only
-////   table, by genesis_prime/world_map/spawn). A Friendly creature, another player and the
+////   table, by genesis_prime/shared/spawn). A Friendly creature, another player and the
 ////   caster are never struck.
 //// - **A talkable unit** (`talkable`) is a creature or a static object: the client's
 ////   click on a unit checks its row, life, disposition and range and not its unit type,
@@ -69,6 +69,7 @@ import genesis_prime/shared/prerequisite.{
 import genesis_prime/shared/unit_facts.{
   type Fact, type Facts, AnotherPlayer, Creature, Facts, Object, Talkable,
 }
+import genesis_prime/shared/unit_standing
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{type Creature2Id, Faction2Id}
 import genesis_prime/table/loader/store as table_store
@@ -86,7 +87,7 @@ pub type Shown {
   /// it (none before one), whose ground point the yaw of a creature that faces it reads
   /// (`pose_of`).
   ShownPlayer(state: PlayerState)
-  /// A static object the map told of (genesis_prime/world_map/static_object),
+  /// A static object the map told of (genesis_prime/shared/static_object),
   /// which has no fight state, so no area strikes it. It holds what the
   /// client's range check of a right-click reads of it (`opcode.0x97.range`).
   ShownObject(
@@ -516,12 +517,6 @@ pub fn poses_of(
   |> dict.from_list
 }
 
-/// A creature or object the picture shows, as a place counts it: the unit as the
-/// client's group test reads it, its checklist index and where it stands.
-pub type Standing {
-  Standing(unit: Unit, checklist_index: Int, world_id: Int, x: Float, z: Float)
-}
-
 /// The creatures and objects the picture shows and where each stands at monotonic time
 /// `now_ms`, in unit id order. Another player's unit is no creature or object, and a
 /// unit with no Creature2 row in the tables is not one either (`target_of`).
@@ -529,7 +524,7 @@ pub fn standing(
   tables tables: table_store.Tables,
   picture picture: Picture,
   now_ms now_ms: Int,
-) -> List(Standing) {
+) -> List(unit_standing.Standing) {
   dict.to_list(picture)
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
   |> list.filter_map(fn(entry) {
@@ -541,51 +536,8 @@ pub fn standing(
       ShownPlayer(..) -> Error(Nil)
     }
     use place <- result.map(place)
-    standing_at(unit:, checklist_index:, place:)
+    unit_standing.at(unit:, checklist_index:, place:)
   })
-}
-
-/// `standing` for the units of the facts, which hold where each stands already, in unit id
-/// order: the creatures and objects with a Creature2 row in the tables.
-pub fn standing_of(
-  tables tables: table_store.Tables,
-  facts facts: Facts,
-) -> List(Standing) {
-  dict.to_list(facts.units)
-  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
-  |> list.filter_map(fn(entry) {
-    case entry.1 {
-      Creature(talkable:) | Object(talkable:) ->
-        creature2.get(tables, talkable.creature_id)
-        |> result.map(fn(row) {
-          standing_at(
-            unit: Unit(
-              creature_id: talkable.creature_id,
-              faction_id: Faction2Id(talkable.faction_id),
-              unit_race_id: creature2.unit_race_id(row),
-            ),
-            checklist_index: talkable.checklist_index,
-            place: talkable.place,
-          )
-        })
-      AnotherPlayer -> Error(Nil)
-    }
-  })
-}
-
-/// A unit standing at `place`, as a place counts it.
-fn standing_at(
-  unit unit: Unit,
-  checklist_index checklist_index: Int,
-  place place: Place,
-) -> Standing {
-  Standing(
-    unit:,
-    checklist_index:,
-    world_id: start_place.world_id(place),
-    x: start_place.x(place),
-    z: start_place.z(place),
-  )
 }
 
 /// The checklist indexes the units' 0x262 carried, by unit id: the creatures and objects

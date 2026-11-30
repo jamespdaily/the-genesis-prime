@@ -13,7 +13,7 @@
 
 import fixture_tables
 import game_connection_support as support
-import genesis_prime/link/exchange.{type Request}
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/heal_parts.{Split}
@@ -23,6 +23,7 @@ import genesis_prime/shared/strike_tell.{
 import genesis_prime/shared/unit_news.{type PeerNews, Appeared, PeerNews}
 import genesis_prime/step.{type ConnectionStep}
 import genesis_prime/table/id.{Spell4EffectsId}
+import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/int
@@ -39,7 +40,12 @@ fn snapshots_told(
   list.filter_map(support.told_the_map(taken), fn(effect) {
     case effect {
       step.OwnEffect(step.Tell(
-        request: exchange.TellSnapshot(viewer:, generation:, burst:, ..),
+        request: connection_exchange.AskGame(exchange.TellSnapshot(
+          viewer:,
+          generation:,
+          burst:,
+          ..,
+        )),
         ..,
       )) -> Ok(#(viewer, generation, burst))
       _ -> Error(Nil)
@@ -179,19 +185,25 @@ pub fn a_heals_answer_precedes_the_targets_own_news_in_the_maps_stream_test() ->
   let own = support.own_address()
   assert support.told_the_map_but_creatures(taken)
     == [
-      support.map_tell(exchange.TellLanding(
-        unit: own,
-        to: map_support.address(number: 3),
-        landing: map_message.HealAnswer(answered:),
-      )),
-      support.map_tell(exchange.TellBroadcast(
-        unit: own,
-        news: support.told(news: unit_news.Shield(shield: 450)),
-      )),
-      support.map_tell(exchange.TellBroadcast(
-        unit: own,
-        news: support.told(news: unit_news.Health(health: 736, dead: False)),
-      )),
+      support.map_tell(
+        connection_exchange.AskGame(exchange.TellLanding(
+          unit: own,
+          to: map_support.address(number: 3),
+          landing: map_message.HealAnswer(answered:),
+        )),
+      ),
+      support.map_tell(
+        connection_exchange.AskGame(exchange.TellBroadcast(
+          unit: own,
+          news: support.told(news: unit_news.Shield(shield: 450)),
+        )),
+      ),
+      support.map_tell(
+        connection_exchange.AskGame(exchange.TellBroadcast(
+          unit: own,
+          news: support.told(news: unit_news.Health(health: 736, dead: False)),
+        )),
+      ),
     ]
     as "the answer to the caster, then the target's own Shield and Health news, all to the map in one stream: the map relays them in that order"
   assert list.filter(support.tells(taken), fn(told) {
@@ -211,7 +223,11 @@ pub fn a_snapshot_names_the_players_own_address_test() -> Nil {
   assert list.map(support.told_the_map(taken), fn(effect) {
       case effect {
         step.OwnEffect(step.Tell(
-          request: exchange.TellSnapshot(unit:, viewer:, ..),
+          request: connection_exchange.AskGame(exchange.TellSnapshot(
+            unit:,
+            viewer:,
+            ..,
+          )),
           ..,
         )) -> Ok(#(unit, viewer))
         _ -> Error(Nil)

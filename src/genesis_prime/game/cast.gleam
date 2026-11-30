@@ -79,7 +79,6 @@ import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/item_use
 import genesis_prime/game/proc
-import genesis_prime/game/quest_advance
 import genesis_prime/game/shortcut_spell
 import genesis_prime/gap
 import genesis_prime/message/ability_hold
@@ -100,6 +99,7 @@ import genesis_prime/shared/class_resource.{type Payment}
 import genesis_prime/shared/cooldown
 import genesis_prime/shared/lasting
 import genesis_prime/shared/lasts
+import genesis_prime/shared/objective_advance
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/proc_event
 import genesis_prime/shared/spell_effect
@@ -5908,7 +5908,7 @@ fn quest_advances_armed(
     let advances =
       list.filter(rows, fn(row) { row.delay_ms == delay_ms })
       |> list.map(fn(row) {
-        quest_advance.Advance(
+        objective_advance.Advance(
           quest_id: row.quest_id,
           objective_index: row.objective_index,
           amount: row.amount,

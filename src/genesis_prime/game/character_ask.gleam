@@ -8,7 +8,7 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8, the pending work discarded,
 ////                                                nothing saved (the store may be committing)
-//// SavingPlace an answer of the save    ─▶ Read   (movement.saved: the lines)
+//// SavingPlace an answer of the save    ─▶ Read   (saved: the lines)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ WarnsAndGoesOn   a warning, then `then` goes on
 //// MovingItem, Buying, Selling, Granting, Spending
@@ -39,16 +39,19 @@
 
 import genesis_prime/game/dev_command
 import genesis_prime/game/inventory
-import genesis_prime/game/item_charge
 import genesis_prime/game/quest_turn_in.{type TurnIn}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_sale
 import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/shared/item_charge
 import genesis_prime/shared/unit_facts
 import genesis_prime/step.{type LogLevel, LogWarning}
-import genesis_prime/store.{type HeldItem}
+import genesis_prime/store.{
+  type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
+  HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
+}
 import genesis_prime/table/id.{type Creature2Id}
 import gleam/int
 import gleam/option.{type Option, None, Some}
@@ -380,4 +383,51 @@ fn asked_for(kind kind: Kind, asked asked: String) -> Next {
   NotAsked(
     text: what(kind:) <> ": the answer is none " <> asked <> " asked for",
   )
+}
+
+/// What the store's answer to a save says, for the game connection's rule to
+/// write as a log line.
+pub type SaveLine {
+  /// Log an error: a bug of the server's.
+  Fault(text: String)
+  /// Log at info.
+  Note(text: String)
+}
+
+/// What the store's answer to the save says: nothing for a saved place, a note
+/// for a save that changed nothing, and an error for a place, a quest row, an
+/// action slot, a health or an experience the database refused.
+pub fn saved(answer answer: MoveAnswer) -> List(SaveLine) {
+  case answer {
+    PlaceSaved -> []
+    NothingSaved -> [
+      Note(
+        text: "a save changed nothing: a later login holds the character, a newer save of this login was stored first, or the account has no such character",
+      ),
+    ]
+    PlaceRefused(constraint:) -> [
+      Fault(
+        text: "the database refused the place it was asked to save, by the constraint "
+        <> constraint,
+      ),
+    ]
+    QuestLogRefused(constraint:) -> [
+      Fault(
+        text: "the database refused a quest row of the log it was asked to save, by the constraint "
+        <> constraint,
+      ),
+    ]
+    ActionSetRefused(constraint:) -> [
+      Fault(
+        text: "the database refused a slot, a tier or an AMP of the action sets it was asked to save, by the constraint "
+        <> constraint,
+      ),
+    ]
+    HealthRefused -> [
+      Fault(text: "the database refused the health it was asked to save"),
+    ]
+    ExperienceRefused -> [
+      Fault(text: "the database refused the experience it was asked to save"),
+    ]
+  }
 }

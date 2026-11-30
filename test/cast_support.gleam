@@ -21,7 +21,6 @@ import genesis_prime/game/cast/proc as cast_proc
 import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/heal_split
-import genesis_prime/game/quest_advance
 import genesis_prime/game/start_place
 import genesis_prime/message/cancel_cast.{CancelCast}
 import genesis_prime/message/cast_result.{type CastResult}
@@ -60,6 +59,7 @@ import genesis_prime/shared/hit
 import genesis_prime/shared/lasting.{LastingRow}
 import genesis_prime/shared/lasts
 import genesis_prime/shared/look.{type Disguise, Disguise}
+import genesis_prime/shared/objective_advance
 import genesis_prime/shared/player_change
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/spell_area
@@ -694,7 +694,7 @@ pub fn shortcut_casts(effects effects: List(Effect)) -> List(Effect) {
 /// they were made with, in order.
 pub fn quest_advances(
   effects effects: List(Effect),
-) -> List(#(List(quest_advance.Advance), cast_state.AdvanceWith)) {
+) -> List(#(List(objective_advance.Advance), cast_state.AdvanceWith)) {
   list.filter_map(effects, fn(effect) {
     case effect {
       cast_state.QuestAdvanced(advances:, with:) -> Ok(#(advances, with))

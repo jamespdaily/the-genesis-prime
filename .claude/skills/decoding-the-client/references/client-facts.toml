@@ -16547,7 +16547,7 @@ gap = "Lua read, not run."
 
 ["opcode.0x355.bit"]
 statement = "Message 0x355's bit is read only for a unit of 0x262 unit type 1 (Chest): set, the chest's removal takes its delay from its world object instead of the standard 1000 ms fade. For every other unit type (players, ghosts, creatures, doors, mailboxes, portals) the bit is not read, so 0 and 1 remove the unit the same way."
-proof = "0x1403d98f0 (record): the unit's type word compared with 1 before the message's word 1 is tested; unit 0x1350 = 1 then 0x1403d9590. Type 1 is Chest: 0x1403a6440 (record, sure) and 0x14039d0f0.collect_click. The server creates no type 1 unit: its 0x262 builders are unit_create_player, unit_create_ghost (23), unit_create_creature and static_object's checklist, door (4), mailbox (12) and portal (14) (git grep on origin/main src/genesis_prime/world_map/static_object.gleam and message schema found no type 1 or chest)."
+proof = "0x1403d98f0 (record): the unit's type word compared with 1 before the message's word 1 is tested; unit 0x1350 = 1 then 0x1403d9590. Type 1 is Chest: 0x1403a6440 (record, sure) and 0x14039d0f0.collect_click. The server creates no type 1 unit: its 0x262 builders are unit_create_player, unit_create_ghost (23), unit_create_creature and static_object's checklist, door (4), mailbox (12) and portal (14) (git grep on origin/main src/genesis_prime/shared/static_object.gleam and message schema found no type 1 or chest)."
 grade = "fairly sure"
 gap = "What the world object's delay is was not read; it matters only once the server creates chests."
 

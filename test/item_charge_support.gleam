@@ -8,15 +8,16 @@
 import character_support
 import fixture_tables
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/world_entry
-import genesis_prime/link/exchange
 import genesis_prime/map/message.{ObjectsSeen}
 import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/message/item_use.{ItemUse}
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/static_object.{StaticObject}
 import genesis_prime/shared/unit_news
 import genesis_prime/step
 import genesis_prime/store.{
@@ -24,7 +25,7 @@ import genesis_prime/store.{
 }
 import genesis_prime/table/id.{Creature2Id, Item2Id}
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/static_object.{StaticObject}
+import genesis_prime/unit/exchange
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import place_support
@@ -318,7 +319,7 @@ pub fn press(
 pub fn spend_asked(
   taken taken: step.ConnectionStep(exchange.Request),
 ) -> store.ItemsRequest {
-  let assert exchange.AskStore(store.Items(request)) =
+  let assert connection_exchange.AskStore(store.Items(request)) =
     connection_support.ask_request(taken)
     as "the step ends in an ask of the store's items"
   request

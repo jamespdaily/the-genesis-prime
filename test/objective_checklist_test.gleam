@@ -17,9 +17,10 @@
 
 import character_tables
 import fixture_tables
-import genesis_prime/game/objective.{Advanced, ReleaseUnit, SendProgress, Used}
+import genesis_prime/game/objective.{Advanced, ReleaseUnit, SendProgress}
 import genesis_prime/game/quest_log
 import genesis_prime/game/target_group
+import genesis_prime/shared/objective_event.{Used}
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view
 import genesis_prime/store.{ActiveQuest, ActiveRow}
@@ -61,7 +62,7 @@ fn used(
   tables tables: table_store.Tables,
   creature creature: Int,
   index index: Int,
-) -> objective.Event {
+) -> objective_event.Event {
   Used(
     target: unit_of(tables:, creature:),
     checklist_index: index,

@@ -32,7 +32,7 @@
 ////   (`SpellLevel.spell4Id`). They are the action bar's.
 //// - **The later abilities** are the class's SpellLevel rows above level 1 with no
 ////   prerequisite, by level then id, each with the level that gives it
-////   (`SpellLevel.spell4Id.no_prerequisite`); genesis_prime/game/ability_book
+////   (`SpellLevel.spell4Id.no_prerequisite`); genesis_prime/shared/ability_book
 ////   holds the ones a level has reached. The innate's base is in none of them.
 //// - **The innate** is the class's first innate slot (genesis_prime/shared/innate). The
 ////   ability bag holds its active spell's Spell4Base after the abilities, at the index
@@ -512,4 +512,15 @@ pub fn item_guid(
   int.bitwise_shift_left(character_number, 41)
   + int.bitwise_shift_left(location, 32)
   + bag_index
+}
+
+/// A sentence that says why a join is refused for want of a Novice set, for the log.
+pub fn describe_missing(
+  class_id class_id: Int,
+  faction_id faction_id: Int,
+) -> String {
+  "no Novice set holds class "
+  <> int.to_string(class_id)
+  <> " and faction "
+  <> int.to_string(faction_id)
 }

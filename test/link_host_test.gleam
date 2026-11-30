@@ -3,12 +3,12 @@
 
 import game_connection_support as support
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
+import genesis_prime/connection/exchange.{Continue}
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/character_select
 import genesis_prime/game/connection/link_host
 import genesis_prime/game/connection/state.{NotPlaying, Session}
 import genesis_prime/game/link.{InCharacterSelect}
-import genesis_prime/link/exchange.{Continue}
 import genesis_prime/link/message as link_message
 import genesis_prime/step.{ConnectionId, Now, OwnEffect, Write}
 import owned_test

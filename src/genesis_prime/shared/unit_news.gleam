@@ -37,7 +37,7 @@ pub type News {
   /// The unit as the client creates it, at the owner's current place and stamped
   /// from the map's clock: 0x262 (opcode.0x262), for the sight `generation` names:
   /// the viewer's moves of the unit are for that generation from now on
-  /// (genesis_prime/game/move_stamp).
+  /// (genesis_prime/shared/move_stamp).
   Appeared(unit: UnitCreatePlayer, generation: Generation)
   /// A creature as the client creates it, at its spawn and stamped from the
   /// map's clock: 0x262 of type 0 (opcode.0x262.creature), or of type 13 when

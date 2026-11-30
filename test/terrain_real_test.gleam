@@ -13,12 +13,12 @@ import genesis_prime/game/kill_objective
 import genesis_prime/game/start_place
 import genesis_prime/import_world_data
 import genesis_prime/shared/quest_row
+import genesis_prime/shared/spawn.{type Row}
 import genesis_prime/table/id
 import genesis_prime/table/quest_objective
 import genesis_prime/table/world_location2
 import genesis_prime/terrain.{type Ground}
 import genesis_prime/world_map/objective_spawn
-import genesis_prime/world_map/spawn.{type Row}
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int

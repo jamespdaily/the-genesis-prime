@@ -34,7 +34,6 @@ import genesis_prime/game/cast/gate as cast_gate
 import genesis_prime/game/cast/proc as cast_proc
 import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/held_tier
 import genesis_prime/game/movement
 import genesis_prime/game/player_address
 import genesis_prime/message/cast_result
@@ -48,6 +47,7 @@ import genesis_prime/message/spell_targets_removed
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
+import genesis_prime/shared/held_tier
 import genesis_prime/shared/hit
 import genesis_prime/shared/lasting.{LastingRow}
 import genesis_prime/shared/lasts

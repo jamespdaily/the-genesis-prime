@@ -6,13 +6,14 @@
 //// message to the same process arriving without it: a sender's messages arrive in order.
 
 import game_connection_support
+import genesis_prime/connection/exchange.{AskGame} as _
 import genesis_prime/connection/registry.{type Registry}
-import genesis_prime/link/exchange.{
-  ForUnit, SentByChat, SentByMove, TellChat, TellMove,
-}
 import genesis_prime/server
 import genesis_prime/shared/chat_tell
 import genesis_prime/step
+import genesis_prime/unit/exchange.{
+  ForUnit, SentByChat, SentByMove, TellChat, TellMove,
+}
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/unit_address
 import gleam/erlang/process.{type Pid, type Subject}
@@ -101,11 +102,13 @@ pub fn a_move_for_an_address_that_ended_reaches_nobody_test() -> Nil {
   // The mover's connection tells each of the three addresses a move through the server's own
   // delivery, in one order; each move is stamped by its time.
   let move_at = fn(ms) {
-    TellMove(
-      move: game_connection_support.moved_for(
-        viewer: 2,
-        server_time_ms: ms,
-        commands: [],
+    AskGame(
+      TellMove(
+        move: game_connection_support.moved_for(
+          viewer: 2,
+          server_time_ms: ms,
+          commands: [],
+        ),
       ),
     )
   }
@@ -141,7 +144,7 @@ pub fn a_line_to_a_zone_channel_reaches_every_member_test() -> Nil {
     )
   registry.join_unit(scope, channel, first)
   registry.join_unit(scope, channel, second)
-  let line = TellChat(tell: chat_tell.NotHeard(whisper: 1))
+  let line = AskGame(TellChat(tell: chat_tell.NotHeard(whisper: 1)))
   assert server.tell_a_connection(scope, channel, line) == Ok(Nil)
     as "the server's delivery of a chat tell to a channel with members"
   // A message to each process after the line: a sender's messages arrive in order, so

@@ -19,13 +19,13 @@
 ////   within `settle_us` of the walkers' end is not owed one, since the corpse timer and the
 ////   next life are still to come.
 
-import genesis_prime/link/exchange.{
+import genesis_prime/map/message.{type Notice} as map_message
+import genesis_prime/shared/static_object
+import genesis_prime/shared/unit_news.{type News, PeerNews}
+import genesis_prime/unit/exchange.{
   type StaySent, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
   SentByPeer, SentByPlayer, SentByTarget,
 }
-import genesis_prime/map/message.{type Notice} as map_message
-import genesis_prime/shared/unit_news.{type News, PeerNews}
-import genesis_prime/world_map/static_object
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

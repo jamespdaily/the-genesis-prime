@@ -5,13 +5,13 @@
 import connection_rule_support as support
 import game_connection_support
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/unit_float_stat_changed.{type UnitFloatStatChanged}
 import genesis_prime/shared/class_resource
 import genesis_prime/step.{
   type ConnectionStep, type TimerId, CancelTimer, OwnEffect, StartTimer, Unwatch,
   Watch,
 }
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 
 /// The 0x935s among the frames, decoded.

@@ -77,8 +77,8 @@
 ////   frames it takes and everything else), and the casts it ends are written after what
 ////   the input wrote itself.
 
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/ability_book
 import genesis_prime/game/cast
 import genesis_prime/game/cast/creature_view
 import genesis_prime/game/cast/frame as cast_frame
@@ -97,15 +97,12 @@ import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/heal_split
 import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/interaction
-import genesis_prime/game/inventory
 import genesis_prime/game/item_use
-import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/activate
 import genesis_prime/shared/area
 import genesis_prime/shared/damage
@@ -113,10 +110,12 @@ import genesis_prime/shared/forced_move
 import genesis_prime/shared/gear
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/innate
+import genesis_prime/shared/interaction_player
+import genesis_prime/shared/item_lookup
 import genesis_prime/shared/item_property
+import genesis_prime/unit/exchange
 
 import genesis_prime/game/movement
-import genesis_prime/game/objective
 import genesis_prime/game/passed_in_value
 import genesis_prime/game/player_address
 import genesis_prime/game/player_life
@@ -124,7 +123,6 @@ import genesis_prime/game/shown
 import genesis_prime/game/spell_surge
 import genesis_prime/game/strike
 import genesis_prime/game/target_group
-import genesis_prime/game/world_entry
 import genesis_prime/message/cast_activate.{type CastActivate}
 import genesis_prime/message/cast_objective_ability.{type CastObjectiveAbility}
 import genesis_prime/message/client_activate_unit.{type ClientActivateUnit}
@@ -133,6 +131,7 @@ import genesis_prime/message/item_use as item_use_message
 import genesis_prime/message/unit_health.{UnitHealth}
 import genesis_prime/random
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/objective_event
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/player_change
 import genesis_prime/shared/player_faction
@@ -255,7 +254,7 @@ pub fn item_use_message(
       press:,
       caster:,
       held_at: fn(place) {
-        inventory.held_at(items: entered.copies.items, place:)
+        item_lookup.held_at(items: entered.copies.items, place:)
         |> result.map(fn(held) {
           cast_state.ItemAtPlace(
             item2_id: held.item2_id,
@@ -392,7 +391,7 @@ fn world_cast(
     target_of: activate_target(
       tables:,
       picture: entered.shown,
-      player: interaction.Player(
+      player: interaction_player.Player(
         race_id: entered.identity.race_id,
         faction:,
         place: movement.place(state: entered.movement),
@@ -418,8 +417,11 @@ pub fn activate_unit_message(
   rules rules: UnitRules,
   now now: Now,
   activation activation: ClientActivateUnit,
-  use_targets use_targets: fn(target_group.Unit, Int, objective.SpawnedUnit) ->
-    Bool,
+  use_targets use_targets: fn(
+    target_group.Unit,
+    Int,
+    objective_event.SpawnedUnit,
+  ) -> Bool,
 ) -> #(unit_state.State, List(Out)) {
   let tables = rules.tables
   let caster = caster_of(tables:, entered:)
@@ -459,8 +461,11 @@ pub fn activate_unit_message(
 fn used_unit(
   tables tables: table_store.Tables,
   picture picture: shown.Picture,
-  use_targets use_targets: fn(target_group.Unit, Int, objective.SpawnedUnit) ->
-    Bool,
+  use_targets use_targets: fn(
+    target_group.Unit,
+    Int,
+    objective_event.SpawnedUnit,
+  ) -> Bool,
   link_of link_of: fn(Int, creature2.Creature2, Int) -> activate.Link,
   now_ms now_ms: Int,
 ) -> fn(Int) -> Result(cast_state.UsedUnit, Nil) {
@@ -470,13 +475,13 @@ fn used_unit(
       shown.ShownPlayer(..) -> Error(Nil)
       shown.ShownObject(spawn_id:, place:, hit_radius:, ..) ->
         Ok(#(
-          objective.SpawnedUnit(unit_id:, spawn_id:),
+          objective_event.SpawnedUnit(unit_id:, spawn_id:),
           True,
           activate.Body(place:, radius: hit_radius),
         ))
       shown.ShownCreature(spawn_id:, path:, hit_radius:, alive:, ..) ->
         Ok(#(
-          objective.SpawnedUnit(unit_id:, spawn_id:),
+          objective_event.SpawnedUnit(unit_id:, spawn_id:),
           alive,
           activate.Body(
             place: creature_path.place_at(path:, now_ms:),
@@ -503,9 +508,9 @@ fn used_unit(
 pub fn spawned_unit(
   shown one: shown.Shown,
   unit_id unit_id: Int,
-) -> Result(objective.SpawnedUnit, Nil) {
+) -> Result(objective_event.SpawnedUnit, Nil) {
   use spawn_id <- result.map(shown.spawn_of(shown: one))
-  objective.SpawnedUnit(unit_id:, spawn_id:)
+  objective_event.SpawnedUnit(unit_id:, spawn_id:)
 }
 
 fn used_unit_at(
@@ -616,7 +621,7 @@ fn projector_link(
 fn activate_target(
   tables tables: table_store.Tables,
   picture picture: shown.Picture,
-  player player: interaction.Player,
+  player player: interaction_player.Player,
   now_ms now_ms: Int,
   link_of link_of: fn(Int, creature2.Creature2, Int) -> activate.Link,
 ) -> fn(Int) -> activate.Target {
@@ -655,7 +660,7 @@ fn activate_target(
           withheld: case in_combat {
             True -> Some(activate.InCombat)
             False ->
-              case interaction.hostile_to_player(player:, hostile_to:) {
+              case interaction_player.hostile_to(player:, hostile_to:) {
                 True -> Some(activate.HostileToPlayer)
                 False -> None
               }
@@ -949,7 +954,7 @@ pub fn caster_of(
     stats: stats_of(tables:, entered:),
     vitals: player_life.vitals(life:),
     heal_scaling: heal_split.scaling_of(properties: entered.properties),
-    quests: connection_state.quests_of(entered:),
+    quests: unit_state.quests_of(entered:),
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
   )
@@ -1177,7 +1182,7 @@ fn use_event(
   unit_id unit_id: Int,
   alive_at_press alive_at_press: Bool,
   by_item by_item: Bool,
-) -> Result(#(target_group.Unit, Int, objective.Event), Nil) {
+) -> Result(#(target_group.Unit, Int, objective_event.Event), Nil) {
   use counted <- result.try(counted_target(
     tables:,
     picture: entered.shown,
@@ -1188,7 +1193,7 @@ fn use_event(
   #(
     counted.0,
     counted.1,
-    objective.Used(
+    objective_event.Used(
       target: counted.0,
       checklist_index: counted.1,
       unit:,
@@ -1205,9 +1210,10 @@ fn cast_event(
   entered entered: unit_state.State,
   spell4_id spell4_id: Int,
   target target: Option(cast_state.PressedAt),
-) -> Result(objective.Event, Nil) {
+) -> Result(objective_event.Event, Nil) {
   case target {
-    None -> Ok(objective.Cast(spell4_id: Spell4Id(spell4_id), target: None))
+    None ->
+      Ok(objective_event.Cast(spell4_id: Spell4Id(spell4_id), target: None))
     Some(cast_state.PressedAt(unit_id:, alive_at_press:)) -> {
       use counted <- result.try(counted_target(
         tables:,
@@ -1216,9 +1222,9 @@ fn cast_event(
         alive_at_press:,
       ))
       use ref <- result.map(spawned_unit(shown: counted.2, unit_id:))
-      objective.Cast(
+      objective_event.Cast(
         spell4_id: Spell4Id(spell4_id),
-        target: Some(objective.CastTarget(unit: counted.0, ref:)),
+        target: Some(objective_event.CastTarget(unit: counted.0, ref:)),
       )
     }
   }
@@ -1237,7 +1243,7 @@ fn advance_event(
   tables tables: table_store.Tables,
   entered entered: unit_state.State,
   with with: cast_state.AdvanceWith,
-) -> Option(objective.Event) {
+) -> Option(objective_event.Event) {
   case with {
     cast_state.WithNothing -> None
     cast_state.WithUse(
@@ -1255,14 +1261,14 @@ fn advance_event(
         False ->
           creature2.get(tables:, id: Creature2Id(creature_id))
           |> result.map(fn(row) {
-            objective.Used(
+            objective_event.Used(
               target: target_group.Unit(
                 creature_id: Creature2Id(creature_id),
                 faction_id: Faction2Id(0),
                 unit_race_id: creature2.unit_race_id(row),
               ),
               checklist_index: 0,
-              unit: objective.SpawnedUnit(unit_id:, spawn_id:),
+              unit: objective_event.SpawnedUnit(unit_id:, spawn_id:),
               by_item:,
             )
           })
@@ -1274,7 +1280,10 @@ fn advance_event(
           cast_event(tables:, entered:, spell4_id:, target: Some(pressed))
           |> option.from_result
         False ->
-          Some(objective.Cast(spell4_id: Spell4Id(spell4_id), target: None))
+          Some(objective_event.Cast(
+            spell4_id: Spell4Id(spell4_id),
+            target: None,
+          ))
       }
     cast_state.WithCast(spell4_id:, target: None) ->
       cast_event(tables:, entered:, spell4_id:, target: None)
@@ -1536,10 +1545,12 @@ fn effect_carried(
       broadcast(entered:, news: unit_news.Stealth(stealthed:)),
       // The map keeps a stealthed player out of every creature's ring: the server's
       // choice. Told last, after the owner's 0x8f5 and the viewers' news.
-      out.TellMap(request: exchange.TellStealthChanged(
-        unit: entered.address,
-        stealthed:,
-      )),
+      out.TellMap(
+        request: connection_exchange.AskGame(exchange.TellStealthChanged(
+          unit: entered.address,
+          stealthed:,
+        )),
+      ),
     ])
     cast_state.TargetChangeStarts(unit_id:, life:, source:, modifier:) -> #(
       entered,
@@ -1661,7 +1672,7 @@ fn procs_fired(
             picture: entered.shown,
             unit_ids:,
             now_ms: now.monotonic_ms,
-            viewer: world_entry.viewer(entered:),
+            viewer: unit_state.viewer(entered:),
           ),
           indexes: shown.checklist_indexes_of(picture: entered.shown, unit_ids:),
           units: shown.first_units_of(
@@ -1805,7 +1816,7 @@ fn strike_begins(
         picture: entered.shown,
         unit_ids:,
         now_ms: now.monotonic_ms,
-        viewer: world_entry.viewer(entered:),
+        viewer: unit_state.viewer(entered:),
       ),
       indexes: shown.checklist_indexes_of(picture: entered.shown, unit_ids:),
       units: shown.first_units_of(
@@ -1890,7 +1901,7 @@ fn proxy_tick_units_found(
         picture: entered.shown,
         unit_ids:,
         now_ms: now.monotonic_ms,
-        viewer: world_entry.viewer(entered:),
+        viewer: unit_state.viewer(entered:),
       ),
       indexes: shown.checklist_indexes_of(picture: entered.shown, unit_ids:),
       first_units: shown.first_units_of(
@@ -2027,7 +2038,7 @@ fn strike_carried_out(
               picture: entered.shown,
               unit_ids:,
               now_ms: now.monotonic_ms,
-              viewer: world_entry.viewer(entered:),
+              viewer: unit_state.viewer(entered:),
             ),
             indexes: shown.checklist_indexes_of(
               picture: entered.shown,

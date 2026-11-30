@@ -18,6 +18,10 @@ import genesis_prime/client_connection
 import genesis_prime/connection/cipher.{type Cipher}
 import genesis_prime/connection/client_refusal
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
+import genesis_prime/connection/exchange.{
+  AskHandOff, AskSessions, AskStore, FromGame, FromHandOff, FromSessions,
+  FromStore,
+} as _
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/character_select
 import genesis_prime/game/connection/state as connection_state
@@ -34,10 +38,6 @@ import genesis_prime/game/link.{
 } as game_link
 import genesis_prime/game/routing
 import genesis_prime/hand_off.{type Holder, Holder, Kept}
-import genesis_prime/link/exchange.{
-  AskHandOff, AskSessions, AskStore, FromHandOff, FromMap, FromSessions,
-  FromStore,
-}
 import genesis_prime/link/message as link_message
 import genesis_prime/login/guid
 import genesis_prime/map/message as map_message
@@ -55,6 +55,7 @@ import genesis_prime/step.{
   StoppedWaiting, TimerId, Watch, WatchId, Write,
 }
 import genesis_prime/store.{AccountId, Listed, Select, Unavailable}
+import genesis_prime/unit/exchange.{FromMap}
 import genesis_prime/unit/message as unit_message
 import gleam/bit_array
 import gleam/int
@@ -495,7 +496,7 @@ pub fn the_hand_off_answer_rows_test() -> Nil {
     Row(
       "a map answer",
       stage,
-      AskAnswered(step.Answer(FromMap(map_message.Retire))),
+      AskAnswered(step.Answer(FromGame(FromMap(map_message.Retire)))),
       stage,
       none_a_take_gets,
     ),
@@ -637,7 +638,7 @@ pub fn the_claim_answer_rows_test() -> Nil {
         Row(
           "a map answer",
           claiming(0),
-          AskAnswered(step.Answer(FromMap(map_message.Retire))),
+          AskAnswered(step.Answer(FromGame(FromMap(map_message.Retire)))),
           claiming(0),
           none_a_claim_gets,
         ),
@@ -777,7 +778,7 @@ pub fn the_select_answer_rows_test() -> Nil {
     Row(
       "a map answer",
       stage,
-      AskAnswered(step.Answer(FromMap(map_message.Retire))),
+      AskAnswered(step.Answer(FromGame(FromMap(map_message.Retire)))),
       stage,
       none("a map's answer is none a store ask gets", LogError),
     ),

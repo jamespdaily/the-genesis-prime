@@ -62,7 +62,7 @@ pub type Unapplied {
 
 /// The guard of the two spells, or why the creature cannot apply them. The content load refuses
 /// a kind with it and a spawn starts its creature with the guard (genesis_prime/shared/creature_kind,
-/// genesis_prime/world_map/spawn).
+/// genesis_prime/shared/spawn).
 pub fn guard_of(
   guard_spell4_id guard_spell4_id: Int,
   opening_spell4_id opening_spell4_id: Int,

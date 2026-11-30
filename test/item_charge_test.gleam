@@ -1,4 +1,4 @@
-//// What a use of an item spends (`genesis_prime/game/item_charge`). Expected values come
+//// What a use of an item spends (`genesis_prime/shared/item_charge`). Expected values come
 //// from these places.
 //// - `opcode.0x111.charges` and `opcode.0xca`: the client never spends a charge or lowers a
 ////   count for a use, so the server does; the client reads a stack count of 0 as 1, so a
@@ -9,7 +9,7 @@
 //// - storing-data: a request holds the item as the connection holds it, so the statement
 ////   changes the row only while it is as held.
 
-import genesis_prime/game/item_charge.{
+import genesis_prime/shared/item_charge.{
   ChargeLowered, Gone, NothingToSpend, StackLowered,
 }
 import genesis_prime/store.{

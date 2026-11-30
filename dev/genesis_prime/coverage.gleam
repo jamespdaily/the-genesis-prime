@@ -56,7 +56,7 @@
 ////
 //// It then prints the coverage of the world's spawns, a line for each world: how
 //// many start as fight creatures, how many NonPlayer rows are left out and why,
-//// and how many rows each other entity type has (genesis_prime/world_map/spawn,
+//// and how many rows each other entity type has (genesis_prime/shared/spawn,
 //// the same function the server's load logs). The spawns are those of the play
 //// database (PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE); when it cannot be
 //// read the tool says so and goes on.
@@ -82,10 +82,12 @@ import genesis_prime/coverage/standing_root
 import genesis_prime/coverage/starting_ability
 import genesis_prime/dev_database
 import genesis_prime/dev_exit
-import genesis_prime/game/held_tier
+import genesis_prime/shared/creature_faction
 import genesis_prime/shared/creature_kind
+import genesis_prime/shared/held_tier
 import genesis_prime/shared/rating
 import genesis_prime/shared/server_proxy
+import genesis_prime/shared/spawn
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
@@ -97,8 +99,6 @@ import genesis_prime/table/spell4
 import genesis_prime/table/spell_level
 import genesis_prime/table_folder
 import genesis_prime/tooltip_token
-import genesis_prime/world_map/creature_faction
-import genesis_prime/world_map/spawn
 import gleam/dict
 import gleam/int
 import gleam/io
@@ -269,7 +269,7 @@ type LeftOutTier {
 
 /// The tier 2 to 9 spells of the planned abilities: how many, how many are planned and how many
 /// left out, the abilities they are of and the class of each, and a line for each left out
-/// with the tier a held one plays (genesis_prime/game/held_tier), so what a player who buys it
+/// with the tier a held one plays (genesis_prime/shared/held_tier), so what a player who buys it
 /// gets is read here. A line counts the Spell4Effects rows only the tier plans reach and how
 /// many of them the plan reads.
 fn tier_abilities_report(tables tables: store.Tables) -> String {

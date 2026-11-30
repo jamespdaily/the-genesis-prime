@@ -40,6 +40,7 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
+import genesis_prime/connection/exchange.{AskGame, Continue, Done} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
 import genesis_prime/game/character_ask
@@ -57,16 +58,16 @@ import genesis_prime/game/connection/report as connection_report
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/connection/unit_host
 import genesis_prime/game/link as game_link
-import genesis_prime/game/movement
-import genesis_prime/link/exchange.{type Handled, Continue, Done, TellSay}
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/copy
 import genesis_prime/shared/gear
+import genesis_prime/shared/place_save
 import genesis_prime/step.{type Now, type WatchId, OwnEffect, StartTimer}
 import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/exchange.{type Handled, TellSay}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/rules.{type UnitRules}
@@ -373,10 +374,13 @@ pub fn ask_outcome(
   outcome outcome: step.Outcome(exchange.Answer),
 ) -> character_ask.Outcome {
   case outcome {
-    step.Answer(exchange.FromStore(answer)) -> character_ask.Answered(answer:)
-    step.Answer(exchange.FromMap(answer)) -> character_ask.Mapped(answer:)
-    step.Answer(exchange.FromHandOff(..))
-    | step.Answer(exchange.FromSessions(..)) -> character_ask.Misdirected
+    step.Answer(connection_exchange.FromStore(answer)) ->
+      character_ask.Answered(answer:)
+    step.Answer(connection_exchange.FromGame(exchange.FromMap(answer))) ->
+      character_ask.Mapped(answer:)
+    step.Answer(connection_exchange.FromHandOff(..))
+    | step.Answer(connection_exchange.FromSessions(..)) ->
+      character_ask.Misdirected
     step.NotRunning -> character_ask.NotRunning
     step.NoAnswerInTime -> character_ask.NoAnswerInTime
     step.EndedBeforeAnswer -> character_ask.EndedBeforeAnswer
@@ -535,7 +539,9 @@ fn carried_out(
             written: list.append(written, [
               connection_state.tells_the_map(
                 entered:,
-                request: exchange.TellReleased(unit_id:),
+                request: connection_exchange.AskGame(exchange.TellReleased(
+                  unit_id:,
+                )),
               ),
             ]),
           )
@@ -545,7 +551,7 @@ fn carried_out(
         Some(entered) ->
           connection_state.tells_the_map(
             entered:,
-            request: TellSay(unit: entered.address, said:),
+            request: AskGame(TellSay(unit: entered.address, said:)),
           )
         None ->
           connection_state.log(
@@ -744,7 +750,7 @@ fn carried_out(
         written: list.append(written, [
           OwnEffect(StartTimer(
             timer: connection_state.save_timer,
-            after_ms: movement.save_period_ms,
+            after_ms: place_save.save_period_ms,
           )),
         ]),
       )
@@ -842,7 +848,7 @@ fn begun_unit(
       let #(session, standing) = standing_changed(session:, now:)
       #(session, list.append(burst, standing))
     }
-    exchange.Asking(..) | Done(..) ->
+    connection_exchange.Asking(..) | Done(..) ->
       panic as "the unit's burst asked or ended the connection"
   }
 }
@@ -866,7 +872,7 @@ fn after_nested(
         outs: rest,
         written: list.append(written, answered),
       )
-    exchange.Asking(..) | Done(..) ->
+    connection_exchange.Asking(..) | Done(..) ->
       case rest {
         [] ->
           connection_chat.Taken(client_connection.prepended(
@@ -933,8 +939,8 @@ fn copied(
             outs: rest,
             written: list.flatten([written, effects, answered]),
           )
-        connection_chat.Taken(exchange.Asking(..))
-        | connection_chat.Taken(exchange.Done(..))
+        connection_chat.Taken(connection_exchange.Asking(..))
+        | connection_chat.Taken(connection_exchange.Done(..))
         | connection_chat.Command(..)
         | connection_chat.Rejoin(..) ->
           panic as "the character asked, ended the connection or ran a command on an Applied"
@@ -972,7 +978,7 @@ pub fn written_or_ended(
 ) {
   case handled {
     Continue(session, effects) -> Ok(#(session, effects))
-    exchange.Asking(..) | Done(..) -> Error(handled)
+    connection_exchange.Asking(..) | Done(..) -> Error(handled)
   }
 }
 
@@ -984,7 +990,7 @@ pub fn written(
 ) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
   case handled {
     Continue(session, effects) -> #(session, effects)
-    exchange.Asking(..) | Done(..) ->
+    connection_exchange.Asking(..) | Done(..) ->
       panic as "a step of the character that takes an event of the unit asked or ended the connection: only the end of an input asks"
   }
 }
@@ -1015,7 +1021,7 @@ pub fn completing(
           }
         connection_state.NoPlayer | connection_state.Paused(..) -> handled
       }
-    exchange.Asking(..) | Done(..) -> handled
+    connection_exchange.Asking(..) | Done(..) -> handled
   }
 }
 

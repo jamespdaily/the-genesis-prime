@@ -26,7 +26,7 @@ import gleam/list
 
 /// A player who sees this connection's player, as the map's `SeenBy` named it: the unit id
 /// the map gave it and the generation of its sight, which stamps each move sent to it
-/// (genesis_prime/game/move_stamp). The viewer's address is its key.
+/// (genesis_prime/shared/move_stamp). The viewer's address is its key.
 pub type Viewer {
   Viewer(unit_id: Int, generation: Generation)
 }

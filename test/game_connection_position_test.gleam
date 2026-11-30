@@ -18,9 +18,9 @@ import client_tables
 import game_connection_support as connection_support
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/spell_started
 import genesis_prime/step.{type ConnectionStep}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/bool
 import gleam/list
 import gleam/option

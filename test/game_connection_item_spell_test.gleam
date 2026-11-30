@@ -20,7 +20,7 @@
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/link/exchange.{type Request}
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/message/cast_result
 import genesis_prime/message/item_count_changed
 import genesis_prime/message/item_place.{ItemPlace}
@@ -33,6 +33,7 @@ import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news.{CastStarted}
 import genesis_prime/step.{type ConnectionStep, OwnEvent}
 import genesis_prime/store.{AccountId, SpendItem}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -206,7 +207,7 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
           event: OwnEvent(step.Answered(
             ask: ask.ask,
             outcome: step.Answer(
-              exchange.FromStore(store.ForItems(store.ItemsSaved)),
+              connection_exchange.FromStore(store.ForItems(store.ItemsSaved)),
             ),
           )),
         )

@@ -20,9 +20,9 @@ import character_tables
 import connection_rule_support as support
 import experience_support
 import game_connection_support
+import genesis_prime/connection/exchange.{AskStore, FromStore} as _
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/link/exchange.{AskStore, FromStore}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/experience_gained.{ExperienceGained}
 import genesis_prime/message/generic_error.{GenericError}
@@ -34,6 +34,7 @@ import genesis_prime/store.{
   ItemsNotSaved, Move, NewStack, SavePlace, SaveRefused, TurnInQuest, TurnedIn,
 }
 import genesis_prime/table/id.{ClassId, Item2Id}
+import genesis_prime/unit/exchange
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string

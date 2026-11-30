@@ -24,7 +24,6 @@ import cast_support
 import character_intent_support
 import client_tables
 import fixture_tables
-import genesis_prime/game/ability_book
 import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
 import genesis_prime/game/limited_action_set.{
@@ -34,6 +33,7 @@ import genesis_prime/game/world_entry
 import genesis_prime/message/ability_tier
 import genesis_prime/message/action_set
 import genesis_prime/message/action_shortcut.{ActionShortcut}
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/amp_spec
 import genesis_prime/shared/loadout
 import genesis_prime/shared/prerequisite

@@ -10,8 +10,8 @@ import database_support
 import genesis_prime/content
 import genesis_prime/content/refusal.{Refusal, RowId}
 import genesis_prime/content/terrain as content_terrain
+import genesis_prime/shared/spawn.{type Row}
 import genesis_prime/terrain
-import genesis_prime/world_map/spawn.{type Row}
 import gleam/bit_array
 import gleam/dict
 import gleam/int

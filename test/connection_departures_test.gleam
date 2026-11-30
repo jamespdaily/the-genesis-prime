@@ -13,9 +13,9 @@ import connection_rule_support as support
 import departures_support
 import game_connection_support as connection_support
 import genesis_prime/account_session.{Claimed}
+import genesis_prime/connection/exchange.{FromSessions}
 import genesis_prime/game/connection as game_connection
-import genesis_prime/game/departures
-import genesis_prime/link/exchange.{FromSessions}
+import genesis_prime/shared/departures
 import genesis_prime/step.{OwnEvent, TimerFired, TimerId, WatchEnded, WatchId}
 import gleam/option.{None}
 import owned_test

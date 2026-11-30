@@ -16,7 +16,7 @@
 
 import connection_rule_support as rule_support
 import game_connection_support as support
-import genesis_prime/link/exchange.{type Request}
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/player_health.{type PlayerHealth, PlayerHealth}
 import genesis_prime/message/unit_stat_change
@@ -30,6 +30,7 @@ import genesis_prime/shared/strike_tell.{
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{type ConnectionStep}
 import genesis_prime/table/id.{Spell4EffectsId}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import map_support
 import owned_test
@@ -124,11 +125,13 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
     as "one answer, to the caster's connection for the caster's stay, with the key unchanged and each row's split"
   assert list.first(rule_support.effects_of(taken))
     == Ok(
-      support.map_tell(exchange.TellLanding(
-        unit: support.own_address(),
-        to: map_support.address(number: 3),
-        landing: map_message.HealAnswer(answered:),
-      )),
+      support.map_tell(
+        connection_exchange.AskGame(exchange.TellLanding(
+          unit: support.own_address(),
+          to: map_support.address(number: 3),
+          landing: map_message.HealAnswer(answered:),
+        )),
+      ),
     )
     as "the answer is the first effect, before the player's own news, as a creature's is"
   // A second caster's strike finds the life the first left: the state holds 450 and 736.

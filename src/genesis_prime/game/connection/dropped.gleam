@@ -3,11 +3,12 @@
 //// connection goes on with no log line and nothing written. A refusal ends the
 //// connection with the sentence the feature gives.
 
+import genesis_prime/connection/exchange.{Continue} as _
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/dropped
-import genesis_prime/link/exchange.{Continue}
 import genesis_prime/step.{type Now}
 import genesis_prime/store
+import genesis_prime/unit/exchange
 import gleam/option.{type Option, None, Some}
 
 /// What a dropped message does, taken from inside 0x038C or, for 0x0241, on its

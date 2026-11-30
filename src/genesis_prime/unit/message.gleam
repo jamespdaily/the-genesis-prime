@@ -30,7 +30,6 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange.{type StaySent}
 import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/chat_tell.{type Said}
@@ -42,6 +41,7 @@ import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/step.{type TimerId}
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
+import genesis_prime/unit/exchange.{type StaySent}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}

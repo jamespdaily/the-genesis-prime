@@ -1,4 +1,4 @@
-//// A creature's 0x262 (`genesis_prime/world_map/creature_unit`). Expected values
+//// A creature's 0x262 (`genesis_prime/shared/creature_unit`). Expected values
 //// come from the client's vector of message 0x262 for a creature
 //// (`opcode.0x262.creature`, `0x140095fb0`), which `combat_message_vector_test`
 //// pins to the codec: unit 0x1001, type 0, Creature2 73464, checklist 0, stats 0
@@ -12,10 +12,10 @@ import genesis_prime/message/unit_create_static
 import genesis_prime/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/shared/creature_spawn.{Spawn}
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer, Turret}
 import genesis_prime/shared/unit_fields
 import genesis_prime/table/id.{Creature2Id}
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/list
 import gleam/option

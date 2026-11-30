@@ -15,14 +15,14 @@ import cast_struck_support
 import driven_time
 import game_connection_support
 import genesis_prime/game/strike
-import genesis_prime/link/exchange.{
-  type Message, ForUnit, SentByKill, SentByPeer, SentByTarget,
-}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell.{type Answered, Landed, Refused}
 import genesis_prime/shared/unit_news.{PeerNews}
 import genesis_prime/step.{Woken}
+import genesis_prime/unit/exchange.{
+  type Message, ForUnit, SentByKill, SentByPeer, SentByTarget,
+}
 import genesis_prime/world_map/creature
 import gleam/list
 import gleam/result

@@ -10,14 +10,15 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
+import genesis_prime/connection/exchange.{Asking, Continue, Done} as _
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/state.{type Session, NotPlaying, Session} as connection_state
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/link as game_link
-import genesis_prime/link/exchange.{type Request, Asking, Continue, Done}
 import genesis_prime/link/message as link_message
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now, Stop}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 
 /// One input to the link rule, with what it decided carried out.

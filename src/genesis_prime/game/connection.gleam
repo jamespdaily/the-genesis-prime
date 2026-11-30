@@ -43,6 +43,7 @@ import genesis_prime/account_session
 import genesis_prime/client_connection.{
   Broken, Bytes, Connect, Inside, Otherwise, Settled,
 }
+import genesis_prime/connection/exchange.{Continue} as connection_exchange
 import genesis_prime/connection/frame.{type Frame, type FrameError}
 import genesis_prime/game/character_ask
 import genesis_prime/game/connection/casting as connection_casting
@@ -71,10 +72,6 @@ import genesis_prime/game/link as game_link
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/routing
-import genesis_prime/link/exchange.{
-  type Answer, type Message, type Request, Continue, ForUnit, SentByChat,
-  SentBySessions,
-}
 import genesis_prime/message/create_character
 import genesis_prime/message/world_message
 import genesis_prime/shared/unit_facts
@@ -82,6 +79,10 @@ import genesis_prime/step.{
   type ConnectionEvent, type ConnectionInput, type ConnectionRule,
   type ConnectionStep, type Event, type Now, type Outcome, type TimerId,
   type WatchId, OwnEvent, Stopping, TimerFired, WatchEnded, Woken,
+}
+import genesis_prime/unit/exchange.{
+  type Answer, type GameAsk, type Message, type Request, ForUnit, SentByChat,
+  SentBySessions,
 }
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
@@ -366,7 +367,7 @@ fn creatures_told(
         }
         None -> handled
       }
-    exchange.Asking(..) | exchange.Done(..) -> handled
+    connection_exchange.Asking(..) | connection_exchange.Done(..) -> handled
   }
 }
 
@@ -381,7 +382,9 @@ fn asking(session: Session) -> Bool {
 }
 
 /// How the rule takes the client's frames, at the time of an input.
-fn flow(now: Now) -> client_connection.Flow(Session, Frame, FrameError, State) {
+fn flow(
+  now: Now,
+) -> client_connection.Flow(Session, Frame, FrameError, State, GameAsk) {
   client_connection.Flow(
     pending: fn(session: Session) { session.pending },
     take: frame.take,
@@ -582,7 +585,7 @@ fn procs_after_movement(
         connection_casting.moved(entered:, rules:, now:, from:)
       })
       |> client_connection.prepended(effects: written)
-    exchange.Asking(..) | exchange.Done(..) -> handled
+    connection_exchange.Asking(..) | connection_exchange.Done(..) -> handled
   }
 }
 

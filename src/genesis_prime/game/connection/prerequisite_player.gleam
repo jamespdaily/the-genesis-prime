@@ -12,9 +12,9 @@
 ////   (0x1403c92e0, `Prerequisite.prerequisiteTypeId.26`). A zone with no row has
 ////   no parent to walk to, so it is the one zone the player is in.
 
-import genesis_prime/game/ability_book
 import genesis_prime/game/movement
 import genesis_prime/game/start_place
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/prerequisite.{type Player}
 import genesis_prime/shared/unit_fields
 import genesis_prime/table/loader/store as table_store

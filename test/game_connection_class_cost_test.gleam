@@ -21,7 +21,6 @@ import game_connection_support as connection_support
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/cast_result
 import genesis_prime/message/float32
 import genesis_prime/message/spell_go
@@ -34,6 +33,7 @@ import genesis_prime/shared/strike_tell
 import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired}
 import genesis_prime/table/id.{ClassId, Spell4BaseId}
 import genesis_prime/table/loader/store as store_tables
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None}
 import owned_test

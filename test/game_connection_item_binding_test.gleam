@@ -18,10 +18,10 @@
 import account_store_support.{type Stored}
 import connection_rule_support as support
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{AskStore, FromGame, FromStore} as _
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/link/exchange.{type Request, AskStore, FromMap, FromStore}
 import genesis_prime/message/item_added
 import genesis_prime/message/item_flags_changed
 import genesis_prime/message/item_place
@@ -32,6 +32,7 @@ import genesis_prime/store.{
 }
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/list
 import gleam/option.{None}
 import item_flags_support
@@ -102,7 +103,9 @@ fn entered_with(
   connection_support.answer(
     state:,
     taken:,
-    outcome: step.Answer(FromMap(connection_support.map_answer(taken))),
+    outcome: step.Answer(
+      FromGame(FromMap(connection_support.map_answer(taken))),
+    ),
   )
 }
 

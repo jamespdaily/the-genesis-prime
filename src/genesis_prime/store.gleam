@@ -141,7 +141,7 @@ pub type Character {
 /// flags byte as the client reads it (`opcode.0x111.shared_item_unnamed`): bit 0 is
 /// soulbound and bit 3 no refund; it is 0 when the item is made, and the source's for a
 /// split. `expires_at_unix_ms` is the moment a timed item runs out, in Unix milliseconds
-/// (`Item2.expirationTimeMinutes` after the item was made, genesis_prime/game/item_expiry):
+/// (`Item2.expirationTimeMinutes` after the item was made, genesis_prime/shared/item_expiry):
 /// `None` for an item that does not, the source's for a split and the earlier of the two for
 /// a merge. A stack made, held, sold and bought back carries the same record at each step.
 pub type ItemWords {
@@ -571,7 +571,7 @@ pub type ItemsRequest {
     item: HeldItem,
   )
   /// Lowers the stack `item` to `stack_count` and its charges to `charges`, the spend of
-  /// one use (genesis_prime/game/item_charge): one statement that changes the row only
+  /// one use (genesis_prime/shared/item_charge): one statement that changes the row only
   /// while it is held as `item` holds it, answered by `ItemsSaved`. A use that takes the
   /// last charge or the last of a stack is `DeleteItem`.
   SpendItem(

@@ -61,6 +61,7 @@ import genesis_prime/message/quest_mention.{type QuestMention}
 import genesis_prime/message/quest_retry.{type QuestRetry}
 import genesis_prime/message/quest_track.{type QuestTrack}
 import genesis_prime/shared/creature_quest
+import genesis_prime/shared/interaction_player
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view.{type QuestView}
@@ -1019,7 +1020,7 @@ const dialog_bag_index = 0xFFFF_FFFF
 
 /// What the player is at the moment of the request, which the rule reads.
 pub type Standing =
-  interaction.Player
+  interaction_player.Player
 
 /// What a message is answered with: 0x035C and the log changed, for a request the client
 /// would send (a mention and a track send no answer); a log line, for one it would not.
@@ -1361,7 +1362,7 @@ fn talkable_in_reach(
       hostile_to:,
       ..,
     ) ->
-      !interaction.hostile_to_player(player: standing, hostile_to:)
+      !interaction_player.hostile_to(player: standing, hostile_to:)
       && case creature2.get(tables, creature_id) {
         Ok(row) ->
           list.contains(quest_ids(row), quest_id)

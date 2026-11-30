@@ -79,6 +79,7 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
+import genesis_prime/connection/exchange.{Asking, Continue, Done} as _
 import genesis_prime/game/chat
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/character as connection_character
@@ -91,10 +92,10 @@ import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{type Progress, Already, Lowering, Progress}
 import genesis_prime/game/start_place
-import genesis_prime/link/exchange.{type Request, Asking, Continue, Done}
 import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import genesis_prime/table/id.{type Item2Id, CurrencyTypeId}
+import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/state as unit_state
 import gleam/float
 import gleam/int

@@ -1,5 +1,5 @@
 //// The spawn table as the server reads it at start: one query for every row, the
-//// rows handed to the pure selection (genesis_prime/world_map/spawn), and the
+//// rows handed to the pure selection (genesis_prime/shared/spawn), and the
 //// spawns that start put into one persistent term for each world, under the
 //// load's key (genesis_prime/content/term).
 ////
@@ -37,10 +37,10 @@
 
 import genesis_prime/content/sql
 import genesis_prime/shared/prerequisite.{type Prerequisite}
-import genesis_prime/table/loader/store.{type Key}
-import genesis_prime/world_map/spawn.{
+import genesis_prime/shared/spawn.{
   type Row, type Selection, type SummonChecks, type WorldSpawns, Row,
 }
+import genesis_prime/table/loader/store.{type Key}
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns, SpawnId}
 import gleam/dict.{type Dict}
 import gleam/list

@@ -11,13 +11,11 @@ import creature_path_support as path_support
 import fixture_tables
 import game_client
 import game_connection_support
+import genesis_prime/connection/exchange.{FromGame} as connection_exchange
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange.{
-  type Answer, type Message, type Request, ForUnit, FromMap, SentBySessions,
-}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/message/cast_result
 import genesis_prime/message/float32
@@ -55,6 +53,7 @@ import genesis_prime/shared/creature_kind.{Kind}
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_spawn
 import genesis_prime/shared/creature_turn
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/loadout
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news.{
@@ -69,8 +68,10 @@ import genesis_prime/store.{Character}
 import genesis_prime/table/id.{ClassId, Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/spell4_effects
+import genesis_prime/unit/exchange.{
+  type Answer, type Message, type Request, ForUnit, FromMap, SentBySessions,
+}
 import genesis_prime/world_map/creature
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/spawn_id
 import genesis_prime/world_map/spawn_source
@@ -604,10 +605,10 @@ pub fn the_stays_first_0xf2_tells_the_map_the_player_is_ready_and_a_second_does_
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: exchange.TellReady(
+        request: connection_exchange.AskGame(exchange.TellReady(
           unit: game_connection_support.own_address(),
           seq: 0,
-        ),
+        )),
       )),
     ]
     as "opcode.0xf2: the client's terrain is loaded; a creature may fight the player from now on"
@@ -771,10 +772,10 @@ pub fn a_stay_entered_again_before_any_move_tells_the_map_ready_with_the_connect
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: exchange.TellReady(
+        request: connection_exchange.AskGame(exchange.TellReady(
           unit: game_connection_support.own_address(),
           seq: 2,
-        ),
+        )),
       )),
     ]
     as "no move yet in this stay: Ready carries move 2, the connection's last, so a creature holding move 2 of the earlier stay takes this one"
@@ -2192,7 +2193,7 @@ pub fn a_player_of_each_class_fights_a_planted_creature_until_one_dies_and_both_
     game_connection_support.answer(
       state:,
       taken: chosen,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   let #(_, joined) =
     game_connection_support.mapped(
@@ -2203,7 +2204,7 @@ pub fn a_player_of_each_class_fights_a_planted_creature_until_one_dies_and_both_
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(joined)),
+      outcome: step.Answer(FromGame(FromMap(joined))),
     )
   assert game_connection_support.written_ids(burst)
     == game_client.holocrypt_entry_ids()
@@ -2730,12 +2731,12 @@ pub fn the_creature_tell_names_the_map_run_of_the_players_stay_with_its_sender_a
   assert state.tells_the_creature(entered:, unit_id: 7, life: 3, payload:)
     == OwnEffect(step.Tell(
       to: Map(map: entered.map, incarnation: entered.incarnation),
-      request: exchange.TellCreature(
+      request: connection_exchange.AskGame(exchange.TellCreature(
         from: entered.address,
         unit_id: 7,
         life: 3,
         payload:,
-      ),
+      )),
     ))
     as "a tell to the run of the player's map, for its stay, naming the creature's unit and life and its sender"
 }

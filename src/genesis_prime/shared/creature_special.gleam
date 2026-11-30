@@ -70,7 +70,7 @@ pub type Row {
 }
 
 /// What a kind holds of one special: the Spell4 and its cooldown. The spawn works the
-/// spell out into a `creature_life.Special` (genesis_prime/world_map/spawn).
+/// spell out into a `creature_life.Special` (genesis_prime/shared/spawn).
 pub type Ref {
   Ref(spell4_id: Int, cooldown_ms: Int)
 }

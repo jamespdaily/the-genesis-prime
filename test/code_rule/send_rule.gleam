@@ -188,11 +188,14 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
     StandsAgain -> repository.sources(under: [world_map_directory])
     LifeStamp -> repository.sources(under: ["src", "dev"])
     MoveImport ->
-      repository.sources(under: [
-        world_map_directory,
-        map_message_directory,
-        shared_directory,
-      ])
+      list.filter(
+        repository.sources(under: [
+          world_map_directory,
+          map_message_directory,
+          shared_directory,
+        ]),
+        fn(file) { file.path != move_stamp_path },
+      )
     NewsMove ->
       list.filter(repository.sources(under: [shared_directory]), fn(file) {
         file.path == unit_news
@@ -271,7 +274,7 @@ pub fn breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
     MoveTold ->
       references_in_functions(
         file:,
-        from: "genesis_prime/link/exchange",
+        from: "genesis_prime/unit/exchange",
         named: ["TellMove"],
       )
     MoveImport -> list.map(imports_a_move(file:), fn(module) { #(1, module) })
@@ -448,9 +451,22 @@ fn called_variant(expression expression: glance.Expression) -> String {
   }
 }
 
+/// The request a `Tell` effect gives, without the platform's `AskGame` that wraps each of
+/// the game's own asks.
+fn game_ask(expression expression: glance.Expression) -> glance.Expression {
+  case expression {
+    glance.Call(arguments: [glance.UnlabelledField(item:)], ..) ->
+      case called_variant(expression:) {
+        "AskGame" -> item
+        _ -> expression
+      }
+    _ -> expression
+  }
+}
+
 fn request_told(request request: Option(glance.Expression)) -> String {
   case request {
-    Some(expression) -> called_variant(expression:)
+    Some(expression) -> called_variant(expression: game_ask(expression:))
     None -> ""
   }
 }
@@ -569,7 +585,7 @@ fn creature_told(file file: SourceFile) -> List(#(Int, String)) {
     {
       Some(request) ->
         syntax.calls_variant(
-          request,
+          game_ask(expression: request),
           qualifier: "exchange",
           name: "TellCreature",
         )
@@ -588,8 +604,10 @@ fn creature_told(file file: SourceFile) -> List(#(Int, String)) {
 
 // ── Moves ───────────────────────────────────────────────────────────────────
 
+const move_stamp_path = "src/genesis_prime/shared/move_stamp.gleam"
+
 const move_modules = [
-  "genesis_prime/game/move_stamp", "genesis_prime/message/relayed_movement",
+  "genesis_prime/shared/move_stamp", "genesis_prime/message/relayed_movement",
 ]
 
 fn imports_a_move(file file: SourceFile) -> List(String) {

@@ -21,12 +21,13 @@ import cast_support
 import client_tables
 import connection_rule_support as support
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{FromGame} as _
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Request, FromMap}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/spell_go
 import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired}
+import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -177,7 +178,7 @@ pub fn the_holocrypts_join_starts_the_passive_again_test() -> Nil {
     connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(map_message.Left)),
+      outcome: step.Answer(FromGame(FromMap(map_message.Left))),
     )
   let #(_, joined) =
     connection_support.mapped(
@@ -189,11 +190,13 @@ pub fn the_holocrypts_join_starts_the_passive_again_test() -> Nil {
       state:,
       taken:,
       outcome: step.Answer(
-        FromMap(connection_support.with_the_tables_loadout(
-          tables: client_tables.shared(),
-          joined:,
-          class_id: 1,
-        )),
+        FromGame(
+          FromMap(connection_support.with_the_tables_loadout(
+            tables: client_tables.shared(),
+            joined:,
+            class_id: 1,
+          )),
+        ),
       ),
     )
   let frames = connection_support.written(taken: joined_taken)

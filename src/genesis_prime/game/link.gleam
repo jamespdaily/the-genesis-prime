@@ -30,6 +30,10 @@ import genesis_prime/client_connection
 import genesis_prime/connection/cipher.{type Cipher}
 import genesis_prime/connection/client_refusal
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
+import genesis_prime/connection/exchange.{
+  AskHandOff, AskSessions, AskStore, FromGame, FromHandOff, FromSessions,
+  FromStore,
+} as _
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/connection/hello
 import genesis_prime/game/character_select
@@ -41,10 +45,6 @@ import genesis_prime/game/intent/link as intent_link
 import genesis_prime/game/intent/reader as intent_reader
 import genesis_prime/game/routing
 import genesis_prime/hand_off.{type Holder, SessionKey, Take}
-import genesis_prime/link/exchange.{
-  type Answer, type Request, AskHandOff, AskSessions, AskStore, FromHandOff,
-  FromMap, FromSessions, FromStore,
-}
 import genesis_prime/link/message as link_message
 import genesis_prime/login/guid
 import genesis_prime/message/bit_stream
@@ -59,6 +59,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/store.{type AccountId}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
 import genesis_prime/unit/message as unit_message
 import gleam/int
 import gleam/list
@@ -590,7 +591,7 @@ fn key_taken(
     | step.Answer(FromHandOff(hand_off.AlreadyHeld))
     | step.Answer(FromStore(..))
     | step.Answer(FromSessions(..))
-    | step.Answer(FromMap(..)) ->
+    | step.Answer(FromGame(FromMap(..))) ->
       told(
         state:,
         reason: disconnect_reason.LostUserServer,
@@ -645,7 +646,7 @@ fn claim_answered(
     step.Answer(FromSessions(account_session.TakenOver)) -> taken_over(state:)
     step.Answer(FromStore(..))
     | step.Answer(FromHandOff(..))
-    | step.Answer(FromMap(..)) ->
+    | step.Answer(FromGame(FromMap(..))) ->
       told(
         state:,
         reason: disconnect_reason.LostUserServer,
@@ -760,7 +761,7 @@ fn select_answered(
       failed(step.LogError, "the hand-off's answer is none a store ask gets")
     step.Answer(FromSessions(..)) ->
       failed(step.LogError, "Sessions' answer is none a store ask gets")
-    step.Answer(FromMap(..)) ->
+    step.Answer(FromGame(FromMap(..))) ->
       failed(step.LogError, "a map's answer is none a store ask gets")
     step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
       failed(

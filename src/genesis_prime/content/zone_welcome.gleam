@@ -1,5 +1,5 @@
 //// The zone_welcome table as the server reads it at start: one query for every
-//// row, the rows handed to the pure check (genesis_prime/game/zone_welcome `select`),
+//// row, the rows handed to the pure check (genesis_prime/shared/zone_welcome `select`),
 //// and the zones' welcomes put into one persistent term under the load's key. It
 //// follows the pattern of the other content tables (genesis_prime/content).
 ////
@@ -12,7 +12,7 @@
 ////   before the tree starts; nothing queries the table during play.
 
 import genesis_prime/content/sql
-import genesis_prime/game/zone_welcome.{type Row, type ZoneWelcomes, Row}
+import genesis_prime/shared/zone_welcome.{type Row, type ZoneWelcomes, Row}
 import genesis_prime/table/loader/store.{type Key}
 import gleam/list
 import gleam/result

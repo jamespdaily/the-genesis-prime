@@ -63,7 +63,7 @@
 ////   none of its units, or a run of the map that gives the same unit ids again,
 ////   and is dropped. The map issues the address in `Joined`, and each viewer's
 ////   address, as the map's `SeenBy` gave it, is where the player sends it each move.
-//// - **Static objects** are the map's own units (genesis_prime/world_map/static_object):
+//// - **Static objects** are the map's own units (genesis_prime/shared/static_object):
 ////   the map tells the connection the objects its player comes to see,
 ////   `ObjectsSeen` with each one's 0x262, and the ones it stops seeing,
 ////   `ObjectsUnseen` with their ids. The viewer writes a 0x262 for each object
@@ -154,7 +154,7 @@
 ////     viewer's own cast rule finished that cast and its client holds it itself.
 //// - **A player's move at its viewer** is stamped with the generation of the sight the
 ////   mover's copy holds for that viewer, and taken by the rule of
-////   genesis_prime/game/move_stamp: applied for the sight the viewer holds, dropped for an
+////   genesis_prime/shared/move_stamp: applied for the sight the viewer holds, dropped for an
 ////   older one or one that ended, held (at most 16 chunks of a unit, a guess) for a
 ////   newer one or a unit it holds nothing of until that sight's 0x262 comes, which
 ////   releases the held moves in order. A hold that overflows is warned of once; the
@@ -180,6 +180,7 @@
 ////   sent one: a send to a process that has ended is dropped, and one for a unit
 ////   the viewer does not show is dropped by it.
 
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/cast/frame as cast_frame
 import genesis_prime/game/cast/proc as cast_proc
@@ -190,7 +191,6 @@ import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/held_changes
-import genesis_prime/game/move_stamp
 import genesis_prime/game/movement
 import genesis_prime/game/player_address
 import genesis_prime/game/player_life
@@ -198,8 +198,6 @@ import genesis_prime/game/player_state.{type PlayerState, PlayerState}
 import genesis_prime/game/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/strike
-import genesis_prime/game/world_entry
-import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
 import genesis_prime/message/crowd_control_state.{type CrowdControlState}
@@ -223,8 +221,11 @@ import genesis_prime/message/unit_target.{UnitTarget}
 import genesis_prime/message/unit_threat.{UnitThreat}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit_radius
+import genesis_prime/shared/move_stamp
+import genesis_prime/shared/static_object
 import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_frame
@@ -234,13 +235,12 @@ import genesis_prime/step.{type Now}
 import genesis_prime/table/creature2_display_info
 import genesis_prime/table/id.{Creature2DisplayInfoId, Creature2Id, RaceId}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/spawn_id.{type SpawnId}
-import genesis_prime/world_map/static_object
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -279,28 +279,30 @@ pub fn map_sent(
       )),
       [
         out.TellMap(
-          request: exchange.TellSnapshot(
-            unit: entered.address,
-            viewer: by,
-            generation:,
-            burst: [
-              unit_news.PeerNews(
-                unit_id: entered.unit_id,
-                news: unit_news.Appeared(
-                  unit: appearance(entered:, now:),
-                  generation:,
-                ),
-              ),
-              ..case player_life.in_combat(life: entered.life) {
-                True -> [
-                  unit_news.PeerNews(
-                    unit_id: entered.unit_id,
-                    news: unit_news.CombatState(in_combat: True),
+          request: connection_exchange.AskGame(
+            exchange.TellSnapshot(
+              unit: entered.address,
+              viewer: by,
+              generation:,
+              burst: [
+                unit_news.PeerNews(
+                  unit_id: entered.unit_id,
+                  news: unit_news.Appeared(
+                    unit: appearance(entered:, now:),
+                    generation:,
                   ),
-                ]
-                False -> []
-              }
-            ],
+                ),
+                ..case player_life.in_combat(life: entered.life) {
+                  True -> [
+                    unit_news.PeerNews(
+                      unit_id: entered.unit_id,
+                      news: unit_news.CombatState(in_combat: True),
+                    ),
+                  ]
+                  False -> []
+                }
+              ],
+            ),
           ),
         ),
       ],
@@ -1151,7 +1153,7 @@ fn viewer_unseen(
 
 /// What a viewer does with a chunk of a player's move (`SentByMove`): the move is applied,
 /// dropped or held by the generation it is stamped with and the one the viewer holds
-/// for the unit (genesis_prime/game/move_stamp); the map's `Gone` and the owner's later
+/// for the unit (genesis_prime/shared/move_stamp); the map's `Gone` and the owner's later
 /// notice leave that sight remembered as ended, so its moves are dropped. A hold that overflows is warned of once.
 pub fn move_sent(
   entered entered: unit_state.State,
@@ -1785,12 +1787,12 @@ fn viewers_of_unit(
 }
 
 /// The unit with its pictured creatures holding the yaw their clients show now
-/// (`world_entry.with_creatures_resolved`).
+/// (`unit_state.with_creatures_resolved`).
 fn creatures_resolved(
   entered entered: unit_state.State,
   now now: Now,
 ) -> unit_state.State {
-  world_entry.with_creatures_resolved(entered:, now_ms: now.monotonic_ms)
+  unit_state.with_creatures_resolved(entered:, now_ms: now.monotonic_ms)
 }
 
 /// The shown unit holding the state a 0x87f gave under `instance_id`, and the 0x87f

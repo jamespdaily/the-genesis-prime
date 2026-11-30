@@ -266,12 +266,14 @@ import genesis_prime/shared/area
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_kind.{type Kind}
 import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type
 import genesis_prime/shared/forced_move
 import genesis_prime/shared/hit
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/server_clock
+import genesis_prime/shared/spawn
 import genesis_prime/shared/strike_tell.{
   type Answered, type Tell as StrikeTell, Answered, CreatureStriker,
   PlayerStriker, Refused,
@@ -302,11 +304,9 @@ import genesis_prime/world_map/creature_life.{
   type Body, type Life, Body, Died, Ends, Expires, Health, Shield, StopAtRespawn,
   StopNow,
 }
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/creature_unit_state
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_source
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool

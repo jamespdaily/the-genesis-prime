@@ -103,7 +103,7 @@
 //// snapshot; the owner's news is relayed only through a relation that relays, in the order
 //// the map takes it; the pair that leaves sight ends it by `PlayerUnseen`, whether or not
 //// the viewer took the snapshot. The owner's moves are not news: the owner tells its viewers
-//// itself, stamped with the generation (`genesis_prime/game/move_stamp`), and the map only
+//// itself, stamped with the generation (`genesis_prime/shared/move_stamp`), and the map only
 //// decides sight from the place a move ends at.
 ////
 //// ```
@@ -510,7 +510,7 @@
 //// - **A creature that ends while retiring** is a clean stop, whatever the reason:
 ////   no client shows the unit.
 //// - **A map that ends** ends its creatures: each watches the run.
-//// - **Static objects** (genesis_prime/world_map/static_object) are the map's own
+//// - **Static objects** (genesis_prime/shared/static_object) are the map's own
 ////   units, with no process: their sight is decided with the creatures', from the
 ////   same `spawn_cell.near`, and kept for each player (`objects`). The objects a
 ////   join or a move brings into sight go to the player's connection in one
@@ -770,6 +770,9 @@ import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/player_unit.{type PlayerUnit}
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/sight
+import genesis_prime/shared/spawn.{type WorldSpawns}
+import genesis_prime/shared/spawn_cell
+import genesis_prime/shared/static_object
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_id_range
 import genesis_prime/shared/unit_news.{type PeerNews, Appeared, PeerNews}
@@ -789,11 +792,8 @@ import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/relay
-import genesis_prime/world_map/spawn.{type WorldSpawns}
-import genesis_prime/world_map/spawn_cell
 import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/world_map/spawn_source
-import genesis_prime/world_map/static_object
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -821,7 +821,7 @@ pub const sweep_timer = TimerId(0)
 /// creature that no player sees keeps running, and how often the map looks for
 /// one. The two times are the server's choice, settings so a test can shorten
 /// them: 60 s and 10 s. `summons` is what a development summon is checked with
-/// (genesis_prime/world_map/spawn `SummonChecks`), the content load's term.
+/// (genesis_prime/shared/spawn `SummonChecks`), the content load's term.
 pub type Settings {
   Settings(
     map: MapId,
@@ -3627,20 +3627,14 @@ fn not_joined(
           character_id: Some(character_id),
         ),
         text: "the character cannot join the map: "
-          <> describe_not_joined(reason:),
+          <> loadout.describe_missing(
+          class_id: reason.class_id,
+          faction_id: reason.faction_id,
+        ),
       ),
       OwnEffect(Reply(caller, NotJoined(reason:))),
     ]),
   )
-}
-
-/// A sentence that says why a join is refused, for the log.
-pub fn describe_not_joined(reason reason: NotJoined) -> String {
-  let NoLoadout(class_id:, faction_id:) = reason
-  "no Novice set holds class "
-  <> int.to_string(class_id)
-  <> " and faction "
-  <> int.to_string(faction_id)
 }
 
 /// The rest of the join, once the player is built with its unit and its

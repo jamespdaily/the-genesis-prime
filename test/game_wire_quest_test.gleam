@@ -14,13 +14,13 @@ import game_wire_support.{
   world_on,
 }
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/movement
 import genesis_prime/message/create_character_result
 import genesis_prime/message/create_result
 import genesis_prime/message/enter_world
 import genesis_prime/message/float32
 import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
 import genesis_prime/message/quest_state.{QuestState}
+import genesis_prime/shared/place_save
 import genesis_prime/store.{AccountId}
 import gleam/dynamic/decode
 import gleam/list
@@ -179,7 +179,7 @@ pub fn a_bot_creates_an_exile_and_plays_the_tutorial_to_the_northern_wilds_landi
     && entered.position_z == float32.to_bits(-5165.10009765625)
     as "WorldLocation2 42074, the landing of Departures Terminal 73606: world 426 at (4098.16015625, -665.9780883789062, -5165.10009765625)"
   // The quest log is saved with the player when the save timer fires.
-  driven_time.advance(time:, ms: movement.save_period_ms)
+  driven_time.advance(time:, ms: place_save.save_period_ms)
   event_wait.until("the store holds the quest log the bot played", fn() {
     quest_rows(pool:, character_id: created.character_id)
     == [
