@@ -553,8 +553,11 @@ pub fn the_unit_queue_sampler_reads_each_units_queue_length_and_message_age_and_
       unit.1,
     )
   })
-  let _ = list.map(["a", "b", "c"], raw_send(busy, _))
-  let _ = raw_send(light, "d")
+  list.each(["a", "b", "c"], fn(message) {
+    let _sent = raw_send(busy, message)
+    Nil
+  })
+  let _sent = raw_send(light, "d")
   let finder = load_queue.units(units)
   load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
   let sampled = load_queue.stop_mailboxes(finder:)
