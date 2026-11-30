@@ -171,6 +171,7 @@ import genesis_prime/world_map/spawn_source
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
 import gleam/erlang/process.{type Name, type Pid, type Subject}
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
@@ -871,21 +872,22 @@ type Registered {
 /// How a map, a creature or a unit finds the process an address names: the run of the map
 /// that started it by that run's pid (`own_run`: map, incarnation and pid), since Maps is
 /// waiting on the run's start while the run starts its creatures and units, an address of
-/// the `kind` of registry it has through that registry, and any other through `base`.
+/// a kind of registry it has (`kinds`) through that registry, and any other through `base`. A
+/// map has both, since it watches the unit of each join as it watches a creature.
 fn reach_locate(
   world world: World,
-  kind kind: Registered,
+  kinds kinds: List(Registered),
   own_run own_run: Option(#(MapId, Int, Pid)),
   base base: Locate,
 ) -> Locate {
+  let finds_creatures = list.contains(kinds, Creatures)
+  let finds_units = list.contains(kinds, Units)
   fn(address) {
     case address, own_run {
       step.Map(map:, incarnation:), Some(#(own_map, own_incarnation, run))
         if map == own_map && incarnation == own_incarnation
       -> Ok(run)
-      step.Creature(map:, incarnation:, unit_id:, life:), _
-        if kind == Creatures
-      ->
+      step.Creature(map:, incarnation:, unit_id:, life:), _ if finds_creatures ->
         creature_registry.find(
           world.creatures,
           map:,
@@ -893,7 +895,7 @@ fn reach_locate(
           unit_id:,
           life:,
         )
-      step.Unit(address:), _ if kind == Units ->
+      step.Unit(address:), _ if finds_units ->
         unit_registry.find(world.units, address)
       step.Sessions, _
       | step.HandOff, _
@@ -914,7 +916,8 @@ fn reach_locate(
 /// found and sent each `Outgoing` through the creature registry as the creature's message
 /// (`creature.told_by_map`), the tells of players among them, and started under the creature
 /// supervisor; the creature registry is told here and nowhere else: a creature hears about a
-/// player from its map alone. A unit is sent the notices and relays through the unit registry
+/// player from its map alone. A unit is found for the map's watch of it, and sent the notices and
+/// relays, through the unit registry
 /// (`unit_told_by_map`) and started under the unit supervisor. `world.maps_reach` wraps the
 /// reach as it stands for everything but the creatures' tells, so a test or a load tool can hold
 /// a unit's news back or stand in for a unit.
@@ -961,7 +964,7 @@ fn map_reach(
   service.Reach(
     locate: reach_locate(
       world:,
-      kind: Creatures,
+      kinds: [Creatures, Units],
       own_run: None,
       base: hooked.locate,
     ),
@@ -1090,7 +1093,7 @@ fn unit_reach(
     ..reach,
     locate: reach_locate(
       world:,
-      kind: Units,
+      kinds: [Units],
       own_run: Some(#(own.map, own.incarnation, start.run)),
       base: reach.locate,
     ),
@@ -1200,7 +1203,7 @@ fn creature_reach(
   service.Reach(
     locate: reach_locate(
       world:,
-      kind: Creatures,
+      kinds: [Creatures],
       own_run: Some(#(own.map, own.incarnation, start.run)),
       base: reach.locate,
     ),
