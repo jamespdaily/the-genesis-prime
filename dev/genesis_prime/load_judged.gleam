@@ -49,6 +49,11 @@ pub type Event {
   CastsHeld
   /// A 0x355 of a player that a walker read: the probes leaving.
   RemovalsRead
+  /// A buy a buyer sent into a hold of the store (`genesis_prime/load_wait`) whose answer came.
+  BuysAnswered
+  /// A buy answered at or after the end of the hold it was sent in: the store waited on
+  /// the hold.
+  BuysHeld
 }
 
 /// Every event.
@@ -64,6 +69,8 @@ pub fn all() -> List(Event) {
     CastEndsRead,
     CastsHeld,
     RemovalsRead,
+    BuysAnswered,
+    BuysHeld,
   ]
 }
 
@@ -80,6 +87,7 @@ pub fn name(event: Event) -> String {
     CastEndsRead -> "cast ends read by a probe"
     CastsHeld -> "casts held by a probe's read"
     RemovalsRead -> "removals read by a walker"
+    BuysAnswered | BuysHeld -> panic as "not built"
   }
 }
 
@@ -172,6 +180,37 @@ pub fn delay_within_guard(
           )
       }
   }
+}
+
+/// The condition that the 99th percentile of the age of the message at the head of a
+/// mailbox, in milliseconds, is at most 50 ms above the paired baseline run's. With no
+/// baseline given it holds and says the age is printed and not judged.
+pub fn mailbox_within_guard(
+  p99_ms _p99_ms: Int,
+  baseline_p99_ms _baseline_p99_ms: Option(Int),
+) -> Condition {
+  panic as "not built"
+}
+
+/// The condition that no sample of a mailbox with a queue went unread: `unread` is how many
+/// were over the cap, so the ages are of every sample.
+pub fn age_read_in_every_sample(unread _unread: Int) -> Condition {
+  panic as "not built"
+}
+
+/// The condition of a locked run that the store was slow in every one of its `holds`:
+/// `slow` is in how many a statement was seen waiting on a lock. No hold at all fails it.
+pub fn store_slow_in_every_hold(
+  holds _holds: Int,
+  slow _slow: Int,
+) -> Condition {
+  panic as "not built"
+}
+
+/// The condition of a run with no hold that the store was never slow: `slow` is in how many
+/// holds a statement was seen waiting on a lock.
+pub fn store_not_slow(slow _slow: Int) -> Condition {
+  panic as "not built"
 }
 
 /// The condition that no frame was read for a unit after its removal: `violations` is how

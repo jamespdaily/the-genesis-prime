@@ -205,6 +205,7 @@ pub fn main() -> Nil {
     load_move_delay.start(
       plan: load_move_delay.Plan(
         account:,
+        role: load_move_delay.Mover,
         begin_ms: begin_ms + arrival_ms,
         sync_ms: begin_ms + arrival_ms + probes_in_world_ms,
         window_ms: probe_window_ms,

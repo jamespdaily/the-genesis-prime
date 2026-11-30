@@ -6,9 +6,9 @@
 //// minimum.
 
 import genesis_prime/load_judged.{
-  type Verdict, CastEndsRead, CastStartsRead, CastsHeld, Condition, Fails,
-  Judged, MovesRead, Passes, PlayersShown, RemovalsRead, Respawns, StrikeAnswers,
-  StrikeRounds,
+  type Verdict, BuysAnswered, BuysHeld, CastEndsRead, CastStartsRead, CastsHeld,
+  Condition, Fails, Judged, MovesRead, Passes, PlayersShown, RemovalsRead,
+  Respawns, StrikeAnswers, StrikeRounds,
 }
 import gleam/list
 import gleam/option.{None, Some}
@@ -305,5 +305,137 @@ pub fn a_run_that_showed_fewer_players_than_pairs_a_map_that_falls_behind_and_a_
     let verdict = load_judged.judge(judged:, conditions:)
     assert string.contains(verdict.summary, said) as what
     assert told(verdict:).0 == passes as what
+  })
+}
+
+pub fn the_mailbox_age_condition_holds_within_the_guard_of_the_baseline_fails_above_it_and_is_unjudged_with_no_baseline_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The guard is 50 ms, as the delay's is (`delay_within_guard`); the baseline is the paired
+  // main run's 99th percentile of the age, in milliseconds.
+  let rows = [
+    #("at the guard", 70, Some(20), True, "within 50 ms of the baseline's"),
+    #(
+      "a millisecond past the guard",
+      71,
+      Some(20),
+      False,
+      "more than 50 ms above the baseline's: 71 ms against 20 ms",
+    ),
+    #("below the baseline", 5, Some(20), True, "within 50 ms of the baseline's"),
+    #(
+      "no baseline given: printed and not judged, however old",
+      2000,
+      None,
+      True,
+      "the age is printed and not judged: no baseline was given",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, p99_ms, baseline_p99_ms, held, said) = row
+    let condition = load_judged.mailbox_within_guard(p99_ms:, baseline_p99_ms:)
+    assert condition.held == held as what
+    assert string.contains(condition.said, said) as what
+  })
+}
+
+pub fn a_run_whose_age_was_not_read_in_every_sample_with_a_queue_fails_test() -> Nil {
+  use <- owned_test.run(5000)
+  let read = load_judged.age_read_in_every_sample(unread: 0)
+  assert read.held as "no unread sample holds the condition"
+  let unread = load_judged.age_read_in_every_sample(unread: 3)
+  assert !unread.held as "an unread sample fails it"
+  assert string.contains(unread.said, "3")
+    as "and the sentence says how many were not read"
+  let verdict =
+    load_judged.judge(
+      judged: [Judged(event: MovesRead, count: 1, minimum: 1)],
+      conditions: [unread],
+    )
+  assert !told(verdict:).0 as "so the run fails as a whole"
+}
+
+pub fn a_locked_run_where_a_hold_saw_no_waiting_statement_fails_and_a_nowait_run_that_saw_one_fails_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rows = [
+    #(
+      "every hold saw a statement wait",
+      load_judged.store_slow_in_every_hold(holds: 3, slow: 3),
+      True,
+      "the store was slow in every hold",
+    ),
+    #(
+      "one hold saw none",
+      load_judged.store_slow_in_every_hold(holds: 3, slow: 2),
+      False,
+      "the store was slow in 2 of 3 holds",
+    ),
+    #(
+      "no hold was made, which shows nothing",
+      load_judged.store_slow_in_every_hold(holds: 0, slow: 0),
+      False,
+      "no hold was made",
+    ),
+    #(
+      "a run with no lock that saw no statement wait",
+      load_judged.store_not_slow(slow: 0),
+      True,
+      "the store was never slow",
+    ),
+    #(
+      "a run with no lock that saw one",
+      load_judged.store_not_slow(slow: 1),
+      False,
+      "the store was slow in 1 holds",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, condition, held, said) = row
+    assert condition.held == held as what
+    assert string.contains(condition.said, said) as what
+  })
+}
+
+pub fn a_locked_run_with_fewer_buys_held_than_buyers_times_holds_fails_and_one_with_enough_passes_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 2 buyers and 3 holds: each buyer buys once in each hold, so 6 buys are answered, and
+  // in a locked run each is held.
+  let rows = [
+    #(
+      "every buy answered and held",
+      [
+        Judged(event: BuysAnswered, count: 6, minimum: 6),
+        Judged(event: BuysHeld, count: 6, minimum: 6),
+      ],
+      True,
+      "buys held by the store: 6 (minimum 6)",
+    ),
+    #(
+      "one buy not held",
+      [Judged(event: BuysHeld, count: 5, minimum: 6)],
+      False,
+      "buys held by the store 5 of at least 6",
+    ),
+    #(
+      "one buy not answered",
+      [Judged(event: BuysAnswered, count: 5, minimum: 6)],
+      False,
+      "buys answered 5 of at least 6",
+    ),
+    #(
+      "none held, which a minimum of 1 refuses as it does any event",
+      [Judged(event: BuysHeld, count: 0, minimum: 1)],
+      False,
+      "buys held by the store: 0, below its minimum of 1",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, judged, passes, said) = row
+    let verdict = load_judged.judge(judged:, conditions: [])
+    assert told(verdict:).0 == passes as what
+    assert string.contains(
+      string.join(verdict.lines, "\n") <> verdict.summary,
+      said,
+    )
+      as what
   })
 }

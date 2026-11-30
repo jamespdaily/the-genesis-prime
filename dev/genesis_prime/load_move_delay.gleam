@@ -39,6 +39,7 @@ import genesis_prime/load_sight.{type Sight}
 import genesis_prime/load_step
 import genesis_prime/message/relayed_movement
 import genesis_prime/message/unit_movement
+import genesis_prime/message/vendor_item.{type VendorItem}
 import genesis_prime/step/runtime
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -46,6 +47,7 @@ import gleam/erlang/process.{type Subject}
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{type Option}
 import gleam/result
 import gleam/string
 import login_client.{type Ports}
@@ -61,16 +63,47 @@ pub type Probed {
   Probed(unit_id: Int, sent_us: Dict(Int, Int), seen: List(#(Int, Int, Int)))
 }
 
-/// What a probe reports: what it sent and saw of the probes' moves, what it read of the
-/// other players, and the microsecond it asked to play its character.
-pub type Reported {
-  Reported(probed: Probed, sight: Sight, entered_us: Int)
+/// A buy a buyer sent, at the microsecond it wrote the 0xBE, and the microsecond it read
+/// the answer (an item added or a stack's count changed), none for a buy never answered.
+pub type Buy {
+  Buy(sent_us: Int, answered_us: Option(Int))
 }
 
-/// A probe's account, the time it logs in, the time all probes are in the world, and
-/// how long it sends moves.
+/// What a buyer does beside reading: the creature of the vendor it opens the window of
+/// when it is shown it, what it does to its new character before it plays it (`prepare`, given
+/// the character's id), the window item it buys (`choose`, none when the window has no item it
+/// can buy), and when it sends each buy, in milliseconds after `Plan.sync_ms`.
+pub type Buying {
+  Buying(
+    vendor_creature_id: Int,
+    prepare: fn(Int) -> Nil,
+    choose: fn(List(VendorItem)) -> Result(VendorItem, Nil),
+    send_at_ms: List(Int),
+  )
+}
+
+/// What a probe sends: a mover sends a move every 125 ms; a buyer sends none and buys.
+pub type Role {
+  Mover
+  Buyer(buying: Buying)
+}
+
+/// What a probe reports: what it sent and saw of the probes' moves, what it read of the
+/// other players, the microsecond it asked to play its character, and the buys it sent.
+pub type Reported {
+  Reported(probed: Probed, sight: Sight, entered_us: Int, bought: List(Buy))
+}
+
+/// A probe's account, what it does, the time it logs in, the time all probes are in the
+/// world, and how long it sends.
 pub type Plan {
-  Plan(account: Account, begin_ms: Int, sync_ms: Int, window_ms: Int)
+  Plan(
+    account: Account,
+    role: Role,
+    begin_ms: Int,
+    sync_ms: Int,
+    window_ms: Int,
+  )
 }
 
 /// The delays of the moves the probes read, in microseconds, and how many moves a
@@ -158,7 +191,7 @@ fn run(plan plan: Plan, ports ports: Ports) -> Reported {
     )
   game_client.close(game:)
   let _closed = mug.shutdown(auth)
-  Reported(probed:, sight:, entered_us:)
+  Reported(probed:, sight:, entered_us:, bought: [])
 }
 
 /// Reads and stamps what arrives, through `poll` (the bytes held and how long it may wait, in
@@ -327,4 +360,14 @@ pub fn delays(probed probed: List(Probed)) -> Delays {
       sum + dict.size(one.sent_us) * { list.length(probed) - 1 }
     }),
   )
+}
+
+/// The delay of each move that a viewer read of a sender's, for the `viewers` and the
+/// `senders` given: the moves a viewer should have read are each sender's, to each viewer
+/// that is not the sender itself.
+pub fn delays_to(
+  viewers _viewers: List(Probed),
+  from _senders: List(Probed),
+) -> Delays {
+  panic as "not built"
 }

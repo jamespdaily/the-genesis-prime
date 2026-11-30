@@ -16,6 +16,7 @@
 ////   first element of its tuple (`load_moves_ffi`).
 
 import gleam/dict
+import gleam/erlang/process.{type Pid}
 import gleam/float
 import gleam/int
 import gleam/list
@@ -210,3 +211,92 @@ pub fn lines(
     ],
   ])
 }
+
+/// The most messages of a mailbox the sampler copies out to read their ages
+/// (`load_wait_ffi`): a longer queue is counted as unread, since copying it would cost the
+/// process that owns it more than the instrument may.
+pub const read_cap = 5000
+
+/// The processes a mailbox sampler reads, found each sample, and what they are called in
+/// the run's lines (a connection, a unit).
+pub type Finder {
+  Finder(kind: String, find: fn() -> List(Pid))
+}
+
+/// What the sampler read of one mailbox: the hash of each message in the order it waits, or
+/// that the queue was over `read_cap` and was not read.
+pub type Read {
+  Hashes(List(Int))
+  Unread
+}
+
+/// A process with a queue at one sample: how many messages wait and what was read of them.
+/// A process with an empty queue is not listed.
+pub type Mailbox {
+  Mailbox(pid: Pid, queued: Int, read: Read)
+}
+
+/// Every process with a queue at `at_ms` (ms since the sampler started).
+pub type MailboxSample {
+  MailboxSample(at_ms: Int, mailboxes: List(Mailbox))
+}
+
+/// The samples one sampler took, and the kind of process it read.
+pub type Mailboxes {
+  Mailboxes(kind: String, samples: List(MailboxSample))
+}
+
+/// What the samples show: the age in ms of the message at the head of each mailbox with a
+/// queue, the mailboxes that were over the cap and so unread, and for each sample the
+/// longest queue of any mailbox (the sum of them and how many samples there are, for the mean).
+pub type Ages {
+  Ages(
+    ages_ms: List(Int),
+    unread: Int,
+    longest_queue: Int,
+    queue_sum: Int,
+    samples: Int,
+  )
+}
+
+/// The finder of the connections of a Ranch listener.
+pub fn connections(listener _listener: process.Name(Nil)) -> Finder {
+  panic as "not built"
+}
+
+/// The age of the head of each mailbox at each sample, and the queue.
+pub fn ages(mailboxes _mailboxes: Mailboxes) -> Ages {
+  panic as "not built"
+}
+
+/// The 99th percentile of the ages (nearest rank, `load_step.percentile`), or `Error(Nil)`
+/// when no sample held a queue.
+pub fn age_p99_ms(ages _ages: Ages) -> Result(Int, Nil) {
+  panic as "not built"
+}
+
+/// The two lines a run prints of the mailboxes: the queue, and the age.
+pub fn mailbox_lines(mailboxes _mailboxes: Mailboxes) -> List(String) {
+  panic as "not built"
+}
+
+/// How often the sampler reads the mailboxes, in milliseconds.
+const sample_every_ms = 10
+
+/// Starts sampling the processes `finder` finds, copying out the messages of a queue up to
+/// `read_cap`. The sampler is a process of the node it is started in, which must be the node of
+/// the processes, and takes its first sample at once.
+pub fn start_mailboxes(finder finder: Finder) -> Nil {
+  start_sampler(finder.find, sample_every_ms, read_cap)
+}
+
+/// Stops the sampler and gives its samples, named for the kind of process `finder` found.
+pub fn stop_mailboxes(finder finder: Finder) -> Mailboxes {
+  Mailboxes(kind: finder.kind, samples: stop_sampler())
+}
+
+@external(erlang, "load_wait_ffi", "start_mailboxes")
+fn start_sampler(find: fn() -> List(Pid), every_ms: Int, read_cap: Int) -> Nil
+
+@external(erlang, "load_wait_ffi", "stop_mailboxes")
+fn stop_sampler() -> List(MailboxSample)
