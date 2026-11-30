@@ -158,30 +158,12 @@ pub fn delay_within_guard(
   p99_us p99_us: Int,
   baseline_p99_us baseline_p99_us: Option(Int),
 ) -> Condition {
-  case baseline_p99_us {
-    None ->
-      Condition(
-        held: True,
-        said: "the delay is printed and not judged: no baseline was given",
-      )
-    Some(baseline) ->
-      case p99_us <= baseline + delay_guard_us {
-        True ->
-          Condition(
-            held: True,
-            said: "the delay's 99th percentile is within 50 ms of the baseline's",
-          )
-        False ->
-          Condition(
-            held: False,
-            said: "the delay's 99th percentile is more than 50 ms above the baseline's: "
-              <> int.to_string(p99_us)
-              <> " us against "
-              <> int.to_string(baseline)
-              <> " us",
-          )
-      }
-  }
+  within_guard(
+    p99: p99_us,
+    baseline: baseline_p99_us,
+    guard: delay_guard_us,
+    named: Guarded(plain: "the delay", of: "the delay's", unit: "us"),
+  )
 }
 
 /// How much older than the paired baseline run's the 99th percentile of the age of the
@@ -195,27 +177,53 @@ pub fn mailbox_within_guard(
   p99_ms p99_ms: Int,
   baseline_p99_ms baseline_p99_ms: Option(Int),
 ) -> Condition {
-  case baseline_p99_ms {
+  within_guard(
+    p99: p99_ms,
+    baseline: baseline_p99_ms,
+    guard: age_guard_ms,
+    named: Guarded(plain: "the age", of: "the mailbox age's", unit: "ms"),
+  )
+}
+
+/// What a 99th percentile is called in a line and the unit it is in.
+type Guarded {
+  Guarded(plain: String, of: String, unit: String)
+}
+
+/// The condition that a 99th percentile is at most 50 ms (`guard`, in the percentile's unit)
+/// above the baseline's, and printed and not judged with no baseline.
+fn within_guard(
+  p99 p99: Int,
+  baseline baseline: Option(Int),
+  guard guard: Int,
+  named named: Guarded,
+) -> Condition {
+  case baseline {
     None ->
       Condition(
         held: True,
-        said: "the age is printed and not judged: no baseline was given",
+        said: named.plain <> " is printed and not judged: no baseline was given",
       )
     Some(baseline) ->
-      case p99_ms <= baseline + age_guard_ms {
+      case p99 <= baseline + guard {
         True ->
           Condition(
             held: True,
-            said: "the mailbox age's 99th percentile is within 50 ms of the baseline's",
+            said: named.of
+              <> " 99th percentile is within 50 ms of the baseline's",
           )
         False ->
           Condition(
             held: False,
-            said: "the mailbox age's 99th percentile is more than 50 ms above the baseline's: "
-              <> int.to_string(p99_ms)
-              <> " ms against "
+            said: named.of
+              <> " 99th percentile is more than 50 ms above the baseline's: "
+              <> int.to_string(p99)
+              <> " "
+              <> named.unit
+              <> " against "
               <> int.to_string(baseline)
-              <> " ms",
+              <> " "
+              <> named.unit,
           )
       }
   }
