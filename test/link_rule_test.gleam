@@ -1248,7 +1248,7 @@ pub fn the_link_playing_rows_test() -> Nil {
         set: 0,
       )),
     )
-  let playing = at(Playing(holder()))
+  let playing = attached_unit(at(Playing(holder())))
   assert !game_link.asking(playing)
     as "a playing link with no intent out takes frames"
   let #(unsettled, outs) = game_link.step(playing, now(), IntentTaken(intent:))
@@ -2378,6 +2378,13 @@ fn character_frames(frames: List(Frame)) -> Input {
   CharacterSent(link_message.Frames(frames:))
 }
 
+/// The link after the character named a unit and that unit entered with no frame.
+fn attached_unit(state: game_link.State) -> game_link.State {
+  let #(state, _) = game_link.step(state, now(), named(a_unit()))
+  let #(state, _) = game_link.step(state, now(), entered(a_unit(), []))
+  state
+}
+
 /// The outputs of each input, in order, of a playing link that takes them one after the other.
 fn played(inputs: List(Input)) -> List(List(Out)) {
   let #(_, all) =
@@ -2604,8 +2611,11 @@ pub fn a_message_the_unit_sends_is_taken_in_every_legal_order_with_the_hosts_own
         character_ends_mail,
       ]),
       fn(scene: Scene) {
-        writes(scene, burst) == 1
+        // The character's frame is never lost, and the unit's burst, when the end did not come
+        // first, goes before it.
+        writes(scene, burst) <= 1
         && writes(scene, character_line) == 1
+        && { writes(scene, burst) == 0 || before(scene, burst, character_line) }
         && list.contains(scene.outs, stop)
       },
     ),

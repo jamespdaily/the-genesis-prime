@@ -1141,6 +1141,14 @@ pub fn the_save_rows_test() -> Nil {
     let #(name, before, last, expected) = row
     let #(held, _) = steps(state: entered.character, rules:, messages: before)
     let #(after, outs) = steps(state: held, rules:, messages: [last])
+    // The deadline of the pull an answer ends is cancelled first: `a_pull_starts_the_report_deadline_and_an_answer_cancels_it_test`.
+    let outs =
+      list.filter(outs, fn(out) {
+        case out {
+          character_rule.CancelsReportDeadline(..) -> False
+          _ -> True
+        }
+      })
     case expected {
       Dropped -> {
         let assert [Log(level: LogDebug, ..)] = outs as name
@@ -2041,8 +2049,9 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     == [
       character_rule.StartsSaveTimer,
       ToUnit(unit_message.ReportNow(from: after_a_save.address, request: 2)),
+      character_rule.StartsReportDeadline(request: 2),
     ]
-    as "the next save is numbered 2"
+    as "the next pull is numbered 2"
   assert pulling.pulling
     == Some(character.Pulling(request: 2, then: after_save.Playing))
   // 3. The quest deadline timer with no quest running writes and asks nothing.
@@ -2104,9 +2113,10 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
   assert outs
     == [
       character_rule.StartsSaveTimer,
-      ToUnit(unit_message.ReportNow(from: after_a_turn_in.address, request: 2)),
+      ToUnit(unit_message.ReportNow(from: after_a_turn_in.address, request: 1)),
+      character_rule.StartsReportDeadline(request: 1),
     ]
-    as "the next save is numbered after the turn-in's"
+    as "the first pull is numbered 1 whatever the turn-in's save was: pulls have their own count"
   let #(_, outs) =
     steps(state: after_a_turn_in, rules: dorian_rules, messages: [
       character_message.Timer(timer: character_message.QuestDeadlineTimer),
@@ -3318,6 +3328,8 @@ fn leave_word(out: Out) -> String {
     character_rule.CancelsStayTimers -> "timers"
     ToUnit(unit_message.Leave(..)) -> "unit leaves"
     ToUnit(unit_message.ReportNow(..)) -> "report"
+    character_rule.StartsReportDeadline(..) -> "report deadline"
+    character_rule.CancelsReportDeadline(..) -> "report deadline cancelled"
     character_rule.AskMap(
       message: map_message.Leave(..),
       kind: character_ask.LeavingMap(then: character_ask.ToCharacterSelect),
@@ -3382,15 +3394,16 @@ pub fn the_leave_and_join_rows_test() -> Nil {
     steps(state:, rules:, messages: [
       character_message.Save(then: after_save.Camped),
     ])
-  assert leave_words(started) == ["chat", "unit leaves", "timers", "report"]
-    as "a camp starts with the leave's clean-up, then pulls the report"
+  assert leave_words(started)
+    == ["chat", "unit leaves", "timers", "report", "report deadline"]
+    as "a camp starts with the leave's clean-up, then pulls the report and starts its deadline"
   let assert Some(character.Pulling(request:, ..)) = camping.pulling
   let #(saving, asked) =
     steps(state: camping, rules:, messages: [
       character_message.Reported(from: unit, request:, report:),
     ])
-  assert leave_words(asked) == ["asks the store"]
-    as "the camp's report is saved"
+  assert leave_words(asked) == ["report deadline cancelled", "asks the store"]
+    as "the camp's report is saved, its deadline cancelled"
   let #(camped, outs) = steps(state: saving, rules:, messages: [saved])
   assert leave_words(outs) == ["asks the camp's leave"]
     as "the save's answer goes on to the map's leave, with no SaveDone for the host"
@@ -3933,10 +3946,11 @@ pub fn a_pull_starts_the_report_deadline_and_an_answer_cancels_it_test() -> Nil 
     steps(state: entered.character, rules:, messages: [periodic_save])
   assert outs
     == [
+      character_rule.StartsSaveTimer,
       ToUnit(unit_message.ReportNow(from: entered.character.address, request: 1)),
       character_rule.StartsReportDeadline(request: 1),
     ]
-    as "a pull asks the unit and starts its deadline"
+    as "a pull asks the unit and starts its deadline, after the next save's timer"
   let #(_, outs) =
     steps(state: pulling, rules:, messages: [
       character_message.Reported(
