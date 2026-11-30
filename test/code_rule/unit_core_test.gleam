@@ -54,10 +54,11 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
   let message = "src/genesis_prime/unit/message.gleam"
   let take = "src/genesis_prime/unit/take.gleam"
   let rows = [
-    // #(file, function, prefix, the variants it takes)
+    // #(file, function, prefix, the variants it takes); `take` hands an input to `decided` and
+    // turns what a leaf ends into the unit's last message
     #(
       take,
-      "take",
+      "decided",
       "unit_message.",
       variants(message, ["Input", "LinkMessage"]),
     ),

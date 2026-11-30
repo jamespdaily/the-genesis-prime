@@ -19,9 +19,9 @@ import genesis_prime/shared/character_address.{CharacterAddress}
 import genesis_prime/step.{LogDebug, TimerId}
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
-import genesis_prime/unit/message.{ArrivesFromPlay, ArrivesFromWorld, UnitStart}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/stage
+import genesis_prime/unit/start.{ArrivesFromPlay, ArrivesFromWorld, UnitStart}
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
@@ -32,7 +32,7 @@ import world_entry_support
 /// arrival and moving flag as given.
 fn entering(
   saved_health saved_health: option.Option(Int),
-  arrival arrival: message.Arrival,
+  arrival arrival: start.Arrival,
   moving moving: Bool,
 ) -> unit_state.State {
   let #(start, placement) =

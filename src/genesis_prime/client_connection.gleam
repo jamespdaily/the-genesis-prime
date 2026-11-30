@@ -247,6 +247,11 @@ pub fn draw(link link: Link, count count: Int) -> #(Link, BitArray) {
   #(Link(..link, random:), bytes)
 }
 
+/// The connection's own seed, the base the unit derives its stream from.
+pub fn seed(link link: Link) -> BitArray {
+  random.base_seed(random: link.random)
+}
+
 /// The seed of the stream for `label`, from the connection's seed, which draws nothing from the
 /// connection's own stream (genesis_prime/random `sub_seed`).
 pub fn sub_seed(link link: Link, label label: BitArray) -> BitArray {

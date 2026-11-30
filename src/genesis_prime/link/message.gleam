@@ -5,6 +5,7 @@
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
 
 /// A message the character sends the link.
@@ -27,4 +28,8 @@ pub type Message {
   /// Frames the character writes with no client intent behind them (a gain of
   /// experience with no rise).
   Frames(frames: List(Frame))
+  /// The character attached to the unit `unit`: the link takes the first `Entered` of that
+  /// address as the unit's entry and holds the character's frames until it comes
+  /// (genesis_prime/unit/mail).
+  UnitNamed(unit: UnitAddress)
 }

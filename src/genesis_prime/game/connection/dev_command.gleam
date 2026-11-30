@@ -81,13 +81,12 @@ import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
 import genesis_prime/connection/exchange.{Asking, Continue, Done} as _
 import genesis_prime/game/chat
-import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
-import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/state.{
   type Session, InWorld, NotPlaying, Waiting,
 } as connection_state
+import genesis_prime/game/connection/unit_port
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{type Progress, Already, Lowering, Progress}
@@ -96,7 +95,7 @@ import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import genesis_prime/table/id.{type Item2Id, CurrencyTypeId}
 import genesis_prime/unit/exchange.{type Request}
-import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/message as unit_message
 import gleam/float
 import gleam/int
 import gleam/list
@@ -153,7 +152,7 @@ fn run(
       amount:,
     ) -> granting(session:, now:, written:, type_number:, amount:)
     dev_command.GiveItem(item2_id:, count:) ->
-      given(session:, now:, facts:, written:, item2_id:, count:)
+      given(session:, now:, written:, item2_id:, count:)
     dev_command.CompleteQuest(quest2_id:) ->
       completed(session:, now:, written:, quest_id: quest2_id.value)
     dev_command.Go(destination:) ->
@@ -199,7 +198,6 @@ fn granting(
 fn given(
   session session: Session,
   now now: Now,
-  facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   item2_id item2_id: Item2Id,
   count count: Int,
@@ -209,15 +207,14 @@ fn given(
       connection_character.taken(
         session:,
         now:,
-        message: character_message.ItemsGiven(
-          facts:,
+        message: character_message.Fired(trigger: character_message.ItemGiven(
           item2_id:,
           count:,
           logged_as: "dev command !item "
             <> int.to_string(item2_id.value)
             <> " "
             <> int.to_string(count),
-        ),
+        )),
       )
       |> client_connection.prepended(effects: written)
     Waiting(..) | NotPlaying ->
@@ -239,17 +236,12 @@ fn completed(
   quest_id quest_id: Int,
 ) -> exchange.Handled(Session) {
   case session.status {
-    InWorld(unit: entered, ..) ->
+    InWorld(..) ->
       connection_character.taken(
         session:,
         now:,
-        message: character_message.QuestDone(
-          facts: unit_state.event_facts_of(
-            entered:,
-            tables: session.settings.tables,
-            now:,
-          ),
-          quest_id:,
+        message: character_message.Fired(
+          trigger: character_message.QuestFinished(quest_id:),
         ),
       )
       |> client_connection.prepended(effects: written)
@@ -384,7 +376,7 @@ fn trimmed_fraction(fraction fraction: String) -> String {
 fn crossed(
   session session: Session,
   now now: Now,
-  entered entered: unit_state.State,
+  entered entered: unit_port.Unit,
   facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   place place: start_place.Place,
@@ -398,7 +390,7 @@ fn crossed(
   connection_world.leaving_to(
     session:,
     now:,
-    entered: unit_state.State(..entered, departing: None),
+    entered: unit_port.without_landing(entered:),
     place:,
     health: Some(facts.life.saved_health),
     told: Some("moved to " <> described(place:)),
@@ -421,15 +413,19 @@ fn placed(
       level: step.LogInfo,
       text: "dev command !go: placed at " <> described(place:),
     )
-  let #(session, stopped) =
-    connection_character.unit_stepped(session:, now:, leaf: fn(entered, rules) {
-      casting.stopped_by_placement(entered:, rules:, now:)
-    })
-  let #(session, moved) =
-    connection_character.unit_stepped(session:, now:, leaf: fn(entered, rules) {
-      connection_projector.placed_at(entered:, rules:, now:, place:)
-    })
-  let before = list.flatten([written, [logged], stopped, moved])
+  let #(session, moved) = case connection_state.entered_of(session.status) {
+    Some(unit) ->
+      connection_character.written(handled: connection_character.unit_input(
+        session:,
+        now:,
+        input: unit_message.FromCharacter(message: unit_message.Place(
+          from: unit.character,
+          place:,
+        )),
+      ))
+    None -> #(session, [])
+  }
+  let before = list.flatten([written, [logged], moved])
   case settled(session:, now:) {
     Error(ended) -> client_connection.prepended(handled: ended, effects: before)
     Ok(#(session, settled)) ->
@@ -456,15 +452,11 @@ fn settled(
 ) {
   case connection_state.entered_of(session.status) {
     None -> Ok(#(session, []))
-    Some(entered) ->
+    Some(_) ->
       connection_character.written_or_ended(handled: connection_character.taken(
         session:,
         now:,
-        message: character_message.HeldChanged(facts: unit_state.event_facts_of(
-          entered:,
-          tables: session.settings.tables,
-          now:,
-        )),
+        message: character_message.Fired(trigger: character_message.HeldChange),
       ))
   }
 }

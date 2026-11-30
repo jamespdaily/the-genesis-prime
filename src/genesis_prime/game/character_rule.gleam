@@ -74,7 +74,9 @@ import genesis_prime/game/vendor_trade
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/message/action_set_save.{type ActionSetSave}
-import genesis_prime/message/disconnect_reason.{LostUserServer}
+import genesis_prime/message/disconnect_reason.{
+  type DisconnectReason, LostUserServer,
+}
 import genesis_prime/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/message/vendor_buyback
 import genesis_prime/message/vendor_purchase as vendor_purchase_message
@@ -213,6 +215,15 @@ pub type Out {
   RunCommand(command: dev_command.Command)
   /// Start or cancel the item expiry timer, for the earliest moment a held item runs out.
   MovesItemExpiry(move: DeadlineTimer)
+  /// Start the deadline of the pull numbered `request`: when it passes the host sends
+  /// `ReportLate(request)`.
+  StartsReportDeadline(request: Int)
+  /// The pull numbered `request` was answered or superseded: its deadline is cancelled.
+  CancelsReportDeadline(request: Int)
+  /// The unit failed (`UnitFailed`): the connection ends as `end_for` does when `notice` is none
+  /// and, with a notice, tells the client it first, with the character's step undone as a copy
+  /// the unit cannot take is. It ends the step.
+  Fails(text: String, notice: Option(DisconnectReason))
   /// The connection ends with this error line and nothing written to the client: a message its
   /// own code never sends, or the server's own state broken. The player's place is saved as in
   /// the world. It ends the step.
@@ -247,8 +258,12 @@ fn sent_by(
     | character_message.Reported(from:, ..)
     | character_message.Camped(from:, ..)
     | character_message.MapEnded(from:, ..)
+    | character_message.Faced(from:, ..)
     | character_message.MapChange(from:, ..) -> Some(from)
     character_message.UnitEnded(..)
+    | character_message.UnitFailed(..)
+    | character_message.UnitLost(..)
+    | character_message.Fired(..)
     | character_message.Start(..)
     | character_message.Stop(..)
     | character_message.Pause
@@ -324,31 +339,51 @@ fn taken(
         warning: None,
       )
     character_message.MapEnded(from:, report:) ->
-      final(
-        state:,
-        rules:,
-        now:,
-        from:,
-        report: Some(report),
-        then: after_save.Leaving(notice: Some(LostUserServer)),
-        warning: Some("the unit's map ended"),
-      )
-    character_message.UnitEnded(from:) ->
-      case state.leaving {
-        Some(leaving) if leaving.unit == from ->
-          leave_progressed(
-            state:,
-            leaving: character.Leaving(..leaving, ended: True),
+      case unit_end_wanted(state:, from:) {
+        False -> dropped(state:, what: "an end")
+        True ->
+          last_report_taken(
+            state: State(..state, unit_ended: True),
+            report: Some(report),
+            then: fn(state) {
+              final(
+                state:,
+                rules:,
+                now:,
+                from:,
+                report: state.report,
+                then: after_save.Leaving(notice: Some(LostUserServer)),
+                warning: Some("the unit's map ended"),
+              )
+            },
           )
-        Some(_) | None ->
-          final(
-            state:,
-            rules:,
-            now:,
-            from:,
-            report: state.report,
-            then: after_save.Leaving(notice: Some(LostUserServer)),
-            warning: Some("the unit ended with no camp"),
+      }
+    character_message.UnitEnded(from:, report:, ..) ->
+      case unit_end_wanted(state:, from:) {
+        False -> dropped(state:, what: "an end")
+        True ->
+          last_report_taken(
+            state: State(..state, unit_ended: True),
+            report:,
+            then: fn(state) {
+              case state.leaving {
+                Some(leaving) if leaving.unit == from ->
+                  leave_progressed(
+                    state:,
+                    leaving: character.Leaving(..leaving, ended: True),
+                  )
+                Some(_) | None ->
+                  final(
+                    state:,
+                    rules:,
+                    now:,
+                    from:,
+                    report: state.report,
+                    then: after_save.Leaving(notice: Some(LostUserServer)),
+                    warning: Some("the unit ended with no camp"),
+                  )
+              }
+            },
           )
       }
     character_message.Applied(from:, kind:, revision:) ->
@@ -376,15 +411,45 @@ fn taken(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
-    character_message.MapChange(from:, place:, health:, told:) ->
-      case from == state.unit {
-        False -> dropped(state:, what: "a map change")
-        True -> map_change_taken(state:, place:, health:, told:)
+    character_message.MapChange(from:, move:) ->
+      case from == state.unit, state.paused {
+        False, _ -> dropped(state:, what: "a map change")
+        True, True -> #(state, [
+          ToUnit(unit_message.DepartureHeld(from: state.address, move:)),
+        ])
+        True, False ->
+          map_change_taken(
+            state:,
+            place: move.place,
+            health: move.health,
+            told: move.told,
+          )
       }
-    character_message.Start(..)
-    | character_message.Stop(..)
-    | character_message.Pause
-    | character_message.Resume ->
+    character_message.Fired(trigger:) -> fired(state:, trigger:)
+    character_message.Faced(from:, probe:, facts:) ->
+      faced(state:, rules:, now:, from:, probe:, facts:)
+    character_message.UnitFailed(from:, text:, notice:) ->
+      case unit_end_wanted(state:, from:) {
+        False -> dropped(state:, what: "a failure")
+        True -> #(State(..state, unit_ended: True), [Fails(text:, notice:)])
+      }
+    character_message.UnitLost(from:) ->
+      case unit_end_wanted(state:, from:) {
+        False -> dropped(state:, what: "a loss")
+        True ->
+          final(
+            state: State(..state, unit_ended: True),
+            rules:,
+            now:,
+            from:,
+            report: state.report,
+            then: after_save.Leaving(notice: Some(LostUserServer)),
+            warning: Some("the unit stopped with no last message"),
+          )
+      }
+    character_message.Pause -> #(State(..state, paused: True), [])
+    character_message.Resume -> #(State(..state, paused: False), [])
+    character_message.Start(..) | character_message.Stop(..) ->
       panic as "the connection's rest takes the link's messages until part 8"
   }
 }
@@ -397,7 +462,10 @@ fn taken(
 pub fn attached(state state: State) -> #(State, List(Out)) {
   let #(barrier, release) =
     barrier.reattached(barrier: state.barrier, revisions: state.barrier.sent)
-  released_with_chat(state: State(..state, barrier:), release:)
+  released_with_chat(
+    state: State(..state, barrier:, unit_ended: False, probing: []),
+    release:,
+  )
 }
 
 /// The unit asked to move to `place` in another world: the character's chat groups are left
@@ -3128,24 +3196,181 @@ fn timer_fired(
 
 // ---- the save: one pull of the unit's place and health, one statement ----
 
-/// The unit is asked for its place and health, numbered with the save they are for.
+/// The unit is asked for its place and health, numbered by the character's own count of pulls
+/// and not by the save's number. A periodic save sends none while a pull is out; a camp's, a
+/// leave's or a stop's supersedes the one out: its deadline is cancelled, its late report is
+/// dropped by its number, and the save is made with the new pull's own report.
 fn pull(
   state state: State,
   then then: after_save.AfterSave,
 ) -> #(State, List(Out)) {
-  let request = state.saves.save_sequence + 1
-  // A camp gives up the stay before it saves, as main's `LeavesWorld` did: the report is the
-  // unit's after its casts ended, and a stop or a lost save still leaves the creatures told.
-  let #(state, before) = case then {
-    after_save.Camped -> left_behind(state:)
-    after_save.Playing | after_save.Leaving(..) -> #(state, [])
+  case then, state.pulling {
+    after_save.Playing, Some(_) -> #(state, [])
+    after_save.Playing, None
+    | after_save.Camped, _
+    | after_save.Leaving(..), _
+    -> {
+      let request = state.pull_counter + 1
+      // A camp gives up the stay before it saves, as main's `LeavesWorld` did: the report is the
+      // unit's after its casts ended, and a stop or a lost save still leaves the creatures told.
+      let #(state, before) = case then {
+        after_save.Camped -> left_behind(state:)
+        after_save.Playing | after_save.Leaving(..) -> #(state, [])
+      }
+      let superseded = case state.pulling {
+        Some(character.Pulling(request: out, ..)) -> [
+          CancelsReportDeadline(request: out),
+        ]
+        None -> []
+      }
+      #(
+        State(
+          ..state,
+          pull_counter: request,
+          pulling: Some(character.Pulling(request:, then:)),
+        ),
+        list.flatten([
+          superseded,
+          before,
+          [
+            // The deadline starts before the question: an answer taken at once cancels it.
+            StartsReportDeadline(request:),
+            ToUnit(unit_message.ReportNow(from: state.address, request:)),
+          ],
+        ]),
+      )
+    }
   }
-  #(
-    State(..state, pulling: Some(character.Pulling(request:, then:))),
-    list.append(before, [
-      ToUnit(unit_message.ReportNow(from: state.address, request:)),
-    ]),
-  )
+}
+
+/// Whether a last message of `from` is the attached unit's first: a second one, or one of a unit
+/// the character is not attached to, is dropped.
+fn unit_end_wanted(
+  state state: State,
+  from from: unit_address.UnitAddress,
+) -> Bool {
+  from == state.unit && !state.unit_ended
+}
+
+/// The unit's last message is taken with its `report`: an outstanding pull is answered by it (its
+/// deadline cancelled), and a report above the newest held is the one held. `then` decides what
+/// the end does with the state that leaves.
+fn last_report_taken(
+  state state: State,
+  report report: Option(unit_report.Report),
+  then then: fn(State) -> #(State, List(Out)),
+) -> #(State, List(Out)) {
+  let cancelled = case state.pulling {
+    Some(character.Pulling(request:, ..)) -> [
+      CancelsReportDeadline(request:),
+    ]
+    None -> []
+  }
+  let held = case report {
+    Some(report) ->
+      case newer(state:, report:) {
+        True -> Some(report)
+        False -> state.report
+      }
+    None -> state.report
+  }
+  let #(state, outs) = then(State(..state, report: held, pulling: None))
+  #(state, list.append(cancelled, outs))
+}
+
+/// A trigger of the character's own that reads the unit's facts fired: the unit is asked for
+/// them, and the trigger is taken as the input it was when the answer comes (Design 4.5, D2). A
+/// trigger that fires again while its probe is out sends none.
+fn fired(
+  state state: State,
+  trigger trigger: character_message.Trigger,
+) -> #(State, List(Out)) {
+  case answered_by_a_probe_out(trigger:, probing: state.probing) {
+    True ->
+      unwanted(
+        state:,
+        text: "a trigger fired again while its probe is out: no second probe is sent",
+      )
+    False -> {
+      let probe = state.probe_counter + 1
+      #(
+        State(
+          ..state,
+          probe_counter: probe,
+          probing: list.append(state.probing, [
+            character.Probing(probe:, trigger:),
+          ]),
+        ),
+        [ToUnit(unit_message.Probe(from: state.address, probe:))],
+      )
+    }
+  }
+}
+
+/// Whether a probe already out answers for `trigger` fired again: the item expiry, the owed
+/// quest and a held change read the player's state when the answer comes, so a second firing
+/// adds nothing. A development command is one decision of the player's, whatever it carries,
+/// and each is probed.
+fn answered_by_a_probe_out(
+  trigger trigger: character_message.Trigger,
+  probing probing: List(character.Probing),
+) -> Bool {
+  case trigger {
+    character_message.ItemExpiry
+    | character_message.QuestCompletion
+    | character_message.HeldChange ->
+      list.any(probing, fn(out) { out.trigger == trigger })
+    character_message.ItemGiven(..) | character_message.QuestFinished(..) ->
+      False
+  }
+}
+
+/// The unit's answer to a probe: taken only from the attached unit and for a probe out, as the
+/// input the trigger was, with the facts the unit read; any other is dropped.
+fn faced(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  from from: unit_address.UnitAddress,
+  probe probe: Int,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case
+    from == state.unit,
+    list.find(state.probing, fn(out) { out.probe == probe })
+  {
+    True, Ok(character.Probing(trigger:, ..)) ->
+      taken(
+        state: State(
+          ..state,
+          probing: list.filter(state.probing, fn(out) { out.probe != probe }),
+        ),
+        rules:,
+        now:,
+        message: input_of(trigger:, facts:),
+      )
+    False, _ | True, Error(Nil) ->
+      unwanted(
+        state:,
+        text: "an answer to a probe was dropped: it is not from the attached unit or for no probe out",
+      )
+  }
+}
+
+/// The input a trigger was, now that the unit gave its facts.
+fn input_of(
+  trigger trigger: character_message.Trigger,
+  facts facts: unit_facts.Facts,
+) -> character_message.Message {
+  case trigger {
+    character_message.ItemExpiry -> character_message.Expiring(facts:)
+    character_message.QuestCompletion -> character_message.Completing(facts:)
+    character_message.ItemGiven(item2_id:, count:, logged_as:) ->
+      character_message.ItemsGiven(facts:, item2_id:, count:, logged_as:)
+    character_message.QuestFinished(quest_id:) ->
+      character_message.QuestDone(facts:, quest_id:)
+    character_message.HeldChange -> character_message.HeldChanged(facts:)
+  }
 }
 
 /// The unit's answer to the pull: taken only from the attached unit, for the request waited for
@@ -3178,7 +3403,9 @@ fn reported(
             text: "a report was dropped: it is not above the newest the character holds",
           )
         True, True ->
-          save_report(state:, rules:, now:, report:, then:, before: [])
+          save_report(state:, rules:, now:, report:, then:, before: [
+            CancelsReportDeadline(request:),
+          ])
       }
   }
 }

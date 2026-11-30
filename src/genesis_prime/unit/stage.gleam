@@ -26,6 +26,11 @@ pub type Stage {
   Entering(held: List(Frame), life: List(player_life.Effect))
   /// Begun: the burst is written and every input is taken and written as it comes.
   Entered
-  /// Left: no burst is ever written for the unit, and a `Begin` that comes after is dropped.
+  /// Left: its cleanup is done and no burst is ever written for the unit, and a `Begin` that
+  /// comes after is dropped. The unit is alive until the map's `Left`, its map's end or its
+  /// character's end, and still answers the character's `ReportNow`.
   Ended
+  /// Its last message is sent and its process stops: every input is dropped, a `ReportNow`
+  /// too, which gets no answer by contract (the last message carried the final report).
+  Stopped
 }

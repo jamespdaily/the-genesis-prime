@@ -50,12 +50,13 @@ import genesis_prime/table/id.{
 }
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
-import genesis_prime/unit/message.{
+import genesis_prime/unit/message
+import genesis_prime/unit/out
+import genesis_prime/unit/readiness
+import genesis_prime/unit/start.{
   type Arrival, type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
   Identity, UnitStart,
 }
-import genesis_prime/unit/out
-import genesis_prime/unit/readiness
 import genesis_prime/unit/state.{type Derived, Derived}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/unit_address
@@ -67,6 +68,7 @@ import owned_test
 import place_support
 import player_life_support
 import quest_support
+import unit_take_support
 import world_entry_support
 
 /// A unit as the entry of a Dominion character of the class 4 builds it: the held record the
@@ -126,16 +128,6 @@ fn start(
   )
 }
 
-fn life_entering(saved saved: option.Option(Int)) -> player_life.Life {
-  player_life.entering(
-    saved:,
-    max_health: 736,
-    shield: 450,
-    regeneration: player_life_support.regeneration,
-    place: player_life_support.place(),
-  ).0
-}
-
 /// The arrival's readiness is the one the entry gives: a play loads the world as it was told
 /// to (`ClientLoading`), and a join from inside the world leaves the ghost moving until the
 /// join's 0xAD reaches the client (`InWorldLoading`): `world_entry`'s `Readiness` doc.
@@ -167,7 +159,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
         revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
         move_seq: 0,
       ),
-      life_entering(saved: None),
+      unit_take_support.life_entering(saved: None),
       readiness.ClientLoading,
       "a play entry",
     ),
@@ -179,7 +171,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
         revisions: Revisions(bars: 4, level: 2, quests: 6, items: 9, gear: 3),
         move_seq: 41,
       ),
-      life_entering(saved: None),
+      unit_take_support.life_entering(saved: None),
       readiness.InWorldLoading,
       "a map change: the revisions and the counters of the unit it leaves",
     ),
@@ -191,7 +183,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
         revisions: Revisions(bars: 1, level: 1, quests: 1, items: 1, gear: 1),
         move_seq: 3,
       ),
-      life_entering(saved: Some(0)),
+      unit_take_support.life_entering(saved: Some(0)),
       readiness.ClientLoading,
       "dead at entry",
     ),
@@ -203,14 +195,15 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
         revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
         move_seq: 5,
       ),
-      life_entering(saved: Some(100)),
+      unit_take_support.life_entering(saved: Some(100)),
       readiness.ClientLoading,
       "below max health",
     ),
   ]
   list.each(rows, fn(row) {
     let #(start, life, readiness, reason) = row
-    let unit = state.new(start:, derived: derived(life:))
+    let made = derived(life:)
+    let unit = state.new(start:, derived: made)
     assert unit.character == start.character as reason
     assert unit.identity == start.identity as reason
     assert unit.readiness == readiness as reason
@@ -226,7 +219,15 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
     assert unit.report_seq == start.report_seq as reason
     assert unit.unrelayed_logged == start.unrelayed_logged as reason
     assert random.bytes(unit.random, 8)
-      == random.bytes(random.new(seed: start.seed), 8)
+      == random.bytes(
+        random.new(
+          seed: random.sub_seed(random.new(seed: start.seed), label: <<
+            made.incarnation:size(64),
+            unit_address.number(address: made.address):size(64),
+          >>),
+        ),
+        8,
+      )
       as reason
   })
 }
@@ -252,7 +253,7 @@ pub fn a_unit_starts_with_an_empty_cooldown_book_test() -> Nil {
         revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
         move_seq: 0,
       ),
-      derived: derived(life: life_entering(saved: None)),
+      derived: derived(life: unit_take_support.life_entering(saved: None)),
     )
   assert unit.cast.cooldowns == cooldown.new()
   assert unit.cast.global_cooldown_ends_ms == None
@@ -312,11 +313,10 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
   let landing = player_life_support.place()
   let landed = state.State(..entered, departing: Some(landing))
   let rows = [
-    // #(unit, timer, character paused, expected outs, reason)
+    // #(unit, timer, expected outs, reason)
     #(
       dashed,
       message.ResourceTimer(timer: class_resource.dash_timer),
-      False,
       [
         out.Write(frames.resource_frame(
           unit_id: entered.unit_id,
@@ -330,76 +330,58 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     #(
       dashed,
       message.CastTimer(timer: TimerId(1000)),
-      False,
       [],
       "a cast timer of no cast the unit holds goes nowhere",
     ),
     #(
       dashed,
       message.StrikeTimer,
-      False,
       [],
       "no strike round is open, so none closes",
     ),
     #(
       state.State(..entered, life: player_life_support.alive()),
       message.RegenerationTimer(timer: TimerId(8)),
-      False,
       [],
       "a unit at its maximum health has nothing to regenerate: the tick changes nothing",
     ),
     #(
       entered,
       message.DeparturesTimer,
-      False,
       [],
       "a unit with no landing kept has nowhere to go",
     ),
     #(
       state.State(..landed, life: player_life_support.dead()),
       message.DeparturesTimer,
-      False,
       [],
       "a dead unit does not leave: the landing is dropped",
     ),
     #(
       state.State(..landed, life: player_life_support.alive()),
       message.DeparturesTimer,
-      False,
       [
         out.ToCharacter(character_message.MapChange(
           from: entered.address,
-          place: landing,
-          health: Some(736),
-          told: None,
+          move: character_message.Move(
+            place: landing,
+            health: Some(736),
+            told: None,
+            kind: character_message.Landing,
+          ),
         )),
       ],
       "a live unit with a landing asks the character to move it, at the health a save keeps (a level-1 class 4: 736)",
     ),
-    #(
-      landed,
-      message.DeparturesTimer,
-      True,
-      [out.StartTimer(timer: departures.timer, after_ms: 100)],
-      "the character is paused (the link waits to claim the account): the timer starts again",
-    ),
-    #(
-      entered,
-      message.DeparturesTimer,
-      True,
-      [],
-      "paused with no landing kept: nothing starts again",
-    ),
   ]
   list.each(rows, fn(row) {
-    let #(unit, timer, paused, expected, reason) = row
+    let #(unit, timer, expected, reason) = row
     let #(_, outs) =
       unit_timer.fired(
         entered: unit,
         rules: world_entry_support.unit_rules(),
         now: world_entry_support.now(),
         timer:,
-        paused:,
       )
     assert outs == expected as reason
   })
@@ -410,21 +392,23 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
       rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
       timer: message.DeparturesTimer,
-      paused: False,
     )
   assert left.departing == None as "the landing is taken"
   // A health tick of the life's timer 8 writes the player's own 0x092F, tells its viewers the
   // health through the map and asks the next tick while the player is below its maximum
   // (`player_life.timer_fired`): 736 health at 0.025 each 500 ms adds 18, so 700 becomes 718
   // (the migration 0015 choices and UnitProperty2 8 = 1.0, as `game_connection_regeneration_test`).
-  let hurt = state.State(..entered, life: life_entering(saved: Some(700)))
+  let hurt =
+    state.State(
+      ..entered,
+      life: unit_take_support.life_entering(saved: Some(700)),
+    )
   let #(after, outs) =
     unit_timer.fired(
       entered: hurt,
       rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
       timer: message.RegenerationTimer(timer: TimerId(8)),
-      paused: False,
     )
   let assert [
     out.Write(frame),
@@ -977,14 +961,14 @@ pub fn a_map_change_and_a_camp_are_the_characters_messages_after_the_units_last_
     as "the outs end with one message"
   let assert out.ToCharacter(character_message.MapChange(
     from:,
-    place:,
-    health:,
-    told:,
+    move: character_message.Move(place:, health:, told:, kind:),
   )) = last
     as "the unit's last out is the move"
   assert from == dead.address
   assert health == None as "the Holocrypt's join gives a full health"
   assert told == None as "the Holocrypt writes no system line"
+  assert kind == character_message.Ordered
+    as "the Holocrypt's move is sent again as it was, the player dead or alive"
   assert start_place.world_id(place) == start_place.world_id(dead.entered_at)
     as "the Holocrypt is in the world the player is in"
   assert !list.any(frames_first, fn(each) {

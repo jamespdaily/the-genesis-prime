@@ -1,0 +1,44 @@
+//// Which messages to the character are a unit's last (the Design of #1483, 4.8): the one
+//// answer the host's port, the link's telling and the tests share. A unit ends with exactly one
+//// of them: `UnitEnded`, `MapEnded` or `UnitFailed`, or `UnitLost` when the host saw it stop with
+//// none.
+
+import genesis_prime/character/message.{type Message}
+import genesis_prime/world_map/unit_address.{type UnitAddress}
+
+/// The unit that sent `message` as its last, or `Error(Nil)` for any other message.
+pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
+  case message {
+    message.UnitEnded(from:, ..)
+    | message.MapEnded(from:, ..)
+    | message.UnitFailed(from:, ..)
+    | message.UnitLost(from:) -> Ok(from)
+    message.Start(..)
+    | message.Stop(..)
+    | message.Pause
+    | message.Resume
+    | message.Forwarded(..)
+    | message.Event(..)
+    | message.Expiring(..)
+    | message.ItemsGiven(..)
+    | message.CurrencySet(..)
+    | message.Credited(..)
+    | message.HeldChanged(..)
+    | message.QuestDone(..)
+    | message.Spend(..)
+    | message.Timer(..)
+    | message.Completing(..)
+    | message.Drawn(..)
+    | message.Answered(..)
+    | message.Reported(..)
+    | message.ReportLate(..)
+    | message.Camped(..)
+    | message.Fired(..)
+    | message.Faced(..)
+    | message.MapChange(..)
+    | message.Save(..)
+    | message.Applied(..)
+    | message.Chatted(..)
+    | message.Told(..) -> Error(Nil)
+  }
+}

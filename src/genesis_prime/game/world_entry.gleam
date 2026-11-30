@@ -192,14 +192,13 @@ import genesis_prime/step.{type ConnectionId, type Now}
 import genesis_prime/store.{type AccountId, type Character, type CharacterId}
 import genesis_prime/table/id.{type PrerequisiteId, type Spell4BaseId}
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/unit/message.{
+import genesis_prime/unit/start.{
   type Arrival, type Placement, type UnitStart, ArrivesFromPlay,
   ArrivesFromWorld, Identity, Placement, UnitStart,
 }
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/map_id.{type MapId, MapId}
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns, SpawnId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -312,26 +311,115 @@ pub type Loaded {
   Fault(text: String)
 }
 
-/// The label of the unit's random stream under the connection's seed: the incarnation and the
-/// unit's address number, 64 bits each, a pair never issued twice on a node.
-pub fn stream_label(
-  incarnation incarnation: Int,
-  address address: UnitAddress,
-) -> BitArray {
-  <<incarnation:size(64), unit_address.number(address:):size(64)>>
-}
-
 /// What a join starts its unit from beside the character: the play the link numbered (a
 /// play's character is named by it, and a map change keeps the earlier one), the counters of
-/// the connection's life the unit goes on from, and the seed of its random stream, made from
-/// a label the join names (the incarnation and the unit's number).
+/// the connection's life the unit goes on from, and the base seed of its random stream.
 pub type Origin {
   Origin(
     play: Int,
     move_seq: Int,
     report_seq: Int,
     unrelayed_logged: Set(Int),
-    seed: fn(BitArray) -> BitArray,
+    /// The base seed of the unit's random stream: the connection's own, from which the unit
+    /// derives its stream for its address (`unit/state` `stream_label`).
+    seed: BitArray,
+  )
+}
+
+/// What a join starts its unit from beside the character, built from what the rows and the
+/// tables give and nothing of the map's answer: the character's items, gear, bars and revisions,
+/// the visibility it fails, who it is, the quests as loaded (the login's settle comes with
+/// `Begin`), the counters and the base seed of the unit's random stream. `Error(Nil)` when the
+/// tables hold no row the start needs.
+pub fn start_at_join(
+  state state: State,
+  tables tables: table_store.Tables,
+  origin origin: Origin,
+) -> Result(UnitStart, Nil) {
+  case state {
+    Joining(
+      character:,
+      place:,
+      moving:,
+      previous:,
+      saved_health:,
+      items:,
+      quests:,
+      action_sets:,
+      entry:,
+      hidden:,
+      ..,
+    ) -> {
+      use loadout <- result.try(loadout.of(
+        tables:,
+        class_id: character.class_id,
+        faction_id: character.faction_id,
+      ))
+      let book = ability_book.book(tables:, loadout:, level: character.level)
+      use judged <- result.try(
+        judged_bars(tables:, character:, book:, rows: action_sets)
+        |> result.replace_error(Nil),
+      )
+      let #(address, carried) = attachment(previous:, play: origin.play)
+      Ok(unit_start_of(
+        character:,
+        address:,
+        revisions: carried.sent,
+        entry:,
+        place:,
+        saved_health:,
+        moving:,
+        hidden:,
+        bars: limited_action_set.held_bars(saved: judged.saved),
+        quests: character.quests_copy(quests:, buttons: set.new()),
+        items:,
+        worn: gear.of_items(tables:, items:, level: character.level),
+        origin:,
+      ))
+    }
+    Loading(..) | Filling(..) -> Error(Nil)
+  }
+}
+
+/// The start of a unit from the pieces both builders of it hold.
+fn unit_start_of(
+  character character: Character,
+  address address: CharacterAddress,
+  revisions revisions: copy.Revisions,
+  entry entry: Entry,
+  place place: Place,
+  saved_health saved_health: Option(Int),
+  moving moving: Bool,
+  hidden hidden: Set(PrerequisiteId),
+  bars bars: copy.Bars,
+  quests quests: copy.Quests,
+  items items: List(store.HeldItem),
+  worn worn: gear.Gear,
+  origin origin: Origin,
+) -> UnitStart {
+  UnitStart(
+    character: address,
+    identity: Identity(
+      race_id: character.race_id,
+      class_id: character.class_id,
+      faction_id: character.faction_id,
+      gender: character.gender,
+      path: character.path,
+    ),
+    arrival: arrival_of(entry:),
+    place:,
+    saved_health:,
+    moving:,
+    hidden:,
+    bars:,
+    quests:,
+    items:,
+    gear: worn,
+    revisions:,
+    move_seq: origin.move_seq,
+    report_seq: origin.report_seq,
+    unrelayed_logged: origin.unrelayed_logged,
+    seed: origin.seed,
   )
 }
 
@@ -858,6 +946,9 @@ pub fn joined(
           let spend_answered = 0
           let character_id_number =
             store.character_id_number(character.character_id)
+          // The unit starts with the quests as the store loaded them; the login's settle (the
+          // reset, the tutorial grant) reaches it with `Begin`, as `sent_quests`.
+          let loaded_quests = character.quests_copy(quests:, buttons: set.new())
           let #(quests, buttons, completing, quest_effects) =
             quest_log_sent(
               entry:,
@@ -876,29 +967,20 @@ pub fn joined(
           let bars = limited_action_set.held_bars(saved: action_sets)
           let quests_copy = character.quests_copy(quests:, buttons:)
           let start =
-            UnitStart(
-              character: carried_character,
-              identity: Identity(
-                race_id: character.race_id,
-                class_id: character.class_id,
-                faction_id: character.faction_id,
-                gender: character.gender,
-                path: character.path,
-              ),
-              arrival: arrival_of(entry:),
+            unit_start_of(
+              character:,
+              address: carried_character,
+              revisions: carried.sent,
+              entry:,
               place:,
               saved_health:,
               moving:,
               hidden:,
               bars:,
-              quests: quests_copy,
+              quests: loaded_quests,
               items:,
-              gear: worn,
-              revisions: carried.sent,
-              move_seq: origin.move_seq,
-              report_seq: origin.report_seq,
-              unrelayed_logged: origin.unrelayed_logged,
-              seed: origin.seed(stream_label(incarnation:, address:)),
+              worn:,
+              origin:,
             )
           // The block the client is sent between the unit's 0x19B and its 0x636, built at this
           // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the quest log, the
@@ -981,6 +1063,11 @@ pub fn joined(
                 )),
               )),
               pulling: None,
+              pull_counter: 0,
+              probe_counter: 0,
+              probing: [],
+              paused: False,
+              unit_ended: False,
               asking: None,
               leaving: None,
               rolling: None,
@@ -1092,6 +1179,26 @@ fn with_max_health(
   }
 }
 
+/// The character's saved action slots, tiers and AMPs judged as at entry against the player's
+/// `book` and level: the one judgement of the join's character side and of the unit's start.
+fn judged_bars(
+  tables tables: table_store.Tables,
+  character character: Character,
+  book book: List(Spell4BaseId),
+  rows rows: store.ActionSets,
+) -> Result(limited_action_set.Judged, limited_action_set.RowError) {
+  limited_action_set.entering(
+    unlocks: limited_action_set.unlocks(tables:),
+    tiers: spell_tier.tiers(tables:),
+    amps: amp_spec.specs(tables:),
+    class_id: character.class_id,
+    points_total: ability_points.total(tables:, level: character.level),
+    level: character.level,
+    book:,
+    rows:,
+  )
+}
+
 /// The bars the character has from its saved action slots, judged as at entry against the
 /// player's `book` and level, handed to `next`, or the fault that ends the connection when a
 /// saved row is outside the table's checks.
@@ -1102,18 +1209,7 @@ fn with_saved_bars(
   rows rows: store.ActionSets,
   next next: fn(limited_action_set.Judged) -> Result(Joined, Nil),
 ) -> Result(Joined, Nil) {
-  case
-    limited_action_set.entering(
-      unlocks: limited_action_set.unlocks(tables:),
-      tiers: spell_tier.tiers(tables:),
-      amps: amp_spec.specs(tables:),
-      class_id: character.class_id,
-      points_total: ability_points.total(tables:, level: character.level),
-      level: character.level,
-      book:,
-      rows:,
-    )
-  {
+  case judged_bars(tables:, character:, book:, rows:) {
     Ok(judged) -> next(judged)
     Error(error) ->
       Ok(ActionSlotFault(
