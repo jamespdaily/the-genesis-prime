@@ -513,9 +513,8 @@ pub fn a_leave_after_a_left_or_a_left_after_a_leave_runs_the_cleanup_once_test()
   let #(after_leave, late_leave) =
     unit_take_support.take(state: stopped, input: leave)
   assert after_leave == stopped
-  assert list.count(late_leave, is_terminal) == 0
-    && without_terminal(late_leave) == without_debug(late_leave)
-    as "the queued Leave finds the unit ended: nothing is run again"
+  assert without_debug(late_leave) == []
+    as "the queued Leave finds the unit ended: nothing is run again, no message is sent"
   // A `ReportNow` after the unit's end gets no answer, by contract: the process has stopped and
   // its last message carried the final report.
   let #(_, after_end) =

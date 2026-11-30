@@ -211,7 +211,8 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
   ]
   list.each(rows, fn(row) {
     let #(start, life, readiness, reason) = row
-    let unit = state.new(start:, derived: derived(life:))
+    let made = derived(life:)
+    let unit = state.new(start:, derived: made)
     assert unit.character == start.character as reason
     assert unit.identity == start.identity as reason
     assert unit.readiness == readiness as reason
@@ -227,7 +228,15 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
     assert unit.report_seq == start.report_seq as reason
     assert unit.unrelayed_logged == start.unrelayed_logged as reason
     assert random.bytes(unit.random, 8)
-      == random.bytes(random.new(seed: start.seed), 8)
+      == random.bytes(
+        random.new(
+          seed: random.sub_seed(random.new(seed: start.seed), label: <<
+            made.incarnation:size(64),
+            unit_address.number(address: made.address):size(64),
+          >>),
+        ),
+        8,
+      )
       as reason
   })
 }

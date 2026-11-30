@@ -41,7 +41,31 @@ import gleam/option.{None, Some}
 pub fn due(
   entered entered: unit_state.State,
 ) -> #(unit_state.State, List(Out)) {
-  leaving(entered:)
+  case entered.held_move {
+    Some(move) -> sent_again(entered:, move:)
+    None -> leaving(entered:)
+  }
+}
+
+/// The move the character bounced, sent again as it was: a landing only for a player alive now,
+/// as `leaving` judges it, and any other move, the Holocrypt's or a command's, whether the
+/// player is dead or alive.
+fn sent_again(
+  entered entered: unit_state.State,
+  move move: character_message.Move,
+) -> #(unit_state.State, List(Out)) {
+  let cleared = unit_state.State(..entered, held_move: None)
+  case move.kind, player_life.state(life: entered.life) {
+    character_message.Landing, player_life.Dead -> #(cleared, [])
+    character_message.Landing, player_life.Alive
+    | character_message.Ordered, _
+    -> #(cleared, [
+      out.ToCharacter(message: character_message.MapChange(
+        from: cleared.address,
+        move:,
+      )),
+    ])
+  }
 }
 
 /// How long the timer waits before it asks again while the connection leaves, camps or

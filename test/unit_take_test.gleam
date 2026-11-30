@@ -31,6 +31,8 @@ import genesis_prime/game/dash
 import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
+import genesis_prime/game/movement
+import genesis_prime/game/player_life
 import genesis_prime/game/quest
 import genesis_prime/message/bit_stream
 import genesis_prime/message/camp_finished.{CampFinished}
@@ -55,9 +57,12 @@ import genesis_prime/shared/chat_channel
 import genesis_prime/shared/chat_tell.{Line, Said, Speaker}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/copy
+import genesis_prime/shared/departures
 import genesis_prime/shared/gear
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/loadout.{Loadout}
+import genesis_prime/shared/unit_carried
+import genesis_prime/shared/unit_report
 import genesis_prime/step.{LogDebug, TimerId}
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/unit/entry as unit_entry
@@ -73,6 +78,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import owned_test
+import player_life_support
 import unit_take_support
 import world_entry_support
 
@@ -114,11 +120,78 @@ fn only_a_debug_line(outs outs: List(Out)) -> Bool {
   }
 }
 
+/// The last message of a unit that was left by the map: the counters the next stay goes on from
+/// and the final report, each the unit's own count above its last (`state.reported`), the place it
+/// stands at and the health a save keeps.
+/// What the unit does with what its leaf made (Design D12): a leaf that ends the connection
+/// (`End`) has what came before it stand, and the unit stops with its failure as the last message.
+fn as_the_unit_ends(
+  leaf result: #(unit_state.State, List(Out)),
+) -> #(unit_state.State, List(Out)) {
+  let #(state, outs) = result
+  case
+    list.split_while(outs, fn(each) {
+      case each {
+        out.End(..) -> False
+        out.Write(..)
+        | out.TellMap(..)
+        | out.TellMove(..)
+        | out.StartTimer(..)
+        | out.CancelTimer(..)
+        | out.Log(..)
+        | out.ToCharacter(..) -> True
+      }
+    })
+  {
+    #(before, [out.End(text:, notice:), ..]) -> #(
+      unit_entry.stopped(state:),
+      list.append(before, [failure_of(state:, text:, notice:)]),
+    )
+    #(_, [_, ..]) | #(_, []) -> result
+  }
+}
+
+fn a_held_move() -> character_message.Move {
+  character_message.Move(
+    place: player_life_support.place(),
+    health: Some(736),
+    told: None,
+    kind: character_message.Landing,
+  )
+}
+
 fn tells_the_unit_ended(state state: unit_state.State) -> Out {
   out.ToCharacter(message: character_message.UnitEnded(
     from: state.address,
-    carried: unit_state.carried(entered: state),
-    report: None,
+    carried: unit_carried.Carried(
+      move_seq: state.move_seq,
+      report_seq: state.report_seq + 1,
+      unrelayed_logged: state.unrelayed_logged,
+      moving: movement.is_moving(state: state.movement),
+    ),
+    report: Some(final_report(state:)),
+  ))
+}
+
+fn final_report(state state: unit_state.State) -> unit_report.Report {
+  unit_report.Report(
+    revision: state.report_seq + 1,
+    place: movement.place(state: state.movement),
+    health: Some(player_life.saved_health(life: state.life)),
+  )
+}
+
+/// The last message of a unit that failed: the text and notice of the leaf's `End`, from the
+/// unit's address, with no report.
+fn failure_of(
+  state state: unit_state.State,
+  text text: String,
+  notice notice: option.Option(disconnect_reason.DisconnectReason),
+) -> Out {
+  out.ToCharacter(message: character_message.UnitFailed(
+    from: state.address,
+    text:,
+    notice:,
   ))
 }
 
@@ -434,8 +507,12 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
           innate_index: 9,
         )),
       ),
-      #(unit, [
-        out.End(text: innate_choice.describe(refusal:), notice: None),
+      #(unit_entry.stopped(state: unit), [
+        failure_of(
+          state: unit,
+          text: innate_choice.describe(refusal:),
+          notice: None,
+        ),
       ]),
     ),
     #(
@@ -552,7 +629,9 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(kind, state, input, expected) = row
-    assert unit_take_support.take(state:, input:) == expected as kind
+    assert unit_take_support.take(state:, input:)
+      == as_the_unit_ends(leaf: expected)
+      as kind
   })
   // The kind of a row is found by the leaf's result, so two kinds that both did nothing would
   // not be told apart: the rows that do something differ from each other.
@@ -626,8 +705,15 @@ pub fn a_camp_message_takes_its_countdown_from_the_rules_and_a_finished_camp_tel
   // A finish with no camp is refused and ends the connection.
   let #(refused, outs) = unit_take_support.take(state: unit, input: over)
   assert outs
-    == [out.End(text: camp.describe(camp.FinishedWithNoCamp), notice: None)]
-  assert refused == unit
+    == [
+      failure_of(
+        state: unit,
+        text: camp.describe(camp.FinishedWithNoCamp),
+        notice: None,
+      ),
+    ]
+  assert refused == unit_entry.stopped(state: unit)
+    as "a unit that failed stops: its last message is the failure"
 }
 
 /// The client's 0x016F names a slot: one the unit holds is a debug line, one it never sends ends
@@ -652,12 +738,15 @@ pub fn an_innate_choice_the_unit_refuses_ends_and_one_it_takes_is_logged_test() 
     as "a slot held is one debug line"
   assert string.contains(text, "0x016F")
   let #(after, outs) = unit_take_support.take(state: unit, input: chose(1))
-  assert after == unit
-  let assert [out.End(text:, notice: None)] = outs
+  assert after == unit_entry.stopped(state: unit)
+  let assert [
+    out.ToCharacter(character_message.UnitFailed(text:, notice: None, ..)),
+  ] = outs
     as "a slot the client never sends ends the connection with no notice"
   assert string.contains(text, "0x016F")
   let #(_, outs) = unit_take_support.take(state: none_held, input: chose(0))
-  let assert [out.End(notice: None, ..)] = outs
+  let assert [out.ToCharacter(character_message.UnitFailed(notice: None, ..))] =
+    outs
     as "a unit with no innate holds no slot"
   Nil
 }
@@ -718,8 +807,21 @@ pub fn a_leave_then_left_ends_the_unit_with_its_last_frames_and_tells_the_charac
       as reason
     let #(after_left, left_outs) =
       unit_take_support.take(state: after_leave, input: unit_message.Left)
-    assert left_outs == [tells_the_unit_ended(state: unit)] as reason
-    assert after_left.stage == stage.Ended as reason
+    let cleanup = case leaves {
+      True -> []
+      False -> left_by(state: unit).1
+    }
+    assert left_outs
+      == list.append(cleanup, [
+        tells_the_unit_ended(
+          state: unit_state.State(
+            ..after_leave,
+            cast: left_by(state: unit).0.cast,
+          ),
+        ),
+      ])
+      as reason
+    assert after_left.stage == stage.Stopped as reason
   })
 }
 
@@ -742,7 +844,7 @@ pub fn a_unit_ended_before_its_begin_writes_no_burst_and_drops_a_later_begin_tes
       ])
     let #(ended, outs) = unit_take_support.take(state: waiting, input:)
     assert ids(outs:) == [] as { reason <> " writes nothing" }
-    assert ended.stage == stage.Ended as reason
+    assert ended.stage == stage.Stopped as reason
     let #(after, begun) =
       unit_take_support.take(
         state: ended,
@@ -781,46 +883,42 @@ pub fn a_unit_ended_before_its_begin_writes_no_burst_and_drops_a_later_begin_tes
   assert again == begun
 }
 
-/// The end of the map's run gives the character the unit's last report, with the report counter
-/// raised, and ends the unit; the end of the character gives nothing (Design 4.4, 4.8). An
-/// `Entering` unit reports the place it was started at.
+/// The end of the map's run gives the character the unit's last report, after the cleanup and with
+/// the report counter raised, and the unit stops; the end of the character gives its last message
+/// too (Design 4.4, 4.8). A unit that has not begun ends silent: the entry report stands.
 pub fn a_map_end_gives_the_last_report_and_ends_the_unit_test() -> Nil {
   use <- owned_test.run(20_000)
-  list.each(["entering", "entered"], fn(name) {
-    let unit = in_stage(stage: name)
-    let #(after, outs) =
-      unit_take_support.take(state: unit, input: unit_message.MapEnded)
-    let #(_, report) = unit_state.reported(entered: unit)
-    assert outs
-      == [
-        out.ToCharacter(character_message.MapEnded(from: unit.address, report:)),
-      ]
-      as name
-    assert report.revision == unit.report_seq + 1 as name
-    assert report.place == unit.entered_at
-      as {
-        name <> ": the place the unit stands at, the entry place when entering"
-      }
-    assert after.report_seq == report.revision as name
-    assert after.stage == stage.Ended as name
-    let #(after, outs) =
-      unit_take_support.take(state: unit, input: unit_message.CharacterEnded)
-    assert outs == [] as name
-    assert after.stage == stage.Ended as name
-    assert after.report_seq == unit.report_seq as name
-  })
+  let unit = unit_take_support.entered()
+  let #(after, outs) =
+    unit_take_support.take(state: unit, input: unit_message.MapEnded)
+  let #(cleaned, cleanup) = left_by(state: unit)
+  assert outs
+    == list.append(cleanup, [
+      out.ToCharacter(character_message.MapEnded(
+        from: unit.address,
+        report: final_report(state: cleaned),
+      )),
+    ])
+  assert after.report_seq == unit.report_seq + 1
+  assert after.stage == stage.Stopped
+  let #(after, outs) =
+    unit_take_support.take(
+      state: unit_take_support.entering(),
+      input: unit_message.MapEnded,
+    )
+  assert outs == [] as "an entering unit's map end is silent"
+  assert after.stage == stage.Stopped
 }
 
 // ---- the stage matrix ----
 
 /// What a kind of input does in each stage: `Alive` is taken `Entering` (its writes held for the
 /// burst) and `Entered` and dropped `Ended`; `Always` is taken in every stage, as the host takes
-/// it today; `Ending` is taken in every stage and ends the unit; `Burst` only begins an
-/// `Entering` unit.
+/// it today; `Burst` only begins an `Entering` unit. The ends of the unit (`Leave`, `Left`, `MapEnded`,
+/// `CharacterEnded`) are `unit_message_test`'s rows.
 type Stages {
   Alive
   Always
-  Ending
   Burst
 }
 
@@ -974,29 +1072,34 @@ fn the_matrix() -> List(
       },
     ),
     #(
-      "a leave",
-      from_character(
-        unit_message.Leave(from: unit_take_support.the_character()),
-      ),
-      Ending,
+      "a probe",
+      from_character(unit_message.Probe(
+        from: unit_take_support.the_character(),
+        probe: 3,
+      )),
+      Always,
       fn(unit: unit_state.State) {
-        connection_leave.left(entered: unit, rules:, now:)
+        #(unit, [
+          out.ToCharacter(character_message.Faced(
+            from: unit.address,
+            probe: 3,
+            facts: unit_state.facts_of(entered: unit, now:),
+          )),
+        ])
       },
     ),
-    #("the map's Left", unit_message.Left, Ending, fn(unit: unit_state.State) {
-      #(unit, [tells_the_unit_ended(state: unit)])
-    }),
     #(
-      "the end of the map",
-      unit_message.MapEnded,
-      Ending,
-      fn(unit: unit_state.State) { report.map_ended(entered: unit) },
-    ),
-    #(
-      "the end of the character",
-      unit_message.CharacterEnded,
-      Ending,
-      fn(unit: unit_state.State) { #(unit, []) },
+      "a move the character bounced",
+      from_character(unit_message.DepartureHeld(
+        from: unit_take_support.the_character(),
+        move: a_held_move(),
+      )),
+      Alive,
+      fn(unit: unit_state.State) {
+        #(unit_state.State(..unit, held_move: Some(a_held_move())), [
+          out.StartTimer(timer: departures.timer, after_ms: 100),
+        ])
+      },
     ),
     #(
       "a begin",
@@ -1044,10 +1147,6 @@ pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_
           ),
         ])
         Alive, _ | Always, _ -> held(leaf(unit))
-        Ending, _ -> {
-          let #(state, outs) = held(leaf(unit))
-          #(unit_entry.ended(state:), outs)
-        }
         Burst, "entering" -> leaf(unit)
         Burst, _ ->
           unit_entry.begin(
@@ -1086,26 +1185,6 @@ pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_
     )
   assert list.last(ids(outs: burst)) == Ok(0x0092)
     as "the held 0x92 follows the burst"
-  // A repeated Left or end of the map is taken as the first was.
-  let #(ended, _) =
-    unit_take_support.take(
-      state: unit_take_support.entered(),
-      input: unit_message.Left,
-    )
-  let #(again, outs) =
-    unit_take_support.take(state: ended, input: unit_message.Left)
-  assert outs == [tells_the_unit_ended(state: ended)]
-  assert again.stage == stage.Ended
-  let #(ended, _) =
-    unit_take_support.take(
-      state: unit_take_support.entered(),
-      input: unit_message.MapEnded,
-    )
-  let #(again, outs) =
-    unit_take_support.take(state: ended, input: unit_message.MapEnded)
-  assert list.length(outs) == 1
-    as "the repeated end of the map gives its report"
-  assert again.report_seq == ended.report_seq + 1
 }
 
 // ---- the sender ----
@@ -1165,7 +1244,6 @@ pub fn a_report_is_answered_in_every_stage_with_the_place_and_health_at_the_answ
     #("entering", unit_take_support.entering()),
     #("entered", unit_take_support.entered()),
     #("after the leave", after_leave),
-    #("after the map's answer", after_left),
   ]
   list.each(rows, fn(row) {
     let #(name, unit) = row
@@ -1201,6 +1279,17 @@ pub fn a_report_is_answered_in_every_stage_with_the_place_and_health_at_the_answ
       as { name <> ": and raises no report counter" }
     assert after == unit as name
   })
+  // After the map's answer the unit has stopped: a pull gets no answer, by contract, and the
+  // unit's last message carried the final report.
+  let #(_, outs) =
+    unit_take_support.take(
+      state: after_left,
+      input: from_character(unit_message.ReportNow(
+        from: unit_take_support.the_character(),
+        request: 7,
+      )),
+    )
+  assert outs == [] as "a pull after the unit's end gets no answer"
 }
 
 /// A copy from a character the unit is not attached to is dropped before its revision is read,
@@ -1294,9 +1383,15 @@ pub fn a_copy_the_unit_cannot_take_ends_the_connection_with_the_clients_reason_8
       )),
     )
   assert outs
-    == [out.End(text: gear.describe(error:), notice: Some(LostUserServer))]
+    == [
+      failure_of(
+        state: unit,
+        text: gear.describe(error:),
+        notice: Some(LostUserServer),
+      ),
+    ]
     as "the client is told reason 8 and the text is logged"
-  assert after == unit
+  assert after == unit_entry.stopped(state: unit)
   let #(revision, change, before) = a_bars_copy(state: unit)
   let #(_, outs) =
     unit_take_support.take(

@@ -39,6 +39,7 @@
 
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/connection/life_effect as connection_life_effect
+import genesis_prime/game/copies
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
@@ -232,17 +233,23 @@ pub fn begin(
 }
 
 /// `begin` for a `Begin` that carries `quests`, the quest copy the login settled: the unit takes
-/// it as its own value, with no frame, before it writes its burst. The frames are the
-/// character's block.
+/// it as its own value, at the revision it holds (the character's next quests copy is one above
+/// it) and with no frame, before it writes its burst; the frames are the character's block. Only
+/// a `Begin` that `begin` takes changes the copy.
 pub fn begin_with(
   state state: unit_state.State,
   from from: CharacterAddress,
   block block: List(Frame),
-  quests _quests: copy.Quests,
+  quests quests: copy.Quests,
   rules rules: UnitRules,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
-  begin(state:, from:, block:, rules:, now:)
+  let settled = case state.stage {
+    Entering(..) if from == state.character ->
+      unit_state.State(..state, copies: copies.Copies(..state.copies, quests:))
+    Entering(..) | Entered | Ended | Stopped -> state
+  }
+  begin(state: settled, from:, block:, rules:, now:)
 }
 
 fn dropped(
@@ -291,6 +298,11 @@ pub fn holding(
     }
     Entered | Ended | Stopped -> #(state, outs)
   }
+}
+
+/// The unit has sent its last message and its process stops: it takes nothing more.
+pub fn stopped(state state: unit_state.State) -> unit_state.State {
+  unit_state.State(..state, stage: Stopped)
 }
 
 /// The unit is left (`Leave`), the map took it out (`Left`), its map ended or its character

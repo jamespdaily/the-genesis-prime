@@ -332,11 +332,104 @@ pub type Origin {
 /// `Begin`), the counters and the base seed of the unit's random stream. `Error(Nil)` when the
 /// tables hold no row the start needs.
 pub fn start_at_join(
-  state _state: State,
-  tables _tables: table_store.Tables,
-  origin _origin: Origin,
+  state state: State,
+  tables tables: table_store.Tables,
+  origin origin: Origin,
 ) -> Result(UnitStart, Nil) {
-  panic as "the start is built at the answer"
+  case state {
+    Joining(
+      character:,
+      place:,
+      moving:,
+      previous:,
+      saved_health:,
+      items:,
+      quests:,
+      action_sets:,
+      entry:,
+      hidden:,
+      ..,
+    ) -> {
+      use loadout <- result.try(loadout.of(
+        tables:,
+        class_id: character.class_id,
+        faction_id: character.faction_id,
+      ))
+      let book = ability_book.book(tables:, loadout:, level: character.level)
+      use judged <- result.try(
+        limited_action_set.entering(
+          unlocks: limited_action_set.unlocks(tables:),
+          tiers: spell_tier.tiers(tables:),
+          amps: amp_spec.specs(tables:),
+          class_id: character.class_id,
+          points_total: ability_points.total(tables:, level: character.level),
+          level: character.level,
+          book:,
+          rows: action_sets,
+        )
+        |> result.replace_error(Nil),
+      )
+      let #(address, carried) = attachment(previous:, play: origin.play)
+      Ok(unit_start_of(
+        character:,
+        address:,
+        revisions: carried.sent,
+        entry:,
+        place:,
+        saved_health:,
+        moving:,
+        hidden:,
+        bars: limited_action_set.held_bars(saved: judged.saved),
+        quests: character.quests_copy(quests:, buttons: set.new()),
+        items:,
+        worn: gear.of_items(tables:, items:, level: character.level),
+        origin:,
+      ))
+    }
+    Loading(..) | Filling(..) -> Error(Nil)
+  }
+}
+
+/// The start of a unit from the pieces both builders of it hold.
+fn unit_start_of(
+  character character: Character,
+  address address: CharacterAddress,
+  revisions revisions: copy.Revisions,
+  entry entry: Entry,
+  place place: Place,
+  saved_health saved_health: Option(Int),
+  moving moving: Bool,
+  hidden hidden: Set(PrerequisiteId),
+  bars bars: copy.Bars,
+  quests quests: copy.Quests,
+  items items: List(store.HeldItem),
+  worn worn: gear.Gear,
+  origin origin: Origin,
+) -> UnitStart {
+  UnitStart(
+    character: address,
+    identity: Identity(
+      race_id: character.race_id,
+      class_id: character.class_id,
+      faction_id: character.faction_id,
+      gender: character.gender,
+      path: character.path,
+    ),
+    arrival: arrival_of(entry:),
+    place:,
+    saved_health:,
+    moving:,
+    hidden:,
+    bars:,
+    quests:,
+    items:,
+    gear: worn,
+    revisions:,
+    move_seq: origin.move_seq,
+    report_seq: origin.report_seq,
+    unrelayed_logged: origin.unrelayed_logged,
+    seed: origin.seed,
+  )
 }
 
 /// What the map's answer to the join leads to.
@@ -862,6 +955,9 @@ pub fn joined(
           let spend_answered = 0
           let character_id_number =
             store.character_id_number(character.character_id)
+          // The unit starts with the quests as the store loaded them; the login's settle (the
+          // reset, the tutorial grant) reaches it with `Begin`, as `sent_quests`.
+          let loaded_quests = character.quests_copy(quests:, buttons: set.new())
           let #(quests, buttons, completing, quest_effects) =
             quest_log_sent(
               entry:,
@@ -880,29 +976,20 @@ pub fn joined(
           let bars = limited_action_set.held_bars(saved: action_sets)
           let quests_copy = character.quests_copy(quests:, buttons:)
           let start =
-            UnitStart(
-              character: carried_character,
-              identity: Identity(
-                race_id: character.race_id,
-                class_id: character.class_id,
-                faction_id: character.faction_id,
-                gender: character.gender,
-                path: character.path,
-              ),
-              arrival: arrival_of(entry:),
+            unit_start_of(
+              character:,
+              address: carried_character,
+              revisions: carried.sent,
+              entry:,
               place:,
               saved_health:,
               moving:,
               hidden:,
               bars:,
-              quests: quests_copy,
+              quests: loaded_quests,
               items:,
-              gear: worn,
-              revisions: carried.sent,
-              move_seq: origin.move_seq,
-              report_seq: origin.report_seq,
-              unrelayed_logged: origin.unrelayed_logged,
-              seed: origin.seed,
+              worn:,
+              origin:,
             )
           // The block the client is sent between the unit's 0x19B and its 0x636, built at this
           // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the quest log, the

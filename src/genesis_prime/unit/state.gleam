@@ -167,7 +167,13 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     move_seq: start.move_seq,
     report_seq: start.report_seq,
     unrelayed_logged: start.unrelayed_logged,
-    random: random.new(seed: start.seed),
+    random: random.new(seed: random.sub_seed(
+      random: random.new(seed: start.seed),
+      label: stream_label(
+        incarnation: derived.incarnation,
+        address: derived.address,
+      ),
+    )),
     copies: copies.entering(
       bars: start.bars,
       quests: start.quests,
@@ -285,12 +291,12 @@ pub fn reported(entered entered: State) -> #(State, unit_report.Report) {
 }
 
 /// What the unit leaves for the next stay: its counters and whether it is moving.
-pub fn carried(entered _entered: State) -> unit_carried.Carried {
+pub fn carried(entered entered: State) -> unit_carried.Carried {
   unit_carried.Carried(
-    move_seq: 0,
-    report_seq: 0,
-    unrelayed_logged: set.new(),
-    moving: False,
+    move_seq: entered.move_seq,
+    report_seq: entered.report_seq,
+    unrelayed_logged: entered.unrelayed_logged,
+    moving: movement.is_moving(state: entered.movement),
   )
 }
 
