@@ -22,6 +22,8 @@
 ////                        shell has taken every earlier recorded input
 ////                        (`taken`, how many recorded input lines its script
 ////                        has given a `Now`),
+////                        and until the work its player's other shells have in
+////                        flight has ended (`quiet`),
 ////                        then sends the bytes, fires the timer at the
 ////                        scheduler or closes the socket
 ////                      an input line the server causes (an answer, a

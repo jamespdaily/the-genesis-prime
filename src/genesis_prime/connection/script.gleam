@@ -38,6 +38,13 @@
 ////   connection. A listener that restarts keeps its `Scripts` (the value is
 ////   made before the tree, not by the listener), so a connection accepted after
 ////   the restart is handed the next script, never one already used.
+//// - **Another shell of the same player** takes its script from `Players`, by
+////   the connection's accept ordinal. For an input a peer shell caused it
+////   calls `caused` with the time the peer stamped on its message; a shell
+////   calls `dispatched` before it sends a peer a message and `finished` when a
+////   step's effects are done. The server's `caused` reads the node's clock and
+////   its two hooks do nothing; a replay's count the work in flight, so its
+////   client waits for it before it causes an input.
 //// - **One call of the clock for each input the shell takes**, told the input,
 ////   made as the shell takes the input, and none for a message the shell drops. The
 ////   number of calls is how many inputs the shell has taken, which the replay
@@ -152,7 +159,7 @@ pub fn operating_system() -> Result(Issued, Nil) {
       node_monotonic_ms: fn(now) { now.monotonic_ms },
       schedule: operating_system_timer,
       next_read: fn() { None },
-      caused: fn(stamp) { stamp },
+      caused: fn(_stamp) { runtime.now() },
       dispatched: nothing,
       finished: nothing,
     ),
@@ -163,7 +170,8 @@ pub fn operating_system() -> Result(Issued, Nil) {
 /// ordinal: the node's clock for every input, a seed from the operating
 /// system's random source, and the operating system's timers.
 pub fn operating_system_player(_ordinal: Int) -> Result(Script, Nil) {
-  Error(Nil)
+  use Issued(script:, ..) <- result.map(operating_system())
+  script
 }
 
 fn nothing() -> Nil {

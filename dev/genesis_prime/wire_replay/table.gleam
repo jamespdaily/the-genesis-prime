@@ -27,6 +27,18 @@
 ////   itself; a waiter whose client has given up is answered into a mailbox
 ////   nobody reads. A timer's start goes to the oldest wait for it, and is kept
 ////   only when no wait is there, so the one start is delivered once.
+//// - **Several shells of one player.** The connection's own shell is shell 0;
+////   `player` hands a script to another, numbered from 1. An input a peer
+////   caused (`caused`) is a stamped take: it takes the sender's time, matches
+////   no recorded line and counts none. Work in flight is a count of messages
+////   sent (`dispatched`) and not yet taken, and of the steps each other shell
+////   has begun and not finished (`finished`); `await_quiet` answers when both
+////   are zero. Timers are kept by connection, shell and number; a wait for a
+////   number two shells have started fails the connection (`TimerShared`). The
+////   first shell to take a delivered message or the end of a watch owns that
+////   kind, for the recorded line holds no value that tells shells apart; a
+////   take by another fails (`Ambiguous`). The connection's shell for its end is
+////   the first to take an input.
 //// - **A table that ends.** The client's calls watch the table's process: a
 ////   table that ends (its supervisor starts another that knows no connection)
 ////   answers no call, and the client's call says so (`TableEnded`) instead of
@@ -606,9 +618,10 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
         }
       }
     PlayerOf(ordinal:, reply:) -> {
-      let found = case ordinal {
-        _ -> Error(Nil)
-      }
+      let found =
+        list.find(dict.values(state.connections), fn(entry) {
+          plan_of(entry).ordinal == ordinal && handed_out(entry)
+        })
       case found {
         Error(Nil) -> {
           process.send(reply, Error(Nil))
@@ -656,12 +669,18 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
     Caused(connection:, shell:, pid:) ->
       with_entry(state, connection, fn(entry) {
         change_work(entry, fn(work) {
-          Work(..noted(work, pid), in_flight: work.in_flight)
+          Work(
+            ..noted(work, pid),
+            in_flight: work.in_flight - 1,
+            shells: began(work.shells, shell),
+          )
         })
       })
     Dispatched(connection:) ->
       with_entry(state, connection, fn(entry) {
-        change_work(entry, fn(work) { Work(..work, in_flight: work.in_flight) })
+        change_work(entry, fn(work) {
+          Work(..work, in_flight: work.in_flight + 1)
+        })
       })
     Finished(connection:, shell:, pid:) ->
       with_entry(state, connection, fn(entry) {
@@ -687,7 +706,7 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
     AwaitQuiet(connection:, reply:) ->
       with_entry(state, connection, fn(entry) {
         let progress = progress_of(entry)
-        case True {
+        case quiet(progress.work) || failed(entry) {
           True -> {
             process.send(reply, Nil)
             entry
@@ -753,7 +772,7 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
               ..state,
               timers: dict.insert(
                 state.timers,
-                #(connection, 0, timer),
+                #(connection, shell, timer),
                 started,
               ),
             ),
@@ -761,12 +780,12 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
       }
     }
     TimerCancelled(connection:, shell:, timer:, reference:) ->
-      case dict.get(state.timers, #(connection, 0, timer)) {
+      case dict.get(state.timers, #(connection, shell, timer)) {
         Ok(Started(reference: current, ..)) if current == reference ->
           actor.continue(
             State(
               ..state,
-              timers: dict.delete(state.timers, #(connection, 0, timer)),
+              timers: dict.delete(state.timers, #(connection, shell, timer)),
             ),
           )
         Ok(Started(..)) | Error(Nil) -> actor.continue(state)
@@ -803,10 +822,7 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
       })
     ShellsOf(connection:, reply:) ->
       with_entry(state, connection, fn(entry) {
-        process.send(reply, case shell_in(entry) {
-          Some(pid) -> [pid]
-          None -> []
-        })
+        process.send(reply, list.reverse(progress_of(entry).work.pids))
         entry
       })
     FailureOf(connection:, reply:) ->
@@ -921,10 +937,8 @@ fn quiet(work: Work) -> Bool {
 /// The work with `pid` among the processes that call the table for the
 /// connection.
 fn noted(work: Work, pid: Pid) -> Work {
-  case list.contains(work.pids, pid) {
-    True -> work
-    False -> Work(..work, pids: [pid, ..work.pids])
-  }
+  use <- bool.guard(when: list.contains(work.pids, pid), return: work)
+  Work(..work, pids: [pid, ..work.pids])
 }
 
 /// The shells with one step begun by `shell`; a shell that was not handed out
@@ -1072,10 +1086,6 @@ fn answer_take(
     }
     NotHanded(..) ->
       panic as "a shell asks for a Now only after its script was handed out"
-    HandedOutNotRunning(plan:, ..) | Running(plan:, ..) if shell != 0 -> {
-      process.send(reply, Error(Unrecorded(line: plan.closing_line)))
-      entry
-    }
     HandedOutNotRunning(plan:, progress:) | Running(plan:, progress:, ..) -> {
       let first = case entry {
         Running(shell: first, ..) -> first
@@ -1187,7 +1197,7 @@ fn claimed(owner: Option(Int), shell: Int) -> Result(Int, Nil) {
   case owner {
     None -> Ok(shell)
     Some(owner) if owner == shell -> Ok(owner)
-    Some(_) -> Ok(shell)
+    Some(_) -> Error(Nil)
   }
 }
 

@@ -356,7 +356,7 @@ fn script_of(
       started(time:, subject:, timer:, reference:, after_ms:)
     },
     next_read:,
-    caused: fn(stamp) { stamp },
+    caused: fn(_stamp) { read(time) },
     dispatched: fn() { Nil },
     finished: fn() { Nil },
   )

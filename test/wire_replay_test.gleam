@@ -41,6 +41,7 @@ import genesis_prime/wire_replay.{
   TookUnrecordedInput, Undecoded, Unexpected,
 }
 import genesis_prime/wire_replay/table as replay_table
+import gleam/bool
 import gleam/dict
 import gleam/erlang/process
 import gleam/erlang/reference
@@ -1494,10 +1495,8 @@ type Timers {
 }
 
 fn held_at(hold: Hold, at: Hold, work: stand_in_shell.Work) -> Nil {
-  case hold == at {
-    True -> work.wait()
-    False -> Nil
-  }
+  use <- bool.guard(when: hold != at, return: Nil)
+  work.wait()
 }
 
 pub fn the_client_fires_a_timer_only_when_no_work_is_in_flight_test() -> Nil {

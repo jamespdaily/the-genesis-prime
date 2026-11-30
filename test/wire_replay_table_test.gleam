@@ -368,12 +368,12 @@ fn awaited(replay: wire_replay.Replay) -> Result(reference.Reference, Nil) {
 pub fn timers_of_two_shells_are_kept_apart_by_the_shell_that_started_them_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let a = started()
-  let b = started()
+  let first_start = started()
+  let second_start = started()
   // Both start timer 5 and the line fires it: which shell's it is is not said.
   let replay = running(folder <> "/shared")
-  start_by(replay:, shell: 0, timer: a)
-  start_by(replay:, shell: 1, timer: b)
+  start_by(replay:, shell: 0, timer: first_start)
+  start_by(replay:, shell: 1, timer: second_start)
   assert awaited(replay) == Error(Nil)
     as "two shells started timer 5, so the wait ends with no start"
   assert replay_table.failure_of(
@@ -388,25 +388,27 @@ pub fn timers_of_two_shells_are_kept_apart_by_the_shell_that_started_them_test()
   // which the second's start would have overwritten under a key of the timer
   // alone.
   let replay = running(folder <> "/second_cancels")
-  start_by(replay:, shell: 0, timer: a)
-  start_by(replay:, shell: 1, timer: b)
-  cancel_by(replay:, shell: 1, timer: b)
-  assert awaited(replay) == Ok(a.reference) as "the first shell's start fires"
+  start_by(replay:, shell: 0, timer: first_start)
+  start_by(replay:, shell: 1, timer: second_start)
+  cancel_by(replay:, shell: 1, timer: second_start)
+  assert awaited(replay) == Ok(first_start.reference)
+    as "the first shell's start fires"
   let _lines = wire_replay.finish(replay)
   // Both start it and the first cancels its own: the second's is left.
   let replay = running(folder <> "/first_cancels")
-  start_by(replay:, shell: 0, timer: a)
-  start_by(replay:, shell: 1, timer: b)
-  cancel_by(replay:, shell: 0, timer: a)
-  assert awaited(replay) == Ok(b.reference) as "the second shell's start fires"
+  start_by(replay:, shell: 0, timer: first_start)
+  start_by(replay:, shell: 1, timer: second_start)
+  cancel_by(replay:, shell: 0, timer: first_start)
+  assert awaited(replay) == Ok(second_start.reference)
+    as "the second shell's start fires"
   let _lines = wire_replay.finish(replay)
   // One starts, it fires, the other starts it again and it fires: a reuse of
   // the number after a firing is no collision.
   let replay = running(folder <> "/reuse")
-  start_by(replay:, shell: 0, timer: a)
-  assert awaited(replay) == Ok(a.reference)
-  start_by(replay:, shell: 1, timer: b)
-  assert awaited(replay) == Ok(b.reference)
+  start_by(replay:, shell: 0, timer: first_start)
+  assert awaited(replay) == Ok(first_start.reference)
+  start_by(replay:, shell: 1, timer: second_start)
+  assert awaited(replay) == Ok(second_start.reference)
   let _lines = wire_replay.finish(replay)
   // A wait with no time left holds its place: the start that comes goes to it
   // and is not kept, so the next wait gets the start that follows from the
@@ -420,9 +422,9 @@ pub fn timers_of_two_shells_are_kept_apart_by_the_shell_that_started_them_test()
     )
     == Error(replay_table.NotInTime)
     as "nothing has started timer 5"
-  start_by(replay:, shell: 1, timer: b)
-  start_by(replay:, shell: 0, timer: a)
-  assert awaited(replay) == Ok(a.reference)
+  start_by(replay:, shell: 1, timer: second_start)
+  start_by(replay:, shell: 0, timer: first_start)
+  assert awaited(replay) == Ok(first_start.reference)
     as "the start the first wait took is gone, and the next wait gets the shell 0's"
   let _lines = wire_replay.finish(replay)
   Nil
