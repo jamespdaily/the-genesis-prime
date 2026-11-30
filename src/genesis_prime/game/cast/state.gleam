@@ -11,7 +11,9 @@
 ////
 
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/heal_split
 import genesis_prime/game/player_address.{type PlayerAddress}
+import genesis_prime/game/player_state.{type PlayerState}
 import genesis_prime/game/quest_advance
 import genesis_prime/game/shortcut_spell
 import genesis_prime/game/start_place.{type Place}
@@ -30,13 +32,11 @@ import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/forced_move
 import genesis_prime/shared/heal_parts
-import genesis_prime/shared/heal_split
 import genesis_prime/shared/hit
 import genesis_prime/shared/lasting
 import genesis_prime/shared/lasts
 import genesis_prime/shared/look
 import genesis_prime/shared/player_change
-import genesis_prime/shared/player_state.{type PlayerState}
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/proc_event
 import genesis_prime/shared/quest_view.{type QuestView}
@@ -91,7 +91,7 @@ pub type Caster {
     /// its target.
     players_in_sight: Dict(Int, PlayerAddress),
     /// What a press judges of each of those players, by unit id, as the player's client
-    /// was told of it (genesis_prime/shared/player_state).
+    /// was told of it (genesis_prime/game/player_state).
     other_players: Dict(Int, PlayerState),
     /// The player's hit radius, the Race row's (`hit_radius.of_playing`), which the range
     /// to another unit is measured from the edge of.
@@ -101,7 +101,7 @@ pub type Caster {
     pvp_flagged: Bool,
     /// The player's group id, the 0x262's, 0 for none.
     group_id: Int,
-    /// Whether the player is dead (genesis_prime/shared/player_life), which the
+    /// Whether the player is dead (genesis_prime/game/player_life), which the
     /// client checks a press against (`cast.dead_player`).
     dead: Bool,
     /// The player's class resource (genesis_prime/shared/class_resource), which a
@@ -109,7 +109,7 @@ pub type Caster {
     /// slots are the vitals 5 to 11 of a prerequisite.
     resources: Resources,
     /// Whether a creature holds the player on its threat list
-    /// (genesis_prime/shared/player_life), which a type 28 prerequisite reads.
+    /// (genesis_prime/game/player_life), which a type 28 prerequisite reads.
     in_combat: Bool,
     /// The player's health (Vital 1) and shield (Vital 3), by Vital id, which a
     /// type 71 or 73 prerequisite reads beside the class resource's slots.
@@ -125,7 +125,7 @@ pub type Caster {
     vitals: damage.Vitals,
     /// The two heal multipliers and the shield conversion a heal of the player's own
     /// vital reads of it, with which the go works out the amount and overheal it tells
-    /// the client (genesis_prime/shared/heal_split).
+    /// the client (genesis_prime/game/heal_split).
     heal_scaling: heal_split.Scaling,
     /// A snapshot of the player's quest log, which the quest conditions of a prerequisite
     /// (types 6, 68, 43 and 22 to 36) read: the client reads the checking player's own log.
@@ -149,7 +149,7 @@ pub type CasterChange {
   /// absorb pool (an Absorption effect): the connection applies it to the player's
   /// properties (genesis_prime/shared/unit_properties `apply`) or gives the player's life
   /// a pool of `amount` that takes the damage types of `mask` (bit 1 Physical, 2 Tech, 4
-  /// Magic) before its shield and health (genesis_prime/shared/player_life
+  /// Magic) before its shield and health (genesis_prime/game/player_life
   /// `absorb_started`). A pool's amount is worked out at the go from the caster's stats,
   /// as a heal's is, and it lasts until its end or it is used up
   /// (`Spell4Effects.effectType.29`). The same two changes are what a caster tells
@@ -163,8 +163,8 @@ pub type CasterChange {
   /// A heal (a Heal or HealShields effect): the connection raises the player's `vital`
   /// by `amount`, the formula's value worked out at the go, and the life applies the heal
   /// multipliers and the shield conversion to it and caps each vital at its maximum
-  /// (genesis_prime/shared/player_life `healed`); the go's 0x7f4 shows the result of the
-  /// same split (genesis_prime/shared/heal_split).
+  /// (genesis_prime/game/player_life `healed`); the go's 0x7f4 shows the result of the
+  /// same split (genesis_prime/game/heal_split).
   Heal(vital: effect_kind.Vital, amount: Int)
 }
 
@@ -204,8 +204,8 @@ pub type Effect {
   /// A change of the caster's spell on the caster itself starts: the connection applies a
   /// property modifier to the player's properties and tells its client and its viewers
   /// the entries that changed (genesis_prime/shared/unit_properties `apply`), and raises
-  /// the health or shield for a heal (genesis_prime/shared/player_life `healed`) and gives
-  /// the life an absorb pool for an `Absorb` (genesis_prime/shared/player_life `absorb_started`).
+  /// the health or shield for a heal (genesis_prime/game/player_life `healed`) and gives
+  /// the life an absorb pool for an `Absorb` (genesis_prime/game/player_life `absorb_started`).
   CasterChangeStarts(source: unit_properties.Source, change: CasterChange)
   /// A change of the caster's spell ends, or is told ended for a source the connection may
   /// hold nothing for: it is told by source alone to each owner of a caster change, the
@@ -1879,7 +1879,7 @@ pub type Restricting {
 /// (genesis_prime/shared/damage `amount_on_caster`), which the change carries, and the
 /// `split` of it the go tells the client: the amount after the heal multipliers and the
 /// shield conversion, and the part the vitals had no room for
-/// (genesis_prime/shared/heal_split).
+/// (genesis_prime/game/heal_split).
 pub type Healed {
   Healed(
     effect_id: Spell4EffectsId,

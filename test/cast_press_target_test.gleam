@@ -29,6 +29,7 @@ import genesis_prime/game/cast/proc as cast_proc
 import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
+import genesis_prime/game/player_state.{type PlayerState, PlayerState}
 import genesis_prime/message/cast_result
 import genesis_prime/message/combat_result
 import genesis_prime/message/damage_type
@@ -44,7 +45,6 @@ import genesis_prime/shared/activate
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/heal_parts
-import genesis_prime/shared/player_state.{type PlayerState, PlayerState}
 import genesis_prime/shared/spell_plan.{type Plans, type Spell, Spell}
 import genesis_prime/shared/spend
 import genesis_prime/shared/strike_tell

@@ -52,6 +52,7 @@ genesis_prime/game/cast/state unit
 genesis_prime/game/cast/tick unit
 genesis_prime/game/character character
 genesis_prime/game/character_ask character
+genesis_prime/game/character_frame character
 genesis_prime/game/character_name character
 genesis_prime/game/character_rule character
 genesis_prime/game/character_select link
@@ -73,7 +74,7 @@ genesis_prime/game/connection/dropped link
 genesis_prime/game/connection/effects host
 genesis_prime/game/connection/entry host
 genesis_prime/game/connection/forward unit
-genesis_prime/game/connection/frames link
+genesis_prime/game/connection/frames unit
 genesis_prime/game/connection/healing unit
 genesis_prime/game/connection/item_spend unit
 genesis_prime/game/connection/landing unit
@@ -107,8 +108,10 @@ genesis_prime/game/dropped link
 genesis_prime/game/effect_row_read unit
 genesis_prime/game/equip_requirement character
 genesis_prime/game/experience character
+genesis_prime/game/heal_split unit
 genesis_prime/game/held_changes unit
 genesis_prime/game/held_objective unit
+genesis_prime/game/held_state unit
 genesis_prime/game/hello_reply link
 genesis_prime/game/in_world_move unit
 genesis_prime/game/innate_choice unit
@@ -137,6 +140,8 @@ genesis_prime/game/objective_units character
 genesis_prime/game/passed_in_value unit
 genesis_prime/game/place_objective character
 genesis_prime/game/player_address unit
+genesis_prime/game/player_life unit
+genesis_prime/game/player_state unit
 genesis_prime/game/proc unit
 genesis_prime/game/projector unit
 genesis_prime/game/quest character
@@ -148,6 +153,7 @@ genesis_prime/game/random_stat character
 genesis_prime/game/resurrection unit
 genesis_prime/game/routing host
 genesis_prime/game/shortcut_spell unit
+genesis_prime/game/shown unit
 genesis_prime/game/spell_surge unit
 genesis_prime/game/start_place data
 genesis_prime/game/strike unit
@@ -219,14 +225,13 @@ genesis_prime/shared/crowd_control shared
 genesis_prime/shared/damage shared
 genesis_prime/shared/departures shared
 genesis_prime/shared/effect_kind shared
+genesis_prime/shared/entry_health shared
 genesis_prime/shared/equip_spell shared
 genesis_prime/shared/faction_level shared
 genesis_prime/shared/focus shared
 genesis_prime/shared/forced_move shared
 genesis_prime/shared/gear shared
 genesis_prime/shared/heal_parts shared
-genesis_prime/shared/heal_split shared
-genesis_prime/shared/held_state shared
 genesis_prime/shared/held_tier shared
 genesis_prime/shared/hit shared
 genesis_prime/shared/hit_radius shared
@@ -243,8 +248,6 @@ genesis_prime/shared/move_stamp shared
 genesis_prime/shared/objective_link shared
 genesis_prime/shared/player_change shared
 genesis_prime/shared/player_faction shared
-genesis_prime/shared/player_life shared
-genesis_prime/shared/player_state shared
 genesis_prime/shared/player_unit shared
 genesis_prime/shared/prerequisite shared
 genesis_prime/shared/proc_event shared
@@ -256,7 +259,6 @@ genesis_prime/shared/reward_property shared
 genesis_prime/shared/server_clock shared
 genesis_prime/shared/server_proxy shared
 genesis_prime/shared/shield shared
-genesis_prime/shared/shown shared
 genesis_prime/shared/sight shared
 genesis_prime/shared/spawn shared
 genesis_prime/shared/spawn_cell shared

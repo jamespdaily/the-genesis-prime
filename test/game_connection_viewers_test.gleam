@@ -21,8 +21,10 @@ import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/connection/viewers
 import genesis_prime/game/held_changes
+import genesis_prime/game/held_state
 import genesis_prime/game/objective.{SpawnedUnit}
 import genesis_prime/game/player_address.{PlayerAddress, Viewer}
+import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/link/exchange.{FromMap, FromStore, SentByPeer, TellMoved}
 import genesis_prime/map/message.{
@@ -71,11 +73,9 @@ import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/faction_level
-import genesis_prime/shared/held_state
 import genesis_prime/shared/move_stamp
 import genesis_prime/shared/player_change
 import genesis_prime/shared/player_unit
-import genesis_prime/shared/shown
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_fields

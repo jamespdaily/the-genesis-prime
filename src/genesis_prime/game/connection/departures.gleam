@@ -30,8 +30,8 @@
 ////   comes while an ask is out waits in the mailbox until the answer (`ask_test`).
 
 import genesis_prime/character/message as character_message
+import genesis_prime/game/player_life
 import genesis_prime/shared/departures
-import genesis_prime/shared/player_life
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 import gleam/bool

@@ -63,6 +63,7 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/camp
 import genesis_prime/game/character
 import genesis_prime/game/character_ask.{Camped, Leaving, Playing}
+import genesis_prime/game/character_frame
 import genesis_prime/game/character_rule
 import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
@@ -71,7 +72,6 @@ import genesis_prime/game/connection/effects.{
   type Decided, Chats, StartsSaveTimer, ToClient, Warning, WatchesMap,
 } as connection_effects
 import genesis_prime/game/connection/entry as connection_entry
-import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/report
 import genesis_prime/game/connection/state.{
   type EntryFrom, type Session, type Status, Asked, Entering,
@@ -818,7 +818,7 @@ fn in_character_select(
       status: NotPlaying,
       paused: False,
       to_link: list.append(session.to_link, [
-        link_message.ToSelect(frames: [connection_frames.leave_world_frame()]),
+        link_message.ToSelect(frames: [character_frame.leave_world_frame()]),
       ]),
     ),
     written,

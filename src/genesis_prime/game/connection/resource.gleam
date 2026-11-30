@@ -24,8 +24,8 @@
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/frames as connection_frames
+import genesis_prime/game/player_life
 import genesis_prime/shared/class_resource
-import genesis_prime/shared/player_life
 import genesis_prime/step.{type TimerId}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state

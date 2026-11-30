@@ -5,22 +5,17 @@
 
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/vendor.{type Vendor}
-import genesis_prime/game/vendor_sale
 import genesis_prime/message/bit_stream
-import genesis_prime/message/buyback_list.{BuybackList}
 import genesis_prime/message/combat_log.{CombatLog}
 import genesis_prime/message/combat_log_death.{CombatLogDeath}
 import genesis_prime/message/combat_log_entry
 import genesis_prime/message/combat_log_resurrect.{CombatLogResurrect}
 import genesis_prime/message/combat_log_stealth.{CombatLogStealth}
-import genesis_prime/message/experience_gained.{ExperienceGained}
 import genesis_prime/message/float32
-import genesis_prime/message/generic_error.{GenericError}
 import genesis_prime/message/half_float
 import genesis_prime/message/item_visual.{type ItemVisual}
-import genesis_prime/message/leave_world.{LeaveWorld}
 import genesis_prime/message/movement_face_point.{MovementFacePoint}
 import genesis_prime/message/movement_face_unit.{MovementFaceUnit}
 import genesis_prime/message/movement_float_vector.{MovementFloatVector}
@@ -51,7 +46,6 @@ import genesis_prime/message/unit_create_static
 import genesis_prime/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/message/unit_death_state.{UnitDeathState}
 import genesis_prime/message/unit_destroyed.{UnitDestroyed}
-import genesis_prime/message/unit_dialog_open.{UnitDialogOpen}
 import genesis_prime/message/unit_float_stat_changed.{UnitFloatStatChanged}
 import genesis_prime/message/unit_item_visuals_changed.{UnitItemVisualsChanged}
 import genesis_prime/message/unit_movement.{UnitMovement}
@@ -64,16 +58,11 @@ import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
 import genesis_prime/message/unit_stat_level.{UnitStatLevel}
 import genesis_prime/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/message/unit_stealth.{UnitStealth}
-import genesis_prime/message/vendor_item.{VendorItem}
-import genesis_prime/message/vendor_items.{type VendorItems, VendorItems}
-import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
-import genesis_prime/shared/buyback
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_turn.{type Face}
 import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{type CreatureUnitType}
 import genesis_prime/shared/look
-import genesis_prime/shared/player_life
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/static_object.{
@@ -84,7 +73,6 @@ import genesis_prime/shared/unit_frame
 import genesis_prime/shared/unit_id_range
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type Now}
-import genesis_prime/table/id.{Item2Id}
 import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/int
@@ -248,28 +236,6 @@ pub fn shield_frame(unit_id unit_id: Int, shield shield: Int) -> Frame {
   )
 }
 
-/// 0x1ac of the source `kind` (2 a kill, 3 a quest): the client adds `gain` to its
-/// experience, with no rest experience used and nothing of the third amount, and names the
-/// unit that gave it (`opcode.0x1ac`, `opcode.0x1ac.fields`, `opcode.0x1ac.kinds`).
-pub fn experience_gained_frame(
-  gain gain: Int,
-  kind kind: Int,
-  unit_id unit_id: Int,
-) -> Frame {
-  let body =
-    bit_stream.must(
-      ExperienceGained(
-        experience: gain,
-        rest_experience_used: 0,
-        bonus_experience: 0,
-        source_kind: kind,
-        source_unit_id: unit_id,
-      ),
-      experience_gained.encode,
-    )
-  Frame(message_id: experience_gained.message_id, body:)
-}
-
 /// 0x938 of stat 10: the unit's level, which the client raises to the value
 /// (`opcode.0x938`, `0x140029820`).
 pub fn level_frame(unit_id unit_id: Int, level level: Int) -> Frame {
@@ -344,14 +310,6 @@ pub fn resource_frame(
       unit_float_stat_changed.encode,
     )
   Frame(message_id: unit_float_stat_changed.message_id, body:)
-}
-
-/// 0x0594 with the bit set and reason 0: the client leaves the world and
-/// starts character select on the same connection (opcode.0x594).
-pub fn leave_world_frame() -> Frame {
-  let body =
-    bit_stream.must(LeaveWorld(returning: 1, reason: 0), leave_world.encode)
-  Frame(message_id: leave_world.message_id, body:)
 }
 
 /// 0x8f5 {unit, stealthed}: the unit entered or left stealth (`opcode.0x8f5`).
@@ -718,95 +676,6 @@ fn vector_of(place: Place) -> movement_float_vector.MovementFloatVector {
     y: float32.to_bits(start_place.y(place)),
     z: float32.to_bits(start_place.z(place)),
   )
-}
-
-/// 0x357, which opens the dialog of a unit (`opcode.0x357`): the unit's id and the
-/// bit the client's reader needs after it, clear.
-pub fn dialog_open_frame(unit_id unit_id: Int) -> Frame {
-  let body =
-    bit_stream.must(
-      UnitDialogOpen(unit_id:, unread_2: 0),
-      unit_dialog_open.encode,
-    )
-  Frame(message_id: unit_dialog_open.message_id, body:)
-}
-
-/// 0x90b that opens a vendor's window with its stock (`opcode.0x90b`): one item for each
-/// row in position order, named by its position, with price slots of kind 0 so the client
-/// computes each price from its own tables, and no tabs, which the client shows as General.
-pub fn vendor_items_frame(
-  unit_id unit_id: Int,
-  vendor vendor: Vendor,
-) -> Frame {
-  let items =
-    list.map(vendor.items, fn(stocked) {
-      let Item2Id(entry_id) = stocked.item_id
-      VendorItem(
-        unique_id: stocked.position,
-        kind: 0,
-        entry_id:,
-        currency_type_id: 0,
-        stock_count: 0,
-        prerequisite_id: 0,
-        amount: 0,
-        tab_id: 0,
-        flags: 0,
-        field_10: 0,
-        field_11: 0,
-        price_slot_1: VendorPriceSlot(kind: 0, amount: 0, currency_id: 0),
-        price_slot_2: VendorPriceSlot(kind: 0, amount: 0, currency_id: 0),
-      )
-    })
-  vendor_items_message(VendorItems(
-    unit_id:,
-    tabs: [],
-    items:,
-    buy_multiplier: float32.to_bits(vendor.buy_multiplier),
-    sell_multiplier: float32.to_bits(vendor.sell_multiplier),
-    open: 1,
-    full_list: 1,
-    refuse: 0,
-  ))
-}
-
-/// 0x90b that refuses a vendor request: the client ends the interaction and returns
-/// before it stores the two multipliers (`opcode.0x90b`), so any value is read by no
-/// one; 1.0 is the neutral one. There is no stock.
-pub fn vendor_refused_frame(unit_id unit_id: Int) -> Frame {
-  vendor_items_message(VendorItems(
-    unit_id:,
-    tabs: [],
-    items: [],
-    buy_multiplier: float32.to_bits(1.0),
-    sell_multiplier: float32.to_bits(1.0),
-    open: 1,
-    full_list: 0,
-    refuse: 1,
-  ))
-}
-
-fn vendor_items_message(message: VendorItems) -> Frame {
-  let body = bit_stream.must(message, vendor_items.encode)
-  Frame(message_id: vendor_items.message_id, body:)
-}
-
-/// 0xbc with the player's whole buyback list, oldest first, which the client's vendor window
-/// reads after the stock and which replaces the list the client holds (`opcode.0xbc`).
-pub fn buyback_list_frame(
-  entries entries: List(buyback.BuybackEntry),
-) -> Frame {
-  let body =
-    bit_stream.must(
-      BuybackList(entries: list.map(entries, vendor_sale.buyback_entry_message)),
-      buyback_list.encode,
-    )
-  Frame(message_id: buyback_list.message_id, body:)
-}
-
-/// 0x106 with the client's code for why an action is refused (`opcode.0x106`).
-pub fn generic_error_frame(code code: Int) -> Frame {
-  let body = bit_stream.must(GenericError(code:), generic_error.encode)
-  Frame(message_id: generic_error.message_id, body:)
 }
 
 /// 0x262 for a creature, as its process built it, of the creature's unit type

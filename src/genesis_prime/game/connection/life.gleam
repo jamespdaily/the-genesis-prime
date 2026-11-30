@@ -3,7 +3,7 @@
 //// for the Holocrypt.
 ////
 //// - **A creature's fight** on the player is a feature of its own
-////   (genesis_prime/shared/player_life), whose module holds the sequence: the
+////   (genesis_prime/game/player_life), whose module holds the sequence: the
 ////   connection tells its map `Ready` at the stay's first 0xF2, numbers each accepted
 ////   0x637 with its move sequence number (for the connection's life, through a camp),
 ////   takes `SentByFoe` (a creature's threat, release or strike) and the map's `Gone`
@@ -55,7 +55,7 @@
 ////                              TellMap(True) ─▶ Tell(map, TellLifeChanged(P, True))
 ////   0x15a {P, 2, 0} (Holocrypt) ─▶ the coming back's frames and news, GoToHolocrypt: Leave, then
 ////                              the join with `alive` True; no TellLifeChanged
-////   an entry with saved health 0 ─▶ Join(.., alive: False) (`player_life.saved_dead`); no tell
+////   an entry with saved health 0 ─▶ Join(.., alive: False) (`entry_health.saved_dead`); no tell
 ////   ```
 ////
 ////   - A death tells once: `died` runs only from Alive, and a strike on a dead player is
@@ -75,13 +75,13 @@ import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/movement
+import genesis_prime/game/player_life
 import genesis_prime/game/resurrection
 import genesis_prime/game/start_place
 import genesis_prime/link/exchange
 import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/random
 import genesis_prime/shared/hit
-import genesis_prime/shared/player_life
 import genesis_prime/shared/proc_event
 import genesis_prime/shared/rating
 import genesis_prime/shared/spell_plan
@@ -145,7 +145,7 @@ pub fn foe_taken(
   )
 }
 
-/// A regeneration timer of the player's life fired (genesis_prime/shared/player_life):
+/// A regeneration timer of the player's life fired (genesis_prime/game/player_life):
 /// the tick's news to the player and its viewers, and the next tick's timer.
 pub fn regeneration_due(
   entered entered: unit_state.State,
@@ -159,7 +159,7 @@ pub fn regeneration_due(
 }
 
 /// The player's 0x15a, taken from inside 0x038C in the world
-/// (genesis_prime/shared/player_life): the life is kept and its effects carried
+/// (genesis_prime/game/player_life): the life is kept and its effects carried
 /// out (`life_carried`); a refusal is a warning that changes nothing.
 pub fn life_message(
   entered entered: unit_state.State,

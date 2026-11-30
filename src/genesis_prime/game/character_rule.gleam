@@ -46,9 +46,9 @@ import genesis_prime/game/ability_points
 import genesis_prime/game/barrier.{type Release, type Wait, Settled, Wait}
 import genesis_prime/game/character.{type State, State}
 import genesis_prime/game/character_ask
+import genesis_prime/game/character_frame
 import genesis_prime/game/character_state
 import genesis_prime/game/chat
-import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/currency
 import genesis_prime/game/deadline_timer.{type DeadlineTimer}
 import genesis_prime/game/dev_command
@@ -498,7 +498,7 @@ fn unit_gone(
   case then {
     character_ask.ToCharacterSelect -> #(state, [
       ToLink(
-        link_message.ToSelect(frames: [connection_frames.leave_world_frame()]),
+        link_message.ToSelect(frames: [character_frame.leave_world_frame()]),
       ),
     ])
     character_ask.JoinAt(place:, health:, told:) -> #(state, [
@@ -1040,7 +1040,7 @@ fn gained(
     list.filter_map(effects, fn(effect) {
       case effect {
         GainSent(gain:, kind:, unit_id:) ->
-          Ok(connection_frames.experience_gained_frame(gain:, kind:, unit_id:))
+          Ok(character_frame.experience_gained_frame(gain:, kind:, unit_id:))
         LevelRose(..) -> Error(Nil)
       }
     })
@@ -1591,7 +1591,7 @@ fn trade_effects(
       case effect {
         vendor_trade.Send(frame:) -> Ok(frame)
         vendor_trade.Refuse(code:) ->
-          Ok(connection_frames.generic_error_frame(code:))
+          Ok(character_frame.generic_error_frame(code:))
         vendor_trade.Log(..) -> Error(Nil)
       }
     }),
@@ -1645,7 +1645,7 @@ fn talked(
         interaction.OpenDialog(unit_id:) -> #(
           state,
           logs,
-          list.append(frames, [connection_frames.dialog_open_frame(unit_id:)]),
+          list.append(frames, [character_frame.dialog_open_frame(unit_id:)]),
           told,
         )
         interaction.TalkedTo(target:, checklist_index:) -> {
@@ -1668,8 +1668,8 @@ fn talked(
           state,
           logs,
           list.append(frames, [
-            connection_frames.vendor_items_frame(unit_id:, vendor:),
-            connection_frames.buyback_list_frame(entries: state.buyback.entries),
+            character_frame.vendor_items_frame(unit_id:, vendor:),
+            character_frame.buyback_list_frame(entries: state.buyback.entries),
           ]),
           told,
         )
@@ -1677,8 +1677,8 @@ fn talked(
           state,
           logs,
           list.append(frames, [
-            connection_frames.generic_error_frame(code:),
-            connection_frames.vendor_refused_frame(unit_id:),
+            character_frame.generic_error_frame(code:),
+            character_frame.vendor_refused_frame(unit_id:),
           ]),
           told,
         )

@@ -229,12 +229,13 @@
 //// | a heal another player told reaches P during an ask (a save, a purchase, a turn-in) | waits in the connection's mailbox and is applied after the ask's answer, in arrival order, possibly after the caster's round closed | `a_heal_another_player_told_during_a_buy_is_applied_after_the_answer_to_the_life_the_strike_left_test` (the rule's side), `messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_arrival_order_test` (the shell's order) |
 //// | a heal another player told is waiting in the mailbox when P's connection ends | never taken: the process ends with the rest of its mailbox, no row is applied and no answer is told | `a_stop_during_an_ask_ends_the_wait_at_once_and_stopping_counts_from_the_stops_arrival_test` |
 
+import genesis_prime/game/heal_split
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
+import genesis_prime/shared/entry_health
 import genesis_prime/shared/heal_parts
-import genesis_prime/shared/heal_split
 import genesis_prime/shared/hit.{type Defence, type Rolls}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/rating.{type Formulas}
@@ -608,9 +609,9 @@ pub fn entering(
   regeneration regeneration: Regeneration,
   place place: Place,
 ) -> #(Life, List(Effect)) {
-  let health = entering_health(saved:, max_health:)
+  let health = entry_health.entering_health(saved:, max_health:)
   let life = Life(..new(health: max_health, shield:, regeneration:), health:)
-  case saved_dead(saved:) {
+  case entry_health.saved_dead(saved:) {
     True -> #(Life(..life, shield: 0, state: Dead), [
       ToClient(GhostCreated(place:)),
       ToClient(OwnResurrectionWindow(dead: True)),
@@ -618,23 +619,6 @@ pub fn entering(
     ])
     False -> health_clock_settled(life:)
   }
-}
-
-/// The health a player enters at: `saved` capped at `max_health`, or `max_health`
-/// when nothing was saved. `entering` makes the life with it, and the join's
-/// visibility check reads it before the life exists.
-pub fn entering_health(
-  saved saved: Option(Int),
-  max_health max_health: Int,
-) -> Int {
-  int.min(option.unwrap(saved, or: max_health), max_health)
-}
-
-/// Whether a saved health is a player that left dead: 0. `entering` starts such a player
-/// dead, and the map's `Join` names it `alive` False (`death.enter_dead`). No save is a
-/// player that enters alive.
-pub fn saved_dead(saved saved: Option(Int)) -> Bool {
-  saved == Some(0)
 }
 
 /// The health a save keeps: the player's health now, 0 while it is dead, so a
@@ -1159,7 +1143,7 @@ fn shield_gained(
 }
 
 /// A heal of the player's own `vital` by `amount` (genesis_prime/game/cast `Heal`), worked
-/// out by genesis_prime/shared/heal_split `split` from the player's own `properties`, which
+/// out by genesis_prime/game/heal_split `split` from the player's own `properties`, which
 /// is the one function the cast rule's go also tells the client its amount and overheal
 /// by: the amount times HealingMultiplierOutgoing (162) and HealingMultiplierIncoming
 /// (163), both the player's own because it heals only itself, and for a health heal the

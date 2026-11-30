@@ -18,8 +18,10 @@ import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
 import genesis_prime/game/objective
+import genesis_prime/game/player_life
 import genesis_prime/game/quest
 import genesis_prime/game/quest_advance
+import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/game/strike
 import genesis_prime/game/target_group
@@ -38,8 +40,6 @@ import genesis_prime/shared/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/departures
 import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/player_life
-import genesis_prime/shared/shown
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_news

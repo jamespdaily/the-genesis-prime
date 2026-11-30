@@ -1,6 +1,6 @@
 //// What the rules of the character read of the unit, as it stands at one time: the units
 //// of the player's picture as a click on each reads it (`Fact`, `Talkable`), the player's
-//// own life and the place it stands at. The unit builds one (genesis_prime/shared/shown
+//// own life and the place it stands at. The unit builds one (genesis_prime/game/shown
 //// `facts`) and sends it with each message that asks the character to decide.
 
 import genesis_prime/game/start_place.{type Place}

@@ -1,4 +1,4 @@
-//// A player's side of a creature's fight (`genesis_prime/shared/player_life`), as the
+//// A player's side of a creature's fight (`genesis_prime/game/player_life`), as the
 //// pure rule it is. Expected values come from these places.
 //// - A player's defence (`player.level1_defence`): the fights below use a player whose
 ////   properties list the gear alone, so deflect, critical deflect and glance are 0 from
@@ -24,6 +24,12 @@
 import cast_support
 import character_tables
 import fixture_tables
+import genesis_prime/game/player_life.{
+  Answer, CancelTimer, ControlBody, ControlGhost, ControlGiven, EndCasts,
+  GhostCreated, GhostRemoved, GoToHolocrypt, OwnCameBackLogged, OwnCombatState,
+  OwnDeathLogged, OwnDeathState, OwnHealth, OwnInterruptArmor,
+  OwnResurrectionWindow, OwnShield, StartTimer, StreamTo, ToClient, ToViewers,
+}
 import genesis_prime/game/resurrection
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/message/float32
@@ -32,12 +38,6 @@ import genesis_prime/shared/gear
 import genesis_prime/shared/hit
 import genesis_prime/shared/item_property
 import genesis_prime/shared/loadout
-import genesis_prime/shared/player_life.{
-  Answer, CancelTimer, ControlBody, ControlGhost, ControlGiven, EndCasts,
-  GhostCreated, GhostRemoved, GoToHolocrypt, OwnCameBackLogged, OwnCombatState,
-  OwnDeathLogged, OwnDeathState, OwnHealth, OwnInterruptArmor,
-  OwnResurrectionWindow, OwnShield, StartTimer, StreamTo, ToClient, ToViewers,
-}
 import genesis_prime/shared/rating
 import genesis_prime/shared/strike_tell.{
   Answered, CreatureStriker, Key, Landed, Refused, Strike,
@@ -1269,7 +1269,7 @@ pub fn player_defence_reads_damage_taken_properties_test() -> Nil {
 
 // What a creature's blow tells the cast rule. No client code reads a Proc row
 // (`Spell4Effects.effectType.14.client_evaluation`), so what counts as a blow taken is
-// a guess marked in `genesis_prime/shared/player_life`'s `Took`; these tests pin that reading.
+// a guess marked in `genesis_prime/game/player_life`'s `Took`; these tests pin that reading.
 
 /// The unit 31 and its attack spell 77: a striker no other fixture names, so the tests see
 /// the rule carry exactly the striker the strike names.

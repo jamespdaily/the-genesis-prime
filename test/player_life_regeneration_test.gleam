@@ -1,4 +1,4 @@
-//// A player's health and shield regenerating (`genesis_prime/shared/player_life`), as
+//// A player's health and shield regenerating (`genesis_prime/game/player_life`), as
 //// the pure rule it is: state and input in, new state and effects out, with the two
 //// timers driven by hand. Expected values come from these places.
 //// - The client sends the player nothing for either: it predicts none, so every
@@ -25,11 +25,11 @@
 //// - The timer ids 8 (health) and 9 (shield) are the connection's free ids above
 ////   the class resource's 4 to 7.
 
-import genesis_prime/game/resurrection
-import genesis_prime/shared/player_life.{
+import genesis_prime/game/player_life.{
   type Effect, type Life, CancelTimer, OwnCombatState, OwnHealth, OwnShield,
   Regeneration, StartTimer, ToClient, ToViewers,
 }
+import genesis_prime/game/resurrection
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{TimerId}

@@ -11,10 +11,10 @@ import genesis_prime/game/cast/heal as cast_heal
 import genesis_prime/game/cast/press as cast_press
 import genesis_prime/game/cast/proc as cast_proc
 import genesis_prime/game/connection/landing as connection_landing
+import genesis_prime/game/heal_split
 import genesis_prime/game/strike
 import genesis_prime/gap.{type Entry}
 import genesis_prime/shared/activate
-import genesis_prime/shared/heal_split
 import gleam/list
 import gleam/string
 import owned_test

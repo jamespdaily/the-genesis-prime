@@ -27,6 +27,7 @@ import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/player_address.{PlayerAddress}
+import genesis_prime/game/shown
 import genesis_prime/link/exchange.{
   type Answer, type Message, type Request, Continue,
 }
@@ -42,7 +43,6 @@ import genesis_prime/shared/lasting
 import genesis_prime/shared/lasts
 import genesis_prime/shared/player_change
 import genesis_prime/shared/proc_event
-import genesis_prime/shared/shown
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news.{CastStarted}

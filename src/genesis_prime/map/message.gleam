@@ -123,7 +123,7 @@ pub type Message {
   /// `place`, the bounded place the client is told, as one unit the map issues an address
   /// for (`Joined`). `joiner` is the connection that hosts the player: the map registers it
   /// as the member of the address's group (`step.Register`) and watches it. `alive` is False for a player that
-  /// enters dead (its saved health is 0, genesis_prime/shared/player_life `entering`),
+  /// enters dead (its saved health is 0, genesis_prime/game/player_life `entering`),
   /// True otherwise and for the Holocrypt's join. `hidden` is the visibility
   /// prerequisites of the world that fail for the player (genesis_prime/game/visibility
   /// `hidden_at_entry`): the map shows it no static object and no creature whose
@@ -161,7 +161,7 @@ pub type Message {
   /// Taken only from a connection that is in the map.
   StealthChanged(unit: UnitAddress, stealthed: Bool)
   /// The connection's player died (`alive` False) or woke where its body lies
-  /// (`alive` True), as its life rule decided (genesis_prime/shared/player_life). A
+  /// (`alive` True), as its life rule decided (genesis_prime/game/player_life). A
   /// tell. A dead player stands in no creature's ring, and each creature it sees is
   /// told `PlayerDied` (a server choice: the client holds no creature rule). A player
   /// that wakes inside a ring is told to its creatures as `Approached`. Taken only

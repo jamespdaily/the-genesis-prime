@@ -33,13 +33,13 @@ import game_connection_support as connection_support
 import genesis_prime/game/interaction.{Closes, Offered, OpenDialog, TalkedTo}
 import genesis_prime/game/objective
 import genesis_prime/game/quest_log
+import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/game/target_group
 import genesis_prime/message/interaction_request.{InteractionRequest}
 import genesis_prime/shared/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/player_faction
-import genesis_prime/shared/shown
 import genesis_prime/step.{LogWarning}
 import genesis_prime/store.{type QuestRow}
 import genesis_prime/table/creature2

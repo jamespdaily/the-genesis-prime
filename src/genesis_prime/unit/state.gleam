@@ -31,6 +31,8 @@ import genesis_prime/game/held_changes
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_address
+import genesis_prime/game/player_life
+import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/strike
 import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
@@ -40,8 +42,6 @@ import genesis_prime/shared/class_resource
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/look
 import genesis_prime/shared/move_stamp
-import genesis_prime/shared/player_life
-import genesis_prime/shared/shown
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_properties
@@ -96,7 +96,7 @@ pub type State {
     /// The units whose clients see this one, each with its player's unit id as the map named
     /// them: the unit sends everything about its own unit to them.
     viewers: Dict(UnitAddress, player_address.Viewer),
-    /// The units its own client shows (genesis_prime/shared/shown).
+    /// The units its own client shows (genesis_prime/game/shown).
     shown: shown.Picture,
     /// The casts the client holds that the unit must end (genesis_prime/game/client_casts).
     client_casts: client_casts.Casts,
@@ -268,7 +268,7 @@ pub fn reported(entered entered: State) -> #(State, unit_report.Report) {
 }
 
 /// The player's own unit and where it stands, which a creature that faces the player is
-/// turned toward (genesis_prime/shared/shown `pose_of`).
+/// turned toward (genesis_prime/game/shown `pose_of`).
 pub fn viewer(entered entered: State) -> shown.Viewer {
   shown.Viewer(
     unit_id: entered.unit_id,
@@ -277,7 +277,7 @@ pub fn viewer(entered entered: State) -> shown.Viewer {
 }
 
 /// The player's pictured creatures holding the yaw their clients show at monotonic time
-/// `now_ms` (genesis_prime/shared/shown `with_resolved`): called before a move or news changes
+/// `now_ms` (genesis_prime/game/shown `with_resolved`): called before a move or news changes
 /// where a creature or the unit it faces stands.
 pub fn with_creatures_resolved(
   entered entered: State,

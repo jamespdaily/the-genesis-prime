@@ -17,12 +17,12 @@
 //// `objective_place_test` and `place_objective_test`.
 
 import genesis_prime/game/objective_kind
+import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group
 import genesis_prime/shared/activate
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/quest_row
-import genesis_prime/shared/shown
 import genesis_prime/shared/spawn
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{

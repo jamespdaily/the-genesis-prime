@@ -38,6 +38,7 @@ import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction.{Player}
+import genesis_prime/game/player_life.{type Life}
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_purchase.{type Taken, Asks, Purchase, Refused}
 import genesis_prime/game/vendor_sale
@@ -53,7 +54,6 @@ import genesis_prime/message/vendor_buyback
 import genesis_prime/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/shared/buyback.{type Buyback, Buyback, BuybackEntry}
 import genesis_prime/shared/player_faction
-import genesis_prime/shared/player_life.{type Life}
 import genesis_prime/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/store.{
   type HeldItem, AccountId, Bought, HeldItem, ItemsNotSaved, NewStack,

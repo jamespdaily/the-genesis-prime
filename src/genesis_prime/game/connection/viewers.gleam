@@ -192,6 +192,9 @@ import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/held_changes
 import genesis_prime/game/movement
 import genesis_prime/game/player_address
+import genesis_prime/game/player_life
+import genesis_prime/game/player_state.{type PlayerState, PlayerState}
+import genesis_prime/game/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/strike
 import genesis_prime/link/exchange
@@ -222,9 +225,6 @@ import genesis_prime/shared/creature_unit
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/move_stamp
-import genesis_prime/shared/player_life
-import genesis_prime/shared/player_state.{type PlayerState, PlayerState}
-import genesis_prime/shared/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/shared/static_object
 import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_fields
@@ -449,7 +449,7 @@ fn player_place(
 }
 
 /// What a press judges of a player whose 0x262 the viewer takes, as the viewer's client
-/// reads it (genesis_prime/shared/player_state): alive when its health stat is above 0, with
+/// reads it (genesis_prime/game/player_state): alive when its health stat is above 0, with
 /// that health and its Base Health as the maximum (0 when the 0x262 holds none), out of
 /// combat and holding no state, the last position command's place in the viewer's world,
 /// the Race row's hit radius, the viewer's faction's disposition toward its faction, bit 0 of
@@ -1322,7 +1322,7 @@ fn viewing_set(
 
 /// A creature's or a player's health, shield or death news, for a unit this client shows: its picture
 /// marks the unit dead at once, which a selection reads, and a player's copy takes the health
-/// (genesis_prime/shared/player_state), and the frame is
+/// (genesis_prime/game/player_state), and the frame is
 /// written, or held until the go of the caster's own round that names the unit is
 /// written, so the client shows the number before the death it caused
 /// (genesis_prime/game/strike). Another watcher's connection is not held: it is told

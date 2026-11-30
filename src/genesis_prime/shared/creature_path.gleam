@@ -1,7 +1,7 @@
 //// Where a creature that runs or is thrown is at any moment: the one path it was last
 //// sent as a 0x638 (a straight one of kind 4, or a timed one of kind 3), and its place along it. The creature keeps it
 //// (genesis_prime/world_map/creature_fight), and so does each viewer's connection
-//// from the creature's own news (genesis_prime/shared/shown), so a player's cast and
+//// from the creature's own news (genesis_prime/game/shown), so a player's cast and
 //// the creature find the creature at the same place by one function.
 ////
 //// ```

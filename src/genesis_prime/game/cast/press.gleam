@@ -98,11 +98,11 @@ import genesis_prime/game/cast/state.{
   UnreadPrerequisite, UnreadShortcutPick, UnreadSpend, WindowEnd,
 } as cast_state
 import genesis_prime/game/cast/tick as cast_tick
+import genesis_prime/game/player_state.{type PlayerState}
 import genesis_prime/gap
 import genesis_prime/message/cast_result
 import genesis_prime/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/shared/activate
-import genesis_prime/shared/player_state.{type PlayerState}
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/spell_effect
 import genesis_prime/shared/spell_plan.{type Plans, type Spell}

@@ -89,7 +89,7 @@ pub type Settings {
     vendors: Vendors,
     /// The numbers the server chose, from the content load
     /// (genesis_prime/content/game_number), of which a player entering the world
-    /// reads its health regeneration (genesis_prime/shared/player_life).
+    /// reads its health regeneration (genesis_prime/game/player_life).
     numbers: GameNumbers,
     /// The loaded visibility prerequisites of each world, from the content load
     /// (genesis_prime/content/spawn `visibility`): the prerequisites the started

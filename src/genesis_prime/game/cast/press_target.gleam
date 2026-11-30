@@ -1,6 +1,6 @@
 //// What the client refuses of a press at another player, in its order: the target block of
 //// `CheckCast`, which the cast rule runs for a bag press (0x9a) or a held key (0x4db) once
-//// the player's picture of the target is known (genesis_prime/shared/player_state).
+//// the player's picture of the target is known (genesis_prime/game/player_state).
 ////
 //// ```
 //// press ─▶ faction_precheck (99)                          before the caster checks
@@ -39,6 +39,8 @@
 import genesis_prime/game/cast/state.{
   type Caster, type Verdict, NotBuilt, Refuse,
 }
+import genesis_prime/game/held_state
+import genesis_prime/game/player_state.{type PlayerState}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/message/cast_result
 import genesis_prime/message/crowd_control_state.{type CrowdControlState}
@@ -46,8 +48,6 @@ import genesis_prime/shared/activate
 import genesis_prime/shared/area
 import genesis_prime/shared/crowd_control
 import genesis_prime/shared/faction_level.{Friendly, Hostile, Neutral}
-import genesis_prime/shared/held_state
-import genesis_prime/shared/player_state.{type PlayerState}
 import genesis_prime/shared/spell_effect
 import genesis_prime/shared/spell_plan.{type Spell}
 import genesis_prime/shared/target_mechanic

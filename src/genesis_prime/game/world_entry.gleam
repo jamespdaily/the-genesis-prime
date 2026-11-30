@@ -35,11 +35,11 @@
 ////   at the health its last save kept, capped at the maximum, and at full health when none was
 ////   kept; the Holocrypt's join enters at full health (`player_life.entering`; the server's
 ////   choice), and keeps the moving flag of the stay it leaves (`UnitStart.moving`). A play that
-////   enters below its maximum health starts the health tick (genesis_prime/shared/player_life),
+////   enters below its maximum health starts the health tick (genesis_prime/game/player_life),
 ////   the one timer entry starts. The place the map is given, and 0xAD and 0x262 carry, is
 ////   bounded (below).
 //// - **The character is attached to the new unit at the answer**: it takes the unit's address
-////   and the place it entered at as its first report (the capped health, `player_life.entering_health`),
+////   and the place it entered at as its first report (the capped health, `entry_health.entering_health`),
 ////   and carries its barrier through the join (`Joining.previous`), which
 ////   `character_rule.attached` meets with the revisions the new unit is made with.
 //// - **A player saved dead** (saved health 0, `player_life.entering`) enters
@@ -180,10 +180,10 @@ import genesis_prime/shared/character_address.{
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/copy.{Revisions}
 import genesis_prime/shared/departures
+import genesis_prime/shared/entry_health
 import genesis_prime/shared/gear.{type Gear}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/loadout.{type Loadout}
-import genesis_prime/shared/player_life
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/reward_property
 import genesis_prime/shared/spell_tier
@@ -975,7 +975,7 @@ pub fn joined(
               report: Some(unit_report.Report(
                 revision: 0,
                 place:,
-                health: Some(player_life.entering_health(
+                health: Some(entry_health.entering_health(
                   saved: saved_health,
                   max_health:,
                 )),
@@ -1068,7 +1068,7 @@ fn entering_health(
   )
   |> result.map(fn(max_health) {
     prerequisite.Vital(
-      current: int.to_float(player_life.entering_health(
+      current: int.to_float(entry_health.entering_health(
         saved: saved_health,
         max_health:,
       )),
@@ -1335,7 +1335,7 @@ fn joining(
           joiner: connection,
           character:,
           place: start_place.within_the_worlds_box(place),
-          alive: bool.negate(player_life.saved_dead(saved: saved_health)),
+          alive: bool.negate(entry_health.saved_dead(saved: saved_health)),
           hidden:,
         ),
       ),

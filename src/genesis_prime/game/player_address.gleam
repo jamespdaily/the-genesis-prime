@@ -17,8 +17,8 @@
 ////   the old address before `SeenBy` for the new one, in one sender's order, so a player
 ////   that came back is addressed by its new address only.
 
-import genesis_prime/shared/player_state.{type PlayerState}
-import genesis_prime/shared/shown
+import genesis_prime/game/player_state.{type PlayerState}
+import genesis_prime/game/shown
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}

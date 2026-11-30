@@ -4,6 +4,7 @@
 import game_connection_support as connection_support
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/link/exchange.{type Answer, type Message}
 import genesis_prime/shared/creature_combat.{Attackable, Hostile}
@@ -11,7 +12,6 @@ import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_spawn.{Spawn}
 import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
-import genesis_prime/shared/shown
 import genesis_prime/shared/unit_news.{CreatureAppeared}
 import genesis_prime/step.{type ConnectionEvent, type Event}
 import genesis_prime/store

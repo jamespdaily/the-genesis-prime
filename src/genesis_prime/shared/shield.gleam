@@ -1,4 +1,4 @@
-//// A unit's shield: the arithmetic the player's rule (genesis_prime/shared/player_life) and the
+//// A unit's shield: the arithmetic the player's rule (genesis_prime/game/player_life) and the
 //// creature's rule (genesis_prime/world_map/creature_life) share, so neither copies it. The
 //// clocks stay in each rule.
 ////

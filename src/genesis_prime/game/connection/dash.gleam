@@ -8,8 +8,8 @@
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/dash
+import genesis_prime/game/player_life
 import genesis_prime/shared/class_resource
-import genesis_prime/shared/player_life
 import genesis_prime/step.{LogWarning}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}

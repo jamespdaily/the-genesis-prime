@@ -34,11 +34,11 @@
 import genesis_prime/connection/client_refusal.{type Unwritten}
 import genesis_prime/game/cast/cost
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/player_life
 import genesis_prime/gap
 import genesis_prime/message/dash
 import genesis_prime/message/dash_press
 import genesis_prime/shared/class_resource.{type Payment, type Resources}
-import genesis_prime/shared/player_life
 import genesis_prime/shared/spell_plan.{type Cost}
 import genesis_prime/table/game_formula
 import genesis_prime/table/id.{GameFormulaId, Spell4Id}

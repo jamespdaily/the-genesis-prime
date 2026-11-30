@@ -21,6 +21,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/game/in_world_move
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
+import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
@@ -28,7 +29,6 @@ import genesis_prime/message/player_movement.{type PlayerMovement}
 import genesis_prime/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/move_stamp
-import genesis_prime/shared/player_life
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/zone_welcome
 import genesis_prime/step.{type Now, LogInfo}

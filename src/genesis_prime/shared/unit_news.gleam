@@ -112,7 +112,7 @@ pub type News {
   /// A creature runs `path`: 0x638 of kind 0, the map's time it starts at, and
   /// kind 4, the path (`movement_command.kind_4`), written when the viewer's
   /// client shows the unit; the viewer keeps the path for its picture
-  /// (genesis_prime/shared/shown).
+  /// (genesis_prime/game/shown).
   CreatureMoved(path: Path)
   /// A creature that stands at `place` from monotonic time `at_ms`, though the
   /// viewer's client may still run a path it was sent: 0x638 of kind 0, the map's
@@ -123,7 +123,7 @@ pub type News {
   /// A creature's rotation changes to `face` from monotonic time `at_ms`: 0x638 of kind 0, the
   /// map's time, and kind 18 (a unit), kind 19 (a point) or kind 14 (a fixed facing), written
   /// when the viewer's client shows the unit; the viewer keeps the face for its picture
-  /// (genesis_prime/shared/creature_turn, genesis_prime/shared/shown). It moves nothing: a
+  /// (genesis_prime/shared/creature_turn, genesis_prime/game/shown). It moves nothing: a
   /// path and a place leave the rotation as it was.
   CreatureFaces(face: Face, at_ms: Int)
   /// The unit targets `target_unit_id` with `threat`: 0x908 (opcode.0x908).
@@ -172,7 +172,7 @@ pub type News {
   /// The unit holds the unit state `state`, as the `number` its creature gave this hold
   /// (genesis_prime/shared/unit_state): no frame, since the client reads no row of the type;
   /// the viewer's connection keeps it in its picture of the unit, so a press that the state
-  /// refuses is refused at the viewer's side too (genesis_prime/shared/shown `unit_states`).
+  /// refuses is refused at the viewer's side too (genesis_prime/game/shown `unit_states`).
   UnitStateHeld(state: Int, number: Int)
   /// The unit's hold `number` of a unit state ends: no frame; the viewer's picture drops it.
   UnitStateEnded(number: Int)

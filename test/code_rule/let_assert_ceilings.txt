@@ -93,7 +93,7 @@ genesis_prime/shared/departures 3
 genesis_prime/shared/forced_move 1
 genesis_prime/shared/gear 2
 genesis_prime/shared/hit_radius 1
-genesis_prime/shared/player_life 1
+genesis_prime/game/player_life 1
 genesis_prime/shared/spawn 3
 genesis_prime/shared/spell_plan 2
 genesis_prime/shared/spell_tier 1

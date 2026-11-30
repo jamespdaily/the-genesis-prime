@@ -28,7 +28,9 @@ import fixture_tables
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state.{type Effect, type State} as cast_state
 import genesis_prime/game/cast/tick as cast_tick
+import genesis_prime/game/held_state
 import genesis_prime/game/shortcut_spell
+import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
@@ -41,9 +43,7 @@ import genesis_prime/message/spell_go
 import genesis_prime/shared/activate.{Body, Usable}
 import genesis_prime/shared/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature_path
-import genesis_prime/shared/held_state
 import genesis_prime/shared/prerequisite
-import genesis_prime/shared/shown
 import genesis_prime/shared/spell_plan.{type Spell, Always}
 import genesis_prime/shared/spend
 import genesis_prime/shared/unit_state

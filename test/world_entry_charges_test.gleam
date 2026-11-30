@@ -18,9 +18,9 @@ import character_support
 import equip_requirement_support
 import fixture_tables
 import genesis_prime/game/inventory
+import genesis_prime/game/player_life
 import genesis_prime/game/world_entry
 import genesis_prime/message/item_split
-import genesis_prime/shared/player_life
 import genesis_prime/store.{AccountId, FillCharges, ItemFill, ItemMade, Placed}
 import genesis_prime/table/id.{Item2Id}
 import gleam/int

@@ -48,6 +48,7 @@ import attacker_support
 import cast_support as support
 import fixture_tables
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/shown
 import genesis_prime/game/strike
 import genesis_prime/message/float32
 import genesis_prime/message/spell_go
@@ -58,7 +59,6 @@ import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/lasting
 import genesis_prime/shared/player_faction
-import genesis_prime/shared/shown
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_plan.{type Spell}
 import genesis_prime/shared/unit_properties
