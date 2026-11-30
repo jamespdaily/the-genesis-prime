@@ -40,8 +40,11 @@
 ////   and the map removes the player it placed. A supervisor that is not running is a failed
 ////   start.
 
-import genesis_prime/service
+import genesis_prime/service.{type Reach}
+import genesis_prime/service/shell.{type ServiceTime}
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
+import genesis_prime/unit/registry.{type UnitRegistry}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/start.{type UnitLaunch}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/otp/actor
@@ -85,4 +88,21 @@ pub fn start_unit(
   launch _launch: UnitLaunch,
 ) -> Result(Nil, service.StartChildError) {
   panic as "shape: a start is service.start_child with the caller as the run"
+}
+
+/// Starts one unit as the supervisor asks: the unit's settings from the launch (a fault of the
+/// tables is `InitFailed`, and no process runs), and the shell of the unit's rule
+/// (`unit/process`), which joins `Unit(address)` in `registry` as it starts. `reach` is what the
+/// unit watches and sends by, made for this start by the server (the map's run is
+/// `start.run`).
+pub fn start_process(
+  start _start: UnitProcessStart,
+  registry _registry: UnitRegistry,
+  rules _rules: UnitRules,
+  entry_deadline_ms _entry_deadline_ms: Int,
+  shutdown_ms _shutdown_ms: Int,
+  time _time: ServiceTime,
+  reach _reach: Reach(Outgoing),
+) -> actor.StartResult(Subject(service.Call(Mail, Outgoing))) {
+  panic as "shape: the shell of the unit's rule, found at its address in the registry"
 }
