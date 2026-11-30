@@ -89,6 +89,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import intent_support
 import place_support
+import prerequisite_support
 import quest_support
 import spell_tables
 
@@ -1165,6 +1166,33 @@ pub fn press_as(
   let #(state, effects) =
     pressed_raw_in(plans:, state:, caster:, bag_index: bag, target: 0, at: ms)
   answered_as(caster:, state:, effects:, at: ms, struck: [], rolls: [])
+}
+
+/// Prerequisite 903, type 28 comparison 1: the caster in combat.
+pub fn in_combat() -> prerequisite.Prerequisite {
+  prerequisite_support.single(id: 903, condition: #(28, 1, 0, 0))
+}
+
+/// A planted spell of base 3 whose Stealth row hides the caster until removed and whose
+/// caster persistence is `in_combat`: its cast ends when the caster leaves combat.
+pub fn hiding_while_in_combat() -> Spell {
+  with_effects(
+    spell: Spell(
+      ..child(spell4_id: 7030, base: 3),
+      stealth_change: KeepsStealth,
+      caster_persistence: Some(in_combat()),
+    ),
+    kinds: [
+      spell_plan.StealthEffect(StealthRow(
+        effect_id: Spell4EffectsId(83_834),
+        phase_flags: -1,
+        breaks: spell_plan.BrokenByDamage,
+        row: LastingRow(delay_ms: 0, lasts: lasts.UntilRemoved),
+        condition: Always,
+        tag: spend.always,
+      )),
+    ],
+  )
 }
 
 /// The caster, in or out of combat.

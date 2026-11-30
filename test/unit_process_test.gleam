@@ -12,6 +12,7 @@ import genesis_prime/connection/script.{type Players, Script}
 import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
+import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/seed
@@ -42,6 +43,7 @@ import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/otp/system
 import gleam/result
+import gleam/set
 import open_wait
 import owned_test
 import script_rule
@@ -636,4 +638,67 @@ fn of_running_element(position: Int, running: Dynamic) -> unit_process.State
 
 fn of_running(running: Dynamic) -> unit_process.State {
   of_running_element(4, running)
+}
+
+/// The settled leaves (the host's `input_settled`) run for a unit in the world whatever its
+/// stage. A unit still `Entering` ends a cast that stopped persisting, tells the creature its
+/// view ended and rechecks the sight after the input it takes; the client has been sent
+/// nothing of it, so its writes wait for the burst and the tells go at once.
+pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_for_its_burst_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let entering = unit_take_support.entering()
+  let #(buff, hiding) =
+    unit_take_support.hiding_past_its_persistence(unit: entering)
+  let assert Ok(settings) =
+    unit_process.settings(
+      launch: launch(),
+      rules: unit_take_support.rules_with_sight(unit: entering),
+      entry_deadline_ms: 10_000,
+    )
+    as "the tables hold the level's rows"
+  let #(started, _) =
+    taken(
+      state: unit_process.new(unit_process.Settings(..settings, unit: hiding)),
+      event: Started,
+    )
+  let #(after, effects) =
+    taken(
+      state: started,
+      event: Told(
+        mail.CharacterSent(unit_message.Release(
+          from: unit_take_support.the_character(),
+          unit_id: 3,
+        )),
+      ),
+    )
+  let address = launch().placement.address
+  assert list.filter_map(sends(effects:), fn(sent) {
+      case sent.1 {
+        mail.ToMap(message:) -> Ok(message)
+        mail.ToLink(..) | mail.ToCharacter(..) | mail.ToUnit(..) -> Error(Nil)
+      }
+    })
+    == [
+      map_message.Released(unit_id: 3),
+      map_message.TellCreature(
+        from: address,
+        unit_id: unit_take_support.creature_told_of_the_cast,
+        life: 1,
+        payload: map_message.CastViewEnds(cast_id: buff),
+      ),
+      map_message.VisibilityChanged(unit: address, hidden: set.new()),
+    ]
+    as "the input's own tell, then the creature told the view ended, then the sight rechecked"
+  assert list.all(sends(effects:), fn(sent) {
+    case sent.1 {
+      mail.ToLink(..) -> False
+      mail.ToCharacter(..) | mail.ToMap(..) | mail.ToUnit(..) -> True
+    }
+  })
+    as "the client is sent nothing of a unit that has not begun"
+  let assert stage.Entering(held:, ..) = unit_process.unit_of(after).stage
+    as "the unit has not begun"
+  assert list.map(held, fn(frame) { frame.message_id })
+    == [0x07F9, 0x07FE, 0x08F5]
+    as "the frames that ending the cast made wait for the burst (0x7f9, 0x7fe, 0x8f5)"
 }

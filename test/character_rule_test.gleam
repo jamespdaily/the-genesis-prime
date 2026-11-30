@@ -4342,3 +4342,32 @@ pub fn a_unit_failed_message_is_saved_with_its_report_as_a_maps_end_is_test() ->
   assert after.report == Some(last) as "with no pull out the report is held"
   assert deadlines_cancelled(outs:) == []
 }
+
+/// A unit that sent its last message answers no pull, so the connection's end saves the place
+/// the failure's report carried: the save asks the store with it at once, and no pull is sent to
+/// the unit or waits for a deadline.
+pub fn a_save_after_a_unit_failed_is_answered_by_the_report_the_failure_carried_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let unit = entered.unit.address
+  let there = moved_to(place: entered.unit.entered_at, x: 100.0)
+  let last = the_unit_reports(revision: 5, at: there, health: 70)
+  let #(failed, _) =
+    steps(state: entered.character, rules:, messages: [
+      character_message.UnitFailed(
+        from: unit,
+        text: "the unit failed",
+        notice: None,
+        report: last,
+      ),
+    ])
+  let #(after, outs) =
+    steps(state: failed, rules:, messages: [
+      character_message.Save(then: after_save.Leaving(notice: None)),
+    ])
+  let assert [Ask(request: store.Move(store.SavePlace(place:, ..)), ..)] = outs
+    as "the pull is answered from the held report: one save, no pull to the unit"
+  assert place == there as "the place the unit last stood at is the one saved"
+  assert after.pulling == None && after.pull_counter == failed.pull_counter
+    as "no pull is out and none was counted"
+}
