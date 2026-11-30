@@ -236,7 +236,6 @@ pub fn a_module_of_another_level_importing_a_host_module_is_a_breach_test() -> N
   use <- unitest.tag("code_rule")
   let table =
     rows([
-      #("genesis_prime/character/rule", Character),
       #("genesis_prime/host", Host),
       #("genesis_prime/link/rule", Link),
       #("genesis_prime/unit/rule", Unit),
@@ -257,8 +256,6 @@ pub fn a_module_of_another_level_importing_a_host_module_is_a_breach_test() -> N
     as "a unit module importing a host module breaks"
   assert check("genesis_prime/link/rule", "genesis_prime/host") == [1]
     as "a link module importing a host module breaks"
-  assert check("genesis_prime/character/rule", "genesis_prime/host") == [1]
-    as "a character module importing a host module breaks"
   assert check("genesis_prime/host", "genesis_prime/unit/rule") == []
     as "the host imports every level"
   let text = source.read(import_rule.allowed_path)
@@ -268,6 +265,30 @@ pub fn a_module_of_another_level_importing_a_host_module_is_a_breach_test() -> N
   assert list.length(import_rule.parse_allowed(text))
     == list.length(rows_in_file)
     as "the list's rows are the file's lines"
+}
+
+pub fn a_character_module_importing_a_host_module_is_a_breach_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  let table =
+    rows([
+      #("genesis_prime/character/rule", Character),
+      #("genesis_prime/host", Host),
+    ])
+  assert planted.lines(
+      import_rule.breaches(
+        rule: import_rule.LevelImports(
+          rows: table,
+          enforced: import_rule.enforced,
+          allowed: [],
+        ),
+        files: [
+          module_file("genesis_prime/character/rule", ["genesis_prime/host"]),
+        ],
+      ),
+    )
+    == [1]
+    as "a character module importing a host module breaks"
 }
 
 pub fn the_list_of_allowed_imports_reads_its_rows_by_line_test() -> Nil {
