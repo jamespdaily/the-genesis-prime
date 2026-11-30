@@ -136,7 +136,8 @@ pub fn a_join_starts_exactly_the_spawns_within_1024_with_the_player_as_first_vie
         OwnEffect(Send(..)) -> "send"
         OwnEffect(StartServiceTimer(..)) | OwnEffect(CancelServiceTimer(..)) ->
           "timer"
-        OwnEffect(step.Unregister(..))
+        OwnEffect(step.StartUnit(..))
+        | OwnEffect(step.Unregister(..))
         | step.Unwatch(..)
         | step.Log(..)
         | step.Stop -> "other"

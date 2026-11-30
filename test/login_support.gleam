@@ -30,6 +30,7 @@ import genesis_prime/service/shell.{type ServiceTime}
 import genesis_prime/step.{type ConnectionStep}
 import genesis_prime/table/loader/store.{type Key}
 import genesis_prime/unit/exchange.{type Request}
+import genesis_prime/unit/registry as unit_registry
 import genesis_prime/wire_recording/recorder.{type WireRecorder}
 import genesis_prime/world_map/creature_registry
 import gleam/erlang/process.{type Pid}
@@ -87,6 +88,10 @@ fn world() -> server.World {
     map_tells: group_registry.new(label: "map_tells"),
     creature_supervisor: process.new_name("test_creature_supervisor"),
     creature_shutdown_ms: 1000,
+    units: unit_registry.new(),
+    unit_supervisor: process.new_name("test_unit_supervisor"),
+    unit_shutdown_ms: 1000,
+    unit_entry_deadline_ms: 60_000,
     idle_stop_ms: 60_000,
     sweep_ms: 10_000,
     spawns: spawn_support.key_without_spawns(),

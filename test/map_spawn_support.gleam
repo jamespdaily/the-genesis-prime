@@ -290,7 +290,8 @@ pub fn starts(
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(StartCreature(watch:, creature:)) -> Ok(#(watch, creature))
-      OwnEffect(step.Register(..))
+      OwnEffect(step.StartUnit(..))
+      | OwnEffect(step.Register(..))
       | OwnEffect(step.Unregister(..))
       | OwnEffect(Reply(..))
       | OwnEffect(Send(..))
@@ -323,6 +324,7 @@ pub fn timers(
       | OwnEffect(Reply(..))
       | OwnEffect(Send(..))
       | OwnEffect(StartCreature(..))
+      | OwnEffect(step.StartUnit(..))
       | OwnEffect(CancelServiceTimer(..))
       | step.Watch(..)
       | step.Unwatch(..)
@@ -342,6 +344,7 @@ pub fn sends(
       OwnEffect(step.Register(..))
       | OwnEffect(step.Unregister(..))
       | OwnEffect(StartCreature(..))
+      | OwnEffect(step.StartUnit(..))
       | OwnEffect(Reply(..))
       | OwnEffect(StartServiceTimer(..))
       | OwnEffect(CancelServiceTimer(..))

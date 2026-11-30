@@ -130,6 +130,7 @@ fn kinds_of(taken: QuietServiceStep(map_message.Outgoing)) -> List(String) {
       OwnEffect(step.StartCreature(..)) -> "StartCreature"
       step.Watch(..) -> "Watch"
       OwnEffect(Reply(..))
+      | OwnEffect(step.StartUnit(..))
       | OwnEffect(step.Unregister(..))
       | OwnEffect(Send(..))
       | OwnEffect(step.StartServiceTimer(..))

@@ -11,9 +11,12 @@
 ////  ├─ sessions: service shell + sessions rule, named    permanent
 ////  ├─ world supervisor (rest_for_one, 3 restarts in 10 s)  permanent
 ////  │    ├─ creature registry: OTP's pg scope, named      permanent
+////  │    ├─ unit registry: OTP's pg scope, named          permanent
 ////  │    ├─ Maps: the registry actor, named              permanent
 ////  │    ├─ creature supervisor: factory supervisor, named  permanent
 ////  │    │    └─ one creature per spawn a player sees in a map run: service shell + creature rule, unnamed  temporary
+////  │    ├─ unit supervisor: factory supervisor, named   permanent
+////  │    │    └─ one unit per stay: service shell + unit rule, unnamed  temporary
 ////  │    └─ map supervisor: factory supervisor, named     permanent
 ////  │         └─ one map per MapId: service shell + map rule, unnamed  temporary
 ////  ├─ login supervisor (one-for-one, 3 restarts in 10 s)  permanent
@@ -77,6 +80,14 @@
 ////   map supervisor, so its restart ends every map and every creature, and the
 ////   registry's, before them all, ends the same; a creature that fails to start
 ////   leaves its spawn empty for the run, with an error line.
+//// - **The units** (genesis_prime/unit/process, `unit/supervisor`, `unit/registry`): the
+////   unit supervisor starts one unit for each stay when a map's `StartUnit` is carried out; the
+////   unit registry before Maps finds it by its `Unit` address. A unit is temporary: one that
+////   ends is not restarted, and its host takes the end of its watch. The unit supervisor sits
+////   after the creature supervisor and before the map supervisor, so the restart of the unit
+////   registry, Maps or the creature supervisor ends every map and every unit, and the unit
+////   supervisor's ends every map; each host's connection survives (the game subtree is a
+////   sibling of the world's) and ends its player's stay with reason 8.
 //// - **The registry** (the `pg` scope) starts with no members, so no
 ////   connection could be found. It is the game subtree's first child under
 ////   `rest_for_one`, so its restart also restarts the game listener: every
@@ -113,6 +124,7 @@ import genesis_prime/content/creature_kind as content_creature_kind
 import genesis_prime/content/game_number as content_game_number
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/connection as game_connection
+import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/tell_route
 import genesis_prime/group_registry.{type Scope}
 import genesis_prime/hand_off
@@ -138,6 +150,10 @@ import genesis_prime/unit/exchange.{
   TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
   TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
 }
+import genesis_prime/unit/mail as unit_mail
+import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
+import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/wire_recording/recorder.{type WireRecorder}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry.{type CreatureRegistry}
@@ -230,6 +246,14 @@ pub type World {
     creature_supervisor: Name(creature_supervisor.CreatureSupervisor),
     /// How long a creature has to stop.
     creature_shutdown_ms: Int,
+    /// Where the units are found, made once with `unit_registry.new`.
+    units: UnitRegistry,
+    /// The unit supervisor, whose children are the units.
+    unit_supervisor: Name(unit_supervisor.UnitSupervisor),
+    /// How long a unit has to stop and give its last report.
+    unit_shutdown_ms: Int,
+    /// How long a unit that has not begun waits for its `Begin` before it stops.
+    unit_entry_deadline_ms: Int,
     /// How long a creature that no player sees keeps running, and how often
     /// each map looks for one: the idle stop and the sweep of the map's rule.
     idle_stop_ms: Int,
@@ -669,6 +693,7 @@ fn connection_reach(
     register: fn(group, member) { register_unit(registry:, group:, member:) },
     unregister: fn(group) { unregister_unit(registry:, group:) },
     start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
+    start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
   )
 }
 
@@ -770,14 +795,19 @@ fn world(
     reach: connection_reach(settings, fn(to, outgoing) {
       map_message(to:, outgoing:)
     }),
+    unit_rules: connection_state.unit_rules_of(settings: settings.game.settings),
+    players: settings.game.players,
+    unit_reach: service.watch_only(locate: locate(settings)),
   )
 }
 
-/// Adds the creature registry, Maps, the creature supervisor and the map
-/// supervisor to a `rest_for_one` supervisor, in that order: the registry's
-/// restart ends everything after it, Maps' ends the creatures and the maps, and
-/// the creature supervisor's ends the maps, so no map outlives the registry that
-/// knew its creatures. The maps and the creatures take their time from `time`.
+/// Adds the creature registry, the unit registry, Maps, the creature supervisor, the unit
+/// supervisor and the map supervisor to a `rest_for_one` supervisor, in that order: a
+/// registry's restart ends everything after it, Maps' ends the creatures, the units and the
+/// maps, and the creature supervisor's and the unit supervisor's end the maps, so no map
+/// outlives the registries that knew its creatures and units. A unit is started by the unit
+/// supervisor with the rule of its launch, no name, the player's script `players` gives for the
+/// launch's ordinal and `unit_reach`, the base reach of what a unit sends the host. The maps and the creatures take their time from `time`.
 /// A map is started by the map supervisor with the rule of its id and
 /// incarnation, the realm and game tables its players' units are built from, the
 /// spawns of its world, no name, and a reach that finds what it watches and
@@ -793,9 +823,13 @@ pub fn add_world(
   realm_id realm_id: Int,
   tables tables: table_store.Tables,
   reach reach: Reach(map_message.Outgoing),
+  unit_rules unit_rules: UnitRules,
+  players players: Players,
+  unit_reach unit_reach: Reach(unit_mail.Outgoing),
 ) -> supervisor.Builder {
   tree
   |> supervisor.add(creature_registry.supervised(world.creatures))
+  |> supervisor.add(unit_registry.supervised(world.units))
   |> supervisor.add(world_map_registry.supervised(
     name: world.maps,
     supervisor: world.map_supervisor,
@@ -806,6 +840,22 @@ pub fn add_world(
       shutdown_ms: world.creature_shutdown_ms,
       start: fn(start: creature_supervisor.CreatureProcessStart) {
         start_creature_process(world:, time:, reach:, start:)
+      },
+    ),
+  )
+  |> supervisor.add(
+    unit_supervisor.supervisor(
+      name: world.unit_supervisor,
+      shutdown_ms: world.unit_shutdown_ms,
+      start: fn(start: unit_supervisor.UnitProcessStart) {
+        start_unit_process(
+          world:,
+          time:,
+          unit_rules:,
+          players:,
+          reach: unit_reach,
+          start:,
+        )
       },
     ),
   )
@@ -903,7 +953,37 @@ fn map_reach(
         creature:,
       )
     },
+    start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
   )
+}
+
+/// Starts one unit as the unit supervisor asks: the unit's settings from the launch (a fault
+/// of the tables is `InitFailed`), the player's script for the launch's ordinal, and the shell
+/// of the unit's rule, which joins the unit's address in the registry as it starts. `time` is
+/// the services' own for a server without a recorded player, and the player's script's for a
+/// unit whose connection has one.
+fn start_unit_process(
+  world world: World,
+  time _time: service_shell.ServiceTime,
+  unit_rules _unit_rules: UnitRules,
+  players _players: Players,
+  reach reach: Reach(unit_mail.Outgoing),
+  start start: unit_supervisor.UnitProcessStart,
+) -> actor.StartResult(Subject(Call(unit_mail.Mail, unit_mail.Outgoing))) {
+  let _reach = unit_reach(world:, reach:, start:)
+  panic as "shape: the unit's shell started from unit_process.settings and rule, found at its address in the unit registry"
+}
+
+/// A unit's reach: the base reach's lookup of the host and its send to the host's connection
+/// (`Connection(link)`: its tells for the link and the character), the run of the unit's map
+/// by the pid the unit was started with and a send to it through `World.map_tells`'s way
+/// (`ToMap`), and a viewer's unit through the unit registry (`ToUnit`, as `Sent(SentByMove)`).
+fn unit_reach(
+  world _world: World,
+  reach _reach: Reach(unit_mail.Outgoing),
+  start _start: unit_supervisor.UnitProcessStart,
+) -> Reach(unit_mail.Outgoing) {
+  panic as "shape: the reach a unit's shell sends and watches by"
 }
 
 /// Starts one creature as the creature supervisor asks: the shell of its rule,
@@ -1033,6 +1113,7 @@ fn creature_reach(
     register: fn(_group, _member) { Nil },
     unregister: fn(_group) { Nil },
     start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
+    start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
   )
 }
 

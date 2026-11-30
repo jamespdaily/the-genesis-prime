@@ -43,6 +43,7 @@ pub fn step(
     | OwnEvent(Started)
     | OwnEvent(ServiceTimerFired(..))
     | OwnEvent(CreatureNotStarted(..))
+    | OwnEvent(step.UnitNotStarted(..))
     | OwnEvent(step.ServiceAnswered(..))
     | WatchEnded(..) -> [reported]
   }

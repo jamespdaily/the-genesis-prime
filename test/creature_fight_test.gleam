@@ -2647,6 +2647,7 @@ fn timers_cancelled(
     case effect {
       OwnEffect(step.CancelServiceTimer(timer:)) -> Ok(timer)
       OwnEffect(step.Register(..))
+      | OwnEffect(step.StartUnit(..))
       | OwnEffect(step.Unregister(..))
       | OwnEffect(step.Send(..))
       | OwnEffect(step.Reply(..))

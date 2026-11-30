@@ -167,6 +167,10 @@ pub type ServiceEvent(message, answer) {
   /// reason as the creature supervisor reported it, for the rule's log line. The
   /// watch was never opened, so no `WatchEnded` follows for it.
   CreatureNotStarted(watch: WatchId, reason: String)
+  /// The unit a `StartUnit` named under `watch` was not started: the reason as the unit
+  /// supervisor reported it, for the rule's log line. The watch was never opened, so no
+  /// `WatchEnded` follows for it. A rule that starts no unit never takes it.
+  UnitNotStarted(watch: WatchId, reason: String)
   /// Another process asked the process something; the rule answers it once,
   /// with `Reply`.
   Asked(caller: CallerId, message: message)
@@ -326,6 +330,14 @@ pub type ServiceEffect(outgoing) {
   /// as `WatchEnded`. A creature that does not start comes back as
   /// `CreatureNotStarted`, with no watch opened.
   StartCreature(watch: WatchId, creature: CreatureStart)
+  /// Start the unit of the player whose address is `address`, from `launch`, wait for it to be
+  /// running, then watch it under `watch` as `Unit(address)`, so the step's later effects (a
+  /// `Send` to its `Unit` address) find it and its end comes back as `WatchEnded`. A unit
+  /// that does not start comes back as `UnitNotStarted`, with no watch opened. `launch` is a
+  /// value of the rule's own `outgoing` type, which only the rule's `Reach.start_unit` reads:
+  /// the unit's start holds types of levels above this module's, so it cannot be named here
+  /// (genesis_prime/unit/start `UnitLaunch`).
+  StartUnit(watch: WatchId, address: UnitAddress, launch: outgoing)
   /// Start a timer. Its firing comes back as `ServiceTimerFired`, once.
   StartServiceTimer(timer: TimerId, after_ms: Int)
   /// Cancel a timer. A `ServiceTimerFired` for it already waiting is dropped.

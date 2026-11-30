@@ -136,21 +136,27 @@ pub type Settings {
 
 /// What the unit's rules read of the connection's settings.
 pub fn unit_rules(session session: Session) -> UnitRules {
+  unit_rules_of(settings: session.settings)
+}
+
+/// What the unit's rules read of the game's settings, which a unit that is a process of its own
+/// is started with.
+pub fn unit_rules_of(settings settings: Settings) -> UnitRules {
   UnitRules(
-    tables: session.settings.tables,
-    zone_welcomes: session.settings.zone_welcomes,
-    projector_landings: session.settings.projector_landings,
-    server_proxies: session.settings.server_proxies,
-    visibility: session.settings.visibility,
-    ask_deadline_ms: session.settings.ask_deadline_ms,
-    numbers: session.settings.numbers,
-    class_resources: session.settings.class_resources,
-    camp_countdown_ms: session.settings.game.camp_countdown_ms,
+    tables: settings.tables,
+    zone_welcomes: settings.zone_welcomes,
+    projector_landings: settings.projector_landings,
+    server_proxies: settings.server_proxies,
+    visibility: settings.visibility,
+    ask_deadline_ms: settings.ask_deadline_ms,
+    numbers: settings.numbers,
+    class_resources: settings.class_resources,
+    camp_countdown_ms: settings.game.camp_countdown_ms,
     use_targets: fn(view) {
       objective.use_targets(
         view:,
-        tables: session.settings.tables,
-        scripts: session.settings.script_rows,
+        tables: settings.tables,
+        scripts: settings.script_rows,
       )
     },
   )

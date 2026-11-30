@@ -113,8 +113,10 @@ pub fn step(
       claimed(state:, caller:, account:, connection:)
     OwnEvent(Told(..)) ->
       panic as "Sessions takes Started, Asked and Stopping only; nothing tells it"
-    OwnEvent(ServiceTimerFired(..)) | OwnEvent(CreatureNotStarted(..)) ->
-      panic as "Sessions starts no timer and no creature"
+    OwnEvent(ServiceTimerFired(..))
+    | OwnEvent(CreatureNotStarted(..))
+    | OwnEvent(step.UnitNotStarted(..)) ->
+      panic as "Sessions starts no timer, no creature and no unit"
     WatchEnded(watch:) -> ended(state:, watch:)
   }
 }

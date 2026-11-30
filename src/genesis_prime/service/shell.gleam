@@ -35,6 +35,10 @@
 ////   **Unwatch** drops the monitor and flushes its DOWN, and does nothing for an id not open.
 //// - **A restart** drops the process's watches and timers; a rule opens what it needs again.
 //// - **StartCreature** has `reach` start it and watches it; failure is `CreatureNotStarted`.
+//// - **StartUnit** is the same for a unit, watched as `Unit(address)`; failure is `UnitNotStarted`.
+//// - **A `TellStamped`** is a tell from a shell of the same player: the input's time is what
+////   the player's script gives for the stamp, as a connection shell's `caused` does
+////   (genesis_prime/connection/script).
 //// - **A timer** fires once as `ServiceTimerFired(id)` on `Settings.time`; repeated ids crash.
 //// - **`CancelServiceTimer`** cancels it: no firing follows, and a stale firing is dropped.
 //// - **An ask** (`EffectsThenAsk`): `directory`, wait, `ServiceAnswered`; at start, on `Begin`.
@@ -43,20 +47,23 @@ import genesis_prime/connection/script.{
   type Elapsed, type NodeClock, type Scheduler,
 }
 import genesis_prime/group_registry.{type Scope}
-import genesis_prime/service.{type Call, type Reach, type Sent, Call, TellCall}
+import genesis_prime/service.{
+  type Call, type Reach, type Sent, Call, TellCall, TellStamped,
+}
 import genesis_prime/step.{
   type Address, type Ask, type CreatureStart, type Effect, type Event, type Now,
   type Outcome, type ServiceEffect, type ServiceEvent, type ServiceRule,
   type TimerId, type WatchId, Asked, CallerId, CancelServiceTimer,
   CreatureNotStarted, Effects, EffectsThenAsk, Input, LogError, OwnEffect,
   OwnEvent, Register, Reply, Send, ServiceAnswered, ServiceTimerFired,
-  StartCreature, StartServiceTimer, Started, StoppedWaiting, Stopping, Told,
-  Unregister, WatchEnded,
+  StartCreature, StartServiceTimer, StartUnit, Started, StoppedWaiting, Stopping,
+  Told, UnitNotStarted, Unregister, WatchEnded,
 }
 import genesis_prime/step/asking.{type Kept}
 import genesis_prime/step/runtime.{Shutdown}
 import genesis_prime/step/timer as timer_book
 import genesis_prime/step/watch.{type Watches}
+import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
@@ -168,7 +175,7 @@ type Running(settings, state, request, message, answer, outgoing) {
     watches: Watches(Nil),
     timers: timer_book.Timers,
     elapsed: Subject(Elapsed),
-    unstarted: List(#(WatchId, String)),
+    unstarted: List(Unstarted),
     answers: Subject(#(Reference, answer)),
     kept: Kept,
     stopping: Option(Int),
@@ -179,6 +186,13 @@ type Running(settings, state, request, message, answer, outgoing) {
     starting: Bool,
     deferred: Option(Deferred(request)),
   )
+}
+
+/// A creature or a unit a step named that did not start, kept to be given to the rule once
+/// the step's effects are carried out.
+type Unstarted {
+  CreatureUnstarted(watch: WatchId, reason: String)
+  UnitUnstarted(watch: WatchId, reason: String)
 }
 
 /// The ask the `Started` step ended in, with the node's time for that input and the
@@ -367,6 +381,8 @@ fn handle(
         now: running.settings.time.clock(),
         event: OwnEvent(Told(message:)),
       ))
+    Called(TellStamped(..)) ->
+      panic as "a stamped tell is not taken yet: it takes the time the player's script gives the stamp"
     TimerElapsed(timer:, reference:) ->
       case timer_book.fired(timers: running.timers, timer:, reference:) {
         Ok(timers) ->
@@ -449,11 +465,17 @@ fn settled(
   running running: Running(settings, state, request, message, answer, outgoing),
 ) -> Running(settings, state, request, message, answer, outgoing) {
   case running.unstarted {
-    [#(watch, reason), ..later] ->
+    [CreatureUnstarted(watch:, reason:), ..later] ->
       take(
         running: Running(..running, unstarted: later),
         now: running.settings.time.clock(),
         event: OwnEvent(CreatureNotStarted(watch:, reason:)),
+      )
+    [UnitUnstarted(watch:, reason:), ..later] ->
+      take(
+        running: Running(..running, unstarted: later),
+        now: running.settings.time.clock(),
+        event: OwnEvent(UnitNotStarted(watch:, reason:)),
       )
     [] ->
       case watch.next_unheld_end(running.watches), running.stopping {
@@ -621,6 +643,12 @@ fn carry(
             effects: later,
             ending:,
           )
+        OwnEffect(StartUnit(watch:, address:, launch:)) ->
+          carry(
+            running: start_unit(running:, watch:, address:, launch:),
+            effects: later,
+            ending:,
+          )
         step.Watch(watch:, target:) ->
           carry(
             running: open_watch(running:, watch:, target:),
@@ -697,10 +725,25 @@ fn start_creature(
       Running(
         ..running,
         unstarted: list.append(running.unstarted, [
-          #(watch, service.describe_start_child_error(error)),
+          CreatureUnstarted(
+            watch:,
+            reason: service.describe_start_child_error(error),
+          ),
         ]),
       )
   }
+}
+
+/// Starts the unit through the settings' `reach` and watches it as `Unit(address)` under the
+/// rule's watch when it runs; one that did not start is kept to be given to the rule as
+/// `UnitNotStarted` once the step's effects are carried out, as a creature's is.
+fn start_unit(
+  running _running: Running(settings, state, request, message, answer, outgoing),
+  watch _watch: WatchId,
+  address _address: UnitAddress,
+  launch _launch: outgoing,
+) -> Running(settings, state, request, message, answer, outgoing) {
+  panic as "the unit's start is not carried out yet: it is a creature's start for a unit"
 }
 
 /// Monitors the process at the address under the watch's id.

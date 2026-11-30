@@ -58,6 +58,7 @@ import genesis_prime/step/runtime
 import genesis_prime/store/worker
 import genesis_prime/table/loader/server_table
 import genesis_prime/table/loader/store
+import genesis_prime/unit/registry as unit_registry
 import genesis_prime/world_map/creature_registry
 import gleam/erlang/application as erlang_application
 import gleam/erlang/atom.{type Atom}
@@ -402,6 +403,12 @@ fn world(spawns: store.Key) -> server.World {
     map_tells: group_registry.new(label: "map_tells"),
     creature_supervisor: process.new_name("creature_supervisor"),
     creature_shutdown_ms: 5000,
+    units: unit_registry.new(),
+    unit_supervisor: process.new_name("unit_supervisor"),
+    unit_shutdown_ms: 5000,
+    // The server's choice, a guess: a unit that has not begun this long after its start holds
+    // writes for a character that is not coming.
+    unit_entry_deadline_ms: 10_000,
     idle_stop_ms: 60_000,
     sweep_ms: 10_000,
     spawns:,

@@ -80,6 +80,20 @@ pub fn take(
   failed(after: next, outs:)
 }
 
+/// What the unit does after each input it has taken and has not stopped on (the Design of
+/// #1483, D7), in this order: the casts whose persistence stopped holding end
+/// (`casting.persisted`), each creature is told what the casts now hold on it
+/// (`casting.creatures_settled`, with the cast state it compared kept), and the sight is
+/// rechecked (`visibility_check.checked`). The host's `input_settled` runs the same leaves until
+/// the unit is a process; its own function and the unit's own are one.
+pub fn settled(
+  state _state: unit_state.State,
+  rules _rules: UnitRules,
+  now _now: Now,
+) -> #(unit_state.State, List(Out)) {
+  panic as "shape: the after leaves of the host's input_settled"
+}
+
 /// What the unit does with `input`, before an `End` is turned into its last message.
 fn decided(
   state state: unit_state.State,
@@ -179,7 +193,7 @@ fn dropped(state state: unit_state.State) -> #(unit_state.State, List(Out)) {
 /// What the unit made, with an `End` of a leaf turned into the unit's last message: what came
 /// before the `End` stands and the unit stops. A unit that has not begun logs the error instead
 /// and sends no message.
-fn failed(
+pub fn failed(
   after after: unit_state.State,
   outs outs: List(Out),
 ) -> #(unit_state.State, List(Out)) {

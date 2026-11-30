@@ -150,6 +150,7 @@ fn settle(
           retired,
         )
         OwnEffect(step.Register(..))
+        | OwnEffect(step.StartUnit(..))
         | OwnEffect(step.Unregister(..))
         | OwnEffect(StartCreature(..))
         | OwnEffect(Send(..))

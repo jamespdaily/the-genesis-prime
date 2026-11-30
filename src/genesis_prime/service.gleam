@@ -12,7 +12,7 @@
 //// the names it started its processes with, and its shells use them, so no
 //// rule holds a process id.
 
-import genesis_prime/step.{type Address, type CreatureStart}
+import genesis_prime/step.{type Address, type CreatureStart, type Now}
 import genesis_prime/step/runtime
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/otp/actor
@@ -28,6 +28,11 @@ import gleam/result
 pub type Call(message, answer) {
   Call(message: message, reply: fn(answer) -> Nil)
   TellCall(message: message)
+  /// A tell from a shell of the same player (the unit's host, genesis_prime/unit/mail): it
+  /// carries the time of the input the sender was taking when it sent it, and the receiving
+  /// shell takes that time for its own input (`ServiceTime`'s `caused`). A tell from any
+  /// other process is a `TellCall`.
+  TellStamped(message: message, stamp: Now)
 }
 
 /// Where an asker's request went, so the asker knows what to watch and what
@@ -92,11 +97,15 @@ pub type Reach(outgoing) {
     /// is running and found by its `Creature` address, or says why it did not
     /// start, as the creature supervisor reported it.
     start_creature: fn(CreatureStart) -> Result(Nil, StartChildError),
+    /// Starts the unit a rule's `StartUnit` names from its `launch` (a value of the rule's
+    /// `outgoing` type) and returns once it is running and found by its `Unit` address, or
+    /// says why it did not start, as the unit supervisor reported it.
+    start_unit: fn(outgoing) -> Result(Nil, StartChildError),
   )
 }
 
 /// A reach for a service that only watches: every send finds no process, so
-/// the message is dropped, and no creature starts.
+/// the message is dropped, and no creature or unit starts.
 pub fn watch_only(locate locate: Locate) -> Reach(outgoing) {
   Reach(
     locate:,
@@ -104,6 +113,7 @@ pub fn watch_only(locate locate: Locate) -> Reach(outgoing) {
     register: fn(_group, _member) { Nil },
     unregister: fn(_group) { Nil },
     start_creature: fn(_creature) { Error(SupervisorNotRunning) },
+    start_unit: fn(_launch) { Error(SupervisorNotRunning) },
   )
 }
 

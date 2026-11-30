@@ -24,6 +24,7 @@ import character_tables
 import driven_time
 import event_wait
 import genesis_prime/connection/registry.{type Registry}
+import genesis_prime/connection/script
 import genesis_prime/group_registry
 import genesis_prime/map/message as map_message
 import genesis_prime/server
@@ -31,6 +32,7 @@ import genesis_prime/service
 import genesis_prime/service/shell.{type ServiceTime} as service_shell
 import genesis_prime/step.{type Address, Connection, ConnectionId}
 import genesis_prime/store.{type Character}
+import genesis_prime/unit/registry as unit_registry
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/map_id.{type MapId, MapId}
 import genesis_prime/world_map/registry.{type MapProcess} as world_map_registry
@@ -44,6 +46,7 @@ import open_wait
 import owned_test
 import place_support
 import spawn_support
+import world_entry_support
 
 /// The world supervisor as the server builds it, with the names it was built
 /// with, a registry the maps find their players' connections in, and, when the
@@ -90,6 +93,10 @@ fn start_world_on(
       map_tells: group_registry.new(label: "map_tells"),
       creature_supervisor: process.new_name("creature_supervisor"),
       creature_shutdown_ms: 1000,
+      units: unit_registry.new(),
+      unit_supervisor: process.new_name("unit_supervisor"),
+      unit_shutdown_ms: 1000,
+      unit_entry_deadline_ms: 60_000,
       idle_stop_ms: 60_000,
       sweep_ms: 10_000,
       spawns: spawn_support.key_without_spawns(),
@@ -106,6 +113,9 @@ fn start_world_on(
       realm_id: 1,
       tables: character_tables.shared(),
       reach: service.watch_only(locate: locate(scope, _)),
+      unit_rules: world_entry_support.unit_rules(),
+      players: script.operating_system_player,
+      unit_reach: service.watch_only(locate: locate(scope, _)),
     )
     |> supervisor.start
     as "the world tree started"
