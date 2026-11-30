@@ -13,9 +13,7 @@
 
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/strike
-import genesis_prime/game/tell_route
 import genesis_prime/map/message as map_message
 import genesis_prime/message/movement_mode
 import genesis_prime/message/relayed_movement
@@ -872,22 +870,9 @@ fn c_tells_t_a_move(
   address address: unit_address.UnitAddress,
   move move: move_stamp.Move,
 ) -> scene.Scene {
-  let assert Ok(message) =
-    tell_route.told_to_a_connection(
-      to: step.Unit(address),
-      request: connection_exchange.AskGame(exchange.TellMove(move:)),
-    )
-    as "a move is a tell to a connection"
   scene.Scene(
     ..scene,
-    mail: list.append(scene.mail, [
-      order_explorer.Mail(
-        to: scene.ConnectionProcess(2),
-        from: scene.FromConnection(1),
-        input: scene.ToConnection(step.OwnEvent(step.Woken(message))),
-        name: "tell of 1 to 2: TellMove",
-      ),
-    ]),
+    mail: list.append(scene.mail, [scene.move_mail(from: 1, address:, move:)]),
   )
 }
 

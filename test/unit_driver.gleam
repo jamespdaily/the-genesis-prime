@@ -132,17 +132,20 @@ type Answered {
   Answered(joined: map_message.Outgoing, join: Join)
 }
 
-/// The connection's step on `input`, with the unit beside it.
+/// The connection's step on `input`, with the unit beside it. `default_rules` makes the rules
+/// of a test that set none (`use_rules`); it is a function because building a test's rules
+/// reads whole tables, which a step must not do each time.
 pub fn step(
   state state: game_connection.State,
-  default_rules default_rules: UnitRules,
+  default_rules default_rules: fn() -> UnitRules,
   input input: Input(ConnectionEvent(Message, Answer)),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let rules = case recall_dynamic("the rules the units are started with") {
     Ok(rules) -> uncoerce(rules)
     Error(Nil) -> {
-      use_rules(rules: default_rules)
-      default_rules
+      let rules = default_rules()
+      use_rules(rules:)
+      rules
     }
   }
   let held = recall(state)

@@ -236,7 +236,7 @@ pub fn step(
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   unit_driver.step(
     state:,
-    default_rules: connection_state.unit_rules_of(settings: settings()),
+    default_rules: fn() { connection_state.unit_rules_of(settings: settings()) },
     input:,
   )
 }

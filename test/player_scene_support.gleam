@@ -49,6 +49,7 @@ import genesis_prime/message/spell_go
 import genesis_prime/message/spell_started
 import genesis_prime/message/spell_targets_removed
 import genesis_prime/server
+import genesis_prime/shared/move_stamp
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{
   type ConnectionEvent, type Event, type ServiceEvent, type TimerId, CallerId,
@@ -610,6 +611,25 @@ fn ask_name(message message: map_message.Message) -> String {
   }
 }
 
+/// The mail of the connection `from`'s move, told to the unit at `address`: a send to the
+/// connection that holds that unit, in the queue of `from`'s tells to it.
+pub fn move_mail(
+  from from: Int,
+  address address: unit_address.UnitAddress,
+  move move: move_stamp.Move,
+) -> Mail {
+  let to = unit_address.rank(address:)
+  order_explorer.Mail(
+    to: ConnectionProcess(to),
+    from: FromConnection(from),
+    input: ToConnection(connection_support.for_unit(
+      address:,
+      sent: exchange.SentByMove(move:),
+    )),
+    name: "tell of " <> int_name(from) <> " to " <> int_name(to) <> ": TellMove",
+  )
+}
+
 fn tells_of_the_connection(
   connection connection: Int,
   taken taken: step.ConnectionStep(exchange.Request),
@@ -650,20 +670,7 @@ fn tells_of_the_connection(
       OwnEffect(step.Tell(
         to: step.Unit(address),
         request: connection_exchange.AskGame(exchange.TellMove(move:)),
-      )) ->
-        Ok(order_explorer.Mail(
-          to: ConnectionProcess(unit_address.rank(address:)),
-          from: FromConnection(connection),
-          input: ToConnection(connection_support.for_unit(
-            address:,
-            sent: exchange.SentByMove(move:),
-          )),
-          name: "tell of "
-            <> int_name(connection)
-            <> " to "
-            <> int_name(unit_address.rank(address:))
-            <> ": TellMove",
-        ))
+      )) -> Ok(move_mail(from: connection, address:, move:))
       OwnEffect(_)
       | step.Watch(..)
       | step.Unwatch(..)
