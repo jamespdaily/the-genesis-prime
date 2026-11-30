@@ -21,7 +21,7 @@ import client_tables
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/message/player_character_state.{type PlayerCharacterState}
 import genesis_prime/message/reputation_list.{ReputationList}
-import genesis_prime/store.{type Character}
+import genesis_prime/store.{type Character, HeldCurrency}
 import genesis_prime/table/loader/store as table_store
 import gleam/bit_array
 import gleam/int
@@ -192,4 +192,22 @@ pub fn the_costume_key_set_and_action_set_are_the_clients_start_values_and_every
     assert state.matching_map_mask == 0
       as "opcode.0x25e.safe_body: every other value is 0"
   })
+}
+
+pub fn an_entry_writes_each_held_currency_in_its_types_slot_of_0x25e_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let character =
+    world_entry_support.character(class: 1, faction: 166, level: 1)
+  let #(effects, _) =
+    world_entry_support.entry_at(
+      tables: character_tables.shared(),
+      character:,
+      items: world_entry_support.novice_items(character:),
+      quests: [],
+      currencies: [HeldCurrency(1, 933), HeldCurrency(3, 7)],
+      now: world_entry_support.now(),
+    )
+  assert state_of(frames: world_entry_support.frames_of(effects:)).currencies
+    == <<933:little-size(64), 0:size(64), 7:little-size(64), 0:size(768)>>
+    as "opcode.0x25e: 15 amounts of 64 bits, little-endian, currency types 1 to 15 in order, credits (type 1) first"
 }

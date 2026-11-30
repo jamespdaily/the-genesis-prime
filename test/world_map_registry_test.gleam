@@ -517,6 +517,65 @@ pub fn a_find_that_maps_does_not_answer_by_its_deadline_is_no_reply_and_not_not_
     as "the find whose deadline had passed asked Maps nothing"
 }
 
+pub fn a_find_that_maps_takes_and_ends_before_answering_is_no_reply_in_time_at_the_deadline_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(answer, deadline_ms, returned_ms) =
+    taken_and_ended(tries_left: asking_tries)
+  assert answer == Ok(service.NoReplyInTime)
+    as "Maps took the find and ended with no answer: the ask is not NotRunning, which would let a live map keep a stale unit"
+  assert returned_ms >= deadline_ms
+    as "the ask waited to its deadline: Maps ending is no answer, and the ask holds no monitor of Maps"
+}
+
+/// An ask of a run, with a deadline `unanswered_ms` ahead, of a fresh stand-in Maps
+/// that takes the find and ends: its answer, its deadline and when it returned. A try
+/// whose deadline passed before the find was sent shows nothing about a Maps that
+/// took it, so it is taken again with a fresh stand-in, as `find_left_unanswered`
+/// does; a machine that stalls longer than the deadline on every try fails.
+fn taken_and_ended(
+  tries_left tries_left: Int,
+) -> #(Result(service.Sent, Nil), Int, Int) {
+  let stand_in = process.new_name("stand_in_maps")
+  let took = process.new_subject()
+  let registered = process.new_subject()
+  let stand_in_pid =
+    process.spawn_unlinked(fn() {
+      let assert Ok(Nil) = process.register(process.self(), stand_in)
+        as "the stand-in holds the name Maps would"
+      process.send(registered, Nil)
+      let taken =
+        process.new_selector()
+        |> process.select_other(fn(_) { Nil })
+        |> process.selector_receive_forever
+      process.send(took, taken)
+    })
+  let Nil =
+    open_wait.received(
+      from: registered,
+      what: "the stand-in Maps to hold its name",
+    )
+  let deadline_ms = ask_support.monotonic_ms() + unanswered_ms
+  let answer =
+    world_map_registry.ask_run(
+      stand_in,
+      ship,
+      incarnation: 1,
+      message: join_message(7),
+      deadline_ms:,
+      reply: fn(_) { Nil },
+    )
+  let returned_ms = ask_support.monotonic_ms()
+  case process.receive(took, within: unanswered_ms), tries_left > 1 {
+    Ok(Nil), _ -> #(answer, deadline_ms, returned_ms)
+    Error(Nil), True -> {
+      process.kill(stand_in_pid)
+      taken_and_ended(tries_left: tries_left - 1)
+    }
+    Error(Nil), False ->
+      panic as "the stand-in Maps never took the find: every try's deadline passed before the ask sent it"
+  }
+}
+
 pub fn an_ask_of_a_run_that_is_not_the_running_one_or_of_a_map_not_running_is_not_running_and_starts_no_map_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
