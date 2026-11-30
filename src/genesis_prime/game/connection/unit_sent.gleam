@@ -69,7 +69,13 @@ pub fn taken(
         exchange.Event(event:) ->
           connection_casting.ally_event_taken(entered:, rules:, now:, event:)
       }
-    exchange.SentByKill(..) -> #(entered, [])
+    exchange.SentByKill(credit:) -> #(entered, [
+      out.ToCharacter(message: character_message.Event(
+        from: entered.address,
+        facts: unit_state.event_facts_of(entered:, tables: rules.tables, now:),
+        event: character_message.Killed(credit:),
+      )),
+    ])
   }
 }
 

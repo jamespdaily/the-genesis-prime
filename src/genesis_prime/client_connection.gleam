@@ -473,6 +473,9 @@ pub fn drive(
   flow flow: Flow(session, item, error, state),
   carried carried: List(Effect(ConnectionEffect(Request))),
 ) -> #(state, ConnectionStep(Request)) {
+  use <- bool.lazy_guard(when: flow.asking(session), return: fn() {
+    #(flow.connected(session), Effects(list.reverse(carried)))
+  })
   case flow.take(flow.pending(session)) {
     Error(error) ->
       settle(handled: flow.refused(session, error), flow:, carried:)

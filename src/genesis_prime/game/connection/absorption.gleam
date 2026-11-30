@@ -23,7 +23,7 @@
 //// - **A pool that moves nothing** (a dead player, an amount of 0, an end for a source not
 ////   held) writes nothing (genesis_prime/game/player_life).
 //// - **A player not held in the world** (a save, a leave) takes no pool: the host runs the
-////   rule on the unit it holds (genesis_prime/game/connection/unit_host `stepped`).
+////   rule on the unit it holds (the host's `unit_taken`).
 
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/player_life

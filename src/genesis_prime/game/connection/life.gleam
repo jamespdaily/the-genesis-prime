@@ -429,6 +429,15 @@ fn leaving_for_the_holocrypt(
       world_id: start_place.world_id(movement.place(entered.movement)),
     )
     |> result.unwrap(entered.entered_at)
-  let _ = place
-  #(entered, before)
+  #(
+    entered,
+    list.append(before, [
+      out.ToCharacter(message: character_message.MapChange(
+        from: entered.address,
+        place:,
+        health: None,
+        told: None,
+      )),
+    ]),
+  )
 }

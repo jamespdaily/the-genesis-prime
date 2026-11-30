@@ -71,7 +71,8 @@ pub fn fired(
       let #(entered, fired) = connection_casting.raised(entered:, rules:, now:)
       #(entered, list.append(written, fired))
     }
-    message.RegenerationTimer(..) -> #(entered, [])
-    message.DeparturesTimer -> #(entered, [])
+    message.RegenerationTimer(timer:) ->
+      connection_life.regeneration_due(entered:, rules:, now:, timer:)
+    message.DeparturesTimer -> connection_departures.due(entered:, paused:)
   }
 }
