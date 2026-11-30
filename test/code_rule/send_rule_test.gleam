@@ -576,6 +576,26 @@ pub fn a_merged_rule_refuses_every_breach_its_old_rules_refused_test() -> Nil {
   })
 }
 
+/// `AskGame` wraps each of the game's asks by position or by its label
+/// (`connection/exchange.gleam`); both forms are read.
+pub fn a_labelled_ask_game_is_read_like_an_unlabelled_one_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  let file =
+    planted.file(path: game_directory <> "/connection/casting.gleam", lines: [
+      "fn unlabelled() {",
+      "  OwnEffect(step.Tell(to: step.Connection(c), request: AskGame(exchange.TellCreature(a, b, c, d, e))))",
+      "}",
+      "",
+      "fn labelled() {",
+      "  OwnEffect(step.Tell(to: step.Connection(c), request: AskGame(ask: exchange.TellCreature(a, b, c, d, e))))",
+      "}",
+    ])
+  assert send_rule.breaches(rule: CreatureTold, file:)
+    == expected_breaches(Case(CreatureTold, file, at([2, 6]), ""))
+    as "a creature tell to a connection is a breach, wrapped with the label or without"
+}
+
 pub fn no_file_breaks_a_row_of_the_send_rule_test() -> Nil {
   use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")

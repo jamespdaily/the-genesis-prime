@@ -536,9 +536,9 @@ pub type Rule {
   RootImports(rows: List(Row))
   /// A module is under `genesis_prime/shared/` exactly when its row says shared.
   SharedFolder(rows: List(Row))
-  /// A message module holds the inbox types and no function; `types` are the ones it must
+  /// The message module at `path` holds types and no function; `types` are the ones it must
   /// define.
-  MessageModule(types: List(String))
+  MessageModule(path: String, types: List(String))
   /// No file names `UnitRef`: a quest remembers an object by its spawn, because a unit of a
   /// map run names an object only until the map restarts.
   UnitRef
@@ -662,6 +662,12 @@ pub fn messages_of_the_unit_and_the_character() -> List(Int) {
   |> list.sort(int.compare)
 }
 
+/// The path of each message module a level's contract lists.
+fn contract_paths() -> List(String) {
+  list.flat_map(all_levels(), contract)
+  |> list.map(fn(module) { "src/" <> module <> ".gleam" })
+}
+
 /// Every row of the table, with the data the rows read from the repository.
 pub fn rules() -> List(Rule) {
   let rows = parse_rows(source.read(list_path))
@@ -676,7 +682,13 @@ pub fn rules() -> List(Rule) {
       RootImports(rows:),
       SharedFolder(rows:),
     ],
-    [MessageModule(types: map_message_types), UnitRef, QuestLogImport(rows:)],
+    list.map(contract_paths(), fn(path) {
+      MessageModule(path:, types: case path == map_message_path {
+        True -> map_message_types
+        False -> []
+      })
+    }),
+    [UnitRef, QuestLogImport(rows:)],
     [QuestViewBuilder, ServiceAskers, CharacterIdMakers],
     [
       SenderNamed(
@@ -705,7 +717,7 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
   case rule {
     LevelTable(..) | LevelImports(..) | RootImports(..) | SharedFolder(..) ->
       repository.sources(under: ["src"])
-    MessageModule(..) -> [read_file(map_message_path)]
+    MessageModule(path:, ..) -> [read_file(path)]
     UnitRef | ServiceAskers -> repository.sources(under: ["src"])
     QuestLogImport(..) -> repository.sources(under: ["src"])
     QuestViewBuilder -> repository.sources(under: ["src", "dev", "test"])
@@ -763,7 +775,7 @@ fn file_breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
   case rule {
     LevelTable(..) | LevelImports(..) | RootImports(..) | SharedFolder(..) ->
       breaches(rule:, files: [file])
-    MessageModule(types:) -> message_module_breaches(file:, types:)
+    MessageModule(types:, ..) -> message_module_breaches(file:, types:)
     SenderNamed(type_name:, field:, field_type:) ->
       sender_breaches(file:, type_name:, field:, field_type:)
     UnitRef ->
@@ -810,8 +822,8 @@ fn file_breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
 
 // ── The message module ──────────────────────────────────────────────────────
 
-/// A breach for each function of the file, at the function's line, and for each of the
-/// `types` that the file does not define, at line 1.
+/// A breach for each function and each constant of the file, at its line, and for each
+/// of the `types` that the file does not define, at line 1.
 fn message_module_breaches(
   file file: SourceFile,
   types types: List(String),
@@ -827,6 +839,20 @@ fn message_module_breaches(
           byte_offset: definition.definition.location.start,
         ),
         rule: "a message module holds no function, and "
+          <> definition.definition.name
+          <> " is one",
+      )
+    })
+  let constants =
+    module.constants
+    |> list.map(fn(definition) {
+      Breach(
+        path: file.path,
+        line: syntax.line_of(
+          text: file.text,
+          byte_offset: definition.definition.location.start,
+        ),
+        rule: "a message module holds no constant, and "
           <> definition.definition.name
           <> " is one",
       )
@@ -847,7 +873,7 @@ fn message_module_breaches(
     })
   list.append(
     missing,
-    list.sort(functions, fn(first, second) {
+    list.sort(list.append(functions, constants), fn(first, second) {
       int.compare(first.line, second.line)
     }),
   )

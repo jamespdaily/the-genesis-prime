@@ -100,6 +100,7 @@ import genesis_prime/shared/place_save
 import genesis_prime/shared/player_faction
 import genesis_prime/shared/prerequisite.{Factions}
 import genesis_prime/shared/reward_property
+import genesis_prime/shared/spawn
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
 import genesis_prime/shared/top_zone
@@ -184,10 +185,6 @@ pub type Out {
   /// The server began stopping while the periodic save was out: the player goes on in the world
   /// and takes no more of this step, and the stop that follows saves. It ends the step.
   WaitsForTheStop
-  /// A `!summon` the map did not start: the host writes the one system line "not summoned:"
-  /// and the reason (the words of a map's refusal are the map's, which the rule cannot read).
-  /// A summon the map started writes nothing: the creature's own 0x262 is the answer.
-  NotSummoned(because: SummonRefusal)
   /// The character's ask of the player's map (`Summon`, `Leave`): the host sends it to the map
   /// and incarnation of the unit and waits for the answer, which is the next message
   /// (`Answered`). It ends the step.
@@ -219,14 +216,6 @@ pub type Out {
   /// own code never sends, or the server's own state broken. The player's place is saved as in
   /// the world. It ends the step.
   Breaks(text: String)
-}
-
-/// Why a `!summon` started no creature.
-pub type SummonRefusal {
-  /// The map refused it.
-  MapRefused(reason: map_message.NotSummoned)
-  /// The map gave no answer: `text` says why (it was not running, ended, or was too slow).
-  MapUnanswered(text: String)
 }
 
 /// One message in, the new state and what to carry out, in order. While a leave is out, every
@@ -527,9 +516,7 @@ fn answered(
           read(state:, rules:, now:, kind:, answer:)
         character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
         character_ask.NoMapHolds -> left_answered(state:)
-        character_ask.NotAnswered(text:) -> #(state, [
-          NotSummoned(because: MapUnanswered(text:)),
-        ])
+        character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.WarnsAndGoesOn(..) as next
         | character_ask.Lost(..) as next
         | character_ask.Unanswered(..) as next
@@ -633,6 +620,25 @@ fn read(
   }
 }
 
+/// A `!summon` that started no creature: one system line "not summoned: " and the reason, the
+/// character's own frame, so it waits for a pending level and is written after the 0x1c2 that
+/// answered the `!summon` line. A summon the map started writes nothing: the creature's own
+/// 0x262 is the answer.
+fn not_summoned(state state: State, text text: String) -> #(State, List(Out)) {
+  writing(state:, frames: [
+    chat.system_line_frame(text: "not summoned: " <> text),
+  ])
+}
+
+/// Why the map refused a summon, in words for the player.
+fn not_summoned_text(reason reason: map_message.NotSummoned) -> String {
+  case reason {
+    map_message.NoPlayerHere -> "the player is not in the map"
+    map_message.CreatureRefused(refusal:) -> spawn.describe_refusal(refusal:)
+    map_message.CreatureNotStarted(..) -> "the creature did not start"
+  }
+}
+
 /// The map's answer that is the ask's own, read by the rule of its kind: a summon's is one
 /// system line, a leave's is `left_answered`.
 fn read_map(
@@ -644,9 +650,8 @@ fn read_map(
     character_ask.LeavingMap(..) -> left_answered(state:)
     character_ask.Summoning(..) ->
       case answer {
-        map_message.NotSummoned(reason:) -> #(state, [
-          NotSummoned(because: MapRefused(reason:)),
-        ])
+        map_message.NotSummoned(reason:) ->
+          not_summoned(state:, text: not_summoned_text(reason:))
         map_message.Summoned(..) -> #(state, [])
         map_message.Joined(..)
         | map_message.NotJoined(..)

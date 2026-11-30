@@ -18,16 +18,14 @@
 ////   tables allow, with the setting on, is answered by the chat's 0x1c2 and
 ////   handed back as `Command` for genesis_prime/game/connection/dev_command to
 ////   run. A `!summon` is the character's own ask of the player's map
-////   (`character_rule`), whose refusal is written by `not_summoned_text`'s words.
+////   (`character_rule`), whose refusal the character writes as its own frame.
 
 import genesis_prime/connection/exchange.{AskGame} as _
 import genesis_prime/game/chat
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/dev_command
 import genesis_prime/game/start_place
-import genesis_prime/map/message as map_message
 import genesis_prime/shared/chat_channel
-import genesis_prime/shared/spawn
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, LogWarning, OwnEffect, Unwatch, Watch,
 }
@@ -62,15 +60,6 @@ pub type Taken {
     health: Option(Int),
     told: Option(String),
   )
-}
-
-/// Why the map refused a summon, in words for the player.
-pub fn not_summoned_text(reason reason: map_message.NotSummoned) -> String {
-  case reason {
-    map_message.NoPlayerHere -> "the player is not in the map"
-    map_message.CreatureRefused(refusal:) -> spawn.describe_refusal(refusal:)
-    map_message.CreatureNotStarted(..) -> "the creature did not start"
-  }
 }
 
 /// The connection's effects for what the chat decided, in order, and the session
