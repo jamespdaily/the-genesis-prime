@@ -15,13 +15,14 @@
 //// - The kind of a message is the name of its variant, which the probe reads from the
 ////   first element of its tuple (`load_moves_ffi`).
 
+import genesis_prime/load_sample
 import genesis_prime/load_step
 import gleam/dict
 import gleam/erlang/process.{type Pid}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{None, Some}
 import gleam/order
 import gleam/result
 import gleam/string
@@ -251,7 +252,8 @@ pub type Mailboxes {
 
 /// What the samples show: the age in ms of the message at the head of each mailbox with a
 /// queue, the mailboxes that were over the cap and so unread, and for each sample the
-/// longest queue of any mailbox (the sum of them and how many samples there are, for the mean).
+/// longest queue of any mailbox (the sum of them and how many samples there are, for the mean),
+/// and the fewest processes the finder found in a sample (0 for no sample).
 pub type Ages {
   Ages(
     ages_ms: List(Int),
@@ -263,14 +265,13 @@ pub type Ages {
   )
 }
 
-/// The finder of the connections of a Ranch listener; a listener that is not running has
-/// none.
+/// The finder of the connections of a Ranch listener; a listener that is not running raises,
+/// and the sampler's stop raises it again (`stop_mailboxes`).
 pub fn connections(listener listener: process.Name(Nil)) -> Finder {
-  Finder(kind: "connection", find: fn() { connections_of(listener) })
+  Finder(kind: "connection", find: fn() {
+    load_sample.connection_processes(listener:)
+  })
 }
-
-@external(erlang, "load_wait_ffi", "connections")
-fn connections_of(listener: process.Name(Nil)) -> List(Pid)
 
 /// A message of a mailbox as an earlier sample saw it: its hash and the sample it was first
 /// seen in.
@@ -324,7 +325,13 @@ pub fn ages(mailboxes mailboxes: Mailboxes) -> Ages {
     longest_queue: longest,
     queue_sum: sum,
     samples: list.length(mailboxes.samples),
-    fewest_found: 0,
+    fewest_found: list.fold(mailboxes.samples, None, fn(fewest, sample) {
+      case fewest {
+        None -> Some(sample.found)
+        Some(fewest) -> Some(int.min(fewest, sample.found))
+      }
+    })
+      |> option.unwrap(0),
   )
 }
 
@@ -465,7 +472,8 @@ pub fn start_mailboxes(finder finder: Finder, read_cap read_cap: Int) -> Nil {
   start_sampler(finder.find, sample_every_ms, read_cap)
 }
 
-/// Stops the sampler and gives its samples, named for the kind of process `finder` found.
+/// Stops the sampler and gives its samples, named for the kind of process `finder` found. A
+/// sampler whose finder failed raises that failure here.
 pub fn stop_mailboxes(finder finder: Finder) -> Mailboxes {
   Mailboxes(kind: finder.kind, samples: stop_sampler())
 }

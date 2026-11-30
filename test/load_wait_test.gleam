@@ -460,7 +460,7 @@ pub fn a_sampler_whose_finder_fails_fails_the_stop_with_the_finders_cause_and_do
     as "and the failure carries the finder's cause"
 }
 
-pub fn a_sample_records_how_many_processes_the_finder_found_and_lists_only_those_with_a_queue_test() -> Nil {
+pub fn the_connection_finder_reads_the_game_listeners_connections_and_a_sample_names_the_kind_it_read_test() -> Nil {
   use <- owned_test.run(30_000)
   // The finder lists two processes: one holds two messages that nothing takes, the other none.
   let done = process.new_subject()

@@ -12,6 +12,7 @@
 //// - The lock is taken on a pool of the caller's own, never the server's: a statement that waits
 ////   is a connection of the server's pool held, and the holder must not be one of them.
 
+import exception
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/string
@@ -27,13 +28,15 @@ pub fn expect(result result: Result(a, error), what what: String) -> a {
 }
 
 /// Locks the rows of the characters `character_ids` in one transaction on `pool` and returns,
-/// once the lock is held, the function that releases it.
+/// once the lock is held, the function that releases it, which returns when the transaction has
+/// ended. The holder is watched: if it ends before the lock is held, the call crashes with the
+/// holder's reason instead of waiting.
 pub fn hold(
   pool pool: pog.Connection,
   character_ids character_ids: List(Int),
 ) -> fn() -> Nil {
   let locked = process.new_subject()
-  let _holder =
+  let holder =
     process.spawn_unlinked(fn() {
       expect(
         pog.transaction(pool, fn(connection) {
@@ -54,12 +57,33 @@ pub fn hold(
         "the lock's transaction ended",
       )
     })
-  let release =
-    expect(
-      process.receive(locked, within: 5000),
-      "the characters' rows were locked",
-    )
-  fn() { process.send(release, Nil) }
+  let ended = process.monitor(holder)
+  let selected =
+    process.new_selector()
+    |> process.select_map(locked, Ok)
+    |> process.select_specific_monitor(ended, Error)
+    |> process.selector_receive_forever
+  case selected {
+    Ok(release) -> fn() {
+      process.send(release, Nil)
+      case
+        process.new_selector()
+        |> process.select_specific_monitor(ended, fn(down) { down })
+        |> process.selector_receive_forever
+      {
+        process.ProcessDown(reason: process.Normal, ..) -> Nil
+        process.ProcessDown(..) as down | process.PortDown(..) as down ->
+          panic as {
+            "the lock's transaction did not end cleanly: "
+            <> string.inspect(down)
+          }
+      }
+    }
+    Error(down) ->
+      panic as {
+        "the holder ended before it held the rows: " <> string.inspect(down)
+      }
+  }
 }
 
 /// Holds the rows of `character_ids` while `body` runs and releases them after it, whether it
@@ -70,9 +94,7 @@ pub fn holding(
   body body: fn() -> a,
 ) -> a {
   let release = hold(pool:, character_ids:)
-  let result = body()
-  release()
-  result
+  exception.defer(release, body)
 }
 
 /// How many statements of the database of `pool` wait for a lock now.

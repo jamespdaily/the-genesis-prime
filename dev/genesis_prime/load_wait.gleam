@@ -43,8 +43,11 @@
 //// holds and the statements seen waiting, the buys, the delay of a mover's move to a buyer (as
 //// `load_move_delay` stamps it), and the judged lines (`genesis_prime/load_judged`): the moves
 //// the buyers read, the buys answered and, locked, held, and the conditions on the age and the
-//// delay against the baselines given, the store, the age's reading and the step. An argument
-//// that is not one of these stops the run before it starts (`run_of`).
+//// delay against the baselines given, the processes the sampler found in every sample (at least
+//// the run's players), the store, the age's reading and the step. The arguments are the players,
+//// `nowait`, `noage` (the sampler counts each queue and copies no message out, to set its own
+//// cost against a run that reads), and the two baselines; an argument that is not one of these
+//// stops the run before it starts (`run_of`).
 
 import argv
 import exception
@@ -129,8 +132,10 @@ pub type Refused {
   Refused(reason: String)
 }
 
-/// What the command line asks for: the walkers, whether the buyers' rows are locked, and the
-/// paired run's delay 99th percentile in microseconds and mailbox-age 99th in milliseconds.
+/// What the command line asks for: the walkers, whether the buyers' rows are locked, whether the
+/// sampler reads the age of the messages (`noage` counts the queues only, so the sampler's own
+/// cost of copying them out can be set against a run that reads), and the paired run's delay 99th
+/// percentile in microseconds and mailbox-age 99th in milliseconds.
 pub type Run {
   Run(
     players: Int,
@@ -233,15 +238,19 @@ pub fn run_of(arguments arguments: List(String)) -> Result(Run, Refused) {
         _ ->
           Error(Refused("the number of players is a whole number of 1 or more"))
       })
-      let #(locked, baselines) = case words {
+      let #(locked, words) = case words {
         ["nowait", ..rest] -> #(False, rest)
+        _ -> #(True, words)
+      }
+      let #(read_ages, baselines) = case words {
+        ["noage", ..rest] -> #(False, rest)
         _ -> #(True, words)
       }
       let run =
         Run(
           players:,
           locked:,
-          read_ages: True,
+          read_ages:,
           delay_baseline_p99_us: None,
           age_baseline_p99_ms: None,
         )
@@ -353,14 +362,13 @@ fn watched_polls(
   let polls =
     list.flat_map(holds, fn(hold) {
       sleep_until(window_begins_ms + hold.begin_ms)
-      let release = case locked {
-        True -> load_wait_lock.hold(pool:, character_ids:)
-        False -> fn() { Nil }
-      }
-      let polls =
+      let poll = fn() {
         poll_until(pool:, window_begins_ms:, end_ms: hold.end_ms, polls: [])
-      release()
-      polls
+      }
+      case locked {
+        True -> load_wait_lock.holding(pool:, character_ids:, body: poll)
+        False -> poll()
+      }
     })
   Polled(polls:)
 }
@@ -383,16 +391,23 @@ fn poll_until(
 }
 
 /// Adds Supplier Ingavak to the database's spawn table at `vendor_distance` from where the
-/// characters start, unless the world holds him already.
+/// characters start, unless the world holds him within the 9.0 a vendor request is answered up
+/// to (opcode.0x7ea) of the start already. His display info 29772 and outfit info 9029 are
+/// Creature2 28739's: display group 32495 holds entry 32988 (Creature2DisplayInfo 29772) and
+/// outfit group 9725 holds entry 9738 (Creature2OutfitInfo 9029), each the group's only entry.
+/// The row stays in the database the run used.
 fn seed_vendor(pool pool: pog.Connection) -> Nil {
   let _seeded =
     pog.query(
       "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id)
 select 'server_choice', 0, $1, 3460, 0, $2, $3, $4, 0, 0, 0, 29772, 9029, 171, 171, 0, 0
-where not exists (select 1 from spawn where creature_id = $1 and world_id = 3460)",
+where not exists (select 1 from spawn where creature_id = $1 and world_id = 3460 and (x - $5)^2 + (y - $6)^2 + (z - $7)^2 <= 81.0)",
     )
     |> pog.parameter(pog.int(vendor_creature_id))
     |> pog.parameter(pog.float(load_player.walk_x +. vendor_distance))
+    |> pog.parameter(pog.float(load_player.walk_y))
+    |> pog.parameter(pog.float(load_player.walk_z))
+    |> pog.parameter(pog.float(load_player.walk_x))
     |> pog.parameter(pog.float(load_player.walk_y))
     |> pog.parameter(pog.float(load_player.walk_z))
     |> pog.execute(pool)
@@ -448,9 +463,13 @@ fn buy_wait(buys: List(Buy)) -> String {
 }
 
 pub fn main() -> Nil {
-  let Run(players:, locked:, delay_baseline_p99_us:, age_baseline_p99_ms:, ..) = case
-    run_of(argv.load().arguments)
-  {
+  let Run(
+    players:,
+    locked:,
+    read_ages:,
+    delay_baseline_p99_us:,
+    age_baseline_p99_ms:,
+  ) = case run_of(argv.load().arguments) {
     Ok(run) -> run
     Error(Refused(reason:)) -> panic as reason
   }
@@ -507,9 +526,11 @@ pub fn main() -> Nil {
       load_queue.connections(settings.game.listener)
     })
   let sampler_started_ms = runtime.now().monotonic_ms
-  load_run.in_peer(peer, fn() {
-    load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
-  })
+  let read_cap = case read_ages {
+    True -> load_queue.read_cap
+    False -> 0
+  }
+  load_run.in_peer(peer, fn() { load_queue.start_mailboxes(finder:, read_cap:) })
   let moved = process.new_subject()
   let bought = process.new_subject()
   let #(mover_accounts, buyer_accounts) = list.split(probe_accounts, movers)
@@ -566,14 +587,8 @@ pub fn main() -> Nil {
   let sampled =
     load_run.in_peer(peer, fn() { load_queue.stop_mailboxes(finder:) })
   load_run.stop_peer(peer)
-  let mover_reports =
-    list.map(mover_accounts, fn(_) {
-      load_move_delay.reported(report: moved, within_ms: 1000)
-    })
-  let buyer_reports =
-    list.map(buyer_accounts, fn(_) {
-      load_move_delay.reported(report: bought, within_ms: 1000)
-    })
+  // The holder's report comes first: a holder that failed is the cause of a buyer's crash (a
+  // buy held past the ask deadline), and the buyers' reports would stop the run on the effect.
   let Polled(polls:) =
     load_wait_lock.expect(
       load_wait_lock.expect(
@@ -582,6 +597,14 @@ pub fn main() -> Nil {
       ),
       "the holder crashed",
     )
+  let mover_reports =
+    list.map(mover_accounts, fn(_) {
+      load_move_delay.reported(report: moved, within_ms: 1000)
+    })
+  let buyer_reports =
+    list.map(buyer_accounts, fn(_) {
+      load_move_delay.reported(report: bought, within_ms: 1000)
+    })
   let step_verdict = load_step.judge(outcome.observation)
   io.println(load_run.describe(
     players:,
@@ -589,7 +612,9 @@ pub fn main() -> Nil {
     outcome:,
     verdict: step_verdict,
   ))
-  // The samples of the window, in the sampler's own milliseconds.
+  // The samples of the window, in the sampler's own milliseconds. A message already waiting at
+  // the window's first sample is aged from that sample, so the window must begin with no queue
+  // (the first hold begins with it).
   let window_from_ms = window_begins_ms - sampler_started_ms
   let in_window =
     load_queue.Mailboxes(
@@ -599,7 +624,14 @@ pub fn main() -> Nil {
         && sample.at_ms < window_from_ms + window_ms
       }),
     )
-  list.each(load_queue.mailbox_lines(mailboxes: in_window), io.println)
+  // With the age unread every queue is over the cap, and the age line says nothing.
+  list.each(
+    case read_ages {
+      True -> load_queue.mailbox_lines(mailboxes: in_window)
+      False -> list.take(load_queue.mailbox_lines(mailboxes: in_window), 1)
+    },
+    io.println,
+  )
   let ages = load_queue.ages(mailboxes: in_window)
   let #(slow_holds, most_waiting) = waited_in(hold_list, polls)
   io.println(
@@ -678,26 +710,40 @@ pub fn main() -> Nil {
           False -> []
         },
       ]),
-      conditions: [
-        load_judged.delay_within_guard(
-          p99_us: summary.p99_us,
-          baseline_p99_us: delay_baseline_p99_us,
-        ),
-        load_judged.mailbox_within_guard(
-          p99_ms: result.unwrap(load_queue.age_p99_ms(ages:), 0),
-          baseline_p99_ms: age_baseline_p99_ms,
-        ),
-        load_judged.age_read_in_every_sample(unread: ages.unread),
-        case locked {
-          True ->
-            load_judged.store_slow_in_every_hold(
-              holds: list.length(hold_list),
-              slow: slow_holds,
-            )
-          False -> load_judged.store_not_slow(slow: slow_holds)
+      conditions: list.flatten([
+        [
+          load_judged.delay_within_guard(
+            p99_us: summary.p99_us,
+            baseline_p99_us: delay_baseline_p99_us,
+          ),
+          load_judged.processes_found_in_every_sample(
+            kind: sampled.kind,
+            fewest: ages.fewest_found,
+            needed: players + movers + buyers,
+          ),
+        ],
+        case read_ages {
+          True -> [
+            load_judged.mailbox_within_guard(
+              p99_ms: result.unwrap(load_queue.age_p99_ms(ages:), 0),
+              baseline_p99_ms: age_baseline_p99_ms,
+            ),
+            load_judged.age_read_in_every_sample(unread: ages.unread),
+          ]
+          False -> [load_judged.age_not_read()]
         },
-        load_judged.step_verdict(verdict: step_verdict),
-      ],
+        [
+          case locked {
+            True ->
+              load_judged.store_slow_in_every_hold(
+                holds: list.length(hold_list),
+                slow: slow_holds,
+              )
+            False -> load_judged.store_not_slow(slow: slow_holds)
+          },
+          load_judged.step_verdict(verdict: step_verdict),
+        ],
+      ]),
     )
   list.each(judged.lines, io.println)
   load_judged.require(verdict: judged)

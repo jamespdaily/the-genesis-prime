@@ -162,7 +162,12 @@ pub fn delay_within_guard(
     p99: p99_us,
     baseline: baseline_p99_us,
     guard: delay_guard_us,
-    named: Guarded(plain: "the delay", of: "the delay's", unit: "us"),
+    named: Guarded(
+      plain: "the delay",
+      of: "the delay's",
+      unit: "us",
+      guard_ms: delay_guard_us / 1000,
+    ),
   )
 }
 
@@ -181,16 +186,21 @@ pub fn mailbox_within_guard(
     p99: p99_ms,
     baseline: baseline_p99_ms,
     guard: age_guard_ms,
-    named: Guarded(plain: "the age", of: "the mailbox age's", unit: "ms"),
+    named: Guarded(
+      plain: "the age",
+      of: "the mailbox age's",
+      unit: "ms",
+      guard_ms: age_guard_ms,
+    ),
   )
 }
 
-/// What a 99th percentile is called in a line and the unit it is in.
+/// What a 99th percentile is called in a line, the unit it is in and its guard in milliseconds.
 type Guarded {
-  Guarded(plain: String, of: String, unit: String)
+  Guarded(plain: String, of: String, unit: String, guard_ms: Int)
 }
 
-/// The condition that a 99th percentile is at most 50 ms (`guard`, in the percentile's unit)
+/// The condition that a 99th percentile is at most `guard` (in the percentile's unit)
 /// above the baseline's, and printed and not judged with no baseline.
 fn within_guard(
   p99 p99: Int,
@@ -210,13 +220,17 @@ fn within_guard(
           Condition(
             held: True,
             said: named.of
-              <> " 99th percentile is within 50 ms of the baseline's",
+              <> " 99th percentile is within "
+              <> int.to_string(named.guard_ms)
+              <> " ms of the baseline's",
           )
         False ->
           Condition(
             held: False,
             said: named.of
-              <> " 99th percentile is more than 50 ms above the baseline's: "
+              <> " 99th percentile is more than "
+              <> int.to_string(named.guard_ms)
+              <> " ms above the baseline's: "
               <> int.to_string(p99)
               <> " "
               <> named.unit
@@ -249,13 +263,44 @@ pub fn age_read_in_every_sample(unread unread: Int) -> Condition {
 }
 
 /// The condition that the sampler found at least `needed` processes of `kind` in every one of
-/// its samples, `fewest` being the fewest it found in one.
+/// its samples, `fewest` being the fewest it found in one: a finder that finds none, or too few,
+/// has measured nothing however short the queues it then reads.
 pub fn processes_found_in_every_sample(
-  kind _kind: String,
-  fewest _fewest: Int,
-  needed _needed: Int,
+  kind kind: String,
+  fewest fewest: Int,
+  needed needed: Int,
 ) -> Condition {
-  Condition(held: True, said: "")
+  case fewest >= needed {
+    True ->
+      Condition(
+        held: True,
+        said: "every sample found at least "
+          <> int.to_string(needed)
+          <> " "
+          <> kind
+          <> "s",
+      )
+    False ->
+      Condition(
+        held: False,
+        said: "the sampler found "
+          <> int.to_string(fewest)
+          <> " "
+          <> kind
+          <> "s in its poorest sample, "
+          <> int.to_string(needed)
+          <> " needed",
+      )
+  }
+}
+
+/// The condition of a run asked not to read the age (`noage`): it holds, and says the queues
+/// were counted and no message copied out.
+pub fn age_not_read() -> Condition {
+  Condition(
+    held: True,
+    said: "the age was not read, by request: the queues were counted and no message copied",
+  )
 }
 
 /// The condition of a locked run that the store was slow in every one of its `holds`:
