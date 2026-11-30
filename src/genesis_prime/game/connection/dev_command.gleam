@@ -421,25 +421,13 @@ fn placed(
       text: "dev command !go: placed at " <> described(place:),
     )
   let #(session, stopped) =
-    connection_character.written(
-      handled: connection_character.unit_taken(
-        session:,
-        now:,
-        leaf: fn(entered, rules) {
-          casting.stopped_by_placement(entered:, rules:, now:)
-        },
-      ),
-    )
+    connection_character.unit_stepped(session:, now:, leaf: fn(entered, rules) {
+      casting.stopped_by_placement(entered:, rules:, now:)
+    })
   let #(session, moved) =
-    connection_character.written(
-      handled: connection_character.unit_taken(
-        session:,
-        now:,
-        leaf: fn(entered, rules) {
-          connection_projector.placed_at(entered:, rules:, now:, place:)
-        },
-      ),
-    )
+    connection_character.unit_stepped(session:, now:, leaf: fn(entered, rules) {
+      connection_projector.placed_at(entered:, rules:, now:, place:)
+    })
   let before = list.flatten([written, [logged], stopped, moved])
   case settled(session:, now:) {
     Error(ended) -> client_connection.prepended(handled: ended, effects: before)

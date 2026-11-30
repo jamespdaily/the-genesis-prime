@@ -29,6 +29,7 @@ import fixture_tables
 import game_connection_support as support
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
+import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/held_changes
@@ -1014,7 +1015,7 @@ pub fn the_allys_ledger_clears_every_caster_at_its_death_test() -> Nil {
       as { reason <> ": the ledger holds each source before the death" }
     let now = step.Now(monotonic_ms: 0, filetime: 0)
     let #(session, _) =
-      support.stepped(
+      connection_character.unit_stepped(
         session: support.session_in(status: connection_state.InWorld(
           holder: support.holder(),
           character: world_entry_support.a_character(),

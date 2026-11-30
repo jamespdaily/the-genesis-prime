@@ -399,6 +399,8 @@ pub fn map_watch_ended(
   watch watch: WatchId,
 ) -> exchange.Handled(Session) {
   case session.status, watch {
+    // While the claim's ask is out the unit is not held, so the end is taken as nothing; the
+    // shell holds a watch end until the answer, so none arrives then.
     InWorld(..), id if id == connection_state.map_watch ->
       connection_character.unit_taken(session:, now:, leaf: fn(entered, _) {
         report.map_ended(entered:)

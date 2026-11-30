@@ -719,6 +719,45 @@ pub fn a_regeneration_firing_while_the_session_is_claimed_again_runs_once_the_cl
     as "the health timer starts again for the next tick: the regeneration is not left marked running with no timer"
 }
 
+pub fn a_move_held_while_the_claim_waits_stays_held_when_a_unit_timer_fires_and_is_taken_once_the_claim_is_answered_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The player enters with 700 of its 736 health, so its health timer runs.
+  let #(state, _) =
+    connection_support.entered_saved(
+      in_character_select: connection_support.in_select(),
+      character: connection_support.world_character(),
+      saved_health: Some(700),
+    )
+  // Sessions ends (watch 1): the link waits to claim, so it holds each client frame. The
+  // player's move arrives in the wait.
+  let #(state, _) =
+    connection_support.feed(state:, event: WatchEnded(WatchId(1)))
+  let #(state, held) =
+    connection_support.read(state:, bytes: connection_support.a_move(1.5))
+  assert stays_open(taken: held)
+  assert connection_support.moves_told(held) == []
+    as "the move waits for the claim's answer"
+  // A unit timer fires in the wait: the unit takes its tick and the connection goes on, the
+  // frame still held.
+  let #(state, ticked) =
+    connection_support.fired_at(state:, timer: health_timer, ms: 5050)
+  assert stays_open(taken: ticked)
+    as "a unit's input in the claim wait does not take the held frame, which the character is paused for"
+  assert connection_support.moves_told(ticked) == []
+  // The claim timer fires and its answer comes: the held frame is taken.
+  let #(state, claim) =
+    connection_support.fired_at(state:, timer: TimerId(1), ms: 5100)
+  let #(_, claimed) =
+    connection_support.answer(
+      state:,
+      taken: claim,
+      outcome: step.Answer(FromSessions(Claimed)),
+    )
+  assert stays_open(taken: claimed)
+  assert connection_support.moves_told(claimed) != []
+    as "the move held in the wait is taken once the claim is answered"
+}
+
 /// The gain a development command sends: 0x1ac of kind 1, Cheat, from no unit.
 fn cheat_gain(experience experience: Int) -> ExperienceGained {
   ExperienceGained(

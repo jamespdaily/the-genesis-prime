@@ -111,6 +111,17 @@ pub fn unit_taken(
   }
 }
 
+/// What `unit_taken` does for a rule that cannot ask or end the connection: the session and the
+/// effects.
+pub fn unit_stepped(
+  session session: Session,
+  now now: Now,
+  leaf leaf: fn(unit_state.State, UnitRules) ->
+    #(unit_state.State, List(unit_out.Out)),
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  written(handled: unit_taken(session:, now:, leaf:))
+}
+
 /// The unit `unit` the session holds in the world kept, and its `outs` carried out in order as
 /// `unit_taken` carries them; for a step of the unit that cannot ask or end the connection.
 pub fn unit_kept(

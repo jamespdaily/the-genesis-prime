@@ -115,7 +115,7 @@ fn carried(
   effects effects: List(cast_state.Effect),
 ) -> List(Effect(step.ConnectionEffect(exchange.Request))) {
   let now = Now(monotonic_ms: 0, filetime: 0)
-  support.stepped(session:, now:, leaf: fn(entered, rules) {
+  connection_character.unit_stepped(session:, now:, leaf: fn(entered, rules) {
     casting.cast_effects(entered:, rules:, now:, effects:)
   }).1
 }

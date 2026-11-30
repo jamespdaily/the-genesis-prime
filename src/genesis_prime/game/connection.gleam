@@ -458,6 +458,9 @@ fn inner_message(
     True ->
       case connection_state.standing(session) {
         Present(..) -> routed(session:, now:, inner:)
+        // The character is paused only while the link waits to claim or asks, and the frame
+        // loop takes no frame then (`client_connection.drive` reads `asking`): a frame taken
+        // here is a bug.
         connection_state.Paused(..) ->
           connection_state.end_for(
             session:,
@@ -959,6 +962,8 @@ fn other_timer_fired(
     | Ok(unit_message.ResourceTimer(..) as owned)
     | Ok(unit_message.RegenerationTimer(..) as owned)
     | Ok(unit_message.DeparturesTimer as owned) ->
+      // With the claim's ask out no unit is held and the timer is taken as nothing; the shell
+      // holds a timer until the answer, so none arrives then.
       connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
         unit_timer.fired(
           entered:,

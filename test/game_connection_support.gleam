@@ -117,9 +117,6 @@ import genesis_prime/table/id.{
   ClassId, Creature2Id, RaceId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/table/loader/store as store_tables
-import genesis_prime/unit/out as unit_out
-import genesis_prime/unit/rules as unit_rules
-import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
@@ -3890,26 +3887,14 @@ pub fn turn_in_saved(taken taken: ConnectionStep(Request)) -> Outcome(Answer) {
   )
 }
 
-/// A rule of the unit (`leaf`) run on the unit the session holds in the world, as the host runs
-/// it: the unit it leaves kept, each out carried out in order, and a message for the character
-/// taken at its place.
-pub fn unit_taken(
-  session session: state.Session,
-  now now: step.Now,
-  leaf leaf: fn(unit_state.State, unit_rules.UnitRules) ->
-    #(unit_state.State, List(unit_out.Out)),
-) -> exchange.Handled(state.Session) {
-  connection_character.unit_taken(session:, now:, leaf:)
-}
-
 /// What the unit does with news of a unit its client shows (genesis_prime/game/connection/viewers
-/// `viewer_takes`), run as `unit_taken` runs a rule.
+/// `viewer_takes`), run as `connection_character.unit_taken` runs a rule.
 pub fn viewer_takes(
   session session: state.Session,
   now now: step.Now,
   news news: unit_news.PeerNews,
 ) -> exchange.Handled(state.Session) {
-  unit_taken(session:, now:, leaf: fn(entered, rules) {
+  connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
     viewers.viewer_takes(entered:, rules:, now:, news:)
   })
 }
@@ -3921,7 +3906,7 @@ pub fn map_sent(
   now now: step.Now,
   notice notice: map_message.Notice,
 ) -> exchange.Handled(state.Session) {
-  unit_taken(session:, now:, leaf: fn(entered, rules) {
+  connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
     viewers.map_sent(entered:, rules:, now:, notice:)
   })
 }
@@ -3933,23 +3918,9 @@ pub fn move_sent(
   now now: step.Now,
   move move: move_stamp.Move,
 ) -> exchange.Handled(state.Session) {
-  unit_taken(session:, now:, leaf: fn(entered, _) {
+  connection_character.unit_taken(session:, now:, leaf: fn(entered, _) {
     viewers.move_sent(entered:, now:, move:)
   })
-}
-
-/// What `unit_taken` does, for a rule that cannot ask or end the connection: the session and the
-/// effects.
-pub fn stepped(
-  session session: state.Session,
-  now now: step.Now,
-  leaf leaf: fn(unit_state.State, unit_rules.UnitRules) ->
-    #(unit_state.State, List(unit_out.Out)),
-) -> #(
-  state.Session,
-  List(step.Effect(step.ConnectionEffect(exchange.Request))),
-) {
-  connection_character.written(handled: unit_taken(session:, now:, leaf:))
 }
 
 /// The unit `unit_id` removed from what the player's client shows (genesis_prime/game/connection/

@@ -18,6 +18,7 @@ import genesis_prime/connection/cipher
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting
+import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/float32
@@ -477,7 +478,7 @@ pub fn a_gain_of_a_fired_cast_moves_the_resource_and_raises_no_resource_event_te
         ))
       let now = Now(monotonic_ms: 1000, filetime: 0)
       let #(session, written) =
-        game_connection_support.stepped(
+        connection_character.unit_stepped(
           session:,
           now:,
           leaf: fn(entered, rules) {

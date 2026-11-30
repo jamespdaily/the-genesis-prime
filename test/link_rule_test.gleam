@@ -1591,6 +1591,45 @@ pub fn the_stop_budget_rows_test() -> Nil {
   ])
 }
 
+/// The client's next frame is held (the frame loop takes none, `client_connection.drive`) while
+/// the link has an intent unsettled or an ask out: the session key, the claim (out or waiting,
+/// for character select or for the world), character select's own ask and the end. A link that
+/// plays with no intent out, awaits the hello reply or rests in character select takes frames.
+pub fn a_client_frame_is_held_while_an_intent_is_unsettled_or_an_ask_is_out_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let intent =
+    intent_character.ActionSetSaved(
+      save: character_intent_support.action_set_save(body: limited.body(
+        ids: limited.ids_a,
+        set: 0,
+      )),
+    )
+  let #(unsettled, _) =
+    game_link.step(at(Playing(holder())), now(), IntentTaken(intent:))
+  let rows = [
+    // #(link, holds the client's next frame, reason)
+    #(at(AwaitingHelloReply), False, "awaiting the hello reply"),
+    #(at(TakingSessionKey(AccountId(7))), True, "the session key's ask is out"),
+    #(at(claiming(0)), True, "the claim's ask is out"),
+    #(at(waiting(0)), True, "the claim waits on its timer"),
+    #(
+      at(claiming_playing(0)),
+      True,
+      "the claim made again with a player is out",
+    ),
+    #(at(waiting_playing(0)), True, "the claim made again with a player waits"),
+    #(at(selecting()), False, "character select at rest"),
+    #(at(in_select_waiting()), True, "character select's ask is out"),
+    #(at(Playing(holder())), False, "playing with no intent unsettled"),
+    #(unsettled, True, "playing with an intent unsettled"),
+    #(at(Ending(holder())), True, "the end is told to the character"),
+  ]
+  list.each(rows, fn(row) {
+    let #(link, holds, reason) = row
+    assert game_link.asking(link) == holds as reason
+  })
+}
+
 pub fn a_link_that_has_told_the_character_to_stop_takes_no_client_frame_test() -> Nil {
   use <- owned_test.run(10_000)
   let ending = Ending(holder())

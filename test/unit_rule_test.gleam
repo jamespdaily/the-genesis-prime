@@ -10,6 +10,7 @@ import genesis_prime/game/connection/forward
 import genesis_prime/game/connection/frames
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/movement as connection_movement
+import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/report
 import genesis_prime/game/connection/unit_sent
 import genesis_prime/game/connection/unit_timer
@@ -17,27 +18,36 @@ import genesis_prime/game/departures
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
+import genesis_prime/game/objective
 import genesis_prime/game/player_life
 import genesis_prime/game/quest
+import genesis_prime/game/quest_advance
+import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/game/strike
+import genesis_prime/game/target_group
 import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/message/quest_abandon.{QuestAbandon}
+import genesis_prime/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/random
 import genesis_prime/shared/character_address.{CharacterAddress}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/cooldown
 import genesis_prime/shared/copy.{type Revisions, Revisions}
+import genesis_prime/shared/creature_combat.{Attackable, Hostile}
+import genesis_prime/shared/creature_path
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_report.{Report}
 import genesis_prime/step.{TimerId}
-import genesis_prime/table/id.{ClassId, Creature2Id, Faction2Id, RaceId}
+import genesis_prime/table/id.{
+  ClassId, Creature2Id, Faction2Id, RaceId, Spell4Id, UnitRaceId,
+}
 import genesis_prime/unit/message.{
   type Arrival, type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
   Identity, UnitStart,
@@ -46,14 +56,17 @@ import genesis_prime/unit/out
 import genesis_prime/unit/readiness
 import genesis_prime/unit/rules.{UnitRules}
 import genesis_prime/unit/state.{type Derived, Derived}
+import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/unit_address
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import owned_test
+import place_support
 import player_life_support
 import projector_support
+import quest_support
 import server_proxy_support
 import world_entry_support
 import zone_welcome_support
@@ -412,15 +425,11 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
       paused: False,
     )
   assert left.departing == None as "the landing is taken"
-}
-
-/// A health tick of the life's timer 8 writes the player's own 0x092F, tells its viewers the
-/// health through the map and asks the next tick while the player is below its maximum
-/// (`player_life.timer_fired`): 736 health at 0.025 each 500 ms adds 18, so 700 becomes 718
-/// (the migration 0015 choices and UnitProperty2 8 = 1.0, as `game_connection_regeneration_test`).
-pub fn a_health_tick_is_written_told_and_asked_again_by_the_unit_test() -> Nil {
-  use <- owned_test.run(20_000)
-  let hurt = state.State(..entered(), life: life_entering(saved: Some(700)))
+  // A health tick of the life's timer 8 writes the player's own 0x092F, tells its viewers the
+  // health through the map and asks the next tick while the player is below its maximum
+  // (`player_life.timer_fired`): 736 health at 0.025 each 500 ms adds 18, so 700 becomes 718
+  // (the migration 0015 choices and UnitProperty2 8 = 1.0, as `game_connection_regeneration_test`).
+  let hurt = state.State(..entered, life: life_entering(saved: Some(700)))
   let #(after, outs) =
     unit_timer.fired(
       entered: hurt,
@@ -440,7 +449,7 @@ pub fn a_health_tick_is_written_told_and_asked_again_by_the_unit_test() -> Nil {
     )),
     out.StartTimer(timer: TimerId(8), after_ms: 500),
   ] = outs
-    as "the player's 0x092F, the health told to the viewers and the next tick"
+    as "a hurt player's tick: its 0x092F, the health told to the viewers and the next tick"
   assert frame.message_id == 0x092F
   assert player_life.health(life: after.life) == 718
 }
@@ -483,6 +492,131 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     as "the facts are read after the move"
   assert facts.life == player_life.own(life: entered.life)
   assert facts.units == dict.new() as "no quest of the player counts units"
+  // The other events, each the one `ToCharacter` with the facts read at the moment it comes,
+  // and the unit as it was.
+  let credit =
+    Credit(
+      unit_id: 77,
+      creature_id: Creature2Id(52_900),
+      faction_id: Faction2Id(171),
+      level: 3,
+    )
+  let target =
+    target_group.Unit(
+      creature_id: Creature2Id(52_900),
+      faction_id: Faction2Id(171),
+      unit_race_id: UnitRaceId(0),
+    )
+  let used =
+    objective.Used(
+      target:,
+      checklist_index: 2,
+      unit: quest_support.unit_ref(unit_id: 77),
+      by_item: False,
+    )
+  let advances = [
+    quest_advance.Advance(quest_id: 5, objective_index: 1, amount: 1),
+  ]
+  let now = world_entry_support.now()
+  let rows = [
+    // #(outs, the event told, reason)
+    #(
+      unit_sent.taken(
+        entered:,
+        rules: unit_rules(),
+        now:,
+        address: entered.address,
+        sent: exchange.SentByKill(credit:),
+      ).1,
+      character_message.Killed(credit:),
+      "a kill's credit",
+    ),
+    #(
+      connection_objective.used(
+        entered:,
+        rules: unit_rules(),
+        now:,
+        target:,
+        event: used,
+      ).1,
+      character_message.Counted(event: used),
+      "a use of a creature that no landing names",
+    ),
+    #(
+      connection_objective.counted(
+        entered:,
+        rules: unit_rules(),
+        now:,
+        event: objective.Cast(spell4_id: Spell4Id(1), target: None),
+      ).1,
+      character_message.Counted(event: objective.Cast(
+        spell4_id: Spell4Id(1),
+        target: None,
+      )),
+      "a cast count",
+    ),
+    #(
+      connection_objective.counted(
+        entered:,
+        rules: unit_rules(),
+        now:,
+        event: objective.TalkedTo(target:, checklist_index: 2),
+      ).1,
+      character_message.Counted(event: objective.TalkedTo(
+        target:,
+        checklist_index: 2,
+      )),
+      "a talk",
+    ),
+    #(
+      connection_objective.advanced(
+        entered:,
+        rules: unit_rules(),
+        now:,
+        advances:,
+        with: Some(used),
+      ).1,
+      character_message.Advanced(advances:, with: Some(used)),
+      "a cast's advances with the use that made them",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(outs, event, reason) = row
+    let facts =
+      unit_facts.Facts(
+        units: dict.new(),
+        life: player_life.own(life: entered.life),
+        place: movement.place(entered.movement),
+      )
+    assert outs
+      == [
+        out.ToCharacter(character_message.Event(
+          from: entered.address,
+          facts:,
+          event:,
+        )),
+      ]
+      as reason
+  })
+  // The terrain the client reports loaded is told to the map and then to the character as
+  // `TerrainReady`, before the move's event.
+  let #(_, loaded) =
+    connection_movement.take(
+      entered:,
+      rules: unit_rules(),
+      now:,
+      movement: intent_unit.TerrainReady(loaded: TerrainLoaded(world_zone_id: 2)),
+    )
+  let assert [
+    out.TellMap(exchange.TellReady(..)),
+    out.ToCharacter(character_message.Event(
+      event: character_message.TerrainReady(world_zone_id: 2),
+      ..,
+    )),
+    out.ToCharacter(character_message.Event(event: character_message.Moved, ..)),
+  ] = loaded
+    as "the terrain the client reported is told to the map, then to the character, before the move's event"
+  Nil
 }
 
 /// A client intent the character decides is forwarded by the unit with the facts it reads when it
@@ -497,6 +631,34 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
   let intent =
     intent_character.Quest(
       asked: quest.AbandonAsked(request: QuestAbandon(quest_id: 5)),
+    )
+  let #(threatened, _) =
+    player_life.threatened(
+      life: entered.life,
+      unit_id: 9,
+      creature_life: 100,
+      gone: set.new(),
+    )
+  let first_place =
+    place_support.at(
+      world_id: 3460,
+      world_zone_id: 5967,
+      x: 3.0,
+      y: 0.0,
+      z: -3.0,
+    )
+  let second_place =
+    place_support.at(
+      world_id: 3460,
+      world_zone_id: 5967,
+      x: 9.0,
+      y: 0.0,
+      z: -3.0,
+    )
+  let with_creature =
+    state.State(
+      ..entered,
+      shown: dict.from_list([#(9, a_shown_creature(at: first_place))]),
     )
   let rows = [
     // #(unit, expected facts, reason)
@@ -538,6 +700,32 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
       ),
       "dead: the save keeps 0",
     ),
+    #(
+      state.State(..entered, life: threatened),
+      unit_facts.Facts(
+        units: dict.new(),
+        life: unit_facts.OwnLife(
+          dead: False,
+          in_combat: True,
+          saved_health: 736,
+        ),
+        place: entered.entered_at,
+      ),
+      "a creature holds it in a fight: the save still keeps the health",
+    ),
+    #(
+      with_creature,
+      unit_facts.Facts(
+        units: dict.from_list([#(9, standing_at(first_place))]),
+        life: unit_facts.OwnLife(
+          dead: False,
+          in_combat: False,
+          saved_health: 736,
+        ),
+        place: entered.entered_at,
+      ),
+      "a creature of the picture stands where its news put it",
+    ),
   ]
   list.each(rows, fn(row) {
     let #(unit, facts, reason) = row
@@ -555,6 +743,74 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
       as reason
     assert after == unit as "forwarding changes nothing of the unit"
   })
+  // The creature moves by a later news: what was forwarded keeps the place it was read at, and
+  // the next intent reads the place the news gave.
+  let #(_, read_first) =
+    forward.forwarded(
+      entered: with_creature,
+      now: world_entry_support.now(),
+      seq: 7,
+      intent:,
+    )
+  let moved =
+    state.State(
+      ..with_creature,
+      shown: shown.with_path(
+        picture: with_creature.shown,
+        unit_id: 9,
+        path: creature_path.Standing(at: second_place),
+      ),
+    )
+  let #(_, read_second) =
+    forward.forwarded(
+      entered: moved,
+      now: world_entry_support.now(),
+      seq: 8,
+      intent:,
+    )
+  let assert [out.ToCharacter(character_message.Forwarded(facts: first, ..))] =
+    read_first
+  let assert [out.ToCharacter(character_message.Forwarded(facts: second, ..))] =
+    read_second
+  assert dict.get(first.units, 9) == Ok(standing_at(first_place))
+    as "the intent forwarded before the news holds the creature where it was"
+  assert dict.get(second.units, 9) == Ok(standing_at(second_place))
+    as "the intent taken after the news reads the creature where it moved"
+}
+
+/// What a click reads of the creature `a_shown_creature` shows standing at `place`.
+fn standing_at(place: start_place.Place) -> unit_facts.Fact {
+  unit_facts.Creature(talkable: unit_facts.Talkable(
+    creature_id: Creature2Id(73_464),
+    faction_id: 0,
+    checklist_index: 0,
+    place:,
+    hit_radius: 3.0,
+    alive: True,
+    hostile_to: Hostile(exile: False, dominion: False),
+  ))
+}
+
+/// A creature the player's client shows, standing at `place`.
+fn a_shown_creature(at place: start_place.Place) -> shown.Shown {
+  shown.ShownCreature(
+    spawn_id: SpawnId(1),
+    creature_id: Creature2Id(73_464),
+    faction_id: 0,
+    checklist_index: 0,
+    path: creature_path.Standing(at: place),
+    life: 4,
+    alive: True,
+    hit_radius: 3.0,
+    attackable: Attackable(exile: True, dominion: True),
+    hostile_to: Hostile(exile: False, dominion: False),
+    in_combat: False,
+    held: [],
+    unit_states: [],
+    face: None,
+    faced_yaw: None,
+    area_pickable: True,
+  )
 }
 
 /// The unit answers a pull of its place and health with its next report number, the place it
@@ -611,38 +867,6 @@ pub fn a_report_is_answered_with_the_place_and_health_at_the_answer_test() -> Ni
       as reason
     assert after.report_seq == expected.revision as reason
   })
-}
-
-/// A kill's credit is the character's: the unit tells it `Event(Killed(credit))` with the facts it
-/// reads at that moment, and keeps itself as it was (the kill's experience and objectives are the
-/// character's). Facts as in the zone row of `the_unit_forwards_each_event_as_a_character_message_test`.
-pub fn a_kills_credit_is_told_to_the_character_with_the_facts_read_when_it_comes_test() -> Nil {
-  use <- owned_test.run(20_000)
-  let entered = entered()
-  let credit =
-    Credit(
-      unit_id: 77,
-      creature_id: Creature2Id(52_900),
-      faction_id: Faction2Id(171),
-      level: 3,
-    )
-  let #(after, outs) =
-    unit_sent.taken(
-      entered:,
-      rules: unit_rules(),
-      now: world_entry_support.now(),
-      address: entered.address,
-      sent: exchange.SentByKill(credit:),
-    )
-  let assert [out.ToCharacter(character_message.Event(from:, facts:, event:))] =
-    outs
-    as "the kill is one event"
-  assert from == entered.address
-  assert event == character_message.Killed(credit:)
-  assert facts.place == movement.place(entered.movement)
-  assert facts.life == player_life.own(life: entered.life)
-  assert facts.units == dict.new() as "no quest of the player counts units"
-  assert after == entered as "telling the kill changes nothing of the unit"
 }
 
 /// A send names the unit it was sent to, and the unit takes it only when that is its own address:
