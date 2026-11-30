@@ -365,7 +365,7 @@ fn taken(
         True -> {
           let #(barrier, release) =
             barrier.applied(barrier: state.barrier, kind:, revision:)
-          #(State(..state, barrier:), released(release:))
+          released_with_chat(state: State(..state, barrier:), release:)
         }
       }
     character_message.Attached(address:, revisions:, report:) -> {
@@ -373,9 +373,9 @@ fn taken(
         barrier.reattached(barrier: state.barrier, revisions:)
       // The report of the unit that left is not the new unit's place: its entry is the first
       // report held, so a unit that ends before it reports still has its place saved.
-      #(
-        State(..state, unit: address, barrier:, report: Some(report)),
-        released(release:),
+      released_with_chat(
+        state: State(..state, unit: address, barrier:, report: Some(report)),
+        release:,
       )
     }
     character_message.Chatted(asked:) -> {
@@ -789,15 +789,46 @@ pub fn watch_ended(
 }
 
 /// The chat's new state and what it decided, as outs in the order made: a write is the
-/// character's own frame (held while a level is unapplied), a line for the map goes to the
-/// unit, a command is the last out for the host to run, and the rest is the chat's effects for
-/// the host to carry out.
+/// character's own frame, a line for the map goes to the unit, a command is the last out for the
+/// host to run, and the rest is the chat's effects for the host to carry out. While a level is
+/// unapplied the whole decision is held (`barrier.own_decision`) and decided when it is
+/// applied; a command held that way asks the map at the level's `Applied`, which the host's step
+/// of an `Applied` does not take.
 fn chat_decided(
   state state: State,
   chat chat: chat.Chat,
   effects effects: List(chat.Effect),
 ) -> #(State, List(Out)) {
   let state = State(..state, chat:)
+  case barrier.own_decision(barrier: state.barrier, effects:) {
+    #(barrier, []) -> #(State(..state, barrier:), [])
+    #(_, [_, ..]) -> chat_decided_now(state:, effects:)
+  }
+}
+
+/// What the barrier let go, with the chat decisions it held decided now, after the frames and the
+/// `Settled`, in the order the client made them.
+fn released_with_chat(
+  state state: State,
+  release release: Release,
+) -> #(State, List(Out)) {
+  let #(barrier, decisions) = barrier.decisions_released(barrier: state.barrier)
+  list.fold(
+    decisions,
+    #(State(..state, barrier:), released(release:)),
+    fn(so_far, effects) {
+      let #(state, outs) = so_far
+      let #(state, decided) = chat_decided_now(state:, effects:)
+      #(state, list.append(outs, decided))
+    },
+  )
+}
+
+/// A chat decision carried out now: see `chat_decided`.
+fn chat_decided_now(
+  state state: State,
+  effects effects: List(chat.Effect),
+) -> #(State, List(Out)) {
   let #(barrier, outs) =
     list.fold(effects, #(state.barrier, []), fn(so_far, effect) {
       let #(barrier, outs) = so_far

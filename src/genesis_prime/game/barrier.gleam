@@ -23,8 +23,13 @@
 ////   they ride in the copy, and a copy to a unit that left is lost with them.
 //// - **One intent is unsettled at a time**: the link holds the client's next frame until `Settled`.
 //// - **Held frames keep their order** and go out before the `Settled` that follows the `Applied`.
+//// - **A chat decision is held whole** while a level is unapplied (`own_decision`): its 0x1c2, the line
+////   it tells the map and the command it runs wait together, so the speaker never gets the map's
+////   relay of a line before the client's own accept of it. The decisions are decided when the
+////   level is applied, after the held frames, in the order the client made them.
 
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/chat
 import genesis_prime/shared/copy.{
   type Kind, type Revisions, BarsKind, GearKind, ItemsKind, LevelKind,
   QuestsKind,
@@ -43,6 +48,9 @@ pub type Barrier {
     level_wait: Option(Int),
     /// The frames the character made since that `Level`, oldest first.
     held: List(Frame),
+    /// The chat decisions made since that `Level`, oldest first, which the character decides
+    /// again when the level is applied.
+    held_chat: List(List(chat.Effect)),
   )
 }
 
@@ -75,6 +83,7 @@ pub fn new(revisions revisions: Revisions) -> Barrier {
     unsettled: option.None,
     level_wait: option.None,
     held: [],
+    held_chat: [],
   )
 }
 
@@ -126,6 +135,32 @@ pub fn own_frames(
       Barrier(..barrier, held: list.append(barrier.held, frames)),
       [],
     )
+  }
+}
+
+/// A chat decision of the character: the decision to carry out now, none while a level is
+/// unapplied (it is held whole until the level's `Applied`).
+pub fn own_decision(
+  barrier barrier: Barrier,
+  effects effects: List(chat.Effect),
+) -> #(Barrier, List(List(chat.Effect))) {
+  case barrier.level_wait {
+    None -> #(barrier, [effects])
+    Some(_) -> #(
+      Barrier(..barrier, held_chat: list.append(barrier.held_chat, [effects])),
+      [],
+    )
+  }
+}
+
+/// The chat decisions held while a level was unapplied, once none is: they are decided now, after
+/// the frames the barrier released, in the order the client made them.
+pub fn decisions_released(
+  barrier barrier: Barrier,
+) -> #(Barrier, List(List(chat.Effect))) {
+  case barrier.level_wait {
+    Some(_) -> #(barrier, [])
+    None -> #(Barrier(..barrier, held_chat: []), barrier.held_chat)
   }
 }
 
