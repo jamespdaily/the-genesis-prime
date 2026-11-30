@@ -47,6 +47,7 @@
 //// that is not one of these stops the run before it starts (`run_of`).
 
 import argv
+import exception
 import genesis_prime
 import genesis_prime/load_judged.{Judged}
 import genesis_prime/load_move_delay.{type Buy}
@@ -307,35 +308,58 @@ fn waited_in(holds: List(Hold), polls: List(#(Int, Int))) -> #(Int, Int) {
 fn watch(
   pool pool: pog.Connection,
   locked locked: Bool,
+  window_begins_ms window_begins_ms: Int,
+  holds holds: List(Hold),
+  report report: process.Subject(Result(Polled, String)),
+) -> process.Subject(Int) {
+  let handshake = process.new_subject()
+  let _watcher =
+    process.spawn_unlinked(fn() {
+      // A subject is received from by the process that made it.
+      let ids = process.new_subject()
+      process.send(handshake, ids)
+      let reported =
+        exception.rescue(fn() {
+          watched_polls(pool:, locked:, ids:, window_begins_ms:, holds:)
+        })
+      process.send(report, case reported {
+        Ok(polled) -> Ok(polled)
+        Error(crash) -> Error(string.inspect(crash))
+      })
+    })
+  load_wait_lock.expect(
+    process.receive(handshake, within: 5000),
+    "the holder made the subject the buyers tell their ids to",
+  )
+}
+
+fn watched_polls(
+  pool pool: pog.Connection,
+  locked locked: Bool,
   ids ids: process.Subject(Int),
   window_begins_ms window_begins_ms: Int,
   holds holds: List(Hold),
-  report report: process.Subject(Polled),
-) -> Nil {
-  let _watcher =
-    process.spawn_unlinked(fn() {
-      let character_ids =
-        list.map(list.repeat(Nil, buyers), fn(_) {
-          load_wait_lock.expect(
-            process.receive(ids, within: 120_000),
-            "each buyer gave its character's id",
-          )
-        })
-      let polls =
-        list.flat_map(holds, fn(hold) {
-          sleep_until(window_begins_ms + hold.begin_ms)
-          let release = case locked {
-            True -> load_wait_lock.hold(pool:, character_ids:)
-            False -> fn() { Nil }
-          }
-          let polls =
-            poll_until(pool:, window_begins_ms:, end_ms: hold.end_ms, polls: [])
-          release()
-          polls
-        })
-      process.send(report, Polled(polls:))
+) -> Polled {
+  let character_ids =
+    list.map(list.repeat(Nil, buyers), fn(_) {
+      load_wait_lock.expect(
+        process.receive(ids, within: 120_000),
+        "each buyer gave its character's id",
+      )
     })
-  Nil
+  let polls =
+    list.flat_map(holds, fn(hold) {
+      sleep_until(window_begins_ms + hold.begin_ms)
+      let release = case locked {
+        True -> load_wait_lock.hold(pool:, character_ids:)
+        False -> fn() { Nil }
+      }
+      let polls =
+        poll_until(pool:, window_begins_ms:, end_ms: hold.end_ms, polls: [])
+      release()
+      polls
+    })
+  Polled(polls:)
 }
 
 fn sleep_until(at_ms: Int) -> Nil {
@@ -466,16 +490,15 @@ pub fn main() -> Nil {
   let hold_list = holds(window_ms:, hold_ms:, gap_ms:)
   let begin_ms = runtime.now().monotonic_ms
   let window_begins_ms = begin_ms + arrival_ms + probes_in_world_ms
-  let ids = process.new_subject()
   let watched = process.new_subject()
-  watch(
-    pool: locks.data,
-    locked:,
-    ids:,
-    window_begins_ms:,
-    holds: hold_list,
-    report: watched,
-  )
+  let ids =
+    watch(
+      pool: locks.data,
+      locked:,
+      window_begins_ms:,
+      holds: hold_list,
+      report: watched,
+    )
   let finder =
     load_run.in_peer(peer, fn() {
       load_queue.connections(settings.game.listener)
@@ -538,10 +561,21 @@ pub fn main() -> Nil {
   let sampled =
     load_run.in_peer(peer, fn() { load_queue.stop_mailboxes(finder:) })
   load_run.stop_peer(peer)
+  let mover_reports =
+    list.map(mover_accounts, fn(_) {
+      load_move_delay.reported(report: moved, within_ms: 1000)
+    })
+  let buyer_reports =
+    list.map(buyer_accounts, fn(_) {
+      load_move_delay.reported(report: bought, within_ms: 1000)
+    })
   let Polled(polls:) =
     load_wait_lock.expect(
-      process.receive(watched, within: 5000),
-      "the holder reported",
+      load_wait_lock.expect(
+        process.receive(watched, within: 5000),
+        "the holder reported",
+      ),
+      "the holder crashed",
     )
   let step_verdict = load_step.judge(outcome.observation)
   io.println(load_run.describe(
@@ -579,14 +613,6 @@ pub fn main() -> Nil {
     <> int.to_string(most_waiting)
     <> " at once",
   )
-  let mover_reports =
-    list.map(mover_accounts, fn(_) {
-      load_move_delay.reported(report: moved, within_ms: 1000)
-    })
-  let buyer_reports =
-    list.map(buyer_accounts, fn(_) {
-      load_move_delay.reported(report: bought, within_ms: 1000)
-    })
   let buys = list.flat_map(buyer_reports, fn(report) { report.bought })
   let window_begins_us = window_begins_ms * 1000
   let kinds =
