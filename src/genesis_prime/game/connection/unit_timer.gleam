@@ -1,0 +1,74 @@
+//// The unit's timers: which family owns a timer's id, and what the unit does when the timers
+//// of its core fire.
+////
+//// ```
+//// TimerId ─ of ─▶ CastTimer | StrikeTimer | ResourceTimer | RegenerationTimer | DeparturesTimer
+////                  │             │              │
+////                  ▼             ▼              ▼
+////               cast_due     strike_due     resource.timer_fired, then the procs it raised
+//// ```
+////
+//// - **One owner per id**, in this order: the cast rule (`cast_state.owns`), the strike rule
+////   (`strike.owns`), the class resource (`class_resource.owns`), the player's life
+////   (`player_life.owns`), the departures terminal's move (`departures.owns`).
+//// - **A timer no family owns is not the unit's**: it is the connection's (the link's claim).
+//// - **The life's and the departures' timers are taken where they are decided** (genesis_prime/
+////   game/connection/life `regeneration_due`, genesis_prime/game/connection/departures `due`),
+////   so `fired` answers `Error(Nil)` for them.
+
+import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/connection/casting as connection_casting
+import genesis_prime/game/connection/resource as connection_resource
+import genesis_prime/game/departures
+import genesis_prime/game/player_life
+import genesis_prime/game/strike
+import genesis_prime/shared/class_resource
+import genesis_prime/step.{type Now, type TimerId}
+import genesis_prime/unit/message.{type Timer}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/state as unit_state
+import gleam/list
+
+/// The family that owns `timer`, or `Error(Nil)` when no family of the unit does.
+pub fn of(timer timer: TimerId) -> Result(Timer, Nil) {
+  case
+    cast_state.owns(timer),
+    strike.owns(timer),
+    class_resource.owns(timer:),
+    player_life.owns(timer:),
+    departures.owns(timer:)
+  {
+    True, _, _, _, _ -> Ok(message.CastTimer(timer:))
+    False, True, _, _, _ -> Ok(message.StrikeTimer)
+    False, False, True, _, _ -> Ok(message.ResourceTimer(timer:))
+    False, False, False, True, _ -> Ok(message.RegenerationTimer(timer:))
+    False, False, False, False, True -> Ok(message.DeparturesTimer)
+    False, False, False, False, False -> Error(Nil)
+  }
+}
+
+/// What the unit does when its timer `timer` fires and the core takes it: a cast's go, child
+/// cast or held press, the closing of the strike rounds past their deadline, or the class
+/// resource's refill, each followed by the procs it raised. `Error(Nil)` for the timers the
+/// life and the departures take.
+pub fn fired(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  timer timer: Timer,
+) -> Result(#(unit_state.State, List(Out)), Nil) {
+  case timer {
+    message.CastTimer(timer:) ->
+      Ok(connection_casting.cast_due(entered:, rules:, now:, timer:))
+    message.StrikeTimer ->
+      Ok(connection_casting.strike_due(entered:, rules:, now:))
+    message.ResourceTimer(timer:) -> {
+      let #(entered, written) =
+        connection_resource.timer_fired(entered:, timer:)
+      let #(entered, fired) = connection_casting.raised(entered:, rules:, now:)
+      Ok(#(entered, list.append(written, fired)))
+    }
+    message.RegenerationTimer(..) | message.DeparturesTimer -> Error(Nil)
+  }
+}

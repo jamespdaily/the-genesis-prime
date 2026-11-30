@@ -19,6 +19,7 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/state as connection_state
+import genesis_prime/game/connection/unit_host
 import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/float32
 import genesis_prime/message/unit_float_stat_changed.{
@@ -345,13 +346,13 @@ pub fn a_refill_timer_that_fires_after_the_player_left_sends_nothing_test() -> N
 }
 
 /// The rolls of `count` strikes that each take `hit.roll_bytes` of the seed in turn:
-/// a connection that draws nothing else (`random.bytes` of the connection's seed,
-/// which the tests give 1: `game_connection_support.accepted`).
+/// a unit that draws nothing else (`random.bytes` of the unit's own stream,
+/// `game_connection_support.unit_stream`).
 fn rolls_of_the_seed(count count: Int) -> List(hit.Rolls) {
   let #(_, rolls) =
     list.fold(
       list.repeat(Nil, count),
-      #(random.new(seed: support.seed(1)), []),
+      #(game_connection_support.unit_stream(), []),
       fn(so_far, _) {
         let #(source, rolls) = so_far
         let #(source, bytes) = random.bytes(source, hit.roll_bytes)
@@ -475,17 +476,16 @@ pub fn a_gain_of_a_fired_cast_moves_the_resource_and_raises_no_resource_event_te
           character: world_entry_support.a_character(),
           unit: unit_state.State(..entered, cast: held),
         ))
+      let now = Now(monotonic_ms: 1000, filetime: 0)
       let #(session, written) =
-        casting.cast_effects(
-          session:,
-          now: Now(monotonic_ms: 1000, filetime: 0),
-          effects: [
+        unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+          casting.cast_effects(entered:, rules:, now:, effects: [
             cast_state.Gain(
               gains: [class_resource.Gain(slot: 1, amount: 180)],
               fired:,
             ),
-          ],
-        )
+          ])
+        })
       let assert Some(after) = connection_state.entered_of(session.status)
         as "the player is in the world"
       let moved = class_resource.value(resources: after.resources, slot: 1)

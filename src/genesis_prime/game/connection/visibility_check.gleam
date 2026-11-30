@@ -12,74 +12,47 @@
 //// tell.
 ////
 //// ```
-//// a step's Handled(session) ─▶ rechecked ─▶ hidden(world's prerequisites, subject)
-////                                           same as State.hidden: the Handled as it was
-////                                           different: State.hidden kept,
-////                                                      Tell(map, TellVisibilityChanged(c, hidden))
+//// the unit after a step ─▶ checked ─▶ hidden(world's prerequisites, subject)
+////                                     same as State.hidden: the unit as it was
+////                                     different: State.hidden kept,
+////                                                Tell(map, TellVisibilityChanged(c, hidden))
 //// ```
 
 import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/connection/casting as connection_casting
-import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/visibility
-import genesis_prime/link/exchange.{Continue, Done}
-import genesis_prime/step
+import genesis_prime/link/exchange
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/dict
-import gleam/list
-import gleam/option.{None, Some}
 import gleam/result
 
-/// The step's outcome with the hidden set checked: unchanged when the set is
-/// the one held, else with the new set kept in the session and one tell of it to
-/// the player's map. A step that asks (`Asking`) or ends the connection (`Done`), or of
-/// a connection with no player in the world, is as it was: the next input checks it.
-pub fn rechecked(
-  handled handled: exchange.Handled(Session),
-) -> exchange.Handled(Session) {
-  case handled {
-    Continue(session:, effects:) ->
-      case checked(session:) {
-        Some(#(session, tell)) ->
-          Continue(session, list.append(effects, [tell]))
-        None -> handled
-      }
-    Done(..) | exchange.Asking(..) -> handled
-  }
-}
-
-/// The session with the new hidden set kept and the tell of it to the map, when the
-/// set the player's subject gives differs from the one held.
-fn checked(
-  session session: Session,
-) -> option.Option(
-  #(Session, step.Effect(step.ConnectionEffect(exchange.Request))),
-) {
-  use #(_, entered) <- option.then(connection_state.held_in_the_world(session))
+/// The unit with the new hidden set kept and the tell of it to the map, when the set the
+/// player's subject gives differs from the one held; the unit as it was, and nothing told,
+/// otherwise.
+pub fn checked(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+) -> #(unit_state.State, List(Out)) {
   let prerequisites =
-    dict.get(session.settings.visibility, entered.map.world_id)
+    dict.get(rules.visibility, entered.map.world_id)
     |> result.unwrap([])
-  use <- bool.guard(when: prerequisites == [], return: None)
+  use <- bool.guard(when: prerequisites == [], return: #(entered, []))
   let hidden =
     visibility.hidden(
       prerequisites:,
       subject: cast_tick.subject_of(
         cast: entered.cast,
-        caster: connection_casting.caster_of(
-          tables: session.settings.tables,
-          entered:,
-        ),
+        caster: connection_casting.caster_of(tables: rules.tables, entered:),
       ),
     )
-  use <- bool.guard(when: hidden == entered.hidden, return: None)
-  Some(#(
-    connection_state.with_entered(session:, change: fn(held) {
-      unit_state.State(..held, hidden:)
-    }),
-    connection_state.tells_the_map(
-      entered:,
-      request: exchange.TellVisibilityChanged(unit: entered.address, hidden:),
-    ),
-  ))
+  use <- bool.guard(when: hidden == entered.hidden, return: #(entered, []))
+  #(unit_state.State(..entered, hidden:), [
+    out.TellMap(request: exchange.TellVisibilityChanged(
+      unit: entered.address,
+      hidden:,
+    )),
+  ])
 }

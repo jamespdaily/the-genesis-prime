@@ -9,7 +9,6 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/camp
 import genesis_prime/game/character_ask.{Camped, Playing}
 import genesis_prime/game/chat
-import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/life_effect as connection_life_effect
@@ -136,8 +135,7 @@ pub fn carry_out(
       )
     }
     [StartsStanding, ..rest] -> {
-      let #(session, converted) =
-        connection_casting.standing_changed(session:, now:)
+      let #(session, converted) = unit_host.standing_changed(session:, now:)
       carry_out(
         session:,
         now:,

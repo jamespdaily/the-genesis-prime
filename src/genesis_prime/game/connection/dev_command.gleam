@@ -83,7 +83,6 @@ import genesis_prime/game/chat
 import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
-import genesis_prime/game/connection/objective as connection_objective
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/state.{
   type Session, InWorld, NotPlaying, Waiting,
@@ -422,13 +421,16 @@ fn placed(
       level: step.LogInfo,
       text: "dev command !go: placed at " <> described(place:),
     )
-  let #(session, stopped) = casting.stopped_by_placement(session:, now:)
+  let #(session, stopped) =
+    unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+      casting.stopped_by_placement(entered:, rules:, now:)
+    })
   let #(session, moved) =
     unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
       connection_projector.placed_at(entered:, rules:, now:, place:)
     })
   let before = list.flatten([written, [logged], stopped, moved])
-  case connection_objective.settled(session:, now:) {
+  case settled(session:, now:) {
     Error(ended) -> client_connection.prepended(handled: ended, effects: before)
     Ok(#(session, settled)) ->
       Continue(
@@ -439,6 +441,31 @@ fn placed(
           settled,
         ]),
       )
+  }
+}
+
+/// The session and what is written after what the player holds changed or a quest was taken:
+/// the character counts what that opens. `Error` is the connection's end when that changed the
+/// gear to one the unit cannot work out.
+fn settled(
+  session session: Session,
+  now now: Now,
+) -> Result(
+  #(Session, List(Effect(ConnectionEffect(Request)))),
+  exchange.Handled(Session),
+) {
+  case connection_state.entered_of(session.status) {
+    None -> Ok(#(session, []))
+    Some(entered) ->
+      connection_character.written_or_ended(handled: connection_character.taken(
+        session:,
+        now:,
+        message: character_message.HeldChanged(facts: unit_state.event_facts_of(
+          entered:,
+          tables: session.settings.tables,
+          now:,
+        )),
+      ))
   }
 }
 

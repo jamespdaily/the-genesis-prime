@@ -15,49 +15,42 @@
 import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/connection/state.{type Session}
-import genesis_prime/game/connection/unit_host
 import genesis_prime/game/player_life
 import genesis_prime/game/strike
-import genesis_prime/link/exchange.{type Request}
-import genesis_prime/step.{
-  type ConnectionEffect, type Effect, type Now, CancelTimer, OwnEffect,
-}
+import genesis_prime/step.{type Now}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
 import gleam/list
 
 /// What the unit gives up as it leaves: its casts are ended and each creature is told, its
 /// strikes and class resource are left and its life's regeneration timers cancelled. The
-/// entered it returns holds the cast state of that compare.
+/// unit it returns holds the cast state of that compare; what the ended casts and strikes
+/// would have changed beyond it is dropped with the stay.
 pub fn left(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
-) -> #(Session, unit_state.State, List(Effect(ConnectionEffect(Request)))) {
+  rules rules: UnitRules,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
   let #(left, ended) = cast_tick.left(cast: entered.cast)
   let #(compared, told) =
     connection_casting.creatures_settled(
       entered: unit_state.State(..entered, cast: left),
     )
   #(
-    session,
     unit_state.State(..entered, cast: compared),
     list.flatten([
-      connection_casting.cast_effects(session:, now:, effects: ended).1,
+      connection_casting.cast_effects(entered:, rules:, now:, effects: ended).1,
       told,
       connection_casting.carry_strike(
-        session:,
+        entered:,
+        rules:,
         now:,
         effects: strike.left(strike: entered.strike).1,
       ).1,
-      unit_host.written(
-        session:,
-        now:,
-        unit: entered,
-        outs: connection_resource.left(entered:),
-      ).1,
+      connection_resource.left(entered:),
       list.map(player_life.left(life: entered.life), fn(timer) {
-        OwnEffect(CancelTimer(timer:))
+        out.CancelTimer(timer:)
       }),
     ]),
   )

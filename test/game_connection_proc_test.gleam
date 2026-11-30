@@ -24,6 +24,7 @@ import genesis_prime/client_connection
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting
+import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/game/player_address.{PlayerAddress}
 import genesis_prime/game/shown
@@ -661,20 +662,17 @@ fn started_count(
   )
 }
 
-/// The bytes the seed gives draws of these sizes in turn, as a connection that draws
-/// nothing else is given them (`random.bytes` of the seed the tests give 1,
-/// `game_connection_support.accepted`).
+/// The bytes the unit's own stream gives draws of these sizes in turn, as a unit that draws
+/// nothing else is given them (`random.bytes` of the stream of the seed the unit starts with,
+/// `game_connection_support.unit_stream`: the sub-seed of the connection's seed for the unit's
+/// incarnation and address).
 fn drawn_by_seed(draws draws: List(Int)) -> List(BitArray) {
   let #(_, drawn) =
-    list.fold(
-      draws,
-      #(random.new(seed: support.seed(1)), []),
-      fn(so_far, count) {
-        let #(source, drawn) = so_far
-        let #(source, bytes) = random.bytes(source, count)
-        #(source, [bytes, ..drawn])
-      },
-    )
+    list.fold(draws, #(connection_support.unit_stream(), []), fn(so_far, count) {
+      let #(source, drawn) = so_far
+      let #(source, bytes) = random.bytes(source, count)
+      #(source, [bytes, ..drawn])
+    })
   list.reverse(drawn)
 }
 
@@ -688,15 +686,18 @@ fn rolls_of_strike(bytes bytes: BitArray) -> hit.Rolls {
 pub fn a_go_with_a_chance_proc_draws_exactly_the_draws_the_pending_events_need_test() -> Nil {
   use <- owned_test.run(120_000)
   // Each Impale go draws its strike's 12 bytes of rolls and then 8 bytes of rolls for the
-  // gate rows of its go: blocks 0 and 1 of the seed. The landing of the first strike is
-  // one pending event and the proc one chance word: a draw of 4 bytes, which takes
-  // block 2. The word's fraction is 1438334843 / 2^32 = 0.3349 (`random.fraction`,
-  // `random.words`): below a chance of 0.5 and not below 0.25. A draw takes whole
-  // 32-byte blocks (`random.bytes`), so the second strike's rolls are block 3 whatever
-  // the proc's outcome, and a landing that drew more or less than the word would shift
-  // them.
-  let assert [first_strike, _gate_rolls, _word, second_strike, _more_gate_rolls] =
+  // gate rows of its go: blocks 0 and 1 of the unit's stream. The landing of the first strike
+  // is one pending event and the proc one chance word: a draw of 4 bytes, which takes
+  // block 2. The word's fraction (`random.fraction`, `random.words`) is below a chance
+  // halfway to 1 and not below one halfway to 0. A draw takes whole 32-byte blocks
+  // (`random.bytes`), so the second strike's rolls are block 3 whatever the proc's outcome,
+  // and a landing that drew more or less than the word would shift them.
+  let assert [first_strike, _gate_rolls, word, second_strike, _more_gate_rolls] =
     drawn_by_seed(draws: [hit.roll_bytes, 8, 4, hit.roll_bytes, 8])
+  let assert [word] = random.words(bytes: word)
+  let word = random.fraction(word)
+  let above_the_word = { word +. 1.0 } /. 2.0
+  let below_the_word = word /. 2.0
   let expected_rolls = [
     rolls_of_strike(bytes: first_strike),
     rolls_of_strike(bytes: second_strike),
@@ -712,10 +713,10 @@ pub fn a_go_with_a_chance_proc_draws_exactly_the_draws_the_pending_events_need_t
       started_count(taken: landed, spell4_id: 63_366),
     )
   }
-  assert landing_at(0.5) == #(expected_rolls, 1)
-    as "a chance of 0.5 is above the word's 0.3349: the landing casts 63366 once, and the second strike takes block 3"
-  assert landing_at(0.25) == #(expected_rolls, 0)
-    as "a chance of 0.25 is not: no cast, and the seed has advanced the same"
+  assert landing_at(above_the_word) == #(expected_rolls, 1)
+    as "a chance above the word's fraction: the landing casts 63366 once, and the second strike takes block 3"
+  assert landing_at(below_the_word) == #(expected_rolls, 0)
+    as "a chance below it: no cast, and the stream has advanced the same"
 }
 
 pub fn an_input_with_nothing_pending_draws_nothing_and_makes_no_second_call_test() -> Nil {
@@ -1043,7 +1044,9 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
   // word is the lowest, and the chance between the middle and the highest the two lowest, so a
   // word taken for the wrong event, a repeated word or a word not drawn at all changes who
   // fires.
-  let source = random.new(seed: <<1>>)
+  // The caster's unit starts its own stream from the seed `world_entry_support` gives every
+  // entry, <<0>>.
+  let source = random.new(seed: <<0>>)
   let #(source, two_words) = random.bytes(source, 8)
   let #(_, one_word) = random.bytes(source, 4)
   let assert [first, second] = random.words(bytes: two_words)
@@ -1074,13 +1077,18 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
   list.each(rows, fn(row) {
     let #(reason, chance) = row
     let session = caster_holding_an_ally_proc(chance:, limit_count: 2)
-    let assert state.InWorld(unit: entered, ..) = session.status
     let assert Continue(session, _) =
-      casting.ally_event_taken(
+      connection_character.unit_taken(
         session:,
         now: Now(monotonic_ms: 1500, filetime: 0),
-        entered:,
-        event: ally_blow_tell(blows: 2),
+        leaf: fn(entered, rules) {
+          casting.ally_event_taken(
+            entered:,
+            rules:,
+            now: Now(monotonic_ms: 1500, filetime: 0),
+            event: ally_blow_tell(blows: 2),
+          )
+        },
       )
     let below = fn(fraction) { fraction <. chance }
     let fired_by_the_first_tell =
@@ -1090,13 +1098,18 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
         reason
         <> ": the first tell's two events take the first two words in order"
       }
-    let assert Some(entered) = state.entered_of(session.status)
     let assert Continue(session, _) =
-      casting.ally_event_taken(
+      connection_character.unit_taken(
         session:,
         now: Now(monotonic_ms: 5000, filetime: 0),
-        entered:,
-        event: ally_blow_tell(blows: 1),
+        leaf: fn(entered, rules) {
+          casting.ally_event_taken(
+            entered:,
+            rules:,
+            now: Now(monotonic_ms: 5000, filetime: 0),
+            event: ally_blow_tell(blows: 1),
+          )
+        },
       )
     // A fire at 5000 leaves only itself in the 2000 ms window.
     assert fires_and_casts(session:).0
@@ -1108,13 +1121,21 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
   })
   // A tell for an ally the caster holds no entry for draws nothing and fires nothing.
   let session = caster_holding_an_ally_proc(chance: 0.5, limit_count: 2)
-  let assert state.InWorld(unit: entered, ..) = session.status
   let assert Continue(after, effects) =
-    casting.ally_event_taken(
+    connection_character.unit_taken(
       session:,
       now: Now(monotonic_ms: 1500, filetime: 0),
-      entered:,
-      event: strike_tell.PlayerEvent(..ally_blow_tell(blows: 1), unit_id: 99),
+      leaf: fn(entered, rules) {
+        casting.ally_event_taken(
+          entered:,
+          rules:,
+          now: Now(monotonic_ms: 1500, filetime: 0),
+          event: strike_tell.PlayerEvent(
+            ..ally_blow_tell(blows: 1),
+            unit_id: 99,
+          ),
+        )
+      },
     )
   assert fires_and_casts(session: after) == #([], [])
     as "an event of another unit fires no entry"

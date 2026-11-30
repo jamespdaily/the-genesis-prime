@@ -7,59 +7,42 @@
 
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/connection/state.{type Session} as connection_state
-import genesis_prime/game/connection/unit_host
 import genesis_prime/game/dash
 import genesis_prime/game/player_life
-import genesis_prime/link/exchange.{Continue}
 import genesis_prime/shared/class_resource
-import genesis_prime/step.{type Now, LogWarning}
+import genesis_prime/step.{LogWarning}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
 
 /// What the 0x015C or 0x00DE taken from inside 0x038C with the player in the world does.
 pub fn take_message(
-  session session: Session,
-  kind kind: dash.Kind,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  kind kind: dash.Kind,
   direction direction: Int,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   case
     dash.take(
-      dashes: dash.dashes(tables: session.settings.tables),
+      dashes: dash.dashes(tables: rules.tables),
       kind:,
       life: player_life.state(life: entered.life),
       resources: entered.resources,
       direction:,
     )
   {
-    Ok(dash.Pays(payments:)) -> {
-      let #(session, written) =
-        unit_host.stepped(session:, now:, leaf: fn(entered, _) {
-          connection_resource.paid(entered:, payments:)
-        })
-      Continue(session, written)
-    }
-    Ok(dash.Dropped(reason:)) ->
-      Continue(session, [
-        connection_state.log(
-          session:,
-          level: LogWarning,
-          text: dash.describe_dropped(kind:, reason:),
+    Ok(dash.Pays(payments:)) -> connection_resource.paid(entered:, payments:)
+    Ok(dash.Dropped(reason:)) -> #(entered, [
+      out.Log(level: LogWarning, text: dash.describe_dropped(kind:, reason:)),
+      out.Write(frame: connection_frames.resource_frame(
+        unit_id: entered.unit_id,
+        slot: class_resource.dash_slot,
+        value: class_resource.value(
+          resources: entered.resources,
+          slot: class_resource.dash_slot,
         ),
-        connection_state.to_client(
-          session,
-          connection_frames.resource_frame(
-            unit_id: entered.unit_id,
-            slot: class_resource.dash_slot,
-            value: class_resource.value(
-              resources: entered.resources,
-              slot: class_resource.dash_slot,
-            ),
-          ),
-        ),
-      ])
-    Error(refusal) ->
-      connection_state.end_for(session:, now:, text: dash.describe(refusal:))
+      )),
+    ])
+    Error(refusal) -> #(entered, [out.End(text: dash.describe(refusal:))])
   }
 }

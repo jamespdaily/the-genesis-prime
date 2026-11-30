@@ -25,43 +25,42 @@
 ////   store's answer**; this module decides neither.
 //// - **The cast's effects are carried out by the caller's `release`** (the connection's
 ////   casting), which this module cannot import: casting asks this module to start the spend.
+//// - **The unit only tells**: `Spend` is a `ToCharacter` out, the last of the press; the host
+////   delivers it, and the character's ask is its own.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection/character as connection_character
-import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/copies
 import genesis_prime/game/inventory
-import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/shared/item_property
-import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
+import genesis_prime/step.{type Now}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 
-/// What carries out the cast rule's effects for the connection, in order
+/// What carries out the cast rule's effects for the unit, in order
 /// (`connection/casting.cast_effects`).
 pub type Release =
-  fn(Session, Now, List(cast_state.Effect)) ->
-    #(Session, List(Effect(ConnectionEffect(Request))))
+  fn(unit_state.State, List(cast_state.Effect)) ->
+    #(unit_state.State, List(Out))
 
 /// The press of the player's 0x943 that passed its checks, as the unit takes it (the sequence is
 /// this module's header): the unit's items lowered (`copies.predicted`), the inventory frame
 /// written, the cast made at the press's time (`cast.item_started`), adopted and its effects
 /// carried out, and `Spend(unit, ref, item_guid, facts)` told to the character. A use that
-/// spends nothing makes the cast and tells nothing. The connection waits for no answer here: the
-/// character's ask is its own.
+/// spends nothing makes the cast and tells nothing.
 pub fn pressed(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   press press: cast_state.ItemPress,
   start start: cast_state.ActivationStart,
   release release: Release,
-) -> exchange.Handled(Session) {
-  let tables = session.settings.tables
+) -> #(unit_state.State, List(Out)) {
+  let tables = rules.tables
   let assert Ok(item) =
     inventory.held_at(items: entered.copies.items, place: press.place)
     as "the cast rule started the press on the item held at its place"
@@ -76,34 +75,27 @@ pub fn pressed(
     copies.predicted(copies: entered.copies, item:, stack_limit:, max_charges:)
   let copies = case predicted {
     Some(copies.Predicted(copies:, ..)) -> copies
-    None -> entered.copies
+    option.None -> entered.copies
   }
   let entered = unit_state.State(..entered, cast:, copies:)
-  let session =
-    connection_state.with_entered(session:, change: fn(_) { entered })
   let first = case predicted {
-    Some(copies.Predicted(frame:, ..)) -> [
-      connection_state.to_client(session, frame),
-    ]
-    None -> []
+    Some(copies.Predicted(frame:, ..)) -> [out.Write(frame:)]
+    option.None -> []
   }
-  let #(session, released) = release(session, now, effects)
+  let #(entered, released) = release(entered, effects)
   let written = list.append(first, released)
-  case predicted, connection_state.entered_of(session.status) {
-    Some(copies.Predicted(ref:, ..)), Some(entered) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Spend(
+  case predicted {
+    Some(copies.Predicted(ref:, ..)) -> #(
+      entered,
+      list.append(written, [
+        out.ToCharacter(message: character_message.Spend(
           from: entered.address,
           ref:,
           item_guid: item.item_guid,
           facts: unit_state.facts_of(entered:, now:),
-        ),
-      )
-      |> client_connection.prepended(effects: written)
-    Some(_), None ->
-      panic as "the player is in the world while its use is pressed"
-    None, _ -> Continue(session, written)
+        )),
+      ]),
+    )
+    option.None -> #(entered, written)
   }
 }

@@ -22,6 +22,8 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
+import genesis_prime/game/connection/casting as connection_casting
+import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/state.{type Session, Session} as connection_state
 import genesis_prime/game/intent/unit as intent_unit
@@ -44,6 +46,8 @@ pub fn rules(session session: Session) -> UnitRules {
     tables: session.settings.tables,
     zone_welcomes: session.settings.zone_welcomes,
     projector_landings: session.settings.projector_landings,
+    server_proxies: session.settings.server_proxies,
+    visibility: session.settings.visibility,
   )
 }
 
@@ -61,6 +65,40 @@ pub fn stepped(
       kept(session:, now:, unit:, outs:)
     }
   }
+}
+
+/// The session with the player's standing spells started and ended to what the held AMPs and the
+/// worn items want (genesis_prime/game/connection/casting `standing_changed`), and what that did
+/// carried out. The unit is the one the session holds in any status that holds one; a session
+/// with none has no standing spells to change.
+pub fn standing_changed(
+  session session: Session,
+  now now: Now,
+) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+  case connection_state.entered_of(session.status) {
+    Some(entered) -> {
+      let #(unit, outs) =
+        connection_casting.standing_changed(
+          entered:,
+          rules: rules(session:),
+          now:,
+        )
+      kept(session:, now:, unit:, outs:)
+    }
+    None -> #(session, [])
+  }
+}
+
+/// The session with the unit left (genesis_prime/game/connection/leave `left`) as the unit it
+/// holds, and what the leave did carried out.
+pub fn left(
+  session session: Session,
+  now now: Now,
+  entered entered: unit_state.State,
+) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+  let #(unit, outs) =
+    connection_leave.left(entered:, rules: rules(session:), now:)
+  kept(session:, now:, unit:, outs:)
 }
 
 /// The session with `unit` as the unit it holds in the world, and `outs` carried out: the
@@ -87,7 +125,7 @@ pub fn written(
   unit unit: unit_state.State,
   outs outs: List(Out),
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case carried(session:, now:, unit:, outs:) {
+  case carried(session:, now:, unit:, outs:, for_the_character: queued) {
     Continue(session, effects) -> #(session, effects)
     exchange.Asking(..) | exchange.Done(..) ->
       panic as "a leaf of the unit that cannot end the connection ended it"
@@ -97,13 +135,17 @@ pub fn written(
 /// The session after `outs` of the unit `unit`, in order, and the effects they are: a write is
 /// the frame in the connection's wrapper, a tell goes to the run of the unit's map or to the
 /// unit of a viewer, a timer starts or is cancelled, a line is logged about the connection, and
-/// a message for the character waits for the host to deliver it after the step's own effects
-/// (`Session.to_character`). An `End` ends the connection after the effects before it.
+/// a message for the character is handed to `for_the_character` at its place among them. What
+/// that step asks ends the walk, and an end of the connection too: the unit's outs after a
+/// message that made the character ask are a bug of the unit's rule. An `End` ends the
+/// connection after the effects before it.
 pub fn carried(
   session session: Session,
   now now: Now,
   unit unit: unit_state.State,
   outs outs: List(Out),
+  for_the_character for_the_character: fn(Session, character_message.Message) ->
+    exchange.Handled(Session),
 ) -> exchange.Handled(Session) {
   case outs {
     [] -> Continue(session, [])
@@ -111,12 +153,18 @@ pub fn carried(
       case out {
         out.End(text:) -> connection_state.end_for(session:, now:, text:)
         out.ToCharacter(message:) ->
-          carried(
-            session: left_for_the_character(session:, message:),
-            now:,
-            unit:,
-            outs: rest,
-          )
+          case for_the_character(session, message) {
+            Continue(session, answered) ->
+              carried(session:, now:, unit:, outs: rest, for_the_character:)
+              |> client_connection.prepended(effects: answered)
+            exchange.Asking(..) as asked ->
+              case rest {
+                [] -> asked
+                [_, ..] ->
+                  panic as "the unit made an out after a message that made the character ask"
+              }
+            exchange.Done(..) as ended -> ended
+          }
         out.Write(..)
         | out.TellMap(..)
         | out.TellMove(..)
@@ -125,7 +173,7 @@ pub fn carried(
         | out.Log(..) ->
           case effect_of(session:, unit:, out:) {
             Ok(effect) ->
-              carried(session:, now:, unit:, outs: rest)
+              carried(session:, now:, unit:, outs: rest, for_the_character:)
               |> client_connection.prepended(effects: [effect])
             Error(Nil) ->
               connection_state.end_for(
@@ -136,6 +184,15 @@ pub fn carried(
           }
       }
   }
+}
+
+/// The step of `carried` that leaves a message for the character in `Session.to_character`,
+/// for the host to deliver after the step's own effects.
+fn queued(
+  session session: Session,
+  message message: character_message.Message,
+) -> exchange.Handled(Session) {
+  Continue(left_for_the_character(session:, message:), [])
 }
 
 fn left_for_the_character(
@@ -198,16 +255,36 @@ pub fn moving(
     connection_movement.take(entered:, rules: rules(session:), now:, movement:)
   let session =
     connection_state.with_entered(session:, change: fn(_) { taken.state })
-  case carried(session:, now:, unit: taken.state, outs: taken.before) {
+  case
+    carried(
+      session:,
+      now:,
+      unit: taken.state,
+      outs: taken.before,
+      for_the_character: queued,
+    )
+  {
     Continue(session, before) ->
       case taken.zone {
         None ->
-          carried(session:, now:, unit: taken.state, outs: taken.after)
+          carried(
+            session:,
+            now:,
+            unit: taken.state,
+            outs: taken.after,
+            for_the_character: queued,
+          )
           |> client_connection.prepended(effects: before)
         Some(connection_movement.ZoneReport(world_zone_id:, by:)) -> {
           let #(session, followed_written) =
             followed(session, now, entered, world_zone_id, by)
-          carried(session:, now:, unit: taken.state, outs: taken.after)
+          carried(
+            session:,
+            now:,
+            unit: taken.state,
+            outs: taken.after,
+            for_the_character: queued,
+          )
           |> client_connection.prepended(effects: list.append(
             before,
             followed_written,

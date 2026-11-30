@@ -335,6 +335,15 @@ pub type Loaded {
   Fault(text: String)
 }
 
+/// The label of the unit's random stream under the connection's seed: the incarnation and the
+/// unit's address number, 64 bits each, a pair never issued twice on a node.
+pub fn stream_label(
+  incarnation incarnation: Int,
+  address address: UnitAddress,
+) -> BitArray {
+  <<incarnation:size(64), unit_address.number(address:):size(64)>>
+}
+
 /// What a join starts its unit from beside the character: the play the link numbered (a
 /// play's character is named by it, and a map change keeps the earlier one), the counters of
 /// the connection's life the unit goes on from, and the seed of its random stream, made from
@@ -996,10 +1005,7 @@ pub fn joined(
                 move_seq: origin.move_seq,
                 report_seq: origin.report_seq,
                 unrelayed_logged: origin.unrelayed_logged,
-                seed: origin.seed(<<
-                  incarnation:size(64),
-                  unit_address.number(address:):size(64),
-                >>),
+                seed: origin.seed(stream_label(incarnation:, address:)),
               ),
               derived: Derived(
                 map:,
