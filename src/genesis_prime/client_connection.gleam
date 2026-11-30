@@ -436,6 +436,18 @@ pub fn prepended(
   }
 }
 
+/// When `handled` continues, what `next` makes of its session, with the effects `handled` wrote
+/// first. A step that asked or ended the connection is as it was.
+pub fn then(
+  handled handled: Handled(session),
+  next next: fn(session) -> Handled(session),
+) -> Handled(session) {
+  case handled {
+    Continue(session, effects) -> prepended(next(session), effects:)
+    Asking(..) | Done(..) -> handled
+  }
+}
+
 /// How a rule takes what the client sent: the callbacks `drive` and `settle`
 /// run it with, which a rule makes for each input from the time of the
 /// input. `item` is one request or frame the bytes hold and `error` what the

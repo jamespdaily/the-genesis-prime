@@ -90,7 +90,10 @@ pub type CharacterMessage {
 }
 
 /// One input of the unit's rule, by what sent it. A `Sent` input names no sender: the registry
-/// delivers it to the unit of its address and the host drops one for an earlier stay.
+/// delivers it to the unit of its address and the host drops one for an earlier stay. No rule
+/// takes an `Input` as a whole: the nested host reads each kind from its own frame or message
+/// and steps the unit by the leaf for it, and the unit's own taker of its inputs, which decides
+/// each kind the host's arms decide today, is missing.
 pub type Input {
   FromLink(message: LinkMessage)
   /// A message of the client the unit decides itself: movement, camp, the casts, the
@@ -109,7 +112,9 @@ pub type Input {
   /// The watch on the unit's character ended.
   CharacterEnded
   /// The map answered the character's leave: the unit has been taken out and takes nothing more
-  /// (`unit/stage` `Ended`); the host tells the character the unit has ended.
+  /// (`unit/stage` `Ended`). No rule takes it: the nested host ends the unit at its leave
+  /// (`unit_host.left`) and tells the character itself, and the unit's own taker of its inputs
+  /// is missing.
   Left
 }
 
@@ -145,10 +150,11 @@ pub type Arrival {
   ArrivesFromWorld
 }
 
-/// What the map's answer to the join gives the unit (`map_message.Joined`, which the host
-/// reads): the unit's record with its unit id, the loadout, the address and incarnation the map
-/// issued and the map's clock origin. The five fields of the map's message with the map's own
-/// id, so the unit's start takes one value.
+/// What the map's answer to the join gives the unit, with the map's id, which the answer
+/// (`map_message.Joined`) does not hold and the character knows: the unit's record with its
+/// unit id, the loadout, the address and incarnation the map issued and the map's clock origin.
+/// It is the one value the character's start effect carries from the answer to the host and
+/// `unit/entry` `start`, so that the six reach it together.
 pub type Placement {
   Placement(
     map: MapId,

@@ -229,6 +229,7 @@ import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_fields
+import genesis_prime/shared/unit_frame
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
@@ -628,7 +629,7 @@ pub fn viewer_takes(
       let created = [
         connection_state.to_client(
           session,
-          world_entry.unit_created_frame(unit:),
+          unit_frame.unit_created_frame(unit:),
         ),
       ]
       let #(session, written) = moves_released(session:, now:, released:)

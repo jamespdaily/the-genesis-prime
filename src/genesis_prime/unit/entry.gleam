@@ -42,7 +42,6 @@ import genesis_prime/game/connection/life_effect as connection_life_effect
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/world_entry
 import genesis_prime/message/bit_stream
 import genesis_prime/message/enter_world.{EnterWorld}
 import genesis_prime/message/float32
@@ -57,6 +56,7 @@ import genesis_prime/shared/look
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/unit_fields
+import genesis_prime/shared/unit_frame
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type Now, LogDebug}
 import genesis_prime/unit/message.{type Placement, type UnitStart}
@@ -72,7 +72,10 @@ import gleam/result
 /// arrives (opcode.0xf1, 0x140c3a004).
 const movement_send_interval_ms = 125
 
-/// Why a unit cannot start; the connection ends and the text is logged as an error.
+/// Why a unit cannot start; the connection ends and the text is logged as an error. The
+/// character's own check of the same rows comes first (`world_entry` `joined`, with its
+/// character's level, which the record's stat 10 equals), so the connection meets this fault
+/// only if the tables change between the two.
 pub type Fault {
   /// The tables have no Base Health row for the character's level, or the base combat row, so
   /// the gear's bases and the maximum health are unknown (`gear.bases`, `gear.describe`).
@@ -93,9 +96,7 @@ pub fn start(
 ) -> Result(unit_state.State, Fault) {
   let tables = rules.tables
   let worn = start.gear
-  let level =
-    unit_fields.stat(tail: placement.unit.tail, stat_id: unit_fields.level_stat)
-    |> result.unwrap(1)
+  let level = unit_state.level_in(unit: placement.unit)
   let assert Ok(resource) =
     class_resource.of_class(
       classes: rules.class_resources,
@@ -204,7 +205,7 @@ pub fn begin(
                 state.entered_at,
               )),
             ),
-            out.Write(world_entry.unit_created_frame(unit: state.unit)),
+            out.Write(unit_frame.unit_created_frame(unit: state.unit)),
             out.Write(unit_is_player_frame(unit_id: state.unit_id)),
           ],
           list.map(block, fn(frame) { out.Write(frame) }),
@@ -262,23 +263,13 @@ pub fn holding(
             | out.End(..) -> False
           }
         })
-      let frames =
-        list.filter_map(writes, fn(write) {
-          case write {
-            out.Write(frame:) -> Ok(frame)
-            out.TellMap(..)
-            | out.TellMove(..)
-            | out.StartTimer(..)
-            | out.CancelTimer(..)
-            | out.Log(..)
-            | out.ToCharacter(..)
-            | out.End(..) -> Error(Nil)
-          }
-        })
       #(
         unit_state.State(
           ..state,
-          stage: Entering(held: list.append(held, frames), life:),
+          stage: Entering(
+            held: list.append(held, out.frames(outs: writes)),
+            life:,
+          ),
         ),
         rest,
       )
@@ -302,7 +293,7 @@ fn control_at_entry(
 ) -> List(Out) {
   case player_life.state(life:) {
     player_life.Alive -> [
-      out.Write(world_entry.control_granted_frame(unit_id:)),
+      out.Write(unit_frame.control_granted_frame(unit_id:)),
     ]
     player_life.Dead -> []
   }

@@ -21,6 +21,7 @@ import genesis_prime/step.{ConnectionId}
 import genesis_prime/store.{type Character, type QuestRow, Character}
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/unit/readiness
+import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -353,4 +354,34 @@ pub fn a_saved_choice_outside_the_terminals_world_keeps_the_saved_place_test() -
     z: -5000.0,
     reason: "21328 done but the saved place is in world 426, not the tutorial world 3460: the player has moved on and enters where it was saved",
   )
+}
+
+/// A join from inside the world keeps the moving flag of the stay it leaves, through the
+/// character's rejoin and the map's answer to the unit's start: a player that was moving enters
+/// the new place moving and one that stood still enters standing (the ghost the client keeps
+/// until the join's 0xAD is `readiness`'s).
+pub fn a_join_from_the_world_starts_the_unit_as_moving_as_the_stay_it_leaves_was_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(_, played, entered) =
+    world_entry_support.entering_played(class_id: 4, level: 1)
+  let rows = [
+    // #(moving, reason)
+    #(True, "moving when it left"),
+    #(False, "standing when it left"),
+  ]
+  list.each(rows, fn(row) {
+    let #(moving, reason) = row
+    let leaving =
+      unit_state.State(
+        ..entered,
+        movement: movement.entered_moving(place: entered.entered_at, moving:),
+      )
+    let world_entry_support.Played(start:, unit:, ..) =
+      world_entry_support.played_in(world_entry_support.rejoined_answer(
+        character: played,
+        entered: leaving,
+      ))
+    assert start.moving == moving as reason
+    assert movement.is_moving(state: unit.movement) == moving as reason
+  })
 }

@@ -121,12 +121,8 @@ pub fn unit_after(
   leaf leaf: fn(unit_state.State, UnitRules) ->
     #(unit_state.State, List(unit_out.Out)),
 ) -> Handled(Session) {
-  case handled {
-    Continue(session, effects) ->
-      unit_taken(session:, now:, leaf:)
-      |> client_connection.prepended(effects:)
-    exchange.Asking(..) | Done(..) -> handled
-  }
+  use session <- client_connection.then(handled)
+  unit_taken(session:, now:, leaf:)
 }
 
 /// The unit's outs carried out in order (`unit_host.carried`), the character taking each message

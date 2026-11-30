@@ -694,14 +694,7 @@ pub fn joined_state_at(
 
 /// The frames among an entry's effects, in order.
 pub fn frames_of(effects effects: List(world_entry.Effect)) -> List(Frame) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      world_entry.Send(frame:) -> Ok(frame)
-      world_entry.AskStore(..)
-      | world_entry.AskMap(..)
-      | world_entry.Warn(..) -> Error(Nil)
-    }
-  })
+  world_entry.frames_of(effects:)
 }
 
 /// A character of the class, faction and level, a human male at the planted start
@@ -850,18 +843,7 @@ pub fn played_in(joined joined: world_entry.Joined) -> Played {
     character:,
     unit: entered,
     effects: list.flatten([
-      list.filter_map(outs, fn(out) {
-        case out {
-          unit_out.Write(frame:) -> Ok(world_entry.Send(frame:))
-          unit_out.TellMap(..)
-          | unit_out.TellMove(..)
-          | unit_out.StartTimer(..)
-          | unit_out.CancelTimer(..)
-          | unit_out.Log(..)
-          | unit_out.ToCharacter(..)
-          | unit_out.End(..) -> Error(Nil)
-        }
-      }),
+      list.map(unit_out.frames(outs:), fn(frame) { world_entry.Send(frame:) }),
       list.map(warnings, fn(text) { world_entry.Warn(text:) }),
     ]),
     told:,

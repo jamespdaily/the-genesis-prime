@@ -955,8 +955,6 @@ fn moved_to(place place: start_place.Place, x x: Float) -> start_place.Place {
   )
 }
 
-/// What the rule did with the last of a run of messages: the state it ends in and the outs of
-/// that last message.
 /// The character as the map's answer to a join leaves it: attached to the unit `address`, its
 /// entry place the first report held (`world_entry.joined`), then `character_rule.attached`.
 fn attached(
@@ -969,6 +967,8 @@ fn attached(
   )
 }
 
+/// What the rule did with the last of a run of messages: the state it ends in and the outs of
+/// that last message.
 fn steps(
   state state: character.State,
   rules rules: Rules,
@@ -3417,7 +3417,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
 }
 
 /// A new unit that ends before it reports: its entry place is the report the character holds
-/// from the join's answer, and it is saved, with reason 8 after it (Design 4.7, 4.8).
+/// from the join's answer, and it is saved, with a warning first (Design 4.7, 4.8).
 pub fn a_new_unit_that_ends_before_it_reports_has_its_entry_place_saved_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = a_player_with(quests: [])

@@ -2,6 +2,10 @@
 //// and the rules of `unit/entry` read. Types only.
 ////
 //// ```
+////
+//// `Ended` is read by `unit/entry` `begin` only. The nested host sets it at the unit's leave and
+//// still takes the unit's other messages; no rule makes `Left`, `MapEnded` or `CharacterEnded`
+//// end a unit, since no rule takes the unit's inputs.
 //// start ─▶ Entering ── Begin(block) ─▶ Entered
 ////             │                           │
 ////             └─ Leave | Left | MapEnded | CharacterEnded ─▶ Ended ◀─ the same, once Entered
@@ -22,7 +26,6 @@ pub type Stage {
   Entering(held: List(Frame), life: List(player_life.Effect))
   /// Begun: the burst is written and every input is taken and written as it comes.
   Entered
-  /// Left, or its map or its character ended: the unit takes nothing and writes nothing, and no burst is
-  /// ever written for it. A `Begin` that comes after is dropped.
+  /// Left: no burst is ever written for the unit, and a `Begin` that comes after is dropped.
   Ended
 }

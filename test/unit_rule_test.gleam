@@ -30,6 +30,7 @@ import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report.{Report}
 import genesis_prime/step.{TimerId}
 import genesis_prime/table/id.{ClassId, RaceId}
+import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/message.{
   type Arrival, type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
   Identity, UnitStart,
@@ -443,8 +444,28 @@ pub fn a_report_is_answered_with_the_place_and_health_at_the_answer_test() -> Ni
   use <- owned_test.run(20_000)
   let entered = state.State(..entered(), life: player_life_support.alive())
   let moved_to = player_life_support.place()
+  // A unit that has been started and not begun: the character saves it at the place it was
+  // started at and the health its last save kept.
+  let #(entry_start, placement) =
+    world_entry_support.start_inputs(class_id: 4, level: 1)
+  let assert Ok(entering) =
+    unit_entry.start(
+      start: UnitStart(..entry_start, saved_health: Some(100)),
+      placement:,
+      rules: world_entry_support.unit_rules(),
+    )
+    as "the tables hold the level's rows"
   let rows = [
     // #(unit, expected report, reason)
+    #(
+      entering,
+      Report(
+        revision: entering.report_seq + 1,
+        place: entry_start.place,
+        health: Some(100),
+      ),
+      "entering: the entry place and the health the last save kept",
+    ),
     #(
       entered,
       Report(

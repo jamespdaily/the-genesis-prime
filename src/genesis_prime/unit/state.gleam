@@ -214,7 +214,12 @@ pub fn sorted_viewers(
 
 /// The unit's level: its stat 10, 1 when it has none.
 pub fn level_of(entered entered: State) -> Int {
-  unit_fields.stat(tail: entered.unit.tail, stat_id: unit_fields.level_stat)
+  level_in(unit: entered.unit)
+}
+
+/// The level in a unit's record: its stat 10, 1 when it has none.
+pub fn level_in(unit unit: UnitCreatePlayer) -> Int {
+  unit_fields.stat(tail: unit.tail, stat_id: unit_fields.level_stat)
   |> result.unwrap(1)
 }
 

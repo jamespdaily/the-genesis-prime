@@ -229,18 +229,12 @@ fn reset_decided(
   handled handled: exchange.Handled(Session),
   now now: Now,
 ) -> exchange.Handled(Session) {
-  case handled {
-    Continue(session, effects) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Timer(
-          timer: character_message.QuestResetTimer,
-        ),
-      )
-      |> client_connection.prepended(effects:)
-    exchange.Asking(..) | exchange.Done(..) -> handled
-  }
+  use session <- client_connection.then(handled)
+  connection_character.taken(
+    session:,
+    now:,
+    message: character_message.Timer(timer: character_message.QuestResetTimer),
+  )
 }
 
 /// The effects `decided` carried out after what `handled` wrote.
@@ -942,10 +936,6 @@ fn then_character(
   now now: Now,
   outs outs: List(character_rule.Out),
 ) -> exchange.Handled(Session) {
-  case handled {
-    Continue(session, effects) ->
-      connection_character.entering(session:, now:, outs:)
-      |> client_connection.prepended(effects:)
-    exchange.Asking(..) | exchange.Done(..) -> handled
-  }
+  use session <- client_connection.then(handled)
+  connection_character.entering(session:, now:, outs:)
 }

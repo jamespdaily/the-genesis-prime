@@ -12,6 +12,7 @@
 ////   flag of the stay it leaves, so a "started moving" proc does not fire on the first move.
 
 import genesis_prime/connection/frame.{type Frame, Frame}
+import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/movement
 import genesis_prime/link/exchange
 import genesis_prime/shared/character_address.{CharacterAddress}
@@ -51,22 +52,7 @@ fn the_character() -> character_address.CharacterAddress {
 }
 
 fn ids(outs outs: List(Out)) -> List(Int) {
-  list.map(frames(outs:), fn(frame) { frame.message_id })
-}
-
-fn frames(outs outs: List(Out)) -> List(Frame) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      out.Write(frame:) -> Ok(frame)
-      out.TellMap(..)
-      | out.TellMove(..)
-      | out.StartTimer(..)
-      | out.CancelTimer(..)
-      | out.Log(..)
-      | out.ToCharacter(..)
-      | out.End(..) -> Error(Nil)
-    }
-  })
+  list.map(out.frames(outs:), fn(frame) { frame.message_id })
 }
 
 fn marked(message_id message_id: Int, mark mark: Int) -> Frame {
@@ -160,7 +146,7 @@ pub fn the_entry_burst_is_written_in_the_clients_order_test() -> Nil {
         after,
       ])
       as reason
-    assert list.filter(frames(outs:), fn(frame) { frame.body == <<1>> })
+    assert list.filter(out.frames(outs:), fn(frame) { frame.body == <<1>> })
       == list.filter(block, fn(frame) { frame.body == <<1>> })
       as "the block is written as the character built it"
     assert list.any(outs, fn(out) {
@@ -227,19 +213,22 @@ pub fn the_unit_holds_its_own_writes_while_entering_and_writes_them_after_the_bu
 pub fn a_leave_asked_during_entering_ends_the_unit_without_a_burst_test() -> Nil {
   use <- owned_test.run(20_000)
   let held = marked(message_id: 0x0262, mark: 9)
-  // The unit's `Leave`, the map's `Left`, the end of its character and of its map each end it
-  // as `ended` does (the host's rule gives the end and the leave's own outs).
-  let rows = [
-    "a leave before Begin",
-    "the map's Left before Begin",
-    "the character's end before Begin",
-    "the map's end before Begin",
-  ]
+  // The unit's `Leave` before `Begin`, as the nested host takes it (`connection/leave` `left`),
+  // ends it as `ended` does. The map's `Left`, the end of its character and of its map end it
+  // the same way once a rule takes them; none is taken today, so none has a row.
+  let rows = ["a leave before Begin"]
   list.each(rows, fn(reason) {
     let unit =
       entering(saved_health: None, arrival: ArrivesFromPlay, moving: False)
     let #(unit, _) =
       unit_entry.holding(state: unit, outs: [out.Write(frame: held)])
+    let #(unit, left) =
+      connection_leave.left(
+        entered: unit,
+        rules: world_entry_support.unit_rules(),
+        now: world_entry_support.now(),
+      )
+    assert ids(outs: left) == [] as "an entering unit's leave writes no frame"
     let ended = unit_entry.ended(state: unit)
     assert ended.stage == stage.Ended as reason
     // A Begin after the end is dropped: no burst, no held write.
@@ -300,6 +289,57 @@ pub fn a_leave_asked_during_entering_ends_the_unit_without_a_burst_test() -> Nil
   assert ids(outs: other) == []
     as "a Begin from a character the unit is not attached to writes nothing"
   assert still.stage == unit.stage as "and leaves the unit as it was"
+}
+
+/// A unit that is `Entered` and leaves (a camp or a move to another map: the unit is told the
+/// same `Leave`) gives up its casts, strikes and timers with no burst of its own and tells the
+/// character nothing, and is `Ended` after the map's answer: the camp's 0x0594 is the link's
+/// (`link_message.ToSelect`) and the order of the character's messages after the unit's last
+/// frames is `character_rule_test`'s leave table (Design 4.7).
+pub fn a_leave_of_an_entered_unit_writes_no_burst_and_ends_the_unit_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let unit =
+    entering(saved_health: None, arrival: ArrivesFromPlay, moving: False)
+  let #(entered, _) =
+    unit_entry.begin(
+      state: unit,
+      from: the_character(),
+      block: a_play_block(),
+      rules: world_entry_support.unit_rules(),
+      now: world_entry_support.now(),
+    )
+  assert entered.stage == stage.Entered as "the burst began the unit"
+  let #(left, outs) =
+    connection_leave.left(
+      entered:,
+      rules: world_entry_support.unit_rules(),
+      now: world_entry_support.now(),
+    )
+  assert list.all(outs, fn(out) {
+    case out {
+      out.Write(frame:) ->
+        frame.message_id != 0x0594 && frame.message_id != 0xAD
+      out.CancelTimer(..) -> True
+      out.TellMap(..)
+      | out.TellMove(..)
+      | out.StartTimer(..)
+      | out.Log(..)
+      | out.ToCharacter(..)
+      | out.End(..) -> False
+    }
+  })
+    as "the leave cancels the unit's timers, writes no burst and no 0x0594, and tells nothing"
+  let ended = unit_entry.ended(state: left)
+  assert ended.stage == stage.Ended as "the map's answer ends the unit"
+  let #(_, again) =
+    unit_entry.begin(
+      state: ended,
+      from: the_character(),
+      block: a_play_block(),
+      rules: world_entry_support.unit_rules(),
+      now: world_entry_support.now(),
+    )
+  assert ids(outs: again) == [] as "a Begin after the end writes no burst"
 }
 
 pub fn a_join_from_the_world_starts_the_unit_moving_as_the_stay_it_leaves_was_test() -> Nil {

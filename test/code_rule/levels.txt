@@ -271,6 +271,7 @@ genesis_prime/shared/top_zone shared
 genesis_prime/shared/unit_casts shared
 genesis_prime/shared/unit_facts shared
 genesis_prime/shared/unit_fields shared
+genesis_prime/shared/unit_frame shared
 genesis_prime/shared/unit_id_range shared
 genesis_prime/shared/unit_news shared
 genesis_prime/shared/unit_properties shared

@@ -173,13 +173,11 @@ import genesis_prime/game/visibility
 import genesis_prime/gap
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
-import genesis_prime/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/message/float32
 import genesis_prime/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/message/play_character.{type PlayCharacter}
 import genesis_prime/message/player_path.{PlayerPath}
 import genesis_prime/message/reward_properties
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/shared/amp_spec
 import genesis_prime/shared/character_address.{
   type CharacterAddress, CharacterAddress,
@@ -374,7 +372,7 @@ pub type Joined {
 }
 
 /// The frames among an entry's effects, in order.
-fn frames_of(effects effects: List(Effect)) -> List(Frame) {
+pub fn frames_of(effects effects: List(Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Send(frame:) -> Ok(frame)
@@ -384,7 +382,7 @@ fn frames_of(effects effects: List(Effect)) -> List(Frame) {
 }
 
 /// The warnings among an entry's effects, in order.
-fn warnings_of(effects effects: List(Effect)) -> List(String) {
+pub fn warnings_of(effects effects: List(Effect)) -> List(String) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Warn(text:) -> Ok(text)
@@ -1372,13 +1370,6 @@ fn joining(
   )
 }
 
-/// 0x262 for a unit, as the map built it: the entry burst's own player and
-/// another player's unit that comes into sight are written the same way.
-pub fn unit_created_frame(unit unit: UnitCreatePlayer) -> Frame {
-  let body = bit_stream.must(unit, unit_create_player.encode)
-  Frame(message_id: unit_create_player.message_id, body:)
-}
-
 /// 0x92C with the reward properties the server holds for the player: BagSlots
 /// and BankSlots at the premium tier the client was sent (`reward_property`),
 /// which unlock the four bag slots and the two bank bag slots of the character
@@ -1412,18 +1403,6 @@ fn player_path(character character: Character) -> Effect {
       player_path.encode,
     )
   Send(Frame(message_id: player_path.message_id, body:))
-}
-
-/// 0x636 for the unit `unit_id`, with the value 0 and the reset bit 1
-/// (vector.opcode.0x636.body): the entry burst's for the player, and a death's
-/// for its ghost and for the player again.
-pub fn control_granted_frame(unit_id unit_id: Int) -> Frame {
-  let body =
-    bit_stream.must(
-      ClientControlGranted(echo_value: 0, reset_movement: 1, unit_id:),
-      client_control_granted.encode,
-    )
-  Frame(message_id: client_control_granted.message_id, body:)
 }
 
 /// The innate slot the client points its button at: the first of the Class row
