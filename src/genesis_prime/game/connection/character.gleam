@@ -22,7 +22,6 @@
 ////                          watch on the map is dropped
 ////   CancelsStayTimers   ─▶ the character's four timers cancelled
 ////   Joins(place, ..)    ─▶ handed back (`connection_chat.Rejoin`) for the world module to join
-////   NotSummoned         ─▶ one system line "not summoned: ..."
 ////   SaveDone, Ends, StopsWaiting ─▶ what an ended ask leaves to its caller
 //// ```
 ////
@@ -521,26 +520,6 @@ fn carried_out(
         now:,
         outs: rest,
         written: list.append(written, connection_state.stay_timers_cancelled()),
-      )
-    [character_rule.NotSummoned(because:), ..rest] ->
-      carried_out(
-        session:,
-        original:,
-        now:,
-        outs: rest,
-        written: list.append(written, [
-          connection_state.to_client(
-            session,
-            chat.system_line_frame(
-              text: "not summoned: "
-              <> case because {
-                character_rule.MapRefused(reason:) ->
-                  connection_chat.not_summoned_text(reason:)
-                character_rule.MapUnanswered(text:) -> text
-              },
-            ),
-          ),
-        ]),
       )
     [character_rule.AskMap(message:, ..), ..rest] ->
       case rest, connection_state.holder_of(session.status) {

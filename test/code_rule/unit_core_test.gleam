@@ -155,9 +155,7 @@ pub fn the_unit_never_asks_test() -> Nil {
     string.split(source.read("test/code_rule/levels.txt"), "\n")
     |> list.filter_map(fn(row) {
       case string.split(row, " ") {
-        // The connection's vocabulary names the connection's asks, which it defines;
-        // the unit's own modules import it only for the tells it holds.
-        [module, "unit"] if module != "genesis_prime/unit/exchange" -> Ok(module)
+        [module, "unit"] -> Ok(module)
         _ -> Error(Nil)
       }
     })
@@ -166,7 +164,10 @@ pub fn the_unit_never_asks_test() -> Nil {
     list.flat_map(unit_modules, fn(module) {
       let text = source.read("src/" <> module <> ".gleam")
       list.filter_map(asks, fn(ask) {
-        case string.contains(text, ask) {
+        // The unit's exchange defines the connection's asks of the map, `AskMap` and
+        // `AskMapRun`; it holds no other ask.
+        let defined = module == "genesis_prime/unit/exchange" && ask == "AskMap"
+        case string.contains(text, ask) && !defined {
           True -> Ok(module <> " says " <> ask)
           False -> Error(Nil)
         }
