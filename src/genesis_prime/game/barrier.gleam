@@ -24,9 +24,12 @@
 //// - **One intent is unsettled at a time**: the link holds the client's next frame until `Settled`.
 //// - **Held frames keep their order** and go out before the `Settled` that follows the `Applied`.
 //// - **A chat decision is held whole** while a level is unapplied (`own_decision`): its 0x1c2, the line
-////   it tells the map and the command it runs wait together, so the speaker never gets the map's
-////   relay of a line before the client's own accept of it. The decisions are decided when the
-////   level is applied, after the held frames, in the order the client made them.
+////   it tells the map and its tells wait together, so the speaker never gets the map's relay of a
+////   line before the client's own accept of it. The decisions are decided when the level is
+////   applied, after the held frames, in the order the client made them. A decision that runs a
+////   command is the exception: the command is run at once, since the host takes a command or the
+////   ask it makes only as the last out of a chat line's step and not at an `Applied`, and only
+////   its frames are held (`own_frames`).
 
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/chat
@@ -139,18 +142,37 @@ pub fn own_frames(
 }
 
 /// A chat decision of the character: the decision to carry out now, none while a level is
-/// unapplied (it is held whole until the level's `Applied`).
+/// unapplied (it is held whole until the level's `Applied`), except a decision that runs a
+/// command, which is carried out now with its frames held.
 pub fn own_decision(
   barrier barrier: Barrier,
   effects effects: List(chat.Effect),
 ) -> #(Barrier, List(List(chat.Effect))) {
-  case barrier.level_wait {
-    None -> #(barrier, [effects])
-    Some(_) -> #(
+  case barrier.level_wait, runs_a_command(effects:) {
+    None, _ | Some(_), True -> #(barrier, [effects])
+    Some(_), False -> #(
       Barrier(..barrier, held_chat: list.append(barrier.held_chat, [effects])),
       [],
     )
   }
+}
+
+fn runs_a_command(effects effects: List(chat.Effect)) -> Bool {
+  list.any(effects, fn(effect) {
+    case effect {
+      chat.RunCommand(..) -> True
+      chat.Send(..)
+      | chat.TellSay(..)
+      | chat.Tell(..)
+      | chat.TellWatched(..)
+      | chat.UnknownZone(..)
+      | chat.Watch(..)
+      | chat.Unwatch(..)
+      | chat.JoinGroup(..)
+      | chat.LeaveGroup(..)
+      | chat.Unhandled(..) -> False
+    }
+  })
 }
 
 /// The chat decisions held while a level was unapplied, once none is: they are decided now, after

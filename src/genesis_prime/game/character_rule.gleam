@@ -792,8 +792,8 @@ pub fn watch_ended(
 /// character's own frame, a line for the map goes to the unit, a command is the last out for the
 /// host to run, and the rest is the chat's effects for the host to carry out. While a level is
 /// unapplied the whole decision is held (`barrier.own_decision`) and decided when it is
-/// applied; a command held that way asks the map at the level's `Applied`, which the host's step
-/// of an `Applied` does not take.
+/// applied, except a decision that runs a command, which is decided now with its frames held:
+/// the host's step of an `Applied` takes no command and no ask.
 fn chat_decided(
   state state: State,
   chat chat: chat.Chat,
