@@ -48,13 +48,13 @@ import genesis_prime/step.{TimerId}
 import genesis_prime/table/id.{
   ClassId, Creature2Id, Faction2Id, RaceId, Spell4Id, UnitRaceId,
 }
+import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/message.{
   type Arrival, type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
   Identity, UnitStart,
 }
 import genesis_prime/unit/out
 import genesis_prime/unit/readiness
-import genesis_prime/unit/rules.{UnitRules}
 import genesis_prime/unit/state.{type Derived, Derived}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/unit_address
@@ -65,11 +65,8 @@ import gleam/set
 import owned_test
 import place_support
 import player_life_support
-import projector_support
 import quest_support
-import server_proxy_support
 import world_entry_support
-import zone_welcome_support
 
 /// A unit as the entry of a Dominion character of the class 4 builds it: the held record the
 /// start and the derived values are read from.
@@ -113,6 +110,8 @@ fn start(
     identity:,
     arrival:,
     place: entered.entered_at,
+    saved_health: None,
+    moving: False,
     hidden: set.from_list([id.PrerequisiteId(7)]),
     bars: entered.copies.bars,
     quests: entered.copies.quests,
@@ -260,18 +259,6 @@ pub fn a_unit_starts_with_an_empty_cooldown_book_test() -> Nil {
   assert unit.cast == cast_state.new()
 }
 
-/// The tables and content loads a unit's leaf rules read, as the connection's tests make them.
-fn unit_rules() -> rules.UnitRules {
-  UnitRules(
-    tables: character_tables.shared(),
-    zone_welcomes: zone_welcome_support.none(),
-    projector_landings: projector_support.landings(),
-    server_proxies: server_proxy_support.none(),
-    visibility: dict.new(),
-    ask_deadline_ms: 15_000,
-  )
-}
-
 /// The unit's own timers: each id belongs to one family (the order is the host's: the cast rule's
 /// ids start at 1000 (`cast/state`), the strike rule's is 3 (`strike.strike_timer`), the class
 /// resource's dash refill is 15, the life's two regeneration timers 8 and 9 (`player_life`) and the
@@ -408,7 +395,7 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     let #(_, outs) =
       unit_timer.fired(
         entered: unit,
-        rules: unit_rules(),
+        rules: world_entry_support.unit_rules(),
         now: world_entry_support.now(),
         timer:,
         paused:,
@@ -419,7 +406,7 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
   let #(left, _) =
     unit_timer.fired(
       entered: landed,
-      rules: unit_rules(),
+      rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
       timer: message.DeparturesTimer,
       paused: False,
@@ -433,7 +420,7 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
   let #(after, outs) =
     unit_timer.fired(
       entered: hurt,
-      rules: unit_rules(),
+      rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
       timer: message.RegenerationTimer(timer: TimerId(8)),
       paused: False,
@@ -464,7 +451,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
   let taken =
     connection_movement.take(
       entered:,
-      rules: unit_rules(),
+      rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
       movement: intent_unit.ZoneChanged(change: WorldZoneChanged(
         old_world_zone_id: 1,
@@ -523,7 +510,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     #(
       unit_sent.taken(
         entered:,
-        rules: unit_rules(),
+        rules: world_entry_support.unit_rules(),
         now:,
         address: entered.address,
         sent: exchange.SentByKill(credit:),
@@ -534,7 +521,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     #(
       connection_objective.used(
         entered:,
-        rules: unit_rules(),
+        rules: world_entry_support.unit_rules(),
         now:,
         target:,
         event: used,
@@ -545,7 +532,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     #(
       connection_objective.counted(
         entered:,
-        rules: unit_rules(),
+        rules: world_entry_support.unit_rules(),
         now:,
         event: objective.Cast(spell4_id: Spell4Id(1), target: None),
       ).1,
@@ -558,7 +545,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     #(
       connection_objective.counted(
         entered:,
-        rules: unit_rules(),
+        rules: world_entry_support.unit_rules(),
         now:,
         event: objective.TalkedTo(target:, checklist_index: 2),
       ).1,
@@ -571,7 +558,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     #(
       connection_objective.advanced(
         entered:,
-        rules: unit_rules(),
+        rules: world_entry_support.unit_rules(),
         now:,
         advances:,
         with: Some(used),
@@ -603,7 +590,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
   let #(_, loaded) =
     connection_movement.take(
       entered:,
-      rules: unit_rules(),
+      rules: world_entry_support.unit_rules(),
       now:,
       movement: intent_unit.TerrainReady(loaded: TerrainLoaded(world_zone_id: 2)),
     )
@@ -820,8 +807,28 @@ pub fn a_report_is_answered_with_the_place_and_health_at_the_answer_test() -> Ni
   use <- owned_test.run(20_000)
   let entered = state.State(..entered(), life: player_life_support.alive())
   let moved_to = player_life_support.place()
+  // A unit that has been started and not begun: the character saves it at the place it was
+  // started at and the health its last save kept.
+  let #(entry_start, placement) =
+    world_entry_support.start_inputs(class_id: 4, level: 1)
+  let assert Ok(entering) =
+    unit_entry.start(
+      start: UnitStart(..entry_start, saved_health: Some(100)),
+      placement:,
+      rules: world_entry_support.unit_rules(),
+    )
+    as "the tables hold the level's rows"
   let rows = [
     // #(unit, expected report, reason)
+    #(
+      entering,
+      Report(
+        revision: entering.report_seq + 1,
+        place: entry_start.place,
+        health: Some(100),
+      ),
+      "entering: the entry place and the health the last save kept",
+    ),
     #(
       entered,
       Report(
@@ -926,7 +933,7 @@ pub fn a_send_to_an_earlier_units_address_is_dropped_and_one_to_its_own_is_taken
     let dropped =
       unit_sent.taken(
         entered:,
-        rules: unit_rules(),
+        rules: world_entry_support.unit_rules(),
         now: world_entry_support.now(),
         address: earlier,
         sent:,
@@ -936,7 +943,7 @@ pub fn a_send_to_an_earlier_units_address_is_dropped_and_one_to_its_own_is_taken
     let #(after, outs) =
       unit_sent.taken(
         entered:,
-        rules: unit_rules(),
+        rules: world_entry_support.unit_rules(),
         now: world_entry_support.now(),
         address: entered.address,
         sent:,
@@ -957,7 +964,7 @@ pub fn a_map_change_and_a_camp_are_the_characters_messages_after_the_units_last_
   let #(after, outs) =
     connection_life.life_message(
       entered: dead,
-      rules: unit_rules(),
+      rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
       chosen: ChooseResurrection(
         unit_id: dead.unit_id,

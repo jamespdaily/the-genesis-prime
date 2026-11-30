@@ -227,6 +227,7 @@ import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_fields
+import genesis_prime/shared/unit_frame
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type Now}
@@ -621,7 +622,7 @@ pub fn viewer_takes(
           )),
         ))
       let created = [
-        out.Write(world_entry.unit_created_frame(unit:)),
+        out.Write(unit_frame.unit_created_frame(unit:)),
       ]
       let #(entered, written) = moves_released(entered:, now:, released:)
       #(entered, list.append(created, written))

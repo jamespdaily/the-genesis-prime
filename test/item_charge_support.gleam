@@ -140,15 +140,14 @@ pub fn entry_of(
       y: -853.0,
       z: -560.0,
     )
-  let assert world_entry.InTheWorld(character: played, effects:, ..) =
-    world_entry_support.joined_state(
+  let world_entry_support.Played(character: played, effects:, ..) =
+    world_entry_support.played_in(world_entry_support.joined_state(
       state:,
       tables:,
       character:,
       place:,
       now: world_entry_support.now(),
-    )
-    as "the map takes the player"
+    ))
   Entry(
     asked:,
     items: played.items,
@@ -159,12 +158,8 @@ pub fn entry_of(
 fn requested(effect: world_entry.Effect) -> Result(WorldRequest, Nil) {
   case effect {
     world_entry.AskStore(request:) -> Ok(request)
-    world_entry.Send(..)
-    | world_entry.AskMap(..)
-    | world_entry.WatchMap(..)
-    | world_entry.Life(..)
-    | world_entry.StartStanding
-    | world_entry.Warn(..) -> Error(Nil)
+    world_entry.Send(..) | world_entry.AskMap(..) | world_entry.Warn(..) ->
+      Error(Nil)
   }
 }
 

@@ -43,6 +43,8 @@ pub fn rules(session session: Session) -> UnitRules {
     server_proxies: session.settings.server_proxies,
     visibility: session.settings.visibility,
     ask_deadline_ms: session.settings.ask_deadline_ms,
+    numbers: session.settings.numbers,
+    class_resources: session.settings.class_resources,
   )
 }
 

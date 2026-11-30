@@ -15,7 +15,6 @@ import cast_support
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
 import genesis_prime/game/limited_action_set
-import genesis_prime/game/world_entry
 import genesis_prime/message/ability_tier.{AbilityTier}
 import genesis_prime/store
 import genesis_prime/table/id.{Spell4BaseId}
@@ -91,14 +90,15 @@ fn entry_frames(case_ case_: Entry) -> List(Frame) {
     [], [] ->
       world_entry_support.entering(class_id: case_.class_id, level: case_.level).0
     tiers, amps -> {
-      let assert world_entry.InTheWorld(effects:, ..) =
-        world_entry_support.joined_with_action_sets(
-          class_id: case_.class_id,
-          level: case_.level,
-          action_sets: limited.with_rows(slots: [], tiers:, amps:),
-          unset: [],
+      let world_entry_support.Played(effects:, ..) =
+        world_entry_support.played_in(
+          world_entry_support.joined_with_action_sets(
+            class_id: case_.class_id,
+            level: case_.level,
+            action_sets: limited.with_rows(slots: [], tiers:, amps:),
+            unset: [],
+          ),
         )
-        as "the entry puts the player in the world"
       world_entry_support.frames_of(effects:)
     }
   }

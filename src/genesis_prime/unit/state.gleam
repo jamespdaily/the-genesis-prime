@@ -53,6 +53,7 @@ import genesis_prime/unit/message.{
   type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
 }
 import genesis_prime/unit/readiness.{type Readiness}
+import genesis_prime/unit/stage.{type Stage, Entering}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
@@ -123,13 +124,16 @@ pub type State {
     /// The place the player's departures terminal lands it at, from the end of its cast until
     /// the move begins (genesis_prime/game/departures); none otherwise.
     departing: Option(Place),
+    /// Where the unit is in its entry (genesis_prime/unit/stage): `Entering` from its start
+    /// until `Begin`, `Entered` while it plays, `Ended` once left.
+    stage: Stage,
   )
 }
 
 /// What the unit takes beside its `UnitStart`: the map's answer to the join (the unit's
 /// record with its unit id, the loadout, the address, the incarnation and the clock origin) and
-/// what the host works out from the tables, the gear and the saved health (the movement, life,
-/// properties, look and class resources).
+/// what the unit's start works out from the tables, the gear and the saved health (the movement,
+/// life, properties, look and class resources; genesis_prime/unit/entry `start`).
 pub type Derived {
   Derived(
     map: MapId,
@@ -195,6 +199,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     strike: strike.new(),
     hidden: start.hidden,
     departing: None,
+    stage: Entering(held: [], life: []),
   )
 }
 
@@ -209,7 +214,12 @@ pub fn sorted_viewers(
 
 /// The unit's level: its stat 10, 1 when it has none.
 pub fn level_of(entered entered: State) -> Int {
-  unit_fields.stat(tail: entered.unit.tail, stat_id: unit_fields.level_stat)
+  level_in(unit: entered.unit)
+}
+
+/// The level in a unit's record: its stat 10, 1 when it has none.
+pub fn level_in(unit unit: UnitCreatePlayer) -> Int {
+  unit_fields.stat(tail: unit.tail, stat_id: unit_fields.level_stat)
   |> result.unwrap(1)
 }
 

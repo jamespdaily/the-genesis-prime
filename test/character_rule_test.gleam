@@ -557,18 +557,13 @@ pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releas
   // Order 1: the unit leaves before it applies, the new unit is attached: the wait ends.
   let new = map_support.address(number: 100)
   let #(attached, outs) =
-    character_rule.step(
+    attached(
       state:,
-      rules:,
-      now: world_entry_support.now(),
-      message: character_message.Attached(
-        address: new,
-        revisions: Revisions(bars: 1, level: 0, quests: 0, items: 0, gear: 0),
-        report: the_unit_reports(
-          revision: 0,
-          at: entered.unit.entered_at,
-          health: 100,
-        ),
+      address: new,
+      report: the_unit_reports(
+        revision: 0,
+        at: entered.unit.entered_at,
+        health: 100,
       ),
     )
   let assert [ToLink(link_message.Frames(answer)), ToLink(settled)] = outs
@@ -960,6 +955,18 @@ fn moved_to(place place: start_place.Place, x x: Float) -> start_place.Place {
   )
 }
 
+/// The character as the map's answer to a join leaves it: attached to the unit `address`, its
+/// entry place the first report held (`world_entry.joined`), then `character_rule.attached`.
+fn attached(
+  state state: character.State,
+  address address: unit_address.UnitAddress,
+  report report: unit_report.Report,
+) -> #(character.State, List(Out)) {
+  character_rule.attached(
+    state: character.State(..state, unit: address, report: Some(report)),
+  )
+}
+
 /// What the rule did with the last of a run of messages: the state it ends in and the outs of
 /// that last message.
 fn steps(
@@ -1106,23 +1113,6 @@ pub fn the_save_rows_test() -> Nil {
       [],
       character_message.UnitEnded(from: unit),
       SavesReport(1, entry, lost, True),
-    ),
-    #(
-      "a new unit that ends before it reports: its entry place is the report held, and is saved",
-      [
-        character_message.Attached(
-          address: other,
-          revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
-          report: the_unit_reports(revision: 0, at: elsewhere, health: 70),
-        ),
-      ],
-      character_message.UnitEnded(from: other),
-      SavesReport(
-        1,
-        the_unit_reports(revision: 0, at: elsewhere, health: 70),
-        lost,
-        True,
-      ),
     ),
     #(
       "a final report from another unit is dropped",
@@ -1855,16 +1845,6 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
     )
   let report =
     the_unit_reports(revision: 1, at: entered.unit.entered_at, health: 90)
-  let attached =
-    character_message.Attached(
-      address: new,
-      revisions: Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0),
-      report: the_unit_reports(
-        revision: 0,
-        at: entered.unit.entered_at,
-        health: 100,
-      ),
-    )
   // Each kind of message of a unit, from `from`.
   let kinds = [
     #("Event", fn(from) {
@@ -1911,7 +1891,16 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
     assert list.contains(["Applied", "Moved"], name) || !list.all(taken, is_log)
       as { name <> " from the attached unit is taken" }
     // Order 2: after `Attached` the old unit's message is dropped with one debug line.
-    let #(moved, _) = steps(state: held, rules:, messages: [attached])
+    let #(moved, _) =
+      attached(
+        state: held,
+        address: new,
+        report: the_unit_reports(
+          revision: 0,
+          at: entered.unit.entered_at,
+          health: 100,
+        ),
+      )
     let #(after, dropped) =
       steps(state: moved, rules:, messages: [message(old)])
     let assert [Log(level: LogDebug, ..)] = dropped
@@ -3425,4 +3414,25 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
   let line = chat.system_line_frame(text: "").message_id
   assert written_ids(outs) == [0x035C, line] && written_ids(again) == [line]
     as "a quest not done writes 0x35C and a line, and one already done writes the line alone"
+}
+
+/// A new unit that ends before it reports: its entry place is the report the character holds
+/// from the join's answer, and it is saved, with a warning first (Design 4.7, 4.8).
+pub fn a_new_unit_that_ends_before_it_reports_has_its_entry_place_saved_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = a_player_with(quests: [])
+  let other = map_support.address(number: 100)
+  let entry =
+    the_unit_reports(revision: 0, at: entered.unit.entered_at, health: 70)
+  let #(state, _) =
+    attached(state: entered.character, address: other, report: entry)
+  let #(_, outs) =
+    steps(state:, rules:, messages: [character_message.UnitEnded(from: other)])
+  let assert [
+    Log(level: LogWarning, ..),
+    Ask(request: store.Move(store.SavePlace(place:, health:, ..)), ..),
+  ] = outs
+    as "the unit's end with no leave out saves the report held, with a warning first"
+  assert #(place, health) == #(entry.place, entry.health)
+    as "the place it entered at and its health"
 }

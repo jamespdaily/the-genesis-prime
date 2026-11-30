@@ -499,7 +499,7 @@ pub fn a_used_spawn_the_loaded_world_lacks_is_dropped_at_load_and_reported_test(
         reason
         <> ": the spawns the world has stay, a placed one among them; the one it lost and the placed one it no longer places are dropped"
       }
-    let assert [warning] = warnings_of(load_effects)
+    let assert [warning] = world_entry.warnings_of(effects: load_effects)
       as { reason <> ": the load reports the dropped spawns once" }
     assert string.contains(warning, "spawn 6 of objective 1 of quest 2347")
       as {
@@ -515,22 +515,7 @@ pub fn a_used_spawn_the_loaded_world_lacks_is_dropped_at_load_and_reported_test(
       && !string.contains(warning, "spawn 7")
       && !string.contains(warning, "spawn 1000000000")
       as { reason <> ": and none that the world has" }
-    assert warnings_of(join_effects) == []
+    assert world_entry.warnings_of(effects: join_effects) == []
       as { reason <> ": the join that follows the fill reports nothing again" }
-  })
-}
-
-/// The texts of the warnings among the effects.
-fn warnings_of(effects: List(world_entry.Effect)) -> List(String) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      world_entry.Warn(text:) -> Ok(text)
-      world_entry.AskStore(..)
-      | world_entry.AskMap(..)
-      | world_entry.Send(..)
-      | world_entry.WatchMap(..)
-      | world_entry.Life(..)
-      | world_entry.StartStanding -> Error(Nil)
-    }
   })
 }

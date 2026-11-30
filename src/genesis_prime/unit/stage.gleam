@@ -1,0 +1,31 @@
+//// Where a unit is in its entry: the type the unit's state will hold (`unit/state.State.stage`)
+//// and the rules of `unit/entry` read. Types only.
+////
+//// ```
+////
+//// `Ended` is read by `unit/entry` `begin` only. The nested host sets it at the unit's leave and
+//// still takes the unit's other messages; no rule makes `Left`, `MapEnded` or `CharacterEnded`
+//// end a unit, since no rule takes the unit's inputs.
+//// start ─▶ Entering ── Begin(block) ─▶ Entered
+////             │                           │
+////             └─ Leave | Left | MapEnded | CharacterEnded ─▶ Ended ◀─ the same, once Entered
+//// ```
+
+import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/player_life
+
+/// The unit's entry.
+pub type Stage {
+  /// Started and not yet begun: the client has been sent nothing of this unit. The unit takes
+  /// each input and changes its state as it does when entered, but a `Write` it makes waits in
+  /// `held` (in the order the unit made it) for `begin` to write after the burst. What is not a
+  /// write (a tell, a timer, a log) is carried out at once: the client sees none of it.
+  /// `life` is what the player's life decided at entry (`player_life.entering`: the health
+  /// timer, or the ghost's frames of a player saved dead), which the burst carries out at its
+  /// place in the client's order.
+  Entering(held: List(Frame), life: List(player_life.Effect))
+  /// Begun: the burst is written and every input is taken and written as it comes.
+  Entered
+  /// Left: no burst is ever written for the unit, and a `Begin` that comes after is dropped.
+  Ended
+}
