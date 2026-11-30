@@ -490,10 +490,13 @@ fn words(text: String) -> List(String) {
   string.split(text, " ") |> list.filter(fn(word) { word != "" })
 }
 
-/// The timers the connection rule tells apart, read from its source (`game/connection`):
-/// the `_timer` names `timer_due` compares the fired timer with, the module of each
-/// `owns` check of `other_timer_fired`, and the function its last arm calls, which no
-/// `owns` check claims.
+/// The timers the connection rule tells apart, read from its source (`game/connection`): the
+/// `_timer` names `timer_due` compares the fired timer with, and the function each arm of
+/// `other_timer_fired` calls, written `module.function` when it is called through a module. The
+/// arms are the families because the case over the unit's timers has no catch-all: a timer
+/// family added to `unit_timer.of` is a compile error until an arm names it, and the arm shows
+/// here. The cast, strike and resource timers are one arm, the unit's, which `unit_timer.fired`
+/// splits.
 pub fn connection_timers(file file: SourceFile) -> List(String) {
   let module = syntax.parse(file)
   let only = fn(name) {
@@ -515,37 +518,32 @@ pub fn connection_timers(file file: SourceFile) -> List(String) {
         _ -> Error(Nil)
       }
     })
-  let owners =
-    list.filter_map(syntax.calls(only("other_timer_fired")), fn(call) {
-      case call.called {
-        syntax.CalledThroughVariable(variable:, label: "owns") -> Ok(variable)
-        _ -> Error(Nil)
-      }
-    })
-  list.flatten([compared, owners, fall_through(only("other_timer_fired"))])
+  list.flatten([compared, arms(only("other_timer_fired"))])
 }
 
-/// The function the last arm of the function's last `case` calls, the arm no check before
-/// it claims: none when the function ends otherwise.
-fn fall_through(module: glance.Module) -> List(String) {
-  let last_call = {
+/// The function each arm of the function's last `case` calls, in order: the arm's name, or
+/// `module.function` when it is called through a module. An arm that is no call has none.
+fn arms(module: glance.Module) -> List(String) {
+  let clauses = {
     use definition <- result.try(list.first(module.functions))
     use statement <- result.try(list.last(definition.definition.body))
-    use clauses <- result.try(case statement {
+    case statement {
       glance.Expression(glance.Case(clauses:, ..)) -> Ok(clauses)
-      _ -> Error(Nil)
-    })
-    use clause <- result.try(list.last(clauses))
-    case clause.body {
-      glance.Call(function:, ..) -> Ok(syntax.called(function))
       _ -> Error(Nil)
     }
   }
-  case last_call {
-    Ok(syntax.CalledByName(name:)) -> [name]
-    Ok(syntax.CalledThroughVariable(label:, ..)) -> [label]
-    Ok(syntax.CalledOtherwise) | Error(Nil) -> []
-  }
+  list.filter_map(result.unwrap(clauses, []), fn(clause) {
+    case clause.body {
+      glance.Call(function:, ..) ->
+        case syntax.called(function) {
+          syntax.CalledByName(name:) -> Ok(name)
+          syntax.CalledThroughVariable(variable:, label:) ->
+            Ok(variable <> "." <> label)
+          syntax.CalledOtherwise -> Error(Nil)
+        }
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The CamelCase names written in backticks in the cells of the file's failure tables

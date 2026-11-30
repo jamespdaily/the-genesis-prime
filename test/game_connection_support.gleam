@@ -18,8 +18,6 @@ import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/ability_book
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/casting as connection_casting
-import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/state.{type Settings, Settings}
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/link as game_link
@@ -27,6 +25,7 @@ import genesis_prime/game/move_stamp
 import genesis_prime/game/objective
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor.{type Vendors}
+import genesis_prime/game/world_entry
 import genesis_prime/game_settings.{GameSettings}
 import genesis_prime/hand_off.{Holder, NoHolder, Taken}
 import genesis_prime/link/exchange.{
@@ -86,6 +85,7 @@ import genesis_prime/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/message/vendor_sale.{VendorSale}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/random
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_kind.{Kind, Kinds}
 import genesis_prime/shared/creature_spawn
@@ -967,6 +967,20 @@ pub fn in_world_holding(
 /// (`player.level1_base_health`: CreatureLevel row 1's 135.97 and the Novice
 /// armor's 600).
 pub const full_health = 736
+
+/// The stream of the unit the tests' map gives the player, which a draw of the unit takes from
+/// (`genesis_prime/random`): the sub-seed of the connection's seed (`support.seed(1)`) for the
+/// label the entry gives (the incarnation and the unit's address number, 64 bits each,
+/// `world_entry.joined`), as the unit starts it.
+pub fn unit_stream() -> random.Random {
+  let #(_, taken) = joining()
+  let assert map_message.Joined(incarnation:, address:, ..) = map_answer(taken)
+    as "the map takes the player"
+  random.new(seed: random.sub_seed(
+    random.new(seed: support.seed(1)),
+    label: world_entry.stream_label(incarnation:, address:),
+  ))
+}
 
 /// The connection after the map took the player: the burst is written.
 pub fn entered() -> #(game_connection.State, ConnectionStep(Request)) {
@@ -3899,8 +3913,6 @@ pub fn session_in(status status: state.Status) -> state.Session {
       unrelayed_logged: set.new(),
     ),
     plays: 0,
-    standing: connection_casting.standing_changed,
-    unit_leaves: connection_leave.left,
     paused: False,
     status:,
   )

@@ -66,7 +66,6 @@
 ////     changes nothing; the connection sends none, and a map that is not running is the
 ////     tell's dropped send, as for `Moved`.
 
-import genesis_prime/client_connection
 import genesis_prime/game/cast
 import genesis_prime/game/cast/proc as cast_proc
 import genesis_prime/game/cast/state as cast_state
@@ -74,7 +73,7 @@ import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/connection/state.{type Session, Session} as connection_state
+import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/connection/unit_host
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/movement
@@ -83,6 +82,7 @@ import genesis_prime/game/resurrection
 import genesis_prime/game/start_place
 import genesis_prime/link/exchange.{type Request, Continue}
 import genesis_prime/message/choose_resurrection.{type ChooseResurrection}
+import genesis_prime/random
 import genesis_prime/shared/hit
 import genesis_prime/shared/proc_event
 import genesis_prime/shared/rating
@@ -97,14 +97,15 @@ import gleam/option.{None, Some}
 import gleam/result
 
 /// A creature's threat, release or strike on the player in the world; a strike
-/// that kills carries out the death (`life_carried`).
+/// that kills carries out the death (`life_carried`). A strike's rolls are drawn from the unit's
+/// own stream.
 pub fn foe_taken(
   session session: Session,
   now now: Now,
   entered entered: unit_state.State,
   fight fight: strike_tell.Fight,
 ) -> exchange.Handled(Session) {
-  let #(session, life, effects) = case fight {
+  let #(random, life, effects) = case fight {
     strike_tell.Threatened(unit_id:, life: creature_life) -> {
       let #(life, effects) =
         player_life.threatened(
@@ -113,15 +114,14 @@ pub fn foe_taken(
           creature_life:,
           gone: entered.gone,
         )
-      #(session, life, effects)
+      #(entered.random, life, effects)
     }
     strike_tell.Released(unit_id:) -> {
       let #(life, effects) = player_life.released(life: entered.life, unit_id:)
-      #(session, life, effects)
+      #(entered.random, life, effects)
     }
     strike_tell.Attacks(tell:) -> {
-      let #(link, entropy) =
-        client_connection.draw(session.link, hit.roll_bytes)
+      let #(random, entropy) = random.bytes(entered.random, hit.roll_bytes)
       let assert Ok(rolls) = hit.rolls_of(bytes: entropy)
         as "the seed gives 12 bytes for a strike's rolls"
       let tables = session.settings.tables
@@ -137,12 +137,12 @@ pub fn foe_taken(
           rolls:,
           place: movement.place(entered.movement),
         )
-      #(Session(..session, link:), life, effects)
+      #(random, life, effects)
     }
   }
   let session =
     connection_state.with_entered(session:, change: fn(entered) {
-      unit_state.State(..entered, life:)
+      unit_state.State(..entered, life:, random:)
     })
   life_carried(session:, now:, effects:)
 }
@@ -314,7 +314,10 @@ pub fn carried(
     unit_host.stepped(session:, now:, leaf: fn(entered, _) {
       connection_resource.life_effects(entered:, effects:)
     })
-  let #(session, fired) = connection_casting.raised(session:, now:)
+  let #(session, fired) =
+    unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+      connection_casting.raised(entered:, rules:, now:)
+    })
   #(session, list.flatten([written, resource_written, fired]), to_the_holocrypt)
 }
 
@@ -444,11 +447,14 @@ fn cast_carried(
   taken taken: #(cast_state.State, List(cast_state.Effect)),
 ) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
   let #(updated, effects) = taken
-  connection_casting.cast_effects(
-    session: connection_casting.with_cast(session:, cast: updated),
-    now:,
-    effects:,
-  )
+  unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+    connection_casting.cast_effects(
+      entered: connection_casting.with_cast(entered:, cast: updated),
+      rules:,
+      now:,
+      effects:,
+    )
+  })
 }
 
 /// The Holocrypt's first step: the place is the start of the player's race and

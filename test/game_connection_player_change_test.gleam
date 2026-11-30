@@ -15,8 +15,8 @@
 import game_connection_support as support
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/state.{type Session, InWorld}
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
 import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
@@ -114,11 +114,10 @@ fn carried(
   session session: Session,
   effects effects: List(cast_state.Effect),
 ) -> List(Effect(step.ConnectionEffect(exchange.Request))) {
-  casting.cast_effects(
-    session:,
-    now: Now(monotonic_ms: 0, filetime: 0),
-    effects:,
-  ).1
+  let now = Now(monotonic_ms: 0, filetime: 0)
+  unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
+    casting.cast_effects(entered:, rules:, now:, effects:)
+  }).1
 }
 
 pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players_connection_and_stay_from_the_casters_own_connection_and_stay_test() -> Nil {
@@ -232,8 +231,8 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
         on_units: dict.from_list([#(source().cast_id, [held])]),
       ),
     )
-  let #(_, _, left_by_the_unit) =
-    connection_leave.left(
+  let #(_, left_by_the_unit) =
+    unit_host.left(
       session: support.session_in(status: InWorld(
         holder: support.holder(),
         character: world_entry_support.a_character(),

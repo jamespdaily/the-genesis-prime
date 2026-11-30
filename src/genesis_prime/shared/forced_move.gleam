@@ -14,7 +14,7 @@
 ////            which fires `ForcedMoveStarts`; the end of the cast's node on that creature cancels it
 ////            (`ended_where`), as it cancels a modifier's start
 //// casting (the connection) carries out `ForcedMoveStarts`:
-////   `client_connection.draw(link, draw_bytes)` ─▶ `draws_of` the two fractions,
+////   the unit's own stream (`random.bytes`) ─▶ `draws_of` the two fractions,
 ////   the player's place now and race radius ─▶ `Reference`
 ////   ─▶ Tell(Creature) ─▶ creature `Thrown(move, draws, reference)`
 //// creature_fight `Thrown`: path(move, draws, place now, velocity now, radius, reference,

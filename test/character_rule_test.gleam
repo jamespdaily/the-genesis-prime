@@ -73,6 +73,7 @@ import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/unit_address
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/set
 import limited_action_set_support as limited
 import map_support
@@ -2779,6 +2780,155 @@ fn seen(outs: List(Out)) -> Seen {
 
 fn nothing_seen() -> Seen {
   Seen(frames: [], said: [], chatted: [], command: False)
+}
+
+/// A chat decision is written in one order while a level is unapplied: the character holds the
+/// whole decision (the 0x1c2, the line for the map, the chat's tells) until the level's
+/// `Applied`, so the speaker never gets the map's relay of its line (0x1c8) before the client's own
+/// accept of it (0x1c2). Without a level pending, a decision is made at once. Source: `opcode.0x1c2`
+/// is the speaker's own answer and main wrote it first; the finding of the part 7 review of
+/// the chat step (a say during a level wait wrote the 0x1c8 before its 0x1c2).
+pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, _) = a_chatter()
+  let #(waiting, revision) =
+    barrier.sent(barrier: state.barrier, kind: copy.LevelKind)
+  let pending = State(..state, barrier: waiting)
+  let step_on = fn(state, message) {
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message:,
+    )
+  }
+  let rows = [
+    #(
+      "the player's say",
+      said_by_the_player(chat_channel.Say, 0, "Hello"),
+      Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], said: [
+        Said(speaker: speaker(), line: line_of(chat_channel.Say, 0)),
+      ]),
+    ),
+    #(
+      "the player's zone line",
+      said_by_the_player(chat_channel.Zone, 1, "Hello"),
+      Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], chatted: [
+        chat.Tell(
+          to: the_zone_channel(),
+          tell: chat_tell.ZoneLine(
+            speaker: speaker(),
+            top_zone_id: top_zone_4961,
+            line: line_of(chat_channel.Zone, 1),
+          ),
+        ),
+      ]),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, message, decided) = row
+    let #(_, now) = step_on(state, message)
+    assert seen(now) == decided
+      as { name <> ": with no level pending it is decided at once" }
+    let #(held, held_outs) = step_on(pending, message)
+    assert seen(held_outs) == nothing_seen()
+      as {
+        name <> ": nothing is written, told or run while the level is unapplied"
+      }
+    let #(_, released) =
+      step_on(
+        held,
+        character_message.Applied(
+          from: held.unit,
+          kind: copy.LevelKind,
+          revision:,
+        ),
+      )
+    assert seen(released) == decided
+      as { name <> ": the level's Applied decides it, as it would have been" }
+    let position = fn(wanted: fn(Out) -> Bool) {
+      list.index_map(released, fn(out, index) { #(out, index) })
+      |> list.find(fn(entry) { wanted(entry.0) })
+      |> result.map(fn(entry) { entry.1 })
+    }
+    let accepted =
+      position(fn(out) {
+        case out {
+          ToLink(link_message.Frames(..)) -> True
+          _ -> False
+        }
+      })
+    let told =
+      position(fn(out) {
+        case out {
+          ToUnit(unit_message.Say(..)) -> True
+          character_rule.Chatted(..) -> True
+          _ -> False
+        }
+      })
+    assert result.unwrap(accepted, 0) < result.unwrap(told, 1)
+      as { name <> ": the 0x1c2 comes before the line told to the map" }
+  })
+}
+
+/// A chat command typed while a level is unapplied is run at once, and only the frames it writes
+/// wait for the level's `Applied`: the host takes a command, or the ask a `!summon` makes, as the
+/// last out of the step of a chat line, and cannot take one at an `Applied` (it would end the
+/// connection). The 0x1c2 that answers the line is written at the `Applied`, in its order.
+/// Source: `dev_command.gleam` (a command is run by the connection that owns what it changes);
+/// `opcode.0x1c2` is the speaker's own answer.
+pub fn a_chat_command_typed_while_a_level_is_pending_is_run_at_once_and_its_frames_wait_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, _) = a_chatter()
+  let rules = Rules(..rules, dev_commands: True)
+  let #(waiting, revision) =
+    barrier.sent(barrier: state.barrier, kind: copy.LevelKind)
+  let pending = State(..state, barrier: waiting)
+  let step_on = fn(state, message) {
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message:,
+    )
+  }
+  let is_ask_or_command = fn(out) {
+    case out {
+      character_rule.AskMap(..) | character_rule.RunCommand(..) -> True
+      _ -> False
+    }
+  }
+  list.each(
+    [
+      #("a !summon, which asks the map", "!summon 73464"),
+      #("an !item, which a command runs", "!item 90021 3"),
+    ],
+    fn(row) {
+      let #(name, text) = row
+      let #(held, outs) =
+        step_on(pending, said_by_the_player(chat_channel.Say, 0, text))
+      assert list.any(outs, is_ask_or_command)
+        as { name <> ": it is carried out at once, not held for the level" }
+      assert seen(outs).frames == []
+        as { name <> ": its 0x1c2 waits for the level's Applied" }
+      let #(_, released) =
+        step_on(
+          State(..held, asking: None),
+          character_message.Applied(
+            from: held.unit,
+            kind: copy.LevelKind,
+            revision:,
+          ),
+        )
+      assert seen(released).frames == [chat_line_accepted.message_id]
+        as { name <> ": the Applied writes the 0x1c2 held" }
+      assert !list.any(released, is_ask_or_command)
+        as {
+          name
+          <> ": the Applied asks and runs nothing, which the host could not take"
+        }
+    },
+  )
 }
 
 pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {

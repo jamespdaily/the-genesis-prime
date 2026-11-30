@@ -1,12 +1,25 @@
-//// What the unit's rule reads of the game's content and settings: the tables and the two
-//// content loads the unit's leaf rules (genesis_prime/game/connection `resource`, `look`,
-//// `movement`, `properties`, `life_effect`, `absorption`, `healing`, `landing`, `copy`,
-//// `projector`) read beside the unit's own state. The host makes it from the connection's
+//// What the unit's rule reads of the game's content and settings: the tables and the content
+//// loads the unit's rules (genesis_prime/game/connection `resource`, `look`, `movement`,
+//// `properties`, `life_effect`, `absorption`, `healing`, `landing`, `copy`, `projector`,
+//// `casting`, `item_spend`, `visibility_check`, `level_up`, `dash`) read beside the unit's own
+//// state. The ability trees, the activate spells, the cast-a-spell objectives' spells and the
+//// level-up fanfares are worked out from the tables where they are read (`plans`,
+//// `held_plans`, `activations`, `shortcut_spells`, `level_ups`). The host makes it from the connection's
 //// settings (genesis_prime/game/connection/unit_host `rules`); nothing here changes in a stay.
 
+import genesis_prime/game/held_tier
+import genesis_prime/game/level_up
 import genesis_prime/game/projector
+import genesis_prime/game/shortcut_spell
 import genesis_prime/game/zone_welcome.{type ZoneWelcomes}
+import genesis_prime/shared/activate
+import genesis_prime/shared/prerequisite.{type Prerequisite}
+import genesis_prime/shared/server_proxy.{type ServerProxies}
+import genesis_prime/shared/spell_plan
+import genesis_prime/shared/spell_tier
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/state as unit_state
+import gleam/dict.{type Dict}
 
 /// The settings the unit reads.
 pub type UnitRules {
@@ -19,5 +32,56 @@ pub type UnitRules {
     /// Where each of the training simulation's projectors puts a player
     /// (genesis_prime/game/projector).
     projector_landings: projector.Landings,
+    /// The Proxies the server plants into the client's ability trees
+    /// (genesis_prime/shared/server_proxy).
+    server_proxies: ServerProxies,
+    /// The visibility prerequisites of each world, which the unit's end-of-step check reads
+    /// (genesis_prime/game/connection/visibility_check).
+    visibility: Dict(Int, List(Prerequisite)),
   )
+}
+
+/// The ability trees the cast rule reads for the standing spells, every ability at tier 1: the
+/// client's, with the server's Proxies planted into them. A press reads `held_plans`.
+pub fn plans(rules rules: UnitRules) -> spell_plan.Plans {
+  server_proxy.planted_into(
+    plans: spell_plan.plans_with_later(rules.tables),
+    proxies: rules.server_proxies,
+  )
+}
+
+/// The ability trees a press reads for the unit: `plans`' with the plan of the tier the player
+/// holds in the active set put under each ability they hold above tier 1
+/// (genesis_prime/game/held_tier), then the server's Proxies planted into those plans.
+pub fn held_plans(
+  rules rules: UnitRules,
+  entered entered: unit_state.State,
+) -> spell_plan.Plans {
+  let tables = rules.tables
+  server_proxy.planted_into(
+    plans: held_tier.plans_of(
+      plans: spell_plan.plans_with_later(tables),
+      tier_plans: spell_plan.tier_plans(tables),
+      tiers: spell_tier.tiers(tables),
+      held: entered.copies.bars.held_tiers,
+    ),
+    proxies: rules.server_proxies,
+  )
+}
+
+/// The activate spells' plans and prerequisites the cast rule reads
+/// (genesis_prime/shared/activate).
+pub fn activations(rules rules: UnitRules) -> activate.Activations {
+  activate.activations(tables: rules.tables)
+}
+
+/// The plans of the spells the cast-a-spell objectives name
+/// (genesis_prime/game/shortcut_spell).
+pub fn shortcut_spells(rules rules: UnitRules) -> shortcut_spell.Shortcuts {
+  shortcut_spell.shortcuts(tables: rules.tables)
+}
+
+/// The plans of the level-up fanfares (genesis_prime/game/level_up).
+pub fn level_ups(rules rules: UnitRules) -> level_up.Fanfares {
+  level_up.fanfares(tables: rules.tables)
 }
