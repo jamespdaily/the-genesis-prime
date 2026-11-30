@@ -354,6 +354,41 @@ pub fn a_run_whose_age_was_not_read_in_every_sample_with_a_queue_fails_test() ->
   assert !told(verdict:).0 as "so the run fails as a whole"
 }
 
+pub fn a_run_whose_sampler_found_fewer_processes_than_the_run_has_in_some_sample_fails_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rows = [
+    #(
+      "every sample found them all",
+      104,
+      True,
+      "every sample found at least 104 connections",
+    ),
+    #(
+      "a sample found one fewer",
+      103,
+      False,
+      "103 connections in its poorest sample, 104 needed",
+    ),
+    #(
+      "a sample found none, as a finder naming nothing does",
+      0,
+      False,
+      "0 connections in its poorest sample, 104 needed",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, fewest, held, said) = row
+    let condition =
+      load_judged.processes_found_in_every_sample(
+        kind: "connection",
+        fewest:,
+        needed: 104,
+      )
+    assert condition.held == held as what
+    assert string.contains(condition.said, said) as what
+  })
+}
+
 pub fn a_locked_run_where_a_hold_saw_no_waiting_statement_fails_and_a_nowait_run_that_saw_one_fails_test() -> Nil {
   use <- owned_test.run(5000)
   let rows = [

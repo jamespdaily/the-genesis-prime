@@ -9,10 +9,12 @@
 //// Every wait is for an event, with a deadline a passing test never reaches.
 
 import account_store_support.{type Store}
+import ask_support
 import character_support
 import content_support
 import database_support
 import event_wait
+import exception
 import genesis_prime/load_wait_lock
 import genesis_prime/store.{
   type AccountId, AccountId, CharacterCreated, ForItems, ItemWords, Items,
@@ -22,6 +24,8 @@ import genesis_prime/store/worker
 import genesis_prime/table/id.{Item2Id}
 import gleam/erlang/process
 import gleam/option.{None}
+import gleam/result
+import gleam/string
 import open_wait
 import owned_test
 import pog
@@ -95,16 +99,19 @@ pub fn the_holders_lock_makes_the_saves_lock_statement_wait_until_it_is_released
   let scene = scene()
   let #(account, character_id) =
     character(scene:, login_name: "login-1", name: "Ab Cd")
-  let release =
-    load_wait_lock.hold(pool: scene.locks, character_ids: [character_id])
   let done = process.new_subject()
-  lock_for_save(scene:, account:, character_id:, done:)
-  event_wait.until("the save's lock statement waits for the holder", fn() {
-    assert process.receive(done, 0) == Error(Nil)
-      as "the statement returned while the holder held the row"
-    load_wait_lock.waiting(pool: scene.locks) == 1
-  })
-  release()
+  load_wait_lock.holding(
+    pool: scene.locks,
+    character_ids: [character_id],
+    body: fn() {
+      lock_for_save(scene:, account:, character_id:, done:)
+      event_wait.until("the save's lock statement waits for the holder", fn() {
+        assert process.receive(done, 0) == Error(Nil)
+          as "the statement returned while the holder held the row"
+        load_wait_lock.waiting(pool: scene.locks) == 1
+      })
+    },
+  )
   let _returned =
     open_wait.received(from: done, what: "the statement after the release")
   assert load_wait_lock.waiting(pool: scene.locks) == 0
@@ -175,16 +182,19 @@ pub fn a_buy_asked_of_the_store_waits_while_the_holder_holds_the_buyers_row_and_
   let #(account, character_id) =
     character(scene:, login_name: "login-1", name: "Ab Cd")
   let epoch = login(scene:, account:, character_id:)
-  let release =
-    load_wait_lock.hold(pool: scene.locks, character_ids: [character_id])
   let replies = process.new_subject()
-  ask_buy(scene:, account:, character_id:, epoch:, reply: replies)
-  event_wait.until("the buy's statement waits for the holder", fn() {
-    assert process.receive(replies, 0) == Error(Nil)
-      as "the buy was answered while the holder held the character's row"
-    load_wait_lock.waiting(pool: scene.locks) >= 1
-  })
-  release()
+  load_wait_lock.holding(
+    pool: scene.locks,
+    character_ids: [character_id],
+    body: fn() {
+      ask_buy(scene:, account:, character_id:, epoch:, reply: replies)
+      event_wait.until("the buy's statement waits for the holder", fn() {
+        assert process.receive(replies, 0) == Error(Nil)
+          as "the buy was answered while the holder held the character's row"
+        load_wait_lock.waiting(pool: scene.locks) >= 1
+      })
+    },
+  )
   let answer =
     open_wait.received(
       from: replies,
@@ -203,23 +213,75 @@ pub fn a_hold_on_the_buyers_rows_leaves_another_characters_ask_answered_at_once_
   let #(other_account, other) =
     character(scene:, login_name: "login-2", name: "Ef Gh")
   let epoch = login(scene:, account: other_account, character_id: other)
-  let release = load_wait_lock.hold(pool: scene.locks, character_ids: [held])
   let replies = process.new_subject()
-  ask_buy(
-    scene:,
-    account: other_account,
-    character_id: other,
-    epoch:,
-    reply: replies,
-  )
-  let answer =
-    open_wait.received(
-      from: replies,
-      what: "the other character's buy while the row of another is held",
+  load_wait_lock.holding(pool: scene.locks, character_ids: [held], body: fn() {
+    ask_buy(
+      scene:,
+      account: other_account,
+      character_id: other,
+      epoch:,
+      reply: replies,
     )
-  let assert ForItems(store.Bought(amount: 900, ..)) = answer
-    as "the holder locks exactly the ids it is given"
-  assert load_wait_lock.waiting(pool: scene.locks) == 0 as "no statement waited"
-  release()
+    let answer =
+      open_wait.received(
+        from: replies,
+        what: "the other character's buy while the row of another is held",
+      )
+    let assert ForItems(store.Bought(amount: 900, ..)) = answer
+      as "the holder locks exactly the ids it is given"
+    assert load_wait_lock.waiting(pool: scene.locks) == 0
+      as "no statement waited"
+  })
+  account_store_support.stop(scene.store)
+}
+
+/// Whether the rows of the character are free: a lock that would wait is refused at once.
+fn free(scene scene: Scene, character_id character_id: Int) -> Bool {
+  pog.query(
+    "select character_id from character where character_id = any($1) for update nowait",
+  )
+  |> pog.parameter(pog.array(pog.int, [character_id]))
+  |> pog.execute(scene.locks)
+  |> result.is_ok
+}
+
+pub fn a_body_that_crashes_inside_a_hold_releases_the_lock_and_the_crash_comes_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = scene()
+  let #(_account, character_id) =
+    character(scene:, login_name: "login-1", name: "Ab Cd")
+  let outcome =
+    exception.rescue(fn() {
+      load_wait_lock.holding(
+        pool: scene.locks,
+        character_ids: [character_id],
+        body: fn() {
+          assert !free(scene:, character_id:)
+            as "the rows are held inside the hold"
+          panic as "the body failed"
+        },
+      )
+    })
+  assert result.is_error(outcome) as "the crash comes out of the hold"
+  assert free(scene:, character_id:) as "and the rows are free after it"
+  account_store_support.stop(scene.store)
+}
+
+pub fn a_holder_whose_lock_statement_fails_ends_the_hold_with_its_cause_and_does_not_wait_for_ever_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = scene()
+  let assert Ok(_) =
+    pog.query("drop table character cascade") |> pog.execute(scene.locks)
+    as "the table the lock statement reads was dropped"
+  let ended =
+    exception.rescue(fn() {
+      load_wait_lock.holding(pool: scene.locks, character_ids: [1], body: fn() {
+        Nil
+      })
+    })
+  let assert Error(exception.Errored(raised)) = ended
+    as "the hold ended in a failure instead of waiting for a holder that is gone"
+  assert string.contains(ask_support.panic_message(raised), "undefined_table")
+    as "and the failure names the lock statement's own cause, Postgres's 42P01"
   account_store_support.stop(scene.store)
 }

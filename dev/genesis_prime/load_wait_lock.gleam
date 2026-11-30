@@ -54,8 +54,25 @@ pub fn hold(
         "the lock's transaction ended",
       )
     })
-  let release = process.receive_forever(locked)
+  let release =
+    expect(
+      process.receive(locked, within: 5000),
+      "the characters' rows were locked",
+    )
   fn() { process.send(release, Nil) }
+}
+
+/// Holds the rows of `character_ids` while `body` runs and releases them after it, whether it
+/// returns or crashes.
+pub fn holding(
+  pool pool: pog.Connection,
+  character_ids character_ids: List(Int),
+  body body: fn() -> a,
+) -> a {
+  let release = hold(pool:, character_ids:)
+  let result = body()
+  release()
+  result
 }
 
 /// How many statements of the database of `pool` wait for a lock now.

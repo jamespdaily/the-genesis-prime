@@ -135,6 +135,7 @@ pub type Run {
   Run(
     players: Int,
     locked: Bool,
+    read_ages: Bool,
     delay_baseline_p99_us: Option(Int),
     age_baseline_p99_ms: Option(Int),
   )
@@ -222,6 +223,7 @@ pub fn run_of(arguments arguments: List(String)) -> Result(Run, Refused) {
       Ok(Run(
         players: default_players,
         locked: True,
+        read_ages: True,
         delay_baseline_p99_us: None,
         age_baseline_p99_ms: None,
       ))
@@ -239,6 +241,7 @@ pub fn run_of(arguments arguments: List(String)) -> Result(Run, Refused) {
         Run(
           players:,
           locked:,
+          read_ages: True,
           delay_baseline_p99_us: None,
           age_baseline_p99_ms: None,
         )
@@ -445,7 +448,7 @@ fn buy_wait(buys: List(Buy)) -> String {
 }
 
 pub fn main() -> Nil {
-  let Run(players:, locked:, delay_baseline_p99_us:, age_baseline_p99_ms:) = case
+  let Run(players:, locked:, delay_baseline_p99_us:, age_baseline_p99_ms:, ..) = case
     run_of(argv.load().arguments)
   {
     Ok(run) -> run
@@ -504,7 +507,9 @@ pub fn main() -> Nil {
       load_queue.connections(settings.game.listener)
     })
   let sampler_started_ms = runtime.now().monotonic_ms
-  load_run.in_peer(peer, fn() { load_queue.start_mailboxes(finder:) })
+  load_run.in_peer(peer, fn() {
+    load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
+  })
   let moved = process.new_subject()
   let bought = process.new_subject()
   let #(mover_accounts, buyer_accounts) = list.split(probe_accounts, movers)

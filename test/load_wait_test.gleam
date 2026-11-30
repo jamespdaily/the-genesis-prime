@@ -13,6 +13,8 @@
 ////   waited, and each sample is 10 ms apart in these rows.
 //// - The units are milliseconds, the sample's own.
 
+import ask_support
+import exception
 import fixture_tables
 import genesis_prime/load_move_delay.{type Probed, Buy, Probed}
 import genesis_prime/load_queue.{
@@ -258,7 +260,7 @@ fn sample(
   at_ms at_ms: Int,
   mailboxes mailboxes: List(load_queue.Mailbox),
 ) -> load_queue.MailboxSample {
-  MailboxSample(at_ms:, mailboxes:)
+  MailboxSample(at_ms:, found: 2, mailboxes:)
 }
 
 /// The ages of the samples of connections.
@@ -430,35 +432,88 @@ pub fn the_mailbox_lines_print_the_longest_queue_the_p99_and_longest_age_and_the
 @external(erlang, "erlang", "send")
 fn raw_send(pid: Pid, message: a) -> a
 
-pub fn the_connection_finder_reads_the_game_listeners_connections_and_a_sample_names_the_kind_it_read_test() -> Nil {
-  use <- owned_test.run(30_000)
+pub fn the_connection_finder_raises_for_a_listener_that_is_not_running_and_does_not_read_it_as_no_connections_test() -> Nil {
+  use <- owned_test.run(5000)
   // No listener runs under this name: a test that started one would be a whole-server test
   // (`code_rule/whole_server_rule`), so the finder's own reading of a live listener is the run's.
+  // `ranch:procs` raises badarg (`ranch_server:get_listener_sup`) for a listener it does not know.
   let finder = load_queue.connections(process.new_name("no_listener"))
   assert finder.kind == "connection" as "the finder reads connections"
-  assert finder.find() == []
-    as "a listener that is not running has no connection"
-  // The sampler reads the connections and one more process, which holds two messages that
-  // nothing takes.
+  assert result.is_error(exception.rescue(finder.find))
+    as "a listener that is not running is an error, not a run with no connections"
+}
+
+pub fn a_sampler_whose_finder_fails_fails_the_stop_with_the_finders_cause_and_does_not_wait_for_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let finder =
+    Finder(kind: "connection", find: fn() {
+      panic as "the finder named no listener"
+    })
+  load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
+  let stopped = exception.rescue(fn() { load_queue.stop_mailboxes(finder:) })
+  let assert Error(exception.Errored(raised)) = stopped
+    as "the failed sampler fails the stop"
+  assert string.contains(
+    ask_support.panic_message(raised),
+    "the finder named no listener",
+  )
+    as "and the failure carries the finder's cause"
+}
+
+pub fn a_sample_records_how_many_processes_the_finder_found_and_lists_only_those_with_a_queue_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The finder lists two processes: one holds two messages that nothing takes, the other none.
+  let done = process.new_subject()
+  let holder = process.spawn_unlinked(fn() { process.receive_forever(done) })
+  let quiet = process.spawn_unlinked(fn() { process.receive_forever(done) })
+  let _one = raw_send(holder, "first")
+  let _two = raw_send(holder, "second")
+  let finder = Finder(kind: "connection", find: fn() { [holder, quiet] })
+  load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
+  let sampled = load_queue.stop_mailboxes(finder:)
+  process.send(done, Nil)
+  process.send(done, Nil)
+  assert sampled.kind == "connection" as "the sample names the kind it read"
+  let assert [MailboxSample(found:, mailboxes:, ..), ..] = sampled.samples
+    as "the sampler takes a sample at once"
+  assert found == 2 as "it found both processes, one with no queue"
+  let assert [Mailbox(pid:, queued: 2, read: Hashes(hashes))] = mailboxes
+    as "only the process with a queue is listed, with its two messages read"
+  assert pid == holder as "and it is the one that holds them"
+  assert list.unique(hashes) |> list.length == 2
+    as "the two different messages have two different hashes"
+}
+
+pub fn a_read_cap_of_zero_lists_a_queue_by_its_length_and_reads_none_of_its_messages_test() -> Nil {
+  use <- owned_test.run(30_000)
   let done = process.new_subject()
   let holder = process.spawn_unlinked(fn() { process.receive_forever(done) })
   let _one = raw_send(holder, "first")
-  let _two = raw_send(holder, "second")
-  load_queue.start_mailboxes(
-    finder: Finder(kind: finder.kind, find: fn() {
-      list.append(finder.find(), [holder])
-    }),
-  )
+  let finder = Finder(kind: "connection", find: fn() { [holder] })
+  load_queue.start_mailboxes(finder:, read_cap: 0)
   let sampled = load_queue.stop_mailboxes(finder:)
   process.send(done, Nil)
-  assert sampled.kind == "connection" as "the sample names the kind it read"
-  let assert [MailboxSample(mailboxes:, ..), ..] = sampled.samples
-    as "the sampler takes a sample at once"
-  let assert Ok(Mailbox(queued: 2, read: Hashes(hashes), ..)) =
-    list.find(mailboxes, fn(mailbox) { mailbox.pid == holder })
-    as "the process with a queue is listed, with its two messages read"
-  assert list.unique(hashes) |> list.length == 2
-    as "the two different messages have two different hashes"
+  let assert [
+    MailboxSample(mailboxes: [Mailbox(queued: 1, read: Unread, ..)], ..),
+    ..
+  ] = sampled.samples
+    as "the one message is counted and not copied out"
+  Nil
+}
+
+pub fn the_fewest_processes_found_in_a_sample_is_the_minimum_over_the_samples_and_none_for_no_sample_test() -> Nil {
+  use <- owned_test.run(5000)
+  let found = fn(counts) {
+    ages_of(
+      samples: list.index_map(counts, fn(count, index) {
+        MailboxSample(at_ms: index * 10, found: count, mailboxes: [])
+      }),
+    ).fewest_found
+  }
+  assert found([104, 104, 103, 104]) == 103
+    as "the sample that found one fewer sets it"
+  assert found([0, 104]) == 0 as "a sample that found none sets it to none"
+  assert found([]) == 0 as "no sample found nothing"
 }
 
 // ---- the arguments ----
@@ -466,23 +521,33 @@ pub fn the_connection_finder_reads_the_game_listeners_connections_and_a_sample_n
 pub fn the_wait_runs_arguments_are_players_nowait_and_the_two_baselines_and_anything_else_is_refused_test() -> Nil {
   use <- owned_test.run(5000)
   let accepted = [
-    #("none: 100 players, locked, no baselines", [], Run(100, True, None, None)),
-    #("a number of players", ["50"], Run(50, True, None, None)),
-    #("nowait", ["100", "nowait"], Run(100, False, None, None)),
+    #(
+      "none: 100 players, locked, no baselines",
+      [],
+      Run(100, True, True, None, None),
+    ),
+    #("a number of players", ["50"], Run(50, True, True, None, None)),
+    #("nowait", ["100", "nowait"], Run(100, False, True, None, None)),
     #(
       "the delay's baseline, in ms with a decimal point, kept in microseconds",
       ["100", "34.7"],
-      Run(100, True, Some(34_700), None),
+      Run(100, True, True, Some(34_700), None),
     ),
     #(
       "both baselines, the mailbox age's in ms",
       ["100", "34.7", "12.0"],
-      Run(100, True, Some(34_700), Some(12)),
+      Run(100, True, True, Some(34_700), Some(12)),
     ),
     #(
       "nowait before the baselines",
       ["200", "nowait", "34.7", "12.0"],
-      Run(200, False, Some(34_700), Some(12)),
+      Run(200, False, True, Some(34_700), Some(12)),
+    ),
+    #("noage: length only", ["100", "noage"], Run(100, True, False, None, None)),
+    #(
+      "nowait and noage before the baselines",
+      ["100", "nowait", "noage", "34.7"],
+      Run(100, False, False, Some(34_700), None),
     ),
   ]
   list.each(accepted, fn(row) {
@@ -497,6 +562,8 @@ pub fn the_wait_runs_arguments_are_players_nowait_and_the_two_baselines_and_anyt
     #("a word that is none of them", ["100", "locked"]),
     #("a baseline with no decimal point", ["100", "35"]),
     #("nowait twice", ["100", "nowait", "nowait"]),
+    #("noage twice", ["100", "noage", "noage"]),
+    #("noage before nowait", ["100", "noage", "nowait"]),
     #("a third baseline", ["100", "1.5", "2.5", "3.5"]),
     #("casting, which this run has no scene for", ["100", "casting"]),
   ]

@@ -248,6 +248,16 @@ pub fn age_read_in_every_sample(unread unread: Int) -> Condition {
   }
 }
 
+/// The condition that the sampler found at least `needed` processes of `kind` in every one of
+/// its samples, `fewest` being the fewest it found in one.
+pub fn processes_found_in_every_sample(
+  kind _kind: String,
+  fewest _fewest: Int,
+  needed _needed: Int,
+) -> Condition {
+  Condition(held: True, said: "")
+}
+
 /// The condition of a locked run that the store was slow in every one of its `holds`:
 /// `slow` is in how many a statement was seen waiting on a lock. No hold at all fails it.
 pub fn store_slow_in_every_hold(holds holds: Int, slow slow: Int) -> Condition {

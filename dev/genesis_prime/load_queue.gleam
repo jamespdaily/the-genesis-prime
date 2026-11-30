@@ -238,9 +238,10 @@ pub type Mailbox {
   Mailbox(pid: Pid, queued: Int, read: Read)
 }
 
-/// Every process with a queue at `at_ms` (ms since the sampler started).
+/// Every process with a queue at `at_ms` (ms since the sampler started), and how many
+/// processes the finder found then, with a queue or none.
 pub type MailboxSample {
-  MailboxSample(at_ms: Int, mailboxes: List(Mailbox))
+  MailboxSample(at_ms: Int, found: Int, mailboxes: List(Mailbox))
 }
 
 /// The samples one sampler took, and the kind of process it read.
@@ -258,6 +259,7 @@ pub type Ages {
     longest_queue: Int,
     queue_sum: Int,
     samples: Int,
+    fewest_found: Int,
   )
 }
 
@@ -322,6 +324,7 @@ pub fn ages(mailboxes mailboxes: Mailboxes) -> Ages {
     longest_queue: longest,
     queue_sum: sum,
     samples: list.length(mailboxes.samples),
+    fewest_found: 0,
   )
 }
 
@@ -458,7 +461,7 @@ const sample_every_ms = 10
 /// Starts sampling the processes `finder` finds, copying out the messages of a queue up to
 /// `read_cap`. The sampler is a process of the node it is started in, which must be the node of
 /// the processes, and takes its first sample at once.
-pub fn start_mailboxes(finder finder: Finder) -> Nil {
+pub fn start_mailboxes(finder finder: Finder, read_cap read_cap: Int) -> Nil {
   start_sampler(finder.find, sample_every_ms, read_cap)
 }
 
