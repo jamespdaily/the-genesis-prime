@@ -24,14 +24,21 @@
 ////   written in a comment or a string is no reference, and a local binding
 ////   named like a module or function hides it (`syntax.bound_names`).
 ////
+//// - The graph is built over every file given (the repository's `src`, `test`
+////   and `dev`), so a test that starts the server through a function of `src` or
+////   `dev` is found; only the tests of files under `test/` are counted.
+////
 //// What the rule does not catch: a test that starts a listener through a
 //// function the graph cannot follow (a module name given as a string other than
-//// the two node starters, or a start in an Erlang file); and a local binding
-//// that shadows a function name in one function is read as the local.
+//// the two node starters, a start in an Erlang file, a function passed by a
+//// shorthand label `f(helper:)`, or a function held in a module constant); and a
+//// local binding that shadows a function name in one function is read as the
+//// local.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
 import glance
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -77,7 +84,7 @@ const rule_path = "test/code_rule/whole_server_rule.gleam"
 pub fn whole_server_tests(files files: List(SourceFile)) -> List(Found) {
   let graph =
     list.fold(files, dict.new(), fn(graph, file) {
-      let name = syntax.module_name(file.path)
+      let name = module_of(file.path)
       let module = syntax.parse(file)
       list.fold(module.functions, graph, fn(graph, definition) {
         dict.insert(
@@ -92,8 +99,10 @@ pub fn whole_server_tests(files files: List(SourceFile)) -> List(Found) {
     |> list.map(fn(starter) { #(starter.module, starter.function) })
     |> set.from_list
   let whole = grow(graph, seeds)
-  list.flat_map(files, fn(file) {
-    let name = syntax.module_name(file.path)
+  files
+  |> list.filter(fn(file) { string.starts_with(file.path, "test/") })
+  |> list.flat_map(fn(file) {
+    let name = module_of(file.path)
     syntax.parse(file).functions
     |> list.filter(fn(definition) {
       let function = definition.definition
@@ -109,6 +118,16 @@ pub fn whole_server_tests(files files: List(SourceFile)) -> List(Found) {
       )
     })
   })
+  |> list.sort(fn(a, b) {
+    string.compare(a.path, b.path)
+    |> order.break_tie(int.compare(a.line, b.line))
+  })
+}
+
+/// The Gleam module a file holds: its path less the source folder (`src`,
+/// `test` or `dev`) and the extension.
+fn module_of(path: String) -> String {
+  syntax.module_name(string.remove_prefix(path, "dev/"))
 }
 
 /// The functions one function refers to, as module and name: through the
@@ -129,29 +148,46 @@ fn referred(
   list.filter_map(syntax.references(alone), fn(reference) {
     case reference {
       syntax.Qualified(qualifier:, name:, ..) ->
-        case list.contains(hidden, qualifier) {
-          True -> Error(Nil)
-          False ->
-            list.find(imports, fn(import_) {
-              syntax.import_name(import_) == Some(qualifier)
-            })
-            |> result.map(fn(import_) { #(import_.module, name) })
-        }
+        qualified_key(qualifier:, name:, hidden:, imports:)
       syntax.Unqualified(name:, ..) ->
-        case list.contains(hidden, name) {
-          True -> Error(Nil)
-          False ->
-            case list.find_map(imports, unqualified_import(_, name)) {
-              Ok(key) -> Ok(key)
-              Error(Nil) ->
-                case list.contains(own, name) {
-                  True -> Ok(#(module_name, name))
-                  False -> Error(Nil)
-                }
-            }
-        }
+        unqualified_key(name:, hidden:, imports:, own:, module_name:)
     }
   })
+}
+
+/// The function `qualifier.name` names, unless a local binding hides the
+/// qualifier.
+fn qualified_key(
+  qualifier qualifier: String,
+  name name: String,
+  hidden hidden: List(String),
+  imports imports: List(glance.Import),
+) -> Result(Key, Nil) {
+  use <- bool.guard(list.contains(hidden, qualifier), Error(Nil))
+  list.find(imports, fn(import_) {
+    syntax.import_name(import_) == Some(qualifier)
+  })
+  |> result.map(fn(import_) { #(import_.module, name) })
+}
+
+/// The function a bare `name` names: an unqualified import first, else a
+/// function of the module itself, unless a local binding hides the name.
+fn unqualified_key(
+  name name: String,
+  hidden hidden: List(String),
+  imports imports: List(glance.Import),
+  own own: List(String),
+  module_name module_name: String,
+) -> Result(Key, Nil) {
+  use <- bool.guard(list.contains(hidden, name), Error(Nil))
+  case list.find_map(imports, unqualified_import(_, name)) {
+    Ok(key) -> Ok(key)
+    Error(Nil) ->
+      case list.contains(own, name) {
+        True -> Ok(#(module_name, name))
+        False -> Error(Nil)
+      }
+  }
 }
 
 /// The function an import brings in unqualified under the name, if it does.

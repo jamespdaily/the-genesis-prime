@@ -18,7 +18,7 @@ Test list (with a Design and its review when needed), shape (when processes chan
 
 - One fresh investigator per step maps the code it touches (file, line, signature, callers) and drafts the list from the map. Planning a milestone is a run of its own.
 - One case per decision the step adds, at the lowest layer that makes it; a decision that fits a table test is a row there, marked "row".
-- A whole-server test only for a new message, a new order across processes, or a client flow none walks yet. Each listed test names its layer; one above the pure rule says why the rule cannot make that decision, else it is a row of the rule's table. It raises the ceiling of `whole_server_rule`.
+- A whole-server test only for a new message, a new order across processes, or a client flow none walks yet. Each listed test names its layer; one above the pure rule says why the rule cannot make that decision, else it is a row of the rule's table. A whole-server test raises the ceiling of `whole_server_rule`.
 - A Design, with one review before any code (`dev/codex_review.sh ask`, else a `reviewer`), only for a step that adds or changes a process or plans over about 150 lines.
 - For a change the client sees, trace the client's code from the step's messages to the visible goal; each check on that path is a test.
 - Weigh at least two options; reject one only on a measured cost or a client fact. Take the one that removes the cause for every case the evidence shows, not the one that ends the case at hand.

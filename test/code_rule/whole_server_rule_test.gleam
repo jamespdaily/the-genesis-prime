@@ -3,7 +3,7 @@
 //// listener or application. The count is exact against `ceiling`: a new
 //// whole-server test raises it in its pull request, a cut lowers it. Every case
 //// is planted (made-up files, no process, no database) except the last three,
-//// which read the repository's files.
+//// which read the repository's files (`src`, `test` and `dev`).
 
 import code_rule/planted
 import code_rule/repository
@@ -141,6 +141,42 @@ pub fn a_test_that_reaches_a_starter_through_helpers_and_support_modules_is_whol
         as reason
     },
   )
+  let runner =
+    planted.file("src/genesis_prime/runner.gleam", [
+      "import genesis_prime/server",
+      "",
+      "pub fn run() {",
+      "  server.start()",
+      "}",
+      "",
+      "pub fn run_test() {",
+      "  run()",
+      "}",
+    ])
+  let dev_client =
+    planted.file("dev/genesis_prime/dev_client.gleam", [
+      "import genesis_prime/runner",
+      "",
+      "pub fn play() {",
+      "  runner.run()",
+      "}",
+    ])
+  let through =
+    module("through_test", [
+      "import genesis_prime/dev_client",
+      "import genesis_prime/runner",
+      "",
+      "pub fn through_src_test() {",
+      "  runner.run()",
+      "}",
+      "",
+      "pub fn through_dev_test() {",
+      "  dev_client.play()",
+      "}",
+    ])
+  assert found([runner, dev_client, through])
+    == [#("through_src_test", 4), #("through_dev_test", 8)]
+    as "a function of src or dev that starts the server makes its test whole-server; a `_test` function of src is not counted"
 }
 
 pub fn a_starter_named_through_an_alias_or_an_unqualified_import_is_found_test() -> Nil {
@@ -248,6 +284,26 @@ pub fn a_name_that_is_not_a_starter_is_not_whole_server_test() -> Nil {
         "",
         "pub fn a_test() {",
         "  \"server.start()\"",
+        "}",
+      ]),
+      #("a local binding named like an unqualified import", [
+        "import genesis_prime/server.{start}",
+        "",
+        "pub fn a_test() {",
+        "  let start = fn() { Nil }",
+        "  start()",
+        "}",
+      ]),
+      #("a local binding named like a function of the module", [
+        "import genesis_prime/server",
+        "",
+        "pub fn a_test() {",
+        "  let helper = fn() { Nil }",
+        "  helper()",
+        "}",
+        "",
+        "fn helper() {",
+        "  server.start()",
         "}",
       ]),
     ],
@@ -412,9 +468,9 @@ pub fn each_starter_is_a_public_function_of_its_module_test() -> Nil {
 }
 
 pub fn a_new_whole_server_test_planted_beside_the_repositorys_files_breaks_the_ceiling_test() -> Nil {
-  use <- owned_test.run(5000)
+  use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
-  let files = repository.sources(["test"])
+  let files = repository.sources(["src", "test", "dev"])
   let count = list.length(whole_server_rule.whole_server_tests(files:))
   let new_test =
     module("planted_new_test", [
@@ -440,12 +496,12 @@ pub fn a_new_whole_server_test_planted_beside_the_repositorys_files_breaks_the_c
 }
 
 pub fn the_whole_server_tests_of_the_repository_equal_the_ceiling_test() -> Nil {
-  use <- owned_test.run(5000)
+  use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
   rule_report.check_breaches(
     rule: "whole_server",
     breaches: whole_server_rule.breaches(
-      files: repository.sources(["test"]),
+      files: repository.sources(["src", "test", "dev"]),
       ceiling: whole_server_rule.ceiling,
     ),
   )
