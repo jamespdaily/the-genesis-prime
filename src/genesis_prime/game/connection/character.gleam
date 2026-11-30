@@ -125,60 +125,21 @@ pub fn unit_after(
   }
 }
 
-/// The unit's outs carried out in order, the character taking each message the unit left for
-/// it at its place among them (`taken`). What the character asks ends the step, and an end of
-/// the connection too: the unit's outs after a message that made the character ask or end are
-/// a bug of the unit's rule.
+/// The unit's outs carried out in order (`unit_host.carried`), the character taking each message
+/// the unit left for it at its place among them (`taken`).
 fn delivering(
   session session: Session,
   now now: Now,
   unit unit: unit_state.State,
   outs outs: List(unit_out.Out),
 ) -> Handled(Session) {
-  let #(before, rest) =
-    list.split_while(outs, fn(out) {
-      case out {
-        unit_out.ToCharacter(..) -> False
-        unit_out.Write(..)
-        | unit_out.TellMap(..)
-        | unit_out.TellMove(..)
-        | unit_out.StartTimer(..)
-        | unit_out.CancelTimer(..)
-        | unit_out.Log(..)
-        | unit_out.End(..) -> True
-      }
-    })
-  case unit_host.carried(session:, now:, unit:, outs: before) {
-    Continue(session, written) ->
-      case rest {
-        [] -> Continue(session, written)
-        [unit_out.ToCharacter(message:), ..after] ->
-          case taken(session:, now:, message:) {
-            Continue(session, answered) ->
-              delivering(session:, now:, unit:, outs: after)
-              |> client_connection.prepended(effects: list.append(
-                written,
-                answered,
-              ))
-            exchange.Asking(session:, effects: answered, ask:) ->
-              case after {
-                [] ->
-                  exchange.Asking(
-                    session:,
-                    effects: list.append(written, answered),
-                    ask:,
-                  )
-                [_, ..] ->
-                  panic as "the unit made an out after a message that made the character ask"
-              }
-            Done(session:, effects: answered) -> {
-              Done(session:, effects: list.append(written, answered))
-            }
-          }
-        [_, ..] -> panic as "the split stops at a message for the character"
-      }
-    exchange.Asking(..) as ended | Done(..) as ended -> ended
-  }
+  unit_host.carried(
+    session:,
+    now:,
+    unit:,
+    outs:,
+    for_the_character: fn(session, message) { taken(session:, now:, message:) },
+  )
 }
 
 /// A message for the character, stepped on the character of the player in the world and carried
