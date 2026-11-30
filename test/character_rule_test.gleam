@@ -4346,7 +4346,7 @@ pub fn a_unit_failed_message_is_saved_with_its_report_as_a_maps_end_is_test() ->
 /// A unit that sent its last message answers no pull, so the connection's end saves the place
 /// the failure's report carried: the save asks the store with it at once, and no pull is sent to
 /// the unit or waits for a deadline.
-pub fn a_save_after_a_unit_failed_is_answered_by_the_report_the_failure_carried_test() -> Nil {
+pub fn a_unit_that_fails_leaves_the_place_it_last_stood_at_to_be_saved_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(entered, rules) = a_player_with(quests: [])
   let unit = entered.unit.address
