@@ -56,7 +56,11 @@ import gleam/option.{None, Some}
 
 /// A message of the client or the link told to the unit of the player in the world, which takes
 /// it from there: a client intent the unit decides itself, or one it reads the facts for and
-/// forwards to the character (`Forwarded`).
+/// forwards to the character (`Forwarded`). The rest of a read belongs to the stay it was sent
+/// in (the Design of #1483, 4.2): the unit held is the stay's until the map answers its leave,
+/// so a frame taken after one that makes the unit leave is told to that unit, which takes it as
+/// its own stay's (a second choice after the first brought the body back is refused) or, when it
+/// has ended, finds no process and the tell is dropped with the unit's debug line.
 pub fn to_the_unit(
   session session: Session,
   now now: Now,

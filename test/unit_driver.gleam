@@ -15,7 +15,9 @@
 ////
 //// - **The effects come in the order the nested unit made them**: a unit's out is spliced where
 ////   the host's tell to it stood, and what the host does with the unit's message (the link's
-////   writes, a tell back) follows it, so a test reads one list as it read the nested unit's.
+////   writes, a tell back) follows it, so a test reads one list as it read the nested unit's. A
+////   real unit's message is taken after the step that told it; `replying_after_the_tells` drives
+////   that order for a test that pins what the rest of a read meets.
 //// - **A message the unit sends while the host asks waits**: the shell takes no input while an
 ////   ask is out, so the unit's messages are delivered after the answer's step.
 //// - **A unit is made when the host watches it** (`Watch(Unit(address))`, which the map's answer
@@ -51,6 +53,7 @@ import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
+import gleam/bool
 import gleam/dynamic.{type Dynamic}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -119,6 +122,11 @@ type Run {
     effects: List(Effect(ConnectionEffect(Request))),
     ask: Option(Ask(Request)),
     joined: Option(Answered),
+    /// Whether the host's step is still handing its tells to the unit, and what the unit sent
+    /// meanwhile: the host takes it after the step's last tell, as a real host does (the unit's
+    /// reply is a message, taken after the step that told it).
+    telling: Bool,
+    sent: List(Sending),
   )
 }
 
@@ -138,7 +146,17 @@ pub fn step(
     Error(Nil) -> default_rules
   }
   let held = recall(state)
-  let run = Run(state:, held:, rules:, effects: [], ask: None, joined: None)
+  let run =
+    Run(
+      state:,
+      held:,
+      rules:,
+      effects: [],
+      ask: None,
+      joined: None,
+      telling: False,
+      sent: [],
+    )
   let run = case routed(event: input.event, held:), held {
     ToTheUnit(unit_input), Some(held) ->
       unit_takes(run:, held:, now: input.now, input: unit_input)
@@ -201,7 +219,29 @@ fn host_stepped(run run: Run, taken taken: ConnectionStep(Request)) -> Run {
   }
   let run = Run(..run, ask: option.or(run.ask, ask))
   let run = remember_join(run:, ask:)
-  list.fold(effects, run, fn(run, effect) { carried(run:, effect:) })
+  let outer = run.telling
+  let run =
+    list.fold(effects, Run(..run, telling: True), fn(run, effect) {
+      carried(run:, effect:)
+    })
+  let run = Run(..run, telling: outer)
+  case outer {
+    True -> run
+    False -> taken_in_order(run:)
+  }
+}
+
+/// What the unit sent while the host's step told it, taken one at a time in the order it was
+/// sent; each one's step may tell the unit again and is taken whole before the next.
+fn taken_in_order(run run: Run) -> Run {
+  case run.sent {
+    [] -> run
+    [first, ..rest] ->
+      taken_in_order(run: host_takes(
+        run: Run(..run, sent: rest),
+        sending: first,
+      ))
+  }
 }
 
 fn carried(
@@ -430,9 +470,28 @@ fn out_carried(run run: Run, now now: Now, out out: Out) -> Run {
   }
 }
 
+/// Whether what the unit sent waits for the step's last tell: a message for the character does
+/// (the character's answer to it is a tell back, which the rest of the step's tells precede), and
+/// whatever the unit sent after one waits behind it. The unit's writes before it are taken in
+/// place, so a step's frames come in the order the unit made them.
+fn held_back(run run: Run, sending sending: Sending) -> Bool {
+  use <- bool.guard(
+    when: !run.telling || !replies_after_the_tells(),
+    return: False,
+  )
+  case sending, run.sent {
+    Character(..), _ -> True
+    Linked(..), [_, ..] -> True
+    Linked(..), [] -> False
+  }
+}
+
 /// The host takes what the unit sent, unless it is asking: the shell takes no input while an ask
 /// is out, so the message waits until the answer.
 fn host_takes(run run: Run, sending sending: Sending) -> Run {
+  use <- bool.lazy_guard(when: held_back(run:, sending:), return: fn() {
+    Run(..run, sent: list.append(run.sent, [sending]))
+  })
   case run.ask, run.held {
     Some(_), Some(held) ->
       Run(
@@ -614,9 +673,32 @@ pub fn carried_outs(
       effects: [],
       ask: None,
       joined: None,
+      telling: False,
+      sent: [],
     )
   let run = outs_carried(run:, now:, burst: False, outs:, pending: [])
   finish(run:)
+}
+
+/// Whether a test has the unit's messages for the character taken after the host's step's last
+/// tell, as a real host takes them.
+fn replies_after_the_tells() -> Bool {
+  case recall_dynamic("the unit's replies are taken after the tells") {
+    Ok(on) -> uncoerce(on)
+    Error(Nil) -> False
+  }
+}
+
+/// What `make` does with the unit's messages for the character taken after the host's step's last
+/// tell, as a real host takes them: a unit is a process, its message is taken after the step that
+/// told it, so the rest of a read is told to the stay it was sent in before the character's answer
+/// to the first frame (a `Leave`) reaches the unit. The driver's own order takes each message at
+/// once, in the place of the tell that began it.
+pub fn replying_after_the_tells(make make: fn() -> a) -> a {
+  replace_dynamic("the unit's replies are taken after the tells", True)
+  let made = make()
+  replace_dynamic("the unit's replies are taken after the tells", False)
+  made
 }
 
 /// The unit beside `state`, for a test that reads it.
