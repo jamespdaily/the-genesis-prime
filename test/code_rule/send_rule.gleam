@@ -455,7 +455,11 @@ fn called_variant(expression expression: glance.Expression) -> String {
 /// the game's own asks.
 fn game_ask(expression expression: glance.Expression) -> glance.Expression {
   case expression {
-    glance.Call(arguments: [glance.UnlabelledField(item:)], ..) ->
+    glance.Call(arguments: [glance.UnlabelledField(item:)], ..)
+    | glance.Call(
+        arguments: [glance.LabelledField(label: "ask", item:, ..)],
+        ..,
+      ) ->
       case called_variant(expression:) {
         "AskGame" -> item
         _ -> expression

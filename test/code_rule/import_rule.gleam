@@ -662,6 +662,12 @@ pub fn messages_of_the_unit_and_the_character() -> List(Int) {
   |> list.sort(int.compare)
 }
 
+/// The path of each message module a level's contract lists.
+fn contract_paths() -> List(String) {
+  list.flat_map(all_levels(), contract)
+  |> list.map(fn(module) { "src/" <> module <> ".gleam" })
+}
+
 /// Every row of the table, with the data the rows read from the repository.
 pub fn rules() -> List(Rule) {
   let rows = parse_rows(source.read(list_path))
@@ -676,11 +682,13 @@ pub fn rules() -> List(Rule) {
       RootImports(rows:),
       SharedFolder(rows:),
     ],
-    [
-      MessageModule(path: map_message_path, types: map_message_types),
-      UnitRef,
-      QuestLogImport(rows:),
-    ],
+    list.map(contract_paths(), fn(path) {
+      MessageModule(path:, types: case path == map_message_path {
+        True -> map_message_types
+        False -> []
+      })
+    }),
+    [UnitRef, QuestLogImport(rows:)],
     [QuestViewBuilder, ServiceAskers, CharacterIdMakers],
     [
       SenderNamed(
@@ -709,7 +717,7 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
   case rule {
     LevelTable(..) | LevelImports(..) | RootImports(..) | SharedFolder(..) ->
       repository.sources(under: ["src"])
-    MessageModule(..) -> [read_file(map_message_path)]
+    MessageModule(path:, ..) -> [read_file(path)]
     UnitRef | ServiceAskers -> repository.sources(under: ["src"])
     QuestLogImport(..) -> repository.sources(under: ["src"])
     QuestViewBuilder -> repository.sources(under: ["src", "dev", "test"])
