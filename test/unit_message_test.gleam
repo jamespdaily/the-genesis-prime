@@ -17,6 +17,7 @@
 import character_tables
 import genesis_prime/character/message as character_message
 import genesis_prime/game/connection/leave as connection_leave
+import genesis_prime/game/connection/unit_host
 import genesis_prime/game/copies
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
@@ -681,6 +682,49 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       unit_take_support.take(state: unit_take_support.entering(), input:)
     assert list.count(silent, is_terminal) == 0 as name
   })
+}
+
+pub fn a_unit_that_stops_with_no_last_message_is_lost_to_the_host_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The host's port takes the end of a unit that sent no last message (an unbegun unit that
+  // fails) as the unit's loss, as it will take the end of the unit's watch.
+  let failing =
+    unit_message.Intended(
+      intent: intent_unit.Camping(camp: intent_unit.CampOver(
+        finished: CampFinished,
+      )),
+    )
+  let take = fn(unit) {
+    unit_host.take(
+      state: unit,
+      rules: unit_take_support.the_rules(),
+      now: world_entry_support.now(),
+      input: failing,
+    )
+  }
+  let unit = unit_take_support.entering()
+  let #(stopped, outs) = take(unit)
+  assert list.last(outs)
+    == Ok(out.ToCharacter(character_message.UnitLost(from: unit.address)))
+    as "an unbegun unit that fails is lost to the host"
+  assert stopped.stage == stage.Stopped
+  let #(_, outs) = take(unit_take_support.entered())
+  assert list.count(outs, fn(each) {
+      case each {
+        out.ToCharacter(character_message.UnitLost(..)) -> True
+        out.ToCharacter(..)
+        | out.Write(..)
+        | out.TellMap(..)
+        | out.TellMove(..)
+        | out.StartTimer(..)
+        | out.CancelTimer(..)
+        | out.Log(..)
+        | out.End(..) -> False
+      }
+    })
+    == 0
+    as "a begun unit that fails sends its failure and is not lost"
+  Nil
 }
 
 fn from_character_intent(

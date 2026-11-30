@@ -38,8 +38,10 @@ import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
+import genesis_prime/unit/stage
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
+import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 
@@ -48,14 +50,50 @@ import gleam/result
 pub type Unit =
   unit_state.State
 
-/// The unit after `input`, and what it does, in order (genesis_prime/unit/take).
+/// The unit after `input`, and what it does, in order (genesis_prime/unit/take). A unit that stops
+/// with no last message, as one that has not begun does, is the unit's loss, which the host
+/// takes here as it takes the end of its watch once the unit is a process: the character is
+/// told `UnitLost`.
 pub fn take(
   state state: Unit,
   rules rules: UnitRules,
   now now: Now,
   input input: unit_message.Input,
 ) -> #(Unit, List(Out)) {
-  unit_take.take(state:, rules:, now:, input:)
+  let #(next, outs) = unit_take.take(state:, rules:, now:, input:)
+  case state.stage, next.stage, list.any(outs, with_a_last_message) {
+    stage.Stopped, _, _ -> #(next, outs)
+    stage.Entering(..), stage.Stopped, False
+    | stage.Entered, stage.Stopped, False
+    | stage.Ended, stage.Stopped, False
+    -> #(
+      next,
+      list.append(outs, [
+        out.ToCharacter(message: character_message.UnitLost(from: next.address)),
+      ]),
+    )
+    stage.Entering(..), _, _ | stage.Entered, _, _ | stage.Ended, _, _ -> #(
+      next,
+      outs,
+    )
+  }
+}
+
+/// Whether an out is one of the unit's last messages.
+fn with_a_last_message(out out: Out) -> Bool {
+  case out {
+    out.ToCharacter(character_message.UnitEnded(..))
+    | out.ToCharacter(character_message.MapEnded(..))
+    | out.ToCharacter(character_message.UnitFailed(..)) -> True
+    out.ToCharacter(..)
+    | out.Write(..)
+    | out.TellMap(..)
+    | out.TellMove(..)
+    | out.StartTimer(..)
+    | out.CancelTimer(..)
+    | out.Log(..)
+    | out.End(..) -> False
+  }
 }
 
 /// What the character's rules read of the unit at `now` (genesis_prime/unit/state `facts_of`).
