@@ -29,6 +29,7 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/connection/script.{type Scripts, Issued, Script}
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game_settings.{GameSettings}
+import genesis_prime/load_wait_lock
 import genesis_prime/map/message as map_message
 import genesis_prime/message/experience_gained
 import genesis_prime/message/interaction_request.{InteractionRequest}
@@ -710,19 +711,6 @@ fn kill_told(unit_id unit_id: Int) -> map_message.Outgoing {
   )
 }
 
-/// The number of statements of the database that wait for a lock.
-fn waiting_for_a_lock(pool pool: pog.Connection) -> Int {
-  let assert Ok(returned) =
-    pog.query(
-      "select count(*)::int from pg_stat_activity where wait_event_type = 'Lock'",
-    )
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pool)
-    as "the waiting statements were counted"
-  let assert [waiting] = returned.rows as "the count is one row"
-  waiting
-}
-
 /// Holds a row lock on the character's credits until the returned release is called: the
 /// store's update of the credits, which a buy makes, waits for it. Returns once the lock is held.
 fn locking_the_credits(
@@ -900,7 +888,7 @@ pub fn messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_
     #(interaction_request.message_id, window_request),
   ])
   event_wait.until("the buy's update waits for the credits row's lock", fn() {
-    waiting_for_a_lock(pool: locks) == 1
+    load_wait_lock.waiting(pool: locks) == 1
   })
   assert send(step.Unit(address), kill_told(unit_id: 7)) == Ok(Nil)
   assert send(step.Unit(address), kill_told(unit_id: 8)) == Ok(Nil)
