@@ -57,6 +57,7 @@ import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/gear
 import genesis_prime/shared/item_charge
 import genesis_prime/shared/kill_credit.{Credit}
+import genesis_prime/shared/spawn
 import genesis_prime/shared/top_zone
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_report
@@ -2782,7 +2783,6 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
   let #(state, rules, _) = a_chatter()
   let #(waiting, revision) =
     barrier.sent(barrier: state.barrier, kind: copy.LevelKind)
-  let pending = State(..state, barrier: waiting)
   let step_on = fn(state, message) {
     character_rule.step(
       state:,
@@ -2791,9 +2791,13 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
       message:,
     )
   }
+  let first_watch = step.WatchId(101)
+  // The speaker's whisper was made before the level was sent, so its target's reply is read.
+  let #(whispered, _) = step_on(state, whispered_by_the_player("Cd Ef"))
   let rows = [
     #(
       "the player's say",
+      state,
       said_by_the_player(chat_channel.Say, 0, "Hello"),
       Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], said: [
         Said(speaker: speaker(), line: line_of(chat_channel.Say, 0)),
@@ -2801,6 +2805,7 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
     ),
     #(
       "the player's zone line",
+      state,
       said_by_the_player(chat_channel.Zone, 1, "Hello"),
       Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], chatted: [
         chat.Tell(
@@ -2813,12 +2818,60 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
         ),
       ]),
     ),
+    #(
+      "the player's whisper",
+      state,
+      whispered_by_the_player("Cd Ef"),
+      Seen(..nothing_seen(), chatted: [
+        chat.Watch(
+          watch: first_watch,
+          target: step.CharacterNamed(folded_name: "cd ef"),
+        ),
+        chat.TellWatched(
+          watch: first_watch,
+          tell: chat_tell.Whisper(
+            whisper: 1,
+            speaker: speaker(),
+            from: ConnectionId(1),
+            line: Line(
+              ..line_of(chat_channel.Whisper, 0),
+              text: bit_stream.utf16_units("Hi"),
+            ),
+          ),
+        ),
+      ]),
+    ),
+    #(
+      "the target's whisper: its 0x1c8 comes before the Heard it answers",
+      state,
+      character_message.Told(tell: chat_tell.Whisper(
+        whisper: 7,
+        speaker: another_player(),
+        from: ConnectionId(2),
+        line: line_of(chat_channel.Whisper, 0),
+      )),
+      Seen(..nothing_seen(), frames: [chat_line.message_id], chatted: [
+        chat.Tell(
+          to: step.Connection(ConnectionId(2)),
+          tell: chat_tell.Heard(whisper: 7, name: "Ab Cd"),
+        ),
+      ]),
+    ),
+    #(
+      "the speaker's Heard: its 0x1c2 comes before the watch it drops",
+      whispered,
+      character_message.Told(tell: chat_tell.Heard(whisper: 1, name: "Cd Ef")),
+      Seen(..nothing_seen(), frames: [chat_line_accepted.message_id], chatted: [
+        chat.Unwatch(watch: first_watch),
+      ]),
+    ),
   ]
   list.each(rows, fn(row) {
-    let #(name, message, decided) = row
-    let #(_, now) = step_on(state, message)
+    let #(name, from, message, decided) = row
+    let #(_, now) = step_on(from, message)
     assert seen(now) == decided
       as { name <> ": with no level pending it is decided at once" }
+    let pending = State(..from, barrier: waiting)
     let #(held, held_outs) = step_on(pending, message)
     assert seen(held_outs) == nothing_seen()
       as {
@@ -2851,12 +2904,126 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
       position(fn(out) {
         case out {
           ToUnit(unit_message.Say(..)) -> True
-          character_rule.Chatted(..) -> True
+          character_rule.Chatted(effect: chat.Tell(..))
+          | character_rule.Chatted(effect: chat.TellWatched(..)) -> True
           _ -> False
         }
       })
-    assert result.unwrap(accepted, 0) < result.unwrap(told, 1)
-      as { name <> ": the 0x1c2 comes before the line told to the map" }
+    case accepted, told {
+      Ok(frame_at), Ok(told_at) -> {
+        assert frame_at < told_at
+          as { name <> ": the frame comes before the line told" }
+        Nil
+      }
+      _, _ -> Nil
+    }
+  })
+}
+
+/// A refused `!summon` is answered while a level is unapplied: the line "not summoned: ..." is
+/// the character's own frame, so it waits for the level's `Applied` and is written after the
+/// 0x1c2 that answers the `!summon` line, as every chat decision is. With no level pending it is
+/// written at once. Source: `opcode.0x1c2` and `opcode.0x1c8` (the speaker's accept and a line
+/// written for a reader); the order of the two for a command's refusal is open: no client code
+/// settles it, so it is the order of every chat decision (the 0x1c2 first).
+pub fn a_refused_summon_answered_while_a_level_is_pending_writes_its_line_after_the_0x1c2_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, _) = a_chatter()
+  let rules = Rules(..rules, dev_commands: True)
+  let #(waiting, revision) =
+    barrier.sent(barrier: state.barrier, kind: copy.LevelKind)
+  let step_on = fn(state, message) {
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message:,
+    )
+  }
+  let line_text = fn(outs: List(Out)) {
+    list.flat_map(outs, fn(out) {
+      case out {
+        ToLink(link_message.Frames(frames:)) ->
+          list.filter_map(frames, fn(frame) {
+            case frame.message_id == chat_line.message_id {
+              False -> Error(Nil)
+              True -> {
+                let assert Ok(line) = chat_line.decode(frame.body)
+                let assert Ok(text) = bit_stream.from_utf16(line.text)
+                Ok(text)
+              }
+            }
+          })
+        _ -> []
+      }
+    })
+  }
+  let rows = [
+    #(
+      "the map refused: no player here",
+      character_ask.Mapped(answer: map_message.NotSummoned(
+        reason: map_message.NoPlayerHere,
+      )),
+      "not summoned: the player is not in the map",
+    ),
+    #(
+      "the map refused: a level with no row",
+      character_ask.Mapped(
+        answer: map_message.NotSummoned(
+          reason: map_message.CreatureRefused(refusal: spawn.NoCreatureLevelRow(
+            level: 200,
+          )),
+        ),
+      ),
+      "not summoned: CreatureLevel 200 has no row",
+    ),
+    #(
+      "the map refused: the creature did not start",
+      character_ask.Mapped(
+        answer: map_message.NotSummoned(reason: map_message.CreatureNotStarted(
+          reason: "no supervisor",
+        )),
+      ),
+      "not summoned: the creature did not start",
+    ),
+    #(
+      "the map gave no answer",
+      character_ask.NotRunning,
+      "not summoned: the map was not running",
+    ),
+  ]
+  let summon = said_by_the_player(chat_channel.Say, 0, "!summon 73464")
+  list.each(rows, fn(row) {
+    let #(name, outcome, line) = row
+    let answer = character_message.Answered(outcome:)
+    // No level pending: the line is written at once.
+    let #(asked, _) = step_on(state, summon)
+    let #(_, now) = step_on(asked, answer)
+    assert line_text(now) == [line]
+      as { name <> ": at once with no level pending" }
+    // A level pending: nothing is written until the Applied, which writes the 0x1c2 first.
+    let #(asked, _) = step_on(State(..state, barrier: waiting), summon)
+    let #(answered, outs) = step_on(asked, answer)
+    assert seen(outs) == nothing_seen()
+      as { name <> ": nothing is written while the level is unapplied" }
+    let #(_, released) =
+      step_on(
+        answered,
+        character_message.Applied(
+          from: answered.unit,
+          kind: copy.LevelKind,
+          revision:,
+        ),
+      )
+    assert list.flat_map(released, fn(out) {
+        case out {
+          ToLink(link_message.Frames(frames:)) -> cast_support.ids(frames:)
+          _ -> []
+        }
+      })
+      == [chat_line_accepted.message_id, chat_line.message_id]
+      as { name <> ": the 0x1c2 first, then the line" }
+    assert line_text(released) == [line] as { name <> ": the line told" }
   })
 }
 
