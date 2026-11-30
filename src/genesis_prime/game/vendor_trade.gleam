@@ -10,6 +10,7 @@
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/interaction
 import genesis_prime/game/vendor
+import genesis_prime/shared/interaction_player
 import genesis_prime/shared/unit_facts.{type Facts, type OwnLife}
 import genesis_prime/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/table/id.{type Item2Id}
@@ -79,7 +80,7 @@ pub fn opened(
   label label: String,
   opened opened: Option(vendor.Opened),
   life life: OwnLife,
-  player player: interaction.Player,
+  player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: vendor.Vendors,

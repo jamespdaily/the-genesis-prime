@@ -36,7 +36,7 @@
 ////   the press, because the unit's own items no longer hold it.
 
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/inventory
+import genesis_prime/shared/item_frame
 import genesis_prime/store.{
   type AccountId, type CharacterId, type HeldItem, type SessionEpoch, HeldItem,
 }
@@ -138,21 +138,21 @@ pub fn spent(
     NothingToSpend -> #(items, None)
     StackLowered(stack_count:) -> #(
       replaced(HeldItem(..item, stack_count:)),
-      Some(inventory.count_changed_frame(
+      Some(item_frame.count_changed_frame(
         guid: item.item_guid,
         count: stack_count,
-        reason: inventory.consume_charge,
+        reason: item_frame.consume_charge,
       )),
     )
     ChargeLowered(charges:) -> #(
       replaced(HeldItem(..item, words: store.ItemWords(..item.words, charges:))),
-      Some(inventory.charges_changed_frame(guid: item.item_guid, charges:)),
+      Some(item_frame.charges_changed_frame(guid: item.item_guid, charges:)),
     )
     Gone -> #(
       list.filter(items, fn(held) { held.item_guid != item.item_guid }),
-      Some(inventory.item_removed_frame(
+      Some(item_frame.item_removed_frame(
         guid: item.item_guid,
-        reason: inventory.consume_charge,
+        reason: item_frame.consume_charge,
       )),
     )
   }
@@ -173,24 +173,24 @@ pub fn trued(
 ) -> List(Frame) {
   case predicted, held {
     Some(_), Some(item) -> [
-      inventory.count_changed_frame(
+      item_frame.count_changed_frame(
         guid: item.item_guid,
         count: item.stack_count,
-        reason: inventory.consume_charge,
+        reason: item_frame.consume_charge,
       ),
-      inventory.charges_changed_frame(
+      item_frame.charges_changed_frame(
         guid: item.item_guid,
         charges: item.words.charges,
       ),
     ]
     Some(gone), None -> [
-      inventory.item_removed_frame(
+      item_frame.item_removed_frame(
         guid: gone.item_guid,
-        reason: inventory.consume_charge,
+        reason: item_frame.consume_charge,
       ),
     ]
     None, Some(item) -> [
-      inventory.held_item_frame(item:, now_unix_ms:, reason: 0),
+      item_frame.held_item_frame(item:, now_unix_ms:, reason: 0),
     ]
     None, None -> []
   }

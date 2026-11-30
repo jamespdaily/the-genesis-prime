@@ -11,7 +11,6 @@
 //// ```
 
 import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/inventory
 import genesis_prime/message/ability_tier.{AbilityTier}
 import genesis_prime/message/ability_tiers.{AbilityTiers}
 import genesis_prime/message/action_set
@@ -20,6 +19,7 @@ import genesis_prime/message/action_set_saved.{ActionSetSaved}
 import genesis_prime/message/action_shortcut.{ActionShortcut}
 import genesis_prime/message/bit_stream
 import genesis_prime/shared/ability_book
+import genesis_prime/shared/item_frame
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/spell_plan
 import genesis_prime/table/id.{type EldanAugmentationId, type Spell4BaseId}
@@ -145,7 +145,7 @@ pub fn held_ability(
   bag_index bag_index: Int,
   base base: Spell4BaseId,
 ) -> Frame {
-  inventory.item_added_frame(
+  item_frame.item_added_frame(
     item_guid: loadout.item_guid(
       character_number:,
       location: ability_location,

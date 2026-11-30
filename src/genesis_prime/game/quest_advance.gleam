@@ -27,6 +27,7 @@
 import genesis_prime/game/objective.{type Advanced, Advanced}
 import genesis_prime/game/quest_log.{type QuestLog}
 import genesis_prime/shared/objective_advance.{type Advance}
+import genesis_prime/shared/objective_event
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view
 import genesis_prime/table/loader/store as table_store
@@ -35,13 +36,13 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 
 /// The log and the messages after a cast advanced these objectives, `with` the event of the
-/// cast's own use or cast, when it made one (`objective.Event`), which counts for the
+/// cast's own use or cast, when it made one (`objective_event.Event`), which counts for the
 /// objectives it names itself.
 pub fn advance(
   log log: QuestLog,
   tables tables: table_store.Tables,
   advances advances: List(Advance),
-  with with: Option(objective.Event),
+  with with: Option(objective_event.Event),
   now_ms now_ms: Int,
 ) -> Advanced {
   list.fold(
@@ -79,7 +80,7 @@ fn quest_advanced(
   tables tables: table_store.Tables,
   quest quest: quest_row.Quest,
   advances advances: List(Advance),
-  with with: Option(objective.Event),
+  with with: Option(objective_event.Event),
   now_ms now_ms: Int,
 ) -> Advanced {
   let counted =
@@ -125,7 +126,7 @@ fn takes_the_advance(
   tables tables: table_store.Tables,
   quest quest: quest_row.Quest,
   one one: Advance,
-  with with: Option(objective.Event),
+  with with: Option(objective_event.Event),
 ) -> Bool {
   case list.drop(quest.objectives, one.objective_index), one.objective_index {
     [objective, ..], index if index >= 0 ->

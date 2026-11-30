@@ -15,10 +15,11 @@
 
 import client_tables
 import genesis_prime/game/objective.{
-  CompleteByServer, ReleaseUnit, SendProgress, SendState, Used,
+  CompleteByServer, ReleaseUnit, SendProgress, SendState,
 }
 import genesis_prime/game/quest_log
 import genesis_prime/game/target_group
+import genesis_prime/shared/objective_event.{Used}
 import genesis_prime/shared/quest_row
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Creature2Id, Faction2Id, TargetGroupId}

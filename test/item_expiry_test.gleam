@@ -1,4 +1,4 @@
-//// The rules of a timed item (`genesis_prime/game/item_expiry`): its lifetime, the moment it
+//// The rules of a timed item (`genesis_prime/shared/item_expiry`): its lifetime, the moment it
 //// runs out, the time left the client is sent and which item the connection's timer is set
 //// for. Expected values come from these places.
 //// - `Item2.expirationTimeMinutes`: the item's lifetime in minutes, 0 for none; 37 of the
@@ -15,10 +15,10 @@
 
 import client_tables
 import game_connection_support
-import genesis_prime/game/deadline_timer.{
+import genesis_prime/shared/deadline_timer.{
   CancelDeadlineTimer, StartDeadlineTimer,
 }
-import genesis_prime/game/item_expiry
+import genesis_prime/shared/item_expiry
 import genesis_prime/shared/item_property.{NoRow}
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/item2

@@ -93,7 +93,6 @@ import genesis_prime/connection/encrypted_frame
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction
-import genesis_prime/game/inventory
 import genesis_prime/game/item_price
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_trade.{
@@ -112,6 +111,9 @@ import genesis_prime/message/vendor_sell_junk.{type VendorSellJunk} as vendor_se
 import genesis_prime/shared/buyback.{
   type Buyback, type BuybackEntry, Buyback, BuybackEntry,
 }
+import genesis_prime/shared/interaction_player
+import genesis_prime/shared/item_frame
+import genesis_prime/shared/item_lookup
 import genesis_prime/shared/item_property
 import genesis_prime/shared/unit_facts.{type Facts, type OwnLife}
 import genesis_prime/store.{
@@ -270,7 +272,7 @@ pub fn take(
   currencies currencies: Currencies,
   opened opened: Option(vendor.Opened),
   life life: OwnLife,
-  player player: interaction.Player,
+  player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: vendor.Vendors,
@@ -332,7 +334,7 @@ fn sold_to(
   window window: vendor.Opened,
   items items: List(HeldItem),
   currencies currencies: Currencies,
-  player player: interaction.Player,
+  player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
   logged logged: Set(String),
@@ -379,7 +381,7 @@ fn sold_to(
 /// last check of the client's (`0x1403d3a60`).
 fn in_range(
   window window: vendor.Opened,
-  player player: interaction.Player,
+  player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
@@ -462,7 +464,7 @@ fn part(
   logged logged: Set(String),
 ) -> Result(Picked, Refusal) {
   use <- bool.guard(quantity == 0, Ok(stopped(code: no_quantity, logged:)))
-  case inventory.held_at(items:, place:) {
+  case item_lookup.held_at(items:, place:) {
     Error(Nil) ->
       Ok(stopped_logged(
         reason: "no item",
@@ -846,9 +848,12 @@ fn sold_from(
 fn stack_frame(stack stack: SoldItem) -> Frame {
   case whole(stack:) {
     True ->
-      inventory.item_removed_frame(guid: stack.item_guid, reason: vendor_reason)
+      item_frame.item_removed_frame(
+        guid: stack.item_guid,
+        reason: vendor_reason,
+      )
     False ->
-      inventory.count_changed_frame(
+      item_frame.count_changed_frame(
         guid: stack.item_guid,
         count: stack.held_count - stack.sold_count,
         reason: vendor_reason,

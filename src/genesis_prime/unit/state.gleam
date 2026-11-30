@@ -29,7 +29,6 @@ import genesis_prime/game/client_casts
 import genesis_prime/game/copies
 import genesis_prime/game/held_changes
 import genesis_prime/game/movement
-import genesis_prime/game/objective
 import genesis_prime/game/player_address
 import genesis_prime/game/player_life
 import genesis_prime/game/shown
@@ -236,14 +235,16 @@ pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
 }
 
 /// The facts an event of the unit carries: its life and place, and its units only when the
-/// player's quests count them (`objective.reads_units`), so a position that changes eight times a
+/// player's quests count them (`quest_view.reads_units`), so a position that changes eight times a
 /// second is not a copy of the whole picture each time.
 pub fn event_facts_of(
   entered entered: State,
   tables tables: table_store.Tables,
   now now: Now,
 ) -> unit_facts.Facts {
-  case objective.reads_units(view: entered.copies.quests.view, tables: tables) {
+  case
+    quest_view.reads_units(view: entered.copies.quests.view, tables: tables)
+  {
     True -> facts_of(entered:, now:)
     False ->
       unit_facts.Facts(

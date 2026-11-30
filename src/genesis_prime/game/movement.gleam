@@ -1,15 +1,13 @@
 //// The player's movement in the world, a feature of the game connection's rule
 //// (genesis_prime/game/connection) as character select and world entry are:
-//// where the connection last heard the client say the player stands, which of
-//// the client's commands it refuses, and what the store's answer to the save of that place says. The rule
-//// turns its effects into the store's ask and log lines.
+//// where the connection last heard the client say the player stands, and which of
+//// the client's commands it refuses.
 ////
 //// ```
 //// 0x637, 0x63A, 0xD5, 0x63B, 0xF2, 0xFB, 0xFC, 0x635, inside 0x38C
 ////                         ─▶ take         ─▶ the new state, or a refusal that ends the connection
 //// 0x637, decoded          ─▶ moves, moved ─▶ the place kept, or a refusal that ends the connection
 //// the 60 s timer          ─▶ genesis_prime/game/character `save` ─▶ Ask store SavePlace(account, character, epoch, sequence, place, health, quests, action_sets)
-//// the store's answer      ─▶ saved        ─▶ a log line when nothing was saved
 //// ```
 ////
 //// - **What is kept** is the last position and the last rotation the client
@@ -46,11 +44,11 @@
 ////   client reports (0xF2, and 0x63A's new id) becomes the place's zone as
 ////   reported, so the saved zone is the last one the client reported; zone chat
 ////   takes it too (genesis_prime/game/chat `world_zone_reported`).
-//// - **What a crash or a takeover can lose.** A save every `save_period_ms`
+//// - **What a crash or a takeover can lose.** A save every `place_save.save_period_ms`
 ////   bounds what a connection that cannot save loses. A takeover saves the older
 ////   login's place at its own epoch: when the newer login's load comes first the
 ////   save changes nothing, and the older login loses at most the movement since
-////   its last save, within `save_period_ms`.
+////   its last save, within `place_save.save_period_ms`.
 
 import genesis_prime/connection/client_refusal
 import genesis_prime/game/intent/unit as intent_unit
@@ -71,24 +69,11 @@ import genesis_prime/message/movement_state_flags.{MovementStateFlags}
 import genesis_prime/message/player_movement.{type PlayerMovement}
 import genesis_prime/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/store.{
-  type MoveAnswer, ActionSetRefused, ExperienceRefused, HealthRefused,
-  NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
-}
 import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/result
-
-/// What the store's answer to a save says, for the game connection's rule to
-/// write as a log line.
-pub type Effect {
-  /// Log an error: a bug of the server's.
-  Fault(text: String)
-  /// Log at info.
-  Note(text: String)
-}
 
 /// The frame the client's position is in: the world's, or the frame of the
 /// unit the player stands on, which the client names in kind 1 (0 for none).
@@ -188,11 +173,6 @@ pub type Refusal {
   /// opcode.0x637.kind_18, opcode.0x637.kind_20, opcode.0x637.kind_25).
   NotWritten(unwritten: client_refusal.Unwritten)
 }
-
-/// How long after the player enters the world, and after each save, the
-/// place is saved again: 60 seconds, a server choice. A connection whose own
-/// save fails, or that crashes, loses at most this much movement.
-pub const save_period_ms = 60_000
 
 /// The movement of a player that enters the world at `place`: in the world's own
 /// frame.
@@ -648,43 +628,5 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> int.to_string(kind)
       <> ", which the client never sends"
     NotWritten(unwritten:) -> client_refusal.describe_unwritten(unwritten:)
-  }
-}
-
-/// What the store's answer to the save says: nothing for a saved place, a note
-/// for a save that changed nothing, and an error for a place, a quest row, an
-/// action slot, a health or an experience the database refused.
-pub fn saved(answer answer: MoveAnswer) -> List(Effect) {
-  case answer {
-    PlaceSaved -> []
-    NothingSaved -> [
-      Note(
-        text: "a save changed nothing: a later login holds the character, a newer save of this login was stored first, or the account has no such character",
-      ),
-    ]
-    PlaceRefused(constraint:) -> [
-      Fault(
-        text: "the database refused the place it was asked to save, by the constraint "
-        <> constraint,
-      ),
-    ]
-    QuestLogRefused(constraint:) -> [
-      Fault(
-        text: "the database refused a quest row of the log it was asked to save, by the constraint "
-        <> constraint,
-      ),
-    ]
-    ActionSetRefused(constraint:) -> [
-      Fault(
-        text: "the database refused a slot, a tier or an AMP of the action sets it was asked to save, by the constraint "
-        <> constraint,
-      ),
-    ]
-    HealthRefused -> [
-      Fault(text: "the database refused the health it was asked to save"),
-    ]
-    ExperienceRefused -> [
-      Fault(text: "the database refused the experience it was asked to save"),
-    ]
   }
 }

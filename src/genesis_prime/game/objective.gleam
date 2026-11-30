@@ -46,7 +46,6 @@ import genesis_prime/game/objective_kind
 import genesis_prime/game/place_objective
 import genesis_prime/game/quest as quest_rules
 import genesis_prime/game/quest_log.{type QuestLog}
-import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group
 import genesis_prime/gap
@@ -54,10 +53,15 @@ import genesis_prime/message/bit_stream
 import genesis_prime/message/quest_spell_shortcut.{QuestSpellShortcut}
 import genesis_prime/shared/creature_quest
 import genesis_prime/shared/departures
+import genesis_prime/shared/objective_event.{
+  type Event, type SpawnedUnit, Cast, CastTarget, Killed, SpawnedUnit, TalkedTo,
+  Used,
+}
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/unit_facts
+import genesis_prime/shared/unit_standing
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{
@@ -74,7 +78,7 @@ import genesis_prime/world_map/spawn_id.{type SpawnId}
 import gleam/bool
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
@@ -84,38 +88,6 @@ const hidden_flag = 8
 
 /// The state number of an Achieved quest in 0x035C.
 const achieved_state = 2
-
-/// A creature or object the player's client shows, as a use or a cast counts it: the unit
-/// id the client knows it by, which the release of a used object names, and the id of the
-/// object's spawn, which an objective remembers as used (`quest_log.used`).
-pub type SpawnedUnit {
-  SpawnedUnit(unit_id: Int, spawn_id: SpawnId)
-}
-
-/// What the player did to a creature: talked to it, used it or killed it (the unit as
-/// the client's group test reads it), with the unit's checklist index for the first two
-/// (the bit the unit stands for in a checklist objective's mask), or cast a spell, at a
-/// unit or, for a spell aimed at the caster, at none. A use is by an item (`by_item`) when
-/// the player's item spell hit the creature and not the creature's own activate spell: the
-/// objectives that count the creature's own activate cast (types 5 and 32) take only the
-/// latter.
-pub type Event {
-  TalkedTo(target: target_group.Unit, checklist_index: Int)
-  Used(
-    target: target_group.Unit,
-    checklist_index: Int,
-    unit: SpawnedUnit,
-    by_item: Bool,
-  )
-  Killed(target: target_group.Unit)
-  Cast(spell4_id: Spell4Id, target: Option(CastTarget))
-}
-
-/// The unit a cast was at: as the client's group test reads it, and as the object that a
-/// cast objective counts once.
-pub type CastTarget {
-  CastTarget(unit: target_group.Unit, ref: SpawnedUnit)
-}
 
 /// A spell button the client holds for an open cast objective.
 pub type Button {
@@ -148,20 +120,6 @@ pub fn button_frame(change change: ButtonChange) -> Frame {
   Frame(message_id: quest_spell_shortcut.message_id, body:)
 }
 
-/// Whether any quest of the view has an objective that counts the units a player stands among
-/// (a checklist of a target group): only then does counting what a place opens read the units
-/// the player's unit shows, so any other player never has them worked out.
-pub fn reads_units(
-  view view: QuestView,
-  tables tables: table_store.Tables,
-) -> Bool {
-  list.any(quest_view.active_ids(view:), fn(quest_id) {
-    list.any(quest_of(tables:, quest_id:).objectives, fn(objective) {
-      result.is_ok(objective_kind.used_checklist_group(objective.kind))
-    })
-  })
-}
-
 /// The buttons of the log's open cast objectives: each open objective of type 11 whose
 /// data names a spell that has a Spell4 row (`QuestObjective.type.11.button`). The client
 /// refuses a press of a spell with no record (`0x14039b340`, 22), so such a button would
@@ -173,7 +131,10 @@ pub fn buttons(
   list.flat_map(
     quest_view.active_ids(view: quest_log.view(log: log)),
     fn(quest_id) {
-      quest_log.open_objectives(log:, quest: quest_of(tables:, quest_id:))
+      quest_log.open_objectives(
+        log:,
+        quest: quest_view.quest_of(tables:, quest_id:),
+      )
     },
   )
   |> list.filter_map(fn(open) {
@@ -270,7 +231,7 @@ fn counted_by(
 ) -> fn(Event) -> Bool {
   let open =
     list.flat_map(quest_view.active_ids(view:), fn(quest_id) {
-      let quest = quest_of(tables:, quest_id:)
+      let quest = quest_view.quest_of(tables:, quest_id:)
       quest_view.open_objectives(view:, quest:)
       |> list.map(fn(open) { #(quest, open.0, open.1) })
     })
@@ -305,19 +266,6 @@ fn counted_already(
   }
 }
 
-fn quest_of(
-  tables tables: table_store.Tables,
-  quest_id quest_id: Int,
-) -> quest_row.Quest {
-  let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
-    as {
-      "quest "
-      <> int.to_string(quest_id)
-      <> " of the player's log has its rows in the tables"
-    }
-  quest
-}
-
 /// The log and the messages after the player talked to, used or killed a creature, or
 /// cast a spell. `reused` is the objectives whose unit may count again
 /// (`objective_units.reused`). A use that counts a unit new to any objective of any quest
@@ -342,7 +290,7 @@ pub fn advance(
           advance_quest(
             so_far: advanced,
             tables:,
-            quest: quest_of(tables:, quest_id:),
+            quest: quest_view.quest_of(tables:, quest_id:),
             now_ms:,
             reused:,
             counts: fn(index, objective) {
@@ -805,6 +753,37 @@ fn activates_creature(
   }
 }
 
+/// `settle` for the character, which reads the unit through the facts the unit gave it: the
+/// place is the facts' and so are the units that stand there.
+pub fn settle_on(
+  log log: QuestLog,
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+  zones zones: List(Int),
+  facts facts: unit_facts.Facts,
+  numbers numbers: GameNumbers,
+  arrival_objectives arrival_objectives: Set(Int),
+  scripts scripts: ScriptRows,
+  held_objectives held_objectives: Set(Int),
+  unix_ms unix_ms: Int,
+  now_ms now_ms: Int,
+) -> Advanced {
+  settle(
+    log:,
+    tables:,
+    items:,
+    zones:,
+    place: facts.place,
+    standing: fn() { unit_standing.of_facts(tables:, facts:) },
+    numbers:,
+    arrival_objectives:,
+    scripts:,
+    held_objectives:,
+    unix_ms:,
+    now_ms:,
+  )
+}
+
 /// The log and the messages after what the player holds, the zones they stand in and
 /// the place they stand at changed (`zones` is the player's zone and its parents, which
 /// a visit names one of; empty when the player is nowhere yet, as at login; `shown` is
@@ -839,76 +818,16 @@ fn activates_creature(
 /// objective counts when it is open, and an objective that this opens counts in the same
 /// call. That a completion is what sets it is read from the objective's text and title,
 /// not from client code.
+///
+/// `standing` is read only when the player stands at a place a place-counted objective
+/// names, so a player elsewhere never has its units worked out.
 pub fn settle(
   log log: QuestLog,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   zones zones: List(Int),
   place place: Place,
-  shown shown: shown.Picture,
-  numbers numbers: GameNumbers,
-  arrival_objectives arrival_objectives: Set(Int),
-  scripts scripts: ScriptRows,
-  held_objectives held_objectives: Set(Int),
-  unix_ms unix_ms: Int,
-  now_ms now_ms: Int,
-) -> Advanced {
-  settle_with(
-    log:,
-    tables:,
-    items:,
-    zones:,
-    place:,
-    standing: fn() { shown.standing(tables:, picture: shown, now_ms:) },
-    numbers:,
-    arrival_objectives:,
-    scripts:,
-    held_objectives:,
-    unix_ms:,
-    now_ms:,
-  )
-}
-
-/// `settle` for the character, which reads the unit through the facts the unit gave it: the
-/// place is the facts' and so are the units that stand there.
-pub fn settle_on(
-  log log: QuestLog,
-  tables tables: table_store.Tables,
-  items items: List(HeldItem),
-  zones zones: List(Int),
-  facts facts: unit_facts.Facts,
-  numbers numbers: GameNumbers,
-  arrival_objectives arrival_objectives: Set(Int),
-  scripts scripts: ScriptRows,
-  held_objectives held_objectives: Set(Int),
-  unix_ms unix_ms: Int,
-  now_ms now_ms: Int,
-) -> Advanced {
-  settle_with(
-    log:,
-    tables:,
-    items:,
-    zones:,
-    place: facts.place,
-    standing: fn() { shown.standing_of(tables:, facts:) },
-    numbers:,
-    arrival_objectives:,
-    scripts:,
-    held_objectives:,
-    unix_ms:,
-    now_ms:,
-  )
-}
-
-/// The one settle: `standing` is read only when the player stands at a place a place-counted
-/// objective names, so a player elsewhere never has its units worked out.
-fn settle_with(
-  log log: QuestLog,
-  tables tables: table_store.Tables,
-  items items: List(HeldItem),
-  zones zones: List(Int),
-  place place: Place,
-  standing standing: fn() -> List(shown.Standing),
+  standing standing: fn() -> List(unit_standing.Standing),
   numbers numbers: GameNumbers,
   arrival_objectives arrival_objectives: Set(Int),
   scripts scripts: ScriptRows,
@@ -920,7 +839,7 @@ fn settle_with(
     quest_view.active_ids(view: quest_log.view(log: log)),
     Advanced(log:, effects: []),
     fn(so_far, quest_id) {
-      let quest = quest_of(tables:, quest_id:)
+      let quest = quest_view.quest_of(tables:, quest_id:)
       let before = quest_log.stored_state(log: so_far.log, quest_id:)
       let held =
         list.index_fold(
@@ -987,7 +906,7 @@ fn opened(
   tables tables: table_store.Tables,
   zones zones: List(Int),
   place place: Place,
-  standing standing: fn() -> List(shown.Standing),
+  standing standing: fn() -> List(unit_standing.Standing),
   numbers numbers: GameNumbers,
   arrival_objectives arrival_objectives: Set(Int),
   scripts scripts: ScriptRows,
@@ -1343,7 +1262,7 @@ fn arrivals(
   quest quest: quest_row.Quest,
   tables tables: table_store.Tables,
   place place: Place,
-  standing standing: fn() -> List(shown.Standing),
+  standing standing: fn() -> List(unit_standing.Standing),
   arrival_objectives arrival_objectives: Set(Int),
   scripts scripts: ScriptRows,
   held_objectives held_objectives: Set(Int),

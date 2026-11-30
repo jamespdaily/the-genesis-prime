@@ -1,6 +1,6 @@
 //// What a connection's timer for the earliest of several deadlines is told when that
 //// earliest deadline moves: the quest log's (genesis_prime/game/quest_log
-//// `next_deadline`) and the held items' (genesis_prime/game/item_expiry `next_deadline`)
+//// `next_deadline`) and the held items' (genesis_prime/shared/item_expiry `next_deadline`)
 //// each keep one timer, started for the earliest deadline and moved when it changes.
 
 import gleam/int

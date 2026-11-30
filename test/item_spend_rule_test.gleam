@@ -25,13 +25,13 @@ import genesis_prime/game/character_rule.{
   type Out, type Rules, Ask, Breaks, Ends, Log, ToUnit,
 }
 import genesis_prime/game/copies.{type Copies, Applied, Stale}
-import genesis_prime/game/inventory
-import genesis_prime/game/item_charge
 import genesis_prime/message/item_added
 import genesis_prime/message/item_charges_changed
 import genesis_prime/message/item_count_changed
 import genesis_prime/message/item_removed
 import genesis_prime/shared/copy.{ItemsChanged, ItemsKind}
+import genesis_prime/shared/item_charge
+import genesis_prime/shared/item_frame
 import genesis_prime/shared/item_property
 import genesis_prime/step.{LogWarning}
 import genesis_prime/store.{
@@ -344,7 +344,7 @@ fn reward(scene scene: Scene, count count: Int) -> Scene {
       let grown = store.HeldItem(..held, stack_count: held.stack_count + count)
       let items = replaced(items: scene.character.items, with: grown)
       changed_by_the_character(scene:, items:, before: [
-        inventory.count_changed_frame(
+        item_frame.count_changed_frame(
           guid: stack_guid,
           count: grown.stack_count,
           reason: 0,
@@ -366,7 +366,7 @@ fn expire(scene scene: Scene, guid guid: Int) -> Scene {
       changed_by_the_character(
         scene:,
         items: list.filter(scene.character.items, fn(i) { i.item_guid != guid }),
-        before: [inventory.item_removed_frame(guid:, reason: 26)],
+        before: [item_frame.item_removed_frame(guid:, reason: 26)],
       )
     Some(_), _ | None, False -> scene
   }

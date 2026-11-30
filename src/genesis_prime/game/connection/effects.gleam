@@ -12,10 +12,10 @@ import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/state.{type Session} as connection_state
-import genesis_prime/game/deadline_timer
-import genesis_prime/game/movement
 import genesis_prime/game/world_entry
 import genesis_prime/link/exchange.{type Request, AskMap, AskStore, Continue}
+import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/place_save
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type TimerId, LogWarning,
   OwnEffect, StartTimer, Watch,
@@ -167,10 +167,10 @@ pub fn carry_out(
   }
 }
 
-/// Starts the timer that saves the player's place every `movement.save_period_ms`.
+/// Starts the timer that saves the player's place every `place_save.save_period_ms`.
 pub fn start_save_timer() -> Effect(ConnectionEffect(Request)) {
   OwnEffect(StartTimer(
     timer: connection_state.save_timer,
-    after_ms: movement.save_period_ms,
+    after_ms: place_save.save_period_ms,
   ))
 }

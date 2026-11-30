@@ -23,7 +23,7 @@
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts) ─▶ Ask(Spending); its answer, saved or refused:
-////        Copy(Items, answered: ref), the objectives, the timer (genesis_prime/game/item_charge)
+////        Copy(Items, answered: ref), the objectives, the timer (genesis_prime/shared/item_charge)
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
@@ -50,7 +50,6 @@ import genesis_prime/game/character_frame
 import genesis_prime/game/character_state
 import genesis_prime/game/chat
 import genesis_prime/game/currency
-import genesis_prime/game/deadline_timer.{type DeadlineTimer}
 import genesis_prime/game/dev_command
 import genesis_prime/game/equip_requirement
 import genesis_prime/game/experience.{
@@ -59,10 +58,7 @@ import genesis_prime/game/experience.{
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
-import genesis_prime/game/item_charge
-import genesis_prime/game/item_expiry
 import genesis_prime/game/limited_action_set
-import genesis_prime/game/movement
 import genesis_prime/game/objective.{type ScriptRows}
 import genesis_prime/game/quest
 import genesis_prime/game/quest_advance
@@ -90,10 +86,17 @@ import genesis_prime/shared/copy.{
   BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
   QuestsChanged,
 }
+import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/gear
+import genesis_prime/shared/interaction_player
+import genesis_prime/shared/item_charge
+import genesis_prime/shared/item_expiry
+import genesis_prime/shared/item_lookup
 import genesis_prime/shared/item_property
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/loadout.{type Loadout}
+import genesis_prime/shared/objective_event
+import genesis_prime/shared/place_save
 import genesis_prime/shared/player_faction
 import genesis_prime/shared/prerequisite.{Factions}
 import genesis_prime/shared/reward_property
@@ -607,10 +610,10 @@ fn read(
           after_save(
             state:,
             then:,
-            lines: list.map(movement.saved(answer:), fn(effect) {
+            lines: list.map(character_ask.saved(answer:), fn(effect) {
               case effect {
-                movement.Fault(text:) -> Log(level: LogError, text:)
-                movement.Note(text:) -> Log(level: LogInfo, text:)
+                character_ask.Fault(text:) -> Log(level: LogError, text:)
+                character_ask.Note(text:) -> Log(level: LogInfo, text:)
               }
             }),
           )
@@ -1239,7 +1242,7 @@ fn event_taken(
           rules:,
           now:,
           facts:,
-          event: objective.Killed(killed_unit(rules:, credit:)),
+          event: objective_event.Killed(killed_unit(rules:, credit:)),
         )
       gained(
         state:,
@@ -1352,7 +1355,7 @@ fn counted_by(
   rules rules: Rules,
   now now: Now,
   facts facts: unit_facts.Facts,
-  event event: objective.Event,
+  event event: objective_event.Event,
 ) -> #(State, Told) {
   advanced_by(state:, rules:, now:, facts:, advancing: fn(log) {
     objective.advance(
@@ -1569,11 +1572,11 @@ fn told(
 fn standing_of(
   state state: State,
   place place: start_place.Place,
-) -> interaction.Player {
+) -> interaction_player.Player {
   let assert Ok(faction) =
     player_faction.faction_of(faction_id: state.loaded.faction_id)
     as "a character's faction is Exile or Dominion (start_place)"
-  interaction.Player(race_id: state.loaded.race_id, faction:, place:)
+  interaction_player.Player(race_id: state.loaded.race_id, faction:, place:)
 }
 
 /// The log lines and the frames of a trade rule's effects, in order: a 0x106 for a refusal.
@@ -1655,7 +1658,7 @@ fn talked(
               rules:,
               now:,
               facts:,
-              event: objective.TalkedTo(target:, checklist_index:),
+              event: objective_event.TalkedTo(target:, checklist_index:),
             )
           #(
             state,
@@ -2589,7 +2592,7 @@ fn spend_taken(
   item_guid item_guid: Int,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  let held = inventory.held_with_guid(items: state.items, guid: item_guid)
+  let held = item_lookup.held_with_guid(items: state.items, guid: item_guid)
   case ref > state.spend_answered, held {
     False, _ -> #(state, [
       Breaks(
@@ -2855,7 +2858,7 @@ fn move_answered(
         | store.CurrencySet(..) -> fn(_) {
           [
             MovesItemExpiry(move: deadline_timer.StartDeadlineTimer(
-              after_ms: movement.save_period_ms,
+              after_ms: place_save.save_period_ms,
             )),
           ]
         }

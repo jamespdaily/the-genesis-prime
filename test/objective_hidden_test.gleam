@@ -107,7 +107,7 @@ fn settled_with(
     items:,
     zones: [],
     place: place_support.live_character_place(),
-    shown: dict.new(),
+    standing: fn() { [] },
     now_ms: 0,
     numbers: spawn_support.numbers,
     arrival_objectives: set.new(),

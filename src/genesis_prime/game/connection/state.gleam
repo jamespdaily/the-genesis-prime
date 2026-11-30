@@ -10,7 +10,6 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
 import genesis_prime/game/character_ask.{type AfterSave}
 import genesis_prime/game/character_rule
-import genesis_prime/game/deadline_timer
 import genesis_prime/game/link as game_link
 import genesis_prime/game/objective
 import genesis_prime/game/projector
@@ -26,6 +25,7 @@ import genesis_prime/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
 import genesis_prime/shared/unit_news
@@ -239,7 +239,7 @@ pub type EntryFrom {
 /// The watch on the player's map, open while the player is in the world.
 pub const map_watch = WatchId(2)
 
-/// The timer that saves the player's place every `movement.save_period_ms`
+/// The timer that saves the player's place every `place_save.save_period_ms`
 /// while the player is in the world.
 pub const save_timer = TimerId(2)
 
@@ -252,7 +252,7 @@ pub const quest_reset_timer = TimerId(10)
 pub const quest_deadline_timer = TimerId(11)
 
 /// The timer that fires when the earliest moment a held timed item runs out comes, while the
-/// player is in the world (genesis_prime/game/item_expiry `next_deadline`).
+/// player is in the world (genesis_prime/shared/item_expiry `next_deadline`).
 pub const item_expiry_timer = TimerId(13)
 
 /// The timers the player's stay in the world runs, which the claim made again and the leaving
@@ -281,7 +281,7 @@ pub fn stay_timers_cancelled() -> List(Effect(ConnectionEffect(Request))) {
 }
 
 /// The effect that carries out a move of the deadline timer `timer`
-/// (genesis_prime/game/deadline_timer `moved`).
+/// (genesis_prime/shared/deadline_timer `moved`).
 pub fn deadline_timer_move(
   timer timer: TimerId,
   move move: deadline_timer.DeadlineTimer,

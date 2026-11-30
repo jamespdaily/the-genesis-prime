@@ -22,12 +22,13 @@
 
 import genesis_prime/game/communicator
 import genesis_prime/game/objective.{
-  type Advanced, type Effect, type Event, Advanced, Cast, CastTarget,
-  CompleteByServer, SendProgress, SendState, Used,
+  type Advanced, type Effect, Advanced, CompleteByServer, SendProgress,
+  SendState,
 }
 import genesis_prime/game/quest_advance
 import genesis_prime/game/quest_log.{type QuestLog}
 import genesis_prime/shared/objective_advance.{type Advance, Advance}
+import genesis_prime/shared/objective_event.{type Event, Cast, CastTarget, Used}
 import genesis_prime/store.{type QuestRow}
 import genesis_prime/table/id.{Quest2Id, Spell4Id}
 import genesis_prime/table/loader/store as table_store

@@ -17,7 +17,6 @@ import genesis_prime/game/connection/unit_timer
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
-import genesis_prime/game/objective
 import genesis_prime/game/player_life
 import genesis_prime/game/quest
 import genesis_prime/game/shown
@@ -40,6 +39,7 @@ import genesis_prime/shared/creature_path
 import genesis_prime/shared/departures
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/objective_advance
+import genesis_prime/shared/objective_event
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_facts
 import genesis_prime/shared/unit_news
@@ -495,7 +495,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
       unit_race_id: UnitRaceId(0),
     )
   let used =
-    objective.Used(
+    objective_event.Used(
       target:,
       checklist_index: 2,
       unit: quest_support.unit_ref(unit_id: 77),
@@ -534,9 +534,9 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
         entered:,
         rules: world_entry_support.unit_rules(),
         now:,
-        event: objective.Cast(spell4_id: Spell4Id(1), target: None),
+        event: objective_event.Cast(spell4_id: Spell4Id(1), target: None),
       ).1,
-      character_message.Counted(event: objective.Cast(
+      character_message.Counted(event: objective_event.Cast(
         spell4_id: Spell4Id(1),
         target: None,
       )),
@@ -547,9 +547,9 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
         entered:,
         rules: world_entry_support.unit_rules(),
         now:,
-        event: objective.TalkedTo(target:, checklist_index: 2),
+        event: objective_event.TalkedTo(target:, checklist_index: 2),
       ).1,
-      character_message.Counted(event: objective.TalkedTo(
+      character_message.Counted(event: objective_event.TalkedTo(
         target:,
         checklist_index: 2,
       )),

@@ -22,12 +22,10 @@ import genesis_prime/game/character_rule.{
 }
 import genesis_prime/game/chat
 import genesis_prime/game/copies.{type Copies, Applied, Copies, Stale}
-import genesis_prime/game/deadline_timer
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/inventory
-import genesis_prime/game/item_charge
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/player_life
@@ -55,7 +53,9 @@ import genesis_prime/shared/copy.{
   type Kind, type Revisions, BarsChanged, BarsKind, GearKind, ItemsKind,
   LevelChanged, LevelKind, QuestsKind, Revisions,
 }
+import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/gear
+import genesis_prime/shared/item_charge
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/top_zone
 import genesis_prime/shared/unit_facts

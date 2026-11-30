@@ -14,7 +14,7 @@
 //// - A level 1 Engineer's health is 736 and its shield 450; the Beast's 12 Physical
 ////   strike takes the shield to 448 and the health to 735
 ////   (`game_connection_fight_test`).
-//// - The timers: the save timer is 60,000 ms (`movement.save_period_ms`); quest 1872 with
+//// - The timers: the save timer is 60,000 ms (`place_save.save_period_ms`); quest 1872 with
 ////   a time limit of 60,000 ms entered at 1,000 ms is due at 61,000 ms, and its botch is
 ////   0x35C {quest 1872, state 4, objective 0} (`game_connection_quest_deadline_test`); the
 ////   reset of Monday 2025-04-28 10:00 UTC is 0x362 with time 1,745,834,400 and the daily

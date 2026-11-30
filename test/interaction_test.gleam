@@ -60,6 +60,7 @@ import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
 import genesis_prime/shared/creature_combat.{type Hostile, Hostile}
 import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
+import genesis_prime/shared/interaction_player
 import genesis_prime/shared/player_faction
 import genesis_prime/shared/random_stat_word
 import genesis_prime/shared/unit_news.{
@@ -645,7 +646,7 @@ fn window_after(
   let taken =
     interaction.take(
       asked: character_intent_support.interaction(message_id:, body:),
-      player: interaction.Player(
+      player: interaction_player.Player(
         race_id: id.RaceId(1),
         faction: player_faction.Dominion,
         place: connection_support.entry_place(),

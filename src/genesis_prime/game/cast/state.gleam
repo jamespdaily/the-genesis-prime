@@ -1164,7 +1164,7 @@ pub type Used {
   Frames(cast: State, effects: List(Effect))
   /// The press passed its checks and starts a cast, which the rule has not made: the
   /// caster's state is as it was, and the cast is made by `cast.item_started` once the store
-  /// has saved the spend of the item's charge (genesis_prime/game/item_charge), at the time
+  /// has saved the spend of the item's charge (genesis_prime/shared/item_charge), at the time
   /// of the answer. It is dropped when the store did not save, so a refused save leaves
   /// the caster as it was.
   Started(press: ItemPress, start: ActivationStart)

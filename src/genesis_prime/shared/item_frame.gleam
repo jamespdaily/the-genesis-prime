@@ -1,0 +1,137 @@
+//// The frames that tell the client a held item came, changed count or charges, or went, and
+//// the reason code each carries (`Item.CodeEnumItemUpdateReason`). Both the character's
+//// inventory and the unit's item spend build them.
+////
+//// ```
+//// a held item or a guid and a count ─▶ the 0x111, 0x17F, 0xCA or 0x148 frame
+//// ```
+
+import genesis_prime/connection/frame.{type Frame, Frame}
+import genesis_prime/message/bit_stream
+import genesis_prime/message/float32
+import genesis_prime/message/held_item
+import genesis_prime/message/item_added.{ItemAdded}
+import genesis_prime/message/item_charges_changed.{ItemChargesChanged}
+import genesis_prime/message/item_count_changed.{ItemCountChanged}
+import genesis_prime/message/item_removed.{ItemRemoved}
+import genesis_prime/message/shared_item.{SharedItem}
+import genesis_prime/shared/item_expiry
+import genesis_prime/store
+
+/// The reason of the frames that tell a spent charge, a lowered stack or the removal of
+/// the last of either: 1 ConsumeCharge (`Item.CodeEnumItemUpdateReason`).
+pub const consume_charge = 1
+
+/// 0x111 for a stored item, added for `reason`: its every stored word goes to the frame
+/// (see `item_added_frame`), and its time left is its moment less `now_unix_ms`.
+pub fn held_item_frame(
+  item item: store.HeldItem,
+  now_unix_ms now_unix_ms: Int,
+  reason reason: Int,
+) -> Frame {
+  item_added_frame(
+    item_guid: item.item_guid,
+    item_id: item.item2_id.value,
+    location: item.location,
+    bag_index: item.bag_index,
+    stack_count: item.stack_count,
+    random_stats: item.words.random_stats,
+    charges: item.words.charges,
+    item_flags: item.words.item_flags,
+    time_left_ms: item_expiry.time_left_ms(
+      expires_at_unix_ms: item.words.expires_at_unix_ms,
+      now_unix_ms:,
+    ),
+    reason:,
+  )
+}
+
+/// 0x111 for an item the character holds, with full durability, added for `reason`,
+/// carrying the item's random-stat word as stored (`opcode.0x111.shared_item_random_stats`),
+/// the charges it has left (`opcode.0x111.charges`; 0 for an ability, which has none) and
+/// its flags byte (`opcode.0x111.shared_item_unnamed`; 0 for an ability) and the milliseconds
+/// it has left to run out (`opcode.0x111.time_left`; 0 for an item that does not, and for an
+/// ability). Every other value
+/// the client's code does not name is 0 (`opcode.0x111.shared_item_unnamed`), the lists empty.
+pub fn item_added_frame(
+  item_guid item_guid: Int,
+  item_id item_id: Int,
+  location location: Int,
+  bag_index bag_index: Int,
+  stack_count stack_count: Int,
+  random_stats random_stats: Int,
+  charges charges: Int,
+  item_flags item_flags: Int,
+  time_left_ms time_left_ms: Int,
+  reason reason: Int,
+) -> Frame {
+  let body =
+    bit_stream.must(
+      ItemAdded(held_item: held_item.HeldItem(
+        item: SharedItem(
+          item_guid:,
+          crafter_character_id: 0,
+          item_id:,
+          location:,
+          bag_index:,
+          stack_count:,
+          charges:,
+          random_stats:,
+          rune_slots: 0,
+          field_10: 0,
+          durability: float32.to_bits(1.0),
+          dye_channels: 0,
+          item_flags:,
+          refund_window_ms: 0,
+          time_left_ms:,
+          soulbound_trade_window_ms: 0,
+          refund_cost_0_kind: 0,
+          refund_cost_0_value_a: 0,
+          refund_cost_0_value_b: 0,
+          refund_cost_1_kind: 0,
+          refund_cost_1_value_a: 0,
+          refund_cost_1_value_b: 0,
+          budget_item_id: 0,
+          stat_multipliers: [],
+          socketed_rune_item_ids: [],
+          field_27: 0,
+        ),
+        reason:,
+      )),
+      item_added.encode,
+    )
+  Frame(message_id: item_added.message_id, body:)
+}
+
+/// The 0x17F that gives a held item's stack its new count, with the reason the client
+/// shows the change for.
+pub fn count_changed_frame(
+  guid guid: Int,
+  count count: Int,
+  reason reason: Int,
+) -> Frame {
+  let body =
+    bit_stream.must(
+      ItemCountChanged(item_guid: guid, count:, reason:),
+      item_count_changed.encode,
+    )
+  Frame(message_id: item_count_changed.message_id, body:)
+}
+
+/// The 0xCA that gives a held item's charges their new count (`opcode.0xca`); the client
+/// raises no event for it.
+pub fn charges_changed_frame(guid guid: Int, charges charges: Int) -> Frame {
+  let body =
+    bit_stream.must(
+      ItemChargesChanged(item_guid: guid, charges:),
+      item_charges_changed.encode,
+    )
+  Frame(message_id: item_charges_changed.message_id, body:)
+}
+
+/// The 0x148 that takes a held item away.
+pub fn item_removed_frame(guid guid: Int, reason reason: Int) -> Frame {
+  let body =
+    bit_stream.must(ItemRemoved(item_guid: guid, reason:), item_removed.encode)
+  Frame(message_id: item_removed.message_id, body:)
+}

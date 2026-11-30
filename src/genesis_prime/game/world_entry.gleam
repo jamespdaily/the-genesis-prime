@@ -156,7 +156,6 @@ import genesis_prime/game/character_state
 import genesis_prime/game/chat
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/experience
-import genesis_prime/game/inventory
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/objective
 import genesis_prime/game/quest_log.{type QuestLog}
@@ -181,6 +180,7 @@ import genesis_prime/shared/copy.{Revisions}
 import genesis_prime/shared/departures
 import genesis_prime/shared/entry_health
 import genesis_prime/shared/gear.{type Gear}
+import genesis_prime/shared/item_frame
 import genesis_prime/shared/item_property
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/prerequisite.{type Prerequisite}
@@ -1166,7 +1166,7 @@ fn quest_log_sent(
           items:,
           zones: [],
           place:,
-          shown: dict.new(),
+          standing: fn() { [] },
           numbers:,
           arrival_objectives:,
           scripts:,
@@ -1391,7 +1391,7 @@ fn items_sent(
   items
   |> in_sending_order
   |> list.map(fn(item) {
-    Send(inventory.held_item_frame(
+    Send(item_frame.held_item_frame(
       item:,
       now_unix_ms:,
       reason: ability_book_frame.held_from_the_start,

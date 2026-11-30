@@ -38,7 +38,7 @@
 ////   connection's own state, so a character is in the world only while its
 ////   connection is.
 //// - **Saving the place.** The connection is the player's own process, so it
-////   keeps the place and saves it: every `movement.save_period_ms`, and when
+////   keeps the place and saves it: every `place_save.save_period_ms`, and when
 ////   any end reaches a connection that holds a player in the world or claims
 ////   again with one (`end_with`), whatever the cause: the client closing, a
 ////   socket that fails, a takeover, the map's end, the server stopping, a
@@ -78,10 +78,8 @@ import genesis_prime/game/connection/state.{
   FromCharacterSelect, FromInWorld, InWorld, NotPlaying, Session, Waiting,
 } as connection_state
 import genesis_prime/game/connection/unit_host
-import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/item_expiry
 import genesis_prime/game/movement
 import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
@@ -94,6 +92,8 @@ import genesis_prime/link/exchange.{
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/item_expiry
 import genesis_prime/shared/top_zone
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome, type WatchId,
@@ -339,7 +339,7 @@ fn item_expiry_started(
 }
 
 /// The item expiry timer fired: the first held item whose moment has come is deleted as the
-/// player's own delete is, with the reason Expired (genesis_prime/game/item_expiry), and the
+/// player's own delete is, with the reason Expired (genesis_prime/shared/item_expiry), and the
 /// answer moves the timer on to the next moment. A firing before the earliest moment, or after
 /// the item left, only starts the timer again.
 pub fn item_expiry_due(
@@ -859,7 +859,7 @@ fn refused(
 
 /// The player is in the world: the messages that put it there are written, then
 /// the chat burst and the system line `told`, its map is watched and its place is
-/// saved every `movement.save_period_ms`.
+/// saved every `place_save.save_period_ms`.
 fn in_the_world(
   session session: Session,
   now now: Now,
