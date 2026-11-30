@@ -1,5 +1,5 @@
 //// The ability book on a level rise (`genesis_prime/game/character_rule`,
-//// `genesis_prime/game/ability_book`), on the game connection and the client's committed
+//// `genesis_prime/shared/ability_book`), on the game connection and the client's committed
 //// rows. Expected values come from these places.
 //// - `opcode.0x111.ability_level_up`: an ability is added by a 0x0111 of location 4 whose
 ////   bag index is the slot a press names; reason 49 raises no event, as the entry's does.

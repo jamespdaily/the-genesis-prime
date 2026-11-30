@@ -49,6 +49,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/server
 import genesis_prime/service
 import genesis_prime/shared/creature_spawn.{type Spawn}
+import genesis_prime/shared/spawn_cell
 import genesis_prime/shared/unit_news.{CreatureAppeared, PeerNews}
 import genesis_prime/step.{ConnectionId}
 import genesis_prime/step/runtime
@@ -56,7 +57,6 @@ import genesis_prime/store.{Character, NameStands}
 import genesis_prime/table/id.{ClassId, RaceId}
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/registry as world_map_registry
-import genesis_prime/world_map/spawn_cell
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/dict

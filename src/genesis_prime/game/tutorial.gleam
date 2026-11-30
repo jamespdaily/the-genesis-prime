@@ -61,10 +61,6 @@ import gleam/string
 /// The table's name in the log and in a refusal.
 pub const table = "tutorial_quest"
 
-/// The world of the training simulation (World 3460, Map\NewPlayerExperience; fact
-/// `World.3460`), where a new character starts and the tutorial quests are given.
-pub const training_world = 3460
-
 /// One row of the tutorial_quest table as the load reads it: a quest and the quest
 /// it follows, none for the first of its faction.
 pub type Row {

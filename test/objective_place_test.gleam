@@ -42,8 +42,8 @@
 
 import genesis_prime/game/objective.{Advanced, SendProgress}
 import genesis_prime/game/quest_log
-import genesis_prime/game/shown.{ShownObject}
 import genesis_prime/shared/creature_combat.{Hostile}
+import genesis_prime/shared/shown.{ShownObject}
 import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/world_map/spawn_id.{SpawnId}

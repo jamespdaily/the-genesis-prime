@@ -29,7 +29,7 @@
 //// - Stored tiers over the level's points reset to 1 with a refund (the server's choice).
 //// - A slot opens by its Prerequisite row (`ActionSlotPrereq.prerequisiteIdUnlock`).
 //// - The kept conditions are all type 177 (`Prerequisite.prerequisiteTypeId.177`).
-//// - The book holds the bag and the plans' alternates (genesis_prime/game/ability_book `book`).
+//// - The book holds the bag and the plans' alternates (genesis_prime/shared/ability_book `book`).
 //// - Slots 8 and 9 (gadget, path) hold none: an id there is 18, the client's 24 (`0x1404aacb0`).
 //// - The answer is the active set (0) and the held bar of twelve, an empty slot as type 0.
 //// - 0x00B2's bit (1 accepted, 0 refused) is a guess: the client only adds a combat log line.
@@ -168,7 +168,7 @@ fn tier_of(saved saved: Saved, set set: Int, base base: Spell4BaseId) -> Int {
 /// tier the player holds, except for an alternate, which shows the tier of the ability of the book
 /// that names it (`spell_tier.alternate_of`), 1 when that ability holds none. The client's surged
 /// press reads the alternate's own book entry (`0x1405e7e50`, `0x140565090`) and the server
-/// casts the alternate inside the held tier's plan (genesis_prime/game/held_tier), so the two
+/// casts the alternate inside the held tier's plan (genesis_prime/shared/held_tier), so the two
 /// agree only when the alternate shows its ability's tier. The alternate's own saved tier
 /// never counts. The reverse lookup is one-to-one only by the data (genesis_prime/shared/spell_tier).
 pub fn book_tier_of(

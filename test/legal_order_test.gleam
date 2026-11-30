@@ -20,13 +20,13 @@ import genesis_prime/message/unit_create_creature
 import genesis_prime/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/message/unit_movement.{UnitMovement}
 import genesis_prime/shared/creature_spawn.{type Spawn}
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news.{CreatureAppeared, Removed}
 import genesis_prime/step.{
   Asked, CallerId, ConnectionId, OwnEvent, ServiceTimerFired, TimerId, Told,
 }
 import genesis_prime/world_map/creature
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/int

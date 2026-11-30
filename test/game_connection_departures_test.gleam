@@ -22,7 +22,6 @@ import connection_rule_support as support
 import departures_support
 import game_client
 import game_connection_support as connection_support
-import genesis_prime/game/departures
 import genesis_prime/game/start_place
 import genesis_prime/link/exchange.{AskStore, FromMap}
 import genesis_prime/map/message.{Left} as map_message
@@ -35,6 +34,7 @@ import genesis_prime/message/quest_objective_progress.{
   type QuestObjectiveProgress, QuestObjectiveProgress,
 }
 import genesis_prime/message/quest_state.{type QuestState, QuestState}
+import genesis_prime/shared/departures
 import genesis_prime/shared/faction_level
 import genesis_prime/step
 import genesis_prime/store.{

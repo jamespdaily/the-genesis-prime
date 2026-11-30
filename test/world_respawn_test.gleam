@@ -20,8 +20,8 @@ import genesis_prime/link/exchange.{ForUnit, SentByFoe}
 import genesis_prime/map/message as map_message
 import genesis_prime/service
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/strike_tell.{Threatened}
-import genesis_prime/world_map/creature_unit
 import gleam/erlang/process
 import gleam/int
 import gleam/list

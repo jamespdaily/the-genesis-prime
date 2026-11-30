@@ -25,7 +25,6 @@ import crowd_control_support
 import fixture_tables
 import genesis_prime/game/cast/state.{type GoAsked, GoAsked} as cast_state
 import genesis_prime/game/player_address
-import genesis_prime/game/shown.{ShownPlayer}
 import genesis_prime/game/strike.{
   type Attacker, type Effect, type Selection, type State, Aimed, Attacker,
   Selection,
@@ -42,6 +41,7 @@ import genesis_prime/shared/forced_move
 import genesis_prime/shared/gear
 import genesis_prime/shared/hit.{type Offence, Blow, Offence, Rolls, Worked}
 import genesis_prime/shared/lasts
+import genesis_prime/shared/shown.{ShownPlayer}
 import genesis_prime/shared/spell_area.{DamageEffect}
 import genesis_prime/shared/spell_plan.{AimsAtArea}
 import genesis_prime/shared/spend

@@ -59,13 +59,13 @@ import genesis_prime/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/message/unit_health.{UnitHealth}
 import genesis_prime/message/unit_movement.{UnitMovement}
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/telegraph_entries
 import genesis_prime/shared/unit_news.{PeerNews, Removed}
 import genesis_prime/table/id.{Spell4BaseId}
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
 import gleam/bool
 import gleam/dict

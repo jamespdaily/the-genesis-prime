@@ -8,6 +8,7 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/map/message.{Join, Leave, Moved} as map_message
 import genesis_prime/shared/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature_spawn.{type Spawn}
+import genesis_prime/shared/static_object
 import genesis_prime/step.{
   type Event, type QuietServiceStep, type ServiceEvent, Asked, CallerId,
   CancelServiceTimer, Connection, ConnectionId, Creature, OwnEffect, OwnEvent,
@@ -19,7 +20,6 @@ import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map.{type State}
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/static_object
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
 import gleam/int

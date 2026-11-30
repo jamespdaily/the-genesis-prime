@@ -1,6 +1,6 @@
 //// The key of one spawn: the id of its row in the spawn table, which the world's import
 //// keeps when it runs again, and which the map names when it has a creature started
-//// there (genesis_prime/world_map/spawn). A spawn a development command makes for one
+//// there (genesis_prime/shared/spawn). A spawn a development command makes for one
 //// run of a map has a negative id (genesis_prime/world_map/spawn_source); one the
 //// server places for a quest objective has an id fixed by the client's tables alone, from
 //// 1,000,000,000 up, which no stored row may have (genesis_prime/world_map/objective_spawn).

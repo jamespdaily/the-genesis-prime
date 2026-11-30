@@ -19,10 +19,10 @@
 ////   host delivers it to the character at its place among the unit's writes.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/game/departures
 import genesis_prime/game/objective
 import genesis_prime/game/quest_advance
 import genesis_prime/game/target_group
+import genesis_prime/shared/departures
 import genesis_prime/step.{type Now}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}

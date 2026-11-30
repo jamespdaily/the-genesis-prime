@@ -4,9 +4,7 @@
 //// path, creation and removal, and the leave of the world.
 
 import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/buyback
 import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor.{type Vendor}
 import genesis_prime/game/vendor_sale
@@ -69,12 +67,18 @@ import genesis_prime/message/unit_stealth.{UnitStealth}
 import genesis_prime/message/vendor_item.{VendorItem}
 import genesis_prime/message/vendor_items.{type VendorItems, VendorItems}
 import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
+import genesis_prime/shared/buyback
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_turn.{type Face}
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{type CreatureUnitType}
 import genesis_prime/shared/look
+import genesis_prime/shared/player_life
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/server_clock
+import genesis_prime/shared/static_object.{
+  type Created, CreatedDoor, CreatedMailbox, CreatedPortal, CreatedWithChecklist,
+}
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_frame
 import genesis_prime/shared/unit_id_range
@@ -82,10 +86,6 @@ import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type Now}
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/creature_unit
-import genesis_prime/world_map/static_object.{
-  type Created, CreatedDoor, CreatedMailbox, CreatedPortal, CreatedWithChecklist,
-}
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -810,7 +810,7 @@ pub fn generic_error_frame(code code: Int) -> Frame {
 }
 
 /// 0x262 for a creature, as its process built it, of the creature's unit type
-/// (genesis_prime/world_map/creature_unit `body`).
+/// (genesis_prime/shared/creature_unit `body`).
 pub fn creature_created_frame(
   unit unit: UnitCreateCreature,
   unit_type unit_type: CreatureUnitType,

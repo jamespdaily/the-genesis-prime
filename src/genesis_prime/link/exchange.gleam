@@ -5,7 +5,6 @@
 //// (`code_rule/import_rule`, row `MessageModule`).
 
 import genesis_prime/account_session
-import genesis_prime/game/move_stamp
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/hand_off
 import genesis_prime/map/message.{type Inbound, type Landing} as map_message
@@ -13,6 +12,7 @@ import genesis_prime/shared/chat_tell.{
   type Said as ChatSaid, type Tell as ChatTell,
 }
 import genesis_prime/shared/kill_credit.{type Credit}
+import genesis_prime/shared/move_stamp
 import genesis_prime/shared/player_change.{type PlayerChange}
 import genesis_prime/shared/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
@@ -80,7 +80,7 @@ pub type Request {
   /// What a `Tell` effect sends the connection of a player who sees this one
   /// (genesis_prime/step `Unit`, the viewer's address): a chunk of this player's move,
   /// stamped with the generation of the relation, which the mover's copy of
-  /// its viewers holds (genesis_prime/game/move_stamp). The only message of a player's
+  /// its viewers holds (genesis_prime/shared/move_stamp). The only message of a player's
   /// move: no map carries one. Never asked, and never told to a map.
   TellMove(move: move_stamp.Move)
   /// What a `Tell` effect sends the run of a map: news of the player's own unit, for the
@@ -176,14 +176,14 @@ pub type StaySent {
   /// unit (genesis_prime/game/connection).
   SentByPeer(news: PeerNews)
   /// What the connection of another player sends it of that player's move, stamped
-  /// with the generation of the sight (genesis_prime/game/move_stamp).
+  /// with the generation of the sight (genesis_prime/shared/move_stamp).
   SentByMove(move: move_stamp.Move)
   /// What the map relays to the connection of a player that sees a speaker: a local chat
   /// line (`Said`) for this stay, written by the chat feature (genesis_prime/game/chat).
   SentByLine(said: ChatSaid)
   /// What a creature that fights this connection's player sends it: that it
   /// threatens or releases the player, or its strike
-  /// (genesis_prime/game/player_life).
+  /// (genesis_prime/shared/player_life).
   SentByFoe(fight: Fight)
   /// What a creature this connection's player struck answers: the answer to a
   /// strike its caster told in this stay, which the strike rule takes into the

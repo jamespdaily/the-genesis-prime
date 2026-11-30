@@ -37,10 +37,12 @@ import genesis_prime/game/target_group
 import genesis_prime/gap
 import genesis_prime/message/float32
 import genesis_prime/shared/activate
+import genesis_prime/shared/creature_faction.{type Factions}
 import genesis_prime/shared/creature_kind.{type Kinds}
 import genesis_prime/shared/creature_unit_type.{NonPlayer, Turret}
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/quest_row
+import genesis_prime/shared/spawn.{type Row}
 import genesis_prime/table/creature2.{type Creature2}
 import genesis_prime/table/id.{Creature2Id, QuestObjectiveId, WorldLocation2Id}
 import genesis_prime/table/loader/store as table_store
@@ -48,8 +50,6 @@ import genesis_prime/table/quest_objective.{type QuestObjective}
 import genesis_prime/table/world_location2.{type WorldLocation2}
 import genesis_prime/terrain.{type Ground}
 import genesis_prime/world_map/creation_type
-import genesis_prime/world_map/creature_faction.{type Factions}
-import genesis_prime/world_map/spawn.{type Row}
 import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
 import gleam/bool
 import gleam/dict.{type Dict}

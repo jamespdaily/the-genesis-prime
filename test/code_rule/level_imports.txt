@@ -1,4 +1,0 @@
-genesis_prime/login/auth_connection genesis_prime/client_connection
-genesis_prime/login/auth_connection genesis_prime/link/exchange
-genesis_prime/login/sts_connection genesis_prime/client_connection
-genesis_prime/login/sts_connection genesis_prime/link/exchange

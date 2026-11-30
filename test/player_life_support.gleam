@@ -1,15 +1,15 @@
-//// What the tests of a player's life (`genesis_prime/game/player_life`) share: the numbers
+//// What the tests of a player's life (`genesis_prime/shared/player_life`) share: the numbers
 //// the player regenerates by, the Beast that strikes it, the place it stands and a strike
 //// on it.
 
 import character_tables
-import genesis_prime/game/player_life.{
-  type Effect, type Life, CancelTimer, Regeneration, StartTimer, ToClient,
-  ToViewers,
-}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/shared/hit.{type Defence, type Offence, Rolls, Worked}
 import genesis_prime/shared/loadout
+import genesis_prime/shared/player_life.{
+  type Effect, type Life, CancelTimer, Regeneration, StartTimer, ToClient,
+  ToViewers,
+}
 import genesis_prime/shared/rating
 import genesis_prime/shared/shield
 import genesis_prime/shared/strike_tell

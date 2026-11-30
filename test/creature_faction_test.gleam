@@ -1,5 +1,5 @@
 //// The creature_faction table's load and checks (`genesis_prime/content/creature_faction`,
-//// `genesis_prime/world_map/creature_faction`), on the client's committed rows and a
+//// `genesis_prime/shared/creature_faction`), on the client's committed rows and a
 //// migrated database. Expected values come from these places.
 //// - Creature2 73499, the tutorial boss, gives faction 219, which is Friendly to both
 ////   player factions; Faction2Relationship 746 makes faction 233 Hostile to faction 165,
@@ -14,7 +14,7 @@ import database_support
 import fixture_tables
 import genesis_prime/content/creature_faction as content_creature_faction
 import genesis_prime/content/refusal.{Refusal, RowId}
-import genesis_prime/world_map/creature_faction.{Row}
+import genesis_prime/shared/creature_faction.{Row}
 import gleam/dict
 import gleam/string
 import owned_test

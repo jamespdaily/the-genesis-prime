@@ -12,7 +12,7 @@
 //// ```
 
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/player_life
+import genesis_prime/shared/player_life
 
 /// The unit's entry.
 pub type Stage {

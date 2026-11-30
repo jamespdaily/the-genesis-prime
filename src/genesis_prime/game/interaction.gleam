@@ -26,7 +26,7 @@
 ////   player's, dead, Hostile, with no quest in its row or with none the player's log
 ////   shows is one the client would not have sent: it is logged and answered with nothing.
 ////   The connection goes on, since the picture is one news message stale at worst
-////   (genesis_prime/game/shown).
+////   (genesis_prime/shared/shown).
 //// - **The reach** is 6.0 for a quest kind, measured between the two bodies' edges
 ////   (`0x1403ad690`), plus the 3.0 a request may add (`opcode.0x7ea`). The distance here
 ////   is on the ground, with the hit radii at scale 1.0, from the player's place at

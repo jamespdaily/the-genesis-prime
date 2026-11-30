@@ -40,7 +40,6 @@
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/connection/life_effect as connection_life_effect
 import genesis_prime/game/movement
-import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/message/bit_stream
 import genesis_prime/message/enter_world.{EnterWorld}
@@ -53,6 +52,7 @@ import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/gear
 import genesis_prime/shared/look
+import genesis_prime/shared/player_life
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/unit_fields

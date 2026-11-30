@@ -19,13 +19,13 @@
 import connection_rule_support as support
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_static.{type UnitCreateStatic}
+import genesis_prime/shared/static_object.{CreatedWithChecklist}
 import genesis_prime/step.{
   type QuietServiceStep, Asked, CallerId, ConnectionId, OwnEffect, OwnEvent,
   Reply, Send, Started,
 }
 import genesis_prime/world_map/map.{type State}
 import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/static_object.{CreatedWithChecklist}
 import gleam/list
 import gleam/set
 import map_spawn_support as spawns

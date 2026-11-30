@@ -1,6 +1,6 @@
 //// The frames that put abilities in the client's ability book, which the world entry
 //// sends for the whole bag and a level rise sends for the abilities it grants
-//// (genesis_prime/game/ability_book).
+//// (genesis_prime/shared/ability_book).
 ////
 //// ```
 //// a bag slot ─▶ 0x0111 (location 4, reason 49)       the item in its bag slot, a press names the slot
@@ -11,7 +11,6 @@
 //// ```
 
 import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/ability_book
 import genesis_prime/game/inventory
 import genesis_prime/message/ability_tier.{AbilityTier}
 import genesis_prime/message/ability_tiers.{AbilityTiers}
@@ -20,6 +19,7 @@ import genesis_prime/message/action_set_amps.{ActionSetAmps}
 import genesis_prime/message/action_set_saved.{ActionSetSaved}
 import genesis_prime/message/action_shortcut.{ActionShortcut}
 import genesis_prime/message/bit_stream
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/spell_plan
 import genesis_prime/table/id.{type EldanAugmentationId, type Spell4BaseId}

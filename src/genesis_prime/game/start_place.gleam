@@ -36,7 +36,7 @@
 //// the way the row means is read from the data (WorldLocation2.facing0).
 ////
 //// A start, race or faction that no row above names has no place, so a
-//// create for it is refused (genesis_prime/game/character_creation). The
+//// create for it is refused (genesis_prime/shared/character_creation). The
 //// table load fails when a row above is not a WorldLocation2 row
 //// (`requirement`).
 
@@ -406,3 +406,7 @@ pub fn requirement() -> table_store.Requirement {
     },
   )
 }
+
+/// The world of the training simulation (World 3460, Map\NewPlayerExperience; fact
+/// `World.3460`), where a new character starts and the tutorial quests are given.
+pub const training_world = 3460

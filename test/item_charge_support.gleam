@@ -17,6 +17,7 @@ import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/message/item_use.{ItemUse}
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/static_object.{StaticObject}
 import genesis_prime/shared/unit_news
 import genesis_prime/step
 import genesis_prime/store.{
@@ -24,7 +25,6 @@ import genesis_prime/store.{
 }
 import genesis_prime/table/id.{Creature2Id, Item2Id}
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/static_object.{StaticObject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import place_support

@@ -98,11 +98,11 @@ import genesis_prime/game/cast/state.{
   UnreadPrerequisite, UnreadShortcutPick, UnreadSpend, WindowEnd,
 } as cast_state
 import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/player_state.{type PlayerState}
 import genesis_prime/gap
 import genesis_prime/message/cast_result
 import genesis_prime/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/shared/activate
+import genesis_prime/shared/player_state.{type PlayerState}
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/spell_effect
 import genesis_prime/shared/spell_plan.{type Plans, type Spell}
@@ -585,7 +585,7 @@ pub fn surged(
 /// Whether the held key is the ability's own or the alternate it is swapped for. An ability is
 /// the Spell4Base: the key names the bag index (`opcode.0x4db`), and a tier the player saves
 /// between the key down and a later press plays another Spell4 row of the same base
-/// (genesis_prime/game/held_tier).
+/// (genesis_prime/shared/held_tier).
 fn is_held(held held: Spell, ability ability: Spell) -> Bool {
   held.spell4_base_id == ability.spell4_base_id
   || option.map(held.alternate, fn(alternate) { alternate.spell4_base_id })

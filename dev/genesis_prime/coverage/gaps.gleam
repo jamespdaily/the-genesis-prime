@@ -26,7 +26,6 @@ import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/dash
 import genesis_prime/game/dev_command
 import genesis_prime/game/dropped
-import genesis_prime/game/heal_split
 import genesis_prime/game/held_objective
 import genesis_prime/game/hello_reply
 import genesis_prime/game/interaction
@@ -62,6 +61,7 @@ import genesis_prime/shared/cooldown
 import genesis_prime/shared/creature_special
 import genesis_prime/shared/forced_move
 import genesis_prime/shared/gear
+import genesis_prime/shared/heal_split
 import genesis_prime/shared/hit
 import genesis_prime/shared/item_property
 import genesis_prime/shared/look

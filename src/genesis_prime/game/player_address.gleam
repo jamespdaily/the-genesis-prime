@@ -17,8 +17,8 @@
 ////   the old address before `SeenBy` for the new one, in one sender's order, so a player
 ////   that came back is addressed by its new address only.
 
-import genesis_prime/game/player_state.{type PlayerState}
-import genesis_prime/game/shown
+import genesis_prime/shared/player_state.{type PlayerState}
+import genesis_prime/shared/shown
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
@@ -26,7 +26,7 @@ import gleam/list
 
 /// A player who sees this connection's player, as the map's `SeenBy` named it: the unit id
 /// the map gave it and the generation of its sight, which stamps each move sent to it
-/// (genesis_prime/game/move_stamp). The viewer's address is its key.
+/// (genesis_prime/shared/move_stamp). The viewer's address is its key.
 pub type Viewer {
   Viewer(unit_id: Int, generation: Generation)
 }

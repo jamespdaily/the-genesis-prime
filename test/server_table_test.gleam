@@ -4,7 +4,7 @@
 ////   the Creature2 table with its ArcheType, Difficulty, DisplayGroupEntry,
 ////   DisplayInfo, OutfitGroupEntry, OverrideProperties, Resist and Tier, with
 ////   InstancePortal and PathMission
-////   (`genesis_prime/world_map/spawn`),
+////   (`genesis_prime/shared/spawn`),
 ////   CharacterCreation (the create request's row, the Novice set), CharacterCustomization,
 ////   CharacterCustomizationLabel (the look's rows and labels),
 ////   CustomizationParameter and CustomizationParameterMap (the bone counts),
@@ -17,7 +17,7 @@
 ////   Quest2 and QuestObjective (the quests a saved log names and their
 ////   objective slots, `genesis_prime/game/quest_log`), and
 ////   RewardPropertyPremiumModifier (the bag and bank slots of a signature
-////   tier, `genesis_prime/game/reward_property`), CurrencyType (the cap of a
+////   tier, `genesis_prime/shared/reward_property`), CurrencyType (the cap of a
 ////   currency, `genesis_prime/game/currency`), and TargetGroup (the groups of
 ////   units a kill objective counts, `genesis_prime/game/target_group`), and
 ////   Quest2Reward (the rewards of a quest a turn-in gives,

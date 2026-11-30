@@ -46,7 +46,6 @@ import genesis_prime/game/inventory.{
   type Effect, type Moving, type Taken, Asks, EquipCheckBroken, Log, NoItemRow,
   Refused, Send,
 }
-import genesis_prime/game/player_life.{type Life}
 import genesis_prime/message/item_action_failed.{ItemActionFailed}
 import genesis_prime/message/item_added
 import genesis_prime/message/item_count_changed.{ItemCountChanged}
@@ -58,6 +57,7 @@ import genesis_prime/message/item_place
 import genesis_prime/message/item_removed.{ItemRemoved}
 import genesis_prime/message/item_split
 import genesis_prime/message/items_swapped.{ItemsSwapped}
+import genesis_prime/shared/player_life.{type Life}
 import genesis_prime/step
 import genesis_prime/store.{
   type HeldItem, AccountId, HeldItem, ItemMade, ItemMove, ItemPlace,

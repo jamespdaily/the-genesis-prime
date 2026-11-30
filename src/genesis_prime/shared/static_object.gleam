@@ -19,7 +19,7 @@
 //// - **Health and level:** types 4, 8, 10, 11, 12 and 14 send stat 0 and stat 10
 ////   only as the spawn records them, since the client never creates them dead
 ////   (`0x140457bc5`); types 13 and 32 send both always, as a creature's
-////   (genesis_prime/world_map/spawn): the recorded stats, else the creature's
+////   (genesis_prime/shared/spawn): the recorded stats, else the creature's
 ////   `minLevel` and its Base Health at the level. A type 13 or 32 object with
 ////   health 0 is created dead, so the load leaves one out (`0x140457bc5`,
 ////   opcode.0x262.simple).

@@ -188,11 +188,14 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
     StandsAgain -> repository.sources(under: [world_map_directory])
     LifeStamp -> repository.sources(under: ["src", "dev"])
     MoveImport ->
-      repository.sources(under: [
-        world_map_directory,
-        map_message_directory,
-        shared_directory,
-      ])
+      list.filter(
+        repository.sources(under: [
+          world_map_directory,
+          map_message_directory,
+          shared_directory,
+        ]),
+        fn(file) { file.path != move_stamp_path },
+      )
     NewsMove ->
       list.filter(repository.sources(under: [shared_directory]), fn(file) {
         file.path == unit_news
@@ -588,8 +591,10 @@ fn creature_told(file file: SourceFile) -> List(#(Int, String)) {
 
 // ── Moves ───────────────────────────────────────────────────────────────────
 
+const move_stamp_path = "src/genesis_prime/shared/move_stamp.gleam"
+
 const move_modules = [
-  "genesis_prime/game/move_stamp", "genesis_prime/message/relayed_movement",
+  "genesis_prime/shared/move_stamp", "genesis_prime/message/relayed_movement",
 ]
 
 fn imports_a_move(file file: SourceFile) -> List(String) {

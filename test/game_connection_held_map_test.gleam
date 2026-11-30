@@ -31,7 +31,6 @@ import game_connection_support as connection_support
 import genesis_prime/account_session.{Claimed}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/departures
 import genesis_prime/link/exchange.{
   type Answer, type Message, type Request, FromMap, FromSessions, FromStore,
   SentByKill,
@@ -53,6 +52,7 @@ import genesis_prime/message/quest_periodic_reset.{QuestPeriodicReset}
 import genesis_prime/message/quest_state.{QuestState}
 import genesis_prime/message/relayed_movement
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/shared/departures
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/proc_event

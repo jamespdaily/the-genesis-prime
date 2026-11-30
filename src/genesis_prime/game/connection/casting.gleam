@@ -78,7 +78,6 @@
 ////   the input wrote itself.
 
 import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/ability_book
 import genesis_prime/game/cast
 import genesis_prime/game/cast/creature_view
 import genesis_prime/game/cast/frame as cast_frame
@@ -98,7 +97,6 @@ import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/resource as connection_resource
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/heal_split
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
@@ -106,11 +104,13 @@ import genesis_prime/game/item_use
 import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/activate
 import genesis_prime/shared/area
 import genesis_prime/shared/damage
 import genesis_prime/shared/forced_move
 import genesis_prime/shared/gear
+import genesis_prime/shared/heal_split
 import genesis_prime/shared/hit_radius
 import genesis_prime/shared/innate
 import genesis_prime/shared/item_property
@@ -119,12 +119,9 @@ import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/passed_in_value
 import genesis_prime/game/player_address
-import genesis_prime/game/player_life
-import genesis_prime/game/shown
 import genesis_prime/game/spell_surge
 import genesis_prime/game/strike
 import genesis_prime/game/target_group
-import genesis_prime/game/world_entry
 import genesis_prime/message/cast_activate.{type CastActivate}
 import genesis_prime/message/cast_objective_ability.{type CastObjectiveAbility}
 import genesis_prime/message/client_activate_unit.{type ClientActivateUnit}
@@ -136,8 +133,10 @@ import genesis_prime/shared/creature_path
 import genesis_prime/shared/objective_link
 import genesis_prime/shared/player_change
 import genesis_prime/shared/player_faction
+import genesis_prime/shared/player_life
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/rating
+import genesis_prime/shared/shown
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell.{
@@ -1661,7 +1660,7 @@ fn procs_fired(
             picture: entered.shown,
             unit_ids:,
             now_ms: now.monotonic_ms,
-            viewer: world_entry.viewer(entered:),
+            viewer: unit_state.viewer(entered:),
           ),
           indexes: shown.checklist_indexes_of(picture: entered.shown, unit_ids:),
           units: shown.first_units_of(
@@ -1805,7 +1804,7 @@ fn strike_begins(
         picture: entered.shown,
         unit_ids:,
         now_ms: now.monotonic_ms,
-        viewer: world_entry.viewer(entered:),
+        viewer: unit_state.viewer(entered:),
       ),
       indexes: shown.checklist_indexes_of(picture: entered.shown, unit_ids:),
       units: shown.first_units_of(
@@ -1890,7 +1889,7 @@ fn proxy_tick_units_found(
         picture: entered.shown,
         unit_ids:,
         now_ms: now.monotonic_ms,
-        viewer: world_entry.viewer(entered:),
+        viewer: unit_state.viewer(entered:),
       ),
       indexes: shown.checklist_indexes_of(picture: entered.shown, unit_ids:),
       first_units: shown.first_units_of(
@@ -2027,7 +2026,7 @@ fn strike_carried_out(
               picture: entered.shown,
               unit_ids:,
               now_ms: now.monotonic_ms,
-              viewer: world_entry.viewer(entered:),
+              viewer: unit_state.viewer(entered:),
             ),
             indexes: shown.checklist_indexes_of(
               picture: entered.shown,

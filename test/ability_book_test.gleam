@@ -1,4 +1,4 @@
-//// The abilities a character holds at a level (`genesis_prime/game/ability_book`), on the
+//// The abilities a character holds at a level (`genesis_prime/shared/ability_book`), on the
 //// client's committed rows. Expected values come from these places.
 //// - `SpellLevel.spell4Id.no_prerequisite`: a class's abilities with no prerequisite, by
 ////   level; `table_rows -- SpellLevel prerequisiteId=0` gives the rows below: Warrior
@@ -14,7 +14,7 @@
 import ability_book_support as support
 import client_tables
 import fixture_tables
-import genesis_prime/game/ability_book
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/loadout
 import genesis_prime/table/id.{type Spell4BaseId}
 import genesis_prime/table/loader/store as table_store

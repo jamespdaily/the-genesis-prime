@@ -91,9 +91,6 @@
 
 import genesis_prime/connection/encrypted_frame
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/buyback.{
-  type Buyback, type BuybackEntry, Buyback, BuybackEntry,
-}
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
@@ -112,6 +109,9 @@ import genesis_prime/message/float32
 import genesis_prime/message/item_place.{type ItemPlace}
 import genesis_prime/message/vendor_sale.{type VendorSale} as vendor_sale_message
 import genesis_prime/message/vendor_sell_junk.{type VendorSellJunk} as vendor_sell_junk_message
+import genesis_prime/shared/buyback.{
+  type Buyback, type BuybackEntry, Buyback, BuybackEntry,
+}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/unit_facts.{type Facts, type OwnLife}
 import genesis_prime/store.{

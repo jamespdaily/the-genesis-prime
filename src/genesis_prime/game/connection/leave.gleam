@@ -15,8 +15,8 @@
 import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/player_life
 import genesis_prime/game/strike
+import genesis_prime/shared/player_life
 import genesis_prime/step.{type Now}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}

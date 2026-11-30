@@ -60,14 +60,11 @@ pub fn every_hand_written_module_is_in_the_levels_table_once_test() -> Nil {
   assert list.map(table, fn(row) { row.module }) == tree_modules
     as "the table's modules differ from the files of src"
   // The modules the map level reads from the unit and character levels are shared
-  // vocabulary, and the table reader only the map and the root read is map.
+  // vocabulary, and the map's message module is map.
   list.each(
     [
       #(Shared, shared_by_the_map_split),
-      #(Map, [
-        "genesis_prime/map/message",
-        "genesis_prime/world_map/creature_faction",
-      ]),
+      #(Map, ["genesis_prime/map/message"]),
     ],
     fn(expected) {
       list.each(expected.1, fn(module) {

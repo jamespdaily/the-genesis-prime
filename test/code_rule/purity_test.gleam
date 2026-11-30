@@ -254,7 +254,7 @@ pub fn the_game_connection_rule_and_the_features_it_holds_are_pure_rules_the_che
       "src/genesis_prime/game/connection/viewers.gleam",
       "src/genesis_prime/game/connection/world.gleam",
       "src/genesis_prime/game/character_select.gleam",
-      "src/genesis_prime/game/character_creation.gleam",
+      "src/genesis_prime/shared/character_creation.gleam",
       "src/genesis_prime/game/character_name.gleam",
       "src/genesis_prime/shared/appearance.gleam",
       "src/genesis_prime/game/world_entry.gleam",

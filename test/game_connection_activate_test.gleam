@@ -42,12 +42,12 @@ import genesis_prime/message/spell_cast_confirmed
 import genesis_prime/message/spell_go
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/static_object.{type Created, StaticObject}
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{type ConnectionStep}
 import genesis_prime/store.{type QuestRow}
 import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/world_map/spawn_id.{type SpawnId}
-import genesis_prime/world_map/static_object.{type Created, StaticObject}
 import gleam/list
 import gleam/option
 import owned_test

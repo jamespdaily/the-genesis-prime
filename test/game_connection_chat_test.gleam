@@ -33,7 +33,11 @@ import genesis_prime/server
 import genesis_prime/shared/chat_channel
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/creature_kind.{Kind}
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
+import genesis_prime/shared/spawn.{
+  FailsTheChecks, NoCreatureLevelRow, NoCreatureRow, ServiceLink, WouldNotStart,
+}
 import genesis_prime/shared/unit_news.{CreatureAppeared, PeerNews, Removed}
 import genesis_prime/step.{
   type ConnectionEvent, type ConnectionStep, type Event, ConnectionId,
@@ -43,12 +47,8 @@ import genesis_prime/step.{
 import genesis_prime/store.{CharacterLoaded, ForSelect, ForWorld, Listed}
 import genesis_prime/table/id.{Creature2Id, Spell4Id}
 import genesis_prime/world_map/creature
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
-import genesis_prime/world_map/spawn.{
-  FailsTheChecks, NoCreatureLevelRow, NoCreatureRow, ServiceLink, WouldNotStart,
-}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/spawn_source.{RunOnly}
 import genesis_prime/world_map/unit_address.{type UnitAddress}

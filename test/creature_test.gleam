@@ -39,6 +39,7 @@ import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_kind.{Kind}
 import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/forced_move
 import genesis_prime/shared/hit.{Blow, Offence, Rolls, Worked}
 import genesis_prime/shared/kill_credit.{Credit}
@@ -63,7 +64,6 @@ import genesis_prime/table/id.{
   Creature2Id, Faction2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
 import genesis_prime/world_map/creature.{type State, Retire, Settings}
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map
 import genesis_prime/world_map/map_id.{MapId}

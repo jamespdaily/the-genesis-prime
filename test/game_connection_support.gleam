@@ -15,7 +15,6 @@ import genesis_prime/account_session.{Claim, Claimed, TakenOver}
 import genesis_prime/client_connection
 import genesis_prime/connection/cipher.{type Cipher}
 import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/ability_book
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/character as connection_character
@@ -24,7 +23,6 @@ import genesis_prime/game/connection/unit_host
 import genesis_prime/game/connection/viewers
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/link as game_link
-import genesis_prime/game/move_stamp
 import genesis_prime/game/objective
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor.{type Vendors}
@@ -89,15 +87,20 @@ import genesis_prime/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/message/vendor_sale.{VendorSale}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/random
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_kind.{Kind, Kinds}
 import genesis_prime/shared/creature_spawn
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/hit.{type Offence, Blow, Offence, Worked}
 import genesis_prime/shared/loadout
+import genesis_prime/shared/move_stamp
 import genesis_prime/shared/server_proxy
+import genesis_prime/shared/spawn
+import genesis_prime/shared/static_object.{type Created}
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news.{
   type News, type PeerNews, Appeared, CreatureAppeared, PeerNews,
@@ -117,13 +120,10 @@ import genesis_prime/table/id.{
   ClassId, Creature2Id, RaceId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/table/loader/store as store_tables
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
 import genesis_prime/world_map/map_id.{type MapId, MapId}
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
-import genesis_prime/world_map/static_object.{type Created}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
 import gleam/int

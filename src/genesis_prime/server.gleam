@@ -129,6 +129,7 @@ import genesis_prime/service.{
 import genesis_prime/service/shell as service_shell
 import genesis_prime/shared/creature_kind
 import genesis_prime/shared/creature_spawn
+import genesis_prime/shared/spawn
 import genesis_prime/step.{type ConnectionRule, LogError}
 import genesis_prime/step/runtime
 import genesis_prime/step/watch
@@ -141,7 +142,6 @@ import genesis_prime/world_map/creature_supervisor
 import genesis_prime/world_map/map
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/registry as world_map_registry
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_source
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict

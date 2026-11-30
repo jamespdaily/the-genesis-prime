@@ -2,7 +2,7 @@
 //// (genesis_prime/world_map/creature) that decides whom it fights, where it runs,
 //// when it strikes and when it gives up and walks home. Its health stays
 //// creature_life's (genesis_prime/world_map/creature_life); the player's side of a
-//// fight is the player's connection's (genesis_prime/game/player_life). It runs in
+//// fight is the player's connection's (genesis_prime/shared/player_life). It runs in
 //// the creature's process, so every 0x908, 0x90a, 0x89a, 0x638, 0x7ff, 0x7f4 and
 //// 0x7fe of the unit comes from its one owner.
 ////
@@ -41,7 +41,7 @@
 //// ```
 ////
 //// A player's death, and what the creature does with it (the player's side is
-//// genesis_prime/game/player_life; the map's is genesis_prime/world_map/map `LifeChanged`):
+//// genesis_prime/shared/player_life; the map's is genesis_prime/world_map/map `LifeChanged`):
 ////
 //// ```
 //// C strikes P; the hit leaves P at 0
@@ -242,7 +242,7 @@
 ////   straight to Resting where it stands: no walk and no home timer. A player that entered
 ////   its ring before is aggroed again only when it enters it again (`Approached`).
 //// - **Reach of a charge** is the smaller of the area row's max range and the farthest point of
-////   its hit shapes, not the spell's `targetMaxRange` (genesis_prime/world_map/spawn
+////   its hit shapes, not the spell's `targetMaxRange` (genesis_prime/shared/spawn
 ////   `attack_of`): the charge starts when the target is inside the range the area covers. A ready
 ////   special is gone for beyond its reach: the creature closes to it.
 //// - **The leash** is taken on an attack tick that finds the creature at the circle,
@@ -308,7 +308,7 @@
 //// | P's connection ends, camps or P goes out of sight | the map's `Unseen` drops P from threat; with no threat left the creature leashes | `unwatched_drops_the_player_from_the_threat_list_and_the_next_entry_is_the_target_test`, `a_target_that_dies_or_is_unwatched_turns_the_creature_to_the_next_entry_and_a_last_one_makes_it_face_home_test` |
 //// | a strike or `TargetMoved` from a connection that is not a viewer (a race with `Unseen`) | the damage applies, no threat is added | `a_strike_from_a_non_viewer_adds_no_threat_test` |
 //// | P and C strike each other at one instant | both are tells; each side answers in its own step, before the other's deadline | `a_medic_and_a_beast_striking_each_other_at_one_instant_both_get_their_answers_before_either_deadline_test` |
-//// | C crashes mid-fight | the map sends every player `Gone`; P drops C, and sends 0x89a (P, 0) when no fighter is left (genesis_prime/game/player_life) | `a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_under_a_new_unit_id_if_seen_test`, `the_map_reporting_a_fighter_gone_clears_the_combat_flag_test` |
+//// | C crashes mid-fight | the map sends every player `Gone`; P drops C, and sends 0x89a (P, 0) when no fighter is left (genesis_prime/shared/player_life) | `a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_under_a_new_unit_id_if_seen_test`, `the_map_reporting_a_fighter_gone_clears_the_combat_flag_test` |
 //// | C is told `Retire` while Returning | it stops; the map's sweep sends it only with no viewer, so no one is on its threat list | `over_random_sights_rings_strikes_and_ticks_the_threat_list_stays_within_the_viewers_test` |
 //// | a timer of a round that closed, or of a fight that ended, fires | it is of an old generation and does nothing | `a_deadline_timer_already_fired_for_a_closed_round_does_nothing_test` |
 //// | C dies while it runs | it rests where it fell, and a viewer that arrives before its respawn is shown it there | `a_viewer_arriving_between_a_running_creatures_death_and_its_respawn_sees_it_where_it_fell_test` |

@@ -379,13 +379,13 @@ fn cases() -> List(Case) {
     Case(
       MoveImport,
       planted.file(path: world_map_directory <> "/relay.gleam", lines: [
-        "import genesis_prime/game/move_stamp",
+        "import genesis_prime/shared/move_stamp",
         "import genesis_prime/message/relayed_movement.{type RelayedMovement}",
         "import genesis_prime/game/movement",
       ]),
       [
-        #(1, "genesis_prime/game/move_stamp"),
         #(1, "genesis_prime/message/relayed_movement"),
+        #(1, "genesis_prime/shared/move_stamp"),
       ],
       "an import of a move module is found, and another module is not",
     ),

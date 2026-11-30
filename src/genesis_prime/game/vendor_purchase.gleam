@@ -81,7 +81,6 @@
 //// | the store changes nothing or refuses a place | 0x106 5, a warning, items and credits as before |
 //// | the connection ends while the store works | the store finishes or rolls back; the next login loads whichever |
 
-import genesis_prime/game/buyback.{type Buyback, Buyback}
 import genesis_prime/game/chat
 import genesis_prime/game/currency.{type Currencies}
 import genesis_prime/game/interaction
@@ -96,6 +95,7 @@ import genesis_prime/game/vendor_trade.{
 import genesis_prime/gap
 import genesis_prime/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/message/vendor_purchase.{type VendorPurchase} as vendor_purchase_message
+import genesis_prime/shared/buyback.{type Buyback, Buyback}
 import genesis_prime/shared/item_property
 import genesis_prime/shared/unit_facts.{type Facts, type OwnLife}
 import genesis_prime/store.{

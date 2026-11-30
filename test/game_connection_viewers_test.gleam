@@ -21,11 +21,8 @@ import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/connection/viewers
 import genesis_prime/game/held_changes
-import genesis_prime/game/held_state
-import genesis_prime/game/move_stamp
 import genesis_prime/game/objective.{SpawnedUnit}
 import genesis_prime/game/player_address.{PlayerAddress, Viewer}
-import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/link/exchange.{FromMap, FromStore, SentByPeer, TellMoved}
 import genesis_prime/map/message.{
@@ -71,10 +68,14 @@ import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
 import genesis_prime/server
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/faction_level
+import genesis_prime/shared/held_state
+import genesis_prime/shared/move_stamp
 import genesis_prime/shared/player_change
 import genesis_prime/shared/player_unit
+import genesis_prime/shared/shown
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_fields
@@ -90,7 +91,6 @@ import genesis_prime/table/id.{ClassId, Spell4EffectsId, Spell4Id}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_fight
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
 import genesis_prime/world_map/spawn_id.{SpawnId}
@@ -160,7 +160,7 @@ pub fn a_viewer_writes_a_0x262_only_for_a_unit_its_client_does_not_hold_and_a_0x
   let create_and_held_move = [0x0262, 0x0638]
   let remove = [0x0355]
   // A move of the sight the 0x262 has not come for is held, and the 0x262 of that sight
-  // writes it after itself (genesis_prime/game/move_stamp).
+  // writes it after itself (genesis_prime/shared/move_stamp).
   // Each sequence is what two senders can produce for one unit: the owner's
   // messages in the order it sent them, and the map's Gone after the owner's
   // end, anywhere among them. A player's removal is the map's PlayerUnseen, so each row
@@ -3538,7 +3538,7 @@ pub fn a_failed_write_while_a_viewer_takes_a_relayed_burst_ends_the_connection_a
 
 // ---- a player's move at its viewer: the sight number it is stamped with
 //
-// Expected values: the rule of genesis_prime/game/move_stamp (a viewer applies a move only
+// Expected values: the rule of genesis_prime/shared/move_stamp (a viewer applies a move only
 // for the generation it holds, drops an older one, holds a newer one until the map's notice
 // of its generation, and remembers a unit that left by the last generation that ended).
 // Each move is made by the mover's own rule from a copy that holds the viewer at the sight

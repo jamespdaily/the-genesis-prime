@@ -31,7 +31,6 @@ import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as c
 import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/game/held_changes
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
-import genesis_prime/game/player_state.{PlayerState}
 import genesis_prime/message/spell_cast_confirmed
 import genesis_prime/message/spell_started
 import genesis_prime/shared/activate
@@ -42,6 +41,7 @@ import genesis_prime/shared/heal_parts
 import genesis_prime/shared/lasting
 import genesis_prime/shared/lasts
 import genesis_prime/shared/player_change
+import genesis_prime/shared/player_state.{PlayerState}
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/proc_event
 import genesis_prime/shared/spell_plan.{type Plans, type Spell, Always, Spell}

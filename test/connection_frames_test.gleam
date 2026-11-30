@@ -10,7 +10,6 @@ import client_tables
 import creature_path_support as support
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection/frames
-import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place, Facing}
 import genesis_prime/message/float32
 import genesis_prime/message/item_visual.{ItemVisual}
@@ -39,6 +38,7 @@ import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_turn
 import genesis_prime/shared/look
+import genesis_prime/shared/player_life
 import genesis_prime/shared/unit_frame
 import genesis_prime/step.{Now}
 import genesis_prime/table/item_slot

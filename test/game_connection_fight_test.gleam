@@ -55,6 +55,7 @@ import genesis_prime/shared/creature_kind.{Kind}
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/creature_spawn
 import genesis_prime/shared/creature_turn
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/loadout
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news.{
@@ -70,7 +71,6 @@ import genesis_prime/table/id.{ClassId, Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/spell4_effects
 import genesis_prime/world_map/creature
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/spawn_id
 import genesis_prime/world_map/spawn_source

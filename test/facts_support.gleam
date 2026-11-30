@@ -2,7 +2,7 @@
 //// alive player at the place the connection tests' character is saved at.
 
 import game_connection_support
-import genesis_prime/game/shown.{type Picture}
+import genesis_prime/shared/shown.{type Picture}
 import genesis_prime/shared/unit_facts.{type Facts}
 import gleam/dict
 import player_life_support

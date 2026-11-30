@@ -76,6 +76,7 @@ import genesis_prime/message/quest_log as quest_message
 import genesis_prime/message/spell_cast_confirmed
 import genesis_prime/shared/creature_combat.{Hostile}
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/static_object.{StaticObject}
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{type ConnectionEvent, type Event, OwnEvent}
 import genesis_prime/store.{
@@ -85,7 +86,6 @@ import genesis_prime/store.{
 import genesis_prime/table/id.{Creature2Id, Item2Id}
 import genesis_prime/table/loader/store as store_tables
 import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
-import genesis_prime/world_map/static_object.{StaticObject}
 import gleam/list
 import gleam/option
 import gleam/set

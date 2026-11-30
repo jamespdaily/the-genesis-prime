@@ -27,10 +27,10 @@ import genesis_prime/game/start_place
 import genesis_prime/link/exchange.{type Request, TellChat}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/chat_channel
+import genesis_prime/shared/spawn
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, LogWarning, OwnEffect, Unwatch, Watch,
 }
-import genesis_prime/world_map/spawn
 import gleam/int
 import gleam/list
 import gleam/option.{type Option}

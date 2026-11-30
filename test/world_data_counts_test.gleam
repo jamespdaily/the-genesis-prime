@@ -91,20 +91,20 @@ import genesis_prime/game/target_group
 import genesis_prime/import_world_data
 import genesis_prime/readiness
 import genesis_prime/shared/activate
+import genesis_prime/shared/creature_faction
 import genesis_prime/shared/creature_unit_type
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/rating
+import genesis_prime/shared/spawn
+import genesis_prime/shared/static_object.{type StaticObject}
 import genesis_prime/step/runtime
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Creature2Id, Quest2Id, QuestObjectiveId}
 import genesis_prime/table/quest2
 import genesis_prime/table/quest_objective
 import genesis_prime/table/world
-import genesis_prime/world_map/creature_faction
 import genesis_prime/world_map/objective_spawn
-import genesis_prime/world_map/spawn
-import genesis_prime/world_map/static_object.{type StaticObject}
 import gleam/dict
 import gleam/erlang/process
 import gleam/int

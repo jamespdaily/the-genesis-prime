@@ -27,7 +27,7 @@
 //// - The client counts its slots as 2 plus the BaseCharacterSlots entitlement
 ////   (lua.CharacterSelection.OnLoadFromCharacter), so the list sends 0x097F (tier 1)
 ////   before 0x0968's entry (12, `character_slots` - 2) (opcode.0x97f, opcode.0x968).
-//// - A create is checked against the client's tables (genesis_prime/game/character_creation):
+//// - A create is checked against the client's tables (genesis_prime/shared/character_creation):
 ////   a failure refuses at once; else the store is asked (opcode.0xdc).
 //// - A delete asks the store, which deletes only a character of the account (opcode.0xe6).
 //// - A rename asks the store for a marked character of the account (opcode.0x14b).
@@ -39,8 +39,6 @@
 //// - Costumes and item colour sets stay unsent in the list; `gaps` lists them.
 
 import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/character_creation
-import genesis_prime/game/reward_property
 import genesis_prime/game/start_place
 import genesis_prime/game_settings
 import genesis_prime/gap
@@ -66,6 +64,8 @@ import genesis_prime/message/rename_character.{type RenameCharacter}
 import genesis_prime/message/rename_character_result.{RenameCharacterResult}
 import genesis_prime/message/rename_result.{type RenameResult}
 import genesis_prime/shared/appearance
+import genesis_prime/shared/character_creation
+import genesis_prime/shared/reward_property
 import genesis_prime/shared/worn_visual
 import genesis_prime/store.{
   type AccountId, type CharacterId, type ListedCharacter, NameStands,

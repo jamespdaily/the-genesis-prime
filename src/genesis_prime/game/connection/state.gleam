@@ -17,7 +17,6 @@ import genesis_prime/game/projector
 import genesis_prime/game/tutorial.{type Chain}
 import genesis_prime/game/vendor.{type Vendors}
 import genesis_prime/game/world_entry
-import genesis_prime/game/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/game_settings.{type GameSettings}
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/exchange.{type Request, AskStore, Asking, Done}
@@ -31,6 +30,7 @@ import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
 import genesis_prime/shared/unit_news
+import genesis_prime/shared/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/step.{
   type About, type ConnectionEffect, type Effect, type Now, type TimerId, About,
   CancelTimer, LogWarning, OwnEffect, StartTimer, TimerId, WatchId, Write,
@@ -81,7 +81,7 @@ pub type Settings {
     server_proxies: ServerProxies,
     /// The Tutorial row each WorldZone shows when a player lands in it or walks into
     /// it, from the content load (genesis_prime/content/zone_welcome), which the
-    /// client's zone reports send as 0x179 (genesis_prime/game/zone_welcome).
+    /// client's zone reports send as 0x179 (genesis_prime/shared/zone_welcome).
     zone_welcomes: ZoneWelcomes,
     /// The creatures that sell and what each sells, from the content load
     /// (genesis_prime/content/vendor), which a request to open a vendor's window is
@@ -89,7 +89,7 @@ pub type Settings {
     vendors: Vendors,
     /// The numbers the server chose, from the content load
     /// (genesis_prime/content/game_number), of which a player entering the world
-    /// reads its health regeneration (genesis_prime/game/player_life).
+    /// reads its health regeneration (genesis_prime/shared/player_life).
     numbers: GameNumbers,
     /// The loaded visibility prerequisites of each world, from the content load
     /// (genesis_prime/content/spawn `visibility`): the prerequisites the started

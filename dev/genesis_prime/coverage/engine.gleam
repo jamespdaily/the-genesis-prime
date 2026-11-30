@@ -506,7 +506,7 @@ fn spend_scaled_costs() -> EngineDeclaration {
 /// hold 18 where the unit type is 19, and the rows spawned as type 32
 /// (SimpleCollidable) hold 20 (`Creature2.CreationTypeEnum`, from the world
 /// database). So only the types whose two numbers agree are handled, those the
-/// server creates and sends (genesis_prime/world_map/static_object): 4, 8, 10,
+/// server creates and sends (genesis_prime/shared/static_object): 4, 8, 10,
 /// 11, 12, 13 and 14. Type 32's rows are counted under 20, which no rule
 /// names, so 20 stays unhandled until the client's own code pairs the two.
 fn unit_types() -> EngineDeclaration {

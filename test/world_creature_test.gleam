@@ -793,7 +793,7 @@ fn cast_news(message: Message) -> Result(String, Nil) {
 }
 
 /// The answer of a fighter the strike hit, as its connection's hit rule gives it
-/// (genesis_prime/game/player_life): one damage description for the special's damage effect
+/// (genesis_prime/shared/player_life): one damage description for the special's damage effect
 /// `spell4_effects_id`.
 fn hit_answer(
   key key: strike_tell.Key,

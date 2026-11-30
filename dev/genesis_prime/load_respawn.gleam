@@ -24,8 +24,8 @@ import genesis_prime/link/exchange.{
   SentByPeer, SentByPlayer, SentByTarget,
 }
 import genesis_prime/map/message.{type Notice} as map_message
+import genesis_prime/shared/static_object
 import genesis_prime/shared/unit_news.{type News, PeerNews}
-import genesis_prime/world_map/static_object
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

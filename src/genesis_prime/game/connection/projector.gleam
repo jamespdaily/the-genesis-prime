@@ -21,12 +21,12 @@
 
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/in_world_move
-import genesis_prime/game/player_life
 import genesis_prime/game/projector
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/link/exchange
 import genesis_prime/shared/activate.{type Link}
 import genesis_prime/shared/hit_radius
+import genesis_prime/shared/player_life
 import genesis_prime/step.{type Now}
 import genesis_prime/table/id.{type Creature2Id}
 import genesis_prime/unit/out.{type Out}

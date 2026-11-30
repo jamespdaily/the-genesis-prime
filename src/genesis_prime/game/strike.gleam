@@ -47,7 +47,7 @@
 //// ```
 ////
 //// - **Selection** reads the picture of the units the client shows
-////   (genesis_prime/game/shown) and the spell's area (genesis_prime/shared/spell_area): the
+////   (genesis_prime/shared/shown) and the spell's area (genesis_prime/shared/spell_area): the
 ////   phase's centre is the caster's place and facing, or, for a child cast on a struck
 ////   unit (Crush's 42297), that unit's shown place, and for a child cast on an ally
 ////   (Warden's 36660) the ally's place with no facing (`shown.strike_centre_of`); the primary target is added for an
@@ -154,9 +154,7 @@ import genesis_prime/game/cast/gate as cast_gate
 import genesis_prime/game/cast/state.{
   type GoAsked, type ProxyTickAsked, type Struck, type TickAsked,
 } as cast_state
-import genesis_prime/game/heal_split
 import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
-import genesis_prime/game/shown.{type Picture}
 import genesis_prime/game/start_place
 import genesis_prime/gap
 import genesis_prime/shared/area.{type Pose}
@@ -164,10 +162,12 @@ import genesis_prime/shared/crowd_control
 import genesis_prime/shared/damage
 import genesis_prime/shared/effect_kind
 import genesis_prime/shared/forced_move
+import genesis_prime/shared/heal_split
 import genesis_prime/shared/hit
 import genesis_prime/shared/player_faction.{type PlayerFaction}
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/rating.{type Formulas}
+import genesis_prime/shared/shown.{type Picture}
 import genesis_prime/shared/spell_area.{type Areas}
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell.{

@@ -1,5 +1,5 @@
 //// The start of a departures terminal's move on the game connection
-//// (genesis_prime/game/departures): the 0 ms timer the terminal's `Activated` started
+//// (genesis_prime/shared/departures): the 0 ms timer the terminal's `Activated` started
 //// fires after the cast's frames (0x7fe, 0x361) are carried out, and the player leaves
 //// the tutorial map and joins the landing's, as the Holocrypt's leave and join do
 //// (`connection/life.leaving_for_the_holocrypt`, `connection/world.joining_at`).
@@ -22,7 +22,7 @@
 ////   log, vendor buyback, items and currencies come with the earlier stay's character
 ////   (`world_entry.rejoining`).
 //// - **A timer that finds no departure does nothing** (the failure table of
-////   genesis_prime/game/departures): the player has camped or left the world, is dead, or
+////   genesis_prime/shared/departures): the player has camped or left the world, is dead, or
 ////   `departing` was cleared; the timer is dropped with no leave and no join.
 //// - **A connection that holds the player but is not standing in the world** (the wait for
 ////   the account's claim, with the character paused) starts the timer again after `retry_ms`,
@@ -30,8 +30,8 @@
 ////   comes while an ask is out waits in the mailbox until the answer (`ask_test`).
 
 import genesis_prime/character/message as character_message
-import genesis_prime/game/departures
-import genesis_prime/game/player_life
+import genesis_prime/shared/departures
+import genesis_prime/shared/player_life
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 import gleam/bool

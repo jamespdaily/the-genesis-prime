@@ -83,10 +83,10 @@ import genesis_prime/message/unit_target
 import genesis_prime/message/unit_threat
 import genesis_prime/message/world_message.{WorldMessage}
 import genesis_prime/shared/area.{Point}
+import genesis_prime/shared/static_object
 import genesis_prime/table/game_formula
 import genesis_prime/table/id.{GameFormulaId}
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/static_object
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}

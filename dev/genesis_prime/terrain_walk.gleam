@@ -28,10 +28,10 @@ import genesis_prime
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/content/terrain as content_terrain
 import genesis_prime/dev_database
+import genesis_prime/shared/spawn.{type Row}
 import genesis_prime/table/loader/server_table
 import genesis_prime/table/loader/store
 import genesis_prime/terrain.{type Ground}
-import genesis_prime/world_map/spawn.{type Row}
 import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/float

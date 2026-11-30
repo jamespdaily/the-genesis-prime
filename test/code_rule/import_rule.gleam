@@ -31,7 +31,7 @@
 //// level host      imports data platform shared link character unit map host messages of
 //// level root      imports data platform shared link character unit map host root messages of
 ////
-//// Enforced levels: data platform shared map
+//// Enforced levels: data platform shared link character unit map
 ////
 //// - data: client tables, content tables and readers of world data, and the
 ////   vocabulary a table row decodes into.
@@ -99,7 +99,15 @@ pub const list_path = "test/code_rule/levels.txt"
 
 /// The levels whose imports are checked. Every other level is read from the
 /// table but its imports are not checked.
-pub const enforced: List(Level) = [Data, Platform, Shared, Map]
+pub const enforced: List(Level) = [
+  Data,
+  Platform,
+  Shared,
+  Link,
+  Character,
+  Unit,
+  Map,
+]
 
 /// What one level may import: the levels whose modules it may import, and the
 /// levels whose message modules it may import.

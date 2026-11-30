@@ -3100,7 +3100,7 @@ pub fn unplanned_amps(tables tables: table_store.Tables) -> List(Unplanned) {
 
 /// The plan of each tier 2 to 9 spell of the planned abilities, by the Spell4 id of the tier's
 /// row (`spell_tier.spell4_id`, the client's `GetSpellIdForTier`). A player who holds a tier
-/// above 1 casts that tier's plan (genesis_prime/game/held_tier).
+/// above 1 casts that tier's plan (genesis_prime/shared/held_tier).
 pub type TierPlans =
   Dict(Spell4Id, Spell)
 
@@ -3173,7 +3173,7 @@ pub fn tier_plans(tables tables: table_store.Tables) -> TierPlans {
 
 /// The tier 2 to 9 spells of the planned abilities that the plans leave out, by the error that
 /// says what the server does not build (`refusal_of` leaves it out). A player who holds such a tier casts the
-/// best lower tier the plans hold (genesis_prime/game/held_tier).
+/// best lower tier the plans hold (genesis_prime/shared/held_tier).
 pub fn unplanned_tiers(tables tables: table_store.Tables) -> List(Unplanned) {
   table_store.derived(tables:, key: tier_plans_key).left_out
 }

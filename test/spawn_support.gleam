@@ -25,12 +25,15 @@ import genesis_prime/shared/area
 import genesis_prime/shared/creature_combat.{
   type Attack, Attack, Attackable, Combat, Hostile, Instant,
 }
+import genesis_prime/shared/creature_faction
 import genesis_prime/shared/creature_guard_spells
 import genesis_prime/shared/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature_special
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/hit.{Blow, Defence, Offence, Worked}
+import genesis_prime/shared/spawn.{type Row, Row}
+import genesis_prime/shared/static_object.{type StaticObject, StaticObject}
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/telegraph_entries
 import genesis_prime/shared/unit_fields
@@ -38,12 +41,9 @@ import genesis_prime/table/creature2
 import genesis_prime/table/id.{type UnitProperty2Id, Creature2Id, Spell4Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/terrain
-import genesis_prime/world_map/creature_faction
 import genesis_prime/world_map/game_number.{type GameNumbers, GameNumbers}
-import genesis_prime/world_map/spawn.{type Row, Row}
 import genesis_prime/world_map/spawn_id.{type SpawnId, LoadedSpawns, SpawnId}
 import genesis_prime/world_map/spawn_source.{Summoned}
-import genesis_prime/world_map/static_object.{type StaticObject, StaticObject}
 import gleam/dict
 import gleam/int
 import gleam/list

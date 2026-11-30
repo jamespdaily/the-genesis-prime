@@ -50,8 +50,8 @@
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/life_effect
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/player_life
 import genesis_prime/shared/item_property
+import genesis_prime/shared/player_life
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
 import genesis_prime/step.{type Now}

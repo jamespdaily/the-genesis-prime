@@ -19,7 +19,7 @@
 ////   its faction level toward that faction is Hostile or Neutral, 7 or less
 ////   (`0x1403ad540`, `Creature2.73464`), which the creature's own news carries for each
 ////   player faction (worked out when the content loads, since Faction2 is a content-only
-////   table, by genesis_prime/world_map/spawn). A Friendly creature, another player and the
+////   table, by genesis_prime/shared/spawn). A Friendly creature, another player and the
 ////   caster are never struck.
 //// - **A talkable unit** (`talkable`) is a creature or a static object: the client's
 ////   click on a unit checks its row, life, disposition and range and not its unit type,
@@ -40,17 +40,14 @@
 //// - **An ally** is another player of the picture whose disposition toward the caster is
 ////   Friendly (`GetUnitDispositionTo` 0x14045a950), alive and placed (`ally_candidates`): the
 ////   units an area that finds the caster's allies selects from. It carries the health it
-////   misses, its copy's maximum less its health (genesis_prime/game/player_state).
-//// - **Another player's unit** keeps what a press at it judges (genesis_prime/game/player_state):
+////   misses, its copy's maximum less its health (genesis_prime/shared/player_state).
+//// - **Another player's unit** keeps what a press at it judges (genesis_prime/shared/player_state):
 ////   its life, combat, crowd-control states and the place its last position command gave
 ////   (`with_player_at`), changed by the news the viewer takes; the creatures that face it
 ////   read that place's ground point.
 //// - **A creature's life** is the number of the map's watch it was started under,
 ////   which is part of its address (genesis_prime/step `Creature`).
 
-import genesis_prime/game/held_state.{type HeldState}
-import genesis_prime/game/player_life.{type Life}
-import genesis_prime/game/player_state.{type PlayerState, PlayerState}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group.{type Unit, Unit}
 import genesis_prime/message/crowd_control_state.{type CrowdControlState}
@@ -62,7 +59,10 @@ import genesis_prime/shared/creature_combat.{type Attackable, type Hostile}
 import genesis_prime/shared/creature_path.{type Path}
 import genesis_prime/shared/creature_turn.{type Face}
 import genesis_prime/shared/faction_level
+import genesis_prime/shared/held_state.{type HeldState}
 import genesis_prime/shared/player_faction.{type PlayerFaction, Dominion, Exile}
+import genesis_prime/shared/player_life.{type Life}
+import genesis_prime/shared/player_state.{type PlayerState, PlayerState}
 import genesis_prime/shared/prerequisite.{
   type FirstUnit, NonPlayer, OtherPlayer, TheChecker,
 }
@@ -82,11 +82,11 @@ import gleam/result
 /// A unit the client shows.
 pub type Shown {
   /// Another player's unit, which no area strikes, with what a press at it judges of it
-  /// (genesis_prime/game/player_state). Its place is where its last position command put
+  /// (genesis_prime/shared/player_state). Its place is where its last position command put
   /// it (none before one), whose ground point the yaw of a creature that faces it reads
   /// (`pose_of`).
   ShownPlayer(state: PlayerState)
-  /// A static object the map told of (genesis_prime/world_map/static_object),
+  /// A static object the map told of (genesis_prime/shared/static_object),
   /// which has no fight state, so no area strikes it. It holds what the
   /// client's range check of a right-click reads of it (`opcode.0x97.range`).
   ShownObject(

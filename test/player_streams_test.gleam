@@ -5,7 +5,7 @@
 ////   generation to the owner (`SeenBy`), the owner answers with one snapshot, the map relays
 ////   it, and the map tells the viewer the sight ended (`PlayerUnseen`). The owner's moves
 ////   are the one thing it tells a viewer itself, stamped with the generation
-////   (`genesis_prime/game/move_stamp`).
+////   (`genesis_prime/shared/move_stamp`).
 //// - The client's rules: a unit is created once and removed once and is told no frame before
 ////   its 0x262 or after its 0x355 (`opcode.0x262`, `opcode.0x355`); a cast the viewer was
 ////   told by its caster is ended by the caster's frames (`opcode.0x7fe`, `cast.target_node_end`).
@@ -14,7 +14,6 @@
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/client_connection
-import genesis_prime/game/move_stamp
 import genesis_prime/game/strike
 import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
@@ -22,6 +21,7 @@ import genesis_prime/message/movement_mode
 import genesis_prime/message/relayed_movement
 import genesis_prime/message/unit_create_player
 import genesis_prime/shared/effect_kind
+import genesis_prime/shared/move_stamp
 import genesis_prime/shared/player_change
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_casts.{EndsAt, HeldEffect}

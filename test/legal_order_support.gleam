@@ -36,13 +36,13 @@ import genesis_prime/message/unit_health
 import genesis_prime/message/unit_movement
 import genesis_prime/server
 import genesis_prime/shared/creature_spawn
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/strike_tell
 import genesis_prime/step.{
   type ConnectionEvent, type Event, type ServiceEvent, Connection, ConnectionId,
   Creature, OwnEffect, OwnEvent, Send, Told, Woken,
 }
 import genesis_prime/world_map/creature
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/map
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/unit_address

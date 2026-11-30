@@ -96,19 +96,19 @@ import genesis_prime/table/xp_per_level
 /// - ActionSlotPrereq, with Prerequisite: the level each action bar slot opens at
 ///   (genesis_prime/game/limited_action_set).
 /// - CharacterCreation: the row a create request names
-///   (genesis_prime/game/character_creation).
+///   (genesis_prime/shared/character_creation).
 /// - ChatChannel: the flags of each chat channel (genesis_prime/game/chat).
 /// - CharacterCustomization and CharacterCustomizationLabel: the rows and
 ///   labels of a character's look (genesis_prime/shared/appearance).
 /// - Creature2 with its ArcheType, Difficulty, DisplayGroupEntry, DisplayInfo,
 ///   OutfitGroupEntry, OverrideProperties, Resist and Tier, InstancePortal and
 ///   PathMission, and CreatureLevel: the creatures that stand and their values
-///   (genesis_prime/world_map/spawn).
+///   (genesis_prime/shared/spawn).
 /// - CommunicatorMessages, with Creature2 and Quest2: the calls that deliver a quest, which
 ///   decide whether a communicator turn-in is one the client could send
 ///   (genesis_prime/game/communicator).
 /// - Faction2 and Faction2Relationship: which creatures a player can attack
-///   (genesis_prime/world_map/spawn) and which receivers of a quest are Hostile to a
+///   (genesis_prime/shared/spawn) and which receivers of a quest are Hostile to a
 ///   player's faction (genesis_prime/shared/faction_level, genesis_prime/game/communicator).
 /// - CurrencyType: the cap of a currency other than credits and Renown
 ///   (genesis_prime/game/currency).
@@ -151,7 +151,7 @@ import genesis_prime/table/xp_per_level
 ///   shapes and damage effects (genesis_prime/shared/spell_area).
 /// - GameFormula and UnitProperty2: the hit rule's rating formulas and a player's
 ///   bases (genesis_prime/shared/rating); with CreatureLevel and the creature tables, a
-///   creature's defence (genesis_prime/world_map/spawn).
+///   creature's defence (genesis_prime/shared/spawn).
 /// - Prerequisite: the gate of a spell's resource gains and Proxies
 ///   (genesis_prime/shared/spell_plan) and the caster prerequisite of a creature attack's
 ///   damage effects, which the content load reads (genesis_prime/shared/creature_attack).
@@ -172,9 +172,9 @@ import genesis_prime/table/xp_per_level
 ///   prerequisite's progress condition reads (genesis_prime/shared/prerequisite).
 /// - Race: a player's hit radius (genesis_prime/shared/hit_radius).
 /// - RewardPropertyPremiumModifier: the bag and bank slots a premium tier gives
-///   (genesis_prime/game/reward_property).
+///   (genesis_prime/shared/reward_property).
 /// - World: the worlds a map can run in, each of which gets a term of its spawns
-///   (genesis_prime/world_map/spawn), and the worlds a `!go` may name
+///   (genesis_prime/shared/spawn), and the worlds a `!go` may name
 ///   (genesis_prime/game/dev_command).
 /// - WorldLocation2: the start places (genesis_prime/game/start_place).
 /// - WorldZone: the top zone of each zone (genesis_prime/shared/top_zone).
@@ -267,9 +267,9 @@ pub fn entries() -> List(store.Entry) {
 /// The entries only the content load reads (genesis_prime/content), listed apart
 /// from `entries` so that they are read beside the server's tables on the caller's
 /// heap and the server's tables hold only what its rules read:
-/// - Creature2OutfitInfo: the outfit of a spawn (genesis_prime/world_map/spawn).
+/// - Creature2OutfitInfo: the outfit of a spawn (genesis_prime/shared/spawn).
 /// - Tutorial: the category of each row a zone's welcome names
-///   (genesis_prime/game/zone_welcome).
+///   (genesis_prime/shared/zone_welcome).
 pub fn content_entries() -> List(store.Entry) {
   [
     creature2_outfit_info.entry(),
