@@ -11,6 +11,8 @@
 //// 'A' n ms  ask the directory (the request holds nothing, the answer holds
 ////           nothing), which has ms milliseconds; the commands after it wait for
 ////           the answer
+//// 'F' n id  write one frame (genesis_prime/connection/frame) of message id
+////           `id` whose body is n as 64 bits
 //// ```
 ////
 //// Each record the rule writes is nine bytes: a letter and a 64-bit number.
@@ -24,12 +26,13 @@
 //// takes an input it has no use for (a delivered message).
 
 import connection_rule_support
+import genesis_prime/connection/frame
 import genesis_prime/step.{
   type ConnectionEffect, type ConnectionInput, type ConnectionRule,
   type ConnectionStep, type Effect, Accepted, Answered, Ask, AskId, CancelTimer,
   Effects, EffectsThenAsk, Input, OwnEffect, OwnEvent, PeerClosed, Read,
   ReadFailed, Rule, Sessions, StartTimer, Stop, TimerFired, TimerId, Watch,
-  WatchEnded, WatchId, WriteFailed,
+  WatchEnded, WatchId, Write, WriteFailed,
 }
 import gleam/int
 import gleam/list
@@ -52,12 +55,19 @@ pub const refuse_command = 0x52
 
 pub const ask_command = 0x41
 
+pub const frame_command = 0x46
+
 /// The letters that start a record.
 pub const echoed = 0x65
 
 pub const timer_fired = 0x74
 
 pub const watch_ended = 0x77
+
+/// The bytes the rule writes for the command 'F' with `n` and message `id`.
+pub fn framed(id id: Int, n n: Int) -> BitArray {
+  frame.must_encode(message_id: id, body: <<n:64>>)
+}
 
 /// The text the rule logs when it refuses command `n`.
 pub fn refusal(n: Int) -> String {
@@ -155,6 +165,8 @@ fn command(
       OwnEffect(StartTimer(TimerId(n), milliseconds))
     _ if letter == cancel_command -> OwnEffect(CancelTimer(TimerId(n)))
     _ if letter == watch_command -> Watch(WatchId(n), Sessions)
+    _ if letter == frame_command ->
+      OwnEffect(Write(framed(id: milliseconds, n:)))
     _ -> panic as "the test sent a letter the replay rule has no command for"
   }
 }
