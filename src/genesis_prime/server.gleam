@@ -150,7 +150,8 @@ import genesis_prime/unit/exchange.{
   SentByChat, SentByFoe, SentByKill, SentByLine, SentByMap, SentByPeer,
   SentByPlayer, SentBySessions, SentByTarget, TellBroadcast, TellChat,
   TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
-  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
+  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
+  TellVisibilityChanged,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -427,7 +428,8 @@ fn directory(settings: Settings) -> Directory {
       | AskGame(TellBroadcast(..))
       | AskGame(TellSnapshot(..))
       | AskGame(TellLanding(..))
-      | AskGame(TellSay(..)) -> Error(Nil)
+      | AskGame(TellSay(..))
+      | AskGame(TellUnit(..)) -> Error(Nil)
     }
   }
 }
@@ -539,6 +541,7 @@ fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
     | AskGame(TellSnapshot(..))
     | AskGame(TellLanding(..))
     | AskGame(TellSay(..))
+    | AskGame(TellUnit(..))
     | AskStore(..)
     | AskHandOff(..)
     | AskSessions(..)
@@ -753,6 +756,8 @@ pub fn map_message(
     | map_message.NotSummoned(..), _
     | map_message.NotJoined(..), _
     | map_message.Left, _
+    | map_message.StartsUnit(..), _
+    | map_message.UnitFailedToStart(..), _
     | map_message.Seen(..), _
     | map_message.Unseen(..), _
     | map_message.Retire, _

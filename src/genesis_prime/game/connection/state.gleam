@@ -40,6 +40,7 @@ import genesis_prime/step.{
 import genesis_prime/store
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/exchange.{type Request}
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
@@ -709,7 +710,7 @@ pub fn saving(
           state: entered,
           rules: unit_rules(session:),
           now:,
-          input: unit_message.FromCharacter(message: pull),
+          input: unit_input.FromCharacter(message: pull),
         )
       let assert [out.ToCharacter(message: reported)] = answered
         as "a unit answers a pull with its report and nothing else"

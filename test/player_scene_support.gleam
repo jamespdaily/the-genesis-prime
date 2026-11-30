@@ -665,6 +665,7 @@ pub fn request_name(request request: exchange.Request) -> String {
       "TellVisibilityChanged"
     connection_exchange.AskGame(exchange.TellReleased(..)) -> "TellReleased"
     connection_exchange.AskGame(exchange.TellCreature(..)) -> "TellCreature"
+    connection_exchange.AskGame(exchange.TellUnit(..)) -> "TellUnit"
     connection_exchange.AskStore(..)
     | connection_exchange.AskHandOff(..)
     | connection_exchange.AskSessions(..)

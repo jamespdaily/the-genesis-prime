@@ -97,6 +97,8 @@ fn object_notices(
       | map_message.Joined(..)
       | map_message.NotJoined(..)
       | map_message.Left
+      | map_message.StartsUnit(..)
+      | map_message.UnitFailedToStart(..)
       | map_message.Summoned(..)
       | map_message.NotSummoned(..)
       | map_message.Seen(..)
@@ -218,6 +220,8 @@ pub fn objects_creatures_and_players_share_one_id_space_test() -> Nil {
           | map_message.Summoned(..)
           | map_message.NotSummoned(..)
           | map_message.Left
+          | map_message.StartsUnit(..)
+          | map_message.UnitFailedToStart(..)
           | map_message.Noticed(..)
           | map_message.Seen(..)
           | map_message.Unseen(..)

@@ -51,6 +51,7 @@ import genesis_prime/step.{
   OwnEvent, Send, Stop,
 }
 import genesis_prime/unit/entry
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
@@ -143,13 +144,13 @@ pub fn step(
       timer_fired(state:, now:, timer:)
     step.WatchEnded(watch:) ->
       case watch == map_watch, watch == character_watch {
-        True, _ -> taking(state:, now:, input: unit_message.MapEnded)
-        False, True -> taking(state:, now:, input: unit_message.CharacterEnded)
+        True, _ -> taking(state:, now:, input: unit_input.MapEnded)
+        False, True -> taking(state:, now:, input: unit_input.CharacterEnded)
         False, False ->
           panic as "a unit watches only its map and its character: a watch that ended is neither"
       }
     step.Stopping(..) -> {
-      let #(next, effects) = taking(state:, now:, input: unit_message.MapEnded)
+      let #(next, effects) = taking(state:, now:, input: unit_input.MapEnded)
       #(next, stopped(effects:))
     }
     OwnEvent(step.Asked(..))
@@ -198,7 +199,7 @@ fn timer_fired(
     False, _ ->
       case unit_timer.of(timer:) {
         Ok(family) ->
-          taking(state:, now:, input: unit_message.TimerFired(timer: family))
+          taking(state:, now:, input: unit_input.TimerFired(timer: family))
         Error(Nil) ->
           failing(
             state:,
@@ -224,7 +225,7 @@ fn failing(
 fn taking(
   state state: State,
   now now: Now,
-  input input: unit_message.Input,
+  input input: unit_input.Input,
 ) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
   let rules = state.settings.rules
   let #(unit, outs) = take.take(state: state.unit, rules:, now:, input:)
@@ -287,13 +288,16 @@ fn stopped(
 pub fn input_of(
   mail mail: Mail,
   address address: UnitAddress,
-) -> unit_message.Input {
+) -> unit_input.Input {
   case mail {
-    mail.LinkSent(message:) -> unit_message.FromLink(message:)
-    mail.ClientIntended(intent:) -> unit_message.Intended(intent:)
-    mail.CharacterSent(message:) -> unit_message.FromCharacter(message:)
-    mail.StaySent(sent:) -> unit_message.Sent(address:, sent:)
-    mail.TakenOut -> unit_message.Left
+    mail.FromHost(told: unit_message.FromLinkTold(message:)) ->
+      unit_input.FromLink(message:)
+    mail.FromHost(told: unit_message.IntentTold(intent:)) ->
+      unit_input.Intended(intent:)
+    mail.FromHost(told: unit_message.FromCharacterTold(message:)) ->
+      unit_input.FromCharacter(message:)
+    mail.StaySent(sent:) -> unit_input.Sent(address:, sent:)
+    mail.TakenOut -> unit_input.Left
   }
 }
 

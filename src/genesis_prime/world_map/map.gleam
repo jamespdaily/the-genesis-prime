@@ -862,6 +862,7 @@ pub opaque type State {
     released_objects: Set(SpawnId),
     run_spawns: Dict(SpawnId, Spawn),
     summoning: Dict(SpawnId, Summoning),
+    starting: Dict(WatchId, StartingJoin),
     next_run_only_id: SpawnId,
     next_unit_id: Int,
     next_address: Int,
@@ -992,6 +993,17 @@ type Summoning {
   Summoning(caller: CallerId, unit_id: Int)
 }
 
+/// A join whose unit is being started, held under the unit's watch until the start's outcome
+/// is the next input (`step.StartUnit`): the asker, the place the player joined at and the
+/// player, built and not yet in `players`. The player enters `players`, sees and is seen
+/// (`joined_with`) and the asker is answered `Joined` in the step that takes `UnitStarted`;
+/// a start that failed (`UnitNotStarted`) answers `UnitFailedToStart` and changes nothing else,
+/// since no other player was told anything. No input comes between the step that starts the unit
+/// and its outcome, so the map as the join left it is the map the outcome meets.
+type StartingJoin {
+  StartingJoin(caller: CallerId, place: Place, player: Player)
+}
+
 /// Whether a player's client has finished loading the world: a creature fights
 /// only a ready player.
 type Readiness {
@@ -1078,6 +1090,7 @@ pub fn new(settings: Settings) -> State {
     released_objects: set.new(),
     run_spawns: dict.new(),
     summoning: dict.new(),
+    starting: dict.new(),
     next_run_only_id: spawn_source.first_run_only_id,
     next_unit_id: 1,
     next_address: 1,
@@ -1102,8 +1115,10 @@ pub fn step(
     Stopping(..) -> #(state, Effects([Stop]))
     OwnEvent(step.CreatureNotStarted(watch:, reason:)) ->
       creature_not_started(state:, watch:, reason:)
-    OwnEvent(step.UnitNotStarted(..)) | OwnEvent(step.UnitStarted(..)) ->
-      panic as "the map starts no unit"
+    OwnEvent(step.UnitStarted(watch:)) ->
+      unit_started(state:, watch:, now_ms: input.now.monotonic_ms)
+    OwnEvent(step.UnitNotStarted(watch:, reason:)) ->
+      unit_not_started(state:, watch:, reason:)
     OwnEvent(ServiceTimerFired(timer:)) ->
       timer_fired(state:, timer:, now_ms: input.now.monotonic_ms)
     OwnEvent(Asked(
@@ -1936,6 +1951,35 @@ fn expired(
     | Ok(#(_, WaitingForRestart))
     | Ok(#(_, Failed))
     | Error(Nil) -> #(state, Effects([]))
+  }
+}
+
+/// The unit of a join is running and watched under `watch`: the player enters the map
+/// (`joined_with`), and the step ends with the answer `Joined`, then the pairs' sends and the
+/// objects' and spawns' sends, in the order a join makes them today, with no `Register` and no
+/// `Watch` of the connection (the unit's watch is open already).
+fn unit_started(
+  state state: State,
+  watch watch: WatchId,
+  now_ms _now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  case dict.get(state.starting, watch) {
+    Ok(StartingJoin(..)) | Error(Nil) ->
+      panic as "shape: a join's answer and sends are the step that takes the unit's start"
+  }
+}
+
+/// The unit of a join did not start: an error line naming the character and the supervisor's
+/// `reason`, the held join dropped, and the asker answered `UnitFailedToStart`. No viewer was told
+/// of the player and no player's sight changed, so nothing is removed.
+fn unit_not_started(
+  state state: State,
+  watch watch: WatchId,
+  reason _reason: String,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  case dict.get(state.starting, watch) {
+    Ok(StartingJoin(..)) | Error(Nil) ->
+      panic as "shape: a join whose unit did not start is answered UnitFailedToStart"
   }
 }
 

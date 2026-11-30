@@ -307,7 +307,9 @@ fn approaches_in_full(
       | map_message.NotJoined(..)
       | map_message.Summoned(..)
       | map_message.NotSummoned(..)
-      | map_message.Left -> Error(Nil)
+      | map_message.Left
+      | map_message.StartsUnit(..)
+      | map_message.UnitFailedToStart(..) -> Error(Nil)
     }
   })
 }

@@ -21,10 +21,9 @@
 //// - **`UnitStart` names the character** the unit is for (`CharacterAddress`), the one it takes
 ////   messages from, and each of the character's messages names it. `Applied` names the unit
 ////   (genesis_prime/character/message), which is the pair the stale-sender rows need.
-//// - **A message is typed by its sender**: `LinkMessage` is the link's, `CharacterMessage` the
-////   character's, and `Input` is everything the unit's rule takes, with what the map, the
-////   peers and the other players send (`Sent`), its timers and the two watches' ends. The
-////   character's outputs hold a `CharacterMessage`, so it cannot build a map notice.
+//// - **A message is typed by its sender**: `LinkMessage` is the link's and `CharacterMessage`
+////   the character's; `Input` (genesis_prime/unit/input) is everything the unit's rule takes.
+////   The character's outputs hold a `CharacterMessage`, so it cannot build a map notice.
 
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
@@ -34,9 +33,6 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/chat_tell.{type Said}
 import genesis_prime/shared/copy.{type Change, type Quests}
-import genesis_prime/step.{type TimerId}
-import genesis_prime/unit/exchange.{type StaySent}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 
 /// What the link sends the unit.
 pub type LinkMessage {
@@ -92,38 +88,14 @@ pub type CharacterMessage {
   Begin(from: CharacterAddress, block: List(Frame), quests: Quests)
 }
 
-/// One input of the unit's rule, by what sent it: the unit's taker (genesis_prime/unit/take)
-/// takes every one. A `Sent` input names the address it was sent to, and the unit drops one
-/// for an earlier unit of the connection.
-pub type Input {
-  FromLink(message: LinkMessage)
-  /// A message of the client the unit decides itself: movement, camp, the casts, the
-  /// activations, an item use, the choice at death, a replayed level, the innate and a dash
-  /// (`intent_unit.Intent`), which the host reads from the client's frame.
-  Intended(intent: intent_unit.Intent)
-  FromCharacter(message: CharacterMessage)
-  /// What the map or another unit sent it: the map's notices, the peers' news and moves, a
-  /// relayed line, a creature's fight and a strike's answer, another player's tell and a kill's
-  /// credit (`StaySent`).
-  Sent(address: UnitAddress, sent: StaySent)
-  /// One of the unit's timers fired.
-  TimerFired(timer: Timer)
-  /// The watch on the unit's map ended: the map's run is over.
-  MapEnded
-  /// The watch on the unit's character ended.
-  CharacterEnded
-  /// The map answered the character's leave: the unit has been taken out and takes nothing more
-  /// of the client; it tells the character it ended (`unit/stage` `Ended`).
-  Left
-}
-
-/// A timer of the unit, by the family that owns its id (`cast_state.owns`, `strike.owns`,
-/// `class_resource.owns`, `player_life.owns`, `departures.owns`), decoded once where the timer
-/// is taken.
-pub type Timer {
-  CastTimer(timer: TimerId)
-  StrikeTimer
-  ResourceTimer(timer: TimerId)
-  RegenerationTimer(timer: TimerId)
-  DeparturesTimer
+/// What the host tells the unit of its own player: the connection's rule makes the one tell
+/// (`exchange.TellUnit`) and the shell delivers it as the unit's mail
+/// (genesis_prime/unit/mail `FromHost`).
+pub type HostTold {
+  /// The link's: a client intent the character decides after the unit read the facts it needs.
+  FromLinkTold(message: LinkMessage)
+  /// The host's decoding of a client message the unit decides itself (`Input`'s `Intended`).
+  IntentTold(intent: intent_unit.Intent)
+  /// The character's, naming the character: the unit takes it only from the one it is attached to.
+  FromCharacterTold(message: CharacterMessage)
 }

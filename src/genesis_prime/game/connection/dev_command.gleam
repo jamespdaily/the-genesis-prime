@@ -95,6 +95,7 @@ import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
 import genesis_prime/table/id.{type Item2Id, CurrencyTypeId}
 import genesis_prime/unit/exchange.{type Request}
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import gleam/float
 import gleam/int
@@ -418,7 +419,7 @@ fn placed(
       connection_character.written(handled: connection_character.unit_input(
         session:,
         now:,
-        input: unit_message.FromCharacter(message: unit_message.Place(
+        input: unit_input.FromCharacter(message: unit_message.Place(
           from: unit.character,
           place:,
         )),

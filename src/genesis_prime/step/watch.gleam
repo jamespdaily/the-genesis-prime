@@ -160,6 +160,17 @@ pub fn sender_at(
   })
 }
 
+/// Whether an open watch names `address`, whether it found a process, found one it cannot tell,
+/// or is held to end. The connection shell counts a tell to a `Unit` address it holds such a
+/// watch on as a tell to a peer shell of its player (`script.dispatched`), and a tell to any other
+/// unit, a viewer's, as none: the host opens its watch on its own unit at `Joined`.
+pub fn names(
+  watches _watches: Watches(sender),
+  address _address: Address,
+) -> Bool {
+  panic as "shape: a watch keeps its address whether or not it found a process"
+}
+
 /// The watch of a target no process holds that was opened first and has not
 /// ended, which is forgotten, or `Error(Nil)` when none is held. The shell
 /// takes it as `WatchEnded` before it reads its mailbox.

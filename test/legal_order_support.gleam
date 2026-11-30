@@ -690,6 +690,8 @@ fn map_outgoing_name(message: map_message.Outgoing) -> String {
     | map_message.Summoned(..)
     | map_message.NotSummoned(..)
     | map_message.Left
+    | map_message.StartsUnit(..)
+    | map_message.UnitFailedToStart(..)
     | map_message.Seen(..)
     | map_message.Unseen(..)
     | map_message.Retire

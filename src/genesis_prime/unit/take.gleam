@@ -59,6 +59,7 @@ import genesis_prime/shared/gear
 import genesis_prime/step.{type Now, LogDebug}
 import genesis_prime/unit/entry
 import genesis_prime/unit/exchange
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
@@ -75,7 +76,7 @@ pub fn take(
   state state: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
-  input input: unit_message.Input,
+  input input: unit_input.Input,
 ) -> #(unit_state.State, List(Out)) {
   let #(next, outs) = decided(state:, rules:, now:, input:)
   failed(after: next, outs:)
@@ -109,29 +110,29 @@ fn decided(
   state state: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
-  input input: unit_message.Input,
+  input input: unit_input.Input,
 ) -> #(unit_state.State, List(Out)) {
   case input {
-    unit_message.FromLink(message: unit_message.Client(seq:, intent:)) ->
+    unit_input.FromLink(message: unit_message.Client(seq:, intent:)) ->
       while_alive(state:, then: fn() {
         forward.forwarded(entered: state, now:, seq:, intent:)
       })
-    unit_message.Intended(intent:) ->
+    unit_input.Intended(intent:) ->
       while_alive(state:, then: fn() { intended(state:, rules:, now:, intent:) })
-    unit_message.FromCharacter(message:) ->
+    unit_input.FromCharacter(message:) ->
       from_character(state:, rules:, now:, message:)
-    unit_message.Sent(address:, sent:) ->
+    unit_input.Sent(address:, sent:) ->
       while_alive(state:, then: fn() {
         unit_sent.taken(entered: state, rules:, now:, address:, sent:)
       })
-    unit_message.TimerFired(timer:) ->
+    unit_input.TimerFired(timer:) ->
       while_alive(state:, then: fn() {
         unit_timer.fired(entered: state, rules:, now:, timer:)
       })
-    unit_message.MapEnded -> finishing(state:, rules:, now:, end: MapEnd)
-    unit_message.CharacterEnded ->
+    unit_input.MapEnded -> finishing(state:, rules:, now:, end: MapEnd)
+    unit_input.CharacterEnded ->
       finishing(state:, rules:, now:, end: CharacterEnd)
-    unit_message.Left -> finishing(state:, rules:, now:, end: LeftByMap)
+    unit_input.Left -> finishing(state:, rules:, now:, end: LeftByMap)
   }
 }
 

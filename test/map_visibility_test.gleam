@@ -167,6 +167,8 @@ fn object_notices(
       | map_message.Joined(..)
       | map_message.NotJoined(..)
       | map_message.Left
+      | map_message.StartsUnit(..)
+      | map_message.UnitFailedToStart(..)
       | map_message.Summoned(..)
       | map_message.NotSummoned(..)
       | map_message.Seen(..)

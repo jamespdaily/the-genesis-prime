@@ -50,7 +50,7 @@ import genesis_prime/table/id.{
 }
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
-import genesis_prime/unit/message
+import genesis_prime/unit/input
 import genesis_prime/unit/out
 import genesis_prime/unit/readiness
 import genesis_prime/unit/start.{
@@ -279,27 +279,19 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
   let dashed = state.State(..entered, resources:)
   let owners = [
     // #(timer, family, reason)
-    #(
-      TimerId(1000),
-      Ok(message.CastTimer(timer: TimerId(1000))),
-      "a cast timer",
-    ),
-    #(
-      strike.strike_timer,
-      Ok(message.StrikeTimer),
-      "the strike rounds' deadline",
-    ),
+    #(TimerId(1000), Ok(input.CastTimer(timer: TimerId(1000))), "a cast timer"),
+    #(strike.strike_timer, Ok(input.StrikeTimer), "the strike rounds' deadline"),
     #(
       class_resource.dash_timer,
-      Ok(message.ResourceTimer(timer: class_resource.dash_timer)),
+      Ok(input.ResourceTimer(timer: class_resource.dash_timer)),
       "the dash energy's refill",
     ),
     #(
       TimerId(8),
-      Ok(message.RegenerationTimer(timer: TimerId(8))),
+      Ok(input.RegenerationTimer(timer: TimerId(8))),
       "the health regeneration",
     ),
-    #(departures.timer, Ok(message.DeparturesTimer), "the terminal's move"),
+    #(departures.timer, Ok(input.DeparturesTimer), "the terminal's move"),
     #(
       TimerId(999),
       Error(Nil),
@@ -316,7 +308,7 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     // #(unit, timer, expected outs, reason)
     #(
       dashed,
-      message.ResourceTimer(timer: class_resource.dash_timer),
+      input.ResourceTimer(timer: class_resource.dash_timer),
       [
         out.Write(frames.resource_frame(
           unit_id: entered.unit_id,
@@ -329,37 +321,32 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     ),
     #(
       dashed,
-      message.CastTimer(timer: TimerId(1000)),
+      input.CastTimer(timer: TimerId(1000)),
       [],
       "a cast timer of no cast the unit holds goes nowhere",
     ),
-    #(
-      dashed,
-      message.StrikeTimer,
-      [],
-      "no strike round is open, so none closes",
-    ),
+    #(dashed, input.StrikeTimer, [], "no strike round is open, so none closes"),
     #(
       state.State(..entered, life: player_life_support.alive()),
-      message.RegenerationTimer(timer: TimerId(8)),
+      input.RegenerationTimer(timer: TimerId(8)),
       [],
       "a unit at its maximum health has nothing to regenerate: the tick changes nothing",
     ),
     #(
       entered,
-      message.DeparturesTimer,
+      input.DeparturesTimer,
       [],
       "a unit with no landing kept has nowhere to go",
     ),
     #(
       state.State(..landed, life: player_life_support.dead()),
-      message.DeparturesTimer,
+      input.DeparturesTimer,
       [],
       "a dead unit does not leave: the landing is dropped",
     ),
     #(
       state.State(..landed, life: player_life_support.alive()),
-      message.DeparturesTimer,
+      input.DeparturesTimer,
       [
         out.ToCharacter(character_message.MapChange(
           from: entered.address,
@@ -391,7 +378,7 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
       entered: landed,
       rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
-      timer: message.DeparturesTimer,
+      timer: input.DeparturesTimer,
     )
   assert left.departing == None as "the landing is taken"
   // A health tick of the life's timer 8 writes the player's own 0x092F, tells its viewers the
@@ -408,7 +395,7 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
       entered: hurt,
       rules: world_entry_support.unit_rules(),
       now: world_entry_support.now(),
-      timer: message.RegenerationTimer(timer: TimerId(8)),
+      timer: input.RegenerationTimer(timer: TimerId(8)),
     )
   let assert [
     out.Write(frame),

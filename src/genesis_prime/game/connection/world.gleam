@@ -98,6 +98,7 @@ import genesis_prime/step.{
 import genesis_prime/store
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/start as unit_start
@@ -343,7 +344,7 @@ pub fn map_watch_ended(
       connection_character.unit_input(
         session:,
         now:,
-        input: unit_message.MapEnded,
+        input: unit_input.MapEnded,
       )
     InWorld(..), _ | NotPlaying, _ | Waiting(..), _ ->
       connection_state.end_for(
@@ -521,7 +522,7 @@ fn unit_ended(
           state: entered,
           rules: connection_state.unit_rules(session:),
           now:,
-          input: unit_message.Left,
+          input: unit_input.Left,
         )
       let #(message, carried) = case outs {
         [
@@ -685,7 +686,8 @@ pub fn entry_answered(
             told:,
           )
         Ok(world_entry.GearFault(text:))
-        | Ok(world_entry.ActionSlotFault(text:)) ->
+        | Ok(world_entry.ActionSlotFault(text:))
+        | Ok(world_entry.UnitNotStarted(text:)) ->
           connection_state.told(
             session:,
             now:,

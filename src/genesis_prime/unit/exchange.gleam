@@ -22,6 +22,7 @@ import genesis_prime/shared/strike_tell.{
 }
 import genesis_prime/shared/unit_news.{type PeerNews}
 import genesis_prime/table/id.{type PrerequisiteId}
+import genesis_prime/unit/message.{type HostTold}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
@@ -128,6 +129,12 @@ pub type GameAsk {
   /// (genesis_prime/world_map/map `TellCreature`), for the map to admit by the
   /// creature's state and the payload's kind and send the creature. Never asked.
   TellCreature(from: UnitAddress, unit_id: Int, life: Int, payload: Inbound)
+  /// What a `Tell` effect sends the unit of the connection's own player, which is a process
+  /// of its own: the link's, the character's or the decoded client message it takes
+  /// (genesis_prime/unit/message `HostTold`). The shell counts it as a tell to a peer of the
+  /// player (genesis_prime/connection/script `dispatched`), as it counts none of a tell to a
+  /// viewer's unit (`TellMove`). Never asked.
+  TellUnit(unit: UnitAddress, told: HostTold)
 }
 
 /// What a player's connection lands on the connection of another player, or answers it,

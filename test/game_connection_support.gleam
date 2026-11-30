@@ -1726,6 +1726,7 @@ pub fn mapped_logging(
     | connection_exchange.AskGame(exchange.TellSnapshot(..))
     | connection_exchange.AskGame(exchange.TellLanding(..))
     | connection_exchange.AskGame(exchange.TellSay(..))
+    | connection_exchange.AskGame(exchange.TellUnit(..))
     | AskGame(TellChat(..)) ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, or a tell, is none"
   }

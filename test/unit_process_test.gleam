@@ -100,11 +100,13 @@ fn begun() -> unit_process.State {
 
 fn begin() -> step.ServiceEvent(Mail, step.NoAnswer) {
   Told(
-    mail.CharacterSent(unit_message.Begin(
-      from: unit_take_support.the_character(),
-      block: [],
-      quests: unit_take_support.loaded_quests(),
-    )),
+    mail.FromHost(
+      unit_message.FromCharacterTold(unit_message.Begin(
+        from: unit_take_support.the_character(),
+        block: [],
+        quests: unit_take_support.loaded_quests(),
+      )),
+    ),
   )
 }
 
@@ -283,8 +285,12 @@ pub fn a_mail_from_a_character_that_is_not_attached_is_dropped_test() -> Nil {
     taken(
       state: begun(),
       event: Told(
-        mail.CharacterSent(
-          unit_message.Leave(from: character_address.CharacterAddress(play: 999)),
+        mail.FromHost(
+          unit_message.FromCharacterTold(
+            unit_message.Leave(from: character_address.CharacterAddress(
+              play: 999,
+            )),
+          ),
         ),
       ),
     )
@@ -310,11 +316,13 @@ pub fn a_unit_started_under_the_supervisor_joins_its_address_and_takes_a_message
 }
 
 fn begin_mail() -> Mail {
-  mail.CharacterSent(unit_message.Begin(
-    from: unit_take_support.the_character(),
-    block: [],
-    quests: unit_take_support.loaded_quests(),
-  ))
+  mail.FromHost(
+    unit_message.FromCharacterTold(unit_message.Begin(
+      from: unit_take_support.the_character(),
+      block: [],
+      quests: unit_take_support.loaded_quests(),
+    )),
+  )
 }
 
 pub fn a_message_to_an_address_no_unit_holds_reaches_no_process_test() -> Nil {
@@ -484,12 +492,14 @@ pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_
     taken(
       state: begun(),
       event: Told(
-        mail.CharacterSent(
-          unit_message.Copy(
-            from: unit_take_support.the_character(),
-            revision:,
-            change:,
-            before: [],
+        mail.FromHost(
+          unit_message.FromCharacterTold(
+            unit_message.Copy(
+              from: unit_take_support.the_character(),
+              revision:,
+              change:,
+              before: [],
+            ),
           ),
         ),
       ),
@@ -633,10 +643,12 @@ pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_
     taken(
       state: started,
       event: Told(
-        mail.CharacterSent(unit_message.Release(
-          from: unit_take_support.the_character(),
-          unit_id: 3,
-        )),
+        mail.FromHost(
+          unit_message.FromCharacterTold(unit_message.Release(
+            from: unit_take_support.the_character(),
+            unit_id: 3,
+          )),
+        ),
       ),
     )
   let address = launch().placement.address

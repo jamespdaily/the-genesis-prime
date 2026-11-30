@@ -61,6 +61,7 @@ import genesis_prime/shared/chat_tell
 import genesis_prime/shared/place_save
 import genesis_prime/step.{type Now, type WatchId, OwnEffect, StartTimer}
 import genesis_prime/unit/exchange.{type Handled}
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
@@ -83,7 +84,7 @@ pub fn client(
           state: entered,
           rules: connection_state.unit_rules(session:),
           now:,
-          input: unit_message.FromLink(message:),
+          input: unit_input.FromLink(message:),
         )
       delivering(
         session: connection_state.with_entered(session:, change: fn(_) { unit }),
@@ -126,7 +127,7 @@ pub fn unit_taken(
 pub fn unit_input(
   session session: Session,
   now now: Now,
-  input input: unit_message.Input,
+  input input: unit_input.Input,
 ) -> Handled(Session) {
   unit_taken(session:, now:, leaf: fn(entered, rules) {
     unit_port.take(state: entered, rules:, now:, input:)
@@ -841,7 +842,7 @@ fn to_unit(
           state: entered,
           rules: connection_state.unit_rules(session:),
           now:,
-          input: unit_message.FromCharacter(message:),
+          input: unit_input.FromCharacter(message:),
         )
       let #(session, linked) =
         link_told_of_entry(session:, now:, entered: unit, message:)

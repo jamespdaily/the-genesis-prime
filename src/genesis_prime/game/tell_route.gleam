@@ -12,7 +12,8 @@ import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun, Change,
   Event, ForUnit, SentByChat, SentByMove, Strike, TellBroadcast, TellChat,
   TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
-  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
+  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
+  TellVisibilityChanged,
 }
 
 /// The message a connection takes a `Tell` effect's request as, told to the address `to`,
@@ -38,6 +39,7 @@ pub fn told_to_a_connection(
     | AskGame(TellSnapshot(..)), _
     | AskGame(TellLanding(..)), _
     | AskGame(TellSay(..)), _
+    | AskGame(TellUnit(..)), _
     | AskStore(..), _
     | AskHandOff(..), _
     | AskSessions(..), _

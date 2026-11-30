@@ -21,7 +21,7 @@ import genesis_prime/game/cast/state as cast_state
 import genesis_prime/shared/unit_carried
 import genesis_prime/shared/unit_facts
 import genesis_prime/step.{type Now}
-import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/stage
@@ -42,7 +42,7 @@ pub fn take(
   state state: Unit,
   rules rules: UnitRules,
   now now: Now,
-  input input: unit_message.Input,
+  input input: unit_input.Input,
 ) -> #(Unit, List(Out)) {
   let #(next, outs) = unit_take.take(state:, rules:, now:, input:)
   case state.stage, next.stage, list.any(outs, with_a_last_message) {

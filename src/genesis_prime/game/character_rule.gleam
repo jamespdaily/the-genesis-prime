@@ -730,6 +730,8 @@ fn read_map(
         map_message.Joined(..)
         | map_message.NotJoined(..)
         | map_message.Left
+        | map_message.StartsUnit(..)
+        | map_message.UnitFailedToStart(..)
         | map_message.Seen(..)
         | map_message.Unseen(..)
         | map_message.Relayed(..)

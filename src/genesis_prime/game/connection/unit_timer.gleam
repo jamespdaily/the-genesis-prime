@@ -26,7 +26,7 @@ import genesis_prime/game/strike
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/departures
 import genesis_prime/step.{type Now, type TimerId}
-import genesis_prime/unit/message.{type Timer}
+import genesis_prime/unit/input.{type Timer}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
@@ -41,11 +41,11 @@ pub fn of(timer timer: TimerId) -> Result(Timer, Nil) {
     player_life.owns(timer:),
     departures.owns(timer:)
   {
-    True, _, _, _, _ -> Ok(message.CastTimer(timer:))
-    False, True, _, _, _ -> Ok(message.StrikeTimer)
-    False, False, True, _, _ -> Ok(message.ResourceTimer(timer:))
-    False, False, False, True, _ -> Ok(message.RegenerationTimer(timer:))
-    False, False, False, False, True -> Ok(message.DeparturesTimer)
+    True, _, _, _, _ -> Ok(input.CastTimer(timer:))
+    False, True, _, _, _ -> Ok(input.StrikeTimer)
+    False, False, True, _, _ -> Ok(input.ResourceTimer(timer:))
+    False, False, False, True, _ -> Ok(input.RegenerationTimer(timer:))
+    False, False, False, False, True -> Ok(input.DeparturesTimer)
     False, False, False, False, False -> Error(Nil)
   }
 }
@@ -61,17 +61,17 @@ pub fn fired(
   timer timer: Timer,
 ) -> #(unit_state.State, List(Out)) {
   case timer {
-    message.CastTimer(timer:) ->
+    input.CastTimer(timer:) ->
       connection_casting.cast_due(entered:, rules:, now:, timer:)
-    message.StrikeTimer -> connection_casting.strike_due(entered:, rules:, now:)
-    message.ResourceTimer(timer:) -> {
+    input.StrikeTimer -> connection_casting.strike_due(entered:, rules:, now:)
+    input.ResourceTimer(timer:) -> {
       let #(entered, written) =
         connection_resource.timer_fired(entered:, timer:)
       let #(entered, fired) = connection_casting.raised(entered:, rules:, now:)
       #(entered, list.append(written, fired))
     }
-    message.RegenerationTimer(timer:) ->
+    input.RegenerationTimer(timer:) ->
       connection_life.regeneration_due(entered:, rules:, now:, timer:)
-    message.DeparturesTimer -> connection_departures.due(entered:)
+    input.DeparturesTimer -> connection_departures.due(entered:)
   }
 }

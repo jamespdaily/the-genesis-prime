@@ -483,7 +483,9 @@ pub fn said(message: map_message.Outgoing) -> String {
     | map_message.NotJoined(..)
     | map_message.Summoned(..)
     | map_message.NotSummoned(..)
-    | map_message.Left -> "an answer"
+    | map_message.Left
+    | map_message.StartsUnit(..)
+    | map_message.UnitFailedToStart(..) -> "an answer"
   }
 }
 
@@ -728,6 +730,8 @@ pub fn joined_unit_id(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
         | map_message.Summoned(..)
         | map_message.NotSummoned(..)
         | map_message.Left
+        | map_message.StartsUnit(..)
+        | map_message.UnitFailedToStart(..)
         | map_message.Noticed(..)
         | map_message.Seen(..)
         | map_message.Unseen(..)

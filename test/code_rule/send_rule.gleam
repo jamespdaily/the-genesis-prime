@@ -15,7 +15,8 @@
 ////   own in its kind function, and an `Inbound` arm's source check is its row's.
 //// - `Audience`: no file of `src` names an audience; the map's relation says who is told.
 //// - `ConnectionTells`: a `Tell` to a `step.Connection(...)` or `step.Unit(...)` address
-////   tells nothing but a move or a chat tell between characters.
+////   tells nothing but a move, a chat tell between characters or the host's tell to its own
+////   player's unit (`TellUnit`).
 //// - `CreatureSends`, `CreatureWatch`: a creature's `Send` names a `Map(...)` and its one
 ////   `Watch` is the run's.
 //// - `CreatureTold`, `RegistryTold`: a creature hears of a player from its map alone, and
@@ -46,7 +47,7 @@ pub type Rule {
   RelayTable(types: SourceFile)
   /// A line that says `audience`, in any case.
   Audience
-  /// A `Tell` to a connection or unit address of anything but a move or a chat tell.
+  /// A `Tell` to a connection or unit address of anything but a move, a chat tell or a `TellUnit`.
   ConnectionTells
   /// A creature's `Send` whose `to:` is no `Map(...)` address.
   CreatureSends
@@ -531,7 +532,9 @@ fn tells_to_a_connection(
 
 fn connection_tells(file file: SourceFile) -> List(#(Int, String)) {
   tells_to_a_connection(file:)
-  |> list.filter(fn(told) { told.1 != "TellMove" && told.1 != "TellChat" })
+  |> list.filter(fn(told) {
+    told.1 != "TellMove" && told.1 != "TellChat" && told.1 != "TellUnit"
+  })
   |> list.map(fn(told) { #(told.0, "") })
 }
 

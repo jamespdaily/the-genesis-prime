@@ -79,7 +79,7 @@ import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, ForUnit, SentByChat,
   SentBySessions,
 }
-import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/input as unit_input
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/list
@@ -637,7 +637,7 @@ fn world_unit_message(
       connection_character.unit_input(
         session:,
         now:,
-        input: unit_message.Intended(intent:),
+        input: unit_input.Intended(intent:),
       )
   }
 }
@@ -800,7 +800,7 @@ fn unit_sent(
   connection_character.unit_input(
     session:,
     now:,
-    input: unit_message.Sent(address:, sent:),
+    input: unit_input.Sent(address:, sent:),
   )
 }
 
@@ -882,7 +882,7 @@ fn other_timer_fired(
       connection_character.unit_input(
         session:,
         now:,
-        input: unit_message.TimerFired(timer: owned),
+        input: unit_input.TimerFired(timer: owned),
       )
   }
 }

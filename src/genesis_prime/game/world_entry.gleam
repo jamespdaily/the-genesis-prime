@@ -453,6 +453,10 @@ pub type Joined {
   /// the load never gives: no unit of it is made, the connection is ended and the text,
   /// which names the row, is logged as an error.
   ActionSlotFault(text: String)
+  /// The unit of the join did not start (`map_message.UnitFailedToStart`): the connection is
+  /// ended with an error and the text, which names the supervisor's reason, is logged as one. It
+  /// is the server's failure, so the play is not refused as for `NotInTheWorld`.
+  UnitNotStarted(text: String)
 }
 
 /// The frames among an entry's effects, in order.
@@ -1096,7 +1100,15 @@ pub fn joined(
             ),
           ))
         }
+        map_message.UnitFailedToStart(reason:) ->
+          Ok(UnitNotStarted(
+            text: "the unit of character "
+            <> int.to_string(store.character_id_number(character.character_id))
+            <> " did not start: "
+            <> reason,
+          ))
         map_message.Left
+        | map_message.StartsUnit(..)
         | map_message.Summoned(..)
         | map_message.NotSummoned(..)
         | map_message.Noticed(..)
