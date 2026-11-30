@@ -134,7 +134,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     == game_client.world_entry_ids
     as "the order the client needs: 0xAD first; 0x262 before 0x19B; 0x19B before 0x6BC, 0x636 and 0x61 (the client drops 0x6BC until 0x19B has set the player, opcode.0x6bc); 0xF1 after 0xAD (opcode.0xad, opcode.0x19b, opcode.0x6bc, opcode.0x636, opcode.0x61, opcode.0xf1)"
   let after_the_burst =
-    list.filter(list.drop(support.effects_of(taken), 7), fn(effect) {
+    list.filter(support.effects_of(taken), fn(effect) {
       case effect {
         OwnEffect(step.Write(..)) -> False
         // The entry's passive cast tells the map each cast's news; the map relays it to the
@@ -164,7 +164,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       OwnEffect(StartTimer(TimerId(2), 60_000)),
       OwnEffect(StartTimer(TimerId(10), 48_800_000)),
     ]
-    as "the connection watches the run of the map that holds its player, after the burst, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry"
+    as "the connection watches the run of the map that holds its player before the unit's start tells the map anything, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry"
   assert support.asked(taken) == None
   assert !support.stops(taken)
 }
