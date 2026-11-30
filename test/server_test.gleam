@@ -164,8 +164,6 @@ pub fn the_hand_off_sessions_and_the_world_take_each_inputs_time_from_the_trees_
   let time = driven_time.new()
   let started = login_support.start(time:)
   let settings = started.settings
-  let assert Ok(writers) = process.named(settings.writers)
-    as "the writer supervisor is registered"
   let assert Ok(hand_off) = process.named(settings.hand_off)
     as "the hand-off is registered"
   let assert Ok(sessions) = process.named(settings.sessions)
