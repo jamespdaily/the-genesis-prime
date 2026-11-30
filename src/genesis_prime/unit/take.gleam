@@ -1,18 +1,339 @@
-//// The unit's taker: the one function that decides every input of the unit.
+//// The unit's taker: the one function that decides every input of the unit (the Design of #1483,
+//// 4.2 and 4.2a), by what it is, the stage the unit is in and who sent it. The host carries the
+//// outs it returns; it decides nothing.
+////
+//// ```
+//// Input ─▶ take(state, rules, now, paused) ─▶ #(state, List(Out))
+////            │ Ended: a client message, a send and a timer are dropped
+////            │ Entering: what the leaf writes is held for `begin` (`entry.holding`)
+////            │ a character's message: its `from` is the attached character, or it is dropped
+////            ▼
+////          the leaf of its kind (movement, casting, copy, report, leave, entry, unit_sent, unit_timer)
+//// ```
+////
+//// - **A client message of the unit** (`Intended`) is the leaf of its intent; a camp's
+////   finish writes its frames, then tells the character to save with the camp to follow.
+//// - **A character's message** is taken only from the character the unit is attached to
+////   (`unit/state` `character`); `Begin` checks it itself (`unit/entry` `begin`).
+//// - **A report is answered in every stage**, an `Ended` unit's too: the camp's pull sends the
+////   leave and then the pull of the report, and saves the report it gets.
+//// - **`Left`, `MapEnded` and `CharacterEnded` end the unit**: `Left` tells the character
+////   `UnitEnded`, `MapEnded` gives the last report, `CharacterEnded` gives nothing.
+//// - **A copy the unit cannot take** ends the connection with the client told reason 8
+////   (`Out.End` with a notice); the host undoes the character's step as it ends.
+//// - **A copy of the attached character that is not above the held revision** is a panic, as
+////   the senders never make one (`connection/copy` `applied`); another character's is dropped
+////   before its revision is read.
+//// - **`paused`** is the one fact the unit cannot know: the connection holds it.
 
-import genesis_prime/step.{type Now}
-import genesis_prime/unit/message
+import genesis_prime/character/message as character_message
+import genesis_prime/connection/exchange as connection_exchange
+import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/camp
+import genesis_prime/game/connection/casting as connection_casting
+import genesis_prime/game/connection/copy as connection_copy
+import genesis_prime/game/connection/dash as connection_dash
+import genesis_prime/game/connection/forward
+import genesis_prime/game/connection/leave as connection_leave
+import genesis_prime/game/connection/level_up as connection_level_up
+import genesis_prime/game/connection/life as connection_life
+import genesis_prime/game/connection/movement as connection_movement
+import genesis_prime/game/connection/report as connection_report
+import genesis_prime/game/connection/unit_sent
+import genesis_prime/game/connection/unit_timer
+import genesis_prime/game/innate_choice
+import genesis_prime/game/intent/unit as intent_unit
+import genesis_prime/message/disconnect_reason.{LostUserServer}
+import genesis_prime/shared/after_save
+import genesis_prime/shared/character_address.{type CharacterAddress}
+import genesis_prime/shared/copy
+import genesis_prime/shared/gear
+import genesis_prime/step.{type Now, LogDebug}
+import genesis_prime/unit/entry
+import genesis_prime/unit/exchange
+import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/stage.{Ended, Entered, Entering}
 import genesis_prime/unit/state as unit_state
+import gleam/bool
+import gleam/list
+import gleam/option.{None, Some}
 
 /// The unit after `input`, and what it does, in order.
 pub fn take(
-  state _state: unit_state.State,
-  rules _rules: UnitRules,
-  now _now: Now,
-  paused _paused: Bool,
-  input _input: message.Input,
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  paused paused: Bool,
+  input input: unit_message.Input,
 ) -> #(unit_state.State, List(Out)) {
-  panic as "the unit's taker is not written"
+  case input {
+    unit_message.FromLink(message: unit_message.Client(seq:, intent:)) ->
+      while_alive(state:, then: fn() {
+        forward.forwarded(entered: state, now:, seq:, intent:)
+      })
+    unit_message.Intended(intent:) ->
+      while_alive(state:, then: fn() { intended(state:, rules:, now:, intent:) })
+    unit_message.FromCharacter(message:) ->
+      from_character(state:, rules:, now:, message:)
+    unit_message.Sent(address:, sent:) ->
+      while_alive(state:, then: fn() {
+        unit_sent.taken(entered: state, rules:, now:, address:, sent:)
+      })
+    unit_message.TimerFired(timer:) ->
+      while_alive(state:, then: fn() {
+        unit_timer.fired(entered: state, rules:, now:, timer:, paused:)
+      })
+    unit_message.MapEnded ->
+      ending(state:, taken: connection_report.map_ended(entered: state))
+    unit_message.CharacterEnded -> ending(state:, taken: #(state, []))
+    unit_message.Left ->
+      ending(
+        state:,
+        taken: #(state, [
+          out.ToCharacter(message: character_message.UnitEnded(
+            from: state.address,
+          )),
+        ]),
+      )
+  }
+}
+
+/// What the unit does with a message of the character: dropped when it is not from the attached
+/// character, else the leaf of its kind.
+fn from_character(
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  message message: unit_message.CharacterMessage,
+) -> #(unit_state.State, List(Out)) {
+  case message {
+    unit_message.Copy(from:, revision:, change:, before:) ->
+      attached(state:, from:, then: fn() {
+        holding(taken: copied(state:, rules:, now:, revision:, change:, before:))
+      })
+    unit_message.ReportNow(from:, request:) ->
+      attached(state:, from:, then: fn() {
+        connection_report.pulled(entered: state, request:)
+      })
+    unit_message.Release(from:, unit_id:) ->
+      attached(state:, from:, then: fn() {
+        #(state, [
+          out.TellMap(
+            request: connection_exchange.AskGame(exchange.TellReleased(unit_id:)),
+          ),
+        ])
+      })
+    unit_message.Say(from:, said:) ->
+      attached(state:, from:, then: fn() {
+        #(state, [
+          out.TellMap(
+            request: connection_exchange.AskGame(exchange.TellSay(
+              unit: state.address,
+              said:,
+            )),
+          ),
+        ])
+      })
+    unit_message.Leave(from:) ->
+      attached(state:, from:, then: fn() {
+        ending(
+          state:,
+          taken: connection_leave.left(entered: state, rules:, now:),
+        )
+      })
+    unit_message.Begin(from:, block:) ->
+      entry.begin(state:, from:, block:, rules:, now:)
+  }
+}
+
+/// What the unit does with a message of the client's it decides itself.
+fn intended(
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  intent intent: intent_unit.Intent,
+) -> #(unit_state.State, List(Out)) {
+  case intent {
+    intent_unit.Moving(movement:) -> {
+      let #(moved, outs) =
+        connection_movement.take(entered: state, rules:, now:, movement:)
+      let #(raised, procs) =
+        connection_casting.moved(
+          entered: moved,
+          rules:,
+          now:,
+          from: state.movement,
+        )
+      #(raised, list.append(outs, procs))
+    }
+    intent_unit.Camping(camp:) -> camped(state:, rules:, asked: camp)
+    intent_unit.Casting(cast:) ->
+      connection_casting.cast_message(entered: state, rules:, now:, asked: cast)
+    intent_unit.Activating(press:) ->
+      connection_casting.activate_message(entered: state, rules:, now:, press:)
+    intent_unit.ShortcutPressed(press:) ->
+      connection_casting.shortcut_message(entered: state, rules:, now:, press:)
+    intent_unit.UnitActivated(activation:) ->
+      connection_casting.activate_unit_message(
+        entered: state,
+        rules:,
+        now:,
+        activation:,
+        use_targets: rules.use_targets(state.copies.quests.view),
+      )
+    intent_unit.ItemUsed(request:) ->
+      connection_casting.item_use_message(
+        entered: state,
+        rules:,
+        now:,
+        press: request,
+      )
+    intent_unit.ResurrectionChosen(choice:) ->
+      connection_life.life_message(entered: state, rules:, now:, chosen: choice)
+    intent_unit.LevelReplayed(asked:) ->
+      connection_level_up.take_message(entered: state, rules:, now:, asked:)
+    intent_unit.InnateChosen(chosen:) ->
+      case innate_choice.take(innate: state.loadout.innate, chosen:) {
+        Ok(effects) -> #(
+          state,
+          list.map(effects, fn(effect) {
+            let innate_choice.Log(level:, text:) = effect
+            out.Log(level:, text:)
+          }),
+        )
+        Error(refusal) -> #(state, [
+          out.End(text: innate_choice.describe(refusal:), notice: None),
+        ])
+      }
+    intent_unit.Dashing(kind:, direction:) ->
+      connection_dash.take_message(entered: state, rules:, kind:, direction:)
+  }
+}
+
+/// What a camp message does: the camp is kept, a request is answered with the setting's
+/// countdown, a finish writes its frames and tells the character to save the place and take
+/// the camp on to the map's leave, and a finish with no camp ends the connection.
+fn camped(
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  asked asked: intent_unit.Camp,
+) -> #(unit_state.State, List(Out)) {
+  case
+    camp.take(camp: state.camp, asked:, countdown_ms: rules.camp_countdown_ms)
+  {
+    Ok(#(running, effects)) -> #(
+      unit_state.State(..state, camp: running),
+      list.map(effects, fn(effect) {
+        case effect {
+          camp.Write(frame:) -> out.Write(frame:)
+          camp.LeaveWorld ->
+            out.ToCharacter(message: character_message.Save(
+              then: after_save.Camped,
+            ))
+        }
+      }),
+    )
+    Error(refusal) -> #(state, [
+      out.End(text: camp.describe(refusal), notice: None),
+    ])
+  }
+}
+
+/// The copy of the character's value: applied above the revision held, then the standing spells
+/// it changes, then the answer to the character; a copy the unit cannot take ends the connection
+/// with reason 8.
+fn copied(
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  revision revision: Int,
+  change change: copy.Change,
+  before before: List(Frame),
+) -> #(unit_state.State, List(Out)) {
+  case
+    connection_copy.applied(
+      entered: state,
+      rules:,
+      now:,
+      revision:,
+      change:,
+      before:,
+    )
+  {
+    Error(error) -> #(state, [
+      out.End(text: gear.describe(error:), notice: Some(LostUserServer)),
+    ])
+    Ok(done) -> {
+      let #(unit, standing) = case done.standing {
+        True ->
+          connection_casting.standing_changed(entered: done.state, rules:, now:)
+        False -> #(done.state, [])
+      }
+      #(
+        unit,
+        list.flatten([
+          done.outs,
+          standing,
+          [
+            out.ToCharacter(message: character_message.Applied(
+              from: state.address,
+              kind: copy.kind_of(change:),
+              revision:,
+            )),
+          ],
+        ]),
+      )
+    }
+  }
+}
+
+/// What the unit does with `then` while it is not ended: a client message, a send and a timer of
+/// an ended unit are dropped.
+fn while_alive(
+  state state: unit_state.State,
+  then then: fn() -> #(unit_state.State, List(Out)),
+) -> #(unit_state.State, List(Out)) {
+  case state.stage {
+    Ended -> #(state, [
+      out.Log(
+        level: LogDebug,
+        text: "an input for a unit that has ended is dropped",
+      ),
+    ])
+    Entering(..) | Entered -> holding(taken: then())
+  }
+}
+
+/// What the unit does with `then` when `from` is the character it is attached to; a message of
+/// any other character is dropped.
+fn attached(
+  state state: unit_state.State,
+  from from: CharacterAddress,
+  then then: fn() -> #(unit_state.State, List(Out)),
+) -> #(unit_state.State, List(Out)) {
+  use <- bool.lazy_guard(when: from == state.character, return: then)
+  #(state, [
+    out.Log(
+      level: LogDebug,
+      text: "a message from a character the unit is not attached to is dropped",
+    ),
+  ])
+}
+
+/// What a leaf of the unit made while the unit is `Entering`: its writes wait for the burst.
+fn holding(
+  taken taken: #(unit_state.State, List(Out)),
+) -> #(unit_state.State, List(Out)) {
+  entry.holding(state: taken.0, outs: taken.1)
+}
+
+/// What a leaf made, and the unit ended: the writes it held are dropped with it.
+fn ending(
+  state _state: unit_state.State,
+  taken taken: #(unit_state.State, List(Out)),
+) -> #(unit_state.State, List(Out)) {
+  let #(held, outs) = holding(taken:)
+  #(entry.ended(state: held), outs)
 }
