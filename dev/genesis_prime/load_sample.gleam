@@ -202,6 +202,12 @@ fn statistics(kind: Statistic) -> Int
 @external(erlang, "ranch", "procs")
 fn procs(listener: Name(Nil), kind: ProcessKind) -> List(Pid)
 
+/// The connection processes of a Ranch listener; the call raises for a listener that is not
+/// running, since a run that read no connection has measured nothing.
+pub fn connection_processes(listener listener: Name(Nil)) -> List(Pid) {
+  procs(listener, Connections)
+}
+
 /// How many workers the store's factory supervisor has running.
 @external(erlang, "load_sample_ffi", "workers")
 fn workers(store: Name(message)) -> Int

@@ -3,7 +3,10 @@
 //// its conditions that no answer was lost and that the map keeps up, and the movement
 //// run's moves read by a probe, players shown, removals read by a walker and the cast starts, cast ends and casts held at a probe, with its
 //// conditions that the map keeps up, that the delay is within its guard and that no frame
-//// was read after its unit's removal.
+//// was read after its unit's removal, and the store-wait run's moves read by a probe, buys answered
+//// and buys held, with its conditions that the delay and the mailbox age are within their guards,
+//// that the age was read in every sample, and that the store was slow in every hold (locked) or never
+//// (nowait).
 //// Each must be judged through `genesis_prime/load_judged` (a `Judged(event: ...)` naming
 //// it, inside the `judged:` of a `load_judged.judge` whose verdict is given to
 //// `load_judged.require`), a condition inside its `conditions:`, and no string of the tools
@@ -26,11 +29,13 @@ const fight_path = "dev/genesis_prime/load_fight.gleam"
 
 const moves_path = "dev/genesis_prime/load_moves.gleam"
 
+const wait_path = "dev/genesis_prime/load_wait.gleam"
+
 /// Where each gate event is judged, by the variant's name, and which of `load_judged`'s
 /// conditions the file passes to the judge: the fight run's events and its conditions that no
 /// answer was lost and that the map keeps up, and the movement run's events and its
 /// conditions that the map keeps up, that the delay is within its guard and that no frame
-/// was read after its unit's removal.
+/// was read after its unit's removal, and the store-wait run's events and its conditions.
 const gates = [
   #(
     fight_path,
@@ -51,6 +56,17 @@ const gates = [
       "map_keeps_up",
       "delay_within_guard",
       "no_frame_after_removal",
+    ],
+  ),
+  #(
+    wait_path,
+    ["MovesRead", "BuysAnswered", "BuysHeld"],
+    [
+      "delay_within_guard",
+      "mailbox_within_guard",
+      "age_read_in_every_sample",
+      "store_slow_in_every_hold",
+      "store_not_slow",
     ],
   ),
 ]
@@ -211,7 +227,10 @@ pub fn every_gate_line_of_the_load_runs_calls_the_judged_count_test() -> Nil {
       type_names: ["Event"],
     )
   assert list.sort(variants, by: string.compare)
-    == list.sort(list.flat_map(gates, fn(gate) { gate.1 }), by: string.compare)
+    == list.sort(
+      list.unique(list.flat_map(gates, fn(gate) { gate.1 })),
+      by: string.compare,
+    )
     as "every event of the shared module is a gate of one of the runs"
   assert list.length(load_judged.all()) == list.length(variants)
     as "the shared module's list of events holds each variant, so each has its printed name checked"

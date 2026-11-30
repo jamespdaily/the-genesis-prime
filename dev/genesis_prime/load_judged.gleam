@@ -20,6 +20,7 @@
 ////   checks that every gate of the two runs is judged here).
 
 import genesis_prime/dev_exit
+import genesis_prime/load_step
 import gleam/int
 import gleam/io
 import gleam/list
@@ -49,6 +50,11 @@ pub type Event {
   CastsHeld
   /// A 0x355 of a player that a walker read: the probes leaving.
   RemovalsRead
+  /// A buy a buyer sent into a hold of the store (`genesis_prime/load_wait`) whose answer came.
+  BuysAnswered
+  /// A buy answered at or after the end of the hold it was sent in: the store waited on
+  /// the hold.
+  BuysHeld
 }
 
 /// Every event.
@@ -64,6 +70,8 @@ pub fn all() -> List(Event) {
     CastEndsRead,
     CastsHeld,
     RemovalsRead,
+    BuysAnswered,
+    BuysHeld,
   ]
 }
 
@@ -80,6 +88,8 @@ pub fn name(event: Event) -> String {
     CastEndsRead -> "cast ends read by a probe"
     CastsHeld -> "casts held by a probe's read"
     RemovalsRead -> "removals read by a walker"
+    BuysAnswered -> "buys answered"
+    BuysHeld -> "buys held by the store"
   }
 }
 
@@ -148,30 +158,198 @@ pub fn delay_within_guard(
   p99_us p99_us: Int,
   baseline_p99_us baseline_p99_us: Option(Int),
 ) -> Condition {
-  case baseline_p99_us {
+  within_guard(
+    p99: p99_us,
+    baseline: baseline_p99_us,
+    guard: delay_guard_us,
+    named: Guarded(
+      plain: "the delay",
+      of: "the delay's",
+      unit: "us",
+      guard_ms: delay_guard_us / 1000,
+    ),
+  )
+}
+
+/// How much older than the paired baseline run's the 99th percentile of the age of the
+/// message at the head of a mailbox may be, in milliseconds.
+const age_guard_ms = 50
+
+/// The condition that the 99th percentile of the age of the message at the head of a
+/// mailbox, in milliseconds, is at most `age_guard_ms` above the paired baseline run's. With no
+/// baseline given it holds and says the age is printed and not judged.
+pub fn mailbox_within_guard(
+  p99_ms p99_ms: Int,
+  baseline_p99_ms baseline_p99_ms: Option(Int),
+) -> Condition {
+  within_guard(
+    p99: p99_ms,
+    baseline: baseline_p99_ms,
+    guard: age_guard_ms,
+    named: Guarded(
+      plain: "the age",
+      of: "the mailbox age's",
+      unit: "ms",
+      guard_ms: age_guard_ms,
+    ),
+  )
+}
+
+/// What a 99th percentile is called in a line, the unit it is in and its guard in milliseconds.
+type Guarded {
+  Guarded(plain: String, of: String, unit: String, guard_ms: Int)
+}
+
+/// The condition that a 99th percentile is at most `guard` (in the percentile's unit)
+/// above the baseline's, and printed and not judged with no baseline.
+fn within_guard(
+  p99 p99: Int,
+  baseline baseline: Option(Int),
+  guard guard: Int,
+  named named: Guarded,
+) -> Condition {
+  case baseline {
     None ->
       Condition(
         held: True,
-        said: "the delay is printed and not judged: no baseline was given",
+        said: named.plain <> " is printed and not judged: no baseline was given",
       )
     Some(baseline) ->
-      case p99_us <= baseline + delay_guard_us {
+      case p99 <= baseline + guard {
         True ->
           Condition(
             held: True,
-            said: "the delay's 99th percentile is within 50 ms of the baseline's",
+            said: named.of
+              <> " 99th percentile is within "
+              <> int.to_string(named.guard_ms)
+              <> " ms of the baseline's",
           )
         False ->
           Condition(
             held: False,
-            said: "the delay's 99th percentile is more than 50 ms above the baseline's: "
-              <> int.to_string(p99_us)
-              <> " us against "
+            said: named.of
+              <> " 99th percentile is more than "
+              <> int.to_string(named.guard_ms)
+              <> " ms above the baseline's: "
+              <> int.to_string(p99)
+              <> " "
+              <> named.unit
+              <> " against "
               <> int.to_string(baseline)
-              <> " us",
+              <> " "
+              <> named.unit,
           )
       }
   }
+}
+
+/// The condition that no sample of a mailbox with a queue went unread: `unread` is how many
+/// were over the cap, so the ages are of every sample.
+pub fn age_read_in_every_sample(unread unread: Int) -> Condition {
+  case unread {
+    0 ->
+      Condition(
+        held: True,
+        said: "the age was read in every sample with a queue",
+      )
+    _ ->
+      Condition(
+        held: False,
+        said: "the age was not read in every sample with a queue: "
+          <> int.to_string(unread)
+          <> " were over the cap",
+      )
+  }
+}
+
+/// The condition that the sampler found at least `needed` processes of `kind` in every one of
+/// its samples, `fewest` being the fewest it found in one: a finder that finds none, or too few,
+/// has measured nothing however short the queues it then reads.
+pub fn processes_found_in_every_sample(
+  kind kind: String,
+  fewest fewest: Int,
+  needed needed: Int,
+) -> Condition {
+  case fewest >= needed {
+    True ->
+      Condition(
+        held: True,
+        said: "every sample found at least "
+          <> int.to_string(needed)
+          <> " "
+          <> kind
+          <> "s",
+      )
+    False ->
+      Condition(
+        held: False,
+        said: "the sampler found "
+          <> int.to_string(fewest)
+          <> " "
+          <> kind
+          <> "s in its poorest sample, "
+          <> int.to_string(needed)
+          <> " needed",
+      )
+  }
+}
+
+/// The condition of a run asked not to read the age (`noage`): it holds, and says the queues
+/// were counted and no message copied out.
+pub fn age_not_read() -> Condition {
+  Condition(
+    held: True,
+    said: "the age was not read, by request: the queues were counted and no message copied",
+  )
+}
+
+/// The condition of a locked run that the store was slow in every one of its `holds`:
+/// `slow` is in how many a statement was seen waiting on a lock. No hold at all fails it.
+pub fn store_slow_in_every_hold(holds holds: Int, slow slow: Int) -> Condition {
+  case holds {
+    0 ->
+      Condition(
+        held: False,
+        said: "no hold was made, so the store was not shown to be slow",
+      )
+    _ ->
+      Condition(held: slow == holds, said: case slow == holds {
+        True -> "the store was slow in every hold"
+        False ->
+          "the store was slow in "
+          <> int.to_string(slow)
+          <> " of "
+          <> int.to_string(holds)
+          <> " holds"
+      })
+  }
+}
+
+/// The condition of a run with no lock that the store was never slow: `slow` is in how many
+/// holds a statement was seen waiting on a lock.
+pub fn store_not_slow(slow slow: Int) -> Condition {
+  case slow {
+    0 -> Condition(held: True, said: "the store was never slow")
+    _ ->
+      Condition(
+        held: False,
+        said: "the store was slow in "
+          <> int.to_string(slow)
+          <> " holds of a run with no lock",
+      )
+  }
+}
+
+/// The condition that the step's verdict is not a failure: the players, the buyers and the
+/// server held through the step (`genesis_prime/load_step`).
+pub fn step_verdict(verdict verdict: load_step.Verdict) -> Condition {
+  Condition(
+    held: case verdict {
+      load_step.Failed(..) -> False
+      load_step.Kept | load_step.ClientsLimited -> True
+    },
+    said: "the step's verdict is " <> load_step.describe(verdict),
+  )
 }
 
 /// The condition that no frame was read for a unit after its removal: `violations` is how

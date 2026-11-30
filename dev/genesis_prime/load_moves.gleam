@@ -205,6 +205,7 @@ pub fn main() -> Nil {
     load_move_delay.start(
       plan: load_move_delay.Plan(
         account:,
+        role: load_move_delay.Mover,
         begin_ms: begin_ms + arrival_ms,
         sync_ms: begin_ms + arrival_ms + probes_in_world_ms,
         window_ms: probe_window_ms,
@@ -463,13 +464,7 @@ pub fn main() -> Nil {
             of: set.union(walkers_units, probes_units),
           ),
         ),
-        load_judged.Condition(
-          held: case step_verdict {
-            load_step.Failed(..) -> False
-            load_step.Kept | load_step.ClientsLimited -> True
-          },
-          said: "the step's verdict is " <> load_step.describe(step_verdict),
-        ),
+        load_judged.step_verdict(verdict: step_verdict),
       ],
     )
   list.each(judged.lines, io.println)

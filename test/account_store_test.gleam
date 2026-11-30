@@ -33,6 +33,7 @@ import genesis_prime/add_character/sql as add_character_sql
 import genesis_prime/game/character_name
 import genesis_prime/game/limited_action_set
 import genesis_prime/game/start_place.{Facing}
+import genesis_prime/load_wait_lock
 import genesis_prime/login/guid
 import genesis_prime/migration
 import genesis_prime/service.{ToWorker}
@@ -3656,14 +3657,7 @@ fn release_earlier_save(earlier: EarlierSave) -> Nil {
 /// own, and the test's deadline only warns while it goes on (`event_wait`).
 fn await_a_statement_waiting_for_a_lock(store store: Store) -> Nil {
   event_wait.until("a statement of the database to wait for a lock", fn() {
-    let assert Ok(returned) =
-      pog.query(
-        "select count(*)::int from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
-      )
-      |> pog.returning(decode.at([0], decode.int))
-      |> pog.execute(store.pool)
-      as "the waiting statements were counted"
-    returned.rows != [0]
+    load_wait_lock.waiting(pool: store.pool) != 0
   })
 }
 

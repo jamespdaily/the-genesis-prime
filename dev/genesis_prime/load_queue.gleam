@@ -15,12 +15,16 @@
 //// - The kind of a message is the name of its variant, which the probe reads from the
 ////   first element of its tuple (`load_moves_ffi`).
 
+import genesis_prime/load_sample
+import genesis_prime/load_step
 import gleam/dict
+import gleam/erlang/process.{type Pid}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{None, Some}
 import gleam/order
+import gleam/result
 import gleam/string
 
 /// What the probe read of the map in the server's node (`load_moves_ffi`): the longest
@@ -210,3 +214,272 @@ pub fn lines(
     ],
   ])
 }
+
+/// The most messages of a mailbox the sampler copies out to read their ages
+/// (`load_wait_ffi`): a longer queue is counted as unread, since copying it would cost the
+/// process that owns it more than the instrument may.
+pub const read_cap = 5000
+
+/// The processes a mailbox sampler reads, found each sample, and what they are called in
+/// the run's lines (a connection, a unit).
+pub type Finder {
+  Finder(kind: String, find: fn() -> List(Pid))
+}
+
+/// What the sampler read of one mailbox: the hash of each message in the order it waits, or
+/// that the queue was over `read_cap` and was not read.
+pub type Read {
+  Hashes(List(Int))
+  Unread
+}
+
+/// A process with a queue at one sample: how many messages wait and what was read of them.
+/// A process with an empty queue is not listed.
+pub type Mailbox {
+  Mailbox(pid: Pid, queued: Int, read: Read)
+}
+
+/// Every process with a queue at `at_ms` (ms since the sampler started), and how many
+/// processes the finder found then, with a queue or none.
+pub type MailboxSample {
+  MailboxSample(at_ms: Int, found: Int, mailboxes: List(Mailbox))
+}
+
+/// The samples one sampler took, and the kind of process it read.
+pub type Mailboxes {
+  Mailboxes(kind: String, samples: List(MailboxSample))
+}
+
+/// What the samples show: the age in ms of the message at the head of each mailbox with a
+/// queue, the mailboxes that were over the cap and so unread, and for each sample the
+/// longest queue of any mailbox (the sum of them and how many samples there are, for the mean),
+/// and the fewest processes the finder found in a sample (0 for no sample).
+pub type Ages {
+  Ages(
+    ages_ms: List(Int),
+    unread: Int,
+    longest_queue: Int,
+    queue_sum: Int,
+    samples: Int,
+    fewest_found: Int,
+  )
+}
+
+/// The finder of the connections of a Ranch listener; a listener that is not running raises,
+/// and the sampler's stop raises it again (`stop_mailboxes`).
+pub fn connections(listener listener: process.Name(Nil)) -> Finder {
+  Finder(kind: "connection", find: fn() {
+    load_sample.connection_processes(listener:)
+  })
+}
+
+/// A message of a mailbox as an earlier sample saw it: its hash and the sample it was first
+/// seen in.
+type Aged {
+  Aged(hash: Int, first_ms: Int)
+}
+
+/// The age of the head of each mailbox at each sample, and the queue. A mailbox is first in,
+/// first out, so the messages waiting at a sample are, in order, some of those of the sample
+/// before it (the front ones taken) and then the new ones: each keeps the sample it was first
+/// seen in (`align`). The age of the head is the sample's time less its first sample, so it
+/// is low by less than one sample period. A process that is not in a sample has left it, and
+/// the ages it had stay.
+pub fn ages(mailboxes mailboxes: Mailboxes) -> Ages {
+  let #(_, ages_ms, unread, longest, sum) =
+    list.fold(mailboxes.samples, #(dict.new(), [], 0, 0, 0), fn(state, sample) {
+      let #(seen, ages_ms, unread, longest, sum) = state
+      let #(seen_now, ages_ms, unread, tick_longest) =
+        list.fold(
+          sample.mailboxes,
+          #(dict.new(), ages_ms, unread, 0),
+          fn(inner, mailbox) {
+            let #(seen_now, ages_ms, unread, tick_longest) = inner
+            let tick_longest = int.max(tick_longest, mailbox.queued)
+            case mailbox.read {
+              Unread -> #(seen_now, ages_ms, unread + 1, tick_longest)
+              Hashes(hashes) -> {
+                let before = result.unwrap(dict.get(seen, mailbox.pid), [])
+                let aged = align(before:, now: hashes, at_ms: sample.at_ms)
+                #(
+                  dict.insert(seen_now, mailbox.pid, aged),
+                  with_head_age(ages_ms:, aged:, at_ms: sample.at_ms),
+                  unread,
+                  tick_longest,
+                )
+              }
+            }
+          },
+        )
+      #(
+        seen_now,
+        ages_ms,
+        unread,
+        int.max(longest, tick_longest),
+        sum + tick_longest,
+      )
+    })
+  Ages(
+    ages_ms: list.reverse(ages_ms),
+    unread:,
+    longest_queue: longest,
+    queue_sum: sum,
+    samples: list.length(mailboxes.samples),
+    fewest_found: list.fold(mailboxes.samples, None, fn(fewest, sample) {
+      case fewest {
+        None -> Some(sample.found)
+        Some(fewest) -> Some(int.min(fewest, sample.found))
+      }
+    })
+      |> option.unwrap(0),
+  )
+}
+
+/// The ages with the age at `at_ms` of the head of the messages `aged` put first, none for no
+/// message.
+fn with_head_age(
+  ages_ms ages_ms: List(Int),
+  aged aged: List(Aged),
+  at_ms at_ms: Int,
+) -> List(Int) {
+  case aged {
+    [Aged(first_ms:, ..), ..] -> [at_ms - first_ms, ..ages_ms]
+    [] -> ages_ms
+  }
+}
+
+/// The messages `now` with the sample each was first seen in: the messages `before` from the
+/// first suffix of them that `now` begins with (the front taken, a first-in first-out queue), or,
+/// when none is, each of `now` that is among them in the same order, so a message taken from the
+/// middle by a selective receive leaves the rest their first sample. The rest are new.
+fn align(
+  before before: List(Aged),
+  now now: List(Int),
+  at_ms at_ms: Int,
+) -> List(Aged) {
+  case front_taken(before:, now:, at_ms:) {
+    Ok(aligned) -> aligned
+    Error(Nil) -> in_order(before:, now:, at_ms:, kept: [])
+  }
+}
+
+fn front_taken(
+  before before: List(Aged),
+  now now: List(Int),
+  at_ms at_ms: Int,
+) -> Result(List(Aged), Nil) {
+  case before {
+    [] -> Error(Nil)
+    [_, ..rest] ->
+      case begins_with(before:, now:) {
+        True ->
+          Ok(list.append(
+            before,
+            list.map(list.drop(now, list.length(before)), fn(hash) {
+              Aged(hash:, first_ms: at_ms)
+            }),
+          ))
+        False -> front_taken(before: rest, now:, at_ms:)
+      }
+  }
+}
+
+fn begins_with(before before: List(Aged), now now: List(Int)) -> Bool {
+  case before, now {
+    [], _ -> True
+    [Aged(hash:, ..), ..rest], [first, ..others] if hash == first ->
+      begins_with(before: rest, now: others)
+    _, _ -> False
+  }
+}
+
+fn in_order(
+  before before: List(Aged),
+  now now: List(Int),
+  at_ms at_ms: Int,
+  kept kept: List(Aged),
+) -> List(Aged) {
+  case now {
+    [] -> list.reverse(kept)
+    [hash, ..rest] ->
+      case list.drop_while(before, fn(aged) { aged.hash != hash }) {
+        [found, ..later] ->
+          in_order(before: later, now: rest, at_ms:, kept: [found, ..kept])
+        [] ->
+          in_order(before:, now: rest, at_ms:, kept: [
+            Aged(hash:, first_ms: at_ms),
+            ..kept
+          ])
+      }
+  }
+}
+
+/// The 99th percentile of the ages (nearest rank, `load_step.percentile`), or `Error(Nil)`
+/// when no sample held a queue.
+pub fn age_p99_ms(ages ages: Ages) -> Result(Int, Nil) {
+  case ages.ages_ms {
+    [] -> Error(Nil)
+    values -> Ok(load_step.percentile(values:, percent: 99))
+  }
+}
+
+/// The two lines a run prints of the mailboxes: the longest queue and the mean of each sample's
+/// longest, and the age of the head, its 99th percentile and longest, with the samples over
+/// the cap that were not read.
+pub fn mailbox_lines(mailboxes mailboxes: Mailboxes) -> List(String) {
+  let ages = ages(mailboxes:)
+  let the = "the " <> mailboxes.kind <> "s' message "
+  [
+    the
+      <> "queue: longest "
+      <> int.to_string(ages.longest_queue)
+      <> ", mean "
+      <> per(total: ages.queue_sum, count: ages.samples)
+      <> " over "
+      <> int.to_string(ages.samples)
+      <> " samples",
+    the
+      <> "age: "
+      <> case age_p99_ms(ages:) {
+      Ok(p99) ->
+        "p99 "
+        <> int.to_string(p99)
+        <> " ms, longest "
+        <> int.to_string(list.fold(ages.ages_ms, 0, int.max))
+        <> " ms over "
+        <> int.to_string(list.length(ages.ages_ms))
+        <> " samples with a queue"
+      Error(Nil) ->
+        "no sample held a queue, so there is no p99 and no longest age"
+    }
+      <> "; "
+      <> int.to_string(ages.unread)
+      <> " samples over "
+      <> int.to_string(read_cap / 1000)
+      <> ","
+      <> string.pad_start(int.to_string(read_cap % 1000), 3, "0")
+      <> " queued, not read",
+  ]
+}
+
+/// How often the sampler reads the mailboxes, in milliseconds.
+const sample_every_ms = 10
+
+/// Starts sampling the processes `finder` finds, copying out the messages of a queue up to
+/// `read_cap`. The sampler is a process of the node it is started in, which must be the node of
+/// the processes, and takes its first sample at once.
+pub fn start_mailboxes(finder finder: Finder, read_cap read_cap: Int) -> Nil {
+  start_sampler(finder.find, sample_every_ms, read_cap)
+}
+
+/// Stops the sampler and gives its samples, named for the kind of process `finder` found. A
+/// sampler whose finder failed raises that failure here.
+pub fn stop_mailboxes(finder finder: Finder) -> Mailboxes {
+  Mailboxes(kind: finder.kind, samples: stop_sampler())
+}
+
+@external(erlang, "load_wait_ffi", "start_mailboxes")
+fn start_sampler(find: fn() -> List(Pid), every_ms: Int, read_cap: Int) -> Nil
+
+@external(erlang, "load_wait_ffi", "stop_mailboxes")
+fn stop_sampler() -> List(MailboxSample)
