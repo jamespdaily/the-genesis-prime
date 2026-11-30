@@ -536,9 +536,9 @@ pub type Rule {
   RootImports(rows: List(Row))
   /// A module is under `genesis_prime/shared/` exactly when its row says shared.
   SharedFolder(rows: List(Row))
-  /// A message module holds the inbox types and no function; `types` are the ones it must
+  /// The message module at `path` holds types and no function; `types` are the ones it must
   /// define.
-  MessageModule(types: List(String))
+  MessageModule(path: String, types: List(String))
   /// No file names `UnitRef`: a quest remembers an object by its spawn, because a unit of a
   /// map run names an object only until the map restarts.
   UnitRef
@@ -676,7 +676,11 @@ pub fn rules() -> List(Rule) {
       RootImports(rows:),
       SharedFolder(rows:),
     ],
-    [MessageModule(types: map_message_types), UnitRef, QuestLogImport(rows:)],
+    [
+      MessageModule(path: map_message_path, types: map_message_types),
+      UnitRef,
+      QuestLogImport(rows:),
+    ],
     [QuestViewBuilder, ServiceAskers, CharacterIdMakers],
     [
       SenderNamed(
@@ -763,7 +767,7 @@ fn file_breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
   case rule {
     LevelTable(..) | LevelImports(..) | RootImports(..) | SharedFolder(..) ->
       breaches(rule:, files: [file])
-    MessageModule(types:) -> message_module_breaches(file:, types:)
+    MessageModule(types:, ..) -> message_module_breaches(file:, types:)
     SenderNamed(type_name:, field:, field_type:) ->
       sender_breaches(file:, type_name:, field:, field_type:)
     UnitRef ->

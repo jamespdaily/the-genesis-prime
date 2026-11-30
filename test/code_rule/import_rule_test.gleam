@@ -236,6 +236,7 @@ pub fn a_module_of_another_level_importing_a_host_module_is_a_breach_test() -> N
   use <- unitest.tag("code_rule")
   let table =
     rows([
+      #("genesis_prime/character/rule", Character),
       #("genesis_prime/host", Host),
       #("genesis_prime/link/rule", Link),
       #("genesis_prime/unit/rule", Unit),
@@ -256,6 +257,8 @@ pub fn a_module_of_another_level_importing_a_host_module_is_a_breach_test() -> N
     as "a unit module importing a host module breaks"
   assert check("genesis_prime/link/rule", "genesis_prime/host") == [1]
     as "a link module importing a host module breaks"
+  assert check("genesis_prime/character/rule", "genesis_prime/host") == [1]
+    as "a character module importing a host module breaks"
   assert check("genesis_prime/host", "genesis_prime/unit/rule") == []
     as "the host imports every level"
   let text = source.read(import_rule.allowed_path)
@@ -375,7 +378,7 @@ fn message_module_case(
   reason: String,
 ) -> Case {
   file_case(
-    import_rule.MessageModule(types:),
+    import_rule.MessageModule(path: "src/planted/message.gleam", types:),
     planted.file("src/planted/message.gleam", lines),
     Texts(expected),
     reason,
@@ -1153,10 +1156,15 @@ pub fn the_rows_of_the_build_rule_read_what_they_name_test() -> Nil {
   use <- owned_test.run(20_000)
   use <- unitest.tag("code_rule")
   assert list.length(
-      import_rule.real_files(rule: import_rule.MessageModule(types: [])),
+      import_rule.real_files(
+        rule: import_rule.MessageModule(
+          path: "src/genesis_prime/map/message.gleam",
+          types: [],
+        ),
+      ),
     )
     == 1
-    as "the map's message module is read"
+    as "the module of the row is read"
   assert list.all(import_rule.rules(), fn(rule) {
     case rule {
       import_rule.NoDecode(owner:, ..) ->
@@ -1188,6 +1196,47 @@ pub fn the_rows_of_the_build_rule_read_what_they_name_test() -> Nil {
     |> list.sort(int.compare)
   assert listed == import_rule.messages_of_the_unit_and_the_character()
     as "the feature modules take every message of the unit and the character, and only those"
+}
+
+pub fn every_contract_module_is_types_only_test() -> Nil {
+  use <- owned_test.run(20_000)
+  use <- unitest.tag("code_rule")
+  let message_rows =
+    list.filter(import_rule.rules(), fn(rule) {
+      case rule {
+        import_rule.MessageModule(..) -> True
+        _ -> False
+      }
+    })
+  let contract_paths =
+    list.flat_map(import_rule.all_levels(), import_rule.contract)
+    |> list.map(fn(module) { "src/" <> module <> ".gleam" })
+  assert contract_paths != [] as "the levels have contract modules"
+  list.each(contract_paths, fn(path) {
+    let reading =
+      list.filter(message_rows, fn(rule) {
+        list.any(import_rule.real_files(rule:), fn(file) { file.path == path })
+      })
+    assert list.length(reading) == 1
+      as { path <> " is read by exactly one row of the message module rule" }
+    let planted_file =
+      planted.file(
+        path,
+        list.append(string.split(source.read(path), "\n"), [
+          "",
+          "pub fn planted() {",
+          "  1",
+          "}",
+        ]),
+      )
+    let found =
+      list.flat_map(reading, fn(rule) {
+        import_rule.breaches(rule:, files: [planted_file])
+      })
+      |> list.map(fn(breach) { breach.rule })
+    assert found == ["a message module holds no function, and planted is one"]
+      as { path <> ": a function planted in it is found" }
+  })
 }
 
 pub fn a_contract_module_is_named_in_full_test() -> Nil {
