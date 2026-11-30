@@ -517,6 +517,45 @@ pub fn a_find_that_maps_does_not_answer_by_its_deadline_is_no_reply_and_not_not_
     as "the find whose deadline had passed asked Maps nothing"
 }
 
+pub fn a_find_that_maps_takes_and_ends_before_answering_is_no_reply_in_time_at_the_deadline_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let stand_in = process.new_name("stand_in_maps")
+  let took = process.new_subject()
+  let registered = process.new_subject()
+  let _ =
+    process.spawn_unlinked(fn() {
+      let assert Ok(Nil) = process.register(process.self(), stand_in)
+        as "the stand-in holds the name Maps would"
+      process.send(registered, Nil)
+      let taken =
+        process.new_selector()
+        |> process.select_other(fn(_) { Nil })
+        |> process.selector_receive_forever
+      process.send(took, taken)
+    })
+  let Nil =
+    open_wait.received(
+      from: registered,
+      what: "the stand-in Maps to hold its name",
+    )
+  let before = ask_support.monotonic_ms()
+  let deadline_ms = before + unanswered_ms
+  assert world_map_registry.ask_run(
+      stand_in,
+      ship,
+      incarnation: 1,
+      message: join_message(7),
+      deadline_ms:,
+      reply: fn(_) { Nil },
+    )
+    == Ok(service.NoReplyInTime)
+    as "Maps took the find and ended with no answer: the ask is not NotRunning, which would let a live map keep a stale unit"
+  assert ask_support.monotonic_ms() >= deadline_ms
+    as "the ask waited to its deadline: Maps ending is no answer, and the ask holds no monitor of Maps"
+  assert process.receive(took, within: unanswered_ms) == Ok(Nil)
+    as "the stand-in took the find before it ended, so the deadline passed on a find Maps had taken and not on one never sent"
+}
+
 pub fn an_ask_of_a_run_that_is_not_the_running_one_or_of_a_map_not_running_is_not_running_and_starts_no_map_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
