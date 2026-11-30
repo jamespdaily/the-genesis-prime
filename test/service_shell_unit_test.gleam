@@ -73,7 +73,7 @@ fn starting(
   Nil
 }
 
-pub fn a_unit_that_does_not_start_comes_back_as_not_started_and_no_watch_is_opened_test() -> Nil {
+pub fn a_unit_that_does_not_start_gives_its_starter_the_failure_as_the_next_input_and_no_later_effect_is_carried_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
   let target = process.spawn_unlinked(process.sleep_forever)
@@ -108,7 +108,7 @@ pub fn a_unit_that_does_not_start_comes_back_as_not_started_and_no_watch_is_open
   Nil
 }
 
-pub fn a_unit_that_starts_comes_back_as_started_and_is_watched_at_its_address_test() -> Nil {
+pub fn a_unit_that_starts_gives_its_starter_the_started_input_before_any_other_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
   let target = process.spawn_unlinked(process.sleep_forever)

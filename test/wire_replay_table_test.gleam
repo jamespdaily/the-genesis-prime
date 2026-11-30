@@ -568,3 +568,66 @@ pub fn the_last_message_in_flight_being_taken_answers_the_clients_wait_for_it_te
   let _lines = wire_replay.finish(replay)
   Nil
 }
+
+/// Whether the table says quiet, with the wait bounded: a connection that is not quiet answers
+/// nothing in `give_up_wait_ms`, so the bound shows as `NotInTime`.
+fn quiet_in_time(
+  replay: wire_replay.Replay,
+) -> Result(Result(Nil, replay_table.Mismatch), replay_table.Unanswered) {
+  replay_table.await_quiet(
+    table: table_of(replay),
+    connection: support.rule_recording_file(),
+    within_ms: 100,
+  )
+}
+
+pub fn the_replay_table_counts_shell_0_once_the_link_calls_finished_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  assert link.clock(Accepted) == support.now_at(1)
+  assert quiet_in_time(replay) == Ok(Ok(Nil))
+    as "a link that has not called finished is no shell of the work count"
+  link.finished()
+  assert quiet_in_time(replay) == Ok(Ok(Nil))
+    as "the link's first step has ended"
+  assert link.clock(PeerClosed) == support.now_at(2)
+  assert quiet_in_time(replay) == Error(replay_table.NotInTime)
+    as "the link has begun a step it has not ended: the client does not act"
+  link.finished()
+  assert quiet_in_time(replay) == Ok(Ok(Nil)) as "the link ended its step"
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
+pub fn a_stamped_take_answers_a_waiting_quiet_client_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let #(replay, link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  let assert Ok(second) = replay.players(1) as "a second shell"
+  assert link.clock(Accepted) == support.now_at(1)
+  link.finished()
+  second.dispatched()
+  let waiting = waiting_for_quiet(replay)
+  // The link takes the message the second shell sent: the message is no longer in flight, and
+  // the link's step it began answers the wait when it ends, not before.
+  assert link.caused(support.now_at(100)) == support.now_at(100)
+  assert quiet_in_time(replay) == Error(replay_table.NotInTime)
+    as "the link's step of the stamped take has not ended"
+  link.finished()
+  assert open_wait.received(from: waiting, what: "the wait's answer")
+    == Ok(Ok(Nil))
+    as "the step that took the stamped message ended with nothing in flight"
+  let _lines = wire_replay.finish(replay)
+  Nil
+}

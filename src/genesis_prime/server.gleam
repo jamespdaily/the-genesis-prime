@@ -862,7 +862,6 @@ pub fn add_world(
       start: fn(start: unit_supervisor.UnitProcessStart) {
         start_unit_process(
           world:,
-          time:,
           unit_rules:,
           players:,
           reach: unit_reach,
@@ -971,14 +970,13 @@ fn map_reach(
 
 /// Starts one unit as the unit supervisor asks (genesis_prime/unit/supervisor `start_process`): the
 /// unit's settings from the launch, a fault of the tables a failed start, and the shell of the
-/// unit's rule, which joins the unit's address in the registry as it starts. `time` is the
-/// services' own clock; the unit's script of its player's connection is `players`'s for the
-/// launch's ordinal, which the unit does not read yet.
+/// unit's rule, which joins the unit's address in the registry as it starts. The unit takes
+/// its time from the script of its player's connection, which `players` gives for the launch's
+/// ordinal.
 fn start_unit_process(
   world world: World,
-  time time: service_shell.ServiceTime,
   unit_rules unit_rules: UnitRules,
-  players _players: Players,
+  players players: Players,
   reach reach: Reach(unit_mail.Outgoing),
   start start: unit_supervisor.UnitProcessStart,
 ) -> actor.StartResult(Subject(Call(unit_mail.Mail, unit_mail.Outgoing))) {
@@ -988,7 +986,7 @@ fn start_unit_process(
     rules: unit_rules,
     entry_deadline_ms: world.unit_entry_deadline_ms,
     shutdown_ms: world.unit_shutdown_ms,
-    time:,
+    players:,
     reach: unit_reach(world:, reach:, start:),
   )
 }

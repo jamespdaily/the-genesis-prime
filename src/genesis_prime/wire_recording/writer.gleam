@@ -34,16 +34,19 @@
 import genesis_prime/service
 import genesis_prime/step.{type Now}
 import genesis_prime/wire_recording.{type Input, type Side}
-import genesis_prime/wire_recording/recorder.{type WriteError}
+import genesis_prime/wire_recording/recorder.{
+  type WireWriter, type WriteError, WriteError,
+}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/option.{type Option}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision.{type ChildSpecification}
 
-/// The open recording of one connection: the address of the actor that owns its file.
+/// The open recording of one connection: the address of the actor that owns its file, and the
+/// file's path for the errors it answers.
 pub type Writer {
-  Writer(commands: Subject(Command))
+  Writer(commands: Subject(Command), path: String)
 }
 
 /// What a shell asks the writer, each answered with the line's sequence: the writer's own
@@ -60,10 +63,10 @@ pub type Command {
 pub type Recorders =
   fn(Int) -> Option(Writer)
 
-/// What the writer supervisor starts a writer with: the file the recorder made and the process
-/// that owns the recording, whose end ends the writer.
+/// What the writer supervisor starts a writer with: the open recording the recorder made and
+/// the process that owns it, whose end ends the writer.
 pub type WriterStart {
-  WriterStart(path: String, owner: Pid)
+  WriterStart(wire: WireWriter, owner: Pid)
 }
 
 /// The writer supervisor's messages.
@@ -86,39 +89,52 @@ pub fn supervisor(
 fn start_actor(
   start _start: WriterStart,
 ) -> actor.StartResult(Subject(Command)) {
-  panic as "shape: the writer is an actor over the recorder's functions that ends with its owner"
+  Error(actor.InitFailed("the writer is not built"))
 }
 
-/// Starts the writer of the recording `recorder.open_if` made at `path` under the supervisor,
-/// owned by the calling process, which is the link's shell: a writer that dies ends the
-/// recording and no shell, and the owner's end ends the writer.
+/// Starts the writer of the recording `recorder.open_if` made under the supervisor, owned by the
+/// calling process, which is the link's shell: a writer that dies ends the recording and no
+/// shell, and the owner's end ends the writer.
 pub fn start(
-  supervisor _supervisor: Name(WriterSupervisor),
-  path _path: String,
+  supervisor supervisor: Name(WriterSupervisor),
+  wire wire: WireWriter,
 ) -> Result(Writer, WriteError) {
-  panic as "shape: a start is service.start_child with the caller as the owner"
+  case
+    service.start_child(
+      supervisor:,
+      argument: WriterStart(wire:, owner: process.self()),
+    )
+  {
+    Ok(started) ->
+      Ok(Writer(commands: started.data, path: recorder.path(wire:)))
+    Error(error) ->
+      Error(WriteError(
+        path: recorder.path(wire:),
+        reason: service.describe_start_child_error(error),
+      ))
+  }
 }
 
 /// Appends the line of an input a shell of the player is taking, at `at`; the line's sequence.
 pub fn taken(
-  writer _writer: Writer,
+  writer writer: Writer,
   at _at: Now,
   input _input: Input,
 ) -> Result(Int, WriteError) {
-  panic as "shape: a line is appended in the writer's handler with its own sequence"
+  Error(WriteError(path: writer.path, reason: "the writer is not built"))
 }
 
 /// Appends the line of bytes the socket is about to take from the link's shell; the line's
 /// sequence.
 pub fn sent(
-  writer _writer: Writer,
+  writer writer: Writer,
   bytes _bytes: BitArray,
 ) -> Result(Int, WriteError) {
-  panic as "shape: a line is appended in the writer's handler with its own sequence"
+  Error(WriteError(path: writer.path, reason: "the writer is not built"))
 }
 
 /// Appends the closing line, naming the side that ended the connection, and stops the writer;
 /// the line's sequence.
-pub fn closed(writer _writer: Writer, by _by: Side) -> Result(Int, WriteError) {
-  panic as "shape: the closing line is appended, then the writer stops"
+pub fn closed(writer writer: Writer, by _by: Side) -> Result(Int, WriteError) {
+  Error(WriteError(path: writer.path, reason: "the writer is not built"))
 }

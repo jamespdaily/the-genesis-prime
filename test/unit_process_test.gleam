@@ -2,15 +2,25 @@
 //// makes of the unit's taker and what the outs become, and the process tests of the unit
 //// supervisor, the registry and the shell (the Design of #1483, 4 and 5, D7 to D13).
 
+import ask_support
 import connection_rule_support as support
 import driven_time
 import event_wait
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame, Frame}
+import genesis_prime/connection/script.{type Players, Script}
+import genesis_prime/game/connection/copy as connection_copy
+import genesis_prime/game/movement
+import genesis_prime/game/player_life
+import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/seed
 import genesis_prime/service
 import genesis_prime/shared/character_address
+import genesis_prime/shared/copy
+import genesis_prime/shared/gear
 import genesis_prime/shared/unit_fields
+import genesis_prime/shared/unit_report
 import genesis_prime/step.{
   type Address, type Effect, Connection, ConnectionId, Map, OwnEffect, OwnEvent,
   Send, ServiceTimerFired, StartServiceTimer, Started, Stop, Stopping, Told,
@@ -24,11 +34,17 @@ import genesis_prime/unit/registry as unit_registry
 import genesis_prime/unit/stage
 import genesis_prime/unit/start.{type UnitLaunch, UnitLaunch}
 import genesis_prime/unit/supervisor as unit_supervisor
+import genesis_prime/unit/take
+import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process.{type Subject}
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
+import gleam/otp/system
+import gleam/result
+import open_wait
 import owned_test
+import script_rule
 import unit_take_support
 import world_entry_support
 
@@ -199,7 +215,7 @@ pub fn a_unit_that_gets_no_begin_within_the_entry_deadline_stops_with_an_error_l
   assert unit_process.unit_of(after).stage == stage.Stopped
 }
 
-pub fn a_begin_cancels_the_entry_deadline_so_its_firing_later_stops_nothing_test() -> Nil {
+pub fn a_begin_cancels_the_entry_deadline_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(_, effects) =
     taken(
@@ -275,7 +291,7 @@ pub fn a_mail_from_a_character_that_is_not_attached_is_dropped_test() -> Nil {
   assert unit_process.unit_of(after).stage == stage.Entered
 }
 
-pub fn the_servers_stand_in_host_collects_what_a_unit_started_under_the_supervisor_sends_test() -> Nil {
+pub fn a_unit_started_under_the_supervisor_joins_its_address_and_takes_a_message_sent_to_it_test() -> Nil {
   use <- owned_test.run(20_000)
   let world = started_world()
   let launch = launch()
@@ -320,10 +336,21 @@ type World {
 }
 
 fn started_world() -> World {
+  started_world_on(
+    players: driven_time.players(driven_time.new()),
+    entry_deadline_ms: 60_000,
+  )
+}
+
+/// A unit tree whose units take their time from the scripts `players` gives and wait
+/// `entry_deadline_ms` for a `Begin`.
+fn started_world_on(
+  players players: Players,
+  entry_deadline_ms entry_deadline_ms: Int,
+) -> World {
   let registry = unit_registry.new()
   let name = process.new_name("unit_supervisor")
   let sink = process.new_subject()
-  let time = driven_time.service_time(driven_time.new())
   let assert Ok(started) =
     supervisor.new(supervisor.OneForOne)
     |> supervisor.restart_tolerance(intensity: 3, period: 10)
@@ -334,9 +361,9 @@ fn started_world() -> World {
           start:,
           registry:,
           rules: unit_take_support.the_rules(),
-          entry_deadline_ms: 60_000,
+          entry_deadline_ms:,
           shutdown_ms: 1000,
-          time:,
+          players:,
           reach: stand_in_reach(sink:, start:),
         )
       }),
@@ -415,4 +442,198 @@ pub fn a_unit_that_ends_is_not_restarted_test() -> Nil {
   event_wait.until("the registry holds no unit at the address", fn() {
     unit_registry.find(world.registry, launch.placement.address) == Error(Nil)
   })
+}
+
+pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The unit's host holds mail while it asks (`connection/shell`); here the host is this process,
+  // which takes none of what the unit sends. The unit is its own process on its own timers.
+  let time = driven_time.new()
+  let world =
+    started_world_on(players: driven_time.players(time), entry_deadline_ms: 100)
+  let launch = launch()
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(pid) =
+    unit_registry.find(world.registry, launch.placement.address)
+  let monitor = process.monitor(pid)
+  driven_time.advance(time:, ms: 100)
+  let _down =
+    process.new_selector()
+    |> process.select_specific_monitor(monitor, fn(down) { down })
+    |> process.selector_receive_forever
+  assert process.receive(world.sink, within: 0) == Error(Nil)
+    as "a unit that was never begun sends its host nothing as it stops on its deadline"
+}
+
+pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_and_stops_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let unit = unit_process.unit_of(begun())
+  let now = world_entry_support.now()
+  // A copy whose level has no bases in the tables: the unit cannot take it (`End` with notice).
+  let change =
+    copy.LevelChanged(
+      level: 100_000,
+      gear: unit.copies.gear,
+      gear_revision: unit.copies.revisions.gear + 1,
+      after_stat: [],
+    )
+  let revision = unit.copies.revisions.level + 1
+  let #(after, effects) =
+    taken(
+      state: begun(),
+      event: Told(
+        mail.CharacterSent(
+          unit_message.Copy(
+            from: unit_take_support.the_character(),
+            revision:,
+            change:,
+            before: [],
+          ),
+        ),
+      ),
+    )
+  let assert Error(error) =
+    connection_copy.applied(
+      entered: unit,
+      rules: unit_take_support.the_rules(),
+      now:,
+      revision:,
+      change:,
+      before: [],
+    )
+    as "the tables have no bases for level 100000"
+  assert sends(effects:)
+    == [
+      #(
+        Connection(link),
+        mail.ToCharacter(
+          stamp: now,
+          message: character_message.UnitFailed(
+            from: unit.address,
+            text: gear.describe(error:),
+            notice: Some(LostUserServer),
+            report: unit_report.Report(
+              revision: unit.report_seq + 1,
+              place: movement.place(state: unit.movement),
+              health: Some(player_life.saved_health(life: unit.life)),
+            ),
+          ),
+        ),
+      ),
+    ]
+    as "the unit's last message is its failure with the client's reason 8 and its final report"
+  assert list.last(effects) == Ok(Stop) as "and it stops after it"
+  assert unit_process.unit_of(after).stage == stage.Stopped
+  // The writes the step made before the end stand and go first.
+  let #(_, outs) =
+    take.failed(after: unit, outs: [
+      out.Write(frame: marked(1, 1)),
+      out.End(text: "refused", notice: None),
+    ])
+  let sent =
+    sends(effects: unit_process.effects_of(
+      unit:,
+      link:,
+      stamp: now,
+      burst: False,
+      outs:,
+    ))
+  let assert [
+    #(_, mail.ToLink(mail: mail.Wrote(frames: [written], ..), ..)),
+    #(_, mail.ToCharacter(message: character_message.UnitFailed(..), ..)),
+  ] = sent
+    as "the write, then the failure"
+  assert written == marked(1, 1)
+}
+
+pub fn an_accepted_input_carries_the_accept_ordinal_and_the_unit_takes_its_script_by_it_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // A connection that the server accepted with the ordinal its script's `Issued` gives.
+  let time = driven_time.new()
+  let issued = process.new_subject()
+  let accepted = process.new_subject()
+  let scripts = fn() {
+    use handed <- result.map(ask_support.driven_scripts(time)())
+    process.send(issued, handed.ordinal)
+    handed
+  }
+  let server =
+    ask_support.start_driven(
+      rule: step.Rule(
+        ..script_rule.rule(),
+        step: fn(state, input: step.ConnectionInput(Nil, Nil)) {
+          process.send(accepted, input.event)
+          script_rule.step(state, input)
+        },
+      ),
+      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      wire_recorder: None,
+      scripts:,
+      registry: None,
+      locate: fn(_address) { Error(Nil) },
+      with: fn(builder) { builder },
+    )
+  let _client = ask_support.connect(server)
+  let ordinal = open_wait.received(from: issued, what: "the script's ordinal")
+  let assert OwnEvent(step.Accepted(ordinal: carried, ..)) =
+    open_wait.received(from: accepted, what: "the connection's first input")
+    as "a connection takes Accepted first"
+  assert carried == ordinal
+    as "Accepted carries the ordinal the script was issued with"
+  ask_support.stop(server)
+  // A unit started for that connection asks `players` for the script by the ordinal.
+  let asked = process.new_subject()
+  let world =
+    started_world_on(
+      players: fn(ordinal) {
+        process.send(asked, ordinal)
+        driven_time.players(time)(ordinal)
+      },
+      entry_deadline_ms: 60_000,
+    )
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(
+      supervisor: world.supervisor,
+      launch: UnitLaunch(..launch(), ordinal: carried),
+    )
+  assert open_wait.received(from: asked, what: "the unit's ask for its script")
+    == carried
+    as "the unit took the script of the ordinal the launch names"
+}
+
+pub fn a_unit_draws_the_same_values_whatever_seed_its_script_holds_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let seeded = fn(seed_byte: Int) {
+    let assert Ok(seed) = seed.from_bytes(<<seed_byte, 0:size(248)>>)
+      as "32 bytes are a seed"
+    fn(ordinal) {
+      use script <- result.map(driven_time.players(time)(ordinal))
+      Script(..script, seed:)
+    }
+  }
+  let streams =
+    list.map([1, 2], fn(seed_byte) {
+      let world =
+        started_world_on(players: seeded(seed_byte), entry_deadline_ms: 60_000)
+      let launch = launch()
+      let assert Ok(Nil) =
+        unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+      let assert Ok(pid) =
+        unit_registry.find(world.registry, launch.placement.address)
+      unit_process.unit_of(of_running(system.get_state(pid))).random
+    })
+  let assert [first, second] = streams
+  assert first == second
+    as "two units of one start draw from one stream, whichever seed their scripts hold"
+}
+
+/// The process state inside a started service shell's `Running`, which `sys:get_state` gives
+/// (the fourth element of the shell's record: settings, parent, state).
+@external(erlang, "erlang", "element")
+fn of_running_element(position: Int, running: Dynamic) -> unit_process.State
+
+fn of_running(running: Dynamic) -> unit_process.State {
+  of_running_element(4, running)
 }

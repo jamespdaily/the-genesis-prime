@@ -197,8 +197,10 @@ pub type ConnectionEvent(message, answer) {
   /// The connection's socket is the process's own. It is the first input of a
   /// connection. `seed` is 32 bytes from the operating system's strong random
   /// source, drawn once for the connection; every random value the rule needs
-  /// comes from it (genesis_prime/random), so a recording replays them.
-  Accepted(connection: ConnectionId, peer: Peer, seed: BitArray)
+  /// comes from it (genesis_prime/random), so a recording replays them. `ordinal` is the place
+  /// of the connection in the order its server accepted connections (`script.Issued`), by which
+  /// a unit started for the player finds the script of its player's second shell.
+  Accepted(connection: ConnectionId, peer: Peer, seed: BitArray, ordinal: Int)
   /// Bytes arrived, in the order the socket received them; a read may hold
   /// part of a frame or several frames.
   Read(bytes: BitArray)

@@ -75,6 +75,30 @@ pub fn every_hand_written_module_is_in_the_levels_table_once_test() -> Nil {
   )
 }
 
+pub fn the_unit_modules_sit_at_their_levels_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  let table = import_rule.parse_rows(source.read(import_rule.list_path))
+  // The unit as a process: its rule, registry and supervisor are of the unit level, which the
+  // map's start and the host's port reach by messages; the writer of a recording is a
+  // platform module, which both shells of a player share.
+  list.each(
+    [
+      #(Unit, [
+        "genesis_prime/unit/process", "genesis_prime/unit/registry",
+        "genesis_prime/unit/supervisor", "genesis_prime/unit/tell",
+      ]),
+      #(Platform, ["genesis_prime/wire_recording/writer"]),
+    ],
+    fn(expected) {
+      list.each(expected.1, fn(module) {
+        assert import_rule.level_of(rows: table, module:) == Ok(expected.0)
+          as { module <> " has the level " <> import_rule.name(expected.0) }
+      })
+    },
+  )
+}
+
 /// The 16 modules the map level's types come from, now under `shared/`.
 const shared_by_the_map_split = [
   "genesis_prime/shared/activate", "genesis_prime/shared/chat_channel",

@@ -86,6 +86,22 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
       "exchange.",
       variants("src/genesis_prime/unit/exchange.gleam", ["StaySent"]),
     ),
+    // the process: an input of the service shell, then the mail the shell took
+    #(
+      "src/genesis_prime/unit/process.gleam",
+      "step",
+      "step.",
+      list.filter(
+        variants("src/genesis_prime/step.gleam", ["Event", "ServiceEvent"]),
+        fn(variant) { variant != "OwnEvent" },
+      ),
+    ),
+    #(
+      "src/genesis_prime/unit/process.gleam",
+      "input_of",
+      "mail.",
+      variants("src/genesis_prime/unit/mail.gleam", ["Mail"]),
+    ),
   ]
   let breaches =
     list.flat_map(rows, fn(row) {

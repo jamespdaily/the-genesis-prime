@@ -16,8 +16,10 @@
 import code_rule/planted
 import code_rule/repository
 import code_rule/rule_report
+import code_rule/source
 import code_rule/supervision_setting
 import gleam/list
+import gleam/string
 import owned_test
 import unitest
 
@@ -231,6 +233,47 @@ pub fn every_supervisor_under_src_states_its_restart_limit_test() -> Nil {
     repository.sources(["src"])
     |> list.flat_map(supervision_setting.missing_restart_limit)
   rule_report.check_breaches(rule: "supervision_setting", breaches:)
+}
+
+pub fn the_unit_supervisor_states_its_restart_limit_and_shutdown_time_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  // The unit supervisor and the writer supervisor are built by `service.temporary_factory`,
+  // which states a restart limit and the shutdown time its caller gives; the server's settings
+  // give each a time, so no setting is a library default.
+  let calls = fn(path, call) {
+    string.contains(source.read("src/genesis_prime/" <> path), call)
+  }
+  assert calls(
+      "unit/supervisor.gleam",
+      "service.temporary_factory(name:, shutdown_ms:, start:)",
+    )
+    as "the unit supervisor is a temporary factory whose shutdown time is its caller's"
+  assert calls(
+      "wire_recording/writer.gleam",
+      "service.temporary_factory(name:, shutdown_ms:, start: start_actor)",
+    )
+    as "the writer supervisor is a temporary factory whose shutdown time is its caller's"
+  let factory = source.read("src/genesis_prime/service.gleam")
+  let assert Ok(#(_, from)) =
+    string.split_once(factory, "pub fn temporary_factory(")
+  let assert Ok(#(body, _)) = string.split_once(from, "\n}\n")
+  assert string.contains(body, "factory_supervisor.restart_tolerance(")
+    && string.contains(body, "factory_supervisor.timeout(ms: shutdown_ms)")
+    && string.contains(body, "factory_supervisor.restart_strategy(supervision.Temporary)")
+    as "a temporary factory states a restart limit, a shutdown time and that its children are temporary"
+  let root = source.read("src/genesis_prime.gleam")
+  assert list.all(["unit_shutdown_ms", "writer_shutdown_ms"], fn(setting) {
+      case string.split_once(root, setting <> ": ") {
+        Ok(#(_, rest)) ->
+          case string.first(rest) {
+            Ok(digit) -> string.contains("123456789", digit)
+            Error(Nil) -> False
+          }
+        Error(Nil) -> False
+      }
+    })
+    as "the server states a shutdown time for the unit supervisor's units and for the writers"
 }
 
 // Rule 2: every worker states its shutdown time.

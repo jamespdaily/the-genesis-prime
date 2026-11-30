@@ -24,6 +24,8 @@ pub type Command {
   StartCreatureAs(watch: Int, creature: CreatureStart)
   /// Watch the process at the address as watch `watch`.
   WatchAddress(watch: Int, target: Address)
+  /// Send the connection numbered `connection` a message, which the test's `reach` takes.
+  SendToConnection(connection: Int)
 }
 
 /// One input in: an ask is answered with the input as it came, once its command
@@ -39,8 +41,8 @@ pub fn step(
     OwnEvent(Asked(caller:, message:)) ->
       list.append(commanded(message), [OwnEffect(Reply(caller, input))])
     Stopping(..) -> [reported, Stop]
-    OwnEvent(Told(..))
-    | OwnEvent(Started)
+    OwnEvent(Told(message:)) -> list.append(commanded(message), [reported])
+    OwnEvent(Started)
     | OwnEvent(ServiceTimerFired(..))
     | OwnEvent(CreatureNotStarted(..))
     | OwnEvent(step.UnitNotStarted(..))
@@ -64,5 +66,14 @@ fn commanded(
       OwnEffect(StartCreature(WatchId(watch), creature)),
     ]
     WatchAddress(watch:, target:) -> [Watch(WatchId(watch), target)]
+    SendToConnection(connection:) -> [
+      OwnEffect(Send(
+        step.Connection(connection: step.ConnectionId(connection)),
+        Input(
+          now: step.Now(monotonic_ms: 0, filetime: 0),
+          event: OwnEvent(Told(Report)),
+        ),
+      )),
+    ]
   }
 }

@@ -10,6 +10,7 @@ import ask_support
 import driven_time
 import frame_peer
 import genesis_prime/service/shell.{type ServiceTime}
+import genesis_prime/wire_recording.{Woken}
 import gleam/bit_array
 import gleam/erlang/process.{type Subject}
 import gleam/list
@@ -28,7 +29,7 @@ fn start_participant(service_time: ServiceTime) -> Subject(Subject(Nil)) {
   let assert Ok(started) =
     actor.new(Nil)
     |> actor.on_message(fn(state, reply: Subject(Nil)) {
-      let _read = service_time.clock()
+      let _read = service_time.clock(Woken)
       process.send(reply, Nil)
       actor.continue(state)
     })

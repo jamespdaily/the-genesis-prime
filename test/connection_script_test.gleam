@@ -41,7 +41,9 @@ import gleam/erlang/reference.{type Reference}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
+import gleam/result
 import mailbox_support
+import map_support
 import mug
 import open_wait
 import owned_test
@@ -735,5 +737,125 @@ pub fn a_read_that_comes_whole_in_parts_starts_one_bound_and_cancels_it_when_the
   assert read_record(client) == Record(signalling_rule.pong, 4)
   assert process.receive(bounds, 0) == Ok(BoundCancelled(reference: second))
     as "the bound the stale firing did not end was still running, and the complete read cancelled it"
+  ask_support.stop(server)
+}
+
+// ---- the hooks of the player's shells ----
+
+/// What a link's script and its server were called with, in the order of the calls.
+type Hook {
+  Dispatched
+  Finished
+  Delivered(to: Address)
+}
+
+/// The scripts of the driven clock, whose `dispatched` and `finished` also tell `hooks`.
+fn hooked(time time: driven_time.Time, hooks hooks: Subject(Hook)) -> Scripts {
+  fn() {
+    use issued <- result.map(ask_support.driven_scripts(time)())
+    Issued(
+      ..issued,
+      script: Script(
+        ..issued.script,
+        dispatched: fn() {
+          process.send(hooks, Dispatched)
+          issued.script.dispatched()
+        },
+        finished: fn() {
+          process.send(hooks, Finished)
+          issued.script.finished()
+        },
+      ),
+    )
+  }
+}
+
+pub fn the_connection_shell_calls_dispatched_before_a_send_to_a_unit_and_finished_at_each_steps_end_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let hooks = process.new_subject()
+  let server =
+    ask_support.start_driven_telling(
+      rule: signalling_rule.rule(),
+      scripts: hooked(time: driven_time.new(), hooks:),
+      registry: None,
+      locate: fn(_address) { Error(Nil) },
+      deliver: fn(to, _request) {
+        process.send(hooks, Delivered(to:))
+        Ok(Nil)
+      },
+    )
+  let client = ask_support.connect(server)
+  assert open_wait.received(from: hooks, what: "the accept step's end")
+    == Finished
+    as "the step that took Accepted ended"
+  ask_support.command(
+    client:,
+    letter: signalling_rule.tell_unit_command,
+    n: 3,
+    wait_ms: 0,
+  )
+  assert [
+      open_wait.received(from: hooks, what: "the count of the send"),
+      open_wait.received(from: hooks, what: "the send"),
+      open_wait.received(from: hooks, what: "the step's end"),
+    ]
+    == [
+      Dispatched,
+      Delivered(to: step.Unit(address: map_support.address(number: 3))),
+      Finished,
+    ]
+    as "the message to a unit was counted before it was sent, and the step ended after it"
+  ask_support.command(
+    client:,
+    letter: signalling_rule.tell_connection_command,
+    n: 4,
+    wait_ms: 0,
+  )
+  assert [
+      open_wait.received(from: hooks, what: "the send"),
+      open_wait.received(from: hooks, what: "the step's end"),
+    ]
+    == [Delivered(to: step.Connection(connection: ConnectionId(4))), Finished]
+    as "a message to another connection is not counted as work between a player's shells"
+  ask_support.stop(server)
+}
+
+pub fn the_servers_hooks_do_nothing_on_the_link_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let assert Ok(issued) = script.operating_system() as "the server's script"
+  assert issued.script.dispatched() == Nil
+  assert issued.script.finished() == Nil
+  // A link on the server's own script takes a message to a unit and goes on: its next write
+  // is the pong of its next command.
+  let told = process.new_subject()
+  let server =
+    ask_support.start_driven_telling(
+      rule: signalling_rule.rule(),
+      scripts: script.operating_system,
+      registry: None,
+      locate: fn(_address) { Error(Nil) },
+      deliver: fn(to, _request) {
+        process.send(told, to)
+        Ok(Nil)
+      },
+    )
+  let client = ask_support.connect(server)
+  ask_support.command(
+    client:,
+    letter: signalling_rule.tell_unit_command,
+    n: 3,
+    wait_ms: 0,
+  )
+  assert open_wait.received(from: told, what: "the message to the unit")
+    == step.Unit(address: map_support.address(number: 3))
+  ask_support.command(
+    client:,
+    letter: signalling_rule.pong_command,
+    n: 9,
+    wait_ms: 0,
+  )
+  let _accepted = ask_support.read_bytes(client, 9)
+  assert ask_support.read_bytes(client, 9) == <<signalling_rule.pong, 9:64>>
+    as "the link went on after its tell, so the server's hooks did nothing to it"
   ask_support.stop(server)
 }

@@ -40,8 +40,9 @@
 ////   and the map removes the player it placed. A supervisor that is not running is a failed
 ////   start.
 
+import genesis_prime/connection/script.{type Players}
 import genesis_prime/service.{type Reach}
-import genesis_prime/service/shell.{type ServiceTime} as service_shell
+import genesis_prime/service/shell as service_shell
 import genesis_prime/step
 import genesis_prime/unit/entry
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
@@ -110,7 +111,7 @@ pub fn start_process(
   rules rules: UnitRules,
   entry_deadline_ms entry_deadline_ms: Int,
   shutdown_ms shutdown_ms: Int,
-  time time: ServiceTime,
+  players _players: Players,
   reach reach: Reach(Outgoing),
 ) -> actor.StartResult(Subject(service.Call(Mail, Outgoing))) {
   case unit_process.settings(launch: start.launch, rules:, entry_deadline_ms:) {
@@ -125,7 +126,7 @@ pub fn start_process(
           scope: unit_registry.scope(registry),
           address: step.Unit(address: start.launch.placement.address),
         )),
-        time:,
+        time: service_shell.real_time(),
       ))
   }
 }

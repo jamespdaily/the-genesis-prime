@@ -84,7 +84,7 @@ fn accepted(
 ) -> #(auth_connection.State, ConnectionStep(Request)) {
   feed(
     auth_connection.new(settings),
-    step.OwnEvent(step.Accepted(ConnectionId(1), support.peer, seed)),
+    step.OwnEvent(step.Accepted(ConnectionId(1), support.peer, seed, 1)),
   )
 }
 

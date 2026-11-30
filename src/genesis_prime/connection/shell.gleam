@@ -524,6 +524,7 @@ fn accepted(
       connection: ConnectionId(id),
       peer: accepted,
       seed: seed.bytes(script.seed),
+      ordinal: 0,
     )),
   )
 }
@@ -1051,9 +1052,13 @@ fn tell(
   request request: request,
 ) -> Nil {
   case to {
-    step.Connection(..) | step.ZoneChannel(..) | step.Unit(..) -> {
+    step.Connection(..) | step.ZoneChannel(..) -> {
       let _delivered = connection.settings.deliver(to, request)
       Nil
+    }
+    step.Unit(..) -> {
+      let _delivered = connection.settings.deliver(to, request)
+      running.script.dispatched()
     }
     step.Creature(..) ->
       runtime.log(
@@ -1145,6 +1150,7 @@ fn finish(
   Connection(settings, state, message, answer, request),
   Mail(message, answer),
 ) {
+  running.script.finished()
   case then, running.stopping {
     EndProcess(by:), _ -> stop(running:, by:)
     MakeAsk(ask:), None -> make_ask(connection:, running:, ask:)

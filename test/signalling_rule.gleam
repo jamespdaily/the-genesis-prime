@@ -17,6 +17,7 @@
 //// 'V' n    tell the process watch n found, through the watch (no answer)
 //// 'H' n    tell the zone channel of top zone n in run 1 of map 1 (no answer)
 //// 'K' n    tell the creature of unit n, life 1, in run 1 of map 1 (no answer)
+//// 'N' n    tell the unit of address number n (no answer)
 //// 'Z' n ms start timer n for no time, then timer n + 1 (the witness) for ms,
 ////          then cancel timer n, all in one step, so no machine's speed
 ////          decides whether timer n fired first
@@ -53,6 +54,7 @@ import genesis_prime/world_map/map_id
 import gleam/bool
 import gleam/int
 import gleam/list
+import map_support
 
 /// The commands not yet run.
 pub type State {
@@ -95,6 +97,8 @@ pub const tell_watched_command = 0x56
 pub const tell_zone_command = 0x48
 
 pub const tell_creature_command = 0x4B
+
+pub const tell_unit_command = 0x4E
 
 /// The letters that start a record.
 pub const accepted = 0x63
@@ -265,6 +269,11 @@ fn command(
           incarnation: 1,
           top_zone_id: n,
         ),
+        request: Nil,
+      ))
+    _ if letter == tell_unit_command ->
+      OwnEffect(step.Tell(
+        to: step.Unit(address: map_support.address(number: n)),
         request: Nil,
       ))
     _ if letter == tell_creature_command ->

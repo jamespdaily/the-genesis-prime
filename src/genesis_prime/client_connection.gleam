@@ -402,7 +402,7 @@ pub fn hear(
     Otherwise(Effects([Log(LogLine(level:, text:, about:)), Stop]))
   }
   case event {
-    OwnEvent(Accepted(connection:, peer:, seed:)) ->
+    OwnEvent(Accepted(connection:, peer:, seed:, ..)) ->
       Connect(connection:, peer:, seed:)
     OwnEvent(step.Read(bytes:)) -> Bytes(bytes:)
     OwnEvent(Answered(outcome:, ..)) -> Outcome(outcome:)

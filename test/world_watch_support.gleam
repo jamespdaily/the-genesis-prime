@@ -25,6 +25,7 @@ import genesis_prime/step.{ConnectionId}
 import genesis_prime/store.{type Character}
 import genesis_prime/table/id.{UnitProperty2Id}
 import genesis_prime/unit/exchange.{type Message, ForUnit, SentByMap, SentByPeer}
+import genesis_prime/wire_recording
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/map_id.{MapId}
@@ -481,7 +482,7 @@ pub fn strike_message_of(
 /// The driven clock's reading.
 pub fn clock_ms(time time: driven_time.Time) -> Int {
   let shell.ServiceTime(clock:, ..) = driven_time.service_time(time)
-  let step.Now(monotonic_ms:, ..) = clock()
+  let step.Now(monotonic_ms:, ..) = clock(wire_recording.Woken)
   monotonic_ms
 }
 

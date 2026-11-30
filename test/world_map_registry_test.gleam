@@ -33,6 +33,8 @@ import genesis_prime/service/shell.{type ServiceTime} as service_shell
 import genesis_prime/step.{type Address, Connection, ConnectionId}
 import genesis_prime/store.{type Character}
 import genesis_prime/unit/registry as unit_registry
+import genesis_prime/unit/start.{UnitLaunch}
+import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/map_id.{type MapId, MapId}
 import genesis_prime/world_map/registry.{type MapProcess} as world_map_registry
@@ -46,6 +48,7 @@ import open_wait
 import owned_test
 import place_support
 import spawn_support
+import supervisor_children
 import world_entry_support
 
 /// The world supervisor as the server builds it, with the names it was built
@@ -57,6 +60,8 @@ type World {
     maps: Name(world_map_registry.Message),
     map_supervisor: Name(world_map_registry.MapSupervisor),
     registry: Registry(Nil),
+    units: unit_registry.UnitRegistry,
+    unit_supervisor: Name(unit_supervisor.UnitSupervisor),
   )
 }
 
@@ -81,6 +86,8 @@ fn start_world_on(
 ) -> World {
   let maps_name = process.new_name("maps")
   let map_supervisor_name = process.new_name("map_supervisor")
+  let units = unit_registry.new()
+  let unit_supervisor_name = process.new_name("unit_supervisor")
   let scope = registry.new()
   let world =
     server.World(
@@ -93,8 +100,8 @@ fn start_world_on(
       map_tells: group_registry.new(label: "map_tells"),
       creature_supervisor: process.new_name("creature_supervisor"),
       creature_shutdown_ms: 1000,
-      units: unit_registry.new(),
-      unit_supervisor: process.new_name("unit_supervisor"),
+      units:,
+      unit_supervisor: unit_supervisor_name,
       unit_shutdown_ms: 1000,
       unit_entry_deadline_ms: 60_000,
       idle_stop_ms: 60_000,
@@ -126,6 +133,8 @@ fn start_world_on(
     maps: maps_name,
     map_supervisor: map_supervisor_name,
     registry: scope,
+    units:,
+    unit_supervisor: unit_supervisor_name,
   )
 }
 
@@ -456,6 +465,46 @@ pub fn a_restart_of_maps_ends_every_map_and_the_map_supervisor_restarts_with_it_
   let again = started(world, ship)
   assert again.pid != first.pid && again.incarnation != first.incarnation
     as "rest_for_one: the map supervisor restarted with Maps, so every map ended, and a registry that lost its list never starts a second copy of a running map"
+}
+
+pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let world = start_driven_world(time:)
+  let first = started(world, ship)
+  let #(start, placement) =
+    world_entry_support.start_inputs(class_id: 4, level: 1)
+  let launch = UnitLaunch(start:, placement:, link: ConnectionId(7), ordinal: 1)
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.unit_supervisor, launch:)
+  let assert Ok(unit) = unit_registry.find(world.units, placement.address)
+    as "the unit joined its address"
+  let assert Ok(maps_pid) = process.named(world.maps) as "Maps is registered"
+  let assert Ok(unit_supervisor_pid) = process.named(world.unit_supervisor)
+    as "the unit supervisor is registered"
+  // The unit registry is the child the world adds just before Maps.
+  let children = supervisor_children.in_start_order(world.tree)
+  let assert Ok(units_pid) =
+    list.last(list.take_while(children, fn(pid) { pid != maps_pid }))
+    as "the unit registry precedes Maps"
+  let unit_ended = process.monitor(unit)
+  let map_ended = process.monitor(first.pid)
+  process.kill(units_pid)
+  let _reason =
+    ask_support.ended(watched: unit_ended, what: "the unit to end with the unit registry")
+  let _reason =
+    ask_support.ended(watched: map_ended, what: "the map run to end with the unit registry")
+  let _new_supervisor =
+    ask_support.await_new_pid(
+      name: world.unit_supervisor,
+      not: unit_supervisor_pid,
+    )
+  let _new_maps = ask_support.await_new_pid(name: world.maps, not: maps_pid)
+  assert unit_registry.find(world.units, placement.address) == Error(Nil)
+    as "the restarted registry holds no unit: rest_for_one ended the unit and the map that held its stay"
+  let again = started(world, ship)
+  assert again.pid != first.pid
+    as "the world serves a new run of the map"
 }
 
 // ---- the typed find and the ask of a run ----
