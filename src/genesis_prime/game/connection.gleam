@@ -48,18 +48,13 @@ import genesis_prime/connection/frame.{type Frame, type FrameError}
 import genesis_prime/game/character_ask
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/character as connection_character
-import genesis_prime/game/connection/dash as connection_dash
 import genesis_prime/game/connection/dev_command as connection_dev_command
 import genesis_prime/game/connection/dropped as connection_dropped
-import genesis_prime/game/connection/level_up as connection_level_up
-import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/link_host as connection_link_host
-import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/state.{
   type Session, Asked, Entering, InWorld, NoPlayer, NotPlaying, Present, Session,
   Waiting,
 } as connection_state
-import genesis_prime/game/connection/unit_sent as connection_unit_sent
 import genesis_prime/game/connection/unit_timer
 import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/connection/world as connection_world
@@ -67,10 +62,7 @@ import genesis_prime/game/intent
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/link as intent_link
 import genesis_prime/game/intent/reader as intent_reader
-import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/link as game_link
-import genesis_prime/game/movement
-import genesis_prime/game/objective
 import genesis_prime/game/routing
 import genesis_prime/message/create_character
 import genesis_prime/message/world_message
@@ -569,26 +561,6 @@ fn unhandled(
   )
 }
 
-/// What the player's movement message gave, with the procs the movement raised fired
-/// (`connection_casting.moved`, from the movement before the message) when the
-/// connection goes on; a message that asks or ends the connection fires none. What the move
-/// told the character is taken in its place among the move's outs, so the objective frames
-/// (0x361) come before the procs'.
-fn procs_after_movement(
-  now now: Now,
-  from from: movement.State,
-  handled handled: exchange.Handled(Session),
-) -> exchange.Handled(Session) {
-  case handled {
-    Continue(session, written) ->
-      connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-        connection_casting.moved(entered:, rules:, now:, from:)
-      })
-      |> client_connection.prepended(effects: written)
-    connection_exchange.Asking(..) | connection_exchange.Done(..) -> handled
-  }
-}
-
 /// The client's 0x038C: a 5-bit kind and one whole inner frame
 /// (opcode.0x38c), which is every message the client sends in the world. The
 /// routing table says which owner takes the inner message with the player in
@@ -635,7 +607,7 @@ fn world_owned(
     Ok(routing.Routed(owner: routing.Link, ..)) ->
       link_message(session:, now:, inner: whole)
     Ok(routing.Routed(owner: routing.Unit, ..)) ->
-      world_unit_message(session:, now:, entered:, whole:)
+      world_unit_message(session:, now:, whole:)
     Ok(routing.Routed(owner: routing.Character, ..))
     | Ok(routing.Routed(owner: routing.CharacterAfterUnit, ..)) ->
       world_character_intent(session:, now:, entered:, whole:)
@@ -649,7 +621,6 @@ fn world_owned(
 fn world_unit_message(
   session session: Session,
   now now: Now,
-  entered entered: unit_state.State,
   whole whole: Frame,
 ) -> exchange.Handled(Session) {
   case intent.for_unit(message_id: whole.message_id, body: whole.body) {
@@ -659,81 +630,12 @@ fn world_unit_message(
         now:,
         text: intent_reader.describe(refusal:),
       )
-    Ok(intent) -> world_unit_intent(session:, now:, entered:, intent:)
-  }
-}
-
-/// What the unit does with what the client asked of it.
-fn world_unit_intent(
-  session session: Session,
-  now now: Now,
-  entered entered: unit_state.State,
-  intent intent: intent_unit.Intent,
-) -> exchange.Handled(Session) {
-  case intent {
-    intent_unit.Moving(movement:) ->
-      procs_after_movement(
+    Ok(intent) ->
+      connection_character.unit_input(
+        session:,
         now:,
-        from: entered.movement,
-        handled: connection_character.unit_taken(
-          session:,
-          now:,
-          leaf: fn(entered, rules) {
-            connection_movement.take(entered:, rules:, now:, movement:)
-          },
-        ),
+        input: unit_message.Intended(intent:),
       )
-    intent_unit.Camping(camp:) ->
-      connection_world.camp_message(session:, now:, entered:, asked: camp)
-    intent_unit.Casting(cast:) ->
-      connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-        connection_casting.cast_message(entered:, rules:, now:, asked: cast)
-      })
-    intent_unit.Activating(press:) ->
-      connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-        connection_casting.activate_message(entered:, rules:, now:, press:)
-      })
-    intent_unit.ShortcutPressed(press:) ->
-      connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-        connection_casting.shortcut_message(entered:, rules:, now:, press:)
-      })
-    intent_unit.UnitActivated(activation:) ->
-      connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-        connection_casting.activate_unit_message(
-          entered:,
-          rules:,
-          now:,
-          activation:,
-          use_targets: objective.use_targets(
-            view: entered.copies.quests.view,
-            tables: rules.tables,
-            scripts: session.settings.script_rows,
-          ),
-        )
-      })
-    intent_unit.ItemUsed(request:) ->
-      connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-        connection_casting.item_use_message(
-          entered:,
-          rules:,
-          now:,
-          press: request,
-        )
-      })
-    intent_unit.ResurrectionChosen(choice:) ->
-      connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-        connection_life.life_message(entered:, rules:, now:, chosen: choice)
-      })
-    intent_unit.LevelReplayed(asked:) ->
-      connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-        connection_level_up.take_message(entered:, rules:, now:, asked:)
-      })
-    intent_unit.InnateChosen(chosen:) ->
-      connection_world.innate_message(session:, now:, entered:, chosen:)
-    intent_unit.Dashing(kind:, direction:) ->
-      connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-        connection_dash.take_message(entered:, rules:, kind:, direction:)
-      })
   }
 }
 
@@ -892,9 +794,11 @@ fn unit_sent(
   address address: UnitAddress,
   sent sent: exchange.StaySent,
 ) -> exchange.Handled(Session) {
-  connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-    connection_unit_sent.taken(entered:, rules:, now:, address:, sent:)
-  })
+  connection_character.unit_input(
+    session:,
+    now:,
+    input: unit_message.Sent(address:, sent:),
+  )
 }
 
 /// One of the connection's own timers fired: the claim's, or one the stay runs.
@@ -960,22 +864,14 @@ fn other_timer_fired(
 ) -> exchange.Handled(Session) {
   case unit_timer.of(timer:) {
     Error(Nil) -> claim_wait_over(session:, now:, timer:)
-    Ok(unit_message.CastTimer(..) as owned)
-    | Ok(unit_message.StrikeTimer as owned)
-    | Ok(unit_message.ResourceTimer(..) as owned)
-    | Ok(unit_message.RegenerationTimer(..) as owned)
-    | Ok(unit_message.DeparturesTimer as owned) ->
-      // With the claim's ask out no unit is held and the timer is taken as nothing; the shell
-      // holds a timer until the answer, so none arrives then.
-      connection_character.unit_taken(session:, now:, leaf: fn(entered, rules) {
-        unit_timer.fired(
-          entered:,
-          rules:,
-          now:,
-          timer: owned,
-          paused: session.paused,
-        )
-      })
+    // With the claim's ask out no unit is held and the timer is taken as nothing; the shell
+    // holds a timer until the answer, so none arrives then.
+    Ok(owned) ->
+      connection_character.unit_input(
+        session:,
+        now:,
+        input: unit_message.TimerFired(timer: owned),
+      )
   }
 }
 

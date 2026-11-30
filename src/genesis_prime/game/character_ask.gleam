@@ -44,7 +44,7 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_sale
 import genesis_prime/map/message as map_message
-import genesis_prime/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/shared/after_save.{type AfterSave}
 import genesis_prime/shared/item_charge
 import genesis_prime/shared/unit_facts
 import genesis_prime/step.{type LogLevel, LogWarning}
@@ -55,18 +55,6 @@ import genesis_prime/store.{
 import genesis_prime/table/id.{type Creature2Id}
 import gleam/int
 import gleam/option.{type Option, None, Some}
-
-/// What a save of the player's place is for, so its answer knows what comes next.
-pub type AfterSave {
-  /// The save the timer asked for: the player goes on playing.
-  Playing
-  /// The connection ends once the save is answered, whatever the answer: `notice` is written
-  /// first when there is one, then the connection stops.
-  Leaving(notice: Option(DisconnectReason))
-  /// The player camps: once the save is answered, whatever the answer, the map's run is asked
-  /// to take the player out.
-  Camped
-}
 
 /// What follows the map's answer to a leave (`LeavingMap`) and the end of the old unit that
 /// follows it.

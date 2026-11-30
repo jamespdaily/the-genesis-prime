@@ -89,11 +89,9 @@ pub type CharacterMessage {
   Begin(from: CharacterAddress, block: List(Frame))
 }
 
-/// One input of the unit's rule, by what sent it. A `Sent` input names no sender: the registry
-/// delivers it to the unit of its address and the host drops one for an earlier stay. No rule
-/// takes an `Input` as a whole: the nested host reads each kind from its own frame or message
-/// and steps the unit by the leaf for it, and the unit's own taker of its inputs, which decides
-/// each kind the host's arms decide today, is missing.
+/// One input of the unit's rule, by what sent it: the unit's taker (genesis_prime/unit/take)
+/// takes every one. A `Sent` input names the address it was sent to, and the unit drops one
+/// for an earlier unit of the connection.
 pub type Input {
   FromLink(message: LinkMessage)
   /// A message of the client the unit decides itself: movement, camp, the casts, the
@@ -104,7 +102,7 @@ pub type Input {
   /// What the map or another unit sent it: the map's notices, the peers' news and moves, a
   /// relayed line, a creature's fight and a strike's answer, another player's tell and a kill's
   /// credit (`StaySent`).
-  Sent(sent: StaySent)
+  Sent(address: UnitAddress, sent: StaySent)
   /// One of the unit's timers fired.
   TimerFired(timer: Timer)
   /// The watch on the unit's map ended: the map's run is over.
@@ -112,9 +110,7 @@ pub type Input {
   /// The watch on the unit's character ended.
   CharacterEnded
   /// The map answered the character's leave: the unit has been taken out and takes nothing more
-  /// (`unit/stage` `Ended`). No rule takes it: the nested host ends the unit at its leave
-  /// (`unit_host.left`) and tells the character itself, and the unit's own taker of its inputs
-  /// is missing.
+  /// of the client; it tells the character it ended (`unit/stage` `Ended`).
   Left
 }
 

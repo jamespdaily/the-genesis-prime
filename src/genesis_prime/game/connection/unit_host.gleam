@@ -25,6 +25,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
 import genesis_prime/connection/exchange.{Continue} as connection_exchange
 import genesis_prime/game/connection/state.{type Session} as connection_state
+import genesis_prime/game/objective
 import genesis_prime/game/tell_route
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, CancelTimer, OwnEffect,
@@ -34,6 +35,7 @@ import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/state as unit_state
+import gleam/option.{None, Some}
 import gleam/result
 
 /// What the unit's rules read of the connection's settings.
@@ -47,6 +49,14 @@ pub fn rules(session session: Session) -> UnitRules {
     ask_deadline_ms: session.settings.ask_deadline_ms,
     numbers: session.settings.numbers,
     class_resources: session.settings.class_resources,
+    camp_countdown_ms: session.settings.game.camp_countdown_ms,
+    use_targets: fn(view) {
+      objective.use_targets(
+        view:,
+        tables: session.settings.tables,
+        scripts: session.settings.script_rows,
+      )
+    },
   )
 }
 
@@ -56,7 +66,7 @@ pub fn rules(session session: Session) -> UnitRules {
 /// logged about the connection, and a message for the character is handed to
 /// `for_the_character` at its place among them. What that step asks ends the walk, and an end
 /// of the connection too: the unit's outs after a message that made the character ask are a
-/// bug of the unit's rule. An `End` ends the connection after the effects before it.
+/// bug of the unit's rule (a movement's outs cannot meet it: `take` `intended`). An `End` ends the connection after the effects before it.
 pub fn carried(
   session session: Session,
   now now: Now,
@@ -69,7 +79,16 @@ pub fn carried(
     [] -> Continue(session, [])
     [out, ..rest] ->
       case out {
-        out.End(text:) -> connection_state.end_for(session:, now:, text:)
+        out.End(text:, notice: None) ->
+          connection_state.end_for(session:, now:, text:)
+        out.End(text:, notice: Some(reason)) ->
+          connection_state.told(
+            session:,
+            now:,
+            reason:,
+            level: step.LogError,
+            text:,
+          )
         out.ToCharacter(message:) ->
           case for_the_character(session, message) {
             Continue(session, answered) ->

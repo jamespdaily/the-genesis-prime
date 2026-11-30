@@ -10,10 +10,13 @@
 import genesis_prime/game/level_up
 import genesis_prime/game/projector
 import genesis_prime/game/shortcut_spell
+import genesis_prime/game/target_group
 import genesis_prime/shared/activate
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/held_tier
+import genesis_prime/shared/objective_event
 import genesis_prime/shared/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/spell_tier
@@ -49,6 +52,15 @@ pub type UnitRules {
     /// The resource each playable class has, which the unit's start reads
     /// (genesis_prime/shared/class_resource).
     class_resources: class_resource.Classes,
+    /// The countdown 0x92 answers a camp request with, in milliseconds
+    /// (genesis_prime/game_settings `camp_countdown_ms`).
+    camp_countdown_ms: Int,
+    /// What the objectives of the player's quest log offer a use of a unit for: given the view of
+    /// the log, whether a use of the unit (its creature group, the checklist index, the spawn)
+    /// counts for an open objective, which the client's use prompt reads
+    /// (genesis_prime/game/objective `use_targets`, built with the script tables).
+    use_targets: fn(QuestView) ->
+      fn(target_group.Unit, Int, objective_event.SpawnedUnit) -> Bool,
   )
 }
 

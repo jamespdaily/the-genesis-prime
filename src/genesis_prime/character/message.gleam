@@ -22,7 +22,7 @@
 ////               QuestDone(facts, quest) ─▶ character
 //// ```
 
-import genesis_prime/game/character_ask.{type AfterSave, type Outcome}
+import genesis_prime/game/character_ask.{type Outcome}
 import genesis_prime/game/chat
 import genesis_prime/game/experience.{type Credited}
 import genesis_prime/game/intent/character as intent_character
@@ -30,6 +30,7 @@ import genesis_prime/game/start_place.{type Place}
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/message/play_character.{type PlayCharacter}
+import genesis_prime/shared/after_save.{type AfterSave}
 import genesis_prime/shared/chat_tell.{type Tell}
 import genesis_prime/shared/copy
 import genesis_prime/shared/kill_credit.{type Credit}

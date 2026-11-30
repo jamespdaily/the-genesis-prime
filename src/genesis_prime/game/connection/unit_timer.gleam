@@ -50,7 +50,7 @@ pub fn of(timer timer: TimerId) -> Result(Timer, Nil) {
   }
 }
 
-/// What the unit does when its timer `timer` fires: a cast's go, child cast or held press, the
+/// What the unit does when its timer `timer` fires (the taker's timer arm): a cast's go, child cast or held press, the
 /// closing of the strike rounds past their deadline, or the class resource's refill, each
 /// followed by the procs it raised; the life's next regeneration tick; the departures
 /// terminal's leave, which waits while the character is `paused`.

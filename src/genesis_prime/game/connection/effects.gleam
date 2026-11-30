@@ -7,13 +7,12 @@ import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
 import genesis_prime/connection/exchange.{AskGame, AskStore, Continue} as _
 import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/camp
-import genesis_prime/game/character_ask.{Camped, Playing}
 import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/state.{type Session} as connection_state
 import genesis_prime/game/world_entry
+import genesis_prime/shared/after_save.{Camped, Playing}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/place_save
 import genesis_prime/step.{
@@ -52,13 +51,6 @@ pub type Decided {
   /// cancelled and the place saved, the map's run is asked to take the player
   /// out, and 0x0594 is written (the camp's finish).
   LeavesWorld
-}
-
-pub fn from_camp(effect: camp.Effect) -> Decided {
-  case effect {
-    camp.Write(frame:) -> ToClient(frame:)
-    camp.LeaveWorld -> LeavesWorld
-  }
 }
 
 pub fn from_entry(effect: world_entry.Effect) -> Decided {

@@ -27,6 +27,7 @@ import genesis_prime/game/quest_turn_in
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_purchase
+import genesis_prime/shared/after_save
 import genesis_prime/shared/buyback.{type Buyback}
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/copy
@@ -128,7 +129,7 @@ pub type Leaving {
 /// A report the character asked the unit for (`ReportNow`): its number, which is the number the
 /// save will carry, and what follows the save.
 pub type Pulling {
-  Pulling(request: Int, then: character_ask.AfterSave)
+  Pulling(request: Int, then: after_save.AfterSave)
 }
 
 /// What waits for the entropy its rewards need, and how many values of the host's stream it

@@ -7,7 +7,7 @@
 ////     ─ TellMap, TellMove ─▶ the map's run, or a viewer's unit, with no answer awaited
 ////     ─ StartTimer, CancelTimer, Log
 ////     ─ ToCharacter ───────▶ the character
-////     ─ End ───────────────▶ the connection ends, with the text logged as an error
+////     ─ End ───────────────▶ the connection ends, with the text logged as an error and a notice when there is one
 //// ```
 ////
 //// - The unit asks nothing and waits for nothing: a tell is the whole of what it sends another
@@ -19,9 +19,11 @@
 ////   viewer's unit (`TellMove`: a chunk of its move, the one tell between units).
 
 import gleam/list
+import gleam/option.{type Option}
 
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/shared/move_stamp.{type Move}
 import genesis_prime/step.{type LogLevel, type TimerId}
 import genesis_prime/unit/exchange.{type Request}
@@ -41,8 +43,13 @@ pub type Out {
   Log(level: LogLevel, text: String)
   /// What happened to the player, for the character to decide.
   ToCharacter(message: character_message.Message)
-  /// A bug of the server's: the connection ends and `text` is logged as an error.
-  End(text: String)
+
+  /// The connection ends and `text` is logged as an error. With a `notice` the client is told
+  /// the reason first (0x036A); with none it is not. A notice is made only by a copy the unit
+  /// cannot take, as the sole out of its step (`take` `copied`), and the host undoes the
+  /// character's step for an `End` with a notice that is the first out (`connection/character`
+  /// `to_unit`): an `End` after another out would end the walk with the step kept.
+  End(text: String, notice: Option(DisconnectReason))
 }
 
 /// The frames among `outs`, in order: what the unit writes to the client.

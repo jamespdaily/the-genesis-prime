@@ -815,6 +815,8 @@ pub fn unit_rules() -> UnitRules {
     ask_deadline_ms: 15_000,
     numbers: spawn_support.numbers,
     class_resources: class_resource_support.classes(),
+    camp_countdown_ms: 10_000,
+    use_targets: fn(_) { fn(_, _, _) { False } },
   )
 }
 

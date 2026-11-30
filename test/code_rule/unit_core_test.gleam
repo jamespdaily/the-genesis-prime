@@ -39,39 +39,57 @@ fn written(text text: String, needle needle: String) -> Int {
   |> list.length
 }
 
-/// Every constructor of the unit's `Timer` and every client intent of the unit has one arm in the
-/// function that takes it, and neither function has a catch-all arm: a timer family or an
-/// intent added to its type is a compile error until the host takes it, and the arm is the one
-/// place that says who takes it.
+/// Every constructor of the unit's inputs has one arm in the function that takes it, and none of
+/// those functions has a catch-all arm: a kind added to a type is a compile error until the taker
+/// (genesis_prime/unit/take) takes it, and the arm is the one place that says who takes it. The
+/// nine kinds of a send keep their rows in `unit_sent.taken`.
 pub fn each_unit_input_has_one_row_test() -> Nil {
   use <- owned_test.run(20_000)
-  let host = source.read("src/genesis_prime/game/connection.gleam")
-  let timers =
-    syntax.variants_of(
-      file: source.SourceFile(
-        path: "src/genesis_prime/unit/message.gleam",
-        text: source.read("src/genesis_prime/unit/message.gleam"),
-      ),
-      type_names: ["Timer"],
-    )
-  let intents =
-    syntax.variants_of(
-      file: source.SourceFile(
-        path: "src/genesis_prime/game/intent/unit.gleam",
-        text: source.read("src/genesis_prime/game/intent/unit.gleam"),
-      ),
-      type_names: ["Intent"],
-    )
-  assert timers != [] as "the Timer type has variants"
-  assert intents != [] as "the Intent type has variants"
+  let read = fn(path) { source.SourceFile(path:, text: source.read(path)) }
+  let variants = fn(path, type_names) {
+    let found = syntax.variants_of(file: read(path), type_names:)
+    assert found != [] as { "the types of " <> path <> " have variants" }
+    found
+  }
+  let message = "src/genesis_prime/unit/message.gleam"
+  let take = "src/genesis_prime/unit/take.gleam"
   let rows = [
-    #("other_timer_fired", "unit_message.", timers),
-    #("world_unit_intent", "intent_unit.", intents),
+    // #(file, function, prefix, the variants it takes)
+    #(
+      take,
+      "take",
+      "unit_message.",
+      variants(message, ["Input", "LinkMessage"]),
+    ),
+    #(
+      take,
+      "from_character",
+      "unit_message.",
+      variants(message, ["CharacterMessage"]),
+    ),
+    #(
+      take,
+      "intended",
+      "intent_unit.",
+      variants("src/genesis_prime/game/intent/unit.gleam", ["Intent"]),
+    ),
+    #(
+      "src/genesis_prime/game/connection/unit_timer.gleam",
+      "fired",
+      "message.",
+      variants(message, ["Timer"]),
+    ),
+    #(
+      "src/genesis_prime/game/connection/unit_sent.gleam",
+      "taken",
+      "exchange.",
+      variants("src/genesis_prime/unit/exchange.gleam", ["StaySent"]),
+    ),
   ]
   let breaches =
     list.flat_map(rows, fn(row) {
-      let #(function, prefix, variants) = row
-      let body = body_of(text: host, function:)
+      let #(path, function, prefix, variants) = row
+      let body = body_of(text: source.read(path), function:)
       let counted =
         list.filter_map(variants, fn(variant) {
           case written(text: body, needle: prefix <> variant) {

@@ -47,6 +47,7 @@ import genesis_prime/message/item_move
 import genesis_prime/message/item_place
 import genesis_prime/message/send_chat_line.{SendChatLine}
 import genesis_prime/message/send_whisper.{SendWhisper}
+import genesis_prime/shared/after_save
 import genesis_prime/shared/chat_channel
 import genesis_prime/shared/chat_tell.{type Line, Line, Said, Speaker}
 import genesis_prime/shared/copy.{
@@ -992,7 +993,7 @@ type Saves {
   SavesReport(
     sequence: Int,
     report: unit_report.Report,
-    then: character_ask.AfterSave,
+    then: after_save.AfterSave,
     warned: Bool,
   )
   /// Dropped with one debug line: nothing is saved and nothing changes.
@@ -1024,15 +1025,14 @@ pub fn the_save_rows_test() -> Nil {
         answer: store.PlaceSaved,
       )),
     )
-  let lost =
-    character_ask.Leaving(notice: Some(disconnect_reason.LostUserServer))
+  let lost = after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
   // The messages before the last, the last, and what it does. Source: Design 4.4, 4.7, 4.8.
   let rows = [
     #(
       "a report that names the request and comes from the attached unit is saved",
       [pull],
       reported(unit, 1, first),
-      SavesReport(1, first, character_ask.Playing, False),
+      SavesReport(1, first, after_save.Playing, False),
     ),
     #(
       "another request id is dropped",
@@ -1069,7 +1069,7 @@ pub fn the_save_rows_test() -> Nil {
       SavesReport(
         2,
         the_unit_reports(revision: 2, at: there, health: 40),
-        character_ask.Playing,
+        after_save.Playing,
         False,
       ),
     ),
@@ -1077,13 +1077,13 @@ pub fn the_save_rows_test() -> Nil {
       "the deadline passed saves the last report held, with a warning",
       [pull, reported(unit, 1, first), answered, pull],
       character_message.ReportLate(request: 2),
-      SavesReport(2, first, character_ask.Playing, True),
+      SavesReport(2, first, after_save.Playing, True),
     ),
     #(
       "the deadline passed before the unit ever reported saves the place it entered at",
       [pull],
       character_message.ReportLate(request: 1),
-      SavesReport(1, entry, character_ask.Playing, True),
+      SavesReport(1, entry, after_save.Playing, True),
     ),
     #(
       "the deadline of another request is dropped",
@@ -1095,7 +1095,7 @@ pub fn the_save_rows_test() -> Nil {
       "a final report on camp is saved, then the camp goes on",
       [],
       character_message.Camped(from: unit, report: first),
-      SavesReport(1, first, character_ask.Camped, False),
+      SavesReport(1, first, after_save.Camped, False),
     ),
     #(
       "a final report on the map's end is saved, then the connection ends with reason 8",
@@ -1175,15 +1175,14 @@ pub fn a_character_that_holds_no_report_saves_nothing_when_the_unit_is_late_or_e
   use <- owned_test.run(10_000)
   let #(entered, rules) = a_player_with(quests: [])
   let bare = character.State(..entered.character, report: None)
-  let lost =
-    character_ask.Leaving(notice: Some(disconnect_reason.LostUserServer))
+  let lost = after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
   let pull = character_message.Timer(timer: character_message.SaveTimer)
   let #(_, outs) =
     steps(state: bare, rules:, messages: [
       pull,
       character_message.ReportLate(request: 1),
     ])
-  let assert [Log(level: LogWarning, ..), SaveDone(then: character_ask.Playing)] =
+  let assert [Log(level: LogWarning, ..), SaveDone(then: after_save.Playing)] =
     outs
     as "a late unit that never reported: nothing is saved, a warning says so, the player goes on"
   let #(after, outs) =
@@ -1361,7 +1360,7 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
     )
   }
   let leaving =
-    character_ask.Leaving(notice: Some(disconnect_reason.LostUserServer))
+    after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
   // kind, outcome, what the ask does next. Source: Design 4.8, 4.9; the failure table of
   // `game_connection_quest_turn_in_test`, and `game_connection_save_test` for the save.
   let rows = [
@@ -1435,19 +1434,19 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
     ),
     #(
       "a save answered",
-      saving(character_ask.Playing),
+      saving(after_save.Playing),
       moves(store.PlaceSaved),
       character_ask.Read(answer: store.ForMove(answer: store.PlaceSaved)),
     ),
     #(
       "a save with the store unavailable goes on",
-      saving(character_ask.Playing),
+      saving(after_save.Playing),
       character_ask.Answered(answer: store.Unavailable),
       warns("the store is unavailable"),
     ),
     #(
       "a save with no answer in time goes on",
-      saving(character_ask.Playing),
+      saving(after_save.Playing),
       character_ask.NoAnswerInTime,
       warns("the store gave no answer in time"),
     ),
@@ -1459,19 +1458,19 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
     ),
     #(
       "a camp's save whose store ended goes on",
-      saving(character_ask.Camped),
+      saving(after_save.Camped),
       character_ask.EndedBeforeAnswer,
       warns("the store ended before it answered"),
     ),
     #(
       "a save met by the server stopping",
-      saving(character_ask.Playing),
+      saving(after_save.Playing),
       character_ask.StoppedWaiting,
       character_ask.Stopped,
     ),
     #(
       "a save answered with an item answer",
-      saving(character_ask.Playing),
+      saving(after_save.Playing),
       items(store.ItemsSaved),
       character_ask.NotAsked(
         text: "the answer is none a save of the player's place asked for",
@@ -1997,7 +1996,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
         ),
       ])
     assert out.asking
-      == Some(character_ask.SavingPlace(then: character_ask.Playing))
+      == Some(character_ask.SavingPlace(then: after_save.Playing))
       as "the save is out"
     let #(answered, _) =
       steps(state: out, rules:, messages: [
@@ -2030,7 +2029,7 @@ pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_i
     ]
     as "the next save is numbered 2"
   assert pulling.pulling
-    == Some(character.Pulling(request: 2, then: character_ask.Playing))
+    == Some(character.Pulling(request: 2, then: after_save.Playing))
   // 3. The quest deadline timer with no quest running writes and asks nothing.
   let #(_, outs) =
     steps(state: after_a_save, rules:, messages: [
@@ -3364,7 +3363,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
   // Source: Design 4.7; `connection/effects.gleam` `LeavesWorld`.
   let #(camping, started) =
     steps(state:, rules:, messages: [
-      character_message.Save(then: character_ask.Camped),
+      character_message.Save(then: after_save.Camped),
     ])
   assert leave_words(started) == ["chat", "unit leaves", "timers", "report"]
     as "a camp starts with the leave's clean-up, then pulls the report"

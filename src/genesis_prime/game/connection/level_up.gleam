@@ -13,6 +13,7 @@ import genesis_prime/step.{type Now, LogDebug}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules} as unit_rules
 import genesis_prime/unit/state as unit_state
+import gleam/option.{None}
 
 /// What the 0x07A5 taken from inside 0x038C with the player in the world does.
 pub fn take_message(
@@ -47,7 +48,7 @@ pub fn take_message(
       )
     }
     Error(refusal) -> #(entered, [
-      out.End(text: level_up.describe(refusal:)),
+      out.End(text: level_up.describe(refusal:), notice: None),
     ])
   }
 }

@@ -14,6 +14,7 @@ import genesis_prime/step.{LogWarning}
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
+import gleam/option.{None}
 
 /// What the 0x015C or 0x00DE taken from inside 0x038C with the player in the world does.
 pub fn take_message(
@@ -43,6 +44,8 @@ pub fn take_message(
         ),
       )),
     ])
-    Error(refusal) -> #(entered, [out.End(text: dash.describe(refusal:))])
+    Error(refusal) -> #(entered, [
+      out.End(text: dash.describe(refusal:), notice: None),
+    ])
   }
 }

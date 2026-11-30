@@ -191,6 +191,7 @@ genesis_prime/service platform
 genesis_prime/service/shell platform
 genesis_prime/shared/ability_book shared
 genesis_prime/shared/activate shared
+genesis_prime/shared/after_save shared
 genesis_prime/shared/amp_spec shared
 genesis_prime/shared/appearance shared
 genesis_prime/shared/area shared
@@ -320,6 +321,7 @@ genesis_prime/unit/readiness unit
 genesis_prime/unit/rules unit
 genesis_prime/unit/stage unit
 genesis_prime/unit/state unit
+genesis_prime/unit/take unit
 genesis_prime/unit/tell unit
 genesis_prime/wire_recording platform
 genesis_prime/wire_recording/fixture platform

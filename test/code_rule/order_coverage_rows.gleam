@@ -802,7 +802,7 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: the_connection,
       type_name: "timer_due",
-      variants: ["connection_character.unit_taken"],
+      variants: ["connection_character.unit_input"],
       cover: Owner(
         "world_relay_test.the_map_delivers_a_relay_held_past_the_strike_deadline_unchanged_and_the_round_decides_that_it_is_late_test",
       ),

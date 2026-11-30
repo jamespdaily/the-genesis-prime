@@ -9,7 +9,7 @@ import genesis_prime/connection/encrypted_frame.{GameWrapper}
 import genesis_prime/connection/exchange.{AskStore, Asking, Done} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
-import genesis_prime/game/character_ask.{type AfterSave}
+import genesis_prime/game/character_ask
 import genesis_prime/game/character_rule
 import genesis_prime/game/link as game_link
 import genesis_prime/game/objective
@@ -24,6 +24,7 @@ import genesis_prime/map/message.{type Inbound} as map_message
 import genesis_prime/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
+import genesis_prime/shared/after_save.{type AfterSave}
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/prerequisite.{type Prerequisite}
@@ -719,7 +720,7 @@ pub fn end_with(
         holder:,
         character:,
         entered:,
-        then: character_ask.Leaving(notice: ending.notice),
+        then: after_save.Leaving(notice: ending.notice),
         before: reason_line,
         within_ms:,
       )

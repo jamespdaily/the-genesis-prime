@@ -79,6 +79,7 @@ import genesis_prime/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/message/vendor_buyback
 import genesis_prime/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/shared/ability_book
+import genesis_prime/shared/after_save
 import genesis_prime/shared/amp_spec
 import genesis_prime/shared/buyback.{type Buyback}
 import genesis_prime/shared/chat_tell
@@ -176,7 +177,7 @@ pub type Out {
   /// The save ended, with an answer or without one, and what follows it goes on
   /// (genesis_prime/game/character_ask `AfterSave`): the host carries on with the player, the
   /// leave or the camp. It ends the step.
-  SaveDone(then: character_ask.AfterSave)
+  SaveDone(then: after_save.AfterSave)
   /// The connection ends with reason 8 and this error line, and the ask's pending work is
   /// discarded: nothing more is saved. It ends the step.
   Ends(level: LogLevel, text: String)
@@ -319,7 +320,7 @@ fn taken(
         now:,
         from:,
         report: Some(report),
-        then: character_ask.Camped,
+        then: after_save.Camped,
         warning: None,
       )
     character_message.MapEnded(from:, report:) ->
@@ -329,7 +330,7 @@ fn taken(
         now:,
         from:,
         report: Some(report),
-        then: character_ask.Leaving(notice: Some(LostUserServer)),
+        then: after_save.Leaving(notice: Some(LostUserServer)),
         warning: Some("the unit's map ended"),
       )
     character_message.UnitEnded(from:) ->
@@ -346,7 +347,7 @@ fn taken(
             now:,
             from:,
             report: state.report,
-            then: character_ask.Leaving(notice: Some(LostUserServer)),
+            then: after_save.Leaving(notice: Some(LostUserServer)),
             warning: Some("the unit ended with no camp"),
           )
       }
@@ -700,16 +701,16 @@ fn items_answer(answer answer: store.Answer) -> store.ItemsAnswer {
 /// the camp's start); every other save is the host's to go on from (`SaveDone`).
 fn after_save(
   state state: State,
-  then then: character_ask.AfterSave,
+  then then: after_save.AfterSave,
   lines lines: List(Out),
 ) -> #(State, List(Out)) {
   case then {
-    character_ask.Camped -> {
+    after_save.Camped -> {
       let #(state, asked) =
         leave_asked(state:, then: character_ask.ToCharacterSelect)
       #(state, list.append(lines, asked))
     }
-    character_ask.Playing | character_ask.Leaving(..) -> #(
+    after_save.Playing | after_save.Leaving(..) -> #(
       state,
       list.append(lines, [SaveDone(then:)]),
     )
@@ -753,9 +754,9 @@ fn ended_without_a_save(
         Some(then) ->
           case then {
             // The stop that follows saves; the player goes on in the world until it comes.
-            character_ask.Playing -> [WaitsForTheStop]
-            character_ask.Camped -> [StopsWaiting]
-            character_ask.Leaving(..) -> [SaveDone(then:)]
+            after_save.Playing -> [WaitsForTheStop]
+            after_save.Camped -> [StopsWaiting]
+            after_save.Leaving(..) -> [SaveDone(then:)]
           }
         None -> [StopsWaiting]
       }
@@ -765,11 +766,11 @@ fn ended_without_a_save(
       case character_ask.saved_then(kind:) {
         Some(then) ->
           case then {
-            character_ask.Leaving(..) -> [
+            after_save.Leaving(..) -> [
               Log(level: LogError, text:),
               SaveDone(then:),
             ]
-            character_ask.Playing | character_ask.Camped -> [
+            after_save.Playing | after_save.Camped -> [
               Ends(level: LogError, text:),
             ]
           }
@@ -3073,7 +3074,7 @@ fn timer_fired(
 ) -> #(State, List(Out)) {
   case timer {
     character_message.SaveTimer -> {
-      let #(state, outs) = pull(state:, then: character_ask.Playing)
+      let #(state, outs) = pull(state:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])
     }
     character_message.QuestResetTimer ->
@@ -3118,7 +3119,7 @@ fn timer_fired(
       // A quest that ran out is saved, so the botch outlasts the connection.
       let #(state, saved) = case botched {
         [] -> #(state, [])
-        [_, ..] -> pull(state:, then: character_ask.Playing)
+        [_, ..] -> pull(state:, then: after_save.Playing)
       }
       #(state, list.flatten([written, tail, saved]))
     }
@@ -3130,14 +3131,14 @@ fn timer_fired(
 /// The unit is asked for its place and health, numbered with the save they are for.
 fn pull(
   state state: State,
-  then then: character_ask.AfterSave,
+  then then: after_save.AfterSave,
 ) -> #(State, List(Out)) {
   let request = state.saves.save_sequence + 1
   // A camp gives up the stay before it saves, as main's `LeavesWorld` did: the report is the
   // unit's after its casts ended, and a stop or a lost save still leaves the creatures told.
   let #(state, before) = case then {
-    character_ask.Camped -> left_behind(state:)
-    character_ask.Playing | character_ask.Leaving(..) -> #(state, [])
+    after_save.Camped -> left_behind(state:)
+    after_save.Playing | after_save.Leaving(..) -> #(state, [])
   }
   #(
     State(..state, pulling: Some(character.Pulling(request:, then:))),
@@ -3229,7 +3230,7 @@ fn final(
   now now: Now,
   from from: unit_address.UnitAddress,
   report report: Option(unit_report.Report),
-  then then: character_ask.AfterSave,
+  then then: after_save.AfterSave,
   warning warning: Option(String),
 ) -> #(State, List(Out)) {
   case from == state.unit {
@@ -3263,7 +3264,7 @@ fn saved_or_skipped(
   rules rules: Rules,
   now now: Now,
   report report: Option(unit_report.Report),
-  then then: character_ask.AfterSave,
+  then then: after_save.AfterSave,
   warning warning: String,
 ) -> #(State, List(Out)) {
   let state = State(..state, pulling: None)
@@ -3293,7 +3294,7 @@ fn save_report(
   rules rules: Rules,
   now now: Now,
   report report: unit_report.Report,
-  then then: character_ask.AfterSave,
+  then then: after_save.AfterSave,
   before before: List(Out),
 ) -> #(State, List(Out)) {
   let #(saves, request) =
