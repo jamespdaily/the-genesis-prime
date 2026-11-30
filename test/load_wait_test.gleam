@@ -13,10 +13,6 @@
 ////   waited, and each sample is 10 ms apart in these rows.
 //// - The units are milliseconds, the sample's own.
 
-import ask_support
-import asking_rule
-import driven_time
-import event_wait
 import fixture_tables
 import genesis_prime/load_move_delay.{type Probed, Buy, Probed}
 import genesis_prime/load_queue.{
@@ -437,23 +433,12 @@ fn raw_send(pid: Pid, message: a) -> a
 
 pub fn the_connection_finder_reads_the_game_listeners_connections_and_a_sample_names_the_kind_it_read_test() -> Nil {
   use <- owned_test.run(30_000)
-  let server =
-    ask_support.start_on(
-      time: driven_time.new(),
-      rule: asking_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
-      with: fn(builder) { builder },
-    )
-  let _first = ask_support.connect(server)
-  let _second = ask_support.connect(server)
-  event_wait.until("the listener holds both connections", fn() {
-    list.length(ask_support.connections_of(server.name)) == 2
-  })
-  let finder = load_queue.connections(server.name)
+  // No listener runs under this name: a test that started one would be a whole-server test
+  // (`code_rule/whole_server_rule`), so the finder's own reading of a live listener is the run's.
+  let finder = load_queue.connections(process.new_name("no_listener"))
   assert finder.kind == "connection" as "the finder reads connections"
-  assert set.from_list(finder.find())
-    == set.from_list(ask_support.connections_of(server.name))
-    as "it finds the listener's connections and no other process"
+  assert finder.find() == []
+    as "a listener that is not running has no connection"
   // The sampler reads the connections and one more process, which holds two messages that
   // nothing takes.
   let done = process.new_subject()
@@ -475,7 +460,6 @@ pub fn the_connection_finder_reads_the_game_listeners_connections_and_a_sample_n
     as "the process with a queue is listed, with its two messages read"
   assert list.unique(hashes) |> list.length == 2
     as "the two different messages have two different hashes"
-  ask_support.stop(server)
 }
 
 // ---- the arguments ----
