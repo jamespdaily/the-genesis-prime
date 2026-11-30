@@ -239,10 +239,11 @@ pub fn the_connections_timers_are_read_from_the_arms_that_tell_them_apart_test()
       "}",
       "",
       "pub fn other_timer_fired(session, now, timer) {",
-      "  case cast_state.owns(timer), strike.owns(timer) {",
-      "    True, _ -> first(session)",
-      "    False, True -> second(session)",
-      "    False, False -> login.claim_wait_over(session)",
+      "  case unit_timer.of(timer) {",
+      "    Ok(Cast) | Ok(Strike) -> unit.taken(session)",
+      "    Ok(Life) -> life.due(session)",
+      "    Ok(Gone) -> not_a_call",
+      "    Error(Nil) -> claim_wait_over(session)",
       "  }",
       "}",
       "",
@@ -253,8 +254,14 @@ pub fn the_connections_timers_are_read_from_the_arms_that_tell_them_apart_test()
       "}",
     ])
   assert order_coverage.connection_timers(file:)
-    == ["save_timer", "expiry_timer", "cast_state", "strike", "claim_wait_over"]
-    as "the timers timer_due compares with, the module of each owns check of other_timer_fired and the function its fall-through arm calls are found, and a name that is not a timer, and a function of another name, are not"
+    == [
+      "save_timer",
+      "expiry_timer",
+      "unit.taken",
+      "life.due",
+      "claim_wait_over",
+    ]
+    as "the timers timer_due compares with and the function each call arm of other_timer_fired calls are found, and a name that is not a timer, an arm that is no call and a function of another name are not"
 }
 
 pub fn a_failure_row_naming_no_type_or_variant_is_a_breach_test() -> Nil {
