@@ -203,12 +203,10 @@ pub fn enter(
     _ -> panic as "the connection's step ends in an ask of the map"
   }
   let #(map_state, joined) =
-    map.step(
-      scene.map,
-      support.input_at_ms(
-        ms: order_explorer.now_ms(clocks: scene.clocks, receiver: MapProcess),
-        event: OwnEvent(step.Asked(caller: CallerId(connection), message:)),
-      ),
+    map_spawn_support.step_with_start(
+      state: scene.map,
+      at_ms: order_explorer.now_ms(clocks: scene.clocks, receiver: MapProcess),
+      event: OwnEvent(step.Asked(caller: CallerId(connection), message:)),
     )
   let assert [#(_, outgoing)] = support.replies(joined)
     as "the map answers the join once, to its caller"
@@ -835,7 +833,11 @@ pub fn deliver(scene scene: Scene, mail mail: Mail) -> Scene {
   case mail.input, mail.to {
     ToMap(event:), _ -> {
       let #(state, taken) =
-        map.step(scene.map, support.input_at_ms(ms: now_ms, event:))
+        map_spawn_support.step_with_start(
+          state: scene.map,
+          at_ms: now_ms,
+          event:,
+        )
       Scene(
         ..scene,
         map: state,

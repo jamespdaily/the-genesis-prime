@@ -43,6 +43,7 @@ import gleam/function
 import gleam/list
 import gleam/otp/static_supervisor as supervisor
 import gleam/set
+import join_support
 import mailbox_support
 import open_wait
 import owned_test
@@ -208,6 +209,8 @@ fn join_of(id id: Int, character character: Character) -> map_message.Message {
     place: place_support.live_character_place(),
     alive: True,
     hidden: set.new(),
+    start: join_support.start(),
+    ordinal: 1,
   )
 }
 

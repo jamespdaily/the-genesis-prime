@@ -756,8 +756,9 @@ import genesis_prime/map/message.{
   LifeChanged, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned, Noticed,
   ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied, PlayerSnapshot,
   PlayerUnseen, Ready, Relay, Relayed, Released, Retire, Say, Seen, SeenBy,
-  Snapshot, StealthChanged, Summon, Summoned, TellCreature, TellLanding,
-  ToldCreature, UnitUnseen, Unseen, UnseenBy, VisibilityChanged, Withdrew,
+  Snapshot, StartsUnit, StealthChanged, Summon, Summoned, TellCreature,
+  TellLanding, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
+  VisibilityChanged, Withdrew,
 } as map_message
 import genesis_prime/shared/appearance
 import genesis_prime/shared/chat_tell.{type Said as ChatSaid}
@@ -780,14 +781,15 @@ import genesis_prime/step.{
   type CallerId, type ConnectionId, type Effect, type QuietServiceInput,
   type QuietServiceRule, type QuietServiceStep, type RingMember,
   type ServiceEffect, type TimerId, type WatchId, Asked, CancelServiceTimer,
-  Connection, ConnectionId, CreatureStart, Effects, Log, LogError, LogLine,
-  OwnEffect, OwnEvent, Register, Reply, RingMember, Send, ServiceTimerFired,
-  StartCreature, StartServiceTimer, Started, Stop, Stopping, TimerId, Told, Unit,
-  Unregister, Unwatch, Watch, WatchEnded, WatchId,
+  ConnectionId, CreatureStart, Effects, Log, LogError, LogLine, OwnEffect,
+  OwnEvent, Reply, RingMember, Send, ServiceTimerFired, StartCreature,
+  StartServiceTimer, StartUnit, Started, Stop, Stopping, TimerId, Told, Unit,
+  Unwatch, WatchEnded, WatchId,
 }
 import genesis_prime/store.{type Character}
 import genesis_prime/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/start.{type UnitStart, Placement, UnitLaunch}
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/map_id.{type MapId}
@@ -1123,7 +1125,15 @@ pub fn step(
       timer_fired(state:, timer:, now_ms: input.now.monotonic_ms)
     OwnEvent(Asked(
       caller:,
-      message: Join(joiner:, character:, place:, alive:, hidden:),
+      message: Join(
+        joiner:,
+        character:,
+        place:,
+        alive:,
+        hidden:,
+        start:,
+        ordinal:,
+      ),
     )) ->
       joined(
         state:,
@@ -1133,6 +1143,8 @@ pub fn step(
         place:,
         alive:,
         hidden:,
+        start:,
+        ordinal:,
         now_ms: input.now.monotonic_ms,
       )
     OwnEvent(Asked(caller:, message: Leave(unit:))) ->
@@ -1961,11 +1973,27 @@ fn expired(
 fn unit_started(
   state state: State,
   watch watch: WatchId,
-  now_ms _now_ms: Int,
+  now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.starting, watch) {
-    Ok(StartingJoin(..)) | Error(Nil) ->
-      panic as "shape: a join's answer and sends are the step that takes the unit's start"
+    Ok(StartingJoin(caller:, place:, player:)) ->
+      joined_with(
+        state: State(..state, starting: dict.delete(state.starting, watch)),
+        caller:,
+        place:,
+        now_ms:,
+        player:,
+      )
+    Error(Nil) -> #(
+      state,
+      Effects([
+        log_error(
+          state:,
+          about: step.no_one,
+          text: "a unit started that no join of the map waits for",
+        ),
+      ]),
+    )
   }
 }
 
@@ -1975,11 +2003,31 @@ fn unit_started(
 fn unit_not_started(
   state state: State,
   watch watch: WatchId,
-  reason _reason: String,
+  reason reason: String,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.starting, watch) {
-    Ok(StartingJoin(..)) | Error(Nil) ->
-      panic as "shape: a join whose unit did not start is answered UnitFailedToStart"
+    Ok(StartingJoin(caller:, player:, ..)) -> #(
+      State(..state, starting: dict.delete(state.starting, watch)),
+      Effects([
+        log_error(
+          state:,
+          about: about_unit(state:, address: player.address),
+          text: "the unit of a join did not start: " <> reason,
+        ),
+        OwnEffect(Reply(caller, UnitFailedToStart(reason:))),
+      ]),
+    )
+    Error(Nil) -> #(
+      state,
+      Effects([
+        log_error(
+          state:,
+          about: step.no_one,
+          text: "a unit did not start that no join of the map waits for: "
+            <> reason,
+        ),
+      ]),
+    )
   }
 }
 
@@ -3541,6 +3589,8 @@ fn joined(
   place place: Place,
   alive alive: Bool,
   hidden hidden: Set(PrerequisiteId),
+  start start: UnitStart,
+  ordinal ordinal: Int,
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let #(state, removal) = case
@@ -3561,7 +3611,8 @@ fn joined(
       place:,
       life: life_of(alive:),
       hidden:,
-      now_ms:,
+      start:,
+      ordinal:,
     )
   #(state, effects_after(removal:, joining:))
 }
@@ -3589,7 +3640,8 @@ fn joined_new(
   place place: Place,
   life life: Life,
   hidden hidden: Set(PrerequisiteId),
-  now_ms now_ms: Int,
+  start start: UnitStart,
+  ordinal ordinal: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let tables = state.settings.tables
   case loadout_of(tables:, character:) {
@@ -3610,12 +3662,8 @@ fn joined_new(
           ),
           loadout:,
         )
-      joined_with(
-        state:,
-        caller:,
-        place:,
-        now_ms:,
-        player: Player(
+      let player =
+        Player(
           joiner:,
           address:,
           unit:,
@@ -3629,7 +3677,33 @@ fn joined_new(
           stealth: NotStealthed,
           life:,
           hidden:,
+        )
+      let launch =
+        UnitLaunch(
+          start:,
+          placement: Placement(
+            map: state.settings.map,
+            address:,
+            incarnation: state.settings.incarnation,
+            unit: player_unit.create(unit:, realm_id: state.settings.realm_id),
+            loadout:,
+            clock_origin_ms: state.started_ms,
+          ),
+          link: joiner,
+          ordinal:,
+        )
+      #(
+        State(
+          ..state,
+          starting: dict.insert(
+            state.starting,
+            watch,
+            StartingJoin(caller:, place:, player:),
+          ),
         ),
+        Effects([
+          OwnEffect(StartUnit(watch:, address:, launch: StartsUnit(launch:))),
+        ]),
       )
     }
   }
@@ -3761,11 +3835,6 @@ fn joined_with(
     Effects(
       list.flatten([
         [
-          OwnEffect(Register(
-            group: Unit(address),
-            member: Connection(player.joiner),
-          )),
-          Watch(watch:, target: Unit(address)),
           OwnEffect(Reply(caller, answer(state:, unit:, address:))),
         ],
         object_effects,
@@ -3967,10 +4036,13 @@ fn without(
   #(
     State(..state, players:, watches: dict.delete(state.watches, player.watch)),
     list.append(
-      list.append([OwnEffect(Unregister(group: Unit(address)))], case why {
-        Camped -> [Unwatch(watch: player.watch)]
+      case why {
+        Camped -> [
+          OwnEffect(Send(to: Unit(address), message: Left)),
+          Unwatch(watch: player.watch),
+        ]
         Ended -> []
-      }),
+      },
       list.append(
         case why {
           Camped -> list.flat_map(others, sights_ended)

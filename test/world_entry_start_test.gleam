@@ -28,6 +28,7 @@ fn origin() -> world_entry.Origin {
     report_seq: 3,
     unrelayed_logged: set.from_list([4]),
     seed: <<1, 2, 3>>,
+    ordinal: 1,
   )
 }
 
@@ -97,7 +98,7 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
       y: -665.0,
       z: -5165.0,
     )
-  let #(rejoining, _) =
+  let assert Ok(#(rejoining, _)) =
     world_entry.rejoining(
       character: played,
       moving: True,
@@ -107,7 +108,9 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
       connection: ConnectionId(1),
       tables:,
       visibility: dict.new(),
+      origin: origin(),
     )
+    as "the character entered this world once, so the tables hold the rows its unit starts from"
   let assert Ok(start) =
     world_entry.start_at_join(state: rejoining, tables:, origin: origin())
   assert start.character == played.address

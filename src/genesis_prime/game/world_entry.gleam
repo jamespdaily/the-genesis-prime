@@ -323,6 +323,9 @@ pub type Origin {
     /// The base seed of the unit's random stream: the connection's own, from which the unit
     /// derives its stream for its address (`unit/state` `stream_label`).
     seed: BitArray,
+    /// The accept ordinal of the connection, by which the unit finds its player's script
+    /// (genesis_prime/unit/start `UnitLaunch`).
+    ordinal: Int,
   )
 }
 
@@ -336,6 +339,17 @@ pub fn start_at_join(
   tables tables: table_store.Tables,
   origin origin: Origin,
 ) -> Result(UnitStart, Nil) {
+  result.replace_error(start_or_fault(state:, tables:, origin:), Nil)
+}
+
+/// `start_at_join` with the sentence that says why the start cannot be built, which ends the
+/// connection with an error line: the one sentence of a saved action row the table's checks
+/// refuse (`ActionSlotFault`), or of a class and faction with no Novice set.
+fn start_or_fault(
+  state state: State,
+  tables tables: table_store.Tables,
+  origin origin: Origin,
+) -> Result(UnitStart, StartFault) {
   case state {
     Joining(
       character:,
@@ -350,15 +364,22 @@ pub fn start_at_join(
       hidden:,
       ..,
     ) -> {
-      use loadout <- result.try(loadout.of(
-        tables:,
-        class_id: character.class_id,
-        faction_id: character.faction_id,
-      ))
+      use loadout <- result.try(
+        loadout.of(
+          tables:,
+          class_id: character.class_id,
+          faction_id: character.faction_id,
+        )
+        |> result.replace_error(
+          NoNoviceSet(character_id: character_number(character)),
+        ),
+      )
       let book = ability_book.book(tables:, loadout:, level: character.level)
       use judged <- result.try(
         judged_bars(tables:, character:, book:, rows: action_sets)
-        |> result.replace_error(Nil),
+        |> result.map_error(fn(error) {
+          ActionRow(character_id: character_number(character), error:)
+        }),
       )
       let #(address, carried) = attachment(previous:, play: origin.play)
       Ok(unit_start_of(
@@ -377,7 +398,36 @@ pub fn start_at_join(
         origin:,
       ))
     }
-    Loading(..) | Filling(..) -> Error(Nil)
+    Loading(..) | Filling(..) -> Error(NoJoin)
+  }
+}
+
+/// Why the start of a join's unit cannot be built.
+pub type StartFault {
+  /// No Novice set holds the character's class and faction.
+  NoNoviceSet(character_id: Int)
+  /// A saved action slot, tier or AMP row is outside the table's checks.
+  ActionRow(character_id: Int, error: limited_action_set.RowError)
+  /// The entry is not at a join.
+  NoJoin
+}
+
+/// The sentence that ends the connection for a start that cannot be built, naming the character
+/// and the row. `what` is the kind of entry (`a play`, `a move`).
+pub fn describe_fault(fault fault: StartFault, what what: String) -> String {
+  case fault {
+    NoNoviceSet(character_id:) ->
+      what
+      <> " of character "
+      <> int.to_string(character_id)
+      <> ", whose class and faction hold no Novice set"
+    ActionRow(character_id:, error:) ->
+      what
+      <> " of character "
+      <> int.to_string(character_id)
+      <> ", whose saved action slots, tiers or AMPs hold a row the table's checks cannot: "
+      <> limited_action_set.describe_row(error:)
+    NoJoin -> what <> " that is no join"
   }
 }
 
@@ -543,6 +593,7 @@ pub fn loaded(
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
+  origin origin: Origin,
 ) -> Result(Loaded, Nil) {
   case state, answer {
     Loading(character_id:, ..), store.NotTheAccounts -> {
@@ -604,6 +655,7 @@ pub fn loaded(
                     connection:,
                     tables:,
                     visibility:,
+                    origin:,
                   )
                 _ ->
                   charges_asked(
@@ -655,6 +707,7 @@ pub fn loaded(
             connection:,
             tables:,
             visibility:,
+            origin:,
           )
         store.ItemsNotSaved ->
           Refused(
@@ -816,6 +869,7 @@ fn joining_a_play(
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
+  origin origin: Origin,
 ) -> Loaded {
   let place =
     departures.recovered(
@@ -844,7 +898,7 @@ fn joining_a_play(
     Ok(experience) -> {
       let frame =
         character_state.frame(tables:, character:, experience:, currencies:)
-      let #(state, effects) =
+      case
         joining(
           character:,
           place:,
@@ -862,14 +916,22 @@ fn joining_a_play(
           entry: PlayEntry(character_state: frame),
           tables:,
           visibility:,
+          origin:,
         )
-      Join(
-        state:,
-        effects: list.append(
-          lost_spawns_warned(character_id: character_number(character), lost:),
-          effects,
-        ),
-      )
+      {
+        Error(fault) -> Fault(text: describe_fault(fault:, what: "a play"))
+        Ok(#(state, effects)) ->
+          Join(
+            state:,
+            effects: list.append(
+              lost_spawns_warned(
+                character_id: character_number(character),
+                lost:,
+              ),
+              effects,
+            ),
+          )
+      }
     }
   }
 }
@@ -1224,12 +1286,12 @@ fn with_saved_bars(
   case judged_bars(tables:, character:, book:, rows:) {
     Ok(judged) -> next(judged)
     Error(error) ->
-      Ok(ActionSlotFault(
-        text: "a play of character "
-        <> int.to_string(character_number(character))
-        <> ", whose saved action slots, tiers or AMPs hold a row the table's checks cannot: "
-        <> limited_action_set.describe_row(error:),
-      ))
+      Ok(
+        ActionSlotFault(text: describe_fault(
+          fault: ActionRow(character_id: character_number(character), error:),
+          what: "a play",
+        )),
+      )
   }
 }
 
@@ -1364,7 +1426,8 @@ pub fn rejoining(
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
-) -> #(State, List(Effect)) {
+  origin origin: Origin,
+) -> Result(#(State, List(Effect)), StartFault) {
   joining(
     character: character.loaded,
     place:,
@@ -1382,6 +1445,7 @@ pub fn rejoining(
     entry: InWorldEntry(completing: character.completing, told:),
     tables:,
     visibility:,
+    origin:,
   )
 }
 
@@ -1406,7 +1470,8 @@ fn joining(
   entry entry: Entry,
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
-) -> #(State, List(Effect)) {
+  origin origin: Origin,
+) -> Result(#(State, List(Effect)), StartFault) {
   let map =
     MapId(world_id: start_place.world_id(place), instance: open_world_instance)
   let hidden =
@@ -1418,7 +1483,7 @@ fn joining(
       quests: quest_log.view(log: quests),
       health: entering_health(tables:, character:, items:, saved_health:),
     )
-  #(
+  let state =
     Joining(
       character:,
       place:,
@@ -1435,20 +1500,22 @@ fn joining(
       map:,
       entry:,
       hidden:,
-    ),
-    [
-      AskMap(
-        map:,
-        message: map_message.Join(
-          joiner: connection,
-          character:,
-          place: start_place.within_the_worlds_box(place),
-          alive: bool.negate(entry_health.saved_dead(saved: saved_health)),
-          hidden:,
-        ),
+    )
+  use start <- result.map(start_or_fault(state:, tables:, origin:))
+  #(state, [
+    AskMap(
+      map:,
+      message: map_message.Join(
+        joiner: connection,
+        character:,
+        place: start_place.within_the_worlds_box(place),
+        alive: bool.negate(entry_health.saved_dead(saved: saved_health)),
+        hidden:,
+        start:,
+        ordinal: origin.ordinal,
       ),
-    ],
-  )
+    ),
+  ])
 }
 
 /// 0x92C with the reward properties the server holds for the player: BagSlots

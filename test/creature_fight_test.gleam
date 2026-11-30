@@ -2646,9 +2646,7 @@ fn timers_cancelled(
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(step.CancelServiceTimer(timer:)) -> Ok(timer)
-      OwnEffect(step.Register(..))
-      | OwnEffect(step.StartUnit(..))
-      | OwnEffect(step.Unregister(..))
+      OwnEffect(step.StartUnit(..))
       | OwnEffect(step.Send(..))
       | OwnEffect(step.Reply(..))
       | OwnEffect(step.StartCreature(..))

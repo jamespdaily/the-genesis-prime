@@ -117,6 +117,7 @@ import genesis_prime/content/game_number as content_game_number
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/load_deadline
+import genesis_prime/load_join
 import genesis_prime/load_judged.{Judged}
 import genesis_prime/load_move_delay
 import genesis_prime/load_moves
@@ -542,6 +543,8 @@ fn walker(
             place: start,
             alive: True,
             hidden: set.new(),
+            start: load_join.start(),
+            ordinal: 1,
           ),
           fn(answer) { process.send(replies, answer) },
         )

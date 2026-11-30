@@ -31,7 +31,7 @@ import genesis_prime/shared/unit_state
 import genesis_prime/step.{type ConnectionId, type RingMember}
 import genesis_prime/store.{type Character}
 import genesis_prime/table/id.{type Creature2Id, type PrerequisiteId}
-import genesis_prime/unit/start.{type UnitLaunch}
+import genesis_prime/unit/start.{type UnitLaunch, type UnitStart}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/spawn_id.{type SpawnId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
@@ -135,6 +135,11 @@ pub type Message {
     place: Place,
     alive: Bool,
     hidden: Set(PrerequisiteId),
+    /// What the unit the map starts for the join is made from beside the map's own placement
+    /// (genesis_prime/unit/start), and the accept ordinal of the joiner's connection, by which the
+    /// unit finds its player's script. The unit's link is `joiner`.
+    start: UnitStart,
+    ordinal: Int,
   )
   /// Take the player of the unit `unit` out of the map, with its unit, the watch on its
   /// connection and the registration of its address. An ask, answered `Left` whether the

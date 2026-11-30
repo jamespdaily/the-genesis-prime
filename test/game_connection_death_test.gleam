@@ -51,6 +51,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import join_support
 import map_support
 import owned_test
 import planted_table
@@ -707,7 +708,9 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
   assert list.contains(support.effects_of(joining), Unwatch(watch: WatchId(2)))
     as "the old map's watch is dropped"
   let start = character_tables.novice_start_place()
-  assert game_connection_support.ask_request(joining)
+  assert game_connection_support.without_start(
+      game_connection_support.ask_request(joining),
+    )
     == AskGame(AskMap(
       map: MapId(world_id: 3460, instance: 0),
       message: Join(
@@ -716,6 +719,8 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
         place: start,
         alive: True,
         hidden: set.new(),
+        start: join_support.start(),
+        ordinal: 1,
       ),
     ))
     as "a Dominion Cassian in World 3460: the Novice start's row 51596 is that world's start of its race and faction"
@@ -866,7 +871,9 @@ pub fn the_holocrypt_of_a_world_with_no_start_of_the_race_and_faction_is_the_pla
       taken: chosen,
       outcome: step.Answer(FromGame(FromMap(Left))),
     )
-  assert game_connection_support.ask_request(joining)
+  assert game_connection_support.without_start(
+      game_connection_support.ask_request(joining),
+    )
     == AskGame(AskMap(
       map: game_connection_support.camp_map(),
       message: Join(
@@ -875,6 +882,8 @@ pub fn the_holocrypt_of_a_world_with_no_start_of_the_race_and_faction_is_the_pla
         place: game_connection_support.entry_place(),
         alive: True,
         hidden: set.new(),
+        start: join_support.start(),
+        ordinal: 1,
       ),
     ))
 }

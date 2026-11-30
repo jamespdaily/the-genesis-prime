@@ -14,9 +14,8 @@ import genesis_prime/step.{
   type ConnectionStep, type Effect, type Event, type Input, type LogLevel,
   type LogLine, type QuietServiceStep, type Step, type WatchId,
   CancelServiceTimer, CancelTimer, Connection, ConnectionId, Effects,
-  EffectsThenAsk, Input, Log, Now, OwnEffect, Peer, Register, Reply, Send,
-  StartCreature, StartServiceTimer, StartTimer, Stop, Unit, Unregister, Unwatch,
-  Watch, Write,
+  EffectsThenAsk, Input, Log, Now, OwnEffect, Peer, Reply, Send, StartCreature,
+  StartServiceTimer, StartTimer, Stop, Unit, Unwatch, Watch, Write,
 }
 import genesis_prime/store.{type Account, Account, AccountId}
 import genesis_prime/world_map/unit_address
@@ -208,8 +207,6 @@ pub fn service_timers(
         Ok(#(timer, Some(after_ms)))
       OwnEffect(CancelServiceTimer(timer:)) -> Ok(#(timer, None))
       OwnEffect(Send(..))
-      | OwnEffect(Register(..))
-      | OwnEffect(Unregister(..))
       | OwnEffect(Reply(..))
       | OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))
@@ -270,8 +267,6 @@ pub fn replies(
     case effect {
       OwnEffect(Reply(caller:, answer:)) -> Ok(#(caller, answer))
       OwnEffect(Send(..))
-      | OwnEffect(Register(..))
-      | OwnEffect(Unregister(..))
       | OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))
       | OwnEffect(StartServiceTimer(..))
@@ -294,8 +289,6 @@ pub fn sends(step: QuietServiceStep(outgoing)) -> List(#(Int, outgoing)) {
       OwnEffect(Send(to: Unit(address:), message:)) ->
         Ok(#(unit_address.rank(address:), message))
       OwnEffect(Send(..))
-      | OwnEffect(Register(..))
-      | OwnEffect(Unregister(..))
       | OwnEffect(Reply(..))
       | OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))

@@ -613,71 +613,6 @@ pub fn tell_a_connection(
   }
 }
 
-/// Makes the process of the connection `member` a member of the group of the unit `group`.
-/// A connection that has no process makes the group no member; a group that is no unit, or
-/// a member that is no connection, is an error line and registers nothing.
-pub fn register_unit(
-  registry registry: Registry(Message),
-  group group: step.Address,
-  member member: step.Address,
-) -> Nil {
-  case group, member {
-    step.Unit(..), step.Connection(connection:) ->
-      case registry.find(registry, connection) {
-        Ok(pid) -> registry.join_unit(registry, group, pid)
-        Error(Nil) -> Nil
-      }
-    step.Unit(..), step.Sessions
-    | step.Unit(..), step.HandOff
-    | step.Unit(..), step.Store
-    | step.Unit(..), step.Maps
-    | step.Unit(..), step.Map(..)
-    | step.Unit(..), step.Unit(..)
-    | step.Unit(..), step.Creature(..)
-    | step.Unit(..), step.CharacterNamed(..)
-    | step.Unit(..), step.ZoneChannel(..)
-    | step.Sessions, _
-    | step.HandOff, _
-    | step.Store, _
-    | step.Maps, _
-    | step.Map(..), _
-    | step.Connection(..), _
-    | step.Creature(..), _
-    | step.CharacterNamed(..), _
-    | step.ZoneChannel(..), _
-    ->
-      runtime.log(
-        LogError,
-        "a service registered something other than a connection under a unit",
-        step.no_one,
-      )
-  }
-}
-
-/// Empties the group of the unit `group`; a group that is no unit is an error line.
-pub fn unregister_unit(
-  registry registry: Registry(Message),
-  group group: step.Address,
-) -> Nil {
-  case group {
-    step.Unit(..) -> registry.leave_unit(registry, group)
-    step.Sessions
-    | step.HandOff
-    | step.Store
-    | step.Maps
-    | step.Map(..)
-    | step.Connection(..)
-    | step.Creature(..)
-    | step.CharacterNamed(..)
-    | step.ZoneChannel(..) ->
-      runtime.log(
-        LogError,
-        "a service emptied a group that is no unit",
-        step.no_one,
-      )
-  }
-}
-
 /// How a service reaches the processes its rule names: the same lookups, and
 /// a send to a connection, which takes what the service sends to the address `to`
 /// wrapped by `wrap` (`SentBySessions`, a map's notice for a unit), and the
@@ -705,8 +640,6 @@ fn connection_reach(
         Ok(message), _ -> send_to_a_connection(registry:, to:, message:)
       }
     },
-    register: fn(group, member) { register_unit(registry:, group:, member:) },
-    unregister: fn(group) { unregister_unit(registry:, group:) },
     start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
     start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
   )
@@ -985,27 +918,64 @@ fn map_reach(
               message:,
             )
           })
+        step.Unit(address:) -> unit_told_by_map(world:, address:, outgoing:)
         step.Sessions
         | step.HandOff
         | step.Store
         | step.Maps
         | step.Map(..)
         | step.Connection(..)
-        | step.Unit(..)
         | step.CharacterNamed(..)
         | step.ZoneChannel(..) -> reach.send(to, outgoing)
       }
     },
-    register: reach.register,
-    unregister: reach.unregister,
     start_creature: fn(creature) {
       creature_supervisor.start_creature(
         supervisor: world.creature_supervisor,
         creature:,
       )
     },
-    start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
+    start_unit: fn(outgoing) {
+      case outgoing {
+        map_message.StartsUnit(launch:) ->
+          unit_supervisor.start_unit(supervisor: world.unit_supervisor, launch:)
+        map_message.Joined(..)
+        | map_message.NotJoined(..)
+        | map_message.UnitFailedToStart(..)
+        | map_message.Summoned(..)
+        | map_message.NotSummoned(..)
+        | map_message.Left
+        | map_message.Noticed(..)
+        | map_message.Relayed(..)
+        | map_message.Seen(..)
+        | map_message.Unseen(..)
+        | map_message.Retire
+        | map_message.Approached(..)
+        | map_message.Withdrew(..)
+        | map_message.PlayerDied(..)
+        | map_message.CasterGone(..)
+        | map_message.ToldCreature(..) -> Error(service.SupervisorNotRunning)
+      }
+    },
   )
+}
+
+/// What the map sends the unit at `address`, as the unit's mail: its notices and relays as the
+/// `StaySent` they are, and `Left` as the notice that the unit was taken out (`TakenOut`). Any
+/// other outgoing is no send to a unit, and a unit that is not running drops the message.
+fn unit_told_by_map(
+  world world: World,
+  address address: UnitAddress,
+  outgoing outgoing: map_message.Outgoing,
+) -> Result(Nil, Nil) {
+  case outgoing, map_message(to: step.Unit(address:), outgoing:) {
+    map_message.Left, _ ->
+      unit_registry.tell(world.units, address, unit_mail.TakenOut)
+    _, Ok(ForUnit(sent:, ..)) ->
+      unit_registry.tell(world.units, address, unit_mail.StaySent(sent:))
+    _, Ok(SentBySessions(..)) | _, Ok(SentByChat(..)) | _, Error(Nil) ->
+      Error(Nil)
+  }
 }
 
 /// Starts one unit as the unit supervisor asks (genesis_prime/unit/supervisor `start_process`): the
@@ -1181,8 +1151,6 @@ fn creature_reach(
         | step.ZoneChannel(..) -> Error(Nil)
       }
     },
-    register: fn(_group, _member) { Nil },
-    unregister: fn(_group) { Nil },
     start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
     start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
   )

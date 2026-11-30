@@ -195,7 +195,7 @@ pub fn step(
           []
         })
       {
-        Connect(connection:, peer:, seed:) -> {
+        Connect(connection:, peer:, seed:, ordinal:) -> {
           let planted = case settings.planted {
             Some(planted) -> [OwnEffect(Write(wrapped(planted)))]
             None -> []
@@ -207,6 +207,7 @@ pub fn step(
                 connection:,
                 peer:,
                 seed:,
+                ordinal:,
                 bucket: settings.rate,
                 now: input.now,
               ),

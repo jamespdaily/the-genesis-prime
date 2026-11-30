@@ -136,18 +136,14 @@ fn started(
       reach: service.Reach(
         locate: fn(address) { locate(connections:, address:) },
         send: fn(to, outgoing) { send(connections:, gate:, to:, outgoing:) },
-        register: fn(group, member) {
-          server.register_unit(registry: connections, group:, member:)
-        },
-        unregister: fn(group) {
-          server.unregister_unit(registry: connections, group:)
-        },
         start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
         start_unit: fn(_launch) { Error(service.SupervisorNotRunning) },
       ),
       unit_rules: world_entry_support.unit_rules(),
       players: script.operating_system_player,
-      unit_reach: service.watch_only(locate: fn(_address) { Error(Nil) }),
+      unit_reach: service.watch_only(locate: fn(address) {
+        locate(connections:, address:)
+      }),
     )
     |> supervisor.start
     as "the world tree started"

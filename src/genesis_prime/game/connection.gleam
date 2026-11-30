@@ -137,7 +137,7 @@ pub fn step(
           []
         })
       {
-        Connect(connection:, peer:, seed:) -> {
+        Connect(connection:, peer:, seed:, ordinal:) -> {
           let #(linking, outs) =
             game_link.accepted(
               settings: connection_state.link_settings(settings),
@@ -150,6 +150,7 @@ pub fn step(
                 connection:,
                 peer:,
                 seed:,
+                ordinal:,
                 bucket: settings.rate,
                 now: input.now,
               ),

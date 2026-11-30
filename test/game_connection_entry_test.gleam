@@ -63,6 +63,7 @@ import genesis_prime/unit/exchange.{type Request, AskMap, FromMap}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import join_support
 import owned_test
 import world_entry_support
 
@@ -109,7 +110,9 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
         ),
       ),
     )
-  assert game_connection_support.ask_request(taken)
+  assert game_connection_support.without_start(
+      game_connection_support.ask_request(taken),
+    )
     == AskGame(AskMap(
       game_connection_support.camp_map(),
       Join(
@@ -118,6 +121,8 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
         game_connection_support.entry_place(),
         True,
         set.new(),
+        join_support.start(),
+        1,
       ),
     ))
     as "the saved world of the character, its one open instance, the connection's id, the character and the place the client is told"
@@ -317,7 +322,9 @@ pub fn a_load_with_an_unset_item_asks_the_store_to_fill_it_before_the_map_is_ask
         FromStore(ForWorld(ChargesFilled(answer: ItemsSaved))),
       ),
     )
-  assert game_connection_support.ask_request(taken)
+  assert game_connection_support.without_start(
+      game_connection_support.ask_request(taken),
+    )
     == AskGame(AskMap(
       game_connection_support.camp_map(),
       Join(
@@ -326,6 +333,8 @@ pub fn a_load_with_an_unset_item_asks_the_store_to_fill_it_before_the_map_is_ask
         game_connection_support.entry_place(),
         True,
         set.new(),
+        join_support.start(),
+        1,
       ),
     ))
     as "the stored fills take the play to the map's join, with the same character and place"

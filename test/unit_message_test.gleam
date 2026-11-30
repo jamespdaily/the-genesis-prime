@@ -1011,6 +1011,7 @@ fn joining_with(
       report_seq: 0,
       unrelayed_logged: set.new(),
       seed: <<1, 2, 3>>,
+      ordinal: 1,
     ),
   )
 }

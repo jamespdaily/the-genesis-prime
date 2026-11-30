@@ -41,6 +41,7 @@ import argv
 import genesis_prime/connection/registry
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/start_place
+import genesis_prime/load_join
 import genesis_prime/load_moves
 import genesis_prime/load_queue
 import genesis_prime/load_run
@@ -226,6 +227,8 @@ fn player(
             place: place(x:, y:, z:),
             alive: True,
             hidden: set.new(),
+            start: load_join.start(),
+            ordinal: 1,
           ),
           fn(answer) { process.send(replies, answer) },
         )

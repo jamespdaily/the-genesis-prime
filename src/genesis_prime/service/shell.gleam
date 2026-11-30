@@ -61,9 +61,9 @@ import genesis_prime/step.{
   type Outcome, type ServiceEffect, type ServiceEvent, type ServiceRule,
   type TimerId, type WatchId, Asked, CallerId, CancelServiceTimer,
   CreatureNotStarted, Effects, EffectsThenAsk, Input, LogError, OwnEffect,
-  OwnEvent, Register, Reply, Send, ServiceAnswered, ServiceTimerFired,
-  StartCreature, StartServiceTimer, StartUnit, Started, StoppedWaiting, Stopping,
-  Told, UnitNotStarted, UnitStarted, Unregister, WatchEnded,
+  OwnEvent, Reply, Send, ServiceAnswered, ServiceTimerFired, StartCreature,
+  StartServiceTimer, StartUnit, Started, StoppedWaiting, Stopping, Told,
+  UnitNotStarted, UnitStarted, WatchEnded,
 }
 import genesis_prime/step/asking.{type Kept}
 import genesis_prime/step/runtime.{Shutdown}
@@ -683,14 +683,6 @@ fn carry(
             effects: later,
             ending:,
           )
-        OwnEffect(Register(group:, member:)) -> {
-          running.settings.reach.register(group, member)
-          carry(running:, effects: later, ending:)
-        }
-        OwnEffect(Unregister(group:)) -> {
-          running.settings.reach.unregister(group)
-          carry(running:, effects: later, ending:)
-        }
         OwnEffect(StartServiceTimer(timer:, after_ms:)) ->
           carry(
             running: start_timer(running:, timer:, after_ms:),

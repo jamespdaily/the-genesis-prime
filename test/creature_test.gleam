@@ -172,9 +172,7 @@ fn sent(taken: QuietServiceStep(creature.Outgoing)) -> List(#(Int, PeerNews)) {
         to: Connection(ConnectionId(number)),
         message: creature.Broadcast(news:, ..),
       )) -> Ok(#(number, news))
-      OwnEffect(step.Register(..))
-      | OwnEffect(step.Unregister(..))
-      | OwnEffect(Send(..))
+      OwnEffect(Send(..))
       | OwnEffect(Reply(..))
       | OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))
@@ -432,9 +430,7 @@ fn outgoing(
     case effect {
       OwnEffect(Send(to: Connection(ConnectionId(number)), message:)) ->
         Ok(#(number, message))
-      OwnEffect(step.Register(..))
-      | OwnEffect(step.Unregister(..))
-      | OwnEffect(Send(..))
+      OwnEffect(Send(..))
       | OwnEffect(Reply(..))
       | OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))
@@ -740,9 +736,7 @@ fn effects_named(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
           ", ",
         )
       Stop -> "stop"
-      OwnEffect(step.Register(..))
-      | OwnEffect(step.Unregister(..))
-      | OwnEffect(Send(..))
+      OwnEffect(Send(..))
       | OwnEffect(Reply(..))
       | OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))
@@ -2348,9 +2342,7 @@ fn timers_cancelled(
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(step.CancelServiceTimer(timer:)) -> Ok(timer)
-      OwnEffect(step.Register(..))
-      | OwnEffect(step.Unregister(..))
-      | OwnEffect(Send(..))
+      OwnEffect(Send(..))
       | OwnEffect(Reply(..))
       | OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))

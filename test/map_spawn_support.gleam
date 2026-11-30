@@ -27,6 +27,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
 import gleam/string
+import join_support
 import map_support
 import place_support
 import spawn_support
@@ -132,8 +133,71 @@ pub fn join_as(
 }
 
 /// A join of connection `connection` at `x`, at time `at_ms`, of a player for whom
-/// these visibility prerequisites fail.
+/// these visibility prerequisites fail, with its unit started: the step is the join's own (the
+/// removal of an earlier unit of the connection, `StartUnit`), then the step that takes the
+/// unit's start (`UnitStarted`), as one list of effects with the `StartUnit` shown as the
+/// `Watch` on the unit it opens. The state is the map after both.
 pub fn join_hiding(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  x x: Float,
+  alive alive: Bool,
+  hidden hidden: Set(PrerequisiteId),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(state, first) =
+    join_unstarted(state:, at_ms:, connection:, x:, alive:, hidden:)
+  with_unit_started(state:, first:, take: fn(state, event) {
+    feed(state:, at_ms:, event:)
+  })
+}
+
+/// One input at `at_ms`, then, when the step started a unit, the step that takes the unit's
+/// start (`with_unit_started`).
+pub fn step_with_start(
+  state state: State,
+  at_ms at_ms: Int,
+  event event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(state, first) = feed(state:, at_ms:, event:)
+  with_unit_started(state:, first:, take: fn(state, event) {
+    feed(state:, at_ms:, event:)
+  })
+}
+
+/// The join's step `first` followed by the step that takes the unit's start, as one list of
+/// effects with the `StartUnit` shown as the `Watch` on the unit it opens; `take` feeds the map an
+/// event. A step that starts no unit is as it was.
+pub fn with_unit_started(
+  state state: State,
+  first first: QuietServiceStep(map_message.Outgoing),
+  take take: fn(State, Event(ServiceEvent(map_message.Message, step.NoAnswer))) ->
+    #(State, QuietServiceStep(map_message.Outgoing)),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  case started_unit(first) {
+    Error(Nil) -> #(state, first)
+    Ok(#(watch, _)) -> {
+      let #(state, second) = take(state, OwnEvent(step.UnitStarted(watch:)))
+      #(
+        state,
+        step.Effects(list.append(
+          list.map(support.effects_of(first), fn(effect) {
+            case effect {
+              OwnEffect(step.StartUnit(watch:, address:, ..)) ->
+                step.Watch(watch:, target: step.Unit(address))
+              other -> other
+            }
+          }),
+          support.effects_of(second),
+        )),
+      )
+    }
+  }
+}
+
+/// A join of connection `connection` at `x`, at time `at_ms`: its own step only, which ends
+/// in the unit's `StartUnit`, and no outcome.
+pub fn join_unstarted(
   state state: State,
   at_ms at_ms: Int,
   connection connection: Int,
@@ -152,9 +216,24 @@ pub fn join_hiding(
         place: at(x),
         alive:,
         hidden:,
+        start: join_support.start(),
+        ordinal: 1,
       ),
     )),
   )
+}
+
+/// The watch and the address of the unit the step asks to start, and none when it starts no
+/// unit.
+pub fn started_unit(
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> Result(#(step.WatchId, UnitAddress), Nil) {
+  list.find_map(support.effects_of(taken), fn(effect) {
+    case effect {
+      OwnEffect(step.StartUnit(watch:, address:, ..)) -> Ok(#(watch, address))
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The connection's tell that the visibility prerequisites failing for its player
@@ -291,8 +370,6 @@ pub fn starts(
     case effect {
       OwnEffect(StartCreature(watch:, creature:)) -> Ok(#(watch, creature))
       OwnEffect(step.StartUnit(..))
-      | OwnEffect(step.Register(..))
-      | OwnEffect(step.Unregister(..))
       | OwnEffect(Reply(..))
       | OwnEffect(Send(..))
       | OwnEffect(StartServiceTimer(..))
@@ -319,9 +396,7 @@ pub fn timers(
     case effect {
       OwnEffect(StartServiceTimer(timer: step.TimerId(number), after_ms:)) ->
         Ok(#(number, after_ms))
-      OwnEffect(step.Register(..))
-      | OwnEffect(step.Unregister(..))
-      | OwnEffect(Reply(..))
+      OwnEffect(Reply(..))
       | OwnEffect(Send(..))
       | OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))
@@ -341,9 +416,7 @@ pub fn sends(
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(Send(to:, message:)) -> Ok(#(to, message))
-      OwnEffect(step.Register(..))
-      | OwnEffect(step.Unregister(..))
-      | OwnEffect(StartCreature(..))
+      OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))
       | OwnEffect(Reply(..))
       | OwnEffect(StartServiceTimer(..))
@@ -465,6 +538,7 @@ pub fn said(message: map_message.Outgoing) -> String {
     map_message.Noticed(notice: map_message.PlayerUnseen(unit_id:, ..)) ->
       "Player unseen " <> int.to_string(unit_id)
     map_message.Relayed(..) -> "Relayed"
+    map_message.Left -> "Left"
     map_message.Retire -> "Retire"
     map_message.Approached(member: step.RingMember(by:, ..)) ->
       "Approached by " <> int.to_string(unit_address.rank(address: by))
@@ -483,7 +557,6 @@ pub fn said(message: map_message.Outgoing) -> String {
     | map_message.NotJoined(..)
     | map_message.Summoned(..)
     | map_message.NotSummoned(..)
-    | map_message.Left
     | map_message.StartsUnit(..)
     | map_message.UnitFailedToStart(..) -> "an answer"
   }
@@ -760,13 +833,14 @@ pub fn joined_address(
   })
 }
 
-/// The watch the step opens on the joiner.
+/// The watch the step opens on the joiner's unit (its `StartUnit`'s).
 pub fn watch_of(
   taken: QuietServiceStep(map_message.Outgoing),
 ) -> Result(step.WatchId, Nil) {
   list.find_map(support.effects_of(taken), fn(effect) {
     case effect {
-      step.Watch(watch:, ..) -> Ok(watch)
+      OwnEffect(step.StartUnit(watch:, ..)) | step.Watch(watch:, ..) ->
+        Ok(watch)
       _ -> Error(Nil)
     }
   })

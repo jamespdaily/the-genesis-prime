@@ -35,6 +35,7 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
+import join_support
 import legal_order_support.{
   type Mail, type Scene, type Violation, CreatureProcess, FromCaster,
   FromConnection, FromTimer, MapProcess, NoFrameAfterRemoval, ToCreature, ToMap,
@@ -162,6 +163,8 @@ fn viewer_joins() -> Mail {
           place: spawns.at(0.0),
           alive: True,
           hidden: set.new(),
+          start: join_support.start(),
+          ordinal: 1,
         ),
       )),
     ),

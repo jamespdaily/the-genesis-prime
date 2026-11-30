@@ -58,17 +58,13 @@ const gates = [
       "no_frame_after_removal",
     ],
   ),
-  #(
-    wait_path,
-    ["MovesRead", "BuysAnswered", "BuysHeld"],
-    [
-      "delay_within_guard",
-      "mailbox_within_guard",
-      "age_read_in_every_sample",
-      "store_slow_in_every_hold",
-      "store_not_slow",
-    ],
-  ),
+  #(wait_path, ["MovesRead", "BuysAnswered", "BuysHeld"], [
+    "delay_within_guard",
+    "mailbox_within_guard",
+    "age_read_in_every_sample",
+    "store_slow_in_every_hold",
+    "store_not_slow",
+  ]),
 ]
 
 /// The printed name of each event, read from the shared function.

@@ -36,6 +36,7 @@ import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
 import gleam/list
 import gleam/set
+import join_support
 import map_support
 import open_wait
 import place_support
@@ -225,6 +226,8 @@ pub fn join_at(
           place:,
           alive: True,
           hidden: set.new(),
+          start: join_support.start(),
+          ordinal: 1,
         ),
         reply,
       )

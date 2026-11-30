@@ -323,7 +323,11 @@ pub fn deliver(scene scene: Scene, mail mail: Mail) -> Scene {
   case mail.input {
     ToMap(event:) -> {
       let #(state, taken) =
-        map.step(scene.map, support.input_at_ms(ms: now_ms, event:))
+        map_spawn_support.step_with_start(
+          state: scene.map,
+          at_ms: now_ms,
+          event:,
+        )
       let scene =
         Scene(..scene, map: state, early: case scene.early {
           Some(_) -> scene.early

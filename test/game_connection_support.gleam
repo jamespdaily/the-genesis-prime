@@ -134,6 +134,8 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
+import join_support
+import map_spawn_support as spawns
 import map_support
 import message_support
 import place_support
@@ -743,7 +745,7 @@ pub fn map_of_world_with_four_players(
     let assert Some(place) = world_character().place
       as "the tests' character has a saved place"
     let #(state, _) =
-      map.step(
+      map_started(
         state,
         support.input(
           OwnEvent(step.Asked(
@@ -754,6 +756,8 @@ pub fn map_of_world_with_four_players(
               place:,
               alive: True,
               hidden: set.new(),
+              start: join_support.start(),
+              ordinal: 1,
             ),
           )),
         ),
@@ -1731,13 +1735,43 @@ pub fn mapped_logging(
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, or a tell, is none"
   }
   let #(map_state, mapped) =
-    map.step(
+    map_started(
       map_state,
       support.input(OwnEvent(step.Asked(caller: CallerId(1), message:))),
     )
   let assert [#(CallerId(1), outgoing)] = support.replies(mapped)
     as "the map answers the ask once, to its caller"
   #(map_state, outgoing, support.logs(mapped))
+}
+
+/// The ask of the map `request`, with the start its join carries replaced by `join_support.start()`:
+/// the start the connection builds is of the character it plays, whose every field
+/// `world_entry_start_test` checks against the rows; a test of the ask's other fields compares
+/// the rest.
+pub fn without_start(request request: Request) -> Request {
+  case request {
+    AskGame(AskMap(map:, message: Join(..) as join)) ->
+      AskGame(AskMap(map:, message: Join(..join, start: join_support.start())))
+    AskGame(AskMapRun(map:, incarnation:, message: Join(..) as join)) ->
+      AskGame(AskMapRun(
+        map:,
+        incarnation:,
+        message: Join(..join, start: join_support.start()),
+      ))
+    other -> other
+  }
+}
+
+/// The map's step on `input`, then, when it started a unit, the step that takes the unit's start,
+/// which is the step the join's answer and sends come from.
+pub fn map_started(
+  state state: map.State,
+  input input: step.Input(step.ServiceEvent(map_message.Message, step.NoAnswer)),
+) -> #(map.State, step.QuietServiceStep(map_message.Outgoing)) {
+  let #(state, first) = map.step(state, input)
+  spawns.with_unit_started(state:, first:, take: fn(state, event) {
+    map.step(state, support.input(event))
+  })
 }
 
 /// A message sent to the unit `address` of the tests' player.
@@ -4056,6 +4090,7 @@ pub fn session_in(status status: state.Status) -> state.Session {
       connection: ConnectionId(1),
       peer: support.peer,
       seed: <<1>>,
+      ordinal: 1,
       bucket: settings.rate,
       now: step.Now(monotonic_ms: 0, filetime: 0),
     ),

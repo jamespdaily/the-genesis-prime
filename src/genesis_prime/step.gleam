@@ -323,14 +323,6 @@ pub type ServiceEffect(outgoing) {
   /// by its id); a receiver that is not running drops the message, and a rule
   /// that must know watches the receiver.
   Send(to: Address, message: outgoing)
-  /// Make the process at `member` (a `Connection`) a member of the group at `group`,
-  /// a `Unit` the rule issued, so a send to the unit reaches it. A `member` that is
-  /// not running, or a `group` no `Unit`, does nothing: the rule learns of a joiner
-  /// that ended from the watch on the unit.
-  Register(group: Address, member: Address)
-  /// Remove every member of the group at `group`, a `Unit` the rule issued; a group
-  /// with no member does nothing. A send to the unit then finds no process.
-  Unregister(group: Address)
   /// Start the creature the value describes under the creature supervisor, wait
   /// for it to be running, then watch it under `watch`, so the step's later
   /// effects (a `Send` to its `Creature` address) find it and its end comes back

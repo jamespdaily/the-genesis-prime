@@ -53,6 +53,9 @@ pub opaque type Link {
     random: Random,
     asks: Int,
     allowance: Allowance,
+    /// The place of the connection in the order its server accepted connections
+    /// (`step.Accepted`), by which the unit of its player finds the player's script.
+    ordinal: Int,
   )
 }
 
@@ -143,6 +146,7 @@ pub fn link(
   connection connection: ConnectionId,
   peer peer: Peer,
   seed seed: BitArray,
+  ordinal ordinal: Int,
   bucket bucket: Bucket,
   now now: Now,
 ) -> Link {
@@ -156,7 +160,13 @@ pub fn link(
       thousandths: bucket.burst * 1000,
       as_of_ms: now.monotonic_ms,
     ),
+    ordinal:,
   )
+}
+
+/// The accept ordinal of the connection.
+pub fn ordinal(link link: Link) -> Int {
+  link.ordinal
 }
 
 /// Counts one whole request or frame the client sent, at the time of the
@@ -372,7 +382,7 @@ pub fn accepted_again(
 /// What an input is to a connection rule.
 pub type Heard(ask, answer) {
   /// The connection was accepted.
-  Connect(connection: ConnectionId, peer: Peer, seed: BitArray)
+  Connect(connection: ConnectionId, peer: Peer, seed: BitArray, ordinal: Int)
   /// Bytes arrived.
   Bytes(bytes: BitArray)
   /// The outcome of the ask the rule made.
@@ -402,8 +412,8 @@ pub fn hear(
     Otherwise(Effects([Log(LogLine(level:, text:, about:)), Stop]))
   }
   case event {
-    OwnEvent(Accepted(connection:, peer:, seed:, ..)) ->
-      Connect(connection:, peer:, seed:)
+    OwnEvent(Accepted(connection:, peer:, seed:, ordinal:)) ->
+      Connect(connection:, peer:, seed:, ordinal:)
     OwnEvent(step.Read(bytes:)) -> Bytes(bytes:)
     OwnEvent(Answered(outcome:, ..)) -> Outcome(outcome:)
     OwnEvent(PeerClosed)

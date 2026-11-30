@@ -333,6 +333,7 @@ fn loaded_answer(
       tables:,
       visibility:,
       spawns:,
+      origin: origin(),
     )
     as "the store's answer is the one world entry asked for"
   #(state, loaded)
@@ -366,6 +367,7 @@ pub fn answered(
     tables:,
     visibility: dict.new(),
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    origin: origin(),
   )
 }
 
@@ -493,7 +495,7 @@ pub fn rejoined_answer(
       y: -665.9780883789062,
       z: -5165.10009765625,
     )
-  let #(state, _) =
+  let assert Ok(#(state, _)) =
     world_entry.rejoining(
       character: played,
       moving: movement.is_moving(state: entered.movement),
@@ -503,7 +505,9 @@ pub fn rejoined_answer(
       connection: ConnectionId(1),
       tables:,
       visibility: dict.new(),
+      origin: origin(),
     )
+    as "the character entered this world once, so the tables hold the rows its unit starts from"
   joined_state_at(
     state:,
     tables:,
@@ -639,7 +643,9 @@ fn join_place() -> Place {
 /// What the rule makes of the map's answer to the join of a Dominion character of the class
 /// and level on the committed rows when the store holds these action slot rows for it and
 /// these items with no charges recorded. With none unset the load goes straight to the join;
-/// with some the store is asked to fill them, and the join follows the fill's answer.
+/// with some the store is asked to fill them, and the join follows the fill's answer. A row the
+/// table's checks refuse is the load's fault, which ends the entry before the map is asked; it is
+/// given as the `ActionSlotFault` the entry's text names.
 pub fn joined_with_action_sets(
   class_id class_id: Int,
   level level: Int,
@@ -650,6 +656,19 @@ pub fn joined_with_action_sets(
   let character = character(class: class_id, faction: 166, level:)
   let #(_, loaded) =
     loaded_with_action_sets(tables:, character:, action_sets:, unset:)
+  case loaded {
+    world_entry.Fault(text:) -> world_entry.ActionSlotFault(text:)
+    world_entry.Join(..) | world_entry.Fill(..) | world_entry.Refused(..) ->
+      joined_after_the_load(tables:, character:, loaded:)
+  }
+}
+
+/// The answer the map gives the join the load asked for.
+fn joined_after_the_load(
+  tables tables: table_store.Tables,
+  character character: Character,
+  loaded loaded: world_entry.Loaded,
+) -> world_entry.Joined {
   let joining = case loaded {
     world_entry.Join(state:, ..) -> state
     world_entry.Fill(state: filling, ..) -> {
@@ -715,13 +734,7 @@ pub fn joined_state_at(
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
-      origin: world_entry.Origin(
-        play: 1,
-        move_seq: 0,
-        report_seq: 0,
-        unrelayed_logged: set.new(),
-        seed: <<0>>,
-      ),
+      origin: origin(),
       now:,
     )
     as "the map's answer to the join is the one world entry asked for"
@@ -890,5 +903,18 @@ pub fn played_in(joined joined: world_entry.Joined) -> Played {
     start:,
     placement:,
     block:,
+  )
+}
+
+/// The origin of the connection a world entry test plays on: its first play, no earlier unit's
+/// counters, a seed of one byte and accept ordinal 1.
+pub fn origin() -> world_entry.Origin {
+  world_entry.Origin(
+    play: 1,
+    move_seq: 0,
+    report_seq: 0,
+    unrelayed_logged: set.new(),
+    seed: <<0>>,
+    ordinal: 1,
   )
 }

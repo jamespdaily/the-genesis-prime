@@ -579,7 +579,7 @@ fn rejoin(
   told told: Option(String),
   written written: List(Effect(ConnectionEffect(Request))),
 ) -> exchange.Handled(Session) {
-  let #(entry, effects) =
+  case
     world_entry.rejoining(
       character:,
       moving: carried.moving,
@@ -589,16 +589,28 @@ fn rejoin(
       connection: client_connection.connection(session.link),
       tables: session.settings.tables,
       visibility: session.settings.visibility,
+      origin: origin_of(session: connection_state.carrying(session:, carried:)),
     )
-  connection_entry.entering_world(
-    session: connection_state.carrying(session:, carried:),
-    now:,
-    holder:,
-    entry:,
-    from: FromInWorld,
-    effects:,
-    written:,
-  )
+  {
+    Error(fault) ->
+      connection_state.told(
+        session:,
+        now:,
+        reason: LostUserServer,
+        level: step.LogError,
+        text: world_entry.describe_fault(fault:, what: "a move"),
+      )
+    Ok(#(entry, effects)) ->
+      connection_entry.entering_world(
+        session: connection_state.carrying(session:, carried:),
+        now:,
+        holder:,
+        entry:,
+        from: FromInWorld,
+        effects:,
+        written:,
+      )
+  }
 }
 
 /// The answer to world entry's ask, which is the store's or the map's: the
@@ -623,6 +635,7 @@ pub fn entry_answered(
           tables: session.settings.tables,
           visibility: session.settings.visibility,
           spawns: session.settings.loaded_spawns,
+          origin: origin_of(session:),
         )
       {
         Ok(world_entry.Join(state:, effects:))
@@ -730,6 +743,7 @@ fn origin_of(session session: Session) -> world_entry.Origin {
     report_seq: session.carried.report_seq,
     unrelayed_logged: session.carried.unrelayed_logged,
     seed: client_connection.seed(session.link),
+    ordinal: client_connection.ordinal(session.link),
   )
 }
 
