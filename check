@@ -796,21 +796,25 @@ glinter_style_rules="deep_nesting short_variable_name prefer_guard_clause unnece
 
 # glinter_part: glinter on the built code. Its own status fails the part (an error finding);
 # so does a warning of a rule outside glinter_style_rules. A warning of the style group is
-# printed again as a `check WARNING: rule glinter_style` line and logged, and the part passes.
+# printed again whole on a `check WARNING: rule glinter_style` line and logged, and the part passes.
 glinter_part() {
-  local output status rule style=0 other=0
+  local output status line rule style=0 other=0
   output=$(run_built glinter 2>&1)
   status=$?
   echo "$output"
-  while read -r rule; do
+  while IFS= read -r line; do
+    rule=$(printf '%s\n' "$line" | sed -n 's/^.*: \[warning\] \([a-z_]*\):.*$/\1/p')
+    [ -n "$rule" ] || continue
     if in_list "$rule" "$glinter_style_rules"; then
       style=$((style + 1))
+      # Each finding is repeated whole, so the summary names its file, line and lint: the part's
+      # own output stays in its log, and a count alone could not be acted on (#1586).
+      echo "check WARNING: rule glinter_style: $line"
     else
       other=$((other + 1))
     fi
-  done < <(printf '%s\n' "$output" | sed -n 's/^.*: \[warning\] \([a-z_]*\):.*$/\1/p')
+  done < <(printf '%s\n' "$output")
   if [ "$style" -gt 0 ]; then
-    echo "check WARNING: rule glinter_style: $style style findings above, the part passes"
     fire glinter_style warn
   fi
   if [ "$status" != 0 ] || [ "$other" -gt 0 ]; then
