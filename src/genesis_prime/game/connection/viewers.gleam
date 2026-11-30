@@ -189,8 +189,6 @@ import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/life as connection_life
-import genesis_prime/game/connection/state.{type Session} as connection_state
-import genesis_prime/game/connection/unit_host
 import genesis_prime/game/held_changes
 import genesis_prime/game/move_stamp
 import genesis_prime/game/movement
@@ -201,7 +199,7 @@ import genesis_prime/game/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/strike
 import genesis_prime/game/world_entry
-import genesis_prime/link/exchange.{type Request, Continue}
+import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
 import genesis_prime/message/crowd_control_state.{type CrowdControlState}
@@ -232,10 +230,12 @@ import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_frame
 import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_properties
-import genesis_prime/step.{type ConnectionEffect, type Effect, type Now}
+import genesis_prime/step.{type Now}
 import genesis_prime/table/creature2_display_info
 import genesis_prime/table/id.{Creature2DisplayInfoId, Creature2Id, RaceId}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation.{type Generation}
@@ -259,110 +259,115 @@ import gleam/set
 /// it keeps `by` with its unit id and generation and tells the map its snapshot of that
 /// generation, the 0x262 at its current place with its health now and the cast it holds the bar of,
 /// which the map relays to `by`; told `UnseenBy(by, generation)` for the sight it holds for `by`
-/// it drops `by` and ends the sources `by` put on it that end with its sight. The shell takes a send between steps, after
-/// the ask's outcome and the step it starts are done
-/// (genesis_prime/connection/shell), and world entry writes its whole burst in the
-/// one step that takes the map's `Joined`, so a send of the map, which comes after
-/// its answer, is always taken after the burst: no status holds sends during
+/// it drops `by` and ends the sources `by` put on it that end with its sight. The unit takes a
+/// send after the ask's outcome and the step it starts are done, and world entry writes its
+/// whole burst in the one step that takes the map's `Joined`, so a send of the map, which
+/// comes after its answer, is always taken after the burst: no status holds sends during
 /// entry.
 pub fn map_sent(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   notice notice: map_message.Notice,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   case notice {
-    map_message.SeenBy(by:, unit_id:, generation:) ->
-      Continue(
-        viewers_changed(session:, change: dict.insert(
-          _,
-          by,
-          player_address.Viewer(unit_id:, generation:),
-        )),
-        [
-          connection_state.tells_the_map(
-            entered:,
-            request: exchange.TellSnapshot(
-              unit: entered.address,
-              viewer: by,
-              generation:,
-              burst: [
-                unit_news.PeerNews(
-                  unit_id: entered.unit_id,
-                  news: unit_news.Appeared(
-                    unit: appearance(entered:, now:),
-                    generation:,
-                  ),
+    map_message.SeenBy(by:, unit_id:, generation:) -> #(
+      viewers_changed(entered:, change: dict.insert(
+        _,
+        by,
+        player_address.Viewer(unit_id:, generation:),
+      )),
+      [
+        out.TellMap(
+          request: exchange.TellSnapshot(
+            unit: entered.address,
+            viewer: by,
+            generation:,
+            burst: [
+              unit_news.PeerNews(
+                unit_id: entered.unit_id,
+                news: unit_news.Appeared(
+                  unit: appearance(entered:, now:),
+                  generation:,
                 ),
-                ..case player_life.in_combat(life: entered.life) {
-                  True -> [
-                    unit_news.PeerNews(
-                      unit_id: entered.unit_id,
-                      news: unit_news.CombatState(in_combat: True),
-                    ),
-                  ]
-                  False -> []
-                }
-              ],
-            ),
+              ),
+              ..case player_life.in_combat(life: entered.life) {
+                True -> [
+                  unit_news.PeerNews(
+                    unit_id: entered.unit_id,
+                    news: unit_news.CombatState(in_combat: True),
+                  ),
+                ]
+                False -> []
+              }
+            ],
           ),
-        ],
-      )
+        ),
+      ],
+    )
     map_message.UnseenBy(by:, generation:) ->
       case dict.get(entered.viewers, by) {
         Ok(player_address.Viewer(generation: held, ..)) ->
           case generation.compare(first: generation, second: held) {
-            order.Lt ->
-              Continue(session, [
-                connection_state.log(
-                  session:,
-                  level: step.LogError,
-                  text: "the map ended a sight of viewer "
-                    <> int.to_string(unit_address.number(address: by))
-                    <> " that is older than the one held: "
-                    <> int.to_string(generation.number(generation:))
-                    <> " against "
-                    <> int.to_string(generation.number(generation: held)),
-                ),
-              ])
-            order.Eq | order.Gt -> viewer_unseen(session:, now:, by:)
+            order.Lt -> #(entered, [
+              out.Log(
+                level: step.LogError,
+                text: "the map ended a sight of viewer "
+                  <> int.to_string(unit_address.number(address: by))
+                  <> " that is older than the one held: "
+                  <> int.to_string(generation.number(generation:))
+                  <> " against "
+                  <> int.to_string(generation.number(generation: held)),
+              ),
+            ])
+            order.Eq | order.Gt -> viewer_unseen(entered:, rules:, now:, by:)
           }
-        Error(Nil) -> viewer_unseen(session:, now:, by:)
+        Error(Nil) -> viewer_unseen(entered:, rules:, now:, by:)
       }
     map_message.PlayerUnseen(unit_id:, generation:) ->
-      unit_departed(session:, now:, entered:, unit_id:, generation:)
+      unit_departed(entered:, rules:, now:, unit_id:, generation:)
     map_message.UnitUnseen(unit_id:, generation: _) -> {
-      let #(session, removal) =
-        unit_removed(session:, now:, entered:, unit_id:, keeping: [])
-      Continue(session, list.append(removal.written, removal.ended))
+      let #(entered, removal) =
+        unit_removed(entered:, rules:, now:, unit_id:, keeping: [])
+      #(entered, list.append(removal.written, removal.ended))
     }
     map_message.Gone(unit_id:) -> {
       let #(life, by_life) = player_life.released(life: entered.life, unit_id:)
       let #(viewing, dropped) =
         move_stamp.gone(viewing: entered.viewing, unit_id:)
-      let session =
-        marked_gone(
-          session: connection_state.with_entered(session:, change: fn(entered) {
-            unit_state.State(..entered, life:, viewing:)
-          }),
+      let #(removed, removal) =
+        unit_removed(
+          entered: marked_gone(
+            entered: unit_state.State(..entered, life:, viewing:),
+            unit_id:,
+          ),
+          rules:,
+          now:,
+          unit_id:,
+          keeping: [],
+        )
+      let #(released, released_outs, _) =
+        connection_life.carried(
+          entered: removed,
+          rules:,
+          now:,
+          effects: by_life,
+        )
+      let #(entered, held_ended) =
+        connection_landing.caster_removed(
+          entered: released,
+          rules:,
+          now:,
           unit_id:,
         )
-      let #(session, removal) =
-        unit_removed(session:, now:, entered:, unit_id:, keeping: [])
-      let #(session, released, _) =
-        connection_life.carried(session:, now:, effects: by_life)
-      let #(session, held_ended) =
-        unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-          connection_landing.caster_removed(entered:, rules:, now:, unit_id:)
-        })
-      Continue(
-        session,
+      #(
+        entered,
         list.flatten([
-          moves_dropped_logged(session:, unit_id:, dropped:),
+          moves_dropped_logged(unit_id:, dropped:),
           removal.written,
           removal.ended,
           held_ended,
-          released,
+          released_outs,
         ]),
       )
     }
@@ -376,15 +381,15 @@ pub fn map_sent(
           !dict.has_key(entered.shown, unit.0)
           && !set.contains(entered.gone, unit.0)
         })
-      Continue(
-        shown_changed(session:, change: fn(picture) {
+      #(
+        shown_changed(entered:, change: fn(picture) {
           list.fold(fresh, picture, fn(picture, unit) {
             let #(unit_id, #(spawn_id, created)) = unit
             dict.insert(
               picture,
               unit_id,
               object_shown(
-                tables: session.settings.tables,
+                tables: rules.tables,
                 spawn_id:,
                 created:,
                 world_place: movement.place(entered.movement),
@@ -393,14 +398,9 @@ pub fn map_sent(
           })
         }),
         list.append(
-          list.map(refused, fn(unit) {
-            refusal_logged(session:, unit_id: unit.0)
-          }),
+          list.map(refused, fn(unit) { refusal_logged(unit_id: unit.0) }),
           list.map(fresh, fn(unit) {
-            connection_state.to_client(
-              session,
-              connection_frames.object_created_frame(unit: unit.1.1),
-            )
+            out.Write(connection_frames.object_created_frame(unit: unit.1.1))
           }),
         ),
       )
@@ -412,16 +412,16 @@ pub fn map_sent(
         })
       let shown_ids = list.filter(named, dict.has_key(entered.shown, _))
       let #(forgotten, removals) =
-        list.fold(shown_ids, #(session, []), fn(so_far, unit_id) {
-          let #(session, removals) = so_far
-          let #(session, removal) =
-            unit_removed(session:, now:, entered:, unit_id:, keeping: [])
-          #(session, list.append(removals, [removal]))
+        list.fold(shown_ids, #(entered, []), fn(so_far, unit_id) {
+          let #(entered, removals) = so_far
+          let #(entered, removal) =
+            unit_removed(entered:, rules:, now:, unit_id:, keeping: [])
+          #(entered, list.append(removals, [removal]))
         })
-      Continue(
+      #(
         forgotten,
         list.flatten([
-          list.map(refused, fn(unit_id) { refusal_logged(session:, unit_id:) }),
+          list.map(refused, fn(unit_id) { refusal_logged(unit_id:) }),
           list.flat_map(removals, fn(removal) { removal.written }),
           list.flat_map(removals, fn(removal) { removal.ended }),
         ]),
@@ -518,11 +518,11 @@ pub fn player_appeared(
 /// 0x262 with either id (0x1403d9760) and removes a unit with a 0x355
 /// (0x1403d9590).
 pub fn viewer_takes(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   news news: unit_news.PeerNews,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   let unit_id = news.unit_id
   let shown = dict.has_key(entered.shown, unit_id)
   let creates_or_removes = case news.news {
@@ -566,20 +566,20 @@ pub fn viewer_takes(
   }
   use <- bool.guard(
     when: creates_or_removes && names_own_unit(entered:, unit_id:),
-    return: Continue(session, [refusal_logged(session:, unit_id:)]),
+    return: #(entered, [refusal_logged(unit_id:)]),
   )
   case news.news {
     unit_news.Appeared(unit:, generation:) -> {
       use <- bool.guard(when: set.contains(entered.gone, unit_id), return: {
         let #(viewing, dropped) =
           move_stamp.departed(viewing: entered.viewing, unit_id:, generation:)
-        Continue(
-          viewing_set(session:, viewing:),
-          moves_dropped_logged(session:, unit_id:, dropped:),
+        #(
+          viewing_set(entered:, viewing:),
+          moves_dropped_logged(unit_id:, dropped:),
         )
       })
       use #(viewing, released, dropped) <- snapshot_taken(
-        session:,
+        entered:,
         unit_id:,
         generation:,
         snapshot: move_stamp.snapshot(
@@ -588,15 +588,12 @@ pub fn viewer_takes(
           generation:,
         ),
       )
-      let session = viewing_set(session:, viewing:)
+      let entered = viewing_set(entered:, viewing:)
       use <- bool.guard(when: shown, return: {
-        let #(session, written) = moves_released(session:, now:, released:)
-        Continue(
-          session,
-          list.append(
-            moves_dropped_logged(session:, unit_id:, dropped:),
-            written,
-          ),
+        let #(entered, written) = moves_released(entered:, now:, released:)
+        #(
+          entered,
+          list.append(moves_dropped_logged(unit_id:, dropped:), written),
         )
       })
       let unit =
@@ -605,35 +602,30 @@ pub fn viewer_takes(
           caster_unit_id: unit_id,
           viewer_unit_id: entered.unit_id,
         )
-      let session =
-        connection_state.with_entered(session:, change: fn(entered) {
-          unit_state.State(
-            ..entered,
-            client_casts: casts_recorded(
-              casts: entered.client_casts,
-              unit_id:,
-              listed: unit.tail.casts,
-            ),
-          )
-        })
-      let session =
-        shown_changed(session:, change: dict.insert(
+      let entered =
+        unit_state.State(
+          ..entered,
+          client_casts: casts_recorded(
+            casts: entered.client_casts,
+            unit_id:,
+            listed: unit.tail.casts,
+          ),
+        )
+      let entered =
+        shown_changed(entered:, change: dict.insert(
           _,
           unit_id,
           ShownPlayer(state: player_appeared(
-            tables: session.settings.tables,
+            tables: rules.tables,
             entered:,
             unit:,
           )),
         ))
       let created = [
-        connection_state.to_client(
-          session,
-          unit_frame.unit_created_frame(unit:),
-        ),
+        out.Write(unit_frame.unit_created_frame(unit:)),
       ]
-      let #(session, written) = moves_released(session:, now:, released:)
-      Continue(session, list.append(created, written))
+      let #(entered, written) = moves_released(entered:, now:, released:)
+      #(entered, list.append(created, written))
     }
     unit_news.CreatureAppeared(
       unit:,
@@ -648,11 +640,11 @@ pub fn viewer_takes(
     ) -> {
       use <- bool.guard(
         when: shown || set.contains(entered.gone, unit_id),
-        return: Continue(session, []),
+        return: #(entered, []),
       )
       let unit = creature_casts_kept(unit:, casts: entered.client_casts)
-      Continue(
-        shown_changed(session:, change: dict.insert(
+      #(
+        shown_changed(entered:, change: dict.insert(
           _,
           unit_id,
           ShownCreature(
@@ -675,43 +667,38 @@ pub fn viewer_takes(
           ),
         )),
         [
-          connection_state.to_client(
-            session,
-            connection_frames.creature_created_frame(unit:, unit_type:),
-          ),
+          out.Write(connection_frames.creature_created_frame(unit:, unit_type:)),
         ],
       )
     }
     unit_news.Removed -> {
-      let #(session, written) =
-        unit_left(session:, now:, entered:, unit_id:, logged: [])
-      Continue(session, written)
+      let #(entered, written) =
+        unit_left(entered:, rules:, now:, unit_id:, logged: [])
+      #(entered, written)
     }
     unit_news.CastStarted(start:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
+      use <- bool.guard(when: !shown, return: #(entered, []))
       use <- bool.guard(
         when: client_casts.is_borrowed(
           casts: entered.client_casts,
           cast_id: start.cast_id,
         ),
-        return: Continue(session, []),
+        return: #(entered, []),
       )
-      Continue(
-        connection_state.with_entered(session:, change: fn(entered) {
-          unit_state.State(
-            ..entered,
-            client_casts: client_casts.written(
-              casts: entered.client_casts,
-              cast_id: start.cast_id,
-              caster_unit_id: unit_id,
-            ),
-          )
-        }),
-        [connection_state.to_client(session, cast_frame.started_frame(start:))],
+      #(
+        unit_state.State(
+          ..entered,
+          client_casts: client_casts.written(
+            casts: entered.client_casts,
+            cast_id: start.cast_id,
+            caster_unit_id: unit_id,
+          ),
+        ),
+        [out.Write(cast_frame.started_frame(start:))],
       )
     }
     unit_news.HeldCastStarted(start:, go:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
+      use <- bool.guard(when: !shown, return: #(entered, []))
       use <- bool.guard(
         when: client_casts.is_held(
           casts: entered.client_casts,
@@ -719,22 +706,20 @@ pub fn viewer_takes(
           now_ms: now.monotonic_ms,
         )
           || start.caster_unit_id == entered.unit_id,
-        return: Continue(session, []),
+        return: #(entered, []),
       )
-      Continue(
-        connection_state.with_entered(session:, change: fn(entered) {
-          unit_state.State(
-            ..entered,
-            client_casts: client_casts.borrow(
-              casts: entered.client_casts,
-              cast_id: start.cast_id,
-              ally_unit_id: unit_id,
-            ),
-          )
-        }),
+      #(
+        unit_state.State(
+          ..entered,
+          client_casts: client_casts.borrow(
+            casts: entered.client_casts,
+            cast_id: start.cast_id,
+            ally_unit_id: unit_id,
+          ),
+        ),
         [
-          connection_state.to_client(session, cast_frame.started_frame(start:)),
-          connection_state.to_client(session, cast_frame.went_frame(go:)),
+          out.Write(cast_frame.started_frame(start:)),
+          out.Write(cast_frame.went_frame(go:)),
         ],
       )
     }
@@ -746,75 +731,68 @@ pub fn viewer_takes(
           ally_unit_id: unit_id,
         )
       {
-        Ok(casts) ->
-          Continue(
-            connection_state.with_entered(session:, change: fn(entered) {
-              unit_state.State(..entered, client_casts: casts)
-            }),
-            [
-              connection_state.to_client(
-                session,
-                cast_frame.targets_removed_frame(
-                  removed: spell_targets_removed.SpellTargetsRemoved(
-                    cast_id:,
-                    unit_ids: [unit_id],
-                  ),
-                ),
+        Ok(casts) -> #(unit_state.State(..entered, client_casts: casts), [
+          out.Write(
+            cast_frame.targets_removed_frame(
+              removed: spell_targets_removed.SpellTargetsRemoved(
+                cast_id:,
+                unit_ids: [unit_id],
               ),
-            ],
-          )
-        Error(Nil) -> Continue(session, [])
+            ),
+          ),
+        ])
+        Error(Nil) -> #(entered, [])
       }
     unit_news.CastWent(go:) ->
       written_cast_frame(
-        session:,
-        now:,
         entered:,
+        rules:,
+        now:,
         cast_id: go.cast_id,
         frame: cast_frame.went_frame(go:),
         forgetting: False,
       )
     unit_news.CastMissed(missed:) ->
       written_cast_frame(
-        session:,
-        now:,
         entered:,
+        rules:,
+        now:,
         cast_id: missed.cast_id,
         frame: cast_frame.missed_frame(missed:),
         forgetting: False,
       )
     unit_news.CastTicked(tick:) ->
       written_cast_frame(
-        session:,
-        now:,
         entered:,
+        rules:,
+        now:,
         cast_id: tick.cast_id,
         frame: cast_frame.ticked_frame(tick:),
         forgetting: False,
       )
     unit_news.CastTargetsRemoved(removed:, destroyed:) ->
       written_cast_frame(
-        session:,
-        now:,
         entered:,
+        rules:,
+        now:,
         cast_id: removed.cast_id,
         frame: cast_frame.targets_removed_frame(removed:),
         forgetting: destroyed,
       )
     unit_news.CastStackRemoved(removed:) ->
       written_cast_frame(
-        session:,
-        now:,
         entered:,
+        rules:,
+        now:,
         cast_id: removed.cast_id,
         frame: cast_frame.stack_removed_frame(removed:),
         forgetting: False,
       )
     unit_news.CastInterrupted(cast_id:) ->
       written_cast_frames(
-        session:,
-        now:,
         entered:,
+        rules:,
+        now:,
         cast_id:,
         frames: [
           cast_frame.interrupted_frame(cast_id:, unit_id:),
@@ -824,34 +802,25 @@ pub fn viewer_takes(
       )
     unit_news.CastFinished(cast_id:) ->
       written_cast_frame(
-        session:,
-        now:,
         entered:,
+        rules:,
+        now:,
         cast_id:,
         frame: cast_frame.finished_frame(cast_id:),
         forgetting: True,
       )
     unit_news.Health(health:, dead:) ->
-      creature_news(
-        session:,
-        now:,
-        entered:,
-        unit_id:,
-        news: unit_news.Health(health:, dead:),
-      )
-    unit_news.Died ->
-      creature_news(session:, now:, entered:, unit_id:, news: unit_news.Died)
+      creature_news(entered:, unit_id:, news: unit_news.Health(health:, dead:))
+    unit_news.Died -> creature_news(entered:, unit_id:, news: unit_news.Died)
     unit_news.CameBack | unit_news.DeathLogged | unit_news.CameBackLogged ->
-      life_news(session:, entered:, unit_id:, news: news.news)
+      life_news(entered:, unit_id:, news: news.news)
     unit_news.CreatureMoved(path:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      let session = creatures_resolved(session:, now:)
-      let session =
-        shown_changed(session:, change: fn(picture) {
-          shown.with_path(picture:, unit_id:, path:)
-        })
-      Continue(
-        session,
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(
+        shown_changed(
+          entered: creatures_resolved(entered:, now:),
+          change: fn(picture) { shown.with_path(picture:, unit_id:, path:) },
+        ),
         case
           connection_frames.path_frame(
             entered:,
@@ -860,180 +829,151 @@ pub fn viewer_takes(
             face: shown.face_of(picture: entered.shown, unit_id:),
           )
         {
-          Some(frame) -> [connection_state.to_client(session, frame)]
+          Some(frame) -> [out.Write(frame)]
           None -> []
         },
       )
     }
     unit_news.CreaturePlaced(place:, at_ms:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      let session = creatures_resolved(session:, now:)
-      let session =
-        shown_changed(session:, change: fn(picture) {
-          shown.with_path(
-            picture:,
-            unit_id:,
-            path: creature_path.Standing(at: place),
-          )
-        })
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          connection_frames.placed_frame(entered:, unit_id:, place:, at_ms:),
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(
+        shown_changed(
+          entered: creatures_resolved(entered:, now:),
+          change: fn(picture) {
+            shown.with_path(
+              picture:,
+              unit_id:,
+              path: creature_path.Standing(at: place),
+            )
+          },
         ),
-      ])
+        [
+          out.Write(connection_frames.placed_frame(
+            entered:,
+            unit_id:,
+            place:,
+            at_ms:,
+          )),
+        ],
+      )
     }
     unit_news.CreatureFaces(face:, at_ms:) ->
       case shown.place_of(picture: entered.shown, unit_id:, now_ms: at_ms) {
-        Error(Nil) -> Continue(session, [])
-        Ok(standing_at) -> {
-          let session = creatures_resolved(session:, now:)
-          let session =
-            shown_changed(session:, change: fn(picture) {
-              shown.with_face(picture:, unit_id:, face:)
-            })
-          Continue(session, [
-            connection_state.to_client(
-              session,
-              connection_frames.face_frame(
-                entered:,
-                unit_id:,
-                standing_at:,
-                face:,
-                at_ms:,
-              ),
-            ),
-          ])
-        }
+        Error(Nil) -> #(entered, [])
+        Ok(standing_at) -> #(
+          shown_changed(
+            entered: creatures_resolved(entered:, now:),
+            change: fn(picture) { shown.with_face(picture:, unit_id:, face:) },
+          ),
+          [
+            out.Write(connection_frames.face_frame(
+              entered:,
+              unit_id:,
+              standing_at:,
+              face:,
+              at_ms:,
+            )),
+          ],
+        )
       }
     unit_news.Targeting(target_unit_id:, threat:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
+      use <- bool.guard(when: !shown, return: #(entered, []))
       let body =
         bit_stream.must(
           UnitTarget(unit_id:, target_unit_id:, threat:),
           unit_target.encode,
         )
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          Frame(message_id: unit_target.message_id, body:),
-        ),
+      #(entered, [
+        out.Write(Frame(message_id: unit_target.message_id, body:)),
       ])
     }
     unit_news.Threat(other_unit_id:, threat:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
+      use <- bool.guard(when: !shown, return: #(entered, []))
       let body =
         bit_stream.must(
           UnitThreat(unit_id:, other_unit_id:, threat:),
           unit_threat.encode,
         )
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          Frame(message_id: unit_threat.message_id, body:),
-        ),
+      #(entered, [
+        out.Write(Frame(message_id: unit_threat.message_id, body:)),
       ])
     }
     unit_news.CombatState(in_combat:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      let session =
-        shown_changed(session:, change: fn(picture) {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      let entered =
+        shown_changed(entered:, change: fn(picture) {
           shown.with_in_combat(picture:, unit_id:, in_combat:)
         })
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          connection_frames.combat_state_frame(unit_id:, in_combat:),
-        ),
+      #(entered, [
+        out.Write(connection_frames.combat_state_frame(unit_id:, in_combat:)),
       ])
     }
     unit_news.Shield(shield:) ->
-      creature_news(
-        session:,
-        now:,
-        entered:,
-        unit_id:,
-        news: unit_news.Shield(shield:),
-      )
+      creature_news(entered:, unit_id:, news: unit_news.Shield(shield:))
     unit_news.InterruptArmor(armor:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          connection_frames.interrupt_armor_frame(unit_id:, armor:),
-        ),
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(entered, [
+        out.Write(connection_frames.interrupt_armor_frame(unit_id:, armor:)),
       ])
     }
     unit_news.Absorption(absorption:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          connection_frames.absorption_frame(unit_id:, absorption:),
-        ),
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(entered, [
+        out.Write(connection_frames.absorption_frame(unit_id:, absorption:)),
       ])
     }
     unit_news.Level(level:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          connection_frames.level_frame(unit_id:, level:),
-        ),
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(entered, [
+        out.Write(connection_frames.level_frame(unit_id:, level:)),
       ])
     }
     unit_news.PropertiesChanged(properties:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      let session =
-        shown_changed(session:, change: fn(picture) {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      let entered =
+        shown_changed(entered:, change: fn(picture) {
           shown.with_base_health(picture:, unit_id:, properties:)
         })
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          connection_frames.properties_changed_frame(unit_id:, properties:),
-        ),
+      #(entered, [
+        out.Write(connection_frames.properties_changed_frame(
+          unit_id:,
+          properties:,
+        )),
       ])
     }
     unit_news.Stealth(stealthed:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          connection_frames.unit_stealth_frame(unit_id:, stealthed:),
-        ),
-        connection_state.to_client(
-          session,
-          connection_frames.stealth_logged_frame(unit_id:, exiting: !stealthed),
-        ),
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(entered, [
+        out.Write(connection_frames.unit_stealth_frame(unit_id:, stealthed:)),
+        out.Write(connection_frames.stealth_logged_frame(
+          unit_id:,
+          exiting: !stealthed,
+        )),
       ])
     }
     unit_news.LookChanged(item_visuals:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          connection_frames.item_visuals_frame(unit_id:, item_visuals:),
-        ),
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(entered, [
+        out.Write(connection_frames.item_visuals_frame(unit_id:, item_visuals:)),
       ])
     }
     unit_news.CrowdControlApplied(state:, instance_id:) ->
       case shown {
-        True -> control_applied(session:, unit_id:, state:, instance_id:)
-        False -> Continue(session, [])
+        True -> control_applied(entered:, unit_id:, state:, instance_id:)
+        False -> #(entered, [])
       }
     unit_news.CrowdControlEnded(state:, cast_id:, instance_id:) ->
       case shown {
         True ->
-          control_ended(session:, unit_id:, state:, cast_id:, instance_id:)
-        False -> Continue(session, [])
+          control_ended(entered:, unit_id:, state:, cast_id:, instance_id:)
+        False -> #(entered, [])
       }
     unit_news.CasterRestrictionApplied(cast_id:, state:, instance_id:) ->
       case
         shown && client_casts.is_written(casts: entered.client_casts, cast_id:)
       {
-        True -> control_applied(session:, unit_id:, state:, instance_id:)
-        False -> Continue(session, [])
+        True -> control_applied(entered:, unit_id:, state:, instance_id:)
+        False -> #(entered, [])
       }
     unit_news.CasterRestrictionEnded(state:, cast_id:, instance_id:) ->
       case
@@ -1041,22 +981,22 @@ pub fn viewer_takes(
         && shown.holds_instance(picture: entered.shown, unit_id:, instance_id:)
       {
         True ->
-          control_ended(session:, unit_id:, state:, cast_id:, instance_id:)
-        False -> Continue(session, [])
+          control_ended(entered:, unit_id:, state:, cast_id:, instance_id:)
+        False -> #(entered, [])
       }
     unit_news.UnitStateHeld(state:, number:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      Continue(
-        shown_changed(session:, change: fn(picture) {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(
+        shown_changed(entered:, change: fn(picture) {
           shown.with_unit_state_held(picture:, unit_id:, state:, number:)
         }),
         [],
       )
     }
     unit_news.UnitStateEnded(number:) -> {
-      use <- bool.guard(when: !shown, return: Continue(session, []))
-      Continue(
-        shown_changed(session:, change: fn(picture) {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(
+        shown_changed(entered:, change: fn(picture) {
           shown.with_unit_state_ended(picture:, unit_id:, number:)
         }),
         [],
@@ -1113,12 +1053,8 @@ fn object_shown(
 }
 
 /// The error line for a unit a 0x262 or 0x355 was refused for (`names_own_unit`).
-fn refusal_logged(
-  session session: Session,
-  unit_id unit_id: Int,
-) -> Effect(ConnectionEffect(Request)) {
-  connection_state.log(
-    session:,
+fn refusal_logged(unit_id unit_id: Int) -> Out {
+  out.Log(
     level: step.LogError,
     text: "a unit's owner sent a 0x262 or 0x355 naming unit "
       <> int.to_string(unit_id)
@@ -1130,14 +1066,14 @@ fn refusal_logged(
 /// unit, the unit's casts it still holds are
 /// finished before its 0x355 (`unit_removed`), after the lines `logged`.
 fn unit_left(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   unit_id unit_id: Int,
-  logged logged: List(Effect(ConnectionEffect(Request))),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+  logged logged: List(Out),
+) -> #(unit_state.State, List(Out)) {
   use <- bool.guard(when: !dict.has_key(entered.shown, unit_id), return: #(
-    session,
+    entered,
     logged,
   ))
   let kept =
@@ -1150,9 +1086,9 @@ fn unit_left(
         )
       },
     )
-  let #(session, removal) =
-    unit_removed(session:, now:, entered:, unit_id:, keeping: kept)
-  #(session, list.flatten([logged, removal.written, removal.ended]))
+  let #(entered, removal) =
+    unit_removed(entered:, rules:, now:, unit_id:, keeping: kept)
+  #(entered, list.flatten([logged, removal.written, removal.ended]))
 }
 
 /// The map told the viewer that the unit `unit_id` is out of its sight from `generation`,
@@ -1162,37 +1098,35 @@ fn unit_left(
 /// on this player that end with its sight end after that. The map sends this before the
 /// `UnseenBy` of the same pair, so the unit's player is still among the viewers here.
 fn unit_departed(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   unit_id unit_id: Int,
   generation generation: Generation,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   let #(viewing, dropped) =
     move_stamp.departed(viewing: entered.viewing, unit_id:, generation:)
-  let session = viewing_set(session:, viewing:)
-  let #(session, removed) =
+  let entered = viewing_set(entered:, viewing:)
+  let #(entered, removed) =
     unit_left(
-      session:,
-      now:,
       entered:,
+      rules:,
+      now:,
       unit_id:,
-      logged: moves_dropped_logged(session:, unit_id:, dropped:),
+      logged: moves_dropped_logged(unit_id:, dropped:),
     )
-  let #(session, ended) =
+  let #(entered, ended) =
     list.fold(
       viewers_of_unit(viewers: entered.viewers, unit_id:),
-      #(session, []),
+      #(entered, []),
       fn(so_far, by) {
-        let #(session, ended) = so_far
-        let #(session, more) =
-          unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-            connection_landing.caster_unseen(entered:, rules:, now:, by:)
-          })
-        #(session, list.append(ended, more))
+        let #(entered, ended) = so_far
+        let #(entered, more) =
+          connection_landing.caster_unseen(entered:, rules:, now:, by:)
+        #(entered, list.append(ended, more))
       },
     )
-  Continue(session, list.append(removed, ended))
+  #(entered, list.append(removed, ended))
 }
 
 /// The map ended the sight of `by`, the player's viewer, at `generation`: `by` leaves the
@@ -1202,19 +1136,17 @@ fn unit_departed(
 /// 0x355), and then this finds none. Both stay: the rule takes either notice alone, and the
 /// map's order of the two is not the rule's to assume.
 fn viewer_unseen(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   by by: UnitAddress,
-) -> exchange.Handled(Session) {
-  let #(session, ended) =
-    unit_host.stepped(
-      session: viewers_changed(session:, change: dict.delete(_, by)),
-      now:,
-      leaf: fn(entered, rules) {
-        connection_landing.caster_unseen(entered:, rules:, now:, by:)
-      },
-    )
-  Continue(session, ended)
+) -> #(unit_state.State, List(Out)) {
+  connection_landing.caster_unseen(
+    entered: viewers_changed(entered:, change: dict.delete(_, by)),
+    rules:,
+    now:,
+    by:,
+  )
 }
 
 /// What a viewer does with a chunk of a player's move (`SentByMove`): the move is applied,
@@ -1222,41 +1154,37 @@ fn viewer_unseen(
 /// for the unit (genesis_prime/game/move_stamp); the map's `Gone` and the owner's later
 /// notice leave that sight remembered as ended, so its moves are dropped. A hold that overflows is warned of once.
 pub fn move_sent(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  now now: Now,
   move move: move_stamp.Move,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   let #(viewing, verdict) = move_stamp.take(viewing: entered.viewing, move:)
-  let session = viewing_set(session:, viewing:)
+  let entered = viewing_set(entered:, viewing:)
   case verdict {
-    move_stamp.Apply -> {
-      let #(session, written) = moves_released(session:, now:, released: [move])
-      Continue(session, written)
-    }
-    move_stamp.Drop | move_stamp.Hold | move_stamp.HoldDroppingOldest ->
-      Continue(session, [])
-    move_stamp.HoldFirstOverflow(sight:) ->
-      Continue(session, [
-        connection_state.log(
-          session:,
-          level: step.LogWarning,
-          text: "a unit's moves wait for the map's notice of their sight past "
-            <> int.to_string(move_stamp.most_held_chunks)
-            <> " chunks, so the oldest is dropped: unit "
-            <> int.to_string(move.unit_id)
-            <> ", the sight held "
-            <> case sight {
-            Some(move_stamp.Held(generation:)) ->
-              int.to_string(generation.number(generation:))
-            Some(move_stamp.Departed(generation:)) ->
-              "ended at " <> int.to_string(generation.number(generation:))
-            None -> "none"
-          }
-            <> ", the sight awaited "
-            <> int.to_string(generation.number(generation: move.generation)),
-        ),
-      ])
+    move_stamp.Apply -> moves_released(entered:, now:, released: [move])
+    move_stamp.Drop | move_stamp.Hold | move_stamp.HoldDroppingOldest -> #(
+      entered,
+      [],
+    )
+    move_stamp.HoldFirstOverflow(sight:) -> #(entered, [
+      out.Log(
+        level: step.LogWarning,
+        text: "a unit's moves wait for the map's notice of their sight past "
+          <> int.to_string(move_stamp.most_held_chunks)
+          <> " chunks, so the oldest is dropped: unit "
+          <> int.to_string(move.unit_id)
+          <> ", the sight held "
+          <> case sight {
+          Some(move_stamp.Held(generation:)) ->
+            int.to_string(generation.number(generation:))
+          Some(move_stamp.Departed(generation:)) ->
+            "ended at " <> int.to_string(generation.number(generation:))
+          None -> "none"
+        }
+          <> ", the sight awaited "
+          <> int.to_string(generation.number(generation: move.generation)),
+      ),
+    ])
   }
 }
 
@@ -1264,7 +1192,7 @@ pub fn move_sent(
 /// continuation with what the notice releases, or an error line and nothing written
 /// when the viewer refused it as older than the sight it holds or has seen end.
 fn snapshot_taken(
-  session session: Session,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   generation generation: generation.Generation,
   snapshot snapshot: Result(
@@ -1272,36 +1200,32 @@ fn snapshot_taken(
     Nil,
   ),
   next next: fn(#(move_stamp.Viewing, List(move_stamp.Move), Int)) ->
-    exchange.Handled(Session),
-) -> exchange.Handled(Session) {
+    #(unit_state.State, List(Out)),
+) -> #(unit_state.State, List(Out)) {
   case snapshot {
     Ok(taken) -> next(taken)
-    Error(Nil) ->
-      Continue(session, [
-        connection_state.log(
-          session:,
-          level: step.LogError,
-          text: "the owner's notice of a sight is older than the sight its viewer holds or has seen end, so nothing is written: unit "
-            <> int.to_string(unit_id)
-            <> ", the notice's sight "
-            <> int.to_string(generation.number(generation:)),
-        ),
-      ])
+    Error(Nil) -> #(entered, [
+      out.Log(
+        level: step.LogError,
+        text: "the owner's notice of a sight is older than the sight its viewer holds or has seen end, so nothing is written: unit "
+          <> int.to_string(unit_id)
+          <> ", the notice's sight "
+          <> int.to_string(generation.number(generation:)),
+      ),
+    ])
   }
 }
 
 /// The warning that moves held for a unit were dropped without their notice, none
 /// when none were.
 fn moves_dropped_logged(
-  session session: Session,
   unit_id unit_id: Int,
   dropped dropped: Int,
-) -> List(Effect(ConnectionEffect(Request))) {
+) -> List(Out) {
   case dropped {
     0 -> []
     _ -> [
-      connection_state.log(
-        session:,
+      out.Log(
         level: step.LogWarning,
         text: int.to_string(dropped)
           <> " held chunks of a unit's moves were dropped, their sight ended or was replaced before its notice came: unit "
@@ -1311,17 +1235,17 @@ fn moves_dropped_logged(
   }
 }
 
-/// The session with the moves held for a notice that has come applied, in order, and
+/// The unit with the moves held for a notice that has come applied, in order, and
 /// what they write.
 fn moves_released(
-  session session: Session,
+  entered entered: unit_state.State,
   now now: Now,
   released released: List(move_stamp.Move),
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  list.fold(released, #(session, []), fn(held, move) {
-    let #(session, written) = held
-    let #(session, more) = move_applied(session:, now:, move:)
-    #(session, list.append(written, more))
+) -> #(unit_state.State, List(Out)) {
+  list.fold(released, #(entered, []), fn(held, move) {
+    let #(entered, written) = held
+    let #(entered, more) = move_applied(entered:, now:, move:)
+    #(entered, list.append(written, more))
   })
 }
 
@@ -1329,45 +1253,37 @@ fn moves_released(
 /// follows the move's last position; a unit the client does not show is written
 /// nothing.
 fn move_applied(
-  session session: Session,
+  entered entered: unit_state.State,
   now now: Now,
   move move: move_stamp.Move,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
+) -> #(unit_state.State, List(Out)) {
   let move_stamp.Move(unit_id:, server_time_ms:, commands:, ..) = move
-  case connection_state.entered_of(session.status) {
-    Some(entered) ->
-      case dict.has_key(entered.shown, unit_id) {
-        False -> #(session, [])
-        True -> {
-          let session = creatures_resolved(session:, now:)
-          let positions = position_commands(commands:)
-          let session = case
-            player_place(
-              commands: positions,
-              world_place: movement.place(entered.movement),
-            )
-          {
-            Some(place) ->
-              shown_changed(session:, change: shown.with_player_at(
-                picture: _,
-                unit_id:,
-                place:,
-              ))
-            None -> session
-          }
-          #(session, [
-            connection_state.to_client(
-              session,
-              connection_frames.unit_moved_frame(
-                unit_id:,
-                server_time_ms:,
-                commands:,
-              ),
-            ),
-          ])
-        }
+  case dict.has_key(entered.shown, unit_id) {
+    False -> #(entered, [])
+    True -> {
+      let resolved = creatures_resolved(entered:, now:)
+      let placed = case
+        player_place(
+          commands: position_commands(commands:),
+          world_place: movement.place(entered.movement),
+        )
+      {
+        Some(place) ->
+          shown_changed(entered: resolved, change: shown.with_player_at(
+            picture: _,
+            unit_id:,
+            place:,
+          ))
+        None -> resolved
       }
-    None -> #(session, [])
+      #(placed, [
+        out.Write(connection_frames.unit_moved_frame(
+          unit_id:,
+          server_time_ms:,
+          commands:,
+        )),
+      ])
+    }
   }
 }
 
@@ -1397,14 +1313,12 @@ fn position_commands(
   })
 }
 
-/// The session with the viewer's hold of players' moves replaced.
+/// The unit with the viewer's hold of players' moves replaced.
 fn viewing_set(
-  session session: Session,
+  entered entered: unit_state.State,
   viewing viewing: move_stamp.Viewing,
-) -> Session {
-  connection_state.with_entered(session:, change: fn(entered) {
-    unit_state.State(..entered, viewing:)
-  })
+) -> unit_state.State {
+  unit_state.State(..entered, viewing:)
 }
 
 /// A creature's or a player's health, shield or death news, for a unit this client shows: its picture
@@ -1415,19 +1329,17 @@ fn viewing_set(
 /// (genesis_prime/game/strike). Another watcher's connection is not held: it is told
 /// the news and the cast by two senders, which no order holds.
 fn creature_news(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
   unit_id unit_id: Int,
   news news: unit_news.News,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   use <- bool.guard(
     when: !dict.has_key(entered.shown, unit_id),
-    return: Continue(session, []),
+    return: #(entered, []),
   )
-  let session = case news {
+  let updated = case news {
     unit_news.Health(health:, dead:) ->
-      shown_changed(session:, change: fn(picture) {
+      shown_changed(entered:, change: fn(picture) {
         let picture = case dead {
           True -> shown.with_alive(picture:, unit_id:, alive: False)
           False -> picture
@@ -1435,7 +1347,7 @@ fn creature_news(
         shown.with_player_health(picture:, unit_id:, health:, dead:)
       })
     unit_news.Died ->
-      shown_changed(session:, change: fn(picture) {
+      shown_changed(entered:, change: fn(picture) {
         shown.with_alive(picture:, unit_id:, alive: False)
       })
     unit_news.CameBack
@@ -1472,33 +1384,20 @@ fn creature_news(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> session
+    | unit_news.HeldCastStarted(..) -> entered
   }
   case strike.holds(strike: entered.strike, unit_id:) {
-    True ->
-      Continue(
-        connection_state.with_entered(session:, change: fn(held) {
-          connection_casting.with_strike(
-            entered: held,
-            strike: strike.hold(strike: entered.strike, unit_id:, news:),
-          )
-        }),
-        [],
-      )
-    False -> {
-      let #(session, written) =
-        unit_host.written(
-          session:,
-          now:,
-          unit: entered,
-          outs: connection_casting.creature_news_frames(
-            entered:,
-            unit_id:,
-            news:,
-          ),
-        )
-      Continue(session, written)
-    }
+    True -> #(
+      connection_casting.with_strike(
+        entered: updated,
+        strike: strike.hold(strike: entered.strike, unit_id:, news:),
+      ),
+      [],
+    )
+    False -> #(
+      updated,
+      connection_casting.creature_news_frames(entered:, unit_id:, news:),
+    )
   }
 }
 
@@ -1507,42 +1406,29 @@ fn creature_news(
 /// in the picture, and 0x247 of type 22 or 23 for `DeathLogged` and
 /// `CameBackLogged`. Dropped for a unit not shown.
 fn life_news(
-  session session: Session,
   entered entered: unit_state.State,
   unit_id unit_id: Int,
   news news: unit_news.News,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   use <- bool.guard(
     when: !dict.has_key(entered.shown, unit_id),
-    return: Continue(session, []),
+    return: #(entered, []),
   )
   case news {
-    unit_news.CameBack ->
-      Continue(
-        shown_changed(session:, change: fn(picture) {
-          shown.with_alive(picture:, unit_id:, alive: True)
-        }),
-        [
-          connection_state.to_client(
-            session,
-            connection_frames.death_state_frame(unit_id:, dead: False),
-          ),
-        ],
-      )
-    unit_news.DeathLogged ->
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          connection_frames.combat_log_frame(unit_id:, died: True),
-        ),
-      ])
-    unit_news.CameBackLogged ->
-      Continue(session, [
-        connection_state.to_client(
-          session,
-          connection_frames.combat_log_frame(unit_id:, died: False),
-        ),
-      ])
+    unit_news.CameBack -> #(
+      shown_changed(entered:, change: fn(picture) {
+        shown.with_alive(picture:, unit_id:, alive: True)
+      }),
+      [
+        out.Write(connection_frames.death_state_frame(unit_id:, dead: False)),
+      ],
+    )
+    unit_news.DeathLogged -> #(entered, [
+      out.Write(connection_frames.combat_log_frame(unit_id:, died: True)),
+    ])
+    unit_news.CameBackLogged -> #(entered, [
+      out.Write(connection_frames.combat_log_frame(unit_id:, died: False)),
+    ])
     unit_news.Appeared(..)
     | unit_news.CreatureAppeared(..)
     | unit_news.Removed
@@ -1576,7 +1462,7 @@ fn life_news(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> Continue(session, [])
+    | unit_news.HeldCastStarted(..) -> #(entered, [])
   }
 }
 
@@ -1584,17 +1470,17 @@ fn life_news(
 /// it then forgets when `forgetting`, with any mark that the client holds it with no caster:
 /// the client drops a message that names a cast it does not hold.
 fn written_cast_frame(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   cast_id cast_id: Int,
   frame frame: Frame,
   forgetting forgetting: Bool,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   written_cast_frames(
-    session:,
-    now:,
     entered:,
+    rules:,
+    now:,
     cast_id:,
     frames: [frame],
     forgetting:,
@@ -1605,46 +1491,38 @@ fn written_cast_frame(
 /// start (`client_casts.is_written`: a cast an ally listed or one held with no caster gets
 /// none of its caster's frames); the cast is forgotten after them when `forgetting`.
 fn written_cast_frames(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   cast_id cast_id: Int,
   frames frames: List(Frame),
   forgetting forgetting: Bool,
-) -> exchange.Handled(Session) {
+) -> #(unit_state.State, List(Out)) {
   use <- bool.guard(
     when: !client_casts.is_written(casts: entered.client_casts, cast_id:),
-    return: Continue(session, []),
+    return: #(entered, []),
   )
-  let session = case forgetting {
+  let forgotten = case forgetting {
     True ->
-      connection_state.with_entered(session:, change: fn(entered) {
-        unit_state.State(
-          ..entered,
-          client_casts: client_casts.finished(
-            casts: entered.client_casts,
-            cast_id:,
-            now_ms: now.monotonic_ms,
-            hold_ms: session.settings.ask_deadline_ms,
-          ),
-        )
-      })
-    False -> session
+      unit_state.State(
+        ..entered,
+        client_casts: client_casts.finished(
+          casts: entered.client_casts,
+          cast_id:,
+          now_ms: now.monotonic_ms,
+          hold_ms: rules.ask_deadline_ms,
+        ),
+      )
+    False -> entered
   }
-  Continue(
-    session,
-    list.map(frames, fn(frame) { connection_state.to_client(session, frame) }),
-  )
+  #(forgotten, list.map(frames, out.Write))
 }
 
 /// What a unit's removal gives the client and the cast rule, in the order they go out: the
 /// frames written to the client (the finish of each cast, then the unit's 0x355), then what
 /// the cast rule asks when the player's casts lose the unit.
 pub type Removal {
-  Removal(
-    written: List(Effect(ConnectionEffect(Request))),
-    ended: List(Effect(ConnectionEffect(Request))),
-  )
+  Removal(written: List(Out), ended: List(Out))
 }
 
 /// A unit removed from what the player's client shows: the unit and the casts it listed
@@ -1655,33 +1533,31 @@ pub type Removal {
 /// forgotten and writes nothing. The removal news and the map's `Gone` and `ObjectsUnseen`
 /// end a unit through it: the first keeps the casts a held change keeps, the others none.
 pub fn unit_removed(
-  session session: Session,
-  now now: Now,
   entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
   unit_id unit_id: Int,
   keeping keeping: List(Int),
-) -> #(Session, Removal) {
-  let forgotten = unit_forgotten(session:, unit_id:)
+) -> #(unit_state.State, Removal) {
+  let forgotten = unit_forgotten(entered:, unit_id:)
   use <- bool.guard(when: !dict.has_key(entered.shown, unit_id), return: #(
     forgotten,
     Removal(written: [], ended: []),
   ))
-  let #(session_after, ended) =
+  let #(after, ended) =
     cast_loses_unit(
-      session: casts_orphaned(session: forgotten, cast_ids: keeping),
+      entered: casts_orphaned(entered: forgotten, cast_ids: keeping),
+      rules:,
       now:,
       unit_id:,
     )
   #(
-    session_after,
+    after,
     Removal(
       written: list.append(
-        finishes_of_forgotten_casts(session:, entered:, unit_id:, keeping:),
+        finishes_of_forgotten_casts(entered:, unit_id:, keeping:),
         [
-          connection_state.to_client(
-            session,
-            connection_frames.unit_removed_frame(unit_id:),
-          ),
+          out.Write(connection_frames.unit_removed_frame(unit_id:)),
         ],
       ),
       ended:,
@@ -1698,32 +1574,24 @@ pub fn unit_removed(
 /// finishes it when the last change it holds from it ends
 /// (genesis_prime/game/connection/landing).
 fn finishes_of_forgotten_casts(
-  session session: Session,
   entered entered: unit_state.State,
   unit_id unit_id: Int,
   keeping keeping: List(Int),
-) -> List(Effect(ConnectionEffect(Request))) {
+) -> List(Out) {
   client_casts.written_of_unit(casts: entered.client_casts, unit_id:)
   |> list.filter(fn(cast_id) { !list.contains(keeping, cast_id) })
-  |> list.map(fn(cast_id) {
-    connection_state.to_client(session, cast_frame.finished_frame(cast_id:))
-  })
+  |> list.map(fn(cast_id) { out.Write(cast_frame.finished_frame(cast_id:)) })
 }
 
-/// The session with the casts `cast_ids` marked as held by the client with no caster.
+/// The unit with the casts `cast_ids` marked as held by the client with no caster.
 fn casts_orphaned(
-  session session: Session,
+  entered entered: unit_state.State,
   cast_ids cast_ids: List(Int),
-) -> Session {
-  connection_state.with_entered(session:, change: fn(entered) {
-    unit_state.State(
-      ..entered,
-      client_casts: client_casts.orphaned(
-        casts: entered.client_casts,
-        cast_ids:,
-      ),
-    )
-  })
+) -> unit_state.State {
+  unit_state.State(
+    ..entered,
+    client_casts: client_casts.orphaned(casts: entered.client_casts, cast_ids:),
+  )
 }
 
 /// The unit's record with the casts its client may be given: the entries with a cast id
@@ -1893,15 +1761,13 @@ fn stat_above_zero(stat_id stat_id: Int, value value: Int) -> List(UnitStat) {
   }
 }
 
-/// The session with the player's viewers changed by `change`.
+/// The unit with the player's viewers changed by `change`.
 fn viewers_changed(
-  session session: Session,
+  entered entered: unit_state.State,
   change change: fn(Dict(UnitAddress, player_address.Viewer)) ->
     Dict(UnitAddress, player_address.Viewer),
-) -> Session {
-  connection_state.with_entered(session:, change: fn(entered) {
-    unit_state.State(..entered, viewers: change(entered.viewers))
-  })
+) -> unit_state.State {
+  unit_state.State(..entered, viewers: change(entered.viewers))
 }
 
 /// The addresses of the viewers that own the unit `unit_id`.
@@ -1918,116 +1784,110 @@ fn viewers_of_unit(
   })
 }
 
-/// The session with its pictured creatures holding the yaw their clients show now
+/// The unit with its pictured creatures holding the yaw their clients show now
 /// (`world_entry.with_creatures_resolved`).
-fn creatures_resolved(session session: Session, now now: Now) -> Session {
-  connection_state.with_entered(session:, change: fn(entered) {
-    world_entry.with_creatures_resolved(entered:, now_ms: now.monotonic_ms)
-  })
+fn creatures_resolved(
+  entered entered: unit_state.State,
+  now now: Now,
+) -> unit_state.State {
+  world_entry.with_creatures_resolved(entered:, now_ms: now.monotonic_ms)
 }
 
 /// The shown unit holding the state a 0x87f gave under `instance_id`, and the 0x87f
 /// written (opcode.0x87f).
 fn control_applied(
-  session session: Session,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   state state: CrowdControlState,
   instance_id instance_id: Int,
-) -> exchange.Handled(Session) {
-  let session =
-    shown_changed(session:, change: fn(picture) {
+) -> #(unit_state.State, List(Out)) {
+  let entered =
+    shown_changed(entered:, change: fn(picture) {
       shown.with_held_applied(picture:, unit_id:, state:, instance_id:)
     })
-  Continue(session, [
-    connection_state.to_client(
-      session,
-      cast_frame.control_applied_frame(unit_id:, state:, instance_id:),
-    ),
+  #(entered, [
+    out.Write(cast_frame.control_applied_frame(unit_id:, state:, instance_id:)),
   ])
 }
 
 /// The shown unit no longer holding the instance `instance_id`, and the 0x880 written
 /// (opcode.0x880).
 fn control_ended(
-  session session: Session,
+  entered entered: unit_state.State,
   unit_id unit_id: Int,
   state state: CrowdControlState,
   cast_id cast_id: Int,
   instance_id instance_id: Int,
-) -> exchange.Handled(Session) {
-  let session =
-    shown_changed(session:, change: fn(picture) {
+) -> #(unit_state.State, List(Out)) {
+  let entered =
+    shown_changed(entered:, change: fn(picture) {
       shown.with_held_ended(picture:, unit_id:, instance_id:)
     })
-  Continue(session, [
-    connection_state.to_client(
-      session,
-      cast_frame.control_ended_frame(unit_id:, state:, cast_id:, instance_id:),
-    ),
+  #(entered, [
+    out.Write(cast_frame.control_ended_frame(
+      unit_id:,
+      state:,
+      cast_id:,
+      instance_id:,
+    )),
   ])
 }
 
-/// The session with the units its client shows changed by `change`.
+/// The unit with the units its client shows changed by `change`.
 fn shown_changed(
-  session session: Session,
+  entered entered: unit_state.State,
   change change: fn(shown.Picture) -> shown.Picture,
-) -> Session {
-  connection_state.with_entered(session:, change: fn(entered) {
-    unit_state.State(..entered, shown: change(entered.shown))
-  })
+) -> unit_state.State {
+  unit_state.State(..entered, shown: change(entered.shown))
 }
 
-/// The session with the unit no longer shown, the casts of it forgotten (the client is
+/// The unit no longer showing the unit, the casts of it forgotten (the client is
 /// written their finish before the unit's 0x355, `finishes_of_forgotten_casts`), the casts
 /// it listed no longer held for it (`client_casts.unit_forgotten`) and the news held for it
 /// dropped.
-fn unit_forgotten(session session: Session, unit_id unit_id: Int) -> Session {
-  connection_state.with_entered(session:, change: fn(entered) {
-    unit_state.State(
-      ..entered,
-      shown: dict.delete(entered.shown, unit_id),
-      client_casts: client_casts.unit_forgotten(
-        casts: entered.client_casts,
-        unit_id:,
-      ),
-      strike: strike.forget(strike: entered.strike, unit_id:),
-    )
-  })
+fn unit_forgotten(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+) -> unit_state.State {
+  unit_state.State(
+    ..entered,
+    shown: dict.delete(entered.shown, unit_id),
+    client_casts: client_casts.unit_forgotten(
+      casts: entered.client_casts,
+      unit_id:,
+    ),
+    strike: strike.forget(strike: entered.strike, unit_id:),
+  )
 }
 
 /// The player's casts told that a unit its client no longer shows is gone, so
-/// their nodes on it end (genesis_prime/game/cast/proc `unit_removed`): the session with
+/// their nodes on it end (genesis_prime/game/cast/proc `unit_removed`): the unit with
 /// the new cast state and what the cast rule asks written.
 fn cast_loses_unit(
-  session session: Session,
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
   now now: Now,
   unit_id unit_id: Int,
-) -> #(Session, List(Effect(ConnectionEffect(Request)))) {
-  case connection_state.entered_of(session.status) {
-    None -> #(session, [])
-    Some(entered) -> {
-      let #(updated, effects) =
-        cast_proc.unit_removed(
-          cast: entered.cast,
-          unit_id:,
-          now_ms: now.monotonic_ms,
-        )
-      unit_host.stepped(session:, now:, leaf: fn(entered, rules) {
-        connection_casting.cast_effects(
-          entered: connection_casting.with_cast(entered:, cast: updated),
-          rules:,
-          now:,
-          effects:,
-        )
-      })
-    }
-  }
+) -> #(unit_state.State, List(Out)) {
+  let #(updated, effects) =
+    cast_proc.unit_removed(
+      cast: entered.cast,
+      unit_id:,
+      now_ms: now.monotonic_ms,
+    )
+  connection_casting.cast_effects(
+    entered: connection_casting.with_cast(entered:, cast: updated),
+    rules:,
+    now:,
+    effects:,
+  )
 }
 
-/// The session with the unit marked gone, so a 0x262 of it that lands after the map's
+/// The unit with the unit `unit_id` marked gone, so a 0x262 of it that lands after the map's
 /// `Gone` writes nothing.
-fn marked_gone(session session: Session, unit_id unit_id: Int) -> Session {
-  connection_state.with_entered(session:, change: fn(entered) {
-    unit_state.State(..entered, gone: set.insert(entered.gone, unit_id))
-  })
+fn marked_gone(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+) -> unit_state.State {
+  unit_state.State(..entered, gone: set.insert(entered.gone, unit_id))
 }

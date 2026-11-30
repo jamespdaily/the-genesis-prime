@@ -240,7 +240,8 @@ pub fn talk_targets(
   tables tables: table_store.Tables,
 ) -> fn(target_group.Unit, Int) -> Bool {
   // The script tables decide only what a kill or a use counts for, so a talk reads none.
-  let offered = counted_by(log:, tables:, scripts: no_rows())
+  let offered =
+    counted_by(view: quest_log.view(log:), tables:, scripts: no_rows())
   fn(unit, checklist_index) {
     offered(TalkedTo(target: unit, checklist_index:))
   }
@@ -252,35 +253,32 @@ pub fn talk_targets(
 /// counted already (`quest_log.is_used`; an objective in `reused` keeps no such set). A
 /// unit no open objective counts a use of is offered no use by the server.
 pub fn use_targets(
-  log log: QuestLog,
+  view view: QuestView,
   tables tables: table_store.Tables,
   scripts scripts: ScriptRows,
 ) -> fn(target_group.Unit, Int, SpawnedUnit) -> Bool {
-  let offered = counted_by(log:, tables:, scripts:)
+  let offered = counted_by(view:, tables:, scripts:)
   fn(unit, checklist_index, ref) {
     offered(Used(target: unit, checklist_index:, unit: ref, by_item: False))
   }
 }
 
 fn counted_by(
-  log log: QuestLog,
+  view view: QuestView,
   tables tables: table_store.Tables,
   scripts scripts: ScriptRows,
 ) -> fn(Event) -> Bool {
   let open =
-    list.flat_map(
-      quest_view.active_ids(view: quest_log.view(log: log)),
-      fn(quest_id) {
-        let quest = quest_of(tables:, quest_id:)
-        quest_log.open_objectives(log:, quest:)
-        |> list.map(fn(open) { #(quest, open.0, open.1) })
-      },
-    )
+    list.flat_map(quest_view.active_ids(view:), fn(quest_id) {
+      let quest = quest_of(tables:, quest_id:)
+      quest_view.open_objectives(view:, quest:)
+      |> list.map(fn(open) { #(quest, open.0, open.1) })
+    })
   fn(event) {
     list.any(open, fn(found) {
       let #(quest, index, objective) = found
       counts(tables:, event:, quest_id: quest.id, index:, objective:, scripts:)
-      && !counted_already(log:, quest:, index:, event:)
+      && !counted_already(view:, quest:, index:, event:)
     })
   }
 }
@@ -288,31 +286,21 @@ fn counted_by(
 /// Whether the objective at `index` has counted the unit of the event already: the unit's
 /// bit is set in a checklist objective's mask (`0x140611680`: the client marks the unit
 /// only then), or the objective has counted this unit of the map run
-/// (`quest_log.is_used`; an objective in `reused` keeps no such record).
+/// (`quest_view.is_used`; an objective in `reused` keeps no such record).
 fn counted_already(
-  log log: QuestLog,
+  view view: QuestView,
   quest quest: quest_row.Quest,
   index index: Int,
   event event: Event,
 ) -> Bool {
   case event {
     TalkedTo(checklist_index:, ..) ->
-      quest_view.is_marked(
-        view: quest_log.view(log: log),
-        quest:,
-        index:,
-        bit: checklist_index,
-      )
+      quest_view.is_marked(view:, quest:, index:, bit: checklist_index)
     Used(checklist_index:, unit:, ..) ->
-      quest_view.is_marked(
-        view: quest_log.view(log: log),
-        quest:,
-        index:,
-        bit: checklist_index,
-      )
-      || quest_log.is_used(log:, quest:, index:, unit: unit.spawn_id)
+      quest_view.is_marked(view:, quest:, index:, bit: checklist_index)
+      || quest_view.is_used(view:, quest:, index:, unit: unit.spawn_id)
     Cast(target: Some(CastTarget(ref: SpawnedUnit(spawn_id:, ..), ..)), ..) ->
-      quest_log.is_used(log:, quest:, index:, unit: spawn_id)
+      quest_view.is_used(view:, quest:, index:, unit: spawn_id)
     Killed(..) | Cast(target: None, ..) -> False
   }
 }

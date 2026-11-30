@@ -45,7 +45,7 @@
 ////   client is told, and a raised maximum starts the timer that fills it
 ////   (`class_resource.properties_followed`).
 //// - **A player not held in the world** (a save, a leave) takes no change: the host runs the
-////   rule on the unit it holds (genesis_prime/game/connection/unit_host `stepped`).
+////   rule on the unit it holds (the host's `unit_taken`).
 
 import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/life_effect

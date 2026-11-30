@@ -776,6 +776,7 @@ pub fn unit_rules() -> UnitRules {
     projector_landings: projector_support.landings(),
     server_proxies: server_proxy_support.none(),
     visibility: dict.new(),
+    ask_deadline_ms: 15_000,
     numbers: spawn_support.numbers,
     class_resources: class_resource_support.classes(),
   )

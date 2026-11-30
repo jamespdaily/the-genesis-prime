@@ -306,6 +306,7 @@ fn flow(now: Now) -> client_connection.Flow(Session, Frame, FrameError, State) {
         relinked: fn(link) { Session(..session, link:) },
       )
     },
+    asking: fn(_) { False },
     connected: Connected,
   )
 }

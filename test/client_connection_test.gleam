@@ -335,6 +335,7 @@ fn byte_flow() -> client_connection.Flow(BitArray, Int, Nil, Nil) {
     },
     refused: fn(bytes, _error) { Done(bytes, [Stop]) },
     charged: fn(bytes) { Ok(bytes) },
+    asking: fn(_bytes) { False },
     connected: fn(_bytes) { Nil },
   )
 }
@@ -384,4 +385,37 @@ pub fn the_effects_of_items_before_an_item_that_ends_the_connection_leave_before
   assert taken
     == Effects([a_line("first"), a_line("second"), a_line("own"), Stop])
     as "drive's contract: the effects of the items before the ending item, then its own, with Stop last"
+}
+
+/// `drive` takes no item while the session is asking, whatever the bytes hold: the bytes stay
+/// as they are for `settle` to take when the answer comes (the frame loop reads `asking`, as the
+/// link's `asking` says for an ask out, an unsettled intent or a claim waiting).
+pub fn a_session_that_is_asking_takes_no_item_and_a_session_that_is_not_takes_them_all_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rows = [
+    // #(asking, expected, reason)
+    #(True, Effects([]), "asking: the two items wait"),
+    #(
+      False,
+      Effects([
+        a_line("first"),
+        a_line("second"),
+        a_line("first"),
+        a_line("second"),
+      ]),
+      "not asking: each item is taken in order",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(asking, expected, reason) = row
+    let #(_, taken) =
+      client_connection.drive(
+        session: <<1, 1>>,
+        flow: client_connection.Flow(..byte_flow(), asking: fn(_bytes) {
+          asking
+        }),
+        carried: [],
+      )
+    assert taken == expected as reason
+  })
 }

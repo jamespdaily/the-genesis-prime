@@ -1,0 +1,99 @@
+//// What the unit does with what another process sent to it (`StaySent`): the map's notices, a
+//// peer's news and moves, a relayed line of local chat, a creature's fight and a strike's
+//// answer, another player's tell and a kill's credit. One row for each kind.
+////
+//// ```
+//// ForUnit(address, sent) ─▶ the unit's address is the unit's own? ─ no ─▶ dropped
+////   SentByMap     ─▶ viewers.map_sent        ─▶ the picture, the viewers, the map's tells
+////   SentByPeer    ─▶ viewers.viewer_takes    ─▶ a 0x262, 0x355 or the news of a shown unit
+////   SentByMove    ─▶ viewers.move_sent       ─▶ a 0x638 for a shown unit
+////   SentByLine    ─▶ chat.said_frame         ─▶ a 0x1c8
+////   SentByFoe     ─▶ life.foe_taken          ─▶ the fight, a death
+////   SentByTarget  ─▶ casting.target_taken    ─▶ a strike's answer
+////   SentByPlayer  ─▶ landing.struck | landing.changed | casting.player_taken | casting.ally_event_taken
+////   SentByKill    ─▶ ToCharacter(Event(Killed(credit)))
+//// ```
+////
+//// - **A send names the unit it was sent to** (`ForUnit`), and the unit takes it only when that
+////   is its own address: one sent to an earlier unit of the connection, before a camp or the
+////   Holocrypt, reaches a client that holds none of that unit's units and is dropped.
+//// - **A kill's credit is the character's**: the unit tells it the kill with the facts it reads
+////   now, and the character decides the experience and the objectives it counts.
+
+import genesis_prime/character/message as character_message
+import genesis_prime/game/chat
+import genesis_prime/game/connection/casting as connection_casting
+import genesis_prime/game/connection/landing as connection_landing
+import genesis_prime/game/connection/life as connection_life
+import genesis_prime/game/connection/viewers as connection_viewers
+import genesis_prime/link/exchange.{type StaySent}
+import genesis_prime/shared/chat_tell
+import genesis_prime/step.{type Now}
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/state as unit_state
+import genesis_prime/world_map/unit_address.{type UnitAddress}
+import gleam/bool
+import gleam/option.{None, Some}
+
+/// The unit after `sent`, which was sent to `address`, and what it does. A send to any other
+/// address changes nothing.
+pub fn taken(
+  entered entered: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
+  address address: UnitAddress,
+  sent sent: StaySent,
+) -> #(unit_state.State, List(Out)) {
+  use <- bool.guard(when: entered.address != address, return: #(entered, []))
+  case sent {
+    exchange.SentByMap(notice:) ->
+      connection_viewers.map_sent(entered:, rules:, now:, notice:)
+    exchange.SentByPeer(news:) ->
+      connection_viewers.viewer_takes(entered:, rules:, now:, news:)
+    exchange.SentByMove(move:) ->
+      connection_viewers.move_sent(entered:, now:, move:)
+    exchange.SentByLine(said:) -> #(entered, line_written(entered:, said:))
+    exchange.SentByFoe(fight:) ->
+      connection_life.foe_taken(entered:, rules:, now:, fight:)
+    exchange.SentByTarget(answered:) ->
+      connection_casting.target_taken(entered:, rules:, now:, answered:)
+    exchange.SentByPlayer(tell:) ->
+      case tell {
+        exchange.Strike(strike:) ->
+          connection_landing.struck(entered:, rules:, now:, strike:)
+        exchange.Change(change:) ->
+          connection_landing.changed(entered:, rules:, now:, change:)
+        exchange.Answer(answered:) ->
+          connection_casting.player_taken(entered:, rules:, now:, answered:)
+        exchange.Event(event:) ->
+          connection_casting.ally_event_taken(entered:, rules:, now:, event:)
+      }
+    exchange.SentByKill(credit:) -> #(entered, [
+      out.ToCharacter(message: character_message.Event(
+        from: entered.address,
+        facts: unit_state.event_facts_of(entered:, tables: rules.tables, now:),
+        event: character_message.Killed(credit:),
+      )),
+    ])
+  }
+}
+
+/// The 0x1c8 of a line of local chat the map relayed, written when the line is for this unit's
+/// run (genesis_prime/game/chat `said_frame`).
+fn line_written(
+  entered entered: unit_state.State,
+  said said: chat_tell.Said,
+) -> List(Out) {
+  case
+    chat.said_frame(
+      own_faction_id: entered.identity.faction_id,
+      map: entered.map,
+      incarnation: entered.incarnation,
+      said:,
+    )
+  {
+    Some(frame) -> [out.Write(frame)]
+    None -> []
+  }
+}

@@ -37,7 +37,7 @@
 //// - **A change that moves nothing is not told:** a disguise that shows what the slot
 ////   shows, a source already held, and an end of a source that is not held.
 //// - **A player not held in the world** (a save, a leave) takes no change: the host runs the
-////   rule on the unit it holds (genesis_prime/game/connection/unit_host `stepped`).
+////   rule on the unit it holds (the host's `unit_taken`).
 //// - **Death:** the cast rule's `died` ends the modifiers of its casts (`CasterChangeEnds`),
 ////   so the look ends in the death's step and the restore 0x933 goes to the player and
 ////   its viewers in the order the cast rule gives the ends.
