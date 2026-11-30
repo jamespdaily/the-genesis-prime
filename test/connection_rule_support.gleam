@@ -158,6 +158,17 @@ pub fn effects_of(step: Step(request, own)) -> List(Effect(own)) {
   }
 }
 
+/// The effects of a step that are not log lines: what the step writes, asks, tells, watches or
+/// ends. A step that only logs has none.
+pub fn effects_but_logs(step: Step(request, own)) -> List(Effect(own)) {
+  list.filter(effects_of(step), fn(effect) {
+    case effect {
+      Log(..) -> False
+      OwnEffect(..) | Watch(..) | Unwatch(..) | Stop -> True
+    }
+  })
+}
+
 /// The timers the step starts, in order.
 pub fn timers_started(step: ConnectionStep(request)) -> List(step.TimerId) {
   list.filter_map(effects_of(step), fn(effect) {

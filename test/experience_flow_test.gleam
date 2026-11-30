@@ -88,8 +88,8 @@ pub fn a_credit_for_a_player_who_left_is_dropped_test() -> Nil {
     experience.credited(state: camped, creature_id: 73_464, level: 1)
   assert connection_rule_support.written_frames(taken) == []
     as "a credit for a camped player writes nothing"
-  assert connection_rule_support.effects_of(taken) == []
-    as "and asks and tells nothing"
+  assert connection_rule_support.effects_but_logs(taken) == []
+    as "and asks and tells nothing (the unit that has ended drops the credit with a debug line: genesis_prime/unit/take)"
   assert after == camped as "and changes nothing"
   // The player enters again: its second stay. A credit of its first is dropped.
   let #(second, _) =
