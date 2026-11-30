@@ -152,6 +152,7 @@ pub fn real_settings(pool pool: pog.Config) -> server.Settings {
     login_support.settings_over(
       pool:,
       scripts: script.operating_system,
+      players: script.operating_system_player,
       service_time: service_shell.real_time(),
     )
   server.Settings(

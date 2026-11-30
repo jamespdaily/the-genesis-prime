@@ -18,7 +18,7 @@ import genesis_prime/add_account/sql
 import genesis_prime/client_connection.{type Bucket}
 import genesis_prime/connection/listener
 import genesis_prime/connection/registry
-import genesis_prime/connection/script.{type Scripts}
+import genesis_prime/connection/script.{type Players, type Scripts}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/group_registry
@@ -51,8 +51,8 @@ pub const auth_max_connections = 51
 pub const game_max_connections = 52
 
 /// The login's listeners on ports the system picks, with names made now, no
-/// recording, nothing planted, and connections that take `scripts`.
-fn login(scripts: Scripts) -> server.Login {
+/// recording, nothing planted, and connections that take `scripts` and `players`.
+fn login(scripts: Scripts, players: Players) -> server.Login {
   server.Login(
     sts: server.Served(
       listener: process.new_name("test_sts_listener"),
@@ -61,6 +61,7 @@ fn login(scripts: Scripts) -> server.Login {
       settings: login_settings_support.sts_settings(),
       wire_recorder: None,
       scripts:,
+      players:,
     ),
     auth: server.Served(
       listener: process.new_name("test_auth_listener"),
@@ -69,6 +70,7 @@ fn login(scripts: Scripts) -> server.Login {
       settings: login_settings_support.auth_settings(),
       wire_recorder: None,
       scripts:,
+      players:,
     ),
   )
 }
@@ -92,8 +94,11 @@ fn world() -> server.World {
 }
 
 /// The game server's listener on a port the system picks, with a name made now,
-/// no recording and connections that take `scripts`.
-fn game(scripts: Scripts) -> server.Served(game_connection.Settings) {
+/// no recording and connections that take `scripts` and `players`.
+fn game(
+  scripts: Scripts,
+  players: Players,
+) -> server.Served(game_connection.Settings) {
   server.Served(
     listener: process.new_name("test_game_listener"),
     port: 0,
@@ -101,6 +106,7 @@ fn game(scripts: Scripts) -> server.Served(game_connection.Settings) {
     settings: login_settings_support.game_settings(),
     wire_recorder: None,
     scripts:,
+    players:,
   )
 }
 
@@ -123,6 +129,7 @@ pub fn settings(
   settings_over(
     pool:,
     scripts: driven_time.connection_scripts(time),
+    players: driven_time.players(time),
     service_time: driven_time.service_time(time),
   )
 }
@@ -133,6 +140,7 @@ pub fn settings(
 pub fn settings_over(
   pool pool: pog.Config,
   scripts scripts: Scripts,
+  players players: Players,
   service_time service_time: ServiceTime,
 ) -> server.Settings {
   with_deadlines_beyond_the_tests(
@@ -149,8 +157,8 @@ pub fn settings_over(
       world: world(),
       send_deadline_ms: ask_support.beyond_the_test_ms,
       connection_shutdown_ms: 2 * ask_support.beyond_the_test_ms,
-      login: login(scripts),
-      game: game(scripts),
+      login: login(scripts, players),
+      game: game(scripts, players),
     )),
   )
 }
@@ -215,15 +223,18 @@ pub fn on_the_clock(
       sts: server.Served(
         ..login.sts,
         scripts: driven_time.scripts(time:, over: login.sts.scripts),
+        players: driven_time.players(time),
       ),
       auth: server.Served(
         ..login.auth,
         scripts: driven_time.scripts(time:, over: login.auth.scripts),
+        players: driven_time.players(time),
       ),
     ),
     game: server.Served(
       ..settings.game,
       scripts: driven_time.scripts(time:, over: settings.game.scripts),
+      players: driven_time.players(time),
     ),
   )
 }

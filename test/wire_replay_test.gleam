@@ -15,7 +15,7 @@
 ////   write for the commands it sends.
 //// - Line numbers count from the header, which is line 0; the offset of a
 ////   difference counts the bytes the connection has written.
-//// The five tests that end in a wait bound give their replay a bound of 5 s of
+//// The six tests that end in a wait bound give their replay a bound of 5 s of
 //// real time (`wire_replay_support.give_up_wait_ms`), which they prove; every
 //// other replay's waits cannot end within a test.
 
@@ -41,11 +41,12 @@ import genesis_prime/wire_replay.{
   TookUnrecordedInput, Undecoded, Unexpected,
 }
 import genesis_prime/wire_replay/table as replay_table
+import gleam/bool
 import gleam/dict
 import gleam/erlang/process
 import gleam/erlang/reference
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/result
 import gleam/string
@@ -58,6 +59,7 @@ import replay_rule
 import replay_rule_planted
 import script_rule
 import simplifile
+import stand_in_shell
 import supervisor_children
 import wire_replay_support as support
 
@@ -1287,6 +1289,9 @@ pub fn a_listener_killed_under_replay_ends_its_connections_and_the_replay_fails_
     | Error(TimerNeverStarted(..))
     | Error(TookUnrecordedInput(..))
     | Error(StillOpen(..))
+    | Error(wire_replay.TookAmbiguousInput(..))
+    | Error(wire_replay.TimerIdShared(..))
+    | Error(wire_replay.WorkNeverEnded(..))
     | Error(TableLost) ->
       panic as "the replay failed some other way than by the connection ending"
   }
@@ -1310,4 +1315,624 @@ pub fn the_message_at_a_difference_is_the_one_that_holds_its_offset_test() -> Ni
       written: Message(message_id: 0x0118, name: "0x0118", text: "040906"),
     ))
     as "the first message is 9 bytes, so the second body's second byte is at offset 9 + 7: each side shows the second message, not the first"
+}
+
+// ---- a player of several shells ----
+
+/// The ask command of `replay_rule`, whose directory is the stand-in's.
+fn ask_command() -> BitArray {
+  command(letter: replay_rule.ask_command, n: 1, milliseconds: 1000)
+}
+
+fn answer() -> wire_recording.Input {
+  Answered(outcome: wire_recording.Answer)
+}
+
+/// Replays the session in `folder` with the link's rule asking the stand-in
+/// (`stand_in_shell.directory`), the stand-in given the replay's players and the
+/// link's script, and `releasing` run on the link's progress from its own
+/// process.
+fn replayed_with_a_stand_in(
+  folder folder: String,
+  stand_in stand_in: stand_in_shell.StandIn,
+  releasing releasing: fn(wire_replay.Progress) -> Nil,
+) -> Result(Nil, wire_replay.Failure) {
+  support.run_scripted(
+    folder:,
+    rule: replay_rule.rule(),
+    directory: stand_in_shell.directory(stand_in),
+    with: fn(builder) { builder },
+    actions: wire_replay.plan,
+    scripts: fn(replay) { stand_in_shell.link_script(stand_in, replay.scripts) },
+    after_start: after_attaching(stand_in:, releasing:),
+  ).0
+}
+
+/// The replay's start hook that gives the stand-in the replay's players and
+/// runs `releasing` on the link's progress from its own process.
+fn after_attaching(
+  stand_in stand_in: stand_in_shell.StandIn,
+  releasing releasing: fn(wire_replay.Progress) -> Nil,
+) -> fn(ask_support.Server, wire_replay.Replay) -> Nil {
+  fn(_server: ask_support.Server, replay: wire_replay.Replay) {
+    stand_in_shell.attach(stand_in, replay.players)
+    let assert Ok(progress) =
+      dict.get(replay.progress, support.rule_recording_file())
+      as "the session's one connection has a progress"
+    let _releaser = process.spawn(fn() { releasing(progress) })
+    Nil
+  }
+}
+
+/// Releases the stand-in once the link has taken `inputs` recorded inputs.
+fn release_after(
+  stand_in stand_in: stand_in_shell.StandIn,
+  inputs inputs: Int,
+) -> fn(wire_replay.Progress) -> Nil {
+  fn(progress) {
+    event_wait.until("the link took the recorded inputs", fn() {
+      wire_replay.taken(progress) >= inputs
+    })
+    stand_in_shell.release(stand_in)
+  }
+}
+
+pub fn a_second_shell_takes_its_players_script_by_ordinal_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  support.write(folder:, connections: one(), steps: echo_session())
+  let replay = support.start_replay(support.load(folder))
+  assert replay.players(1) == Error(Nil)
+    as "no script of the connection of ordinal 1 is handed out yet"
+  let assert Ok(link) = replay.scripts() as "the connection's own script"
+  let assert Ok(second) = replay.players(1)
+    as "the connection of ordinal 1 has its script handed out"
+  assert second.seed == support.seed(1) && second.seed == link.script.seed
+    as "the second shell has the player's seed"
+  assert second.next_read() == None
+    as "the second shell has no recorded read of its own"
+  assert replay.players(2) == Error(Nil) as "no connection has the ordinal 2"
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
+pub fn a_units_work_keeps_its_causes_time_when_the_link_takes_later_inputs_first_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // The link's ask (line 2) caused the stand-in's work; the link takes its own
+  // recorded answer (line 3) before the stand-in takes the work. The client
+  // sends the echo (line 4) only once the work is done.
+  support.write(folder:, connections: one(), steps: [
+    support.In(0, support.now_at(1), Accepted),
+    support.In(0, support.now_at(2), Read(ask_command())),
+    support.In(0, support.now_at(3), answer()),
+    support.In(
+      0,
+      support.now_at(4),
+      Read(command(letter: replay_rule.echo_command, n: 7, milliseconds: 0)),
+    ),
+    support.Out(0, record(replay_rule.echoed, 7)),
+    support.In(0, support.now_at(5), PeerClosed),
+    support.Closed(0, Client),
+  ])
+  let times = process.new_subject()
+  let stand_in =
+    stand_in_shell.start(
+      ordinal: 1,
+      stamps: [support.now_at(2)],
+      initial: Nil,
+      work: fn(work, state) {
+        stand_in_shell.send(work)
+        work.wait()
+        process.send(times, work.script().caused(work.stamp))
+        work.script().finished()
+        state
+      },
+      fired: fn(_script, _elapsed, state) { state },
+    )
+  assert replayed_with_a_stand_in(
+      folder:,
+      stand_in:,
+      releasing: release_after(stand_in:, inputs: 3),
+    )
+    == Ok(Nil)
+    as "the stand-in took its work after the link took the answer, and the client waited for it before it sent the echo"
+  assert open_wait.received(from: times, what: "the work's time")
+    == support.now_at(2)
+    as "the work has the time of the read that caused it, not the later answer's"
+}
+
+pub fn a_recorded_answer_taken_before_the_work_read_k_caused_does_not_change_that_works_time_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // The answer (line 3) is autonomous: the client sends nothing for it. The
+  // stand-in takes its work after the link took the answer, then sends the
+  // link a message stamped with the same time.
+  support.write(folder:, connections: one(), steps: [
+    support.In(0, support.now_at(1), Accepted),
+    support.In(0, support.now_at(2), Read(ask_command())),
+    support.In(0, support.now_at(3), answer()),
+    support.In(0, support.now_at(4), PeerClosed),
+    support.Closed(0, Client),
+  ])
+  let times = process.new_subject()
+  let stand_in =
+    stand_in_shell.start(
+      ordinal: 1,
+      stamps: [support.now_at(2)],
+      initial: Nil,
+      work: fn(work, state) {
+        stand_in_shell.send(work)
+        work.wait()
+        let own = work.script().caused(work.stamp)
+        work.script().dispatched()
+        let chained = work.link.caused(work.stamp)
+        process.send(times, #(own, chained))
+        work.script().finished()
+        state
+      },
+      fired: fn(_script, _elapsed, state) { state },
+    )
+  assert replayed_with_a_stand_in(
+      folder:,
+      stand_in:,
+      releasing: release_after(stand_in:, inputs: 3),
+    )
+    == Ok(Nil)
+    as "the client closed only once the stand-in's work was done"
+  assert open_wait.received(from: times, what: "the work's times")
+    == #(support.now_at(2), support.now_at(2))
+    as "the work and the message it sent the link carry the time of the read that caused them, not the answer's (now_at(3))"
+}
+
+/// Where the stand-in's work is held for the test: before it answers the
+/// link's ask (the link is mid-step), after the answer and before the stand-in
+/// takes the work, or in the middle of its step.
+type Hold {
+  BeforeSending
+  BeforeTaking
+  MidStep
+  /// The first piece of work is held before it answers, as if the stand-in had
+  /// started late.
+  Late
+}
+
+/// What the stand-in keeps of its timers: the reference of its second start of
+/// timer 5 and the cancel of the first.
+type Timers {
+  Timers(second: Option(reference.Reference), cancel_first: fn() -> Nil)
+}
+
+fn held_at(hold: Hold, at: Hold, work: stand_in_shell.Work) -> Nil {
+  use <- bool.guard(when: hold != at, return: Nil)
+  work.wait()
+}
+
+pub fn the_client_fires_a_timer_only_when_no_work_is_in_flight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Lines: 1 accepted, 2 first ask (work 0 starts timer 5, reference A),
+  // 3 answer, 4 second ask (work 1 cancels A and starts timer 5 again,
+  // reference B), 5 answer, 6 the timer fires, 7 close.
+  list.each([BeforeSending, BeforeTaking, MidStep, Late], fn(hold) {
+    use folder <- recording_support.in_folder
+    support.write(folder:, connections: one(), steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), Read(ask_command())),
+      support.In(0, support.now_at(3), answer()),
+      support.In(0, support.now_at(4), Read(ask_command())),
+      support.In(0, support.now_at(5), answer()),
+      support.In(0, support.now_at(6), TimerFired(5)),
+      support.In(0, support.now_at(7), PeerClosed),
+      support.Closed(0, Client),
+    ])
+    let fired = process.new_subject()
+    let stand_in =
+      stand_in_shell.start(
+        ordinal: 1,
+        stamps: [support.now_at(2), support.now_at(4)],
+        initial: Timers(second: None, cancel_first: fn() { Nil }),
+        work: fn(work, timers) {
+          case work.number {
+            0 -> {
+              held_at(hold, Late, work)
+              stand_in_shell.send(work)
+              let _time = work.script().caused(work.stamp)
+              let cancel =
+                work.script().schedule(
+                  work.elapsed,
+                  step.TimerId(5),
+                  reference.new(),
+                  1000,
+                )
+              work.script().finished()
+              Timers(..timers, cancel_first: cancel)
+            }
+            _ -> {
+              held_at(hold, BeforeSending, work)
+              stand_in_shell.send(work)
+              held_at(hold, BeforeTaking, work)
+              let _time = work.script().caused(work.stamp)
+              held_at(hold, MidStep, work)
+              timers.cancel_first()
+              let second = reference.new()
+              let _cancel =
+                work.script().schedule(
+                  work.elapsed,
+                  step.TimerId(5),
+                  second,
+                  1000,
+                )
+              work.script().finished()
+              Timers(..timers, second: Some(second))
+            }
+          }
+        },
+        fired: fn(script, elapsed, timers) {
+          process.send(fired, #(
+            Some(elapsed.reference) == timers.second,
+            script.clock(TimerFired(5)),
+          ))
+          script.finished()
+          timers
+        },
+      )
+    // The hold is released when the client has taken what leads to it: the
+    // link took the read of the ask held, or the answer after it.
+    let inputs = case hold {
+      Late -> 2
+      BeforeSending -> 4
+      BeforeTaking | MidStep -> 5
+    }
+    assert replayed_with_a_stand_in(
+        folder:,
+        stand_in:,
+        releasing: release_after(stand_in:, inputs:),
+      )
+      == Ok(Nil)
+      as "the replay reached the timer's line and the stand-in took the firing"
+    assert open_wait.received(from: fired, what: "the timer's firing")
+      == #(True, support.now_at(6))
+      as "the client fired the timer the stand-in started last (B), not the one it cancelled (A), at the recorded line's time"
+  })
+}
+
+/// When the stand-in is let go from the place its work waits (`Work.wait`).
+type Release {
+  /// After the replay has returned its result, so the wait before the client's
+  /// action can end only by the work ending.
+  AfterTheResult
+  /// When the link has taken this many recorded inputs.
+  AfterTaking(inputs: Int)
+  /// The work never waits.
+  Never
+}
+
+/// One way the client's replay of a second shell's work fails: the lines the
+/// recording holds after line 3, what the stand-in's work does, when it is let
+/// go, whether its step ends, and the failure the replay returns.
+type Failing {
+  Failing(
+    name: String,
+    steps: List(support.Step),
+    work: fn(stand_in_shell.Work) -> Nil,
+    release: Release,
+    ends: Bool,
+    expected: wire_replay.Failure,
+  )
+}
+
+fn echo_line() -> support.Step {
+  support.In(
+    0,
+    support.now_at(4),
+    Read(command(letter: replay_rule.echo_command, n: 7, milliseconds: 0)),
+  )
+}
+
+/// The work of the stand-in that answers the link's ask and starts a step that
+/// outlasts the replay's wait, and starts timer 5 first when `timer` says so.
+fn held_work(timer timer: Bool) -> fn(stand_in_shell.Work) -> Nil {
+  fn(work) {
+    stand_in_shell.send(work)
+    let _time = work.script().caused(work.stamp)
+    case timer {
+      True -> {
+        let _cancel =
+          work.script().schedule(
+            work.elapsed,
+            step.TimerId(5),
+            reference.new(),
+            1000,
+          )
+        Nil
+      }
+      False -> Nil
+    }
+    work.wait()
+    work.script().finished()
+  }
+}
+
+pub fn a_wait_for_work_in_flight_that_never_ends_fails_naming_the_connection_and_the_line_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // Lines: 1 accepted, 2 the ask, 3 the answer, then each row's lines from 4.
+  // The first three rows hold the stand-in's step open until the replay has
+  // returned, one for each action of the client that waits for work in flight;
+  // the others end a wait the work cannot end.
+  let rows = [
+    Failing(
+      name: "send",
+      steps: [
+        echo_line(),
+        support.Out(0, record(replay_rule.echoed, 7)),
+        support.In(0, support.now_at(5), PeerClosed),
+        support.Closed(0, Client),
+      ],
+      work: held_work(timer: False),
+      release: AfterTheResult,
+      ends: True,
+      expected: wire_replay.WorkNeverEnded(
+        connection: support.rule_recording_file(),
+        line: 4,
+      ),
+    ),
+    Failing(
+      name: "fire",
+      steps: [
+        support.In(0, support.now_at(4), TimerFired(5)),
+        support.In(0, support.now_at(5), PeerClosed),
+        support.Closed(0, Client),
+      ],
+      work: held_work(timer: True),
+      release: AfterTheResult,
+      ends: True,
+      expected: wire_replay.WorkNeverEnded(
+        connection: support.rule_recording_file(),
+        line: 4,
+      ),
+    ),
+    Failing(
+      name: "close",
+      steps: [
+        support.In(0, support.now_at(4), PeerClosed),
+        support.Closed(0, Client),
+      ],
+      work: held_work(timer: False),
+      release: AfterTheResult,
+      ends: True,
+      expected: wire_replay.WorkNeverEnded(
+        connection: support.rule_recording_file(),
+        line: 4,
+      ),
+    ),
+    // The stand-in's shell takes an input that is out of order while the
+    // client waits for its work: the replay fails at once naming the mismatch.
+    Failing(
+      name: "mismatch",
+      steps: [
+        echo_line(),
+        support.Out(0, record(replay_rule.echoed, 7)),
+        support.In(0, support.now_at(5), PeerClosed),
+        support.Closed(0, Client),
+      ],
+      work: fn(work) {
+        stand_in_shell.send(work)
+        work.wait()
+        let script = work.script()
+        // The shell takes its input in a process of its own, which ends with
+        // the mismatch.
+        let _shell =
+          process.spawn_unlinked(fn() {
+            let _time = script.clock(PeerClosed)
+            Nil
+          })
+        Nil
+      },
+      release: AfterTaking(inputs: 3),
+      ends: False,
+      expected: TookOutOfOrder(
+        connection: support.rule_recording_file(),
+        line: 4,
+        expected: Read(command(
+          letter: replay_rule.echo_command,
+          n: 7,
+          milliseconds: 0,
+        )),
+        taken: PeerClosed,
+      ),
+    ),
+    // Both shells start timer 5 and the recording's line fires it, which does
+    // not say which.
+    Failing(
+      name: "shared",
+      steps: [
+        support.In(0, support.now_at(4), TimerFired(5)),
+        support.In(0, support.now_at(5), PeerClosed),
+        support.Closed(0, Client),
+      ],
+      work: fn(work) {
+        stand_in_shell.send(work)
+        let _time = work.script().caused(work.stamp)
+        let _own =
+          work.script().schedule(
+            work.elapsed,
+            step.TimerId(5),
+            reference.new(),
+            1000,
+          )
+        let _links =
+          work.link.schedule(
+            work.elapsed,
+            step.TimerId(5),
+            reference.new(),
+            1000,
+          )
+        work.script().finished()
+      },
+      release: Never,
+      ends: True,
+      expected: wire_replay.TimerIdShared(
+        connection: support.rule_recording_file(),
+        timer: 5,
+      ),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    use folder <- recording_support.in_folder
+    support.write(
+      folder: folder <> "/" <> row.name,
+      connections: one(),
+      steps: list.append(
+        [
+          support.In(0, support.now_at(1), Accepted),
+          support.In(0, support.now_at(2), Read(ask_command())),
+          support.In(0, support.now_at(3), answer()),
+        ],
+        row.steps,
+      ),
+    )
+    let ended = process.new_subject()
+    let stand_in =
+      stand_in_shell.start(
+        ordinal: 1,
+        stamps: [support.now_at(2)],
+        initial: Nil,
+        work: fn(work, state) {
+          row.work(work)
+          process.send(ended, Nil)
+          state
+        },
+        fired: fn(_script, _elapsed, state) { state },
+      )
+    let #(result, _logged) =
+      support.run_scripted_giving_up(
+        folder: folder <> "/" <> row.name,
+        rule: replay_rule.rule(),
+        directory: stand_in_shell.directory(stand_in),
+        scripts: fn(replay) {
+          stand_in_shell.link_script(stand_in, replay.scripts)
+        },
+        after_start: after_attaching(stand_in:, releasing: case row.release {
+          AfterTaking(inputs:) -> release_after(stand_in:, inputs:)
+          AfterTheResult | Never -> fn(_progress) { Nil }
+        }),
+      )
+    assert result == Error(row.expected)
+      as { "row " <> row.name <> ": the replay's failure" }
+    case row.release {
+      AfterTheResult -> stand_in_shell.release(stand_in)
+      AfterTaking(..) | Never -> Nil
+    }
+    case row.ends {
+      True -> {
+        assert open_wait.received(
+            from: ended,
+            what: "the stand-in's step to end",
+          )
+          == Nil
+          as {
+            "row " <> row.name <> ": the stand-in was not suspended or stopped"
+          }
+      }
+      False -> Nil
+    }
+  })
+}
+
+pub fn the_replay_never_suspends_a_shell_that_is_asking_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // The stand-in's step ends (line 2's work) and it waits for its own answer,
+  // recorded at line 5; the client sends the echo (line 4) while it waits.
+  support.write(folder:, connections: one(), steps: [
+    support.In(0, support.now_at(1), Accepted),
+    support.In(0, support.now_at(2), Read(ask_command())),
+    support.In(0, support.now_at(3), answer()),
+    support.In(
+      0,
+      support.now_at(4),
+      Read(command(letter: replay_rule.echo_command, n: 7, milliseconds: 0)),
+    ),
+    support.Out(0, record(replay_rule.echoed, 7)),
+    support.In(0, support.now_at(5), answer()),
+    support.In(0, support.now_at(6), PeerClosed),
+    support.Closed(0, Client),
+  ])
+  let answered = process.new_subject()
+  let stand_in =
+    stand_in_shell.start(
+      ordinal: 1,
+      stamps: [support.now_at(2)],
+      initial: Nil,
+      work: fn(work, state) {
+        stand_in_shell.send(work)
+        let _time = work.script().caused(work.stamp)
+        work.script().finished()
+        // The stand-in now waits in an ask, outside any step.
+        work.wait()
+        process.send(answered, work.script().clock(answer()))
+        work.script().finished()
+        state
+      },
+      fired: fn(_script, _elapsed, state) { state },
+    )
+  assert replayed_with_a_stand_in(
+      folder:,
+      stand_in:,
+      releasing: release_after(stand_in:, inputs: 4),
+    )
+    == Ok(Nil)
+    as "the client sent the echo while the stand-in waited in its ask, and the stand-in took its answer"
+  assert open_wait.received(
+      from: answered,
+      what: "the stand-in's answer's time",
+    )
+    == support.now_at(5)
+    as "the stand-in's answer is the recorded one of line 5"
+}
+
+pub fn a_timer_a_shell_starts_fires_at_its_recorded_line_and_is_taken_as_that_kind_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  support.write(folder:, connections: one(), steps: [
+    support.In(0, support.now_at(1), Accepted),
+    support.In(0, support.now_at(2), Read(ask_command())),
+    support.In(0, support.now_at(3), answer()),
+    support.In(0, support.now_at(4), TimerFired(9)),
+    support.In(0, support.now_at(5), PeerClosed),
+    support.Closed(0, Client),
+  ])
+  let fired = process.new_subject()
+  let stand_in =
+    stand_in_shell.start(
+      ordinal: 1,
+      stamps: [support.now_at(2)],
+      initial: Nil,
+      work: fn(work, state) {
+        stand_in_shell.send(work)
+        let _time = work.script().caused(work.stamp)
+        let _cancel =
+          work.script().schedule(
+            work.elapsed,
+            step.TimerId(9),
+            reference.new(),
+            1000,
+          )
+        work.script().finished()
+        state
+      },
+      fired: fn(script, elapsed, state) {
+        process.send(fired, #(elapsed.timer, script.clock(TimerFired(9))))
+        script.finished()
+        state
+      },
+    )
+  assert replayed_with_a_stand_in(folder:, stand_in:, releasing: fn(_progress) {
+      Nil
+    })
+    == Ok(Nil)
+    as "the client fired timer 9 at line 4, the stand-in took the firing as a timer, and the close of line 5 waited for it to be counted"
+  assert open_wait.received(from: fired, what: "the timer's firing")
+    == #(step.TimerId(9), support.now_at(4))
+    as "the firing reached the stand-in, which took the time of line 4"
 }

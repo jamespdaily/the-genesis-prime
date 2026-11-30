@@ -38,6 +38,13 @@
 ////   connection. A listener that restarts keeps its `Scripts` (the value is
 ////   made before the tree, not by the listener), so a connection accepted after
 ////   the restart is handed the next script, never one already used.
+//// - **Another shell of the same player** takes its script from `Players`, by
+////   the connection's accept ordinal. For an input a peer shell caused it
+////   calls `caused` with the time the peer stamped on its message; a shell
+////   calls `dispatched` before it sends a peer a message and `finished` when a
+////   step's effects are done. The server's `caused` reads the node's clock and
+////   its two hooks do nothing; a replay's count the work in flight, so its
+////   client waits for it before it causes an input.
 //// - **One call of the clock for each input the shell takes**, told the input,
 ////   made as the shell takes the input, and none for a message the shell drops. The
 ////   number of calls is how many inputs the shell has taken, which the replay
@@ -51,6 +58,7 @@ import genesis_prime/wire_recording.{type Input}
 import gleam/erlang/process.{type Subject}
 import gleam/erlang/reference.{type Reference}
 import gleam/option.{type Option, None}
+import gleam/result
 
 /// Where a connection reads the time its next input carries, told the input it
 /// serves as the wire recording keeps it (the server's clock ignores it; a
@@ -96,7 +104,17 @@ pub type NextRead =
 pub type NodeClock =
   fn(Now) -> Int
 
-/// What one connection takes from outside its socket.
+/// The time of an input a peer shell of the same player caused: given the time
+/// the sending shell stamped on its message, the time the receiving shell takes
+/// for it. The server's reads the node's clock and ignores the stamp (the
+/// stamp is data a replay needs); a replay's gives the stamp back.
+pub type Caused =
+  fn(Now) -> Now
+
+/// What one connection takes from outside its socket. `dispatched` is called
+/// by a shell before it sends a peer shell of its player a message, and
+/// `finished` when a step's effects are done: a replay counts the work in
+/// flight with them, and the server's do nothing.
 pub type Script {
   Script(
     seed: Seed,
@@ -104,6 +122,9 @@ pub type Script {
     node_monotonic_ms: NodeClock,
     schedule: Scheduler,
     next_read: NextRead,
+    caused: Caused,
+    dispatched: fn() -> Nil,
+    finished: fn() -> Nil,
   )
 }
 
@@ -121,6 +142,14 @@ pub type Issued {
 pub type Scripts =
   fn() -> Result(Issued, Nil)
 
+/// Hands out the script of another shell of the player whose connection has
+/// the accept ordinal: `Error(Nil)` for an ordinal that no connection has been
+/// handed. It has no read size of its own. A replay gives it the seed of the
+/// recording's header; the server gives it a seed drawn from the operating
+/// system's random source, which no recording holds.
+pub type Players =
+  fn(Int) -> Result(Script, Nil)
+
 /// The server's own script: a seed from the operating system's random source,
 /// the node's clock and the operating system's timers.
 pub fn operating_system() -> Result(Issued, Nil) {
@@ -132,8 +161,23 @@ pub fn operating_system() -> Result(Issued, Nil) {
       node_monotonic_ms: fn(now) { now.monotonic_ms },
       schedule: operating_system_timer,
       next_read: fn() { None },
+      caused: fn(_stamp) { runtime.now() },
+      dispatched: nothing,
+      finished: nothing,
     ),
   ))
+}
+
+/// The server's own script of another shell of the player with the accept
+/// ordinal: the node's clock for every input, a seed from the operating
+/// system's random source, and the operating system's timers.
+pub fn operating_system_player(_ordinal: Int) -> Result(Script, Nil) {
+  use Issued(script:, ..) <- result.map(operating_system())
+  script
+}
+
+fn nothing() -> Nil {
+  Nil
 }
 
 /// The operating system's timer: after `after_ms`, `Elapsed(timer, reference)`

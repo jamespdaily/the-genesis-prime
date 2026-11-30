@@ -51,7 +51,7 @@
 ////   it, and the wait goes on (`open_wait`, `owned_test.run`).
 
 import genesis_prime/connection/script.{
-  type Elapsed, type Script, type Scripts, Elapsed, Issued, Script,
+  type Elapsed, type Players, type Script, type Scripts, Elapsed, Issued, Script,
 }
 import genesis_prime/seed.{type Seed}
 import genesis_prime/service/shell.{type ServiceTime, ServiceTime}
@@ -331,6 +331,15 @@ pub fn connection_scripts(time: Time) -> Scripts {
   }
 }
 
+/// The scripts of other shells of a player, on this clock alone: a seed of the
+/// operating system's random source, and the clock's own time for every input,
+/// stamped or not, so a shell that takes one is a participant.
+pub fn players(time: Time) -> Players {
+  fn(_ordinal) {
+    Ok(script_of(time:, seed: seed.from_system(), next_read: fn() { None }))
+  }
+}
+
 /// A connection's script on this clock: its clock and timers are this clock's,
 /// and the node's time for an input, from which an ask's deadline counts, is the
 /// node's own.
@@ -347,6 +356,9 @@ fn script_of(
       started(time:, subject:, timer:, reference:, after_ms:)
     },
     next_read:,
+    caused: fn(_stamp) { read(time) },
+    dispatched: fn() { Nil },
+    finished: fn() { Nil },
   )
 }
 

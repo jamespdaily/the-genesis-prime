@@ -81,6 +81,31 @@ pub fn the_servers_node_time_for_an_input_is_the_monotonic_reading_of_its_own_no
     as "the one read of the clock is the node's time too, so an ask's deadline the rule writes is the one the shell counts"
 }
 
+pub fn the_servers_players_script_takes_the_nodes_clock_and_its_hooks_do_nothing_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let assert Ok(player) = script.operating_system_player(7)
+    as "the server hands any ordinal a script for a second shell"
+  assert player.next_read() == None as "the server fixes no size for a read"
+  // Stamps no read of the node's clock gives: the clock ignores them.
+  let stamp = Now(monotonic_ms: 4242, filetime: 7)
+  let other = Now(monotonic_ms: 9, filetime: 3)
+  let before = runtime.monotonic_ms()
+  let first = player.caused(stamp)
+  let second = player.caused(other)
+  let after = runtime.monotonic_ms()
+  assert first.monotonic_ms >= before && second.monotonic_ms <= after
+    as "a message a peer shell caused is taken at the node's own time"
+  assert first != stamp && second != other
+    as "the stamp a peer sent is not the time"
+  assert player.dispatched() == Nil && player.finished() == Nil
+    as "the hooks that count work in flight do nothing"
+  let assert Ok(issued) = script.operating_system() as "the server's script"
+  assert issued.script.dispatched() == Nil && issued.script.finished() == Nil
+    as "the connection's own script has the same hooks"
+  assert issued.script.caused(stamp) != stamp
+    as "and the same clock for a stamped input"
+}
+
 pub fn the_servers_scheduler_sends_the_timer_to_the_subject_after_its_time_test() -> Nil {
   use <- owned_test.run(30_000)
   let assert Ok(issued) = script.operating_system() as "the server's script"
@@ -167,6 +192,9 @@ fn fixed(now: Now) -> Scripts {
         node_monotonic_ms: fn(_now) { runtime.monotonic_ms() },
         schedule: fn(_subject, _timer, _reference, _after_ms) { fn() { Nil } },
         next_read: fn() { None },
+        caused: fn(stamp) { stamp },
+        dispatched: fn() { Nil },
+        finished: fn() { Nil },
       ),
     ))
   }
