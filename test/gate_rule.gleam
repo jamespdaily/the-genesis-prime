@@ -12,9 +12,10 @@ import genesis_prime/step.{
   type Address, type CallerId, type CreatureStart, type Effect,
   type QuietServiceInput, type QuietServiceStep, type ServiceEffect, Asked,
   CancelServiceTimer, CreatureNotStarted, Effects, Input, OwnEffect, OwnEvent,
-  Reply, Send, ServiceTimerFired, StartCreature, StartServiceTimer, Started,
-  Stop, Stopping, TimerId, Told, Watch, WatchEnded, WatchId,
+  Reply, Send, ServiceTimerFired, StartCreature, StartServiceTimer, StartUnit,
+  Started, Stop, Stopping, TimerId, Told, Watch, WatchEnded, WatchId,
 }
+import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/set.{type Set}
@@ -55,6 +56,13 @@ pub type Message {
     timer: Int,
     after_ms: Int,
   )
+  /// Start the unit at `address`, watched as watch `watch`; the step ends there, with no reply
+  /// (`StartUnit` ends its step). The unit that runs opens the key `unit_key_base + watch`;
+  /// one that does not start opens the key `-watch`.
+  StartUnitAs(watch: Int, address: UnitAddress)
+  /// Start the unit as `StartUnitAs` does, then a timer in the same step: an effect after
+  /// `StartUnit`, which the shell refuses.
+  StartUnitThenTimer(watch: Int, address: UnitAddress)
   /// Start timer `timer` for `after_ms`, then answer with `Echoed(timer)`. Its
   /// firing opens the key `timer_key_base + timer`.
   StartTimerAs(timer: Int, after_ms: Int)
@@ -65,6 +73,9 @@ pub type Message {
 
 /// The key a timer's firing opens is its number plus this.
 pub const timer_key_base = 1000
+
+/// The key a unit that runs opens is its watch's number plus this.
+pub const unit_key_base = 2000
 
 /// What the gate answers with.
 pub type Answer {
@@ -99,8 +110,10 @@ pub fn step(
       opened(state:, key: timer_key_base + timer)
     OwnEvent(CreatureNotStarted(watch: WatchId(watch), ..)) ->
       opened(state:, key: -watch)
-    OwnEvent(step.UnitNotStarted(..)) | OwnEvent(step.UnitStarted(..)) ->
-      panic as "the gate starts no unit"
+    OwnEvent(step.UnitStarted(watch: WatchId(watch))) ->
+      opened(state:, key: unit_key_base + watch)
+    OwnEvent(step.UnitNotStarted(watch: WatchId(watch), ..)) ->
+      opened(state:, key: -watch)
     WatchEnded(watch: WatchId(key)) -> opened(state:, key:)
   }
 }
@@ -170,6 +183,19 @@ fn asked(
         OwnEffect(StartCreature(WatchId(watch), creature)),
         OwnEffect(StartServiceTimer(TimerId(timer), after_ms)),
         OwnEffect(Reply(caller, Echoed(watch))),
+      ]),
+    )
+    StartUnitAs(watch:, address:) -> #(
+      state,
+      Effects([
+        OwnEffect(StartUnit(WatchId(watch), address, Echoed(watch))),
+      ]),
+    )
+    StartUnitThenTimer(watch:, address:) -> #(
+      state,
+      Effects([
+        OwnEffect(StartUnit(WatchId(watch), address, Echoed(watch))),
+        OwnEffect(StartServiceTimer(TimerId(1), 1)),
       ]),
     )
     StartTimerAs(timer:, after_ms:) -> #(
