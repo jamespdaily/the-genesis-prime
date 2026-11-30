@@ -123,7 +123,7 @@ pub fn describe(mismatch mismatch: Mismatch) -> String {
     Ambiguous(line:, ..) ->
       "two shells take inputs of the kind of line "
       <> int.to_string(line)
-      <> ", whose line says which of them took it"
+      <> ", and the line does not say which of them took it"
     TimerShared(timer:) ->
       "two shells started timer "
       <> int.to_string(timer)
@@ -383,7 +383,9 @@ pub fn finished(
 
 /// Waits up to `within_ms` until no message between the connection's shells is
 /// in flight and every second shell handed out has finished each step it began.
-/// A connection with no second shell is quiet at once.
+/// A connection with no second shell is quiet at once; one whose shell took an
+/// input that matches no recorded one answers with that mismatch, since the
+/// wait would otherwise never end.
 pub fn await_quiet(
   table table: Subject(Command),
   connection connection: String,
@@ -675,6 +677,7 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
             shells: began(work.shells, shell),
           )
         })
+        |> answer_quiet_waiters
       })
     Dispatched(connection:) ->
       with_entry(state, connection, fn(entry) {
@@ -684,46 +687,13 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
       })
     Finished(connection:, shell:, pid:) ->
       with_entry(state, connection, fn(entry) {
-        let entry =
-          change_work(entry, fn(work) {
-            Work(..noted(work, pid), shells: ended(work.shells, shell))
-          })
-        let progress = progress_of(entry)
-        case quiet(progress.work) {
-          True -> {
-            list.each(progress.work.quiet_waiting, process.send(_, Ok(Nil)))
-            with_progress(
-              entry,
-              Progress(
-                ..progress,
-                work: Work(..progress.work, quiet_waiting: []),
-              ),
-            )
-          }
-          False -> entry
-        }
+        change_work(entry, fn(work) {
+          Work(..noted(work, pid), shells: ended(work.shells, shell))
+        })
+        |> answer_quiet_waiters
       })
     AwaitQuiet(connection:, reply:) ->
-      with_entry(state, connection, fn(entry) {
-        let progress = progress_of(entry)
-        case quiet(progress.work) || failed(entry) {
-          True -> {
-            process.send(reply, Ok(Nil))
-            entry
-          }
-          False ->
-            with_progress(
-              entry,
-              Progress(
-                ..progress,
-                work: Work(..progress.work, quiet_waiting: [
-                  reply,
-                  ..progress.work.quiet_waiting
-                ]),
-              ),
-            )
-        }
-      })
+      with_entry(state, connection, await_quiet_by(_, reply:))
     NextRead(connection:, reply:) ->
       with_entry(state, connection, fn(entry) {
         process.send(reply, next_read_of(entry))
@@ -918,10 +888,51 @@ fn handed_out(entry: Entry) -> Bool {
   }
 }
 
-fn failed(entry: Entry) -> Bool {
+/// The entry after a client's wait for quiet: answered at once when the
+/// connection is quiet or has failed, else kept until it is.
+fn await_quiet_by(
+  entry entry: Entry,
+  reply reply: Subject(Result(Nil, Mismatch)),
+) -> Entry {
+  let progress = progress_of(entry)
   case entry {
-    Failed(..) -> True
-    NotHanded(..) | HandedOutNotRunning(..) | Running(..) -> False
+    Failed(mismatch:, ..) -> {
+      process.send(reply, Error(mismatch))
+      entry
+    }
+    NotHanded(..) | HandedOutNotRunning(..) | Running(..) ->
+      case quiet(progress.work) {
+        True -> {
+          process.send(reply, Ok(Nil))
+          entry
+        }
+        False ->
+          with_progress(
+            entry,
+            Progress(
+              ..progress,
+              work: Work(..progress.work, quiet_waiting: [
+                reply,
+                ..progress.work.quiet_waiting
+              ]),
+            ),
+          )
+      }
+  }
+}
+
+/// The entry with its quiet waiters answered when the connection is quiet.
+fn answer_quiet_waiters(entry: Entry) -> Entry {
+  let progress = progress_of(entry)
+  case quiet(progress.work) {
+    True -> {
+      list.each(progress.work.quiet_waiting, process.send(_, Ok(Nil)))
+      with_progress(
+        entry,
+        Progress(..progress, work: Work(..progress.work, quiet_waiting: [])),
+      )
+    }
+    False -> entry
   }
 }
 
@@ -1058,11 +1069,16 @@ fn fail_with(entry: Entry, mismatch: Mismatch) -> Entry {
       list.each(progress.waiting, fn(waiter) {
         process.send(waiter.reply, Error(mismatch))
       })
+      list.each(progress.work.quiet_waiting, process.send(_, Error(mismatch)))
       Failed(
         plan:,
         shell:,
         mismatch:,
-        progress: Progress(..progress, waiting: []),
+        progress: Progress(
+          ..progress,
+          waiting: [],
+          work: Work(..progress.work, quiet_waiting: []),
+        ),
       )
     }
     NotHanded(..) | HandedOutNotRunning(..) | Failed(..) -> entry

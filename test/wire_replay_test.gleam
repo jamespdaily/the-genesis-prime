@@ -1718,9 +1718,12 @@ pub fn a_wait_for_work_in_flight_that_never_ends_fails_naming_the_connection_and
       work: fn(work) {
         stand_in_shell.send(work)
         work.wait()
+        let script = work.script()
+        // The shell takes its input in a process of its own, which ends with
+        // the mismatch.
         let _shell =
           process.spawn_unlinked(fn() {
-            let _time = work.script().clock(PeerClosed)
+            let _time = script.clock(PeerClosed)
             Nil
           })
         Nil

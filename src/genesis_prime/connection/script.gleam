@@ -144,7 +144,9 @@ pub type Scripts =
 
 /// Hands out the script of another shell of the player whose connection has
 /// the accept ordinal: `Error(Nil)` for an ordinal that no connection has been
-/// handed. Its seed is the player's, and it has no read size of its own.
+/// handed. It has no read size of its own. A replay gives it the seed of the
+/// recording's header; the server gives it a seed drawn from the operating
+/// system's random source, which no recording holds.
 pub type Players =
   fn(Int) -> Result(Script, Nil)
 
