@@ -33,12 +33,13 @@ pub fn a_bot_entering_warfare_woods_is_written_one_0x262_for_each_planted_spawn_
     position: character_tables.exile_circle_centre(),
   )
   send_play(game: first, character_id: first_character)
-  let #(_burst, have) = game_client.read_entry_kept(game: first, have: <<>>)
+  let #(burst, have) = game_client.read_entry_kept(game: first, have: <<>>)
   let #(frames, _) =
     game_client.read_until(game: first, have:, found: fn(frames) {
-      list.length(planted_creatures_in(frames:)) >= 54
+      list.length(planted_creatures_in(frames: list.append(burst, frames)))
+      >= 54
     })
-  let seen = planted_creatures_in(frames:)
+  let seen = planted_creatures_in(frames: list.append(burst, frames))
   assert list.length(seen) == 54
     as "one 0x262 for each of the 54 spawns: the 27 Virtual Battle Beasts and the 27 Virtual Defense Daguns, all within 1024 units of the characters in Warfare Woods"
   let units = list.map(seen, fn(creature) { creature.unit_id })
@@ -78,11 +79,13 @@ pub fn a_bot_entering_warfare_woods_is_written_one_0x262_for_each_planted_spawn_
     position: character_tables.exile_circle_centre(),
   )
   send_play(game: second, character_id: second_character)
-  let #(_burst, have) = game_client.read_entry_kept(game: second, have: <<>>)
+  let #(burst, have) = game_client.read_entry_kept(game: second, have: <<>>)
   let #(frames, _) =
     game_client.read_until(game: second, have:, found: fn(frames) {
-      list.length(planted_creatures_in(frames:)) >= 54
+      list.length(planted_creatures_in(frames: list.append(burst, frames)))
+      >= 54
     })
+  let frames = list.append(burst, frames)
   assert list.sort(
       list.map(planted_creatures_in(frames:), fn(creature) { creature.unit_id }),
       int.compare,

@@ -40,20 +40,28 @@ fn four_players(
         let zone_channel = game_client.zone_channel_in(frames: burst)
         assert zone_channel == 1
           as "chat.zone_channel_id: the burst gives Zone the fixed id 1 in every seat"
-        Seat(game:, have:, zone_channel:)
+        // The unit writes a picture the map told it while it entered in its burst
+        // (genesis_prime/unit/entry), so some of the others' pictures are in it already,
+        // after the player's own.
+        let pictures =
+          list.count(burst, fn(frame) { frame.message_id == 0x0262 }) - 1
+        #(Seat(game:, have:, zone_channel:), pictures)
       },
     )
-  #(started, list.map(seats, told_of_the_others))
+  #(
+    started,
+    list.map(seats, fn(entered) { told_of_the_others(entered.0, entered.1) }),
+  )
 }
 
-/// Reads until the seat has been told of the three other players' units (0x262).
-/// Each of their connections writes its own unit to this one after its own
-/// burst, so no ping to this connection settles them: a pong comes after only
-/// what this connection took before the ping.
-fn told_of_the_others(seat: Seat) -> Seat {
-  let seat = wait_for_frame(seat:, message_id: 0x0262).1
-  let seat = wait_for_frame(seat:, message_id: 0x0262).1
-  wait_for_frame(seat:, message_id: 0x0262).1
+/// Reads until the seat has been told of the three other players' units (0x262), the
+/// `read` of which its burst held already. Each of their connections writes its own unit to
+/// this one after its own burst, so no ping to this connection settles them: a pong comes
+/// after only what this connection took before the ping.
+fn told_of_the_others(seat: Seat, read: Int) -> Seat {
+  list.fold(list.repeat(Nil, 3 - read), seat, fn(seat, _) {
+    wait_for_frame(seat:, message_id: 0x0262).1
+  })
 }
 
 /// Sends the zone the client's terrain gives (0xF2) and settles the seat: every

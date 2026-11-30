@@ -9,7 +9,7 @@ import character_tables
 import driven_time
 import game_client
 import game_wire_support.{
-  type TwoEntered, TwoEntered, started_on, two_players_enter,
+  type TwoEntered, TwoEntered, read_settled, started_on, two_players_enter,
   two_players_enter_after, two_players_enter_one_map,
 }
 import genesis_prime/message/unit_destroyed
@@ -110,7 +110,7 @@ pub fn a_viewer_joining_beside_a_casting_player_shows_its_cast_bar_and_writes_it
           bag_index: 1,
           target: 0,
         )
-        game_client.read_until_pong(game: first, have:, number: 1)
+        read_settled(time:, game: first, have:)
       },
     )
   let assert [game_client.CastConfirmed(server_cast_id: cast_id, ..)] =
@@ -128,8 +128,7 @@ pub fn a_viewer_joining_beside_a_casting_player_shows_its_cast_bar_and_writes_it
   assert created.tail.cast_id == cast_id
     as "and names it as the cast in progress, which the client looks up in that list (SetUnitCast 0x1404697a0)"
   driven_time.advance(time:, ms: 1250)
-  let #(_, _) =
-    game_client.read_until_pong(game: first, have: first_have, number: 2)
+  let #(_, _) = read_settled(time:, game: first, have: first_have)
   // The viewer is told through the map, a second hop that its own pong does not follow: its
   // connection is read until the cast's go and finish arrive.
   let #(later, _) =
@@ -162,13 +161,12 @@ pub fn a_stalkers_held_shred_taps_its_stages_again_and_a_player_in_sight_reads_t
     two_players_of_class_enter_one_map_with(first_class: 5, time:)
   game_client.hold_ability(game: first, bag_index: 0, target: 0, held: 1)
   let #(pressed, first_have) =
-    game_client.read_until_pong(game: first, have: first_have, number: 1)
+    read_settled(time:, game: first, have: first_have)
   // The global cooldown of the first cast is 1000 ms (Spell4.38765: SpellCoolDown
   // 115); the clock moves that far, so the Proxy's phases and the repeat fire in the
   // order of their times.
   driven_time.advance(time:, ms: 1000)
-  let #(later, first_have) =
-    game_client.read_until_pong(game: first, have: first_have, number: 2)
+  let #(later, first_have) = read_settled(time:, game: first, have: first_have)
   let own = cast_support.cast_lines(frames: list.append(pressed, later))
   assert list.take(own, 12)
     == [
@@ -199,11 +197,9 @@ pub fn a_stalkers_held_shred_taps_its_stages_again_and_a_player_in_sight_reads_t
   // 1500 ms, past the next global cooldown (1000 ms) by half of it, so a repeat the
   // release failed to stop would fire inside it.
   game_client.hold_ability(game: first, bag_index: 0, target: 0, held: 0)
-  let #(_, first_have) =
-    game_client.read_until_pong(game: first, have: first_have, number: 3)
+  let #(_, first_have) = read_settled(time:, game: first, have: first_have)
   driven_time.advance(time:, ms: 1500)
-  let #(after_release, _) =
-    game_client.read_until_pong(game: first, have: first_have, number: 4)
+  let #(after_release, _) = read_settled(time:, game: first, have: first_have)
   assert cast_support.cast_lines(frames: after_release)
     == ["went k1 p0", "went k1 p1", "went k1 p2", "finished k1"]
     as "cast.hold_stop: held 0 cuts no cast short, so the stage's Proxy 39467 goes in its three phases (SpellPhase 4032 to 4034), and it ends the repeats, so no cast starts one global cooldown later"
@@ -245,8 +241,7 @@ pub fn a_stalkers_connection_ending_mid_hold_removes_it_for_a_player_in_sight_an
   game_client.hold_ability(game: first, bag_index: 0, target: 0, held: 1)
   // The hold is under way with the Proxy's phases and the repeat still to fire: the
   // clock does not move, so the connection ends in the middle of it.
-  let #(_, _) =
-    game_client.read_until_pong(game: first, have: first_have, number: 1)
+  let #(_, _) = read_settled(time:, game: first, have: first_have)
   game_client.close(game: first)
   let #(seen, second_have) =
     game_client.read_until(game: second, have: second_have, found: fn(frames) {
@@ -259,8 +254,7 @@ pub fn a_stalkers_connection_ending_mid_hold_removes_it_for_a_player_in_sight_an
   })
     as "opcode.0x355: the map removes the unit that held a key when its connection ended"
   game_client.hold_ability(game: second, bag_index: 0, target: 0, held: 1)
-  let #(own, _) =
-    game_client.read_until_pong(game: second, have: second_have, number: 1)
+  let #(own, _) = read_settled(time:, game: second, have: second_have)
   let assert [
     game_client.CastStarted(
       spell4_id: 58_832,

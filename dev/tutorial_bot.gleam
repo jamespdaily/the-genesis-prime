@@ -56,6 +56,9 @@ pub type Env {
     /// Returns when the creature of that unit has taken all it was sent, so a timer its
     /// last step started is on the clock.
     settled: fn(Int) -> Nil,
+    /// Reads every frame the server has written once its processes have taken all they
+    /// were sent (`quest_bot.Reading`), which a connection's own pong does not wait for.
+    reading: quest_bot.Reading,
   )
 }
 
@@ -402,7 +405,12 @@ fn the_talks(bot: Bot) -> Result(Bot, Blocked) {
   let #(bot, dorian_unit, at) = find(bot, [dorian])
   let bot = approach(bot:, at:)
   let #(answer, have) =
-    quest_bot.use_unit(game: bot.game, have: bot.have, unit_id: dorian_unit)
+    quest_bot.use_unit(
+      game: bot.game,
+      have: bot.have,
+      read: bot.env.reading,
+      unit_id: dorian_unit,
+    )
   let bot = took(bot:, frames: answer.frames, have:)
   let bot = await_state(bot:, quest_id: 10_529, state: 3)
   use bot <- result.try(accept_from(
@@ -594,10 +602,9 @@ fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
   }
 }
 
-/// Reads all the connection wrote before it took a ping.
+/// Reads all the server has written once its processes have taken all they were sent.
 fn settle(bot: Bot) -> Bot {
-  let #(frames, have) =
-    game_client.read_until_pong(game: bot.game, have: bot.have, number: 1)
+  let #(frames, have) = bot.env.reading(bot.game, bot.have)
   took(bot:, frames:, have:)
 }
 
@@ -765,18 +772,34 @@ fn accept_from(
 ) -> Result(Bot, Blocked) {
   let #(bot, unit_id, at) = find(bot, givers)
   let bot = approach(bot:, at:)
-  let #(talked, have) = quest_bot.talk(game: bot.game, have: bot.have, unit_id:)
+  let #(talked, have) =
+    quest_bot.talk(
+      game: bot.game,
+      have: bot.have,
+      read: bot.env.reading,
+      unit_id:,
+    )
   let bot = took(bot:, frames: talked.frames, have:)
   let bot = case mention {
     True -> {
       let #(mentioned, have) =
-        quest_bot.mention(game: bot.game, have: bot.have, quest_id:)
+        quest_bot.mention(
+          game: bot.game,
+          have: bot.have,
+          read: bot.env.reading,
+          quest_id:,
+        )
       took(bot:, frames: mentioned.frames, have:)
     }
     False -> bot
   }
   let #(accepted, have) =
-    quest_bot.accept(game: bot.game, have: bot.have, quest_id:)
+    quest_bot.accept(
+      game: bot.game,
+      have: bot.have,
+      read: bot.env.reading,
+      quest_id:,
+    )
   let bot = took(bot:, frames: accepted.frames, have:)
   case accepted.states {
     [] ->
@@ -801,7 +824,13 @@ fn talk_for_objective(
 ) -> Result(Bot, Blocked) {
   let #(bot, unit_id, at) = find(bot, [creature])
   let bot = approach(bot:, at:)
-  let #(talked, have) = quest_bot.talk(game: bot.game, have: bot.have, unit_id:)
+  let #(talked, have) =
+    quest_bot.talk(
+      game: bot.game,
+      have: bot.have,
+      read: bot.env.reading,
+      unit_id:,
+    )
   let bot = took(bot:, frames: talked.frames, have:)
   let bot = spend(bot, unit_id)
   case
@@ -833,7 +862,13 @@ fn turn_in(
 ) -> Result(Bot, Blocked) {
   let #(bot, unit_id, at) = find(bot, receivers)
   let bot = approach(bot:, at:)
-  let #(talked, have) = quest_bot.talk(game: bot.game, have: bot.have, unit_id:)
+  let #(talked, have) =
+    quest_bot.talk(
+      game: bot.game,
+      have: bot.have,
+      read: bot.env.reading,
+      unit_id:,
+    )
   let bot = took(bot:, frames: talked.frames, have:)
   let #(turned, have) =
     quest_bot.turn_in(game: bot.game, have: bot.have, quest_id:, reward_id: 0)
@@ -851,7 +886,8 @@ fn press(
 ) -> Result(Bot, Blocked) {
   use #(bot, _) <- result.try(pressed(bot, creature:))
   bot.env.advance(cast_ms)
-  let #(went, have) = quest_bot.went(game: bot.game, have: bot.have)
+  let #(went, have) =
+    quest_bot.went(game: bot.game, have: bot.have, read: bot.env.reading)
   Ok(took(bot:, frames: went.frames, have:))
 }
 
@@ -865,6 +901,7 @@ fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Blocked) {
     quest_bot.activate(
       game: bot.game,
       have: bot.have,
+      read: bot.env.reading,
       client_cast_id: bot.cast_id,
       unit_id:,
     )
@@ -963,6 +1000,7 @@ fn depart(bot: Bot) -> Result(Bot, Blocked) {
     quest_bot.answer_window(
       game: bot.game,
       have: bot.have,
+      read: bot.env.reading,
       cast_id: server_cast_id,
       spell4_base_id: northern_wilds_terminal_base,
       result: interaction_result.Succeeded,
