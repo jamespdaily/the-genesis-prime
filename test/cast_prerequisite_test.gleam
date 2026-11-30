@@ -57,11 +57,6 @@ const gated_bag = 8
 
 const under_bag = 11
 
-/// Prerequisite 903 as the client holds it: type 28, comparison 1, in combat.
-fn in_combat() -> Prerequisite {
-  prerequisites.single(id: 903, condition: #(28, 1, 0, 0))
-}
-
 /// A spell of base 1 with these cast conditions.
 fn gated(
   caster_cast caster_cast: spell_plan.CasterCast,
@@ -168,7 +163,7 @@ pub fn a_press_that_fails_its_cooldown_and_the_cast_condition_gets_15_test() -> 
   let spell =
     Spell(
       ..gated(
-        caster_cast: CastGate(prerequisite: in_combat()),
+        caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
       cooldown_ms: 5000,
@@ -187,7 +182,7 @@ pub fn a_press_that_fails_its_cost_and_the_cast_condition_gets_50_plus_the_slot_
   let spell =
     Spell(
       ..gated(
-        caster_cast: CastGate(prerequisite: in_combat()),
+        caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
       costs: [spell_plan.SlotCost(slot: 1, amount: 5000, result: 51)],
@@ -209,7 +204,7 @@ pub fn a_press_that_fails_the_weapon_and_the_cast_condition_gets_169_test() -> N
   let spell =
     Spell(
       ..gated(
-        caster_cast: CastGate(prerequisite: in_combat()),
+        caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
       weapon: spell_plan.PrimaryWeapon,
@@ -232,7 +227,10 @@ pub fn a_press_that_fails_the_weapon_and_the_cast_condition_gets_169_test() -> N
 pub fn a_dead_caster_whose_press_also_fails_the_cast_condition_gets_57_test() -> Nil {
   use <- owned_test.run(5000)
   let spell =
-    gated(caster_cast: CastGate(prerequisite: in_combat()), target_cast: None)
+    gated(
+      caster_cast: CastGate(prerequisite: support.in_combat()),
+      target_cast: None,
+    )
   let #(_, effects) =
     support.press_by(
       plans: support.plans_with(spell:),
@@ -252,8 +250,8 @@ pub fn a_press_that_fails_both_cast_conditions_gets_151_test() -> Nil {
   use <- owned_test.run(5000)
   let spell =
     gated(
-      caster_cast: CastGate(prerequisite: in_combat()),
-      target_cast: Some(in_combat()),
+      caster_cast: CastGate(prerequisite: support.in_combat()),
+      target_cast: Some(support.in_combat()),
     )
   let #(_, effects) =
     support.press_by(
@@ -269,7 +267,8 @@ pub fn a_press_that_fails_both_cast_conditions_gets_151_test() -> Nil {
 
 pub fn a_press_that_fails_the_target_cast_alone_gets_281_test() -> Nil {
   use <- owned_test.run(5000)
-  let spell = gated(caster_cast: NoCasterCast, target_cast: Some(in_combat()))
+  let spell =
+    gated(caster_cast: NoCasterCast, target_cast: Some(support.in_combat()))
   let #(_, effects) =
     support.press_by(
       plans: support.plans_with(spell:),
@@ -285,7 +284,10 @@ pub fn a_press_that_fails_the_target_cast_alone_gets_281_test() -> Nil {
 pub fn a_refused_press_changes_nothing_else_test() -> Nil {
   use <- owned_test.run(5000)
   let spell =
-    gated(caster_cast: CastGate(prerequisite: in_combat()), target_cast: None)
+    gated(
+      caster_cast: CastGate(prerequisite: support.in_combat()),
+      target_cast: None,
+    )
   let plans = support.plans_with(spell:)
   let #(state, effects) =
     support.press_by(
@@ -329,7 +331,7 @@ pub fn a_press_within_500_ms_of_its_cooldowns_end_is_held_with_nothing_written_a
   let spell =
     Spell(
       ..gated(
-        caster_cast: CastGate(prerequisite: in_combat()),
+        caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
       cooldown_ms: 5000,
@@ -374,7 +376,7 @@ pub fn a_held_press_whose_condition_passes_at_its_start_casts_test() -> Nil {
   let spell =
     Spell(
       ..gated(
-        caster_cast: CastGate(prerequisite: in_combat()),
+        caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
       cooldown_ms: 5000,
@@ -419,7 +421,10 @@ fn blocker() -> Spell {
 pub fn a_press_held_behind_the_current_cast_is_checked_again_when_that_cast_clears_test() -> Nil {
   use <- owned_test.run(5000)
   let gate =
-    gated(caster_cast: CastGate(prerequisite: in_combat()), target_cast: None)
+    gated(
+      caster_cast: CastGate(prerequisite: support.in_combat()),
+      target_cast: None,
+    )
   let plans =
     support.with_spells(plans: support.plans(), spells: [gate, blocker()])
   let in_combat_caster = support.caster_in_combat(in_combat: True)
@@ -457,7 +462,7 @@ pub fn a_held_key_whose_repeat_fails_the_condition_gets_0x7fc_with_client_id_0_a
   let spell =
     Spell(
       ..gated(
-        caster_cast: CastGate(prerequisite: in_combat()),
+        caster_cast: CastGate(prerequisite: support.in_combat()),
         target_cast: None,
       ),
       cooldown_ms: 2000,
