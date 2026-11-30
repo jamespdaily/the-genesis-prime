@@ -163,7 +163,9 @@ pub fn sender_at(
 /// Whether an open watch names `address`, whether it found a process, found one it cannot tell,
 /// or is held to end. The connection shell counts a tell to a `Unit` address it holds such a
 /// watch on as a tell to a peer shell of its player (`script.dispatched`), and a tell to any other
-/// unit, a viewer's, as none: the host opens its watch on its own unit at `Joined`.
+/// unit, a viewer's, as none: the host opens its watch on its own unit at `Joined`. A count is
+/// balanced by the unit's `finished`; a delivery that finds no process (the unit died right after
+/// it started) never gets one, so the shell calls `finished` itself for it.
 pub fn names(
   watches _watches: Watches(sender),
   address _address: Address,
