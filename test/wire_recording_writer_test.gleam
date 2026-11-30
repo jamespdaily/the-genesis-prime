@@ -7,7 +7,6 @@
 //// shell. Every wait is for an event the test's own condition ends.
 
 import event_wait
-import genesis_prime/seed
 import genesis_prime/step.{type Now, Now}
 import genesis_prime/wire_recording.{type Line, Client, Closing, Took, Wrote}
 import genesis_prime/wire_recording/recorder.{type WireWriter}
@@ -26,13 +25,6 @@ import recording_support
 import simplifile
 import supervisor_children
 
-fn the_seed() -> seed.Seed {
-  let assert Ok(value) =
-    seed.from_bytes(recording_support.counting_seed_bytes())
-    as "32 bytes are a seed"
-  value
-}
-
 fn at(ms: Int) -> Now {
   Now(monotonic_ms: ms, filetime: ms * 10)
 }
@@ -46,7 +38,7 @@ fn opened(folder folder: String) -> #(WireWriter, String) {
       rule_name: "game_rule",
       connection: 1,
       accept_ordinal: 1,
-      seed: the_seed(),
+      seed: recording_support.counting_seed(),
     )
     as "the recording opens"
   let assert Ok([name]) = simplifile.read_directory(folder)
@@ -236,14 +228,7 @@ pub fn a_unit_line_that_reaches_the_writer_after_its_owner_died_fails_the_call_a
     as "the call to a writer that has ended fails"
   assert error.path == path
   assert process.is_alive(unit) as "the unit's shell goes on"
-  assert read_back_lines(path:) == 0 as "nothing was written"
-}
-
-fn read_back_lines(path path: String) -> Int {
-  let assert Ok(text) = simplifile.read(path) as "the file reads"
-  let assert Ok(recording) = wire_recording.read_so_far(text)
-    as "the file reads as far as it goes"
-  list.length(recording.lines)
+  assert read_back_so_far(path:).lines == [] as "nothing was written"
 }
 
 pub fn a_unit_line_sent_before_its_owner_died_is_written_test() -> Nil {
