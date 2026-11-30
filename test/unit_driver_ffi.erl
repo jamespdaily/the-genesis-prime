@@ -30,7 +30,7 @@ recall(Key) when is_binary(Key) ->
         Held -> {ok, Held()}
     end;
 recall(Whole) ->
-    Key = stripped(Whole),
+    Key = keyed(Whole),
     Table = table(),
     case ets:info(Table, size) of
         0 -> {error, nil};
@@ -54,7 +54,7 @@ remember(Key, Value) when is_binary(Key) ->
     erlang:put(setting(Key), fun() -> Value end),
     Differs;
 remember(Whole, Value) ->
-    Key = stripped(Whole),
+    Key = keyed(Whole),
     Slot = erlang:phash2(Key),
     Bucket = case ets:lookup(table(), Slot) of [] -> []; [{_, Held}] -> Held end,
     Differs = case lists:keyfind(Key, 1, Bucket) of
@@ -71,7 +71,7 @@ replace(Key, Value) when is_binary(Key) ->
     erlang:put(setting(Key), fun() -> Value end),
     nil;
 replace(Whole, Value) ->
-    Key = stripped(Whole),
+    Key = keyed(Whole),
     Slot = erlang:phash2(Key),
     Bucket = case ets:lookup(table(), Slot) of [] -> []; [{_, Held}] -> Held end,
     ets:insert(table(), {Slot, lists:keystore(Key, 1, Bucket, {Key, Value})}),
@@ -81,6 +81,20 @@ replace(Whole, Value) ->
 %% are left out, because hashing and copying them, megabytes of a test's planted tables, for every
 %% step took minutes of an explored walk. The tables of one test are one value, so no two states
 %% of it differ only by them.
+%% The key of a state, from the last few states keyed (a step asks for the state it just made
+%% several times, and comparing a state with itself costs nothing). Kept in a fun, so that a crash
+%% report does not print the states.
+keyed(Whole) ->
+    Recent = case erlang:get(unit_driver_recent) of undefined -> []; Held -> Held() end,
+    case lists:keyfind(Whole, 1, Recent) of
+        {Whole, Key} -> Key;
+        false ->
+            Key = stripped(Whole),
+            Latest = lists:sublist([{Whole, Key} | Recent], 8),
+            erlang:put(unit_driver_recent, fun() -> Latest end),
+            Key
+    end.
+
 stripped(Term) when is_tuple(Term), tuple_size(Term) > 0 ->
     case element(1, Term) of
         settings -> left_out;
