@@ -165,7 +165,9 @@ pub fn message_levels(level: Level) -> List(Level) {
 pub fn contract(level: Level) -> List(String) {
   case level {
     Link -> ["genesis_prime/link/exchange", "genesis_prime/link/message"]
-    Character -> ["genesis_prime/character/message"]
+    Character -> [
+      "genesis_prime/character/message", "genesis_prime/game/intent/character",
+    ]
     Unit -> ["genesis_prime/unit/message"]
     Map -> ["genesis_prime/map/message"]
     Data | Platform | Shared | Host | Root -> []

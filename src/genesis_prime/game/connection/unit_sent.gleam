@@ -7,7 +7,7 @@
 ////   SentByMap     ─▶ viewers.map_sent        ─▶ the picture, the viewers, the map's tells
 ////   SentByPeer    ─▶ viewers.viewer_takes    ─▶ a 0x262, 0x355 or the news of a shown unit
 ////   SentByMove    ─▶ viewers.move_sent       ─▶ a 0x638 for a shown unit
-////   SentByLine    ─▶ chat.said_frame         ─▶ a 0x1c8
+////   SentByLine    ─▶ chat_frame.said_frame         ─▶ a 0x1c8
 ////   SentByFoe     ─▶ life.foe_taken          ─▶ the fight, a death
 ////   SentByTarget  ─▶ casting.target_taken    ─▶ a strike's answer
 ////   SentByPlayer  ─▶ landing.struck | landing.changed | casting.player_taken | casting.ally_event_taken
@@ -21,12 +21,12 @@
 ////   now, and the character decides the experience and the objectives it counts.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/game/chat
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/landing as connection_landing
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/viewers as connection_viewers
 import genesis_prime/link/exchange.{type StaySent}
+import genesis_prime/shared/chat_frame
 import genesis_prime/shared/chat_tell
 import genesis_prime/step.{type Now}
 import genesis_prime/unit/out.{type Out}
@@ -80,13 +80,13 @@ pub fn taken(
 }
 
 /// The 0x1c8 of a line of local chat the map relayed, written when the line is for this unit's
-/// run (genesis_prime/game/chat `said_frame`).
+/// run (genesis_prime/shared/chat_frame `said_frame`).
 fn line_written(
   entered entered: unit_state.State,
   said said: chat_tell.Said,
 ) -> List(Out) {
   case
-    chat.said_frame(
+    chat_frame.said_frame(
       own_faction_id: entered.identity.faction_id,
       map: entered.map,
       incarnation: entered.incarnation,

@@ -151,7 +151,7 @@ genesis_prime/game/quest_reward_kind character
 genesis_prime/game/quest_turn_in character
 genesis_prime/game/random_stat character
 genesis_prime/game/resurrection unit
-genesis_prime/game/routing host
+genesis_prime/game/routing link
 genesis_prime/game/shortcut_spell unit
 genesis_prime/game/shown unit
 genesis_prime/game/spell_surge unit
@@ -202,6 +202,7 @@ genesis_prime/shared/cast_bar_kind shared
 genesis_prime/shared/character_address shared
 genesis_prime/shared/character_creation shared
 genesis_prime/shared/chat_channel shared
+genesis_prime/shared/chat_frame shared
 genesis_prime/shared/chat_tell shared
 genesis_prime/shared/class_resource shared
 genesis_prime/shared/column_reading shared
