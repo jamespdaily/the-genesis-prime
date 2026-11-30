@@ -776,11 +776,13 @@ fn hooked(time time: driven_time.Time, hooks hooks: Subject(Hook)) -> Scripts {
   }
 }
 
-pub fn the_connection_shell_counts_a_tell_to_its_own_unit_and_not_to_a_viewers_unit_and_balances_a_tell_that_finds_no_process_test() -> Nil {
-  use <- owned_test.run(30_000)
+/// A connection that watches the units of numbers 3 and 5 (its own player's, in turn), as the
+/// host does from the map's answer, whose `hooks` has been read up to the end of its watch steps.
+/// Every address is found at the test's own process, which stays up while the test runs, so a
+/// watch the rule opens finds a process and does not end; the unit of number 5 died right after
+/// it started, so no process takes a tell to it.
+fn watching_two_units() -> #(ask_support.Server, mug.Socket, Subject(Hook)) {
   let hooks = process.new_subject()
-  // Every address is found at the test's own process, which stays up while the test runs, so a
-  // watch the rule opens finds a process and does not end.
   let found = process.self()
   let gone = map_support.address(number: 5)
   let server =
@@ -801,7 +803,6 @@ pub fn the_connection_shell_counts_a_tell_to_its_own_unit_and_not_to_a_viewers_u
       locate: fn(_address) { Ok(watch.Watched(pid: found)) },
       deliver: fn(to, _request) {
         process.send(hooks, Delivered(to:))
-        // The unit of number 5 died right after it started: no process takes the tell.
         case to == step.Unit(address: gone) {
           True -> Error(Nil)
           False -> Ok(Nil)
@@ -818,8 +819,6 @@ pub fn the_connection_shell_counts_a_tell_to_its_own_unit_and_not_to_a_viewers_u
   assert open_wait.received(from: hooks, what: "the accept step's end")
     == Finished
     as "the step that took Accepted ended"
-  // The connection watches the units of numbers 3 and 5 (its own player's, in turn), as the host
-  // does from the map's answer.
   list.each([3, 5], fn(n) {
     ask_support.command(
       client:,
@@ -830,6 +829,12 @@ pub fn the_connection_shell_counts_a_tell_to_its_own_unit_and_not_to_a_viewers_u
     assert open_wait.received(from: hooks, what: "the watch step's end")
       == Finished
   })
+  #(server, client, hooks)
+}
+
+pub fn the_connection_shell_counts_a_tell_to_its_own_unit_and_not_to_a_viewers_unit_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(server, client, hooks) = watching_two_units()
   ask_support.command(
     client:,
     letter: signalling_rule.tell_unit_command,
@@ -847,20 +852,6 @@ pub fn the_connection_shell_counts_a_tell_to_its_own_unit_and_not_to_a_viewers_u
       Finished,
     ]
     as "a tell to the unit the connection watches is work in flight between its player's shells: counted before it is sent, and balanced by the unit's own finish"
-  ask_support.command(
-    client:,
-    letter: signalling_rule.tell_unit_command,
-    n: 5,
-    wait_ms: 0,
-  )
-  assert [
-      open_wait.received(from: hooks, what: "the count"),
-      open_wait.received(from: hooks, what: "the send"),
-      open_wait.received(from: hooks, what: "the balance"),
-      open_wait.received(from: hooks, what: "the step's end"),
-    ]
-    == [Dispatched, Delivered(to: step.Unit(address: gone)), Finished, Finished]
-    as "a dispatch whose delivery found no process is balanced by the shell, so the replay's count returns to zero"
   ask_support.command(
     client:,
     letter: signalling_rule.tell_unit_command,
@@ -888,6 +879,31 @@ pub fn the_connection_shell_counts_a_tell_to_its_own_unit_and_not_to_a_viewers_u
     ]
     == [Delivered(to: step.Connection(connection: ConnectionId(4))), Finished]
     as "a message to another connection is not counted as work between a player's shells"
+  ask_support.stop(server)
+}
+
+pub fn the_connection_shell_balances_a_dispatch_to_its_own_unit_when_the_delivery_finds_no_process_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(server, client, hooks) = watching_two_units()
+  ask_support.command(
+    client:,
+    letter: signalling_rule.tell_unit_command,
+    n: 5,
+    wait_ms: 0,
+  )
+  assert [
+      open_wait.received(from: hooks, what: "the count"),
+      open_wait.received(from: hooks, what: "the send"),
+      open_wait.received(from: hooks, what: "the balance"),
+      open_wait.received(from: hooks, what: "the step's end"),
+    ]
+    == [
+      Dispatched,
+      Delivered(to: step.Unit(address: map_support.address(number: 5))),
+      Finished,
+      Finished,
+    ]
+    as "a dispatch whose delivery found no process is balanced by the shell, so the replay's count returns to zero"
   ask_support.stop(server)
 }
 
