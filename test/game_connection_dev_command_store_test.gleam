@@ -13,10 +13,10 @@ import connection_rule_support as rule_support
 import game_connection_dev_command_store_support as store_support
 import game_connection_dev_command_support as dev_support
 import game_connection_support as support
+import genesis_prime/connection/exchange.{AskStore, FromStore} as _
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange.{type Request, AskStore, FromStore}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/item_added
 import genesis_prime/step.{type ConnectionStep}
@@ -25,6 +25,7 @@ import genesis_prime/store.{
   SavePlace, World,
 }
 import genesis_prime/table/id.{Item2Id}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import item_expiry_support

@@ -21,6 +21,7 @@ import genesis_prime/shared/quest_row.{type Objective, type Quest, Quest}
 import genesis_prime/store.{
   type ActiveState, type KnownState, Accepted, Achieved,
 }
+import genesis_prime/table/loader/store as table_store
 import genesis_prime/world_map/spawn_id.{type SpawnId}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -159,6 +160,34 @@ pub fn state(view view: QuestView, quest quest: Quest) -> Int {
         False -> 1
       }
   }
+}
+
+/// Whether any quest of the view has an objective that counts the units a player stands among
+/// (a checklist of a target group): only then does counting what a place opens read the units
+/// the player's unit shows, so any other player never has them worked out.
+pub fn reads_units(
+  view view: QuestView,
+  tables tables: table_store.Tables,
+) -> Bool {
+  list.any(active_ids(view:), fn(quest_id) {
+    list.any(quest_of(tables:, quest_id:).objectives, fn(objective) {
+      result.is_ok(objective_kind.used_checklist_group(objective.kind))
+    })
+  })
+}
+
+/// The quest of the player's log as the tables hold it; a quest in the log always has its rows.
+pub fn quest_of(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+) -> Quest {
+  let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
+    as {
+      "quest "
+      <> int.to_string(quest_id)
+      <> " of the player's log has its rows in the tables"
+    }
+  quest
 }
 
 /// The ids of the quests in the client's active list, accepted or achieved, in

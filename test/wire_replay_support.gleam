@@ -13,7 +13,6 @@ import genesis_prime/connection/frame.{Frame}
 import genesis_prime/connection/script.{type Scripts}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/zone_welcome
 import genesis_prime/login/auth_connection
 import genesis_prime/login/recorded_realm
 import genesis_prime/login/sts_connection
@@ -22,6 +21,7 @@ import genesis_prime/recorded_message.{type Received, type Unread, FramesRead}
 import genesis_prime/seed.{type Seed}
 import genesis_prime/server
 import genesis_prime/service
+import genesis_prime/shared/zone_welcome
 import genesis_prime/step.{type Now}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/wire_recording.{

@@ -37,7 +37,6 @@ import genesis_prime/game/cast/state.{
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/lasting
 import genesis_prime/shared/prerequisite
-import genesis_prime/shared/quest_view.{type QuestView}
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_effect
 import genesis_prime/shared/spell_plan.{type Proxy, type Spell}
@@ -865,54 +864,6 @@ pub fn struck_gates_applied(
       Deflected(..) -> one
     }
   })
-}
-
-/// What a prerequisite may read about a player entering a world, before its unit and
-/// its casts exist: the player and the factions and the quest log they hold, `health`
-/// (the health it enters at against its maximum, the value world entry makes the
-/// player's life from; `None` leaves the vital unread), and the values a player starts
-/// with: no casts, not in combat, not stealthed and a full shield. The class resource
-/// slots and the positions are not held, so a prerequisite that reads those is
-/// `NotRead`, never `Fails` (genesis_prime/game/visibility). None of the 68 condition
-/// types that the Creature2 rows' `prerequisiteIdVisibility` reach (2285 distinct
-/// root rows, nested rows followed) is type 64, which reads a resource slot, or type
-/// 108, the only type that reads a position, so no unit's visibility depends on them;
-/// types 71 and 73, which read a vital, are not among them either, but the health is
-/// held for a prerequisite the tables may add. The first step's check decides it all
-/// with the real values. The player's items and abilities arrive with the Joined message,
-/// after this check, so the subject holds no checker: types 13, 14, 246, 143 and 214 are
-/// `NotRead` and the creatures they gate stay shown until that first step's check.
-pub fn entering_subject(
-  player player: prerequisite.Player,
-  factions factions: prerequisite.Factions,
-  quests quests: QuestView,
-  health health: Option(prerequisite.Vital),
-) -> prerequisite.Subject {
-  let full = prerequisite.Vital(current: 1.0, maximum: 1.0)
-  prerequisite.Subject(
-    under: [],
-    second_unit: None,
-    in_combat: False,
-    vitals: dict.from_list(case health {
-      Some(held) -> [
-        #(cast_state.health_vital, held),
-        #(cast_state.shield_vital, full),
-      ]
-      None -> [#(cast_state.shield_vital, full)]
-    }),
-    difficulty: None,
-    stealthed: Some(False),
-    resource_slots: None,
-    rolls: [],
-    positions: prerequisite.NotPlaced,
-    factions: Some(factions),
-    player: Some(player),
-    quests: Some(quests),
-    creature_index: None,
-    seen: prerequisite.WholeUnit,
-    checker: None,
-    first_unit: prerequisite.TheChecker,
-  )
 }
 
 /// The prerequisite checked against the subject with the rolls its type 37

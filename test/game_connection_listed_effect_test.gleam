@@ -22,12 +22,12 @@ import connection_rule_support
 import game_connection_support as support
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/message/spell_go.{type SpellGo}
 import genesis_prime/message/spell_started.{type SpellStarted}
 import genesis_prime/message/unit_properties_changed
 import genesis_prime/shared/unit_news.{CastStarted, CastWent}
 import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None}
 import owned_test

@@ -21,10 +21,10 @@ import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/departures as connection_departures
 import genesis_prime/game/connection/life as connection_life
 import genesis_prime/game/connection/resource as connection_resource
-import genesis_prime/game/departures
 import genesis_prime/game/player_life
 import genesis_prime/game/strike
 import genesis_prime/shared/class_resource
+import genesis_prime/shared/departures
 import genesis_prime/step.{type Now, type TimerId}
 import genesis_prime/unit/message.{type Timer}
 import genesis_prime/unit/out.{type Out}

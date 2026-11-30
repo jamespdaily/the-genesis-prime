@@ -38,7 +38,7 @@
 ////   planned, for the plan's own reason; a tree that leads back to the ability or to the
 ////   spell that strikes fails as a cycle.
 //// - **Every tier plan of the ability is checked as tier 1's is**, since a player who holds a
-////   tier casts that tier's plan (genesis_prime/game/held_tier): the phase is a go of it, its
+////   tier casts that tier's plan (genesis_prime/shared/held_tier): the phase is a go of it, its
 ////   Proxy finds the host tier 1's finds, and the child plans in its chain. A refusal names
 ////   the row and the tier. `planted_into` plants into whichever plan sits under the base.
 //// - **The areas are the client's.** The planted spell has no area row of its own, so
@@ -185,7 +185,7 @@ fn planned_of(
 }
 
 /// The row planned into every tier plan of its ability: a player who holds a tier casts that
-/// tier's plan (genesis_prime/game/held_tier), so the phase must be a go of it, the Proxy must
+/// tier's plan (genesis_prime/shared/held_tier), so the phase must be a go of it, the Proxy must
 /// find the host it finds in tier 1, and the spell must plan in the tier's own chain. A tier the
 /// plans leave out is not checked: it plays a lower tier, which is.
 fn tiers_planned(

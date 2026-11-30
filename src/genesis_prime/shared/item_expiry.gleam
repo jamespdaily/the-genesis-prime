@@ -27,7 +27,7 @@
 //// - **A timed row saved before the moment was stored** holds none and never runs out: the
 ////   load gives it no moment. The play database held no such row when the column was added.
 
-import genesis_prime/game/deadline_timer.{type DeadlineTimer}
+import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/item_property
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{type Item2Id}

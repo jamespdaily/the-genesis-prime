@@ -1,5 +1,5 @@
 //// The rule that hides a unit whose visibility prerequisite fails
-//// (`genesis_prime/game/visibility`). Expected values come from these places:
+//// (`genesis_prime/shared/visibility`). Expected values come from these places:
 //// - `Creature2.prerequisiteIdVisibility`: the client never tests the column; it removes a
 ////   unit only on the server's 0x355 or a 0x262 flag of 128, so the server decides, and a
 ////   prerequisite that passes, one the server does not read and none (0) show the unit.
@@ -10,9 +10,9 @@
 ////   which are 21321 and 21324 at indexes 0 and 2, so a done mask of 0b101 opens it).
 
 import character_tables
-import genesis_prime/game/visibility
 import genesis_prime/shared/prerequisite.{type Prerequisite, Subject}
 import genesis_prime/shared/quest_view.{type QuestView}
+import genesis_prime/shared/visibility
 import genesis_prime/table/id.{PrerequisiteId}
 import gleam/option.{Some}
 import gleam/set

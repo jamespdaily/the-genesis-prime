@@ -40,7 +40,6 @@ import genesis_prime/game/held_objective
 import genesis_prime/game/kill_objective
 import genesis_prime/game/projector
 import genesis_prime/game/start_place
-import genesis_prime/game/zone_welcome
 import genesis_prime/migration
 import genesis_prime/readiness
 import genesis_prime/shared/activate
@@ -49,9 +48,10 @@ import genesis_prime/shared/creature_kind
 import genesis_prime/shared/creature_spawn
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/server_proxy
+import genesis_prime/shared/spawn
 import genesis_prime/shared/spell_plan
+import genesis_prime/shared/zone_welcome
 import genesis_prime/table/id.{ClassId, Creature2Id, Spell4Id}
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/spawn_source.{Summoned}
 import gleam/dict

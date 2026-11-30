@@ -5,6 +5,7 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
+import genesis_prime/connection/exchange.{AskGame, AskStore, Continue} as _
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/camp
 import genesis_prime/game/character_ask.{Camped, Playing}
@@ -12,15 +13,15 @@ import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/state.{type Session} as connection_state
-import genesis_prime/game/deadline_timer
-import genesis_prime/game/movement
 import genesis_prime/game/world_entry
-import genesis_prime/link/exchange.{type Request, AskMap, AskStore, Continue}
+import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/place_save
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type TimerId, LogWarning,
   OwnEffect, StartTimer, Watch,
 }
 import genesis_prime/store
+import genesis_prime/unit/exchange.{type Request, AskMap}
 import genesis_prime/world_map/map_id.{type MapId}
 import gleam/list
 import gleam/option.{None, Some}
@@ -65,7 +66,8 @@ pub fn from_entry(effect: world_entry.Effect) -> Decided {
     world_entry.Send(frame:) -> ToClient(frame:)
     world_entry.AskStore(request:) ->
       Asks(request: AskStore(store.World(request)))
-    world_entry.AskMap(map:, message:) -> Asks(request: AskMap(map:, message:))
+    world_entry.AskMap(map:, message:) ->
+      Asks(request: AskGame(AskMap(map:, message:)))
     world_entry.Warn(text:) -> Warning(text:)
   }
 }
@@ -167,10 +169,10 @@ pub fn carry_out(
   }
 }
 
-/// Starts the timer that saves the player's place every `movement.save_period_ms`.
+/// Starts the timer that saves the player's place every `place_save.save_period_ms`.
 pub fn start_save_timer() -> Effect(ConnectionEffect(Request)) {
   OwnEffect(StartTimer(
     timer: connection_state.save_timer,
-    after_ms: movement.save_period_ms,
+    after_ms: place_save.save_period_ms,
   ))
 }

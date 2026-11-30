@@ -23,10 +23,10 @@ import connection_rule_support as support
 import fixture_tables
 import genesis_prime/game/start_place.{type Place, Facing}
 import genesis_prime/map/message as map_message
+import genesis_prime/shared/spawn
 import genesis_prime/step.{CallerId, WatchId}
 import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/spawn_source.{RunOnly, Summoned}
 import gleam/dict

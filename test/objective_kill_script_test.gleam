@@ -24,13 +24,13 @@
 ////   groups 2452 and 9152; group 9152 lists Creature2 61532) and 8586 (flags 33, optional).
 
 import character_tables
-import genesis_prime/game/objective.{Advanced, Killed, SendProgress, SendState}
+import genesis_prime/game/objective.{Advanced, SendProgress, SendState}
 import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/target_group
+import genesis_prime/shared/objective_event.{Killed}
 import genesis_prime/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import genesis_prime/table/loader/store as table_store
-import gleam/dict
 import gleam/list
 import gleam/set
 import owned_test
@@ -45,7 +45,7 @@ const the_scientist = 26_037
 
 /// A unit of this creature, of the faction and race of the Creature2 row of 26037 (the
 /// scientist): a type 1 pane reads only the creature, so these must not count anything.
-fn killed(creature creature: Int) -> objective.Event {
+fn killed(creature creature: Int) -> objective_event.Event {
   Killed(target_group.Unit(
     creature_id: Creature2Id(creature),
     faction_id: Faction2Id(340),
@@ -153,7 +153,7 @@ type CountCase {
     quest_id: Int,
     index: Int,
     kills: List(Int),
-    killed: objective.Event,
+    killed: objective_event.Event,
     counts: Bool,
   )
 }
@@ -374,7 +374,7 @@ fn settle(
     items: [],
     zones: [],
     place: away(),
-    shown: dict.new(),
+    standing: fn() { [] },
     numbers: spawn_support.numbers,
     arrival_objectives: set.new(),
     held_objectives: set.new(),

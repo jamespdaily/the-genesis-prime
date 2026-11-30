@@ -101,12 +101,15 @@
 import fixture_tables
 import genesis_prime/game/communicator
 import genesis_prime/game/objective.{
-  Add, Advanced, Button, Cast, CastTarget, CompleteByServer, Killed, ReleaseUnit,
-  Remove, SendProgress, SendState, SpawnedUnit, TalkedTo, Used,
+  Add, Advanced, Button, CompleteByServer, ReleaseUnit, Remove, SendProgress,
+  SendState,
 }
 import genesis_prime/game/quest_log
 import genesis_prime/game/start_place
 import genesis_prime/game/target_group
+import genesis_prime/shared/objective_event.{
+  Cast, CastTarget, Killed, SpawnedUnit, TalkedTo, Used,
+}
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view
 import genesis_prime/store.{ActiveQuest, ActiveRow, HeldItem}
@@ -116,7 +119,6 @@ import genesis_prime/table/id.{
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/quest2
 import genesis_prime/world_map/spawn_id.{SpawnId}
-import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -141,21 +143,21 @@ fn plain_unit(creature creature: id.Creature2Id) -> target_group.Unit {
   )
 }
 
-fn a_talk(creature: id.Creature2Id) -> objective.Event {
+fn a_talk(creature: id.Creature2Id) -> objective_event.Event {
   TalkedTo(target: plain_unit(creature:), checklist_index: 0)
 }
 
 /// A use of a creature as its own unit: the unit's id is the creature's, so uses of
 /// different creatures are uses of different units.
-fn a_use(creature: id.Creature2Id) -> objective.Event {
+fn a_use(creature: id.Creature2Id) -> objective_event.Event {
   a_use_of(creature:, unit: quest_support.unit_ref(unit_id: creature.value))
 }
 
 /// A use of a creature as this unit of a map run.
 fn a_use_of(
   creature creature: id.Creature2Id,
-  unit unit: objective.SpawnedUnit,
-) -> objective.Event {
+  unit unit: objective_event.SpawnedUnit,
+) -> objective_event.Event {
   Used(target: plain_unit(creature:), checklist_index: 0, unit:, by_item: False)
 }
 
@@ -345,7 +347,10 @@ const unlisted_faction = 1441
 
 /// A killed unit of this creature and faction. Its race, which only a type 12 group
 /// reads, is 0: no group of these tests names it.
-fn killed(creature creature: Int, faction faction: Int) -> objective.Event {
+fn killed(
+  creature creature: Int,
+  faction faction: Int,
+) -> objective_event.Event {
   Killed(target_group.Unit(
     creature_id: Creature2Id(creature),
     faction_id: Faction2Id(faction),
@@ -937,7 +942,7 @@ fn settled_at(
     items:,
     zones:,
     place:,
-    shown: dict.new(),
+    standing: fn() { [] },
     now_ms: 0,
     numbers: spawn_support.numbers,
     arrival_objectives: set.new(),
@@ -1923,7 +1928,7 @@ pub fn button_changes_remove_what_closed_and_add_what_opened_test() -> Nil {
     as "a duplicate add is ignored by the client, so what is held already is not sent again"
 }
 
-fn cast_of(spell spell: Int) -> objective.Event {
+fn cast_of(spell spell: Int) -> objective_event.Event {
   Cast(spell4_id: Spell4Id(spell), target: None)
 }
 
@@ -2337,7 +2342,7 @@ fn fresh(quest_id quest_id: Int) -> quest_log.QuestLog {
 fn used_by(
   log log: quest_log.QuestLog,
   tables tables: table_store.Tables,
-  event event: objective.Event,
+  event event: objective_event.Event,
 ) -> objective.Advanced {
   objective.advance(
     reused: set.new(),
@@ -2907,8 +2912,8 @@ pub fn a_type_23_use_counts_nothing_for_another_type_on_the_same_group_test() ->
 fn cast_at(
   spell spell: Int,
   creature creature: Int,
-  unit unit: objective.SpawnedUnit,
-) -> objective.Event {
+  unit unit: objective_event.SpawnedUnit,
+) -> objective_event.Event {
   Cast(
     spell4_id: Spell4Id(spell),
     target: Some(CastTarget(
@@ -2923,7 +2928,7 @@ fn cast_at_unit(
   spell spell: Int,
   creature creature: Int,
   unit_id unit_id: Int,
-) -> objective.Event {
+) -> objective_event.Event {
   cast_at(spell:, creature:, unit: quest_support.unit_ref(unit_id:))
 }
 
@@ -3349,7 +3354,7 @@ fn releases(effects effects: List(objective.Effect)) -> List(Int) {
 fn used_reusing(
   log log: quest_log.QuestLog,
   tables tables: table_store.Tables,
-  event event: objective.Event,
+  event event: objective_event.Event,
   reused reused: List(Int),
 ) -> objective.Advanced {
   objective.advance(

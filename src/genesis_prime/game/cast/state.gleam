@@ -14,7 +14,6 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/heal_split
 import genesis_prime/game/player_address.{type PlayerAddress}
 import genesis_prime/game/player_state.{type PlayerState}
-import genesis_prime/game/quest_advance
 import genesis_prime/game/shortcut_spell
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/message/cast_result
@@ -36,6 +35,7 @@ import genesis_prime/shared/hit
 import genesis_prime/shared/lasting
 import genesis_prime/shared/lasts
 import genesis_prime/shared/look
+import genesis_prime/shared/objective_advance
 import genesis_prime/shared/player_change
 import genesis_prime/shared/prerequisite
 import genesis_prime/shared/proc_event
@@ -66,7 +66,7 @@ import gleam/set.{type Set}
 /// (`Prerequisite.prerequisiteTypeId.71`: Vital.tbl ids 1 and 3).
 pub const health_vital = prerequisite.health_vital
 
-pub const shield_vital = 3
+pub const shield_vital = prerequisite.shield_vital
 
 /// The player that casts, as the connection holds it when it takes an input.
 pub type Caster {
@@ -312,7 +312,7 @@ pub type Effect {
   /// The QuestAdvanceObjective rows of the caster's spell applied: the connection advances the
   /// player's quest objectives (genesis_prime/game/quest_advance), skipping each one the cast's
   /// own use or cast (`with`) counts, which is raised before this effect in the same go.
-  QuestAdvanced(advances: List(quest_advance.Advance), with: AdvanceWith)
+  QuestAdvanced(advances: List(objective_advance.Advance), with: AdvanceWith)
 }
 
 /// The use or cast a QuestAdvanceObjective row was applied with, which counts the objectives
@@ -630,7 +630,7 @@ pub type Due {
   /// The QuestAdvanceObjective rows of the go `advances` name apply, after their delay, with the
   /// use or cast of their cast: it becomes `QuestAdvanced`. Neither the cast's end nor the
   /// caster's death cancels it.
-  QuestAdvanceDue(advances: List(quest_advance.Advance), with: AdvanceWith)
+  QuestAdvanceDue(advances: List(objective_advance.Advance), with: AdvanceWith)
   /// The held press starts.
   StartHeld
   /// The ability the player holds down casts again: its cooldowns have ended.
@@ -1164,7 +1164,7 @@ pub type Used {
   Frames(cast: State, effects: List(Effect))
   /// The press passed its checks and starts a cast, which the rule has not made: the
   /// caster's state is as it was, and the cast is made by `cast.item_started` once the store
-  /// has saved the spend of the item's charge (genesis_prime/game/item_charge), at the time
+  /// has saved the spend of the item's charge (genesis_prime/shared/item_charge), at the time
   /// of the answer. It is dropped when the store did not save, so a refused save leaves
   /// the caster as it was.
   Started(press: ItemPress, start: ActivationStart)

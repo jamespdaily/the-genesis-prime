@@ -23,13 +23,11 @@ import connection_rule_support as support
 import frame_reader
 import game_client
 import genesis_prime/connection/cipher
+import genesis_prime/connection/exchange.{AskHandOff, FromHandOff} as _
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/coverage/sent_message
 import genesis_prime/hand_off.{
   AlreadyHeld, GameToken, Holder, Kept, NoHolder, Put, SessionKey, Take, Taken,
-}
-import genesis_prime/link/exchange.{
-  type Answer, type Request, AskHandOff, FromHandOff,
 }
 import genesis_prime/login/auth_connection.{Settings}
 import genesis_prime/login/guid
@@ -45,6 +43,7 @@ import genesis_prime/step.{
   NotRunning, StoppedWaiting,
 }
 import genesis_prime/store.{AccountId}
+import genesis_prime/unit/exchange.{type Answer, type Request}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

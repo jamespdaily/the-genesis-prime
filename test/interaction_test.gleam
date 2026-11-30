@@ -31,15 +31,13 @@ import experience_support
 import facts_support
 import fixture_tables
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{AskStore, FromStore} as _
 import genesis_prime/connection/frame.{Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/interaction
 import genesis_prime/game/start_place
 import genesis_prime/game/vendor
 import genesis_prime/game/vendor_sale
-import genesis_prime/link/exchange.{
-  type Answer, type Message, AskStore, FromStore,
-}
 import genesis_prime/message/buyback_list.{BuybackList}
 import genesis_prime/message/buyback_removed
 import genesis_prime/message/currency_changed.{CurrencyChanged}
@@ -58,7 +56,9 @@ import genesis_prime/message/vendor_item.{type VendorItem, VendorItem}
 import genesis_prime/message/vendor_items.{VendorItems}
 import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
 import genesis_prime/shared/creature_combat.{type Hostile, Hostile}
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
+import genesis_prime/shared/interaction_player
 import genesis_prime/shared/player_faction
 import genesis_prime/shared/random_stat_word
 import genesis_prime/shared/unit_news.{
@@ -68,7 +68,7 @@ import genesis_prime/step.{type ConnectionEvent, type Event, LogWarning}
 import genesis_prime/store
 import genesis_prime/table/id
 import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/creature_unit
+import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/list
 import gleam/option.{None}
 import gleam/set
@@ -645,7 +645,7 @@ fn window_after(
   let taken =
     interaction.take(
       asked: character_intent_support.interaction(message_id:, body:),
-      player: interaction.Player(
+      player: interaction_player.Player(
         race_id: id.RaceId(1),
         faction: player_faction.Dominion,
         place: connection_support.entry_place(),

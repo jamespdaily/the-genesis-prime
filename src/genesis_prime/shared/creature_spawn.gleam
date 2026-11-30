@@ -1,7 +1,7 @@
 //// One creature's place and values as the load works them out, as its 0x262 carries them,
 //// so the 0x262 needs no table at run time: the spawn the map starts a creature from, the
 //// formulas its combat values are worked out with again, and the values a change of a
-//// property gives (genesis_prime/world_map/spawn `values_of`).
+//// property gives (genesis_prime/shared/spawn `values_of`).
 
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/shared/creature_combat.{type Combat}
@@ -65,7 +65,7 @@ pub type Spawn {
     world_object_id: Int,
     /// The creature's `prerequisiteIdVisibility`, `None` for 0: the player sees the
     /// creature only while this prerequisite does not fail for them
-    /// (genesis_prime/game/visibility).
+    /// (genesis_prime/shared/visibility).
     visibility: Option(PrerequisiteId),
     /// The unit's bit in the mask of each checklist objective that counts it, 0 to 31
     /// (genesis_prime/world_map/checklist_index): the 0x262 sends it.

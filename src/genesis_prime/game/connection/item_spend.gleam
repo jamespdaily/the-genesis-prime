@@ -1,5 +1,5 @@
 //// The spend of an item's charge on the game connection (genesis_prime/game/connection): the unit's
-//// side of a press of a 0x943 that passed its checks. The rule is genesis_prime/game/item_charge's,
+//// side of a press of a 0x943 that passed its checks. The rule is genesis_prime/shared/item_charge's,
 //// which holds the diagram and the failure table; the character's side is
 //// genesis_prime/game/character_rule (`Spend`, `Spending`) and the unit's copies are
 //// genesis_prime/game/copies (`predicted`, `take`).
@@ -32,7 +32,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/copies
-import genesis_prime/game/inventory
+import genesis_prime/shared/item_lookup
 import genesis_prime/shared/item_property
 import genesis_prime/step.{type Now}
 import genesis_prime/unit/out.{type Out}
@@ -62,7 +62,7 @@ pub fn pressed(
 ) -> #(unit_state.State, List(Out)) {
   let tables = rules.tables
   let assert Ok(item) =
-    inventory.held_at(items: entered.copies.items, place: press.place)
+    item_lookup.held_at(items: entered.copies.items, place: press.place)
     as "the cast rule started the press on the item held at its place"
   let assert Ok(max_charges) =
     item_property.max_charges(tables:, item2_id: item.item2_id.value)

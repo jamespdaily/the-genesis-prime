@@ -8,7 +8,7 @@
 //// - A cast of a spell with propertyFlags 0x100 keeps its buff when its caster's unit is
 ////   removed (`cast.target_node_end`).
 //// - A player's moves are the one thing its connection tells a viewer itself, stamped with the
-////   generation of the sight (`genesis_prime/game/move_stamp`): while the map's 0x262 is late
+////   generation of the sight (`genesis_prime/shared/move_stamp`): while the map's 0x262 is late
 ////   a viewer holds them, and writes them in order after the 0x262.
 
 import client_tables

@@ -29,7 +29,6 @@ import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Answer, type Message}
 import genesis_prime/map/message.{ObjectsUnseen}
 import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/message/cast_result
@@ -43,6 +42,7 @@ import genesis_prime/shared/unit_news
 import genesis_prime/step.{type ConnectionEvent, type Event, OwnEvent}
 import genesis_prime/store.{Character}
 import genesis_prime/table/loader/store as store_tables
+import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/list
 import message_support
 import owned_test

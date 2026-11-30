@@ -70,14 +70,13 @@ import genesis_prime/gap
 import genesis_prime/message/dialog_responses_shown.{type DialogResponsesShown}
 import genesis_prime/message/interaction_request.{type InteractionRequest}
 import genesis_prime/shared/area
-import genesis_prime/shared/creature_combat.{type Hostile}
 import genesis_prime/shared/creature_quest
 import genesis_prime/shared/hit_radius
-import genesis_prime/shared/player_faction.{type PlayerFaction}
+import genesis_prime/shared/interaction_player
 import genesis_prime/shared/unit_facts.{type Facts}
 import genesis_prime/step.{type LogLevel, LogDebug, LogWarning}
 import genesis_prime/table/creature2.{type Creature2}
-import genesis_prime/table/id.{type Creature2Id, type RaceId, Faction2Id}
+import genesis_prime/table/id.{type Creature2Id, Faction2Id}
 import genesis_prime/table/loader/store as table_store
 import gleam/bool
 import gleam/dict
@@ -111,11 +110,6 @@ pub type Effect {
   /// Write 0x0106 with the code the client's own check would have shown, then the 0x090B
   /// that refuses, which ends the interaction.
   RefuseVendor(unit_id: Int, code: Int)
-}
-
-/// The player a request is made by.
-pub type Player {
-  Player(race_id: RaceId, faction: PlayerFaction, place: Place)
 }
 
 /// What a message does to the vendor window the player has open, which a purchase
@@ -234,7 +228,7 @@ const reach = 9.0
 /// client's own end and for 0x0356. `facts` are the units as they stand now.
 pub fn take(
   asked asked: Asked,
-  player player: Player,
+  player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: Vendors,
@@ -320,7 +314,7 @@ fn dialog_effects(unit_id unit_id: Int, talked talked: Talked) -> List(Effect) {
 /// are in the tables (the load fails otherwise), so a missing one crashes.
 fn talked_to(
   unit_id unit_id: Int,
-  player player: Player,
+  player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
   offers offers: fn(Creature2) -> Offer,
@@ -345,7 +339,7 @@ fn talked_to(
   ) = talkable
   use <- bool.guard(when: !alive, return: Error(Dead(unit_id:)))
   use <- bool.guard(
-    when: hostile_to_player(player:, hostile_to:),
+    when: interaction_player.hostile_to(player:, hostile_to:),
     return: Error(HostileToPlayer(unit_id:)),
   )
   let assert Ok(row) = creature2.get(tables, creature_id)
@@ -376,23 +370,11 @@ fn talked_to(
   }
 }
 
-/// Whether the creature is Hostile to the player's faction, as the client's own
-/// disposition of the creature toward the player gives it (`0x14045a950`).
-pub fn hostile_to_player(
-  player player: Player,
-  hostile_to hostile_to: Hostile,
-) -> Bool {
-  case player.faction {
-    player_faction.Exile -> hostile_to.exile
-    player_faction.Dominion -> hostile_to.dominion
-  }
-}
-
 /// Whether the unit, standing at `place`, is within reach of the player: the distance
 /// between the two bodies' edges is no more than the reach. The player's Race row is
 /// in the tables (the load fails otherwise), so a missing one crashes.
 pub fn within_reach(
-  player player: Player,
+  player player: interaction_player.Player,
   tables tables: table_store.Tables,
   place place: Place,
   unit_radius unit_radius: Float,
@@ -404,7 +386,7 @@ pub fn within_reach(
 /// counted between the two bodies' edges. The player's Race row is in the tables (the
 /// load fails otherwise), so a missing one crashes.
 pub fn within(
-  player player: Player,
+  player player: interaction_player.Player,
   tables tables: table_store.Tables,
   place place: Place,
   unit_radius unit_radius: Float,
@@ -430,7 +412,7 @@ pub fn within(
 /// of its own skips it.
 pub fn vendor_opened(
   unit_id unit_id: Int,
-  player player: Player,
+  player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: Vendors,
@@ -494,7 +476,7 @@ pub fn vendor_opened(
         )),
       )
       use <- bool.guard(
-        when: hostile_to_player(player:, hostile_to:),
+        when: interaction_player.hostile_to(player:, hostile_to:),
         return: Error(VendorRefusal(
           unit_id:,
           code: vendor_disposition,

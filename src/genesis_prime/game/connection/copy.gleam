@@ -35,13 +35,13 @@ import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/look as connection_look
 import genesis_prime/game/connection/properties as connection_properties
 import genesis_prime/game/copies.{Applied, Stale}
-import genesis_prime/game/item_charge
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/copy.{
   type Bars, type Change, BarsChanged, GearChanged, ItemsChanged, LevelChanged,
   QuestsChanged,
 }
 import genesis_prime/shared/gear
+import genesis_prime/shared/item_charge
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news

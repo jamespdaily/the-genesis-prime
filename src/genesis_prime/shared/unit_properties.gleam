@@ -417,7 +417,7 @@ pub fn level(properties properties: Properties) -> Int {
 }
 
 /// The properties of a creature at `level`: each of `bases` as base and value, every
-/// UnitProperty2 row's number for the creature (genesis_prime/world_map/spawn), no
+/// UnitProperty2 row's number for the creature (genesis_prime/shared/spawn), no
 /// modifier live.
 pub fn of_creature(
   bases bases: List(#(UnitProperty2Id, Float)),

@@ -3,9 +3,9 @@
 //// ids, and the record after the type's data (`UnitCreateTail`) with every field
 //// the server leaves at 0 or empty (opcode.0x262.unit_fields).
 //// `genesis_prime/shared/player_unit` makes its tail with `tail`;
-//// `genesis_prime/world_map/creature_unit` and
-//// `genesis_prime/world_map/static_object`, whose units stand at a spawn, with
-//// `spawned_tail`; `genesis_prime/world_map/spawn` reads the property id.
+//// `genesis_prime/shared/creature_unit` and
+//// `genesis_prime/shared/static_object`, whose units stand at a spawn, with
+//// `spawned_tail`; `genesis_prime/shared/spawn` reads the property id.
 ////
 //// - **The world object link** (the second tagged value: `world_object_id` and
 ////   `world_socket_id`) is 0 and 0 for a unit that builds its own actor and world

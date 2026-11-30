@@ -33,7 +33,7 @@
 ////   is not 0 starts as any NonPlayer row does, with run speed 0 and its link in
 ////   `Spawn.world_object_id`, and never moves (`creature_unit_type.can_move`).
 //// - **Static objects.** A row of entity type 4, 8, 10, 11, 12, 13, 14 or 32 is a
-////   static object (genesis_prime/world_map/static_object), checked as a
+////   static object (genesis_prime/shared/static_object), checked as a
 ////   NonPlayer row is and kept whatever its faction. Types 4, 8, 10, 11, 12 and
 ////   14 carry the stats the row records and no other, since the client never
 ////   creates them dead (`0x140457bc5`); types 13 and 32 take a creature's level
@@ -91,6 +91,7 @@ import genesis_prime/shared/creature_columns
 import genesis_prime/shared/creature_combat.{
   type Attack, type Combat, Attackable, Combat,
 }
+import genesis_prime/shared/creature_faction.{type Factions}
 import genesis_prime/shared/creature_kind.{type Kind, type Kinds}
 import genesis_prime/shared/creature_quest
 import genesis_prime/shared/creature_spawn.{
@@ -109,9 +110,11 @@ import genesis_prime/shared/objective_link
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/rating.{type Formulas}
 import genesis_prime/shared/shield.{Regeneration}
+import genesis_prime/shared/spawn_cell.{type Cells}
 import genesis_prime/shared/spell_area
 import genesis_prime/shared/spell_effect
 import genesis_prime/shared/spell_plan.{type PlanError, type Spell}
+import genesis_prime/shared/static_object.{type StaticObject}
 import genesis_prime/shared/telegraph_entries
 import genesis_prime/shared/unit_fields.{
   type HealthSource, ClientDefault, Recorded,
@@ -146,13 +149,10 @@ import genesis_prime/table/world
 import genesis_prime/world_map/checklist_index
 import genesis_prime/world_map/combatant
 import genesis_prime/world_map/creation_type
-import genesis_prime/world_map/creature_faction.{type Factions}
-import genesis_prime/world_map/spawn_cell.{type Cells}
 import genesis_prime/world_map/spawn_id.{
   type LoadedSpawns, type SpawnId, LoadedSpawns, SpawnId,
 }
 import genesis_prime/world_map/spawn_source.{type Summoned, Summoned}
-import genesis_prime/world_map/static_object.{type StaticObject}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
@@ -716,7 +716,7 @@ pub fn starts_entity_type(entity_type entity_type: Int) -> Bool {
 /// and a Turret row (type 13) as a Turret when its creature has a creature_kind row
 /// of its own, which says the server fights it. `Error` for any other row, among
 /// them a Turret row without one, which is a static object
-/// (genesis_prime/world_map/static_object).
+/// (genesis_prime/shared/static_object).
 pub fn creature_unit_type_of(
   kinds kinds: Kinds,
   row row: Row,

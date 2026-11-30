@@ -15,9 +15,9 @@
 import client_tables
 import fixture_tables
 import genesis_prime/game/effect_row_read
-import genesis_prime/game/held_tier
 import genesis_prime/shared/area
 import genesis_prime/shared/effect_kind
+import genesis_prime/shared/held_tier
 import genesis_prime/shared/lasting
 import genesis_prime/shared/lasts
 import genesis_prime/shared/loadout

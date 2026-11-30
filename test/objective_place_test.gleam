@@ -119,9 +119,15 @@ fn settled_among(
       y: position.1,
       z: position.2,
     ),
-    shown: dict.from_list(
-      list.index_map(units, fn(unit, number) { #(number, unit) }),
-    ),
+    standing: fn() {
+      shown.standing(
+        tables:,
+        picture: dict.from_list(
+          list.index_map(units, fn(unit, number) { #(number, unit) }),
+        ),
+        now_ms: 0,
+      )
+    },
     now_ms: 0,
     numbers: spawn_support.numbers,
     arrival_objectives: set.new(),

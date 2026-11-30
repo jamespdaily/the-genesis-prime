@@ -20,13 +20,13 @@ import cast_support
 import client_tables
 import fixture_tables
 import game_connection_support
+import genesis_prime/connection/exchange.{FromGame} as _
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/cast
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection/casting
 import genesis_prime/game/copies
 import genesis_prime/game/limited_action_set
-import genesis_prime/link/exchange.{type Request, FromMap}
 import genesis_prime/message/ability_tier.{AbilityTier}
 import genesis_prime/message/ability_tiers
 import genesis_prime/message/action_set
@@ -37,6 +37,7 @@ import genesis_prime/shared/spell_plan
 import genesis_prime/step.{LogWarning}
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{ClassId}
+import genesis_prime/unit/exchange.{type Request, FromMap}
 import genesis_prime/unit/state as unit_state
 
 import gleam/bit_array
@@ -629,7 +630,9 @@ fn entered_wearing_the_deflector(
   game_connection_support.answer(
     state:,
     taken:,
-    outcome: step.Answer(FromMap(game_connection_support.map_answer(taken))),
+    outcome: step.Answer(
+      FromGame(FromMap(game_connection_support.map_answer(taken))),
+    ),
   ).1
 }
 

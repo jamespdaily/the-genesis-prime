@@ -14,14 +14,13 @@
 import client_tables
 import content_support
 import genesis_prime/game/click_objective
-import genesis_prime/game/objective.{
-  type Advanced, ReleaseUnit, SendProgress, Used,
-}
+import genesis_prime/game/objective.{type Advanced, ReleaseUnit, SendProgress}
 import genesis_prime/game/objective_kind
 import genesis_prime/game/objective_units
 import genesis_prime/game/quest_log
 import genesis_prime/game/target_group
 import genesis_prime/shared/creature_quest
+import genesis_prime/shared/objective_event.{Used}
 import genesis_prime/shared/quest_row
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
@@ -45,7 +44,7 @@ const cage = 38_508
 fn a_use(
   tables tables: table_store.Tables,
   creature creature_id: Int,
-) -> objective.Event {
+) -> objective_event.Event {
   let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
     as "the creature's row is in the tables"
   Used(

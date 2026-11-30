@@ -1,5 +1,5 @@
 //// The ability book a character holds on entering the world at a level
-//// (`genesis_prime/game/world_entry`, `genesis_prime/game/ability_book`). Expected values
+//// (`genesis_prime/game/world_entry`, `genesis_prime/shared/ability_book`). Expected values
 //// come from these places.
 //// - `opcode.0x111.ability_level_up`: an ability is added by a 0x0111 of location 4 whose
 ////   bag index is the slot a press names; reason 49 raises no event, as the entry's does.

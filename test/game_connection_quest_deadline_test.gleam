@@ -19,9 +19,9 @@
 import connection_rule_support as support
 import game_connection_support
 import genesis_prime/account_session.{Claimed}
+import genesis_prime/connection/exchange.{AskStore, FromSessions} as _
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/link/exchange.{type Request, AskStore, FromSessions}
 import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/quest_abandon.{QuestAbandon}
 import genesis_prime/message/quest_accept.{QuestAccept}
@@ -33,6 +33,7 @@ import genesis_prime/step.{
 import genesis_prime/store.{
   Accepted, Achieved, ActiveRow, Botched, KnownRow, Move, SavePlace,
 }
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

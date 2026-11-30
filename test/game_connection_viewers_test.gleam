@@ -14,6 +14,7 @@ import game_connection_support.{
 }
 import game_wire_support
 import genesis_prime/connection/cipher
+import genesis_prime/connection/exchange.{AskGame, FromGame, FromStore} as connection_exchange
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/client_casts
 import genesis_prime/game/connection as game_connection
@@ -22,12 +23,9 @@ import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/connection/viewers
 import genesis_prime/game/held_changes
 import genesis_prime/game/held_state
-import genesis_prime/game/move_stamp
-import genesis_prime/game/objective.{SpawnedUnit}
 import genesis_prime/game/player_address.{PlayerAddress, Viewer}
 import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/link/exchange.{FromMap, FromStore, SentByPeer, TellMoved}
 import genesis_prime/map/message.{
   Left, ObjectsSeen, ObjectsUnseen, SeenBy, UnseenBy,
 } as map_message
@@ -71,8 +69,11 @@ import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
 import genesis_prime/server
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/faction_level
+import genesis_prime/shared/move_stamp
+import genesis_prime/shared/objective_event.{SpawnedUnit}
 import genesis_prime/shared/player_change
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/strike_tell
@@ -87,10 +88,10 @@ import genesis_prime/step.{
 }
 import genesis_prime/store.{Character, ForItems, ForSelect, ItemsSaved, Listed}
 import genesis_prime/table/id.{ClassId, Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/exchange.{FromMap, SentByPeer, TellMoved}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_fight
-import genesis_prime/world_map/creature_unit
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/map
 import genesis_prime/world_map/spawn_id.{SpawnId}
@@ -160,7 +161,7 @@ pub fn a_viewer_writes_a_0x262_only_for_a_unit_its_client_does_not_hold_and_a_0x
   let create_and_held_move = [0x0262, 0x0638]
   let remove = [0x0355]
   // A move of the sight the 0x262 has not come for is held, and the 0x262 of that sight
-  // writes it after itself (genesis_prime/game/move_stamp).
+  // writes it after itself (genesis_prime/shared/move_stamp).
   // Each sequence is what two senders can produce for one unit: the owner's
   // messages in the order it sent them, and the map's Gone after the owner's
   // end, anywhere among them. A player's removal is the map's PlayerUnseen, so each row
@@ -371,7 +372,7 @@ pub fn a_player_that_enters_again_shows_no_unit_and_has_none_gone_test() -> Nil 
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   assert game_connection_support.written_ids(taken) == [0x0594]
   let #(state, taken) =
@@ -758,11 +759,11 @@ pub fn an_accepted_0x637_tells_the_map_the_place_the_movement_keeps_and_nothing_
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: TellMoved(
+        request: AskGame(TellMoved(
           unit: game_connection_support.own_address(),
           place: game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
           seq: 1,
-        ),
+        )),
       )),
     ]
     as "the place is the movement's (the last position of the world's frame); the map decides sight and carries no move; the map is the run the connection watches; the first accepted 0x637 of the connection is its move 1"
@@ -861,13 +862,15 @@ pub fn an_owners_clock_is_the_origin_joined_carried_mod_2_to_the_32_for_its_0x63
       state:,
       taken:,
       outcome: step.Answer(
-        FromMap(map_message.Joined(
-          unit: entered,
-          loadout:,
-          address:,
-          incarnation:,
-          clock_origin_ms: 600,
-        )),
+        FromGame(
+          FromMap(map_message.Joined(
+            unit: entered,
+            loadout:,
+            address:,
+            incarnation:,
+            clock_origin_ms: 600,
+          )),
+        ),
       ),
     )
   let moves =
@@ -934,7 +937,7 @@ pub fn a_viewer_set_is_empty_after_a_camp_and_a_new_join_and_comes_back_only_by_
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   assert game_connection_support.written_ids(taken) == [0x0594]
   let #(state, taken) =
@@ -1118,7 +1121,7 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
       z: -40.0,
     )
   let beast = spawn_support.beast_at(number: 31, place:)
-  let assert exchange.Continue(session:, ..) =
+  let assert connection_exchange.Continue(session:, ..) =
     game_connection_support.viewer_takes(
       session: session,
       now: now,
@@ -1145,7 +1148,7 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
       ),
     )
     as "a viewer takes the creature's 0x262 news"
-  let assert exchange.Continue(session:, ..) =
+  let assert connection_exchange.Continue(session:, ..) =
     game_connection_support.map_sent(
       session: session,
       now: now,
@@ -1499,13 +1502,15 @@ pub fn a_viewer_writes_the_creatures_kind_3_flight_test() -> Nil {
       state:,
       taken:,
       outcome: step.Answer(
-        FromMap(map_message.Joined(
-          unit: entered,
-          loadout:,
-          address:,
-          incarnation:,
-          clock_origin_ms: 600,
-        )),
+        FromGame(
+          FromMap(map_message.Joined(
+            unit: entered,
+            loadout:,
+            address:,
+            incarnation:,
+            clock_origin_ms: 600,
+          )),
+        ),
       ),
     )
   let #(state, _) =
@@ -2946,7 +2951,7 @@ pub fn a_players_health_news_and_its_base_health_change_keep_its_copys_health_an
     unit_id: Int,
     news: unit_news.News,
   ) {
-    let assert exchange.Continue(session:, ..) =
+    let assert connection_exchange.Continue(session:, ..) =
       game_connection_support.viewer_takes(
         session: session,
         now: step.Now(monotonic_ms: 0, filetime: 0),
@@ -3271,7 +3276,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
       let now = step.Now(monotonic_ms: 0, filetime: 0)
       let #(session, effects, ended) = case remover {
         ByRemovedNews -> {
-          let assert exchange.Continue(session:, effects:) =
+          let assert connection_exchange.Continue(session:, effects:) =
             game_connection_support.viewer_takes(
               session: session,
               now: now,
@@ -3281,7 +3286,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
           #(session, effects, [])
         }
         ByMapsGone -> {
-          let assert exchange.Continue(session:, effects:) =
+          let assert connection_exchange.Continue(session:, effects:) =
             game_connection_support.map_sent(
               session: session,
               now: now,
@@ -3291,7 +3296,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
           #(session, effects, [])
         }
         ByObjectsUnseen -> {
-          let assert exchange.Continue(session:, effects:) =
+          let assert connection_exchange.Continue(session:, effects:) =
             game_connection_support.map_sent(
               session: session,
               now: now,
@@ -3301,7 +3306,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
           #(session, effects, [])
         }
         ByUnitUnseen -> {
-          let assert exchange.Continue(session:, effects:) =
+          let assert connection_exchange.Continue(session:, effects:) =
             game_connection_support.map_sent(
               session: session,
               now: now,
@@ -3347,7 +3352,7 @@ pub fn a_unit_removal_writes_each_casts_finish_before_the_0x355_for_every_caller
   // owner that ended, which lands after it, shows no ghost.
   list.each([casts, not_shown], fn(scene) {
     let session = viewer_of(scene:)
-    let assert exchange.Continue(session:, ..) =
+    let assert connection_exchange.Continue(session:, ..) =
       game_connection_support.map_sent(
         session: session,
         now: step.Now(monotonic_ms: 0, filetime: 0),
@@ -3538,7 +3543,7 @@ pub fn a_failed_write_while_a_viewer_takes_a_relayed_burst_ends_the_connection_a
 
 // ---- a player's move at its viewer: the sight number it is stamped with
 //
-// Expected values: the rule of genesis_prime/game/move_stamp (a viewer applies a move only
+// Expected values: the rule of genesis_prime/shared/move_stamp (a viewer applies a move only
 // for the generation it holds, drops an older one, holds a newer one until the map's notice
 // of its generation, and remembers a unit that left by the last generation that ended).
 // Each move is made by the mover's own rule from a copy that holds the viewer at the sight
@@ -3589,7 +3594,7 @@ type Taken =
   #(connection_state.Session, Done)
 
 fn taken_from(handled: exchange.Handled(connection_state.Session)) -> Taken {
-  let assert exchange.Continue(session:, effects:) = handled
+  let assert connection_exchange.Continue(session:, effects:) = handled
     as "the viewer continues"
   #(session, step.Effects(effects:))
 }
@@ -3982,7 +3987,7 @@ pub fn a_viewer_holds_at_most_sixteen_chunks_of_a_unit_drops_the_oldest_with_one
     game_connection_support.answer(
       state:,
       taken:,
-      outcome: step.Answer(FromMap(Left)),
+      outcome: step.Answer(FromGame(FromMap(Left))),
     )
   assert game_connection_support.written_ids(taken) == [0x0594]
   let #(state, taken) =

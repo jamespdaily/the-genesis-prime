@@ -19,9 +19,9 @@
 
 import departures_support
 import game_connection_support as connection_support
+import genesis_prime/connection/exchange.{AskStore, FromGame} as _
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/link/exchange.{AskStore, FromMap}
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/quest_log as quest_log_message
 import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
@@ -31,6 +31,7 @@ import genesis_prime/shared/faction_level
 import genesis_prime/step
 import genesis_prime/store.{type QuestRow, Character}
 import genesis_prime/table/loader/store as store_tables
+import genesis_prime/unit/exchange.{FromMap}
 import genesis_prime/world_map/map_id.{MapId}
 import gleam/list
 import gleam/option.{None, Some}
@@ -89,7 +90,9 @@ fn entered(
   connection_support.answer(
     state:,
     taken:,
-    outcome: step.Answer(FromMap(connection_support.map_answer(taken))),
+    outcome: step.Answer(
+      FromGame(FromMap(connection_support.map_answer(taken))),
+    ),
   )
 }
 
@@ -122,7 +125,7 @@ fn entered_elsewhere(
   connection_support.answer(
     state:,
     taken:,
-    outcome: step.Answer(FromMap(answer)),
+    outcome: step.Answer(FromGame(FromMap(answer))),
   )
 }
 

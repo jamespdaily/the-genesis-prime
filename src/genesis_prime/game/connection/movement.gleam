@@ -18,21 +18,21 @@
 ////   after the move (genesis_prime/shared/unit_facts).
 
 import genesis_prime/character/message as character_message
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/in_world_move
 import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/move_stamp
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
 import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/world_entry
-import genesis_prime/game/zone_welcome
-import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/player_movement.{type PlayerMovement}
 import genesis_prime/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/shared/hit_radius
+import genesis_prime/shared/move_stamp
 import genesis_prime/shared/server_clock
+import genesis_prime/shared/zone_welcome
 import genesis_prime/step.{type Now, LogInfo}
+import genesis_prime/unit/exchange
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/readiness
 import genesis_prime/unit/rules.{type UnitRules}
@@ -177,10 +177,12 @@ fn body_moving(
             readiness: readiness.terrain_loaded(readiness: moved.readiness),
           ),
           [
-            out.TellMap(exchange.TellReady(
-              unit: entered.address,
-              seq: entered.move_seq,
-            )),
+            out.TellMap(
+              connection_exchange.AskGame(exchange.TellReady(
+                unit: entered.address,
+                seq: entered.move_seq,
+              )),
+            ),
           ],
         )
         movement.ReportedByTerrainReady, True
@@ -251,11 +253,13 @@ fn body_moving(
                   // The player's unit, the place the movement now keeps and the
                   // move's sequence number, for the map to decide who sees whom and
                   // whose ring the player stands in.
-                  out.TellMap(exchange.TellMoved(
-                    unit: entered.address,
-                    place:,
-                    seq: move_seq,
-                  )),
+                  out.TellMap(
+                    connection_exchange.AskGame(exchange.TellMoved(
+                      unit: entered.address,
+                      place:,
+                      seq: move_seq,
+                    )),
+                  ),
                 ],
                 sends_the_move_to_the_viewers(entered:, now:, commands:),
                 list.map(player_life.fighters(life: entered.life), fn(fighter) {
@@ -343,14 +347,14 @@ fn dropped_moving(
 }
 
 /// The unit with the player's movement replaced, after the creatures that face the player
-/// have taken the yaw they show at the place it leaves (`world_entry.with_creatures_resolved`).
+/// have taken the yaw they show at the place it leaves (`unit_state.with_creatures_resolved`).
 fn moving(
   entered entered: unit_state.State,
   now now: Now,
   state state: movement.State,
 ) -> unit_state.State {
   unit_state.State(
-    ..world_entry.with_creatures_resolved(entered:, now_ms: now.monotonic_ms),
+    ..unit_state.with_creatures_resolved(entered:, now_ms: now.monotonic_ms),
     movement: state,
   )
 }
@@ -379,7 +383,7 @@ pub fn tells_a_fighter_the_place(
 /// time of the input (`map.server_time`, from the origin `Joined` carried): a send
 /// through the registry that the shell makes with no answer. None when no player
 /// sees this one. This is the only place a move is told to a player
-/// (genesis_prime/game/move_stamp).
+/// (genesis_prime/shared/move_stamp).
 pub fn sends_the_move_to_the_viewers(
   entered entered: unit_state.State,
   now now: Now,

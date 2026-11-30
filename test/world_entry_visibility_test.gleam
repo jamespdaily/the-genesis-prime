@@ -1,5 +1,5 @@
 //// What a character's join tells the map to hide (`genesis_prime/game/world_entry`
-//// `loaded`, `genesis_prime/game/visibility` `hidden_at_entry`). Expected values come
+//// `loaded`, `genesis_prime/shared/visibility` `hidden_at_entry`). Expected values come
 //// from these places (`table_rows -- Prerequisite 19 41795 41803`):
 //// - Prerequisite 19: type 250 (the base faction) equal to 167, the Exiles
 ////   (Faction2 167; 166 is the Dominion, the faction of a Dominion character's row in

@@ -10,6 +10,7 @@ import genesis_prime/game/objective_action
 import genesis_prime/game/target_group
 import genesis_prime/shared/activate
 import genesis_prime/shared/item_property
+import genesis_prime/shared/objective_event
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/spell_plan
 import genesis_prime/table/creature2
@@ -177,7 +178,7 @@ pub fn no_activate_spell_is_refused_for_a_type_42_row_and_the_use_rule_counts_th
         list.map(creatures, fn(row) {
           objective.counts(
             tables:,
-            event: objective.Used(
+            event: objective_event.Used(
               target: target_group.Unit(
                 creature_id: creature2.id(row),
                 faction_id: Faction2Id(0),

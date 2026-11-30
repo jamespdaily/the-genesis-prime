@@ -27,10 +27,10 @@ import connection_rule_support as support
 import experience_support
 import fixture_tables
 import game_connection_support
+import genesis_prime/connection/exchange.{AskStore, FromGame, FromStore} as _
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/link/exchange.{type Request, AskStore, FromMap, FromStore}
 import genesis_prime/message/bit_stream
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/item_action_failed.{ItemActionFailed}
@@ -60,6 +60,7 @@ import genesis_prime/store.{
 }
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/bool
 import gleam/list
 import gleam/option.{None, Some}
@@ -343,7 +344,9 @@ fn holding_a_level_3_chest() -> game_connection.State {
   game_connection_support.answer(
     state:,
     taken:,
-    outcome: step.Answer(FromMap(game_connection_support.map_answer(taken))),
+    outcome: step.Answer(
+      FromGame(FromMap(game_connection_support.map_answer(taken))),
+    ),
   ).0
 }
 
@@ -941,7 +944,9 @@ fn holding_the_item(
   game_connection_support.answer(
     state:,
     taken:,
-    outcome: step.Answer(FromMap(game_connection_support.map_answer(taken))),
+    outcome: step.Answer(
+      FromGame(FromMap(game_connection_support.map_answer(taken))),
+    ),
   ).0
 }
 

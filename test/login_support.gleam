@@ -22,7 +22,6 @@ import genesis_prime/connection/script.{type Players, type Scripts}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/group_registry
-import genesis_prime/link/exchange.{type Request}
 import genesis_prime/login/auth_connection
 import genesis_prime/login/guid
 import genesis_prime/login/sts_connection
@@ -30,6 +29,7 @@ import genesis_prime/server
 import genesis_prime/service/shell.{type ServiceTime}
 import genesis_prime/step.{type ConnectionStep}
 import genesis_prime/table/loader/store.{type Key}
+import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/wire_recording/recorder.{type WireRecorder}
 import genesis_prime/world_map/creature_registry
 import gleam/erlang/process.{type Pid}

@@ -21,23 +21,18 @@
 
 import genesis_prime/connection/cipher.{type Cipher}
 import genesis_prime/connection/encrypted_frame.{ClientWrapper}
+import genesis_prime/connection/exchange.{
+  type Answer, type Handled, type Request, Asking, Continue, Done,
+}
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/connection/network_message
-import genesis_prime/link/exchange.{
-  type Answer, type Handled, type Message, type PlayerTell, type Request, Answer,
-  AskHandOff, AskMap, AskMapRun, AskSessions, AskStore, Asking, Change, Continue,
-  Done, Event, ForUnit, SentByChat, SentByMove, Strike, TellBroadcast, TellChat,
-  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
-  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
-}
-import genesis_prime/map/message as map_message
 import genesis_prime/random.{type Random}
 import genesis_prime/step.{
-  type About, type Address, type ConnectionEffect, type ConnectionEvent,
-  type ConnectionId, type ConnectionStep, type Effect, type Event, type Now,
-  type Outcome, type Peer, About, Accepted, Answered, AskId, Effects,
-  EffectsThenAsk, Log, LogError, LogLine, LogWarning, OwnEffect, OwnEvent,
-  PeerClosed, ReadFailed, Stop, Stopping, TimerFired, Woken, Write, WriteFailed,
+  type About, type ConnectionEffect, type ConnectionEvent, type ConnectionId,
+  type ConnectionStep, type Effect, type Event, type Now, type Outcome,
+  type Peer, About, Accepted, Answered, AskId, Effects, EffectsThenAsk, Log,
+  LogError, LogLine, LogWarning, OwnEffect, OwnEvent, PeerClosed, ReadFailed,
+  Stop, Stopping, TimerFired, Woken, Write, WriteFailed,
 }
 import gleam/bit_array
 import gleam/bool
@@ -175,7 +170,7 @@ pub fn charge(
   now now: Now,
   about about: About,
   relinked relinked: fn(Link) -> session,
-) -> Result(session, Handled(session)) {
+) -> Result(session, Handled(session, ask)) {
   let allowance = link.allowance
   let capacity = allowance.bucket.burst * 1000
   let refilled =
@@ -229,7 +224,7 @@ pub fn hold(
   held held: BitArray,
   bytes bytes: BitArray,
   about about: About,
-) -> Result(BitArray, Handled(session)) {
+) -> Result(BitArray, Handled(session, ask)) {
   use <- bool.guard(
     when: bit_array.byte_size(held) + bit_array.byte_size(bytes) > held_limit(),
     return: Error(end_for(
@@ -264,8 +259,8 @@ pub fn ask(
   link link: Link,
   now now: Now,
   deadline_ms deadline_ms: Int,
-  request request: Request,
-) -> #(Link, step.Ask(Request)) {
+  request request: Request(ask),
+) -> #(Link, step.Ask(Request(ask))) {
   let asks = link.asks + 1
   #(
     Link(..link, asks:),
@@ -293,7 +288,7 @@ pub fn log(
   about about: About,
   level level: step.LogLevel,
   text text: String,
-) -> Effect(ConnectionEffect(Request)) {
+) -> Effect(ConnectionEffect(Request(ask))) {
   Log(LogLine(level:, text:, about:))
 }
 
@@ -306,7 +301,7 @@ pub fn unhandled(
   server server: String,
   message_id message_id: Int,
   level level: step.LogLevel,
-) -> Handled(session) {
+) -> Handled(session, ask) {
   Continue(session, [unhandled_line(about:, server:, message_id:, level:)])
 }
 
@@ -316,7 +311,7 @@ pub fn unhandled_line(
   server server: String,
   message_id message_id: Int,
   level level: step.LogLevel,
-) -> Effect(ConnectionEffect(Request)) {
+) -> Effect(ConnectionEffect(Request(ask))) {
   Log(LogLine(
     level:,
     text: "unhandled "
@@ -333,14 +328,14 @@ pub fn end_for(
   session session: session,
   about about: About,
   text text: String,
-) -> Handled(session) {
+) -> Handled(session, ask) {
   Done(session, [log(about:, level: LogError, text:), Stop])
 }
 
 /// The step of a rule that took bytes or an answer before the connection was
 /// accepted: an error log line and the end of the connection. `rule` names
 /// whose rule it is, as the line says ("auth", "game", "STS").
-pub fn before_accepted(rule rule: String) -> ConnectionStep(Request) {
+pub fn before_accepted(rule rule: String) -> ConnectionStep(Request(ask)) {
   Effects([
     Log(LogLine(
       level: LogError,
@@ -358,7 +353,7 @@ pub fn before_accepted(rule rule: String) -> ConnectionStep(Request) {
 pub fn accepted_again(
   about about: About,
   rule rule: String,
-) -> ConnectionStep(Request) {
+) -> ConnectionStep(Request(ask)) {
   Effects([
     log(
       about:,
@@ -370,16 +365,16 @@ pub fn accepted_again(
 }
 
 /// What an input is to a connection rule.
-pub type Heard {
+pub type Heard(ask, answer) {
   /// The connection was accepted.
   Connect(connection: ConnectionId, peer: Peer, seed: BitArray)
   /// Bytes arrived.
   Bytes(bytes: BitArray)
   /// The outcome of the ask the rule made.
-  Outcome(outcome: Outcome(Answer))
+  Outcome(outcome: Outcome(Answer(answer)))
   /// An input every rule takes the same way, or none a connection is given:
   /// the step to take, with the state unchanged.
-  Otherwise(step: ConnectionStep(Request))
+  Otherwise(step: ConnectionStep(Request(ask)))
 }
 
 /// Sorts an input: what the client closing and a failed socket do is the same
@@ -394,10 +389,10 @@ pub type Heard {
 /// started, and only the game rule starts either; it takes them before it calls
 /// `hear`. To every other rule they are inputs it never asked for.
 pub fn hear(
-  event event: Event(ConnectionEvent(message, Answer)),
+  event event: Event(ConnectionEvent(message, Answer(answer))),
   about about: About,
-  stopping stopping: fn() -> List(Effect(ConnectionEffect(Request))),
-) -> Heard {
+  stopping stopping: fn() -> List(Effect(ConnectionEffect(Request(ask)))),
+) -> Heard(ask, answer) {
   let ends = fn(level, text) {
     Otherwise(Effects([Log(LogLine(level:, text:, about:)), Stop]))
   }
@@ -424,9 +419,9 @@ pub fn socket_failed_text(failure failure: step.SocketFailure) -> String {
 
 /// The handled step with the effects `before` it written first.
 pub fn prepended(
-  handled handled: Handled(session),
-  effects before: List(Effect(ConnectionEffect(Request))),
-) -> Handled(session) {
+  handled handled: Handled(session, ask),
+  effects before: List(Effect(ConnectionEffect(Request(ask)))),
+) -> Handled(session, ask) {
   case handled {
     Continue(session, effects) ->
       Continue(session, list.append(before, effects))
@@ -439,9 +434,9 @@ pub fn prepended(
 /// When `handled` continues, what `next` makes of its session, with the effects `handled` wrote
 /// first. A step that asked or ended the connection is as it was.
 pub fn then(
-  handled handled: Handled(session),
-  next next: fn(session) -> Handled(session),
-) -> Handled(session) {
+  handled handled: Handled(session, ask),
+  next next: fn(session) -> Handled(session, ask),
+) -> Handled(session, ask) {
   case handled {
     Continue(session, effects) -> prepended(next(session), effects:)
     Asking(..) | Done(..) -> handled
@@ -452,7 +447,7 @@ pub fn then(
 /// run it with, which a rule makes for each input from the time of the
 /// input. `item` is one request or frame the bytes hold and `error` what the
 /// bytes are when they are none.
-pub type Flow(session, item, error, state) {
+pub type Flow(session, item, error, state, ask) {
   Flow(
     /// The bytes read and not yet taken.
     pending: fn(session) -> BitArray,
@@ -461,12 +456,12 @@ pub type Flow(session, item, error, state) {
     take: fn(BitArray) -> Result(Option(#(item, BitArray)), error),
     /// What one item does, given the bytes after it as `rest`, which it keeps
     /// as the session's pending bytes.
-    taking: fn(session, item, BitArray) -> Handled(session),
+    taking: fn(session, item, BitArray) -> Handled(session, ask),
     /// What bytes that are no item do: the rule ends the connection.
-    refused: fn(session, error) -> Handled(session),
+    refused: fn(session, error) -> Handled(session, ask),
     /// Counts one whole item against the session's rate: the session once it
     /// has paid, or what the rule does when the rate is past (`charge`).
-    charged: fn(session) -> Result(session, Handled(session)),
+    charged: fn(session) -> Result(session, Handled(session, ask)),
     /// Whether an ask is out or an intent is unsettled, so the next item waits for its answer:
     /// the bytes stay as they are, and `settle` takes them when the answer comes.
     asking: fn(session) -> Bool,
@@ -482,9 +477,9 @@ pub type Flow(session, item, error, state) {
 /// decided, the last first.
 pub fn drive(
   session session: session,
-  flow flow: Flow(session, item, error, state),
-  carried carried: List(Effect(ConnectionEffect(Request))),
-) -> #(state, ConnectionStep(Request)) {
+  flow flow: Flow(session, item, error, state, ask),
+  carried carried: List(Effect(ConnectionEffect(Request(ask)))),
+) -> #(state, ConnectionStep(Request(ask))) {
   use <- bool.lazy_guard(when: flow.asking(session), return: fn() {
     #(flow.connected(session), Effects(list.reverse(carried)))
   })
@@ -506,10 +501,10 @@ pub fn drive(
 /// in the ask, on `Done` no frame is taken after the effects. The effects leave in order, reversed once
 /// here.
 pub fn settle(
-  handled handled: Handled(session),
-  flow flow: Flow(session, item, error, state),
-  carried carried: List(Effect(ConnectionEffect(Request))),
-) -> #(state, ConnectionStep(Request)) {
+  handled handled: Handled(session, ask),
+  flow flow: Flow(session, item, error, state, ask),
+  carried carried: List(Effect(ConnectionEffect(Request(ask)))),
+) -> #(state, ConnectionStep(Request(ask))) {
   case handled {
     Continue(session:, effects:) ->
       drive(session:, flow:, carried: list.fold(effects, carried, list.prepend))
@@ -525,16 +520,16 @@ pub fn settle(
 }
 
 fn in_order(
-  carried carried: List(Effect(ConnectionEffect(Request))),
-  then effects: List(Effect(ConnectionEffect(Request))),
-) -> List(Effect(ConnectionEffect(Request))) {
+  carried carried: List(Effect(ConnectionEffect(Request(ask)))),
+  then effects: List(Effect(ConnectionEffect(Request(ask)))),
+) -> List(Effect(ConnectionEffect(Request(ask)))) {
   list.append(list.reverse(carried), effects)
 }
 
 /// Why an ask had no answer, for the log: `who` is the process asked.
 pub fn without_answer(
   who who: String,
-  outcome outcome: Outcome(Answer),
+  outcome outcome: Outcome(Answer(answer)),
 ) -> String {
   case outcome {
     step.NotRunning -> who <> " was not running"
@@ -558,10 +553,10 @@ pub fn shared_message_ids() -> List(Int) {
 
 /// What a whole frame from the client is to a rule that takes the client's
 /// wrapper.
-pub type Opened(session) {
+pub type Opened(session, ask) {
   /// The network layer's message, or a frame of a message the rule does not
   /// take: decided.
-  Settled(handled: Handled(session))
+  Settled(handled: Handled(session, ask))
   /// The frame inside the client's wrapper, for the rule to take.
   Inside(inner: Frame)
   /// A frame the client's reader would refuse: the rule ends the connection,
@@ -584,7 +579,7 @@ pub fn open(
   server server: String,
   frame whole: Frame,
   cipher cipher: Cipher,
-) -> Opened(session) {
+) -> Opened(session, ask) {
   let unknown = fn(message_id) {
     Settled(unhandled(session:, about:, server:, message_id:, level: LogWarning))
   }
@@ -612,83 +607,5 @@ pub fn open(
               )
           }
       }
-  }
-}
-
-/// The message a map takes a `Tell` effect's request as, or `Error(Nil)` for a request that is
-/// no tell of a map: an ask, or a tell to a connection.
-pub fn told_to_the_map(
-  request request: Request,
-) -> Result(map_message.Message, Nil) {
-  case request {
-    TellMoved(unit:, place:, seq:) -> Ok(map_message.Moved(unit:, place:, seq:))
-    TellReady(unit:, seq:) -> Ok(map_message.Ready(unit:, seq:))
-    TellStealthChanged(unit:, stealthed:) ->
-      Ok(map_message.StealthChanged(unit:, stealthed:))
-    TellVisibilityChanged(unit:, hidden:) ->
-      Ok(map_message.VisibilityChanged(unit:, hidden:))
-    TellLifeChanged(unit:, alive:) -> Ok(map_message.LifeChanged(unit:, alive:))
-    TellReleased(unit_id:) -> Ok(map_message.Released(unit_id:))
-    TellCreature(from:, unit_id:, life:, payload:) ->
-      Ok(map_message.TellCreature(from:, unit_id:, life:, payload:))
-    TellBroadcast(unit:, news:) ->
-      Ok(map_message.PlayerBroadcast(from: unit, news:))
-    TellSnapshot(unit:, viewer:, generation:, burst:) ->
-      Ok(map_message.PlayerSnapshot(by: unit, viewer:, generation:, burst:))
-    TellLanding(unit:, to:, landing:) ->
-      Ok(map_message.TellLanding(from: unit, to:, landing:))
-    TellSay(unit:, said:) -> Ok(map_message.Say(from: unit, said:))
-    TellMove(..)
-    | TellChat(..)
-    | AskStore(..)
-    | AskHandOff(..)
-    | AskSessions(..)
-    | AskMap(..)
-    | AskMapRun(..) -> Error(Nil)
-  }
-}
-
-/// The message a connection takes a `Tell` effect's request as, told to the address `to`,
-/// or `Error(Nil)` for a request that is no tell to a connection: an ask, a tell to a map,
-/// or a move told to anything but the viewer's `Unit`.
-pub fn told_to_a_connection(
-  to to: Address,
-  request request: Request,
-) -> Result(Message, Nil) {
-  case request, to {
-    TellMove(move:), step.Unit(address:) ->
-      Ok(ForUnit(address:, sent: SentByMove(move:)))
-    TellMove(..), _ -> Error(Nil)
-    TellChat(tell:), _ -> Ok(SentByChat(tell:))
-    TellMoved(..), _
-    | TellReady(..), _
-    | TellStealthChanged(..), _
-    | TellLifeChanged(..), _
-    | TellVisibilityChanged(..), _
-    | TellReleased(..), _
-    | TellCreature(..), _
-    | TellBroadcast(..), _
-    | TellSnapshot(..), _
-    | TellLanding(..), _
-    | TellSay(..), _
-    | AskStore(..), _
-    | AskHandOff(..), _
-    | AskSessions(..), _
-    | AskMap(..), _
-    | AskMapRun(..), _
-    -> Error(Nil)
-  }
-}
-
-/// The tell a landing is delivered to the told player's connection as, when the map relays
-/// it (`Relayed(Landed)`).
-pub fn player_tell_of(landing landing: map_message.Landing) -> PlayerTell {
-  case landing {
-    map_message.HealStrike(strike:) -> Strike(strike:)
-    map_message.HealAnswer(answered:) -> Answer(answered:)
-    map_message.ChangeStart(change:)
-    | map_message.ChangeEnd(change:)
-    | map_message.CastWent(change:) -> Change(change:)
-    map_message.AllyEvent(event:) -> Event(event:)
   }
 }

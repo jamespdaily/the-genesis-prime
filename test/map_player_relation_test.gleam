@@ -11,7 +11,7 @@
 ////   player in the stay it names, whatever the players see, with the source check of its
 ////   kind.
 //// - A player's move is no news: the mover tells its viewers itself and the map only
-////   decides sight (`genesis_prime/game/move_stamp`).
+////   decides sight (`genesis_prime/shared/move_stamp`).
 //// - Sight (`genesis_prime/shared/sight`): 1024 units, 3D, inclusive.
 
 import connection_rule_support as support

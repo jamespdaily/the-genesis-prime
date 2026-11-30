@@ -38,7 +38,7 @@
 ////   connection's own state, so a character is in the world only while its
 ////   connection is.
 //// - **Saving the place.** The connection is the player's own process, so it
-////   keeps the place and saves it: every `movement.save_period_ms`, and when
+////   keeps the place and saves it: every `place_save.save_period_ms`, and when
 ////   any end reaches a connection that holds a player in the world or claims
 ////   again with one (`end_with`), whatever the cause: the client closing, a
 ////   socket that fails, a takeover, the map's end, the server stopping, a
@@ -59,10 +59,14 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection
+import genesis_prime/connection/exchange.{
+  Continue, Done, FromGame, FromHandOff, FromSessions, FromStore,
+} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/camp
 import genesis_prime/game/character
 import genesis_prime/game/character_ask.{Camped, Leaving, Playing}
+import genesis_prime/game/character_frame
 import genesis_prime/game/character_rule
 import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
@@ -71,29 +75,24 @@ import genesis_prime/game/connection/effects.{
   type Decided, Chats, StartsSaveTimer, ToClient, Warning, WatchesMap,
 } as connection_effects
 import genesis_prime/game/connection/entry as connection_entry
-import genesis_prime/game/connection/frames as connection_frames
 import genesis_prime/game/connection/report
 import genesis_prime/game/connection/state.{
   type EntryFrom, type Session, type Status, Asked, Entering,
   FromCharacterSelect, FromInWorld, InWorld, NotPlaying, Session, Waiting,
 } as connection_state
 import genesis_prime/game/connection/unit_host
-import genesis_prime/game/deadline_timer
 import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/item_expiry
 import genesis_prime/game/movement
 import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
 import genesis_prime/hand_off.{type Holder}
-import genesis_prime/link/exchange.{
-  type Answer, type Request, Continue, Done, FromHandOff, FromMap, FromSessions,
-  FromStore,
-}
 import genesis_prime/link/message as link_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/item_expiry
 import genesis_prime/shared/top_zone
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome, type WatchId,
@@ -101,6 +100,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/store
 import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import gleam/list
@@ -252,7 +252,7 @@ fn then_carried(
         effects: decided,
         written: list.reverse(effects),
       )
-    exchange.Asking(..) | exchange.Done(..) -> handled
+    connection_exchange.Asking(..) | connection_exchange.Done(..) -> handled
   }
 }
 
@@ -339,7 +339,7 @@ fn item_expiry_started(
 }
 
 /// The item expiry timer fired: the first held item whose moment has come is deleted as the
-/// player's own delete is, with the reason Expired (genesis_prime/game/item_expiry), and the
+/// player's own delete is, with the reason Expired (genesis_prime/shared/item_expiry), and the
 /// answer moves the timer on to the next moment. A firing before the earliest moment, or after
 /// the item left, only starts the timer again.
 pub fn item_expiry_due(
@@ -473,7 +473,7 @@ pub fn save_answered(
         Camped ->
           panic as "a camp's save goes on to the map's leave inside the character"
       }
-    exchange.Asking(..) as ended | Done(..) as ended -> ended
+    connection_exchange.Asking(..) as ended | Done(..) as ended -> ended
   }
 }
 
@@ -526,7 +526,8 @@ pub fn ask_answered(
   outcome outcome: Outcome(Answer),
 ) -> exchange.Handled(Session) {
   case connection_character.answered_step(session:, now:, outcome:) {
-    connection_chat.Taken(handled: exchange.Asking(..) as asked) -> asked
+    connection_chat.Taken(handled: connection_exchange.Asking(..) as asked) ->
+      asked
     connection_chat.Taken(handled: Done(..) as ended) -> ended
     connection_chat.Taken(handled: Continue(session, effects)) ->
       case in_world_status(session:, holder:) {
@@ -677,7 +678,7 @@ pub fn entry_answered(
         Error(Nil) -> entry_unasked(session, now)
       }
     }
-    step.Answer(FromMap(answer)) ->
+    step.Answer(FromGame(FromMap(answer))) ->
       case
         world_entry.joined(
           entry,
@@ -818,7 +819,7 @@ fn in_character_select(
       status: NotPlaying,
       paused: False,
       to_link: list.append(session.to_link, [
-        link_message.ToSelect(frames: [connection_frames.leave_world_frame()]),
+        link_message.ToSelect(frames: [character_frame.leave_world_frame()]),
       ]),
     ),
     written,
@@ -859,7 +860,7 @@ fn refused(
 
 /// The player is in the world: the messages that put it there are written, then
 /// the chat burst and the system line `told`, its map is watched and its place is
-/// saved every `movement.save_period_ms`.
+/// saved every `place_save.save_period_ms`.
 fn in_the_world(
   session session: Session,
   now now: Now,

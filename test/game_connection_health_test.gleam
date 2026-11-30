@@ -19,8 +19,8 @@
 
 import connection_rule_support as support
 import game_connection_support
+import genesis_prime/connection/exchange.{FromStore} as _
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{FromStore}
 import genesis_prime/map/message.{SeenBy}
 import genesis_prime/message/float32
 import genesis_prime/message/player_health.{PlayerHealth}
@@ -32,6 +32,7 @@ import genesis_prime/step.{
   type ConnectionStep, LogError, OwnEvent, PeerClosed, TimerFired, TimerId,
 }
 import genesis_prime/store.{ForMove, HealthRefused}
+import genesis_prime/unit/exchange
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

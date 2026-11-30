@@ -39,7 +39,7 @@
 ////   the one timer entry starts. The place the map is given, and 0xAD and 0x262 carry, is
 ////   bounded (below).
 //// - **The character is attached to the new unit at the answer**: it takes the unit's address
-////   and the place it entered at as its first report (the capped health, `player_life.entering_health`),
+////   and the place it entered at as its first report (the capped health, `entry_health.entering_health`),
 ////   and carries its barrier through the join (`Joining.previous`), which
 ////   `character_rule.attached` meets with the revisions the new unit is made with.
 //// - **A player saved dead** (saved health 0, `player_life.entering`) enters
@@ -55,7 +55,7 @@
 ////   and 0x6BC's case 0x1403ecc9b, which does nothing until 0x19B has set the
 ////   player). 0xF1 sets the flag loading's last stage waits on (0x1403b67e0).
 //// - **0x92C** is the player's reward properties, BagSlots and BankSlots at the premium
-////   tier the client was sent (genesis_prime/game/reward_property), sent right after
+////   tier the client was sent (genesis_prime/shared/reward_property), sent right after
 ////   0x19B at every play and join. Without it the client holds 0 bag slots and
 ////   refuses every bag in a bag slot (`opcode.0x92c`). Its place in the burst is the
 ////   server's own choice; the client does not prove it.
@@ -146,30 +146,21 @@
 ////   to ask for.
 
 import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/ability_book
 import genesis_prime/game/ability_book_frame
 import genesis_prime/game/ability_points
 import genesis_prime/game/barrier.{type Barrier}
-import genesis_prime/game/buyback.{type Buyback, Buyback}
 import genesis_prime/game/character.{
   type State as CharacterState, Saves, State as CharacterState,
 }
 import genesis_prime/game/character_state
 import genesis_prime/game/chat
 import genesis_prime/game/currency.{type Currencies}
-import genesis_prime/game/departures
 import genesis_prime/game/experience
-import genesis_prime/game/inventory
 import genesis_prime/game/limited_action_set
-import genesis_prime/game/movement
 import genesis_prime/game/objective
-import genesis_prime/game/player_life
 import genesis_prime/game/quest_log.{type QuestLog}
-import genesis_prime/game/reward_property
-import genesis_prime/game/shown
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/tutorial
-import genesis_prime/game/visibility
 import genesis_prime/gap
 import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
@@ -178,18 +169,25 @@ import genesis_prime/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/message/play_character.{type PlayCharacter}
 import genesis_prime/message/player_path.{PlayerPath}
 import genesis_prime/message/reward_properties
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/amp_spec
+import genesis_prime/shared/buyback.{type Buyback, Buyback}
 import genesis_prime/shared/character_address.{
   type CharacterAddress, CharacterAddress,
 }
 import genesis_prime/shared/chat_tell
 import genesis_prime/shared/copy.{Revisions}
+import genesis_prime/shared/departures
+import genesis_prime/shared/entry_health
 import genesis_prime/shared/gear.{type Gear}
+import genesis_prime/shared/item_frame
 import genesis_prime/shared/item_property
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/prerequisite.{type Prerequisite}
+import genesis_prime/shared/reward_property
 import genesis_prime/shared/spell_tier
 import genesis_prime/shared/unit_report
+import genesis_prime/shared/visibility
 import genesis_prime/step.{type ConnectionId, type Now}
 import genesis_prime/store.{type AccountId, type Character, type CharacterId}
 import genesis_prime/table/id.{type PrerequisiteId, type Spell4BaseId}
@@ -198,9 +196,7 @@ import genesis_prime/unit/message.{
   type Arrival, type Placement, type UnitStart, ArrivesFromPlay,
   ArrivesFromWorld, Identity, Placement, UnitStart,
 }
-import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/game_number.{type GameNumbers}
-import genesis_prime/world_map/map
 import genesis_prime/world_map/map_id.{type MapId, MapId}
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns, SpawnId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
@@ -266,7 +262,7 @@ pub opaque type State {
   /// keeps the stay's own, as the client keeps its Buyback tab across the world
   /// change (only a 0xBC replaces it).
   /// `hidden` is the visibility prerequisites of the world
-  /// that fail for the character as it enters (genesis_prime/game/visibility
+  /// that fail for the character as it enters (genesis_prime/shared/visibility
   /// `hidden_at_entry`), which the Join names and the connection then holds.
   Joining(
     character: Character,
@@ -389,32 +385,6 @@ pub fn warnings_of(effects effects: List(Effect)) -> List(String) {
       AskStore(..) | AskMap(..) | Send(..) -> Error(Nil)
     }
   })
-}
-
-/// The player's own unit and where it stands, which a creature that faces the player is
-/// turned toward (genesis_prime/game/shown `pose_of`).
-pub fn viewer(entered entered: unit_state.State) -> shown.Viewer {
-  shown.Viewer(
-    unit_id: entered.unit_id,
-    place: movement.place(entered.movement),
-  )
-}
-
-/// The player's pictured creatures holding the yaw their clients show at monotonic time
-/// `now_ms` (genesis_prime/game/shown `with_resolved`): called before a move or news changes
-/// where a creature or the unit it faces stands.
-pub fn with_creatures_resolved(
-  entered entered: unit_state.State,
-  now_ms now_ms: Int,
-) -> unit_state.State {
-  unit_state.State(
-    ..entered,
-    shown: shown.with_resolved(
-      picture: entered.shown,
-      now_ms:,
-      viewer: viewer(entered:),
-    ),
-  )
 }
 
 /// The process whose answer world entry waits for, for the log line of an ask
@@ -1005,7 +975,7 @@ pub fn joined(
               report: Some(unit_report.Report(
                 revision: 0,
                 place:,
-                health: Some(player_life.entering_health(
+                health: Some(entry_health.entering_health(
                   saved: saved_health,
                   max_health:,
                 )),
@@ -1033,7 +1003,10 @@ pub fn joined(
             warning: "the map refused the join of character "
               <> int.to_string(character_id)
               <> ": "
-              <> map.describe_not_joined(reason:),
+              <> loadout.describe_missing(
+              class_id: reason.class_id,
+              faction_id: reason.faction_id,
+            ),
           ))
         }
         map_message.Left
@@ -1095,7 +1068,7 @@ fn entering_health(
   )
   |> result.map(fn(max_health) {
     prerequisite.Vital(
-      current: int.to_float(player_life.entering_health(
+      current: int.to_float(entry_health.entering_health(
         saved: saved_health,
         max_health:,
       )),
@@ -1193,7 +1166,7 @@ fn quest_log_sent(
           items:,
           zones: [],
           place:,
-          shown: dict.new(),
+          standing: fn() { [] },
           numbers:,
           arrival_objectives:,
           scripts:,
@@ -1206,7 +1179,7 @@ fn quest_log_sent(
         quest_log.login(log: settle(quests).log, numbers:, tables:, now:)
       // The tutorial quest due is given after the log, which the client replaces whole.
       let granted = case
-        start_place.world_id(place) == tutorial.training_world
+        start_place.world_id(place) == start_place.training_world
       {
         True ->
           tutorial.grant(
@@ -1362,7 +1335,7 @@ fn joining(
           joiner: connection,
           character:,
           place: start_place.within_the_worlds_box(place),
-          alive: bool.negate(player_life.saved_dead(saved: saved_health)),
+          alive: bool.negate(entry_health.saved_dead(saved: saved_health)),
           hidden:,
         ),
       ),
@@ -1418,7 +1391,7 @@ fn items_sent(
   items
   |> in_sending_order
   |> list.map(fn(item) {
-    Send(inventory.held_item_frame(
+    Send(item_frame.held_item_frame(
       item:,
       now_unix_ms:,
       reason: ability_book_frame.held_from_the_start,

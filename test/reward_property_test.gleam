@@ -1,4 +1,4 @@
-//// The reward properties a premium tier gives (`genesis_prime/game/reward_property`).
+//// The reward properties a premium tier gives (`genesis_prime/shared/reward_property`).
 //// Expected values come from these places.
 //// - `opcode.0x92c.bag_slots`: the value of a reward property is the sum of the
 ////   RewardPropertyPremiumModifier rows of the property whose premiumSystemEnum is
@@ -19,7 +19,7 @@
 ////   110 does not carry up) and BankSlots 7 (row 33).
 
 import fixture_tables
-import genesis_prime/game/reward_property.{Value}
+import genesis_prime/shared/reward_property.{Value}
 import owned_test
 
 pub fn hybrid_tier_1_gives_four_bag_slots_and_two_bank_slots_test() -> Nil {

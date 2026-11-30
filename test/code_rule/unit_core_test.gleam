@@ -137,7 +137,9 @@ pub fn the_unit_never_asks_test() -> Nil {
     string.split(source.read("test/code_rule/levels.txt"), "\n")
     |> list.filter_map(fn(row) {
       case string.split(row, " ") {
-        [module, "unit"] -> Ok(module)
+        // The connection's vocabulary names the connection's asks, which it defines;
+        // the unit's own modules import it only for the tells it holds.
+        [module, "unit"] if module != "genesis_prime/unit/exchange" -> Ok(module)
         _ -> Error(Nil)
       }
     })

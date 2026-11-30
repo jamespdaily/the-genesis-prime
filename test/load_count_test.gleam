@@ -34,9 +34,6 @@ import game_connection_support as connection_support
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/cast/frame as cast_frame
 import genesis_prime/game/start_place
-import genesis_prime/link/exchange.{
-  type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,
-}
 import genesis_prime/load_deadline.{type Closure, type Deadline, Deadline}
 import genesis_prime/load_judged.{type Judged, Judged, Respawns}
 import genesis_prime/load_move_delay.{Probed}
@@ -59,13 +56,16 @@ import genesis_prime/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/message/unit_health.{UnitHealth}
 import genesis_prime/message/unit_movement.{UnitMovement}
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/shared/creature_unit
 import genesis_prime/shared/player_unit
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/telegraph_entries
 import genesis_prime/shared/unit_news.{PeerNews, Removed}
 import genesis_prime/table/id.{Spell4BaseId}
-import genesis_prime/world_map/creature_unit
+import genesis_prime/unit/exchange.{
+  type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,
+}
 import genesis_prime/world_map/generation
 import gleam/bool
 import gleam/dict

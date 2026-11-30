@@ -18,6 +18,8 @@ import genesis_prime/shared/forced_move
 import genesis_prime/shared/kill_credit.{type Credit}
 import genesis_prime/shared/loadout.{type Loadout}
 import genesis_prime/shared/player_change.{type PlayerChange}
+import genesis_prime/shared/spawn
+import genesis_prime/shared/static_object
 import genesis_prime/shared/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
   type PlayerStrike, type Tell as StrikeTell,
@@ -30,9 +32,7 @@ import genesis_prime/step.{type ConnectionId, type RingMember}
 import genesis_prime/store.{type Character}
 import genesis_prime/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_id.{type SpawnId}
-import genesis_prime/world_map/static_object
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
@@ -125,7 +125,7 @@ pub type Message {
   /// as the member of the address's group (`step.Register`) and watches it. `alive` is False for a player that
   /// enters dead (its saved health is 0, genesis_prime/game/player_life `entering`),
   /// True otherwise and for the Holocrypt's join. `hidden` is the visibility
-  /// prerequisites of the world that fail for the player (genesis_prime/game/visibility
+  /// prerequisites of the world that fail for the player (genesis_prime/shared/visibility
   /// `hidden_at_entry`): the map shows it no static object and no creature whose
   /// visibility prerequisite is in it, from the join on. An ask, answered `Joined`.
   Join(
@@ -169,7 +169,7 @@ pub type Message {
   LifeChanged(unit: UnitAddress, alive: Bool)
   /// The visibility prerequisites that fail for the connection's player are now
   /// `hidden`, as its connection's end-of-step check found
-  /// (genesis_prime/game/visibility `hidden`). A tell, sent only when the set
+  /// (genesis_prime/shared/visibility `hidden`). A tell, sent only when the set
   /// changed. The map shows the player each unit whose prerequisite left the set
   /// and hides each unit whose prerequisite entered it, within the player's sight:
   /// a shown static object is `ObjectsSeen`, a hidden one `ObjectsUnseen`; a shown
@@ -282,7 +282,7 @@ pub type NotSummoned {
   /// The connection has no player in this run of the map (it left, or it never
   /// joined), so there is no place to stand the creature at.
   NoPlayerHere
-  /// The creature does not pass a spawn's checks (genesis_prime/world_map/spawn
+  /// The creature does not pass a spawn's checks (genesis_prime/shared/spawn
   /// `summoned`).
   CreatureRefused(refusal: spawn.SummonRefusal)
   /// The creature was made a run-only spawn and its start failed, as the creature
@@ -377,7 +377,7 @@ pub type Notice {
   /// join, whether or not the viewer took the unit's snapshot of that generation. The
   /// connection finishes the unit's casts, writes its 0x355 if its client shows it, ends
   /// the sources the unit's sight ended, and remembers that generation as the last that
-  /// ended, so a late move of it is dropped (genesis_prime/game/move_stamp).
+  /// ended, so a late move of it is dropped (genesis_prime/shared/move_stamp).
   PlayerUnseen(unit_id: Int, generation: Generation)
   /// The unit `unit_id` has no owner any more, since its connection or its
   /// creature ended, which sends nothing as it ends. It goes to every player in
@@ -388,7 +388,7 @@ pub type Notice {
   /// The player sees these static objects now, each as its 0x262 under the unit
   /// id the map gave its spawn for the run, with the spawn's id, in spawn order:
   /// the connection writes each one its client does not show
-  /// (genesis_prime/world_map/static_object).
+  /// (genesis_prime/shared/static_object).
   ObjectsSeen(units: List(#(SpawnId, static_object.Created)))
   /// The player no longer sees the static objects of these unit ids: the
   /// connection writes a 0x355 for each one its client shows.

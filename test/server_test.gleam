@@ -20,11 +20,12 @@
 
 import ask_support
 import driven_time
-import genesis_prime/link/exchange.{AskMap, TellChat, TellMoved}
+import genesis_prime/connection/exchange.{AskGame} as _
 import genesis_prime/map/message as map_message
 import genesis_prime/server
 import genesis_prime/service
 import genesis_prime/shared/chat_tell
+import genesis_prime/unit/exchange.{AskMap, TellChat, TellMoved}
 import genesis_prime/world_map/map_id.{MapId}
 import genesis_prime/world_map/registry as world_map_registry
 import gleam/erlang/process
@@ -184,7 +185,7 @@ pub fn a_move_is_told_to_the_run_as_moved_and_any_other_request_is_an_error_sent
   let run = process.new_subject()
   let unit = map_support.address(number: 7)
   let place = place_support.live_character_place()
-  server.tell_the_run(run, TellMoved(unit:, place:, seq: 4))
+  server.tell_the_run(run, AskGame(TellMoved(unit:, place:, seq: 4)))
   assert process.receive(run, 0)
     == Ok(service.TellCall(map_message.Moved(unit:, place:, seq: 4)))
     as "a move reaches the run as the map's own Moved, told with no reply"
@@ -192,17 +193,20 @@ pub fn a_move_is_told_to_the_run_as_moved_and_any_other_request_is_an_error_sent
   let capture = log_capture.start(from: process.self(), into: logged)
   server.tell_the_run(
     run,
-    AskMap(
+    AskGame(AskMap(
       map: MapId(world_id: 3460, instance: 0),
       message: map_message.Leave(unit:),
-    ),
+    )),
   )
   let assert #("error", _text) =
     open_wait.received(
       from: logged,
       what: "the error line for a tell that is an ask",
     )
-  server.tell_the_run(run, TellChat(tell: chat_tell.NotHeard(whisper: 1)))
+  server.tell_the_run(
+    run,
+    AskGame(TellChat(tell: chat_tell.NotHeard(whisper: 1))),
+  )
   let assert #("error", _text) =
     open_wait.received(
       from: logged,

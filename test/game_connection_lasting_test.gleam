@@ -7,9 +7,9 @@
 import cast_support
 import connection_rule_support as support
 import game_connection_support
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/link/exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/combat_result
 import genesis_prime/message/damage_type
@@ -26,6 +26,7 @@ import genesis_prime/shared/unit_news.{
 }
 import genesis_prime/step.{OwnEvent}
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/exchange
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/generation
 import gleam/list
@@ -608,7 +609,11 @@ pub fn a_change_told_by_the_step_before_a_step_that_asks_is_told_once_test() -> 
       answered: game_connection_support.answer(
         state: summoning,
         taken: summon,
-        outcome: step.Answer(exchange.FromMap(map_message.Summoned(unit_id: 9))),
+        outcome: step.Answer(
+          connection_exchange.FromGame(
+            exchange.FromMap(map_message.Summoned(unit_id: 9)),
+          ),
+        ),
       ),
       arrived: [
         fn(state) { game_connection_support.feed(state, beast_removed()) },

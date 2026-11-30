@@ -1,5 +1,5 @@
 //// What a creature brings to a fight, worked out when the content loads
-//// (genesis_prime/world_map/spawn) from its tables: whom it fights on sight, its attack and
+//// (genesis_prime/shared/spawn) from its tables: whom it fights on sight, its attack and
 //// specials, its interrupt armor and its defence. The creature's life and fight rules
 //// (genesis_prime/world_map/creature_life, creature_fight) read these types.
 
@@ -27,7 +27,7 @@ pub type Hostile {
 }
 
 /// A creature's own attack, worked out when the content loads
-/// (genesis_prime/world_map/spawn) from its kind's spell
+/// (genesis_prime/shared/spawn) from its kind's spell
 /// (genesis_prime/shared/creature_kind): the Spell4 it casts; the offence each
 /// cast strikes with, whose blow is the damage effect its difficulty chooses by the
 /// effect's caster prerequisite (`0x14049eeb0`: 184741 for difficulty 6 or less,
@@ -139,7 +139,7 @@ pub type InterruptArmor {
 }
 
 /// What a creature brings to a fight, worked out when the content loads
-/// (genesis_prime/world_map/spawn): the hit radius of its display
+/// (genesis_prime/shared/spawn): the hit radius of its display
 /// (Creature2DisplayInfo.hitRadius), whom it may be attacked by, whom it fights on
 /// sight, its defence, its own attack, the auto-attacks it strikes with after it in turn,
 /// its specials and its Interrupt Armor. `fights` is False for a creature that takes no part in

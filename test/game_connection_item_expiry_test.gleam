@@ -1,5 +1,5 @@
 //// The game connection's timer for the moment a held item runs out
-//// (`genesis_prime/game/character_rule`, `genesis_prime/game/item_expiry`): one timer,
+//// (`genesis_prime/game/character_rule`, `genesis_prime/shared/item_expiry`): one timer,
 //// set for the earliest moment of the items held, moved by every change of them, and on its
 //// firing the earliest item that is due is deleted as the player's own delete is, with
 //// the reason Expired. Expected values come from these places.
@@ -15,7 +15,7 @@
 //// - The server's own choices, marked as guesses in the rules: a stack keeps the earlier moment
 ////   of what was put in it; an item bought back keeps the moment it had when it was sold (the
 ////   countdown does not stop on the buyback list); a refused removal tries again after
-////   `movement.save_period_ms`.
+////   `place_save.save_period_ms`.
 //// - Failure table, `item_expiry`'s rows: a firing with nothing due starts the timer again; a
 ////   store that cannot answer an expiry ends the connection with reason 8.
 
@@ -25,13 +25,12 @@ import fixture_tables
 import game_connection_dev_command_support as dev_support
 import game_connection_support
 import genesis_prime/account_session.{Claimed}
+import genesis_prime/connection/exchange.{
+  AskStore, FromGame, FromSessions, FromStore,
+} as _
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings} as connection_state
-import genesis_prime/game/movement
-import genesis_prime/link/exchange.{
-  type Request, AskStore, FromMap, FromSessions, FromStore,
-}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/item_delete
@@ -39,6 +38,7 @@ import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/item_removed
 import genesis_prime/message/item_split.{ItemSplit}
 import genesis_prime/message/vendor_buyback.{VendorBuyback}
+import genesis_prime/shared/place_save
 import genesis_prime/step.{type ConnectionStep, type Outcome, NoAnswerInTime}
 import genesis_prime/store.{
   type HeldItem, DeleteItem, ForItems, Items, ItemsNotSaved, ItemsSaved,
@@ -47,6 +47,7 @@ import genesis_prime/store.{
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/item2
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -532,7 +533,7 @@ pub fn a_refused_expiry_keeps_the_item_and_tries_again_later_test() -> Nil {
     })
       as { why <> ": the refusal is logged" }
     assert item_expiry_support.timers(taken: answered)
-      == [#("start", movement.save_period_ms)]
+      == [#("start", place_save.save_period_ms)]
       as {
         why
         <> ": the timer starts again after the save period, so a refusal cannot spin"
@@ -542,7 +543,7 @@ pub fn a_refused_expiry_keeps_the_item_and_tries_again_later_test() -> Nil {
       item_expiry_support.fired_at(
         state:,
         timer: item_expiry_support.timer,
-        after_ms: 30_000 + movement.save_period_ms,
+        after_ms: 30_000 + place_save.save_period_ms,
       )
     assert item_expiry_support.deleted_by(taken: again).item_guid == 101
       as { why <> ": the item is asked for again" }
@@ -655,7 +656,7 @@ pub fn leaving_cancels_the_timer_and_saves_no_item_time_test() -> Nil {
     item_expiry_support.answered_at(
       state: left_state,
       taken: left,
-      outcome: step.Answer(FromMap(map_message.Left)),
+      outcome: step.Answer(FromGame(FromMap(map_message.Left))),
       after_ms: 13_000,
     )
   assert list.contains(

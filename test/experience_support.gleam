@@ -3,8 +3,8 @@
 //// expected values are in the tests, each from the client's rows.
 
 import game_connection_support as support
+import genesis_prime/connection/exchange.{AskStore, FromGame} as _
 import genesis_prime/game/connection as game_connection
-import genesis_prime/link/exchange.{type Request, AskStore, FromMap, SentByKill}
 import genesis_prime/map/message.{Left}
 import genesis_prime/message/experience_gained.{type ExperienceGained}
 import genesis_prime/message/unit_stat_change
@@ -14,6 +14,7 @@ import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/step.{type ConnectionStep}
 import genesis_prime/store
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/unit/exchange.{type Request, FromMap, SentByKill}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/list
 import gleam/option.{type Option}
@@ -93,7 +94,11 @@ pub fn camped(
   let #(state, taken) =
     support.answer(state:, taken:, outcome: support.place_saved())
   let #(state, _) =
-    support.answer(state:, taken:, outcome: step.Answer(FromMap(Left)))
+    support.answer(
+      state:,
+      taken:,
+      outcome: step.Answer(FromGame(FromMap(Left))),
+    )
   #(state, experience, level)
 }
 

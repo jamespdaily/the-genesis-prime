@@ -11,14 +11,15 @@
 ////   told once per change, so a step of a move that changes nothing tells nothing.
 
 import game_connection_support as support
+import genesis_prime/connection/exchange.{AskGame} as _
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
-import genesis_prime/link/exchange.{TellVisibilityChanged}
 import genesis_prime/message/item_delete
 import genesis_prime/message/item_place
 import genesis_prime/step.{type ConnectionStep, OwnEffect}
 import genesis_prime/store.{Character}
 import genesis_prime/table/id.{ClassId, PrerequisiteId}
+import genesis_prime/unit/exchange.{TellVisibilityChanged}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -50,8 +51,10 @@ fn visibility_told(
 ) -> List(List(Int)) {
   list.filter_map(support.told_the_map(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: TellVisibilityChanged(hidden:, ..), ..)) ->
-        Ok(numbers(hidden:))
+      OwnEffect(step.Tell(
+        request: AskGame(TellVisibilityChanged(hidden:, ..)),
+        ..,
+      )) -> Ok(numbers(hidden:))
       OwnEffect(_)
       | step.Watch(..)
       | step.Unwatch(..)

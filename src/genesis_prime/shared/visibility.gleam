@@ -16,7 +16,7 @@
 ////   128 (`Creature2.prerequisiteIdVisibility`), so the server decides.
 //// - **At entry** the connection holds no cast and no unit yet, so the subject is the
 ////   player as the character and its place give it, with the quest log, the health it
-////   enters at and no casts (`cast_gate.entering_subject`); every started spawn's
+////   enters at and no casts (`prerequisite.entering_subject`); every started spawn's
 ////   visibility prerequisite of the world reads only the faction, the quest log and
 ////   the casts on the player. It holds no checker, so a condition on the player's
 ////   items, ability book or world difficulty is not read there, and the first
@@ -25,7 +25,6 @@
 ////   (`cast_tick.subject_of`), with the checker: the items, the ability book and the
 ////   world difficulty.
 
-import genesis_prime/game/cast/gate as cast_gate
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/shared/prerequisite.{type Prerequisite, type Subject}
 import genesis_prime/shared/quest_view.{type QuestView}
@@ -78,7 +77,7 @@ pub fn hidden_at_entry(
       level: character.level,
     )
   let subject =
-    cast_gate.entering_subject(
+    prerequisite.entering_subject(
       player:,
       factions: prerequisite.Factions(
         current: character.faction_id,

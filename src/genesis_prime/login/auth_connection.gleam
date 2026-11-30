@@ -55,13 +55,13 @@ import genesis_prime/client_connection.{
 import genesis_prime/connection/cipher
 import genesis_prime/connection/client_refusal
 import genesis_prime/connection/encrypted_frame.{AuthWrapper}
+import genesis_prime/connection/exchange.{
+  type Answer, type Handled, type Request, AskHandOff, Asking, Continue, Done,
+  FromGame, FromHandOff, FromSessions, FromStore,
+}
 import genesis_prime/connection/frame.{type Frame, type FrameError, Frame}
 import genesis_prime/connection/hello
 import genesis_prime/hand_off.{type Holder, GameToken, Put, SessionKey, Take}
-import genesis_prime/link/exchange.{
-  type Answer, type Request, AskHandOff, Asking, Continue, Done, FromHandOff,
-  FromMap, FromSessions, FromStore,
-}
 import genesis_prime/login/guid.{type Guid}
 import genesis_prime/message/bit_stream.{type Endpoint}
 import genesis_prime/message/game_server_handoff.{GameServerHandoff}
@@ -174,7 +174,7 @@ pub fn longest_wait_ms(ask_deadline_ms ask_deadline_ms: Int) -> Int {
 /// The rule as its connection shell runs it.
 pub fn rule(
   settings: Settings,
-) -> ConnectionRule(Settings, State, Request, Nil, Answer) {
+) -> ConnectionRule(Settings, State, Request(ask), Nil, Answer(answer)) {
   Rule(name: rule_name, settings:, new:, step:)
 }
 
@@ -186,8 +186,8 @@ pub fn new(settings: Settings) -> State {
 /// One input in, the new state and what the shell must do out.
 pub fn step(
   state state: State,
-  input input: ConnectionInput(Nil, Answer),
-) -> #(State, ConnectionStep(Request)) {
+  input input: ConnectionInput(Nil, Answer(answer)),
+) -> #(State, ConnectionStep(Request(ask))) {
   case state {
     NotAccepted(settings:) ->
       case
@@ -230,8 +230,8 @@ pub fn step(
 fn connected(
   session session: Session,
   now now: Now,
-  event event: Event(ConnectionEvent(Nil, Answer)),
-) -> #(State, ConnectionStep(Request)) {
+  event event: Event(ConnectionEvent(Nil, Answer(answer))),
+) -> #(State, ConnectionStep(Request(ask))) {
   case
     client_connection.hear(event, about: about_of(session), stopping: fn() {
       []
@@ -287,7 +287,9 @@ fn wrapped(inner: Frame) -> BitArray {
 }
 
 /// How the rule takes the client's frames, at the time of an input.
-fn flow(now: Now) -> client_connection.Flow(Session, Frame, FrameError, State) {
+fn flow(
+  now: Now,
+) -> client_connection.Flow(Session, Frame, FrameError, State, ask) {
   client_connection.Flow(
     pending: fn(session: Session) { session.pending },
     take: frame.take,
@@ -317,7 +319,7 @@ fn handle(
   session session: Session,
   now now: Now,
   frame whole: Frame,
-) -> exchange.Handled(Session) {
+) -> Handled(Session, ask) {
   case
     client_connection.open(
       session:,
@@ -369,7 +371,7 @@ pub fn taken_message_ids() -> List(Int) {
 
 /// A whole frame of a message the rule does not take: logged, and the
 /// connection goes on.
-fn unhandled(session: Session, message_id: Int) -> exchange.Handled(Session) {
+fn unhandled(session: Session, message_id: Int) -> Handled(Session, ask) {
   client_connection.unhandled(
     session:,
     about: about_of(session),
@@ -387,7 +389,7 @@ fn login_requested(
   session session: Session,
   now now: Now,
   request request: login_request.LoginRequest,
-) -> exchange.Handled(Session) {
+) -> Handled(Session, ask) {
   case session.status {
     AwaitingLoginRequest ->
       case request.build == build {
@@ -425,8 +427,8 @@ fn login_requested(
 fn ask(
   session session: Session,
   now now: Now,
-  request request: Request,
-) -> exchange.Handled(Session) {
+  request request: Request(ask),
+) -> Handled(Session, ask) {
   let #(link, made) =
     client_connection.ask(
       session.link,
@@ -442,8 +444,8 @@ fn ask(
 fn refuse(
   session session: Session,
   reason reason: Int,
-  before before: List(Effect(ConnectionEffect(Request))),
-) -> exchange.Handled(Session) {
+  before before: List(Effect(ConnectionEffect(Request(ask)))),
+) -> Handled(Session, ask) {
   let body =
     bit_stream.must(
       LoginRefused(reason:, value: 0, suspension_duration: 0),
@@ -463,7 +465,7 @@ fn refuse(
 fn timed_out(
   session session: Session,
   what what: String,
-) -> exchange.Handled(Session) {
+) -> Handled(Session, ask) {
   refuse(session:, reason: reason_service_timeout, before: [
     log(
       session:,
@@ -475,7 +477,7 @@ fn timed_out(
 
 /// The client broke the protocol: an error log line and the end of the
 /// connection.
-fn end_for(session: Session, text: String) -> exchange.Handled(Session) {
+fn end_for(session: Session, text: String) -> Handled(Session, ask) {
   client_connection.end_for(session:, about: about_of(session), text:)
 }
 
@@ -483,8 +485,8 @@ fn end_for(session: Session, text: String) -> exchange.Handled(Session) {
 fn answered(
   session session: Session,
   now now: Now,
-  outcome outcome: Outcome(Answer),
-) -> exchange.Handled(Session) {
+  outcome outcome: Outcome(Answer(answer)),
+) -> Handled(Session, ask) {
   case session.status {
     TakingToken(user_id:) -> taken(session:, now:, user_id:, outcome:)
     KeepingSessionKey(holder:, session_key:) ->
@@ -500,8 +502,8 @@ fn taken(
   session session: Session,
   now now: Now,
   user_id user_id: Guid,
-  outcome outcome: Outcome(Answer),
-) -> exchange.Handled(Session) {
+  outcome outcome: Outcome(Answer(answer)),
+) -> Handled(Session, ask) {
   case outcome {
     step.Answer(FromHandOff(hand_off.Taken(holder:))) ->
       case holder.game_account_id == user_id {
@@ -532,7 +534,7 @@ fn taken(
     | step.Answer(FromHandOff(hand_off.AlreadyHeld))
     | step.Answer(FromStore(..))
     | step.Answer(FromSessions(..))
-    | step.Answer(FromMap(..)) ->
+    | step.Answer(FromGame(..)) ->
       end_for(session, "the hand-off's answer is none a Take gets")
     step.NotRunning
     | step.NoAnswerInTime
@@ -550,8 +552,8 @@ fn kept(
   session session: Session,
   holder holder: Holder,
   session_key session_key: Guid,
-  outcome outcome: Outcome(Answer),
-) -> exchange.Handled(Session) {
+  outcome outcome: Outcome(Answer(answer)),
+) -> Handled(Session, ask) {
   case outcome {
     step.Answer(FromHandOff(hand_off.Kept)) ->
       handed_off(session:, holder:, session_key:)
@@ -561,7 +563,7 @@ fn kept(
     | step.Answer(FromHandOff(hand_off.NoHolder))
     | step.Answer(FromStore(..))
     | step.Answer(FromSessions(..))
-    | step.Answer(FromMap(..)) ->
+    | step.Answer(FromGame(..)) ->
       end_for(session, "the hand-off's answer is none a Put gets")
     step.NotRunning
     | step.NoAnswerInTime
@@ -581,7 +583,7 @@ fn handed_off(
   session session: Session,
   holder holder: Holder,
   session_key session_key: Guid,
-) -> exchange.Handled(Session) {
+) -> Handled(Session, ask) {
   let realm = session.settings.realm
   let store.AccountId(account_id) = holder.account_id
   let accepted =
@@ -632,7 +634,7 @@ fn log(
   session session: Session,
   level level: step.LogLevel,
   text text: String,
-) -> Effect(ConnectionEffect(Request)) {
+) -> Effect(ConnectionEffect(Request(ask))) {
   client_connection.log(about: about_of(session), level:, text:)
 }
 

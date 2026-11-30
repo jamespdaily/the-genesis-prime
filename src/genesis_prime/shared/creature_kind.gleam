@@ -41,7 +41,7 @@
 ////   unit's difficulty (`0x14049eeb0`); a spell with any other type would apply both
 ////   effects or neither, so the load refuses it.
 //// - **The cast time** is the attack spell's own (`Spell4.castTime`, in milliseconds), read
-////   with the creature's attack when a spawn starts (genesis_prime/world_map/spawn): 0 is an
+////   with the creature's attack when a spawn starts (genesis_prime/shared/spawn): 0 is an
 ////   attack that strikes at once, as every creature's did, and above 0 the creature charges
 ////   (genesis_prime/world_map/creature_fight).
 //// - **The cast prerequisite** (`Spell4.prerequisiteIdCasterCast`) is answered for one

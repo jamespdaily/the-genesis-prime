@@ -100,8 +100,11 @@
 ////   that each give their connections `connection_shutdown_ms`.
 
 import genesis_prime/account_session
-import genesis_prime/client_connection
 import genesis_prime/connection/closer
+import genesis_prime/connection/exchange.{
+  AskGame, AskHandOff, AskSessions, AskStore, FromGame, FromHandOff,
+  FromSessions, FromStore,
+} as _
 import genesis_prime/connection/listener.{Listener}
 import genesis_prime/connection/registry.{type Registry}
 import genesis_prime/connection/script.{type Players, type Scripts}
@@ -110,16 +113,9 @@ import genesis_prime/content/creature_kind as content_creature_kind
 import genesis_prime/content/game_number as content_game_number
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/connection as game_connection
+import genesis_prime/game/tell_route
 import genesis_prime/group_registry.{type Scope}
 import genesis_prime/hand_off
-import genesis_prime/link/exchange.{
-  type Answer, type Message, type Request, AskHandOff, AskMap, AskMapRun,
-  AskSessions, AskStore, ForUnit, FromHandOff, FromMap, FromSessions, FromStore,
-  SentByChat, SentByFoe, SentByKill, SentByLine, SentByMap, SentByPeer,
-  SentByPlayer, SentBySessions, SentByTarget, TellBroadcast, TellChat,
-  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
-  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
-}
 import genesis_prime/login/auth_connection
 import genesis_prime/login/sts_connection
 import genesis_prime/map/message as map_message
@@ -129,11 +125,19 @@ import genesis_prime/service.{
 import genesis_prime/service/shell as service_shell
 import genesis_prime/shared/creature_kind
 import genesis_prime/shared/creature_spawn
+import genesis_prime/shared/spawn
 import genesis_prime/step.{type ConnectionRule, LogError}
 import genesis_prime/step/runtime
 import genesis_prime/step/watch
 import genesis_prime/store/worker.{type Job}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/exchange.{
+  type Answer, type Message, type Request, AskMap, AskMapRun, ForUnit, FromMap,
+  SentByChat, SentByFoe, SentByKill, SentByLine, SentByMap, SentByPeer,
+  SentByPlayer, SentBySessions, SentByTarget, TellBroadcast, TellChat,
+  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
+  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
+}
 import genesis_prime/wire_recording/recorder.{type WireRecorder}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry.{type CreatureRegistry}
@@ -141,7 +145,6 @@ import genesis_prime/world_map/creature_supervisor
 import genesis_prime/world_map/map
 import genesis_prime/world_map/map_id.{type MapId}
 import genesis_prime/world_map/registry as world_map_registry
-import genesis_prime/world_map/spawn
 import genesis_prime/world_map/spawn_source
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
@@ -360,35 +363,35 @@ fn directory(settings: Settings) -> Directory {
         service.call(sessions, message, fn(answer) {
           reply(FromSessions(answer))
         })
-      AskMap(map:, message:) ->
+      AskGame(AskMap(map:, message:)) ->
         world_map_registry.find_or_start(maps_name, map, deadline_ms)
         |> result.try(fn(found) {
           service.call_subject(found.subject, message, fn(answer) {
-            reply(FromMap(answer))
+            reply(FromGame(FromMap(answer)))
           })
         })
-      AskMapRun(map:, incarnation:, message:) ->
+      AskGame(AskMapRun(map:, incarnation:, message:)) ->
         world_map_registry.ask_run(
           maps: maps_name,
           map:,
           incarnation:,
           message:,
           deadline_ms:,
-          reply: fn(answer) { reply(FromMap(answer)) },
+          reply: fn(answer) { reply(FromGame(FromMap(answer))) },
         )
-      TellMoved(..)
-      | TellReady(..)
-      | TellStealthChanged(..)
-      | TellLifeChanged(..)
-      | TellVisibilityChanged(..)
-      | TellReleased(..)
-      | TellMove(..)
-      | TellChat(..)
-      | TellCreature(..)
-      | TellBroadcast(..)
-      | TellSnapshot(..)
-      | TellLanding(..)
-      | TellSay(..) -> Error(Nil)
+      AskGame(TellMoved(..))
+      | AskGame(TellReady(..))
+      | AskGame(TellStealthChanged(..))
+      | AskGame(TellLifeChanged(..))
+      | AskGame(TellVisibilityChanged(..))
+      | AskGame(TellReleased(..))
+      | AskGame(TellMove(..))
+      | AskGame(TellChat(..))
+      | AskGame(TellCreature(..))
+      | AskGame(TellBroadcast(..))
+      | AskGame(TellSnapshot(..))
+      | AskGame(TellLanding(..))
+      | AskGame(TellSay(..)) -> Error(Nil)
     }
   }
 }
@@ -487,24 +490,24 @@ fn connection_locate(
 /// logged as an error, and nothing is sent.
 fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
   case request {
-    TellChat(tell:) -> registry.deliver_to(pid, SentByChat(tell:))
-    TellMoved(..)
-    | TellReady(..)
-    | TellStealthChanged(..)
-    | TellLifeChanged(..)
-    | TellVisibilityChanged(..)
-    | TellReleased(..)
-    | TellMove(..)
-    | TellCreature(..)
-    | TellBroadcast(..)
-    | TellSnapshot(..)
-    | TellLanding(..)
-    | TellSay(..)
+    AskGame(TellChat(tell:)) -> registry.deliver_to(pid, SentByChat(tell:))
+    AskGame(TellMoved(..))
+    | AskGame(TellReady(..))
+    | AskGame(TellStealthChanged(..))
+    | AskGame(TellLifeChanged(..))
+    | AskGame(TellVisibilityChanged(..))
+    | AskGame(TellReleased(..))
+    | AskGame(TellMove(..))
+    | AskGame(TellCreature(..))
+    | AskGame(TellBroadcast(..))
+    | AskGame(TellSnapshot(..))
+    | AskGame(TellLanding(..))
+    | AskGame(TellSay(..))
     | AskStore(..)
     | AskHandOff(..)
     | AskSessions(..)
-    | AskMap(..)
-    | AskMapRun(..) ->
+    | AskGame(AskMap(..))
+    | AskGame(AskMapRun(..)) ->
       runtime.log(
         LogError,
         "a rule told a connection by name something other than a chat tell",
@@ -520,7 +523,7 @@ pub fn tell_the_run(
   subject subject: Subject(Call(map_message.Message, map_message.Outgoing)),
   request request: Request,
 ) -> Nil {
-  case client_connection.told_to_the_map(request:) {
+  case tell_route.told_to_the_map(request:) {
     Ok(message) -> {
       let _sent = service.tell_subject(subject, message)
       Nil
@@ -558,7 +561,7 @@ pub fn tell_a_connection(
   to to: step.Address,
   request request: Request,
 ) -> Result(Nil, Nil) {
-  case client_connection.told_to_a_connection(to:, request:) {
+  case tell_route.told_to_a_connection(to:, request:) {
     Ok(message) -> send_to_a_connection(registry:, to:, message:)
     Error(Nil) -> {
       runtime.log(
@@ -739,7 +742,7 @@ pub fn relayed_message(
     map_message.Landed(landing:) ->
       ForUnit(
         address:,
-        sent: SentByPlayer(tell: client_connection.player_tell_of(landing:)),
+        sent: SentByPlayer(tell: tell_route.player_tell_of(landing:)),
       )
     map_message.Said(said:) -> ForUnit(address:, sent: SentByLine(said:))
     map_message.Tell(payload: map_message.Struck(answered:)) ->

@@ -23,10 +23,10 @@
 ////   a map and a reference to each file, never its bytes.
 
 import genesis_prime/content/refusal.{type Refusal, Refusal, RowId}
+import genesis_prime/shared/spawn.{type Row}
 import genesis_prime/table/loader/store.{type Key}
 import genesis_prime/table/world.{type World}
 import genesis_prime/terrain.{type Ground}
-import genesis_prime/world_map/spawn.{type Row}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

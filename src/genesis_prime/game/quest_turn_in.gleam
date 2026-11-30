@@ -89,7 +89,6 @@ import genesis_prime/game/equip_requirement.{Wearer}
 import genesis_prime/game/experience
 import genesis_prime/game/interaction
 import genesis_prime/game/inventory
-import genesis_prime/game/item_expiry
 import genesis_prime/game/quest
 import genesis_prime/game/quest_log.{type QuestLog}
 import genesis_prime/game/quest_reward_kind
@@ -99,6 +98,8 @@ import genesis_prime/game/vendor_trade.{type Effect, Log, Refuse, Send}
 import genesis_prime/gap
 import genesis_prime/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/shared/creature_quest
+import genesis_prime/shared/item_expiry
+import genesis_prime/shared/item_frame
 import genesis_prime/shared/item_property
 import genesis_prime/shared/quest_row
 import genesis_prime/shared/quest_view
@@ -1163,14 +1164,14 @@ pub fn answered(
         rewards: list.map(
           list.append(
             list.map(made, fn(stack) {
-              inventory.held_item_frame(
+              item_frame.held_item_frame(
                 item: stack,
                 now_unix_ms:,
                 reason: quest_reason,
               )
             }),
             list.map(grow, fn(growth) {
-              inventory.count_changed_frame(
+              item_frame.count_changed_frame(
                 guid: growth.item_guid,
                 count: growth.new_count,
                 reason: quest_reason,

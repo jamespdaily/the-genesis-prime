@@ -15,8 +15,8 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/game/ability_book
 import genesis_prime/game/spell_surge
+import genesis_prime/shared/ability_book
 import genesis_prime/shared/loadout
 import genesis_prime/shared/spell_plan.{type Spell}
 import genesis_prime/table/id.{ClassId, Spell4BaseId, Spell4Id}
