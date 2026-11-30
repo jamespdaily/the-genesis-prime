@@ -630,7 +630,8 @@ fn answered_holding(
   joined_state(state:, tables:, character:, place: join_place(), now:)
 }
 
-fn join_place() -> Place {
+/// The place the tests' map gives a joining character.
+pub fn join_place() -> Place {
   place_support.at(
     world_id: 3460,
     world_zone_id: 6009,
