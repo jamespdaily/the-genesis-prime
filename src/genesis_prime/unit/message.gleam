@@ -30,6 +30,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
+import genesis_prime/game/start_place.{type Place}
 import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/chat_tell.{type Said}
 import genesis_prime/shared/copy.{type Change, type Quests}
@@ -78,6 +79,10 @@ pub type CharacterMessage {
   /// sends it again after 100 ms (`departures`), the player dead or alive for an `Ordered` move,
   /// alive only for a `Landing`. A second one replaces the first.
   DepartureHeld(from: CharacterAddress, move: character_message.Move)
+  /// A development command placed the player at `place` in its world: the unit's current cast
+  /// stops as the client's 0x83c stops it, then the unit is placed (the placement's frames and
+  /// tells).
+  Place(from: CharacterAddress, place: Place)
   /// The map started the unit and the character built what the client is sent between the
   /// unit's first frames and its last: the unit takes `quests`, the quest copy the login
   /// settled, as its own value with no frame (the frames are in `block`), writes its burst with

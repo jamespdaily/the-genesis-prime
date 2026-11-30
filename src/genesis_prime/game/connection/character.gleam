@@ -924,6 +924,7 @@ fn link_told_of_entry(
     | unit_message.Leave(..), _
     | unit_message.Say(..), _
     | unit_message.Probe(..), _
+    | unit_message.Place(..), _
     | unit_message.DepartureHeld(..), _
     -> session
   }
@@ -953,6 +954,7 @@ fn unit_delivered(
     | unit_message.ReportNow(..)
     | unit_message.Release(..)
     | unit_message.Probe(..)
+    | unit_message.Place(..)
     | unit_message.DepartureHeld(..)
     | unit_message.Say(..) -> nested
   }
@@ -989,6 +991,7 @@ fn without_a_unit(
     | unit_message.Leave(..)
     | unit_message.Begin(..)
     | unit_message.Probe(..)
+    | unit_message.Place(..)
     | unit_message.DepartureHeld(..) ->
       panic as "the character sent the unit of the player in the world a message with no unit held"
   }

@@ -1,6 +1,7 @@
 genesis_prime root
 genesis_prime/account_session platform
 genesis_prime/application root
+genesis_prime/character/last_message character
 genesis_prime/character/message character
 genesis_prime/client_archive platform
 genesis_prime/client_connection platform

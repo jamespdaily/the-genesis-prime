@@ -3784,6 +3784,51 @@ pub fn a_second_firing_of_a_trigger_while_its_probe_is_out_sends_no_second_probe
     as "each probe has its own number"
 }
 
+pub fn each_development_command_is_probed_while_another_of_its_kind_is_out_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // A command is one decision of the player's: `!item 91747 1` and then `!item 12345 1`, or the
+  // same twice, give two items, as each did when it ran the moment it was typed
+  // (`dev_command.gleam`). Only the timer and the end of an input, which a probe already out
+  // answers for, wait for it.
+  let #(entered, rules) = a_player_with(quests: [])
+  let item = fn(item2_id, count) {
+    character_message.ItemGiven(
+      item2_id: Item2Id(item2_id),
+      count:,
+      logged_as: "dev command",
+    )
+  }
+  let rows = [
+    #("another item", item(91_747, 1), item(12_345, 1)),
+    #("the same item again", item(91_747, 1), item(91_747, 1)),
+    #(
+      "another quest",
+      character_message.QuestFinished(quest_id: 5972),
+      character_message.QuestFinished(quest_id: 5973),
+    ),
+    #(
+      "the same quest again",
+      character_message.QuestFinished(quest_id: 5972),
+      character_message.QuestFinished(quest_id: 5972),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(reason, first, second) = row
+    let #(once, _) =
+      steps(state: entered.character, rules:, messages: [
+        character_message.Fired(trigger: first),
+      ])
+    let #(twice, outs) =
+      steps(state: once, rules:, messages: [
+        character_message.Fired(trigger: second),
+      ])
+    let assert [ToUnit(unit_message.Probe(..))] = outs
+      as { reason <> ": the second command is probed" }
+    assert list.map(twice.probing, fn(each) { each.trigger }) == [first, second]
+      as { reason <> ": both commands wait for their facts" }
+  })
+}
+
 pub fn a_faced_from_an_old_unit_or_for_no_probe_is_dropped_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(entered, rules) = a_player_with(quests: [])

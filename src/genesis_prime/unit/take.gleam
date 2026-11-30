@@ -266,6 +266,8 @@ fn from_character(
       })
     unit_message.Begin(from:, block:, quests:) ->
       entry.begin_with(state:, from:, block:, quests:, rules:, now:)
+    unit_message.Place(from:, place: _) ->
+      attached(state:, from:, then: fn() { dropped(state:) })
     unit_message.Probe(from:, probe:) ->
       attached(state:, from:, then: fn() {
         case state.stage {

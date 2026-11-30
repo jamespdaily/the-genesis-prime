@@ -15,8 +15,11 @@
 ////   address number:64>>` (Design 6.5; genesis_prime/random `sub_seed`).
 
 import character_tables
+import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
+import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/leave as connection_leave
+import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/unit_host
 import genesis_prime/game/copies
 import genesis_prime/game/intent/unit as intent_unit
@@ -27,6 +30,7 @@ import genesis_prime/game/world_entry
 import genesis_prime/message/camp_finished.{CampFinished}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/random
+import genesis_prime/shared/after_save
 import genesis_prime/shared/character_address.{CharacterAddress}
 import genesis_prime/shared/copy
 import genesis_prime/shared/creature_combat
@@ -388,6 +392,27 @@ pub fn a_departure_held_by_the_character_is_kept_whole_and_resent_unchanged_afte
   assert outs == [sends(alive, landing)]
     as "a departure of a player still alive is sent again unchanged"
   assert sent.held_move == None
+  // The health a landing carries is the one at the resend, as `departures.leaving` reads it when
+  // it first fires; an administrative move keeps the saved health it was made with.
+  let later =
+    unit_state.State(
+      ..kept,
+      life: unit_take_support.life_entering(saved: Some(500)),
+    )
+  let #(_, outs) = fired(later)
+  assert outs
+    == [
+      sends(
+        alive,
+        character_message.Move(
+          ..landing,
+          health: Some(player_life.saved_health(life: later.life)),
+        ),
+      ),
+    ]
+    as "a landing bounced at 736 is sent again with the health the player has when it is sent"
+  assert player_life.saved_health(life: later.life) == 500
+    as "the player's health changed between the bounce and the resend"
   // A departure of a player dead by then is dropped, as `departures.leaving` drops it.
   let #(_, outs) =
     fired(unit_state.State(..kept, life: player_life_support.dead()))
@@ -447,11 +472,8 @@ fn cleanup_of(unit unit: unit_state.State) -> List(Out) {
 
 fn is_terminal(out out: Out) -> Bool {
   case out {
-    out.ToCharacter(character_message.UnitEnded(..))
-    | out.ToCharacter(character_message.MapEnded(..))
-    | out.ToCharacter(character_message.UnitFailed(..)) -> True
-    out.ToCharacter(..)
-    | out.Write(..)
+    out.ToCharacter(message) -> last_message.from_unit(message:) != Error(Nil)
+    out.Write(..)
     | out.TellMap(..)
     | out.TellMove(..)
     | out.StartTimer(..)
@@ -769,6 +791,192 @@ pub fn the_units_terminal_message_gives_the_counters_the_next_stay_goes_on_from_
       as "the final report the message carries counts: the next unit numbers above it"
     assert carried.unrelayed_logged == set.from_list(logged) as reason
     assert carried.moving == moving as reason
+  })
+}
+
+// ---- the steps the character's messages start in the unit ----
+
+pub fn a_begin_starts_the_standing_spells_in_its_own_step_after_the_burst_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The burst, then the standing spells the cast rule starts on the begun unit
+  // (`cast.standing_changed`), in one step: the host adds none after it. The Engineer's
+  // passive (Spell4 45000, `Class.spell4IdInnateAbilityPassive00`) is a standing spell every
+  // entry starts.
+  let rules = unit_take_support.the_rules()
+  let now = world_entry_support.now()
+  let #(unit_start, placement) =
+    world_entry_support.start_inputs(class_id: 2, level: 1)
+  let assert Ok(entering) =
+    unit_entry.start(
+      start: UnitStart(..unit_start, arrival: start.ArrivesFromPlay),
+      placement:,
+      rules:,
+    )
+    as "the tables hold the level's rows"
+  let #(begun, burst) =
+    unit_entry.begin(
+      state: entering,
+      from: entering.character,
+      block: [],
+      rules:,
+      now:,
+    )
+  let #(standing_started, standing) =
+    connection_casting.standing_changed(entered: begun, rules:, now:)
+  assert standing != []
+    as "an Engineer has a standing spell to start at its begin"
+  let begin =
+    from_character(unit_message.Begin(
+      from: entering.character,
+      block: [],
+      quests: entering.copies.quests,
+    ))
+  let #(after, outs) = unit_take_support.take(state: entering, input: begin)
+  assert outs == list.append(burst, standing)
+    as "the standing spells follow the burst in the step of the Begin"
+  assert after == standing_started
+    as "and the unit holds the cast state they made"
+  // A Begin the unit drops starts nothing.
+  let #(again, outs) = unit_take_support.take(state: after, input: begin)
+  assert again == after as "a second Begin changes nothing"
+  assert list.all(outs, fn(each) {
+    case each {
+      out.Log(..) -> True
+      out.Write(..)
+      | out.TellMap(..)
+      | out.TellMove(..)
+      | out.StartTimer(..)
+      | out.CancelTimer(..)
+      | out.ToCharacter(..)
+      | out.End(..) -> False
+    }
+  })
+    as "and starts no standing spell again"
+}
+
+pub fn a_placement_the_character_asks_stops_the_cast_and_places_the_unit_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The cast the player has stopped as the client's 0x83c stops it
+  // (`casting.stopped_by_placement`), then the placement's frames and tells
+  // (`projector.placed_at`): one step of the unit, where a development command's `!go` placed
+  // the player from the host.
+  let rules = unit_take_support.the_rules()
+  let now = world_entry_support.now()
+  let unit = unit_take_support.entered()
+  let place = player_life_support.place()
+  let #(stopped, stop_outs) =
+    connection_casting.stopped_by_placement(entered: unit, rules:, now:)
+  let #(placed, place_outs) =
+    connection_projector.placed_at(entered: stopped, rules:, now:, place:)
+  assert place_outs != [] as "a placement writes its frames"
+  let #(after, outs) =
+    unit_take_support.take(
+      state: unit,
+      input: from_character(unit_message.Place(
+        from: unit_take_support.the_character(),
+        place:,
+      )),
+    )
+  assert outs == list.append(stop_outs, place_outs)
+    as "the cast stops, then the unit is placed"
+  assert after == placed
+  assert after.move_seq == unit.move_seq + 1
+    as "the placement is a move the client echoes"
+  // A placement from another character is dropped, and an ended unit takes none.
+  let other = CharacterAddress(play: 99_999)
+  let #(unchanged, outs) =
+    unit_take_support.take(
+      state: unit,
+      input: from_character(unit_message.Place(from: other, place:)),
+    )
+  assert unchanged == unit
+    as "a character the unit is not attached to places nothing"
+  assert list.all(outs, fn(each) {
+    case each {
+      out.Log(level: LogDebug, ..) -> True
+      out.Log(..)
+      | out.Write(..)
+      | out.TellMap(..)
+      | out.TellMove(..)
+      | out.StartTimer(..)
+      | out.CancelTimer(..)
+      | out.ToCharacter(..)
+      | out.End(..) -> False
+    }
+  })
+  let #(ended, _) =
+    unit_take_support.take(state: unit, input: unit_message.Left)
+  let #(after, outs) =
+    unit_take_support.take(
+      state: ended,
+      input: from_character(unit_message.Place(
+        from: unit_take_support.the_character(),
+        place:,
+      )),
+    )
+  assert after == ended as "an ended unit is not placed"
+  assert !list.any(outs, fn(each) {
+    case each {
+      out.Write(..) -> True
+      out.TellMap(..)
+      | out.TellMove(..)
+      | out.StartTimer(..)
+      | out.CancelTimer(..)
+      | out.Log(..)
+      | out.ToCharacter(..)
+      | out.End(..) -> False
+    }
+  })
+}
+
+pub fn a_units_last_message_is_decided_by_one_function_for_the_host_the_link_and_the_tests_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let unit = unit_take_support.entered().address
+  let report =
+    Report(revision: 1, place: player_life_support.place(), health: Some(1))
+  let carried = unit_state.carried(entered: unit_take_support.entered())
+  let rows = [
+    #(
+      "the unit ended",
+      character_message.UnitEnded(from: unit, carried:, report: Some(report)),
+      True,
+    ),
+    #("its map ended", character_message.MapEnded(from: unit, report:), True),
+    #(
+      "it failed",
+      character_message.UnitFailed(from: unit, text: "a fault", notice: None),
+      True,
+    ),
+    #("the host lost it", character_message.UnitLost(from: unit), True),
+    #(
+      "a report it answered",
+      character_message.Reported(from: unit, request: 1, report:),
+      False,
+    ),
+    #(
+      "its camp, which the unit goes on from",
+      character_message.Camped(from: unit, report:),
+      False,
+    ),
+    #(
+      "a copy it applied",
+      character_message.Applied(from: unit, kind: copy.BarsKind, revision: 2),
+      False,
+    ),
+    #(
+      "a save the connection asked",
+      character_message.Save(then: after_save.Camped),
+      False,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(reason, message, last) = row
+    assert last_message.from_unit(message:)
+      == case last {
+        True -> Ok(unit)
+        False -> Error(Nil)
+      }
+      as reason
   })
 }
 
