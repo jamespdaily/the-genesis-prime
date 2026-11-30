@@ -36,6 +36,7 @@ import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 
 /// What the unit's leaf rules read of the connection's settings.
 pub fn rules(session session: Session) -> UnitRules {
@@ -154,27 +155,11 @@ fn effect_of(
   case out {
     out.Write(frame:) -> Ok(connection_state.to_client(session, frame))
     out.TellMap(request:) ->
-      case request {
-        exchange.TellMoved(..)
-        | exchange.TellReady(..)
-        | exchange.TellStealthChanged(..)
-        | exchange.TellLifeChanged(..)
-        | exchange.TellVisibilityChanged(..)
-        | exchange.TellReleased(..)
-        | exchange.TellBroadcast(..)
-        | exchange.TellSnapshot(..)
-        | exchange.TellLanding(..)
-        | exchange.TellSay(..)
-        | exchange.TellCreature(..) ->
-          Ok(connection_state.tells_the_map(entered: unit, request:))
-        exchange.TellMove(..)
-        | exchange.TellChat(..)
-        | exchange.AskStore(..)
-        | exchange.AskHandOff(..)
-        | exchange.AskSessions(..)
-        | exchange.AskMap(..)
-        | exchange.AskMapRun(..) -> Error(Nil)
-      }
+      // The map's own split of tells from the rest, so the two cannot drift.
+      client_connection.told_to_the_map(request:)
+      |> result.map(fn(_) {
+        connection_state.tells_the_map(entered: unit, request:)
+      })
     out.TellMove(to:, move:) ->
       Ok(
         OwnEffect(step.Tell(
