@@ -168,7 +168,7 @@ import genesis_prime/world_map/registry as world_map_registry
 import genesis_prime/world_map/spawn_source
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
-import gleam/erlang/process.{type Name, type Subject}
+import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
@@ -827,7 +827,9 @@ fn world(
 /// them. A creature is started by the creature supervisor with the rule of its
 /// spawn, no name, and a reach that sends only its map, through the map's run
 /// (`World.map_tells`), and finds the run that started it by that run's pid. The server's tree and the tests start the world with this
-/// function.
+/// function. A unit's sends to its host (`ToLink`, `ToCharacter`) go where `unit_reach` sends
+/// them; the server's `unit_reach` is `watch_only`, which drops every send, so nothing a unit
+/// tells its host arrives until a host is wired to it.
 pub fn add_world(
   tree tree: supervisor.Builder,
   world world: World,
@@ -899,6 +901,54 @@ pub fn add_world(
   )
 }
 
+/// The registry a reach finds in itself, before it asks its base.
+type Registered {
+  Creatures
+  Units
+}
+
+/// How a map, a creature or a unit finds the process an address names: the run of the map
+/// that started it by that run's pid (`own_run`: map, incarnation and pid), since Maps is
+/// waiting on the run's start while the run starts its creatures and units, an address of
+/// the `kind` of registry it has through that registry, and any other through `base`.
+fn reach_locate(
+  world world: World,
+  kind kind: Registered,
+  own_run own_run: Option(#(MapId, Int, Pid)),
+  base base: Locate,
+) -> Locate {
+  fn(address) {
+    case address, own_run {
+      step.Map(map:, incarnation:), Some(#(own_map, own_incarnation, run))
+        if map == own_map && incarnation == own_incarnation
+      -> Ok(run)
+      step.Creature(map:, incarnation:, unit_id:, life:), _
+        if kind == Creatures
+      ->
+        creature_registry.find(
+          world.creatures,
+          map:,
+          incarnation:,
+          unit_id:,
+          life:,
+        )
+      step.Unit(address:), _ if kind == Units ->
+        unit_registry.find(world.units, address)
+      step.Sessions, _
+      | step.HandOff, _
+      | step.Store, _
+      | step.Maps, _
+      | step.Map(..), _
+      | step.Connection(..), _
+      | step.Creature(..), _
+      | step.Unit(..), _
+      | step.CharacterNamed(..), _
+      | step.ZoneChannel(..), _
+      -> base(address)
+    }
+  }
+}
+
 /// A map's reach: the given one for everything but its creatures, which it finds and
 /// sends each `Outgoing` through the creature registry as the creature's message
 /// (`creature.told_by_map`), the tells of players among them, and starts under the creature
@@ -910,27 +960,12 @@ fn map_reach(
 ) -> Reach(map_message.Outgoing) {
   let reach = world.maps_reach(reach)
   service.Reach(
-    locate: fn(address) {
-      case address {
-        step.Creature(map:, incarnation:, unit_id:, life:) ->
-          creature_registry.find(
-            world.creatures,
-            map:,
-            incarnation:,
-            unit_id:,
-            life:,
-          )
-        step.Sessions
-        | step.HandOff
-        | step.Store
-        | step.Maps
-        | step.Map(..)
-        | step.Connection(..)
-        | step.Unit(..)
-        | step.CharacterNamed(..)
-        | step.ZoneChannel(..) -> reach.locate(address)
-      }
-    },
+    locate: reach_locate(
+      world:,
+      kind: Creatures,
+      own_run: None,
+      base: reach.locate,
+    ),
     send: fn(to, outgoing) {
       case to {
         step.Creature(map:, incarnation:, unit_id:, life:) ->
@@ -1004,23 +1039,12 @@ fn unit_reach(
   let own = start.launch.placement
   service.Reach(
     ..reach,
-    locate: fn(address) {
-      case address {
-        step.Map(map:, incarnation:)
-          if map == own.map && incarnation == own.incarnation
-        -> Ok(start.run)
-        step.Unit(address:) -> unit_registry.find(world.units, address)
-        step.Sessions
-        | step.HandOff
-        | step.Store
-        | step.Maps
-        | step.Map(..)
-        | step.Connection(..)
-        | step.Creature(..)
-        | step.CharacterNamed(..)
-        | step.ZoneChannel(..) -> reach.locate(address)
-      }
-    },
+    locate: reach_locate(
+      world:,
+      kind: Units,
+      own_run: Some(#(own.map, own.incarnation, start.run)),
+      base: reach.locate,
+    ),
     send: fn(to, outgoing) {
       case outgoing, to {
         unit_mail.ToUnit(move:), step.Unit(address:) ->
@@ -1125,30 +1149,12 @@ fn creature_reach(
 ) -> Reach(creature.Outgoing) {
   let own = start.creature
   service.Reach(
-    locate: fn(address) {
-      case address {
-        step.Map(map:, incarnation:)
-          if map == own.map && incarnation == own.incarnation
-        -> Ok(start.run)
-        step.Creature(map:, incarnation:, unit_id:, life:) ->
-          creature_registry.find(
-            world.creatures,
-            map:,
-            incarnation:,
-            unit_id:,
-            life:,
-          )
-        step.Sessions
-        | step.HandOff
-        | step.Store
-        | step.Maps
-        | step.Map(..)
-        | step.Connection(..)
-        | step.Unit(..)
-        | step.CharacterNamed(..)
-        | step.ZoneChannel(..) -> reach.locate(address)
-      }
-    },
+    locate: reach_locate(
+      world:,
+      kind: Creatures,
+      own_run: Some(#(own.map, own.incarnation, start.run)),
+      base: reach.locate,
+    ),
     send: fn(to, news) {
       case to {
         step.Map(map:, incarnation:)

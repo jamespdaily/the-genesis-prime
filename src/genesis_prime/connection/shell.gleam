@@ -31,9 +31,10 @@
 ////   monitored wait runs until the ask's deadline; an unanswered ask is kept by tag.
 //// - A tell: `Connection`, `Unit` or `ZoneChannel` through `deliver`, any other through its open
 ////   watch's `Tellable`, dropped with a warning when none; a `Creature` tell is a rule bug.
-//// - **The player's other shell is counted** (genesis_prime/connection/script): `dispatched` is
-////   called before a tell to a `Unit` and `finished` when each step's effects are done, so a replay
-////   knows when the link has no step in progress.
+//// - **The player's other shell is counted** (genesis_prime/connection/script): `finished` is
+////   called when each step's effects are done, so a replay knows when the link has no step in
+////   progress. A tell to a `Unit` is not counted: until a connection tells its own unit, the
+////   unit it tells is a viewer's, taken by the viewer's connection.
 //// - `TellWatched` sends by the watch's own way, dropped silently when the watch found none.
 //// - `JoinGroup`/`LeaveGroup` go through the registry in effect order.
 //// - A delivered message is taken between steps as `OwnEvent(Woken)`; one during an ask waits.
@@ -1046,12 +1047,7 @@ fn tell(
   request request: request,
 ) -> Nil {
   case to {
-    step.Connection(..) | step.ZoneChannel(..) -> {
-      let _delivered = connection.settings.deliver(to, request)
-      Nil
-    }
-    step.Unit(..) -> {
-      running.script.dispatched()
+    step.Connection(..) | step.ZoneChannel(..) | step.Unit(..) -> {
       let _delivered = connection.settings.deliver(to, request)
       Nil
     }

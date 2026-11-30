@@ -49,12 +49,12 @@ import gleam/set.{type Set}
 import gleam/string
 
 /// The most whole-server tests the repository holds: those that start the
-/// listener or the application, directly or through a support function. 189 since three tests
-/// of the unit as a process start a listener for what they prove: the connection shell's calls
-/// before a send to a unit and at a step's end (a connection shell exists only under a
-/// listener), the ordinal the listener gives an `Accepted`, and the replay harness's wait while
-/// the link is between its clock call and its dispatch (#1607 issuecomment-7274907150).
-pub const ceiling = 189
+/// listener or the application, directly or through a support function. 188 since two tests
+/// of the unit as a process start a listener for what they prove: the connection shell's
+/// hooks (a connection shell exists only under a listener; the ordinal its first input
+/// carries is checked in it), and the replay harness's wait while the link is between its
+/// clock call and its dispatch.
+pub const ceiling = 188
 
 /// A function that starts the server's listener or application.
 pub type Starter {

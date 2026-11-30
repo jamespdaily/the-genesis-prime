@@ -145,7 +145,8 @@ pub fn step(
       case watch == map_watch, watch == character_watch {
         True, _ -> taking(state:, now:, input: unit_message.MapEnded)
         False, True -> taking(state:, now:, input: unit_message.CharacterEnded)
-        False, False -> #(state, [])
+        False, False ->
+          panic as "a unit watches only its map and its character: a watch that ended is neither"
       }
     step.Stopping(..) -> {
       let #(next, effects) = taking(state:, now:, input: unit_message.MapEnded)

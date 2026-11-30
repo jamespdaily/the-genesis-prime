@@ -2,7 +2,6 @@
 //// makes of the unit's taker and what the outs become, and the process tests of the unit
 //// supervisor, the registry and the shell (the Design of #1483, 4 and 5, D7 to D13).
 
-import ask_support
 import connection_rule_support as support
 import driven_time
 import event_wait
@@ -47,7 +46,6 @@ import gleam/result
 import gleam/set
 import open_wait
 import owned_test
-import script_rule
 import unit_take_support
 import world_entry_support
 
@@ -550,42 +548,11 @@ pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_
   assert written == marked(1, 1)
 }
 
-pub fn an_accepted_input_carries_the_accept_ordinal_and_the_unit_takes_its_script_by_it_test() -> Nil {
+pub fn the_unit_takes_its_script_by_the_ordinal_of_its_launch_test() -> Nil {
   use <- owned_test.run(30_000)
-  // A connection that the server accepted with the ordinal its script's `Issued` gives.
   let time = driven_time.new()
-  let issued = process.new_subject()
-  let accepted = process.new_subject()
-  let scripts = fn() {
-    use handed <- result.map(ask_support.driven_scripts(time)())
-    process.send(issued, handed.ordinal)
-    handed
-  }
-  let server =
-    ask_support.start_driven(
-      rule: step.Rule(
-        ..script_rule.rule(),
-        step: fn(state, input: step.ConnectionInput(Nil, Nil)) {
-          process.send(accepted, input.event)
-          script_rule.step(state, input)
-        },
-      ),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
-      wire_recorder: None,
-      scripts:,
-      registry: None,
-      locate: fn(_address) { Error(Nil) },
-      with: fn(builder) { builder },
-    )
-  let _client = ask_support.connect(server)
-  let ordinal = open_wait.received(from: issued, what: "the script's ordinal")
-  let assert OwnEvent(step.Accepted(ordinal: carried, ..)) =
-    open_wait.received(from: accepted, what: "the connection's first input")
-    as "a connection takes Accepted first"
-  assert carried == ordinal
-    as "Accepted carries the ordinal the script was issued with"
-  ask_support.stop(server)
-  // A unit started for that connection asks `players` for the script by the ordinal.
+  let carried = 5
+  // A unit asks `players` for the script by the ordinal its launch names.
   let asked = process.new_subject()
   let world =
     started_world_on(

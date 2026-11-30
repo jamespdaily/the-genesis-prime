@@ -113,7 +113,9 @@ pub fn rules_with_sight(unit unit: unit_state.State) -> UnitRules {
 
 /// `unit` holding a hiding cast whose persistence (in combat) has stopped holding, a creature
 /// told its view of that cast, and the sight the cast's stealth hid it from: the cast's id and
-/// the unit. Its after leaves end the cast, tell the creature, and recheck the sight.
+/// the unit. The creature's record and the hidden sight are planted: the rule makes neither
+/// from a self-only stealth cast, and the order of the after leaves needs both to show. Its
+/// after leaves end the cast, tell the creature, and recheck the sight.
 pub fn hiding_past_its_persistence(
   unit unit: unit_state.State,
 ) -> #(Int, unit_state.State) {

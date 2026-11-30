@@ -48,7 +48,6 @@ import open_wait
 import owned_test
 import place_support
 import spawn_support
-import supervisor_children
 import world_entry_support
 
 /// The world supervisor as the server builds it, with the names it was built
@@ -484,11 +483,9 @@ pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Ni
   let assert Ok(maps_pid) = process.named(world.maps) as "Maps is registered"
   let assert Ok(unit_supervisor_pid) = process.named(world.unit_supervisor)
     as "the unit supervisor is registered"
-  // The unit registry is the child the world adds just before Maps.
-  let children = supervisor_children.in_start_order(world.tree)
   let assert Ok(units_pid) =
-    list.last(list.take_while(children, fn(pid) { pid != maps_pid }))
-    as "the unit registry precedes Maps"
+    group_registry.process(unit_registry.scope(world.units))
+    as "the unit registry's scope is running"
   let unit_ended = process.monitor(unit)
   let map_ended = process.monitor(first.pid)
   process.kill(units_pid)

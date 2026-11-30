@@ -345,7 +345,8 @@ pub type ServiceEffect(outgoing) {
   /// effects before it, starts the unit and takes the outcome as the next input, so the rule's
   /// remaining effects (a `Reply`, the sends that publish the unit) are those of the step that
   /// takes the outcome, and a failed start publishes nothing. An effect after it in the same
-  /// step is a rule's bug and ends the process. `launch` is a
+  /// step is a rule's bug and ends the process. A step that ends in an ask is not one to start a
+  /// unit in: the ask's answer is taken first, and the outcome waits for a later step. `launch` is a
   /// value of the rule's own `outgoing` type, which only the rule's `Reach.start_unit` reads:
   /// the unit's start holds types of levels above this module's, so it cannot be named here
   /// (genesis_prime/unit/start `UnitLaunch`).

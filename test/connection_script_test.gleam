@@ -747,12 +747,17 @@ type Hook {
   Dispatched
   Finished
   Delivered(to: Address)
+  /// The ordinal the script was issued with.
+  Ordinal(Int)
+  /// The ordinal the connection's first input, `Accepted`, carried.
+  AcceptedWith(Int)
 }
 
 /// The scripts of the driven clock, whose `dispatched` and `finished` also tell `hooks`.
 fn hooked(time time: driven_time.Time, hooks hooks: Subject(Hook)) -> Scripts {
   fn() {
     use issued <- result.map(ask_support.driven_scripts(time)())
+    process.send(hooks, Ordinal(issued.ordinal))
     Issued(
       ..issued,
       script: Script(
@@ -775,7 +780,17 @@ pub fn the_connection_shell_does_not_count_a_send_to_a_unit_as_its_players_work_
   let hooks = process.new_subject()
   let server =
     ask_support.start_driven_telling(
-      rule: signalling_rule.rule(),
+      rule: step.Rule(
+        ..signalling_rule.rule(),
+        step: fn(state, input: step.ConnectionInput(Int, Nil)) {
+          case input.event {
+            step.OwnEvent(step.Accepted(ordinal:, ..)) ->
+              process.send(hooks, AcceptedWith(ordinal))
+            _ -> Nil
+          }
+          signalling_rule.step(state, input)
+        },
+      ),
       scripts: hooked(time: driven_time.new(), hooks:),
       registry: None,
       locate: fn(_address) { Error(Nil) },
@@ -785,6 +800,12 @@ pub fn the_connection_shell_does_not_count_a_send_to_a_unit_as_its_players_work_
       },
     )
   let client = ask_support.connect(server)
+  let assert Ordinal(ordinal) =
+    open_wait.received(from: hooks, what: "the script's ordinal")
+    as "the script is issued first"
+  assert open_wait.received(from: hooks, what: "the connection's first input")
+    == AcceptedWith(ordinal)
+    as "a connection takes Accepted first, carrying the ordinal its script was issued with"
   assert open_wait.received(from: hooks, what: "the accept step's end")
     == Finished
     as "the step that took Accepted ended"
