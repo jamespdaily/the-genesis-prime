@@ -24,6 +24,8 @@ import genesis_prime/step.{
 }
 import genesis_prime/unit/exchange.{FromMap, SentToCharacter, SentToLink}
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/process as unit_process
+import genesis_prime/unit/start.{Placement, UnitLaunch}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/list
 import gleam/option.{None, Some}
@@ -31,6 +33,8 @@ import gleam/set
 import map_support
 import owned_test
 import player_life_support
+import unit_take_support
+import world_entry_support
 
 fn now() -> step.Now {
   Now(monotonic_ms: support.now_ms, filetime: game_connection_support.filetime)
@@ -88,6 +92,95 @@ pub fn the_host_watches_the_unit_of_the_map_answer_before_it_tells_it_to_begin_t
     position(effects, the_begin_tell(effects:, address: joined_address))
   assert watched < begun
     as "the unit is watched under the host's watch id before it is told to begin"
+}
+
+pub fn the_host_watches_the_unit_and_the_unit_watches_the_host_and_its_map_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The join the host asks of the map, the map's answer and the host's step on it: each of the
+  // watches is opened by the process that holds the other end, and the host's is open before it
+  // tells the unit to begin (Design 4.2, D11).
+  let #(state, joining) = game_connection_support.joining()
+  let answer = game_connection_support.map_answer(joining)
+  let assert Some(ask) = support.asked(joining) as "the step asks the map"
+  let assert connection_exchange.AskGame(exchange.AskMap(
+    map:,
+    message: map_message.Join(joiner:, start:, ordinal:, stamp:, ..),
+  )) = ask.request
+    as "the ask is the join of the player's unit"
+  let assert map_message.Joined(
+    unit:,
+    loadout:,
+    address:,
+    incarnation:,
+    clock_origin_ms:,
+  ) = answer
+    as "the map took the player"
+  let #(_, hosted) =
+    game_connection.step(
+      state,
+      Input(
+        now: now(),
+        event: OwnEvent(step.Answered(
+          ask: ask.ask,
+          outcome: step.Answer(connection_exchange.FromGame(FromMap(answer))),
+        )),
+      ),
+    )
+  let launch =
+    UnitLaunch(
+      start:,
+      placement: Placement(
+        map:,
+        address:,
+        incarnation:,
+        unit:,
+        loadout:,
+        clock_origin_ms:,
+      ),
+      link: joiner,
+      ordinal:,
+      stamp:,
+    )
+  let assert Ok(settings) =
+    unit_process.settings(
+      launch:,
+      rules: unit_take_support.the_rules(),
+      entry_deadline_ms: 10_000,
+    )
+    as "the tables hold the unit's rows"
+  let #(_, started) =
+    unit_process.step(
+      state: unit_process.new(settings),
+      input: Input(
+        now: world_entry_support.now(),
+        event: OwnEvent(step.Started),
+      ),
+    )
+  let rows = [
+    #("the host, at the map's answer", support.watches(hosted), [
+      #(connection_state.unit_watch, step.Unit(address)),
+    ]),
+    #(
+      "the unit, at its start: its map, then the host that is its link",
+      support.watches(started),
+      [
+        #(unit_process.map_watch, step.Map(map, incarnation)),
+        #(unit_process.character_watch, step.Connection(joiner)),
+      ],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(who, watched, expected) = row
+    assert watched == expected
+      as { who <> " opens these watches, in this order" }
+  })
+  let effects = support.effects_of(hosted)
+  assert position(
+      effects,
+      Watch(connection_state.unit_watch, step.Unit(address)),
+    )
+    < position(effects, the_begin_tell(effects:, address:))
+    as "the host's watch on the unit is open before it tells the unit to begin"
 }
 
 /// Where `wanted` stands among `effects`.
