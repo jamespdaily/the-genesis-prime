@@ -104,7 +104,7 @@ import genesis_prime/client_connection
 import genesis_prime/connection/closer
 import genesis_prime/connection/listener.{Listener}
 import genesis_prime/connection/registry.{type Registry}
-import genesis_prime/connection/script.{type Scripts}
+import genesis_prime/connection/script.{type Players, type Scripts}
 import genesis_prime/connection/shell as connection_shell
 import genesis_prime/content/creature_kind as content_creature_kind
 import genesis_prime/content/game_number as content_game_number
@@ -256,7 +256,9 @@ pub type Login {
 /// socket are recorded (`wire_recorder`), `None` unless GENESIS_RECORD_DIR turns
 /// recording on (genesis_prime/sitting), and where each accepted connection gets its script, its seed, the time of
 /// each input and its timers (`scripts`): the server's own in the server
-/// (`script.operating_system`), each connection's recorded one in a replay.
+/// (`script.operating_system`), each connection's recorded one in a replay;
+/// and where a second shell of a connection's player gets its script by the
+/// connection's accept ordinal (`players`).
 pub type Served(settings) {
   Served(
     listener: Name(Nil),
@@ -265,6 +267,7 @@ pub type Served(settings) {
     settings: settings,
     wire_recorder: Option(WireRecorder),
     scripts: Scripts,
+    players: Players,
   )
 }
 

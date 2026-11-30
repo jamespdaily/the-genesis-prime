@@ -40,6 +40,9 @@ fn planted_script() -> script.Script {
     node_monotonic_ms: fn(_now) { 4243 },
     schedule: fn(_subject, _timer, _reference, _after_ms) { fn() { Nil } },
     next_read: fn() { None },
+    caused: fn(stamp) { stamp },
+    dispatched: fn() { Nil },
+    finished: fn() { Nil },
   )
 }
 

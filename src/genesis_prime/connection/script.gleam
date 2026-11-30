@@ -51,6 +51,7 @@ import genesis_prime/wire_recording.{type Input}
 import gleam/erlang/process.{type Subject}
 import gleam/erlang/reference.{type Reference}
 import gleam/option.{type Option, None}
+import gleam/result
 
 /// Where a connection reads the time its next input carries, told the input it
 /// serves as the wire recording keeps it (the server's clock ignores it; a
@@ -96,7 +97,17 @@ pub type NextRead =
 pub type NodeClock =
   fn(Now) -> Int
 
-/// What one connection takes from outside its socket.
+/// The time of an input a peer shell of the same player caused: given the time
+/// the sending shell stamped on its message, the time the receiving shell takes
+/// for it. The server's reads the node's clock and ignores the stamp (the
+/// stamp is data a replay needs); a replay's gives the stamp back.
+pub type Caused =
+  fn(Now) -> Now
+
+/// What one connection takes from outside its socket. `dispatched` is called
+/// by a shell before it sends a peer shell of its player a message, and
+/// `finished` when a step's effects are done: a replay counts the work in
+/// flight with them, and the server's do nothing.
 pub type Script {
   Script(
     seed: Seed,
@@ -104,6 +115,9 @@ pub type Script {
     node_monotonic_ms: NodeClock,
     schedule: Scheduler,
     next_read: NextRead,
+    caused: Caused,
+    dispatched: fn() -> Nil,
+    finished: fn() -> Nil,
   )
 }
 
@@ -121,6 +135,12 @@ pub type Issued {
 pub type Scripts =
   fn() -> Result(Issued, Nil)
 
+/// Hands out the script of another shell of the player whose connection has
+/// the accept ordinal: `Error(Nil)` for an ordinal that no connection has been
+/// handed. Its seed is the player's, and it has no read size of its own.
+pub type Players =
+  fn(Int) -> Result(Script, Nil)
+
 /// The server's own script: a seed from the operating system's random source,
 /// the node's clock and the operating system's timers.
 pub fn operating_system() -> Result(Issued, Nil) {
@@ -132,8 +152,22 @@ pub fn operating_system() -> Result(Issued, Nil) {
       node_monotonic_ms: fn(now) { now.monotonic_ms },
       schedule: operating_system_timer,
       next_read: fn() { None },
+      caused: fn(stamp) { stamp },
+      dispatched: nothing,
+      finished: nothing,
     ),
   ))
+}
+
+/// The server's own script of another shell of the player with the accept
+/// ordinal: the node's clock for every input, a seed from the operating
+/// system's random source, and the operating system's timers.
+pub fn operating_system_player(_ordinal: Int) -> Result(Script, Nil) {
+  Error(Nil)
+}
+
+fn nothing() -> Nil {
+  Nil
 }
 
 /// The operating system's timer: after `after_ms`, `Elapsed(timer, reference)`

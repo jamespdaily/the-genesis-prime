@@ -318,6 +318,28 @@ pub fn run_scripted(
   )
 }
 
+/// As `run_scripted`, with every wait of the replay ending after
+/// `give_up_wait_ms` of real time (`run_giving_up`).
+pub fn run_scripted_giving_up(
+  folder folder: String,
+  rule rule: step.ConnectionRule(settings, state, request, message, answer),
+  directory directory: fn(request, Int, fn(answer) -> Nil) ->
+    Result(service.Sent, Nil),
+  scripts scripts: fn(wire_replay.Replay) -> Scripts,
+  after_start after_start: fn(ask_support.Server, wire_replay.Replay) -> Nil,
+) -> #(Result(Nil, Failure), List(wire_replay.Logged)) {
+  run_waiting(
+    folder:,
+    rule:,
+    directory:,
+    with: fn(builder) { builder },
+    actions: wire_replay.plan,
+    scripts:,
+    after_start:,
+    wait_ms: give_up_wait_ms,
+  )
+}
+
 /// As `run_scripted`, for a replay whose every wait ends after `wait_ms`.
 fn run_waiting(
   folder folder: String,

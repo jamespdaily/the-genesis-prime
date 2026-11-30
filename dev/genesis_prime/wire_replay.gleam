@@ -60,8 +60,10 @@
 
 import genesis_prime/connection/frame
 import genesis_prime/connection/script.{
-  type Clock, type Elapsed, type Scheduler, type Scripts, Issued, Script,
+  type Clock, type Elapsed, type Players, type Scheduler, type Script,
+  type Scripts, Issued, Script,
 }
+import genesis_prime/seed.{type Seed}
 import genesis_prime/server
 import genesis_prime/step.{type TimerId, TimerId}
 import genesis_prime/step/runtime
@@ -193,6 +195,16 @@ pub type Failure {
   /// message, an answer or a timer that came earlier or later than recorded.
   /// `line` is the recorded line the replay was at.
   TookOutOfOrder(connection: String, line: Int, expected: Input, taken: Input)
+  /// A second shell of the player took an input of a kind whose recorded line
+  /// holds no value (a delivered message, the end of a watch) after another
+  /// shell took one: the recording does not say which shell `line` belongs to.
+  TookAmbiguousInput(connection: String, line: Int, taken: Input)
+  /// Two shells of the player have each started timer `timer`, and the line
+  /// that fires it does not say which.
+  TimerIdShared(connection: String, timer: Int)
+  /// The shells of the player still had work in flight at `line` after
+  /// `wait_ms`: a message sent between them not taken, or a step not finished.
+  WorkNeverEnded(connection: String, line: Int)
   /// The server ended the connection where the recording goes on: `reason` is what the
   /// socket said, and `logged` the log lines the connection wrote (its refusal of a
   /// client byte among them).
@@ -265,6 +277,9 @@ pub type Replay {
     /// ordinals, each once, and `Error(Nil)` after the last, whatever listener
     /// asks and however often a listener restarts.
     scripts: Scripts,
+    /// Hands out the script of another shell of a connection's player, by the
+    /// connection's accept ordinal.
+    players: Players,
     /// How far each connection's shell is, by the name of its file.
     progress: Dict(String, Progress),
     table: Table,
@@ -498,6 +513,7 @@ pub fn replay(
   let logs = process.new_subject()
   Replay(
     scripts: scripts(subject, wait_ms),
+    players: players(subject, wait_ms),
     progress: dict.from_list(
       list.map(session.connections, fn(connection) {
         #(
@@ -520,11 +536,12 @@ fn scripts(table: Subject(replay_table.Command), wait_ms: Int) -> Scripts {
     use handed <- result.map(replay_table.handout(table, within_ms: wait_ms))
     Issued(
       ordinal: handed.ordinal,
-      script: Script(
+      script: script_of(
+        table:,
+        wait_ms:,
+        connection: handed.name,
+        shell: 0,
         seed: handed.seed,
-        clock: clock(table:, connection: handed.name, wait_ms:),
-        node_monotonic_ms: fn(_recorded) { runtime.monotonic_ms() },
-        schedule: scheduler(table, handed.name),
         next_read: fn() {
           replay_table.next_read(
             table:,
@@ -537,17 +554,73 @@ fn scripts(table: Subject(replay_table.Command), wait_ms: Int) -> Scripts {
   }
 }
 
-/// A connection's clock: the recorded `Now` of the input its shell took. An
-/// input that matches no recorded one has no `Now`: the mismatch is kept in the
-/// table for the replay client, and the shell ends, so the connection takes no
-/// more inputs.
+/// Hands out the script of another shell of the player of the connection with
+/// the accept ordinal, once that connection's script has been handed out: the
+/// player's seed, no read size of its own, and the same table for its clock,
+/// timers and work counts, under a shell number of its own.
+fn players(table: Subject(replay_table.Command), wait_ms: Int) -> Players {
+  fn(ordinal) {
+    use player <- result.map(replay_table.player(
+      table,
+      ordinal:,
+      within_ms: wait_ms,
+    ))
+    script_of(
+      table:,
+      wait_ms:,
+      connection: player.name,
+      shell: player.shell,
+      seed: player.seed,
+      next_read: fn() { None },
+    )
+  }
+}
+
+/// The script of one shell of a recorded player: its clock takes the recorded
+/// time of the input it is told, and the stamp of one a peer caused; its timers
+/// wait in the table for the client; and its hooks count the work in flight.
+fn script_of(
+  table table: Subject(replay_table.Command),
+  wait_ms wait_ms: Int,
+  connection connection: String,
+  shell shell: Int,
+  seed seed: Seed,
+  next_read next_read: script.NextRead,
+) -> Script {
+  Script(
+    seed:,
+    clock: clock(table:, connection:, shell:, wait_ms:),
+    node_monotonic_ms: fn(_recorded) { runtime.monotonic_ms() },
+    schedule: scheduler(table, connection, shell),
+    next_read:,
+    caused: fn(stamp) {
+      replay_table.caused(table:, connection:, shell:)
+      stamp
+    },
+    dispatched: fn() { replay_table.dispatched(table:, connection:) },
+    finished: fn() { replay_table.finished(table:, connection:, shell:) },
+  )
+}
+
+/// A shell's clock: the recorded `Now` of the input it took. An input that
+/// matches no recorded one has no `Now`: the mismatch is kept in the table for
+/// the replay client, and the shell ends, so the connection takes no more inputs.
 fn clock(
   table table: Subject(replay_table.Command),
   connection connection: String,
+  shell shell: Int,
   wait_ms wait_ms: Int,
 ) -> Clock {
   fn(taking) {
-    case replay_table.take(table:, connection:, taking:, within_ms: wait_ms) {
+    case
+      replay_table.take(
+        table:,
+        connection:,
+        shell:,
+        taking:,
+        within_ms: wait_ms,
+      )
+    {
       Ok(now) -> now
       Error(mismatch) ->
         panic as {
@@ -564,12 +637,21 @@ fn clock(
 fn scheduler(
   table: Subject(replay_table.Command),
   connection: String,
+  shell: Int,
 ) -> Scheduler {
   fn(subject, timer, reference, after_ms) {
     case timer == script.held_read_timer {
       True ->
         script.operating_system_timer(subject:, timer:, reference:, after_ms:)
-      False -> recorded_timer(table:, connection:, subject:, timer:, reference:)
+      False ->
+        recorded_timer(
+          table:,
+          connection:,
+          shell:,
+          subject:,
+          timer:,
+          reference:,
+        )
     }
   }
 }
@@ -578,19 +660,27 @@ fn scheduler(
 fn recorded_timer(
   table table: Subject(replay_table.Command),
   connection connection: String,
+  shell shell: Int,
   subject subject: Subject(Elapsed),
   timer timer: TimerId,
   reference reference: Reference,
 ) -> timer_book.Cancel {
   let TimerId(number) = timer
-  replay_table.timer_started(
+  replay_table.timer_started_by(
     table:,
     connection:,
+    shell:,
     timer: number,
     started: replay_table.Started(subject:, reference:),
   )
   fn() {
-    replay_table.timer_cancelled(table:, connection:, timer: number, reference:)
+    replay_table.timer_cancelled_by(
+      table:,
+      connection:,
+      shell:,
+      timer: number,
+      reference:,
+    )
   }
 }
 
@@ -599,18 +689,16 @@ fn recorded_timer(
 fn logged(replay replay: Replay) -> List(Logged) {
   let subject = process.named_subject(replay.table.name)
   let shells =
-    list.filter_map(dict.keys(replay.progress), fn(connection) {
+    list.flat_map(dict.keys(replay.progress), fn(connection) {
       case
-        replay_table.shell_of(
+        replay_table.shells_of(
           table: subject,
           connection:,
           within_ms: replay.wait_ms,
         )
       {
-        Ok(Some(pid)) -> Ok(#(pid_text(pid), connection))
-        Ok(None)
-        | Error(replay_table.NotInTime)
-        | Error(replay_table.TableEnded) -> Error(Nil)
+        Ok(pids) -> list.map(pids, fn(pid) { #(pid_text(pid), connection) })
+        Error(replay_table.NotInTime) | Error(replay_table.TableEnded) -> []
       }
     })
   drain(replay.logs)
@@ -648,7 +736,12 @@ pub fn serve_from(
   served served: server.Served(settings),
   replay replay: Replay,
 ) -> server.Served(settings) {
-  server.Served(..served, wire_recorder: None, scripts: replay.scripts)
+  server.Served(
+    ..served,
+    wire_recorder: None,
+    scripts: replay.scripts,
+    players: replay.players,
+  )
 }
 
 /// How many inputs the shell of a connection has taken. It ends the calling test
@@ -950,7 +1043,8 @@ fn act(
           ))
         Error(replay_table.WaitedTableEnded) -> Error(TableLost)
       }
-    Send(connection:, line:, bytes:) ->
+    Send(connection:, line:, bytes:) -> {
+      use Nil <- result.try(quiet(replay:, connection:, line:))
       case mug.send(socket_of(client, connection), bytes) {
         Ok(Nil) -> Ok(client)
         Error(error) ->
@@ -961,7 +1055,9 @@ fn act(
             reason: mug.describe_error(error),
           ))
       }
-    Fire(connection:, line:, timer:) ->
+    }
+    Fire(connection:, line:, timer:) -> {
+      use Nil <- result.try(quiet(replay:, connection:, line:))
       case
         replay_table.await_timer(
           table:,
@@ -978,10 +1074,18 @@ fn act(
           Ok(client)
         }
         Error(replay_table.NotInTime) ->
-          Error(TimerNeverStarted(connection:, line:, timer:))
+          Error(ended_or(
+            replay:,
+            client:,
+            connection:,
+            line:,
+            otherwise: TimerNeverStarted(connection:, line:, timer:),
+          ))
         Error(replay_table.TableEnded) -> Error(TableLost)
       }
-    CloseClientSocket(connection:, ..) -> {
+    }
+    CloseClientSocket(connection:, line:) -> {
+      use Nil <- result.try(quiet(replay:, connection:, line:))
       let _closed = mug.shutdown(socket_of(client, connection))
       Ok(client)
     }
@@ -996,6 +1100,27 @@ fn act(
       )
     AwaitEnd(connection:, line:, by:) ->
       await_end(session:, replay:, client:, connection:, line:, by:)
+  }
+}
+
+/// Waits until the work the player's shells have in flight has ended, which
+/// the client does before it causes an input: a connection with one shell has
+/// none.
+fn quiet(
+  replay replay: Replay,
+  connection connection: String,
+  line line: Int,
+) -> Result(Nil, Failure) {
+  case
+    replay_table.await_quiet(
+      table: process.named_subject(replay.table.name),
+      connection:,
+      within_ms: replay.wait_ms,
+    )
+  {
+    Ok(Nil) -> Ok(Nil)
+    Error(replay_table.NotInTime) -> Error(WorkNeverEnded(connection:, line:))
+    Error(replay_table.TableEnded) -> Error(TableLost)
   }
 }
 
@@ -1283,6 +1408,9 @@ fn mismatch_failure(
     replay_table.Unrecorded(line:) -> TookUnrecordedInput(connection:, line:)
     replay_table.OutOfOrder(line:, expected:, taken:) ->
       TookOutOfOrder(connection:, line:, expected:, taken:)
+    replay_table.Ambiguous(line:, taken:) ->
+      TookAmbiguousInput(connection:, line:, taken:)
+    replay_table.TimerShared(timer:) -> TimerIdShared(connection:, timer:)
   }
 }
 

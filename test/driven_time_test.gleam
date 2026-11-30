@@ -345,6 +345,25 @@ pub fn a_timer_cancelled_before_its_time_never_fires_on_the_driven_clock_test() 
   assert process.receive(fired, 0) == Error(Nil)
 }
 
+/// A second shell's script on the driven clock reads that clock for an input a
+/// peer caused, whatever stamp the peer sent (the test moves the clock, and the
+/// stamp is data a replay needs), and the reading makes the shell a participant.
+pub fn a_driven_players_script_reads_the_driven_clock_for_a_stamped_input_and_is_a_participant_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let assert Ok(player) = driven_time.players(time)(7)
+    as "the driven clock hands a second shell its script"
+  assert driven_time.participants(time:) == []
+    as "no process has read the clock yet"
+  let stamp = Now(monotonic_ms: 4242, filetime: 7)
+  assert player.caused(stamp) == driven_time.now(time:)
+    as "the time of a stamped input is the driven clock's, not the stamp"
+  assert list.contains(driven_time.participants(time:), process.self())
+    as "the shell that took it is a participant of the barrier"
+  assert player.dispatched() == Nil && player.finished() == Nil
+    as "the hooks do nothing on the driven clock"
+}
+
 /// What a script over other scripts keeps and what the driven clock takes: the seed
 /// and ordinal the wrapped scripts gave stay, so a tree's seeded listener keeps its
 /// seed under a driven clock; the clock and the scheduler are the driven ones.
@@ -368,6 +387,9 @@ pub fn scripts_over_other_scripts_keep_their_seed_and_take_the_driven_clock_test
           fn() { Nil }
         },
         next_read: fn() { Some(5) },
+        caused: fn(stamp) { stamp },
+        dispatched: fn() { Nil },
+        finished: fn() { Nil },
       ),
     ))
   }

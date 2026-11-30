@@ -47,6 +47,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/supervision.{type ChildSpecification}
+import gleam/result
 
 /// One recorded input of a connection: the line it is on (the header is line 0)
 /// and the `Now` it carried.
@@ -72,6 +73,13 @@ pub type HandedOut {
   HandedOut(name: String, ordinal: Int, seed: Seed)
 }
 
+/// What the table gave a second shell of a player that asked for a script:
+/// the connection it joins, the player's seed and the shell's number (the
+/// connection's own shell is 0, the others count from 1 as they are handed out).
+pub type Player {
+  Player(name: String, seed: Seed, shell: Int)
+}
+
 /// Why an input the shell took matches no recorded input.
 pub type Mismatch {
   /// The shell took an input after the last recorded one; `line` is the
@@ -80,6 +88,14 @@ pub type Mismatch {
   /// The shell took an input of another kind than the next recorded one,
   /// which is on `line`.
   OutOfOrder(line: Int, expected: Input, taken: Input)
+  /// A second shell of the player took an input of a kind whose recorded line
+  /// holds no value (a delivered message, the end of a watch) that another
+  /// shell took before it: the recording does not say which shell the next
+  /// line belongs to. `line` is the recorded line, and `taken` the input.
+  Ambiguous(line: Int, taken: Input)
+  /// Two shells of the player have each started the timer the recording's line
+  /// fires, and the line does not say which.
+  TimerShared(timer: Int)
 }
 
 /// A sentence that says why an input matches no recorded one, for the log of the
@@ -92,6 +108,14 @@ pub fn describe(mismatch mismatch: Mismatch) -> String {
     OutOfOrder(line:, ..) ->
       "the next recorded input is another kind: it is on line "
       <> int.to_string(line)
+    Ambiguous(line:, ..) ->
+      "two shells take inputs of the kind of line "
+      <> int.to_string(line)
+      <> ", whose line says which of them took it"
+    TimerShared(timer:) ->
+      "two shells started timer "
+      <> int.to_string(timer)
+      <> " and the recorded line does not say which fires"
   }
 }
 
@@ -124,12 +148,18 @@ pub type Waited {
 pub opaque type Command {
   Load(connections: List(Prepared), reply: Subject(Nil))
   Handout(reply: Subject(Result(HandedOut, Nil)))
+  PlayerOf(ordinal: Int, reply: Subject(Result(Player, Nil)))
   Take(
     connection: String,
+    shell: Int,
+    pid: Pid,
     taking: Input,
-    shell: Pid,
     reply: Subject(Result(Now, Mismatch)),
   )
+  Caused(connection: String, shell: Int, pid: Pid)
+  Dispatched(connection: String)
+  Finished(connection: String, shell: Int, pid: Pid)
+  AwaitQuiet(connection: String, reply: Subject(Nil))
   NextRead(connection: String, reply: Subject(Option(Int)))
   Taken(connection: String, reply: Subject(Int))
   AwaitTaken(
@@ -138,10 +168,20 @@ pub opaque type Command {
     reply: Subject(Result(Nil, Mismatch)),
   )
   AwaitHandedOut(connection: String, reply: Subject(Nil))
-  TimerStarted(connection: String, timer: Int, started: Started)
-  TimerCancelled(connection: String, timer: Int, reference: Reference)
-  AwaitTimer(connection: String, timer: Int, reply: Subject(Started))
+  TimerStarted(connection: String, shell: Int, timer: Int, started: Started)
+  TimerCancelled(
+    connection: String,
+    shell: Int,
+    timer: Int,
+    reference: Reference,
+  )
+  AwaitTimer(
+    connection: String,
+    timer: Int,
+    reply: Subject(Result(Started, Nil)),
+  )
   ShellOf(connection: String, reply: Subject(Option(Pid)))
+  ShellsOf(connection: String, reply: Subject(List(Pid)))
   FailureOf(connection: String, reply: Subject(Option(Mismatch)))
 }
 
@@ -164,10 +204,36 @@ type TakenWaiter {
   TakenWaiter(inputs: Int, reply: Subject(Result(Nil, Mismatch)))
 }
 
+/// What a second shell of a player has started and finished: the steps it has
+/// begun (its clock called, for an input unstamped or stamped) and the steps
+/// whose effects are done.
+type Counts {
+  Counts(started: Int, done: Int)
+}
+
+/// What the shells of one connection's player have in common: the second shells
+/// handed out (by their numbers), the messages sent between shells and not yet
+/// taken, the clients that wait for all of it to end, every process that has
+/// called the table for this connection, and which shell took the first
+/// delivered message and the first end of a watch (kinds whose recorded line
+/// holds no value).
+type Work {
+  Work(
+    shells: Dict(Int, Counts),
+    next_shell: Int,
+    in_flight: Int,
+    quiet_waiting: List(Subject(Nil)),
+    pids: List(Pid),
+    woken_by: Option(Int),
+    watch_ended_by: Option(Int),
+  )
+}
+
 /// How far a connection's shell is through its recorded inputs: what it has
-/// still to take, how many it has taken, and who waits for it to take more.
+/// still to take, how many it has taken, who waits for it to take more, and
+/// the work of the player's other shells.
 type Progress {
-  Progress(pending: Pending, taken: Int, waiting: List(TakenWaiter))
+  Progress(pending: Pending, taken: Int, waiting: List(TakenWaiter), work: Work)
 }
 
 /// One connection of the loaded session, in the state its shell has brought it
@@ -181,23 +247,27 @@ type Entry {
   )
   /// Its script is handed out; its shell has not asked for a `Now`.
   HandedOutNotRunning(plan: Plan, progress: Progress)
-  /// Its shell has asked for a `Now`.
+  /// Its first shell has asked for a `Now`.
   Running(plan: Plan, shell: Pid, progress: Progress)
-  /// Its shell took an input that matches no recorded one: `taken` inputs
-  /// matched before it.
-  Failed(plan: Plan, shell: Pid, mismatch: Mismatch, taken: Int)
+  /// A shell took an input that matches no recorded one: `progress.taken`
+  /// inputs matched before it.
+  Failed(plan: Plan, shell: Pid, mismatch: Mismatch, progress: Progress)
 }
 
 /// A timer wait of the client.
 type TimerWaiter {
-  TimerWaiter(connection: String, timer: Int, reply: Subject(Started))
+  TimerWaiter(
+    connection: String,
+    timer: Int,
+    reply: Subject(Result(Started, Nil)),
+  )
 }
 
 type State {
   State(
     connections: Dict(String, Entry),
     to_hand_out: List(String),
-    timers: Dict(#(String, Int), Started),
+    timers: Dict(#(String, Int, Int), Started),
     timer_waiters: List(TimerWaiter),
   )
 }
@@ -243,17 +313,71 @@ pub fn handout(
   actor.call(table, waiting: within_ms, sending: Handout)
 }
 
-/// The `Now` of an input the calling shell took, which counts the input as
-/// taken; or why it matches no recorded input.
+/// The script of another shell of the player whose connection has the accept
+/// ordinal: `Error(Nil)` until that connection's script has been handed out,
+/// and for an ordinal no connection has. The shell is counted in the work
+/// that the client waits for (`await_quiet`).
+pub fn player(
+  table table: Subject(Command),
+  ordinal ordinal: Int,
+  within_ms within_ms: Int,
+) -> Result(Player, Nil) {
+  actor.call(table, waiting: within_ms, sending: fn(reply) {
+    PlayerOf(ordinal:, reply:)
+  })
+}
+
+/// The `Now` of an input the calling shell (`shell`, 0 for the connection's own)
+/// took, which counts the input as taken; or why it matches no recorded input.
 pub fn take(
   table table: Subject(Command),
   connection connection: String,
+  shell shell: Int,
   taking taking: Input,
   within_ms within_ms: Int,
 ) -> Result(Now, Mismatch) {
   actor.call(table, waiting: within_ms, sending: fn(reply) {
-    Take(connection:, taking:, shell: process.self(), reply:)
+    Take(connection:, shell:, pid: process.self(), taking:, reply:)
   })
+}
+
+/// The calling shell takes an input a peer shell of its player caused, at the
+/// time the peer stamped: the message in flight is taken and the shell's step
+/// begins. No recorded input is matched or counted.
+pub fn caused(
+  table table: Subject(Command),
+  connection connection: String,
+  shell shell: Int,
+) -> Nil {
+  process.send(table, Caused(connection:, shell:, pid: process.self()))
+}
+
+/// The calling shell is about to send a peer shell of its player a message.
+pub fn dispatched(
+  table table: Subject(Command),
+  connection connection: String,
+) -> Nil {
+  process.send(table, Dispatched(connection:))
+}
+
+/// The calling shell's step has carried out its effects.
+pub fn finished(
+  table table: Subject(Command),
+  connection connection: String,
+  shell shell: Int,
+) -> Nil {
+  process.send(table, Finished(connection:, shell:, pid: process.self()))
+}
+
+/// Waits up to `within_ms` until no message between the connection's shells is
+/// in flight and every second shell handed out has finished each step it began.
+/// A connection with no second shell is quiet at once.
+pub fn await_quiet(
+  table table: Subject(Command),
+  connection connection: String,
+  within_ms within_ms: Int,
+) -> Result(Nil, Unanswered) {
+  ask(table, within_ms, fn(reply) { AwaitQuiet(connection:, reply:) })
 }
 
 /// The byte count of the next recorded read line not yet taken, or `None`.
@@ -341,34 +465,69 @@ pub fn await_handed_out(
   ask(table, within_ms, fn(reply) { AwaitHandedOut(connection:, reply:) })
 }
 
-/// Tells the table a shell started a timer, which a firing is sent to.
+/// Tells the table the connection's own shell started a timer, which a firing
+/// is sent to.
 pub fn timer_started(
   table table: Subject(Command),
   connection connection: String,
   timer timer: Int,
   started started: Started,
 ) -> Nil {
-  process.send(table, TimerStarted(connection:, timer:, started:))
+  timer_started_by(table:, connection:, shell: 0, timer:, started:)
 }
 
-/// Tells the table a shell cancelled the timer it started with `reference`.
+/// Tells the table the shell numbered `shell` started a timer.
+pub fn timer_started_by(
+  table table: Subject(Command),
+  connection connection: String,
+  shell shell: Int,
+  timer timer: Int,
+  started started: Started,
+) -> Nil {
+  process.send(table, TimerStarted(connection:, shell:, timer:, started:))
+}
+
+/// Tells the table the connection's own shell cancelled the timer it started
+/// with `reference`.
 pub fn timer_cancelled(
   table table: Subject(Command),
   connection connection: String,
   timer timer: Int,
   reference reference: Reference,
 ) -> Nil {
-  process.send(table, TimerCancelled(connection:, timer:, reference:))
+  timer_cancelled_by(table:, connection:, shell: 0, timer:, reference:)
 }
 
-/// Waits up to `within_ms` until the connection's shell has started the timer.
+/// Tells the table the shell numbered `shell` cancelled the timer it started
+/// with `reference`; another shell's start of the same timer stays.
+pub fn timer_cancelled_by(
+  table table: Subject(Command),
+  connection connection: String,
+  shell shell: Int,
+  timer timer: Int,
+  reference reference: Reference,
+) -> Nil {
+  process.send(table, TimerCancelled(connection:, shell:, timer:, reference:))
+}
+
+/// Waits up to `within_ms` until a shell of the connection has started the
+/// timer. The start is delivered once. When two shells have each started the
+/// timer and neither is cancelled, the recording does not say which one a line
+/// fires: the connection then holds the failure `TimerShared` (`failure_of`) and
+/// the wait ends as `NotInTime`.
 pub fn await_timer(
   table table: Subject(Command),
   connection connection: String,
   timer timer: Int,
   within_ms within_ms: Int,
 ) -> Result(Started, Unanswered) {
-  ask(table, within_ms, fn(reply) { AwaitTimer(connection:, timer:, reply:) })
+  case
+    ask(table, within_ms, fn(reply) { AwaitTimer(connection:, timer:, reply:) })
+  {
+    Ok(Ok(started)) -> Ok(started)
+    Ok(Error(Nil)) -> Error(NotInTime)
+    Error(unanswered) -> Error(unanswered)
+  }
 }
 
 /// The process of the connection's shell, once it has asked for a `Now`.
@@ -378,6 +537,17 @@ pub fn shell_of(
   within_ms within_ms: Int,
 ) -> Result(Option(Pid), Unanswered) {
   ask(table, within_ms, fn(reply) { ShellOf(connection:, reply:) })
+}
+
+/// The processes that have called the table as a shell of the connection, in
+/// the order of their first call, so a log line of any of them is the
+/// connection's.
+pub fn shells_of(
+  table table: Subject(Command),
+  connection connection: String,
+  within_ms within_ms: Int,
+) -> Result(List(Pid), Unanswered) {
+  ask(table, within_ms, fn(reply) { ShellsOf(connection:, reply:) })
 }
 
 /// The mismatch the connection's shell met, if it met one.
@@ -435,8 +605,106 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
           )
         }
       }
-    Take(connection:, taking:, shell:, reply:) ->
-      with_entry(state, connection, answer_take(_, taking:, shell:, reply:))
+    PlayerOf(ordinal:, reply:) -> {
+      let found = case ordinal {
+        _ -> Error(Nil)
+      }
+      case found {
+        Error(Nil) -> {
+          process.send(reply, Error(Nil))
+          actor.continue(state)
+        }
+        Ok(entry) -> {
+          let plan = plan_of(entry)
+          let progress = progress_of(entry)
+          let shell = progress.work.next_shell
+          let work =
+            Work(
+              ..progress.work,
+              next_shell: shell + 1,
+              shells: dict.insert(
+                progress.work.shells,
+                shell,
+                Counts(started: 0, done: 0),
+              ),
+            )
+          process.send(
+            reply,
+            Ok(Player(name: plan.name, seed: plan.seed, shell:)),
+          )
+          actor.continue(
+            State(
+              ..state,
+              connections: dict.insert(
+                state.connections,
+                plan.name,
+                with_progress(entry, Progress(..progress, work:)),
+              ),
+            ),
+          )
+        }
+      }
+    }
+    Take(connection:, shell:, pid:, taking:, reply:) ->
+      with_entry(state, connection, answer_take(
+        _,
+        shell:,
+        pid:,
+        taking:,
+        reply:,
+      ))
+    Caused(connection:, shell:, pid:) ->
+      with_entry(state, connection, fn(entry) {
+        change_work(entry, fn(work) {
+          Work(..noted(work, pid), in_flight: work.in_flight)
+        })
+      })
+    Dispatched(connection:) ->
+      with_entry(state, connection, fn(entry) {
+        change_work(entry, fn(work) { Work(..work, in_flight: work.in_flight) })
+      })
+    Finished(connection:, shell:, pid:) ->
+      with_entry(state, connection, fn(entry) {
+        let entry =
+          change_work(entry, fn(work) {
+            Work(..noted(work, pid), shells: ended(work.shells, shell))
+          })
+        let progress = progress_of(entry)
+        case quiet(progress.work) {
+          True -> {
+            list.each(progress.work.quiet_waiting, process.send(_, Nil))
+            with_progress(
+              entry,
+              Progress(
+                ..progress,
+                work: Work(..progress.work, quiet_waiting: []),
+              ),
+            )
+          }
+          False -> entry
+        }
+      })
+    AwaitQuiet(connection:, reply:) ->
+      with_entry(state, connection, fn(entry) {
+        let progress = progress_of(entry)
+        case True {
+          True -> {
+            process.send(reply, Nil)
+            entry
+          }
+          False ->
+            with_progress(
+              entry,
+              Progress(
+                ..progress,
+                work: Work(..progress.work, quiet_waiting: [
+                  reply,
+                  ..progress.work.quiet_waiting
+                ]),
+              ),
+            )
+        }
+      })
     NextRead(connection:, reply:) ->
       with_entry(state, connection, fn(entry) {
         process.send(reply, next_read_of(entry))
@@ -463,7 +731,7 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
           }
         }
       })
-    TimerStarted(connection:, timer:, started:) -> {
+    TimerStarted(connection:, shell:, timer:, started:) -> {
       let #(waiting, others) =
         list.partition(state.timer_waiters, fn(waiter) {
           waiter.connection == connection && waiter.timer == timer
@@ -471,7 +739,7 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
       // The oldest wait is the last of those kept newest first.
       case list.reverse(waiting) {
         [oldest, ..newer] -> {
-          process.send(oldest.reply, started)
+          process.send(oldest.reply, Ok(started))
           actor.continue(
             State(
               ..state,
@@ -483,44 +751,62 @@ fn handle(state: State, command: Command) -> actor.Next(State, Command) {
           actor.continue(
             State(
               ..state,
-              timers: dict.insert(state.timers, #(connection, timer), started),
+              timers: dict.insert(
+                state.timers,
+                #(connection, 0, timer),
+                started,
+              ),
             ),
           )
       }
     }
-    TimerCancelled(connection:, timer:, reference:) ->
-      case dict.get(state.timers, #(connection, timer)) {
+    TimerCancelled(connection:, shell:, timer:, reference:) ->
+      case dict.get(state.timers, #(connection, 0, timer)) {
         Ok(Started(reference: current, ..)) if current == reference ->
           actor.continue(
             State(
               ..state,
-              timers: dict.delete(state.timers, #(connection, timer)),
+              timers: dict.delete(state.timers, #(connection, 0, timer)),
             ),
           )
         Ok(Started(..)) | Error(Nil) -> actor.continue(state)
       }
     AwaitTimer(connection:, timer:, reply:) ->
-      case dict.get(state.timers, #(connection, timer)) {
-        Ok(started) -> {
-          process.send(reply, started)
-          actor.continue(
-            State(
-              ..state,
-              timers: dict.delete(state.timers, #(connection, timer)),
-            ),
-          )
+      case
+        list.filter(dict.to_list(state.timers), fn(start) {
+          let #(#(started_connection, _shell, started_timer), _started) = start
+          started_connection == connection && started_timer == timer
+        })
+      {
+        [#(key, started)] -> {
+          process.send(reply, Ok(started))
+          actor.continue(State(..state, timers: dict.delete(state.timers, key)))
         }
-        Error(Nil) ->
+        [] ->
           actor.continue(
             State(..state, timer_waiters: [
               TimerWaiter(connection:, timer:, reply:),
               ..state.timer_waiters
             ]),
           )
+        [_, _, ..] -> {
+          process.send(reply, Error(Nil))
+          with_entry(state, connection, fn(entry) {
+            fail_with(entry, TimerShared(timer:))
+          })
+        }
       }
     ShellOf(connection:, reply:) ->
       with_entry(state, connection, fn(entry) {
         process.send(reply, shell_in(entry))
+        entry
+      })
+    ShellsOf(connection:, reply:) ->
+      with_entry(state, connection, fn(entry) {
+        process.send(reply, case shell_in(entry) {
+          Some(pid) -> [pid]
+          None -> []
+        })
         entry
       })
     FailureOf(connection:, reply:) ->
@@ -563,9 +849,100 @@ fn entry_of(prepared: Prepared) -> Entry {
       pending: Untouched(inputs: prepared.inputs),
       taken: 0,
       waiting: [],
+      work: Work(
+        shells: dict.new(),
+        next_shell: 1,
+        in_flight: 0,
+        quiet_waiting: [],
+        pids: [],
+        woken_by: None,
+        watch_ended_by: None,
+      ),
     ),
     waiting_for_hand_out: [],
   )
+}
+
+fn plan_of(entry: Entry) -> Plan {
+  case entry {
+    NotHanded(plan:, ..)
+    | HandedOutNotRunning(plan:, ..)
+    | Running(plan:, ..)
+    | Failed(plan:, ..) -> plan
+  }
+}
+
+fn progress_of(entry: Entry) -> Progress {
+  case entry {
+    NotHanded(progress:, ..)
+    | HandedOutNotRunning(progress:, ..)
+    | Running(progress:, ..)
+    | Failed(progress:, ..) -> progress
+  }
+}
+
+fn with_progress(entry: Entry, progress: Progress) -> Entry {
+  case entry {
+    NotHanded(..) -> NotHanded(..entry, progress:)
+    HandedOutNotRunning(..) -> HandedOutNotRunning(..entry, progress:)
+    Running(..) -> Running(..entry, progress:)
+    Failed(..) -> Failed(..entry, progress:)
+  }
+}
+
+fn change_work(entry: Entry, change: fn(Work) -> Work) -> Entry {
+  let progress = progress_of(entry)
+  with_progress(entry, Progress(..progress, work: change(progress.work)))
+}
+
+fn handed_out(entry: Entry) -> Bool {
+  case entry {
+    NotHanded(..) -> False
+    HandedOutNotRunning(..) | Running(..) | Failed(..) -> True
+  }
+}
+
+fn failed(entry: Entry) -> Bool {
+  case entry {
+    Failed(..) -> True
+    NotHanded(..) | HandedOutNotRunning(..) | Running(..) -> False
+  }
+}
+
+/// True when no message between the player's shells is in flight and every
+/// second shell has finished each step it began.
+fn quiet(work: Work) -> Bool {
+  work.in_flight == 0
+  && list.all(dict.values(work.shells), fn(counts) {
+    counts.started == counts.done
+  })
+}
+
+/// The work with `pid` among the processes that call the table for the
+/// connection.
+fn noted(work: Work, pid: Pid) -> Work {
+  case list.contains(work.pids, pid) {
+    True -> work
+    False -> Work(..work, pids: [pid, ..work.pids])
+  }
+}
+
+/// The shells with one step begun by `shell`; a shell that was not handed out
+/// as a second shell is not counted.
+fn began(shells: Dict(Int, Counts), shell: Int) -> Dict(Int, Counts) {
+  case dict.get(shells, shell) {
+    Ok(counts) ->
+      dict.insert(shells, shell, Counts(..counts, started: counts.started + 1))
+    Error(Nil) -> shells
+  }
+}
+
+fn ended(shells: Dict(Int, Counts), shell: Int) -> Dict(Int, Counts) {
+  case dict.get(shells, shell) {
+    Ok(counts) ->
+      dict.insert(shells, shell, Counts(..counts, done: counts.done + 1))
+    Error(Nil) -> shells
+  }
 }
 
 fn taken_by(entry: Entry) -> Int {
@@ -573,7 +950,7 @@ fn taken_by(entry: Entry) -> Int {
     NotHanded(progress:, ..)
     | HandedOutNotRunning(progress:, ..)
     | Running(progress:, ..) -> progress.taken
-    Failed(taken:, ..) -> taken
+    Failed(progress:, ..) -> progress.taken
   }
 }
 
@@ -621,8 +998,8 @@ fn await_taken_by(
   reply reply: Subject(Result(Nil, Mismatch)),
 ) -> Entry {
   case entry {
-    Failed(taken:, mismatch:, ..) -> {
-      case taken >= inputs {
+    Failed(progress:, mismatch:, ..) -> {
+      case progress.taken >= inputs {
         True -> process.send(reply, Ok(Nil))
         False -> process.send(reply, Error(mismatch))
       }
@@ -658,12 +1035,34 @@ fn waiting_for(
   }
 }
 
+/// The entry failed by `mismatch`, as when a shell took an input that matches
+/// no recorded one; an entry whose shell has taken nothing has no failure to
+/// keep and stays.
+fn fail_with(entry: Entry, mismatch: Mismatch) -> Entry {
+  case entry {
+    Running(plan:, shell:, progress:) -> {
+      list.each(progress.waiting, fn(waiter) {
+        process.send(waiter.reply, Error(mismatch))
+      })
+      Failed(
+        plan:,
+        shell:,
+        mismatch:,
+        progress: Progress(..progress, waiting: []),
+      )
+    }
+    NotHanded(..) | HandedOutNotRunning(..) | Failed(..) -> entry
+  }
+}
+
 /// Gives the shell the `Now` of the input it took, or the mismatch that ended
-/// its inputs, and answers the waiters the change reaches.
+/// its inputs, and answers the waiters the change reaches. The entry's shell is
+/// the first that took an input, which a later taker does not replace.
 fn answer_take(
   entry entry: Entry,
+  shell shell: Int,
+  pid pid: Pid,
   taking taking: Input,
-  shell shell: Pid,
   reply reply: Subject(Result(Now, Mismatch)),
 ) -> Entry {
   case entry {
@@ -673,20 +1072,32 @@ fn answer_take(
     }
     NotHanded(..) ->
       panic as "a shell asks for a Now only after its script was handed out"
-    HandedOutNotRunning(plan:, progress:) | Running(plan:, progress:, ..) ->
-      case take_input(plan:, progress:, taking:) {
+    HandedOutNotRunning(plan:, ..) | Running(plan:, ..) if shell != 0 -> {
+      process.send(reply, Error(Unrecorded(line: plan.closing_line)))
+      entry
+    }
+    HandedOutNotRunning(plan:, progress:) | Running(plan:, progress:, ..) -> {
+      let first = case entry {
+        Running(shell: first, ..) -> first
+        NotHanded(..) | HandedOutNotRunning(..) | Failed(..) -> pid
+      }
+      let work =
+        Work(
+          ..noted(progress.work, pid),
+          shells: began(progress.work.shells, shell),
+        )
+      let progress = Progress(..progress, work:)
+      case take_input(plan:, progress:, shell:, taking:) {
         Ok(#(progress, now)) -> {
           process.send(reply, Ok(now))
-          Running(plan:, shell:, progress: notify_taken(progress))
+          Running(plan:, shell: first, progress: notify_taken(progress))
         }
         Error(mismatch) -> {
           process.send(reply, Error(mismatch))
-          list.each(progress.waiting, fn(waiter) {
-            process.send(waiter.reply, Error(mismatch))
-          })
-          Failed(plan:, shell:, mismatch:, taken: progress.taken)
+          fail_with(Running(plan:, shell: first, progress:), mismatch)
         }
       }
+    }
   }
 }
 
@@ -695,20 +1106,22 @@ fn answer_take(
 fn take_input(
   plan plan: Plan,
   progress progress: Progress,
+  shell shell: Int,
   taking taking: Input,
 ) -> Result(#(Progress, Now), Mismatch) {
   case progress.pending {
     Untouched(inputs: []) -> Error(Unrecorded(line: plan.closing_line))
     Untouched(inputs: [first, ..later]) ->
-      match_input(plan:, progress:, first:, later:, have: 0, taking:)
+      match_input(plan:, progress:, shell:, first:, later:, have: 0, taking:)
     PartlyRead(have:, first:, later:) ->
-      match_input(plan:, progress:, first:, later:, have:, taking:)
+      match_input(plan:, progress:, shell:, first:, later:, have:, taking:)
   }
 }
 
 fn match_input(
   plan plan: Plan,
   progress progress: Progress,
+  shell shell: Int,
   first first: Recorded,
   later later: List(Recorded),
   have have: Int,
@@ -728,17 +1141,53 @@ fn match_input(
     recorded, _ ->
       case wire_recording.same_kind(recorded, taking) {
         True ->
-          Ok(#(
-            Progress(
-              ..progress,
-              pending: Untouched(inputs: later),
-              taken: progress.taken + 1,
-            ),
-            first.at,
-          ))
+          case owned_by(progress.work, taking, shell) {
+            Ok(work) ->
+              Ok(#(
+                Progress(
+                  ..progress,
+                  pending: Untouched(inputs: later),
+                  taken: progress.taken + 1,
+                  work:,
+                ),
+                first.at,
+              ))
+            Error(Nil) -> Error(Ambiguous(line: first.line, taken: taking))
+          }
         False ->
           Error(OutOfOrder(line: first.line, expected: recorded, taken: taking))
       }
+  }
+}
+
+/// The work with `shell` as the owner of the kind of `taking` when that kind's
+/// recorded line holds no value (a delivered message, the end of a watch): the
+/// first shell to take one owns the kind, and a take by another is `Error(Nil)`.
+/// Every other kind is told apart by its value, so any shell may take it.
+fn owned_by(work: Work, taking: Input, shell: Int) -> Result(Work, Nil) {
+  case taking {
+    wire_recording.Woken ->
+      claimed(work.woken_by, shell)
+      |> result.map(fn(owner) { Work(..work, woken_by: Some(owner)) })
+    wire_recording.WatchEnded ->
+      claimed(work.watch_ended_by, shell)
+      |> result.map(fn(owner) { Work(..work, watch_ended_by: Some(owner)) })
+    wire_recording.Accepted
+    | wire_recording.Read(..)
+    | wire_recording.Answered(..)
+    | wire_recording.TimerFired(..)
+    | wire_recording.PeerClosed
+    | wire_recording.ReadFailed
+    | wire_recording.WriteFailed
+    | wire_recording.Stopping -> Ok(work)
+  }
+}
+
+fn claimed(owner: Option(Int), shell: Int) -> Result(Int, Nil) {
+  case owner {
+    None -> Ok(shell)
+    Some(owner) if owner == shell -> Ok(owner)
+    Some(_) -> Ok(shell)
   }
 }
 

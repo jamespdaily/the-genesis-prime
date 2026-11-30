@@ -604,6 +604,7 @@ fn login() -> server.Login {
       ),
       wire_recorder: None,
       scripts: script.operating_system,
+      players: script.operating_system_player,
     ),
     auth: server.Served(
       listener: process.new_name("auth_listener"),
@@ -622,6 +623,7 @@ fn login() -> server.Login {
       ),
       wire_recorder: None,
       scripts: script.operating_system,
+      players: script.operating_system_player,
     ),
   )
 }
@@ -680,6 +682,7 @@ fn game(
     ),
     wire_recorder: None,
     scripts: script.operating_system,
+    players: script.operating_system_player,
   )
 }
 
