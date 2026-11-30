@@ -3322,13 +3322,19 @@ pub fn holocrypt() -> BitArray {
 }
 
 /// A map of the tests' realm that took the tests' player once and let it leave,
-/// so its next join is unit 6, as the real map gives a new id to each join.
+/// so its next join is unit 6, as the real map gives a new id to each join. The connections
+/// it builds to ask its joins leave the join the test's host asked last, and the units beside
+/// the test's states, as they were (`unit_driver.unharmed`): a test that builds the map
+/// between the host's ask of a join and its answer would otherwise make the unit of the
+/// answer from the join of the first entry.
 pub fn map_after_a_stay() -> map.State {
-  let #(map_state, _) =
-    mapped(map_state: map_with_four_players(), taken: joining().1)
-  let #(map_state, left) = mapped(map_state:, taken: leaving_the_map().1)
-  assert left == Left
-  map_state
+  unit_driver.unharmed(fn() {
+    let #(map_state, _) =
+      mapped(map_state: map_with_four_players(), taken: joining().1)
+    let #(map_state, left) = mapped(map_state:, taken: leaving_the_map().1)
+    assert left == Left
+    map_state
+  })
 }
 
 /// The tests' player dead, after choosing the Holocrypt: the leave asked.
