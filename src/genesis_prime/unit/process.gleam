@@ -39,21 +39,30 @@
 //// - **Time** is the shell's: each step's `Now` is the clock's, or for a `TellStamped` the
 ////   player's script's reading of the stamp. The unit's draws come from `UnitStart.seed`, so
 ////   no reading of the script's seed is here (D13).
-//// - **Gaps**: the `TellMap` of a request that is no tell of the map ends the unit as an
-////   `Out.End` does, with the error logged.
+//// - **Gaps**: the `TellMap` of a request that is no tell of the map is an error line, and nothing
+////   is sent. The after leaves run only for a unit that has begun and not ended.
 
+import genesis_prime/connection/frame
+import genesis_prime/game/connection/unit_timer
 import genesis_prime/step.{
   type ConnectionId, type Effect, type Now, type QuietServiceInput,
-  type QuietServiceRule, type QuietServiceStep,
+  type QuietServiceRule, type QuietServiceStep, Effects, Input, OwnEffect,
+  OwnEvent, Send, ServiceTimerFired, Started, Stop, Stopping, Told, WatchEnded,
 }
 import genesis_prime/unit/entry
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/stage.{Entered, Entering}
 import genesis_prime/unit/start.{type UnitLaunch}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/take
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/world_map/unit_address.{type UnitAddress}
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/result
 
 /// The watch on the unit's map's run, opened at `Started`.
 pub const map_watch = step.WatchId(1)
@@ -85,18 +94,23 @@ pub opaque type State {
 /// map's placement (`entry.start`), or the fault that stops it from starting, which the
 /// supervisor reports as a failed start (`UnitNotStarted`).
 pub fn settings(
-  launch _launch: UnitLaunch,
-  rules _rules: UnitRules,
-  entry_deadline_ms _entry_deadline_ms: Int,
+  launch launch: UnitLaunch,
+  rules rules: UnitRules,
+  entry_deadline_ms entry_deadline_ms: Int,
 ) -> Result(Settings, entry.Fault) {
-  panic as "shape: the settings are entry.start of the launch"
+  use unit <- result.map(entry.start(
+    start: launch.start,
+    placement: launch.placement,
+    rules:,
+  ))
+  Settings(rules:, unit:, link: launch.link, entry_deadline_ms:)
 }
 
 /// The rule of a unit's service shell, named by this module.
 pub fn rule(
-  settings _settings: Settings,
+  settings settings: Settings,
 ) -> QuietServiceRule(Settings, State, Mail, Outgoing) {
-  panic as "shape: the rule is new and step"
+  step.Rule(name: "genesis_prime/unit/process", settings:, new:, step:)
 }
 
 /// The unit `Entering`, before its first step.
@@ -104,39 +118,304 @@ pub fn new(settings settings: Settings) -> State {
   State(settings:, unit: settings.unit)
 }
 
+/// The unit the process holds, for a test that reads its stage and state.
+pub fn unit_of(state state: State) -> unit_state.State {
+  state.unit
+}
+
 /// The state and effects after one input of the shell: `Started` opens the two watches and the
 /// entry deadline; a mail, a timer, a watch's end and the stop are taken as the diagram says.
 pub fn step(
-  state _state: State,
-  input _input: QuietServiceInput(Mail),
+  state state: State,
+  input input: QuietServiceInput(Mail),
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  panic as "shape: each input is the taker's input, then the after leaves, then the outs' effects"
+  let Input(now:, event:) = input
+  let #(next, effects) = case event {
+    OwnEvent(Started) -> #(state, started(state:))
+    OwnEvent(Told(message:)) ->
+      taking(
+        state:,
+        now:,
+        input: input_of(mail: message, address: state.unit.address),
+      )
+    OwnEvent(ServiceTimerFired(timer:)) -> timer_fired(state:, now:, timer:)
+    WatchEnded(watch:) ->
+      case watch == map_watch, watch == character_watch {
+        True, _ -> taking(state:, now:, input: unit_message.MapEnded)
+        False, True -> taking(state:, now:, input: unit_message.CharacterEnded)
+        False, False -> #(state, [])
+      }
+    Stopping(..) -> {
+      let #(next, effects) = taking(state:, now:, input: unit_message.MapEnded)
+      #(next, stopped(effects:))
+    }
+    OwnEvent(step.Asked(..))
+    | OwnEvent(step.ServiceAnswered(..))
+    | OwnEvent(step.CreatureNotStarted(..))
+    | OwnEvent(step.UnitNotStarted(..))
+    | OwnEvent(step.UnitStarted(..)) ->
+      panic as "a unit makes no ask and starts nothing, so none of these comes to it"
+  }
+  #(next, Effects(effects))
+}
+
+fn started(state state: State) -> List(Effect(step.ServiceEffect(Outgoing))) {
+  let unit = state.unit
+  [
+    step.Watch(
+      watch: map_watch,
+      target: step.Map(map: unit.map, incarnation: unit.incarnation),
+    ),
+    step.Watch(
+      watch: character_watch,
+      target: step.Connection(connection: state.settings.link),
+    ),
+    OwnEffect(step.StartServiceTimer(
+      timer: entry_deadline_timer,
+      after_ms: state.settings.entry_deadline_ms,
+    )),
+  ]
+}
+
+/// A timer: the entry deadline stops a unit that has not begun, silent and with an error line;
+/// any other is a family's of the unit, or a bug that ends the unit as an `Out.End` does.
+fn timer_fired(
+  state state: State,
+  now now: Now,
+  timer timer: step.TimerId,
+) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
+  case timer == entry_deadline_timer, state.unit.stage {
+    True, Entering(..) ->
+      failing(
+        state:,
+        now:,
+        text: "the unit was not begun within its entry deadline",
+      )
+    True, Entered | True, stage.Ended | True, stage.Stopped -> #(state, [])
+    False, _ ->
+      case unit_timer.of(timer:) {
+        Ok(family) ->
+          taking(state:, now:, input: unit_message.TimerFired(timer: family))
+        Error(Nil) ->
+          failing(
+            state:,
+            now:,
+            text: "a timer no family of the unit owns fired",
+          )
+      }
+  }
+}
+
+fn failing(
+  state state: State,
+  now now: Now,
+  text text: String,
+) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
+  let #(unit, outs) =
+    take.failed(after: state.unit, outs: [out.End(text:, notice: None)])
+  carried(state:, now:, unit:, outs:)
+}
+
+/// One input through the taker, then the after leaves of a unit that goes on, then the outs
+/// as effects.
+fn taking(
+  state state: State,
+  now now: Now,
+  input input: unit_message.Input,
+) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
+  let rules = state.settings.rules
+  let #(unit, outs) = take.take(state: state.unit, rules:, now:, input:)
+  let #(unit, settled) = case unit.stage {
+    Entered -> take.settled(state: unit, rules:, now:)
+    Entering(..) | stage.Ended | stage.Stopped -> #(unit, [])
+  }
+  carried(state:, now:, unit:, outs: list.append(outs, settled))
+}
+
+/// The state with the unit after a step, and the step's outs as effects: the step that left
+/// `Entering` sends its first run as `Entered` and cancels the entry deadline, and a unit that
+/// stopped ends the process after its last message.
+fn carried(
+  state state: State,
+  now now: Now,
+  unit unit: unit_state.State,
+  outs outs: List(Out),
+) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
+  let burst = case state.unit.stage, unit.stage {
+    Entering(..), Entered -> True
+    Entering(..), Entering(..)
+    | Entering(..), stage.Ended
+    | Entering(..), stage.Stopped
+    | Entered, _
+    | stage.Ended, _
+    | stage.Stopped, _
+    -> False
+  }
+  let effects =
+    effects_of(unit:, link: state.settings.link, stamp: now, burst:, outs:)
+  let effects = case burst {
+    True -> [
+      OwnEffect(step.CancelServiceTimer(timer: entry_deadline_timer)),
+      ..effects
+    ]
+    False -> effects
+  }
+  let effects = case unit.stage {
+    stage.Stopped -> stopped(effects:)
+    Entering(..) | Entered | stage.Ended -> effects
+  }
+  #(State(..state, unit:), effects)
+}
+
+fn stopped(
+  effects effects: List(Effect(step.ServiceEffect(Outgoing))),
+) -> List(Effect(step.ServiceEffect(Outgoing))) {
+  case list.last(effects) {
+    Ok(Stop) -> effects
+    Ok(_) | Error(Nil) -> list.append(effects, [Stop])
+  }
 }
 
 /// The input the taker takes a mail as, for the unit at `address`: a `StaySent` names the
 /// address it was sent to.
 pub fn input_of(
-  mail _mail: Mail,
-  address _address: UnitAddress,
+  mail mail: Mail,
+  address address: UnitAddress,
 ) -> unit_message.Input {
-  panic as "shape: each mail is the input of its kind"
+  case mail {
+    mail.LinkSent(message:) -> unit_message.FromLink(message:)
+    mail.ClientIntended(intent:) -> unit_message.Intended(intent:)
+    mail.CharacterSent(message:) -> unit_message.FromCharacter(message:)
+    mail.StaySent(sent:) -> unit_message.Sent(address:, sent:)
+    mail.TakenOut -> unit_message.Left
+  }
 }
 
 /// The effects of the outs of one step of the unit, in order: a run of writes is one message to
 /// the link, `Entered` when `burst` (the step is the one that left `Entering`) and it is the
 /// step's first run, `Wrote` otherwise; `stamp` is the step's `Now`. A `TellMap` that is no tell
-/// of the map is an error line and ends the unit.
+/// of the map is an error line and nothing is sent.
 pub fn effects_of(
-  unit _unit: unit_state.State,
-  link _link: ConnectionId,
-  stamp _stamp: Now,
-  burst _burst: Bool,
-  outs _outs: List(Out),
+  unit unit: unit_state.State,
+  link link: ConnectionId,
+  stamp stamp: Now,
+  burst burst: Bool,
+  outs outs: List(Out),
 ) -> List(Effect(step.ServiceEffect(Outgoing))) {
-  panic as "shape: the outs of a step are carried in the order they were made"
+  let #(pending, done) =
+    list.fold(outs, #(Pending(burst:, run: []), []), fn(so_far, each) {
+      let #(pending, done) = so_far
+      case each {
+        out.Write(frame:) -> #(
+          Pending(..pending, run: [frame, ..pending.run]),
+          done,
+        )
+        out.ToCharacter(..)
+        | out.TellMap(..)
+        | out.TellMove(..)
+        | out.StartTimer(..)
+        | out.CancelTimer(..)
+        | out.Log(..)
+        | out.End(..) -> {
+          let #(pending, done) = flushed(unit:, link:, stamp:, pending:, done:)
+          #(
+            pending,
+            list.append(effect_of(unit:, link:, stamp:, out: each), done),
+          )
+        }
+      }
+    })
+  let #(_, done) = flushed(unit:, link:, stamp:, pending:, done:)
+  list.reverse(done)
 }
 
-/// The unit the process holds, for a test that reads its stage and state.
-pub fn unit_of(state state: State) -> unit_state.State {
-  state.unit
+/// The run of writes not yet sent, and whether the next run is the burst.
+type Pending {
+  Pending(burst: Bool, run: List(frame.Frame))
+}
+
+/// The run of writes as one message to the link, ahead of `done` (a reversed list).
+fn flushed(
+  unit unit: unit_state.State,
+  link link: ConnectionId,
+  stamp stamp: Now,
+  pending pending: Pending,
+  done done: List(Effect(step.ServiceEffect(Outgoing))),
+) -> #(Pending, List(Effect(step.ServiceEffect(Outgoing)))) {
+  case pending.run {
+    [] -> #(pending, done)
+    [_, ..] -> {
+      let frames = list.reverse(pending.run)
+      let mail = case pending.burst {
+        True -> mail.Entered(from: unit.address, frames:)
+        False -> mail.Wrote(from: unit.address, frames:)
+      }
+      #(Pending(burst: False, run: []), [
+        OwnEffect(Send(
+          to: step.Connection(connection: link),
+          message: mail.ToLink(stamp:, mail:),
+        )),
+        ..done
+      ])
+    }
+  }
+}
+
+/// The effects one out that is no write makes, reversed (at most one).
+fn effect_of(
+  unit unit: unit_state.State,
+  link link: ConnectionId,
+  stamp stamp: Now,
+  out out: Out,
+) -> List(Effect(step.ServiceEffect(Outgoing))) {
+  case out {
+    out.ToCharacter(message:) -> [
+      OwnEffect(Send(
+        to: step.Connection(connection: link),
+        message: mail.ToCharacter(stamp:, message:),
+      )),
+    ]
+    out.TellMap(request:) ->
+      case unit_tell.told_to_the_map(request:) {
+        Ok(message) -> [
+          OwnEffect(Send(
+            to: step.Map(map: unit.map, incarnation: unit.incarnation),
+            message: mail.ToMap(message:),
+          )),
+        ]
+        Error(Nil) -> [
+          logged(
+            unit:,
+            level: step.LogError,
+            text: "the unit told its map a request that is not a tell of the map",
+          ),
+        ]
+      }
+    out.TellMove(to:, move:) -> [
+      OwnEffect(Send(to: step.Unit(address: to), message: mail.ToUnit(move:))),
+    ]
+    out.StartTimer(timer:, after_ms:) -> [
+      OwnEffect(step.StartServiceTimer(timer:, after_ms:)),
+    ]
+    out.CancelTimer(timer:) -> [OwnEffect(step.CancelServiceTimer(timer:))]
+    out.Log(level:, text:) -> [logged(unit:, level:, text:)]
+    out.Write(..) | out.End(..) ->
+      panic as "a write is a run and the taker turned an end into its last message before the outs came here"
+  }
+}
+
+fn logged(
+  unit unit: unit_state.State,
+  level level: step.LogLevel,
+  text text: String,
+) -> Effect(step.ServiceEffect(Outgoing)) {
+  step.Log(step.LogLine(
+    level:,
+    text:,
+    about: step.About(
+      ..step.no_one,
+      unit: Some(unit.address),
+      map: Some(unit.map),
+    ),
+  ))
 }

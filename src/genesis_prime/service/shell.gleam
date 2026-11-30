@@ -653,11 +653,16 @@ fn carry(
             ending:,
           )
         OwnEffect(StartUnit(watch:, address:, launch:)) ->
-          carry(
-            running: start_unit(running:, watch:, address:, launch:),
-            effects: later,
-            ending:,
-          )
+          case later {
+            [] ->
+              carry(
+                running: start_unit(running:, watch:, address:, launch:),
+                effects: later,
+                ending:,
+              )
+            [_, ..] ->
+              panic as "a rule put an effect after StartUnit, which ends its step"
+          }
         step.Watch(watch:, target:) ->
           carry(
             running: open_watch(running:, watch:, target:),
@@ -748,12 +753,28 @@ fn start_creature(
 /// to the rule as the next input once the step's effects are carried out. The effects after
 /// `StartUnit` in a step are a rule's bug (`carry` ends the process on one).
 fn start_unit(
-  running _running: Running(settings, state, request, message, answer, outgoing),
-  watch _watch: WatchId,
-  address _address: UnitAddress,
-  launch _launch: outgoing,
+  running running: Running(settings, state, request, message, answer, outgoing),
+  watch watch: WatchId,
+  address address: UnitAddress,
+  launch launch: outgoing,
 ) -> Running(settings, state, request, message, answer, outgoing) {
-  panic as "the unit's start is not carried out yet: it is a creature's start for a unit"
+  case running.settings.reach.start_unit(launch) {
+    Ok(Nil) ->
+      Running(
+        ..open_watch(running:, watch:, target: step.Unit(address:)),
+        unstarted: list.append(running.unstarted, [UnitRunning(watch:)]),
+      )
+    Error(error) ->
+      Running(
+        ..running,
+        unstarted: list.append(running.unstarted, [
+          UnitUnstarted(
+            watch:,
+            reason: service.describe_start_child_error(error),
+          ),
+        ]),
+      )
+  }
 }
 
 /// Monitors the process at the address under the watch's id.

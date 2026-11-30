@@ -4,6 +4,7 @@
 
 import connection_rule_support as support
 import driven_time
+import event_wait
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
@@ -285,8 +286,8 @@ pub fn the_servers_stand_in_host_collects_what_a_unit_started_under_the_supervis
     as "the unit joined its address before its first step"
   let assert Ok(Nil) =
     unit_registry.tell(world.registry, launch.placement.address, begin_mail())
-  let assert Ok(#(_, mail.ToLink(mail: mail.Entered(..), ..))) =
-    process.receive(world.sink, 5000)
+  let #(_, sent) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: mail.Entered(..), ..) = sent
     as "the burst reaches the host first"
   Nil
 }
@@ -404,11 +405,14 @@ pub fn a_unit_that_ends_is_not_restarted_test() -> Nil {
   let assert Ok(pid) =
     unit_registry.find(world.registry, launch.placement.address)
   let monitor = process.monitor(pid)
-  process.send_abnormal_exit(pid, "the test ends the unit")
-  let assert Ok(_) =
+  process.kill(pid)
+  let _down =
     process.new_selector()
     |> process.select_specific_monitor(monitor, fn(down) { down })
-    |> process.selector_receive(5000)
-  assert unit_registry.find(world.registry, launch.placement.address)
-    == Error(Nil)
+    |> process.selector_receive_forever
+  // The scope drops a member that ended by its own monitor, so the group empties once it has
+  // seen the end; a unit its supervisor restarted would be a member again.
+  event_wait.until("the registry holds no unit at the address", fn() {
+    unit_registry.find(world.registry, launch.placement.address) == Error(Nil)
+  })
 }

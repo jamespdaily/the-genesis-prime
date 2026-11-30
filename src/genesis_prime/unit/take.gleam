@@ -46,6 +46,7 @@ import genesis_prime/game/connection/projector as connection_projector
 import genesis_prime/game/connection/report as connection_report
 import genesis_prime/game/connection/unit_sent
 import genesis_prime/game/connection/unit_timer
+import genesis_prime/game/connection/visibility_check
 import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/start_place.{type Place}
@@ -87,11 +88,20 @@ pub fn take(
 /// rechecked (`visibility_check.checked`). The host's `input_settled` runs the same leaves until
 /// the unit is a process; its own function and the unit's own are one.
 pub fn settled(
-  state _state: unit_state.State,
-  rules _rules: UnitRules,
-  now _now: Now,
+  state state: unit_state.State,
+  rules rules: UnitRules,
+  now now: Now,
 ) -> #(unit_state.State, List(Out)) {
-  panic as "shape: the after leaves of the host's input_settled"
+  let #(persisted, persisted_outs) =
+    connection_casting.persisted(entered: state, rules:, now:)
+  let #(compared, told) =
+    connection_casting.creatures_settled(entered: persisted)
+  let #(checked, sight) =
+    visibility_check.checked(
+      entered: unit_state.State(..persisted, cast: compared),
+      rules:,
+    )
+  #(checked, list.flatten([persisted_outs, told, sight]))
 }
 
 /// What the unit does with `input`, before an `End` is turned into its last message.

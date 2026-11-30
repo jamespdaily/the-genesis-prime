@@ -41,15 +41,20 @@
 ////   start.
 
 import genesis_prime/service.{type Reach}
-import genesis_prime/service/shell.{type ServiceTime}
+import genesis_prime/service/shell.{type ServiceTime} as service_shell
+import genesis_prime/step
+import genesis_prime/unit/entry
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
-import genesis_prime/unit/registry.{type UnitRegistry}
+import genesis_prime/unit/process as unit_process
+import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/start.{type UnitLaunch}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
+import gleam/option.{Some}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision.{type ChildSpecification}
+import gleam/result
 
 /// What the unit supervisor starts a unit with: the launch, and the pid of the run of the map
 /// that asked, which the unit watches.
@@ -84,10 +89,14 @@ pub fn supervisor(
 /// belongs to: `Ok` once it is running and joined to its address, or the reason it did not
 /// start.
 pub fn start_unit(
-  supervisor _supervisor: Name(UnitSupervisor),
-  launch _launch: UnitLaunch,
+  supervisor supervisor: Name(UnitSupervisor),
+  launch launch: UnitLaunch,
 ) -> Result(Nil, service.StartChildError) {
-  panic as "shape: a start is service.start_child with the caller as the run"
+  service.start_child(
+    supervisor:,
+    argument: UnitProcessStart(launch:, run: process.self()),
+  )
+  |> result.replace(Nil)
 }
 
 /// Starts one unit as the supervisor asks: the unit's settings from the launch (a fault of the
@@ -96,13 +105,27 @@ pub fn start_unit(
 /// unit watches and sends by, made for this start by the server (the map's run is
 /// `start.run`).
 pub fn start_process(
-  start _start: UnitProcessStart,
-  registry _registry: UnitRegistry,
-  rules _rules: UnitRules,
-  entry_deadline_ms _entry_deadline_ms: Int,
-  shutdown_ms _shutdown_ms: Int,
-  time _time: ServiceTime,
-  reach _reach: Reach(Outgoing),
+  start start: UnitProcessStart,
+  registry registry: UnitRegistry,
+  rules rules: UnitRules,
+  entry_deadline_ms entry_deadline_ms: Int,
+  shutdown_ms shutdown_ms: Int,
+  time time: ServiceTime,
+  reach reach: Reach(Outgoing),
 ) -> actor.StartResult(Subject(service.Call(Mail, Outgoing))) {
-  panic as "shape: the shell of the unit's rule, found at its address in the registry"
+  case unit_process.settings(launch: start.launch, rules:, entry_deadline_ms:) {
+    Error(entry.NoBaseHealth(text:)) -> Error(actor.InitFailed(text))
+    Ok(settings) ->
+      service_shell.start_unnamed(service_shell.Settings(
+        rule: unit_process.rule(settings),
+        reach:,
+        directory: service.no_asks,
+        shutdown_ms:,
+        found_at: Some(service_shell.FoundAt(
+          scope: unit_registry.scope(registry),
+          address: step.Unit(address: start.launch.placement.address),
+        )),
+        time:,
+      ))
+  }
 }

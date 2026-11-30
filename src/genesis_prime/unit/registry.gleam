@@ -34,8 +34,8 @@
 ////   its watch on its unit.
 
 import genesis_prime/group_registry.{type Scope}
-import genesis_prime/service.{type Call}
-import genesis_prime/step.{type Now}
+import genesis_prime/service.{type Call, TellCall, TellStamped}
+import genesis_prime/step.{type Now, Unit}
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/erlang/process.{type Pid}
@@ -68,30 +68,38 @@ pub fn scope(registry registry: UnitRegistry) -> Scope(Delivered) {
 
 /// The process of the unit at `address`, or `Error(Nil)` when none is a member.
 pub fn find(
-  registry _registry: UnitRegistry,
-  address _address: UnitAddress,
+  registry registry: UnitRegistry,
+  address address: UnitAddress,
 ) -> Result(Pid, Nil) {
-  panic as "shape: a find is group_registry.find"
+  group_registry.find(registry.scope, Unit(address))
 }
 
 /// Tells the unit the mail, which its shell takes as a `Told` input at the time its own clock
 /// gives; `Error(Nil)` when no process is a member, and nothing is sent. For a map's notice
 /// and a viewer's move.
 pub fn tell(
-  registry _registry: UnitRegistry,
-  address _address: UnitAddress,
-  mail _mail: Mail,
+  registry registry: UnitRegistry,
+  address address: UnitAddress,
+  mail mail: Mail,
 ) -> Result(Nil, Nil) {
-  panic as "shape: a tell is group_registry.deliver_one of a TellCall"
+  group_registry.deliver_one(
+    registry.scope,
+    Unit(address),
+    TellCall(message: mail),
+  )
 }
 
 /// Tells the unit the mail from its player's host, stamped with the time of the host's input
 /// (`TellStamped`); `Error(Nil)` when no process is a member.
 pub fn tell_stamped(
-  registry _registry: UnitRegistry,
-  address _address: UnitAddress,
-  mail _mail: Mail,
-  stamp _stamp: Now,
+  registry registry: UnitRegistry,
+  address address: UnitAddress,
+  mail mail: Mail,
+  stamp stamp: Now,
 ) -> Result(Nil, Nil) {
-  panic as "shape: a stamped tell is group_registry.deliver_one of a TellStamped"
+  group_registry.deliver_one(
+    registry.scope,
+    Unit(address),
+    TellStamped(message: mail, stamp:),
+  )
 }

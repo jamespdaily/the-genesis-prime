@@ -156,6 +156,7 @@ import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/supervisor as unit_supervisor
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/wire_recording/recorder.{type WireRecorder}
 import genesis_prime/wire_recording/writer
 import genesis_prime/world_map/creature
@@ -558,7 +559,7 @@ pub fn tell_the_run(
   subject subject: Subject(Call(map_message.Message, map_message.Outgoing)),
   request request: Request,
 ) -> Nil {
-  case tell_route.told_to_the_map(request:) {
+  case unit_tell.told_to_the_map(request:) {
     Ok(message) -> {
       let _sent = service.tell_subject(subject, message)
       Nil
@@ -968,33 +969,83 @@ fn map_reach(
   )
 }
 
-/// Starts one unit as the unit supervisor asks: the unit's settings from the launch (a fault
-/// of the tables is `InitFailed`), the player's script for the launch's ordinal, and the shell
-/// of the unit's rule, which joins the unit's address in the registry as it starts. `time` is
-/// the services' own for a server without a recorded player, and the player's script's for a
-/// unit whose connection has one.
+/// Starts one unit as the unit supervisor asks (genesis_prime/unit/supervisor `start_process`): the
+/// unit's settings from the launch, a fault of the tables a failed start, and the shell of the
+/// unit's rule, which joins the unit's address in the registry as it starts. `time` is the
+/// services' own clock; the unit's script of its player's connection is `players`'s for the
+/// launch's ordinal, which the unit does not read yet.
 fn start_unit_process(
   world world: World,
-  time _time: service_shell.ServiceTime,
-  unit_rules _unit_rules: UnitRules,
+  time time: service_shell.ServiceTime,
+  unit_rules unit_rules: UnitRules,
   players _players: Players,
   reach reach: Reach(unit_mail.Outgoing),
   start start: unit_supervisor.UnitProcessStart,
 ) -> actor.StartResult(Subject(Call(unit_mail.Mail, unit_mail.Outgoing))) {
-  let _reach = unit_reach(world:, reach:, start:)
-  panic as "shape: the unit's shell started from unit_process.settings and rule, found at its address in the unit registry"
+  unit_supervisor.start_process(
+    start:,
+    registry: world.units,
+    rules: unit_rules,
+    entry_deadline_ms: world.unit_entry_deadline_ms,
+    shutdown_ms: world.unit_shutdown_ms,
+    time:,
+    reach: unit_reach(world:, reach:, start:),
+  )
 }
 
-/// A unit's reach: the base reach's lookup of the host and its send to the host's connection
-/// (`Connection(link)`: its tells for the link and the character), the run of the unit's map
-/// by the pid the unit was started with and a send to it through `World.map_tells`'s way
-/// (`ToMap`), and a viewer's unit through the unit registry (`ToUnit`, as `Sent(SentByMove)`).
+/// A unit's reach: the base reach's send to the host's connection (`Connection(link)`: its
+/// tells for the link and the character), the run of the unit's map by the pid the unit was
+/// started with, a send to it by the way a creature's tells go (`ToMap`, as the map's scope
+/// takes a tell), and a viewer's unit through the unit registry (`ToUnit`, as the viewer's
+/// `StaySent(SentByMove)`).
 fn unit_reach(
-  world _world: World,
-  reach _reach: Reach(unit_mail.Outgoing),
-  start _start: unit_supervisor.UnitProcessStart,
+  world world: World,
+  reach reach: Reach(unit_mail.Outgoing),
+  start start: unit_supervisor.UnitProcessStart,
 ) -> Reach(unit_mail.Outgoing) {
-  panic as "shape: the reach a unit's shell sends and watches by"
+  let own = start.launch.placement
+  service.Reach(
+    ..reach,
+    locate: fn(address) {
+      case address {
+        step.Map(map:, incarnation:)
+          if map == own.map && incarnation == own.incarnation
+        -> Ok(start.run)
+        step.Unit(address:) -> unit_registry.find(world.units, address)
+        step.Sessions
+        | step.HandOff
+        | step.Store
+        | step.Maps
+        | step.Map(..)
+        | step.Connection(..)
+        | step.Creature(..)
+        | step.CharacterNamed(..)
+        | step.ZoneChannel(..) -> reach.locate(address)
+      }
+    },
+    send: fn(to, outgoing) {
+      case outgoing, to {
+        unit_mail.ToUnit(move:), step.Unit(address:) ->
+          unit_registry.tell(
+            world.units,
+            address,
+            unit_mail.StaySent(exchange.SentByMove(move:)),
+          )
+        unit_mail.ToMap(message:), step.Map(..) -> {
+          group_registry.deliver_to(start.run, TellCall(message:))
+          Ok(Nil)
+        }
+        unit_mail.ToLink(..), step.Connection(..)
+        | unit_mail.ToCharacter(..), step.Connection(..)
+        -> reach.send(to, outgoing)
+        unit_mail.ToUnit(..), _
+        | unit_mail.ToMap(..), _
+        | unit_mail.ToLink(..), _
+        | unit_mail.ToCharacter(..), _
+        -> Error(Nil)
+      }
+    },
+  )
 }
 
 /// Starts one creature as the creature supervisor asks: the shell of its rule,
