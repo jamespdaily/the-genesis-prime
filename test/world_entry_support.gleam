@@ -916,5 +916,6 @@ pub fn origin() -> world_entry.Origin {
     unrelayed_logged: set.new(),
     seed: <<0>>,
     ordinal: 1,
+    stamp: now(),
   )
 }

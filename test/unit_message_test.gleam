@@ -968,6 +968,7 @@ fn joining_with(
       unrelayed_logged: set.new(),
       seed: <<1, 2, 3>>,
       ordinal: 1,
+      stamp: world_entry_support.now(),
     ),
   )
 }

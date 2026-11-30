@@ -777,13 +777,13 @@ import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_id_range
 import genesis_prime/shared/unit_news.{type PeerNews, Appeared, PeerNews}
 import genesis_prime/step.{
-  type CallerId, type ConnectionId, type Effect, type QuietServiceInput,
-  type QuietServiceRule, type QuietServiceStep, type RingMember,
-  type ServiceEffect, type TimerId, type WatchId, Asked, CancelServiceTimer,
-  ConnectionId, CreatureStart, Effects, Log, LogError, LogLine, OwnEffect,
-  OwnEvent, Reply, RingMember, Send, ServiceTimerFired, StartCreature,
-  StartServiceTimer, StartUnit, Started, Stop, Stopping, TimerId, Told, Unit,
-  Unwatch, WatchEnded, WatchId,
+  type CallerId, type ConnectionId, type Effect, type Now,
+  type QuietServiceInput, type QuietServiceRule, type QuietServiceStep,
+  type RingMember, type ServiceEffect, type TimerId, type WatchId, Asked,
+  CancelServiceTimer, ConnectionId, CreatureStart, Effects, Log, LogError,
+  LogLine, OwnEffect, OwnEvent, Reply, RingMember, Send, ServiceTimerFired,
+  StartCreature, StartServiceTimer, StartUnit, Started, Stop, Stopping, TimerId,
+  Told, Unit, Unwatch, WatchEnded, WatchId,
 }
 import genesis_prime/store.{type Character}
 import genesis_prime/table/id.{type Creature2Id, type PrerequisiteId}
@@ -1132,6 +1132,7 @@ pub fn step(
         hidden:,
         start:,
         ordinal:,
+        stamp:,
       ),
     )) ->
       joined(
@@ -1144,6 +1145,7 @@ pub fn step(
         hidden:,
         start:,
         ordinal:,
+        stamp:,
         now_ms: input.now.monotonic_ms,
       )
     OwnEvent(Asked(caller:, message: Leave(unit:))) ->
@@ -3590,6 +3592,7 @@ fn joined(
   hidden hidden: Set(PrerequisiteId),
   start start: UnitStart,
   ordinal ordinal: Int,
+  stamp stamp: Now,
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let #(state, removal) = case
@@ -3612,6 +3615,7 @@ fn joined(
       hidden:,
       start:,
       ordinal:,
+      stamp:,
     )
   #(state, effects_after(removal:, joining:))
 }
@@ -3641,6 +3645,7 @@ fn joined_new(
   hidden hidden: Set(PrerequisiteId),
   start start: UnitStart,
   ordinal ordinal: Int,
+  stamp stamp: Now,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let tables = state.settings.tables
   case loadout_of(tables:, character:) {
@@ -3690,6 +3695,7 @@ fn joined_new(
           ),
           link: joiner,
           ordinal:,
+          stamp:,
         )
       #(
         State(

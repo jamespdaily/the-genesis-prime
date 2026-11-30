@@ -623,7 +623,10 @@ fn rejoin(
       connection: client_connection.connection(session.link),
       tables: session.settings.tables,
       visibility: session.settings.visibility,
-      origin: origin_of(session: connection_state.carrying(session:, carried:)),
+      origin: origin_of(
+        session: connection_state.carrying(session:, carried:),
+        now:,
+      ),
     )
   {
     Error(fault) ->
@@ -669,7 +672,7 @@ pub fn entry_answered(
           tables: session.settings.tables,
           visibility: session.settings.visibility,
           spawns: session.settings.loaded_spawns,
-          origin: origin_of(session:),
+          origin: origin_of(session:, now:),
         )
       {
         Ok(world_entry.Join(state:, effects:))
@@ -709,7 +712,7 @@ pub fn entry_answered(
           scripts: session.settings.script_rows,
           held_objectives: session.settings.held_objectives,
           tables: session.settings.tables,
-          origin: origin_of(session:),
+          origin: origin_of(session:, now:),
           now:,
         )
       {
@@ -770,7 +773,7 @@ pub fn entry_answered(
 /// What the unit of a join starts from beside the character: the connection's play, the counters
 /// its last unit left, and the connection's seed, from which the unit derives its stream for
 /// its address (genesis_prime/unit/state `stream_label`).
-fn origin_of(session session: Session) -> world_entry.Origin {
+fn origin_of(session session: Session, now now: Now) -> world_entry.Origin {
   world_entry.Origin(
     play: session.plays,
     move_seq: session.carried.move_seq,
@@ -778,6 +781,7 @@ fn origin_of(session session: Session) -> world_entry.Origin {
     unrelayed_logged: session.carried.unrelayed_logged,
     seed: client_connection.seed(session.link),
     ordinal: client_connection.ordinal(session.link),
+    stamp: now,
   )
 }
 

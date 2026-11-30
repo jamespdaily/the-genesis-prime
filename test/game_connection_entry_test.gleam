@@ -122,6 +122,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
         set.new(),
         join_support.start(),
         1,
+        join_support.stamp(),
       ),
     ))
     as "the saved world of the character, its one open instance, the connection's id, the character and the place the client is told"
@@ -267,6 +268,7 @@ pub fn a_load_with_an_unset_item_asks_the_store_to_fill_it_before_the_map_is_ask
         set.new(),
         join_support.start(),
         1,
+        join_support.stamp(),
       ),
     ))
     as "the stored fills take the play to the map's join, with the same character and place"

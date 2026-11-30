@@ -28,7 +28,7 @@ import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_news.{type PeerNews}
 import genesis_prime/shared/unit_properties
 import genesis_prime/shared/unit_state
-import genesis_prime/step.{type ConnectionId, type RingMember}
+import genesis_prime/step.{type ConnectionId, type Now, type RingMember}
 import genesis_prime/store.{type Character}
 import genesis_prime/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/unit/start.{type UnitLaunch, type UnitStart}
@@ -140,6 +140,9 @@ pub type Message {
     /// unit finds its player's script. The unit's link is `joiner`.
     start: UnitStart,
     ordinal: Int,
+    /// The time of the input of the connection's shell that asked, which the unit's start
+    /// takes for its own (genesis_prime/unit/start `UnitLaunch`).
+    stamp: Now,
   )
   /// Take the player of the unit `unit` out of the map, with its unit, the watch on its
   /// connection and the registration of its address. An ask, answered `Left` whether the

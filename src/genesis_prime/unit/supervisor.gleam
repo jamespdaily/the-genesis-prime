@@ -40,16 +40,17 @@
 ////   and the map removes the player it placed. A supervisor that is not running is a failed
 ////   start.
 
-import genesis_prime/connection/script.{type Players}
+import genesis_prime/connection/script.{type Players, type Script}
 import genesis_prime/service.{type Reach}
-import genesis_prime/service/shell as service_shell
-import genesis_prime/step
+import genesis_prime/service/shell.{type ServiceTime} as service_shell
+import genesis_prime/step.{type Now}
 import genesis_prime/unit/entry
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/process as unit_process
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/start.{type UnitLaunch}
+import genesis_prime/wire_recording
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/int
 import gleam/option.{Some}
@@ -125,7 +126,8 @@ pub fn start_process(
         "no script is held for the connection of ordinal "
         <> int.to_string(start.launch.ordinal),
       ))
-    Ok(settings), Ok(script) ->
+    Ok(settings), Ok(script) -> {
+      script.dispatched()
       service_shell.start_unnamed(service_shell.Settings(
         rule: unit_process.rule(settings),
         reach:,
@@ -135,7 +137,32 @@ pub fn start_process(
           scope: unit_registry.scope(registry),
           address: step.Unit(address: start.launch.placement.address),
         )),
-        time: service_shell.script_time(script:),
+        time: started_by(script:, stamp: start.launch.stamp),
       ))
+    }
   }
+}
+
+/// The unit's time: its player's script, except that the unit's start (its only `Accepted`
+/// input) takes the time the host stamped on the join, as the script's `caused` gives it, so a
+/// replay of the player's recording gives the start no line of its own. `dispatched` was called
+/// before the start, and `caused` takes that message in flight.
+fn started_by(script script: Script, stamp stamp: Now) -> ServiceTime {
+  service_shell.ServiceTime(
+    ..service_shell.script_time(script:),
+    clock: fn(taking) {
+      case taking {
+        wire_recording.Accepted -> script.caused(stamp)
+        wire_recording.Read(..)
+        | wire_recording.Woken
+        | wire_recording.TimerFired(..)
+        | wire_recording.Answered(..)
+        | wire_recording.WatchEnded
+        | wire_recording.Stopping
+        | wire_recording.PeerClosed
+        | wire_recording.ReadFailed
+        | wire_recording.WriteFailed -> script.clock(taking)
+      }
+    },
+  )
 }

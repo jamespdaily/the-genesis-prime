@@ -9,7 +9,7 @@ import genesis_prime/shared/character_address.{type CharacterAddress}
 import genesis_prime/shared/copy.{type Bars, type Quests, type Revisions}
 import genesis_prime/shared/gear.{type Gear}
 import genesis_prime/shared/loadout.{type Loadout}
-import genesis_prime/step.{type ConnectionId}
+import genesis_prime/step.{type ConnectionId, type Now}
 import genesis_prime/store.{type HeldItem}
 import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
 import genesis_prime/world_map/map_id.{type MapId}
@@ -107,5 +107,9 @@ pub type UnitLaunch {
     /// The player's connection, which the unit sends to and watches: its end ends the unit.
     link: ConnectionId,
     ordinal: Int,
+    /// The time of the input of the host's shell that asked for the join: the unit's first
+    /// input, its start, takes it from the player's script (`caused`), so it consumes no
+    /// recorded line of its own.
+    stamp: Now,
   )
 }

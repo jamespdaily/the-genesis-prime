@@ -326,6 +326,9 @@ pub type Origin {
     /// The accept ordinal of the connection, by which the unit finds its player's script
     /// (genesis_prime/unit/start `UnitLaunch`).
     ordinal: Int,
+    /// The time of the connection's input that asks the map to join: the unit's start takes
+    /// it (genesis_prime/unit/start `UnitLaunch`).
+    stamp: Now,
   )
 }
 
@@ -1513,6 +1516,7 @@ fn joining(
         hidden:,
         start:,
         ordinal: origin.ordinal,
+        stamp: origin.stamp,
       ),
     ),
   ])

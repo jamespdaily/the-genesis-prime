@@ -56,10 +56,10 @@ import genesis_prime/seed
 import genesis_prime/service.{type Sent}
 import genesis_prime/step.{
   type Ask, type ConnectionEffect, type ConnectionEvent, type ConnectionId,
-  type ConnectionRule, type Effect, type Event, type SocketFailure, type TimerId,
-  Accepted, Answered, CancelTimer, ConnectionId, Effects, EffectsThenAsk, Input,
-  LogDebug, LogError, LogWarning, OwnEffect, OwnEvent, ReadFailed, StartTimer,
-  StoppedWaiting, Stopping, Write, WriteFailed,
+  type ConnectionRule, type Effect, type Event, type Now, type SocketFailure,
+  type TimerId, Accepted, Answered, CancelTimer, ConnectionId, Effects,
+  EffectsThenAsk, Input, LogDebug, LogError, LogWarning, OwnEffect, OwnEvent,
+  ReadFailed, StartTimer, StoppedWaiting, Stopping, Write, WriteFailed,
 }
 import genesis_prime/step/asking
 import genesis_prime/step/runtime
@@ -116,6 +116,11 @@ pub type Settings(settings, state, message, answer, request) {
     /// sends are made; `Error(Nil)` when no connection is there, and the request
     /// is dropped. Made once at start; a rule never sees it.
     deliver: fn(step.Address, request) -> Result(Nil, Nil),
+    /// The time a message carries when another shell of the connection's own player sent it
+    /// (the unit's): the shell takes that input at the time the script's `caused` gives for it,
+    /// and records no line for it, since the sender's input caused it. `None` for a message of
+    /// any other process, which takes the clock's reading as any input does.
+    stamped: fn(message) -> Option(Now),
   )
 }
 
@@ -417,15 +422,27 @@ fn handle(
             running:,
             now:,
             event: Stopping(deadline_ms: stop_deadline(now, connection.settings)),
+            recorded: True,
           )
         }
         OtherExited -> keep_open(connection:, running:)
         Delivered(message:) ->
-          take_next(
-            connection:,
-            running:,
-            event: OwnEvent(step.Woken(message:)),
-          )
+          case connection.settings.stamped(message) {
+            Some(stamp) ->
+              take(
+                connection:,
+                running:,
+                now: running.script.caused(stamp),
+                event: OwnEvent(step.Woken(message:)),
+                recorded: False,
+              )
+            None ->
+              take_next(
+                connection:,
+                running:,
+                event: OwnEvent(step.Woken(message:)),
+              )
+          }
         TimerElapsed(timer:, reference:) ->
           timer_elapsed(connection:, running:, timer:, reference:)
         HeldReadElapsed(reference:) ->
@@ -539,6 +556,7 @@ fn accepted(
       seed: seed.bytes(script.seed),
       ordinal: issued.ordinal,
     )),
+    recorded: True,
   )
 }
 
@@ -580,6 +598,7 @@ fn take_next(
     running:,
     now: running.script.clock(wire_input(event)),
     event:,
+    recorded: True,
   )
 }
 
@@ -594,20 +613,25 @@ fn take(
   running running: Running(state, request),
   now now: step.Now,
   event event: Event(ConnectionEvent(message, answer)),
+  recorded recorded: Bool,
 ) -> actor.Next(
   Connection(settings, state, message, answer, request),
   Mail(message, answer),
 ) {
-  case
-    recorder.taken(
-      writer: running.wire,
-      sequence: wire_sequence(running.wire),
-      at: now,
-      input: wire_input(event),
-    )
-  {
-    Ok(Nil) -> Nil
-    Error(error) -> wire_recording_failed(running.socket, error)
+  case recorded {
+    True ->
+      case
+        recorder.taken(
+          writer: running.wire,
+          sequence: wire_sequence(running.wire),
+          at: now,
+          input: wire_input(event),
+        )
+      {
+        Ok(Nil) -> Nil
+        Error(error) -> wire_recording_failed(running.socket, error)
+      }
+    False -> Nil
   }
   let rule = connection.settings.rule
   let #(state, step) = rule.step(running.state, Input(now:, event:))
@@ -1313,6 +1337,7 @@ fn wait_for_answer(
     running:,
     now: known,
     event: OwnEvent(Answered(ask: ask.ask, outcome:)),
+    recorded: True,
   )
 }
 

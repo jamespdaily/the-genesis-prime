@@ -211,6 +211,7 @@ fn join_of(id id: Int, character character: Character) -> map_message.Message {
     hidden: set.new(),
     start: join_support.start(),
     ordinal: 1,
+    stamp: step.Now(monotonic_ms: 0, filetime: 0),
   )
 }
 
@@ -477,7 +478,14 @@ pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Ni
   let first = started(world, ship)
   let #(start, placement) =
     world_entry_support.start_inputs(class_id: 4, level: 1)
-  let launch = UnitLaunch(start:, placement:, link: ConnectionId(7), ordinal: 1)
+  let launch =
+    UnitLaunch(
+      start:,
+      placement:,
+      link: ConnectionId(7),
+      ordinal: 1,
+      stamp: step.Now(monotonic_ms: 0, filetime: 0),
+    )
   // The unit watches its player's connection, so one is there.
   let _host = connection(world, 7)
   let assert Ok(Nil) =

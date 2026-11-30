@@ -132,6 +132,7 @@ fn join_unstarted(
         hidden: set.new(),
         start: join_support.start(),
         ordinal: 1,
+        stamp: step.Now(monotonic_ms: 0, filetime: 0),
       ),
     )),
   )

@@ -106,6 +106,7 @@ pub fn driven_settings(
     registry:,
     locate:,
     deliver:,
+    stamped: fn(_message) { None },
   )
 }
 

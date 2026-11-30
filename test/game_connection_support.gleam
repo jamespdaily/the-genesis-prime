@@ -772,6 +772,7 @@ pub fn map_of_world_with_four_players(
               hidden: set.new(),
               start: join_support.start(),
               ordinal: 1,
+              stamp: step.Now(monotonic_ms: 0, filetime: 0),
             ),
           )),
         ),
@@ -1768,19 +1769,31 @@ pub fn mapped_logging(
   #(map_state, outgoing, support.logs(mapped))
 }
 
-/// The ask of the map `request`, with the start its join carries replaced by `join_support.start()`:
+/// The ask of the map `request`, with the start and the stamp its join carries replaced by `join_support.start()` and
+/// `join_support.stamp()`:
 /// the start the connection builds is of the character it plays, whose every field
 /// `world_entry_start_test` checks against the rows; a test of the ask's other fields compares
 /// the rest.
 pub fn without_start(request request: Request) -> Request {
   case request {
     AskGame(AskMap(map:, message: Join(..) as join)) ->
-      AskGame(AskMap(map:, message: Join(..join, start: join_support.start())))
+      AskGame(AskMap(
+        map:,
+        message: Join(
+          ..join,
+          start: join_support.start(),
+          stamp: join_support.stamp(),
+        ),
+      ))
     AskGame(AskMapRun(map:, incarnation:, message: Join(..) as join)) ->
       AskGame(AskMapRun(
         map:,
         incarnation:,
-        message: Join(..join, start: join_support.start()),
+        message: Join(
+          ..join,
+          start: join_support.start(),
+          stamp: join_support.stamp(),
+        ),
       ))
     other -> other
   }

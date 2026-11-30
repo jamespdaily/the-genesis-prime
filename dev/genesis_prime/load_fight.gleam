@@ -550,6 +550,7 @@ fn walker(
               tables: settings.game.settings.tables,
             ),
             ordinal: 1,
+            stamp: runtime.now(),
           ),
           fn(answer) { process.send(replies, answer) },
         )

@@ -140,7 +140,7 @@ import genesis_prime/service/shell as service_shell
 import genesis_prime/shared/creature_kind
 import genesis_prime/shared/creature_spawn
 import genesis_prime/shared/spawn
-import genesis_prime/step.{type ConnectionRule, LogError}
+import genesis_prime/step.{type ConnectionRule, type Now, LogError}
 import genesis_prime/step/runtime
 import genesis_prime/step/watch
 import genesis_prime/store/worker.{type Job}
@@ -1244,6 +1244,7 @@ fn login(
     rule: sts_connection.rule,
     directory:,
     registry: None,
+    stamped: not_stamped,
   )
   |> serve(
     settings:,
@@ -1251,7 +1252,23 @@ fn login(
     rule: auth_connection.rule,
     directory:,
     registry: None,
+    stamped: not_stamped,
   )
+}
+
+/// The login's connections take no message from a player's other shell.
+fn not_stamped(_message: message) -> Option(Now) {
+  None
+}
+
+/// The time a message to a game connection carries when its player's unit sent it: the
+/// connection takes it as an input the unit's step caused (genesis_prime/connection/script
+/// `caused`).
+fn stamped_by_the_unit(message message: Message) -> Option(Now) {
+  case message {
+    SentToLink(stamp:, ..) | SentToCharacter(stamp:, ..) -> Some(stamp)
+    SentBySessions(..) | SentByChat(..) -> None
+  }
 }
 
 /// The game subtree: the registry and the game listener, in that order, under
@@ -1271,6 +1288,7 @@ fn game(
     rule: game_connection.rule,
     directory:,
     registry: Some(settings.registry),
+    stamped: stamped_by_the_unit,
   )
 }
 
@@ -1301,6 +1319,7 @@ fn serve(
     ConnectionRule(rule_settings, state, Request, message, Answer),
   directory directory: Directory,
   registry registry: Option(Registry(message)),
+  stamped stamped: fn(message) -> Option(Now),
 ) -> supervisor.Builder {
   supervisor.add(
     tree,
@@ -1318,6 +1337,7 @@ fn serve(
         registry:,
         locate: connection_locate(settings),
         deliver: connection_deliver(settings),
+        stamped:,
       ),
     )),
   )

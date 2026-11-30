@@ -55,7 +55,13 @@ const link = ConnectionId(7)
 fn launch() -> UnitLaunch {
   let #(start, placement) =
     world_entry_support.start_inputs(class_id: 4, level: 1)
-  UnitLaunch(start:, placement:, link:, ordinal: 1)
+  UnitLaunch(
+    start:,
+    placement:,
+    link:,
+    ordinal: 1,
+    stamp: step.Now(monotonic_ms: 0, filetime: 0),
+  )
 }
 
 fn state() -> unit_process.State {
