@@ -10,6 +10,11 @@
 ////   with an error line and writes nothing (`inventory.answered`'s failure row).
 //// - The Engineer's (class 2) worn Novice set, `world_entry_support.novice_items`: the chest
 ////   piece is worn in slot 0.
+//// - `opcode.0x637`: the client moves its old unit until the join's 0xAD reaches it, so the
+////   unit drops a move until the stay's first 0xF2 (`readiness.InWorldLoading`).
+//// - `opcode.0x805.fields`, Quest2 10528: the yes of a terminal's window ends its cast; the
+////   terminal lands the player while the quest is open, Achieved or Completed
+////   (Prerequisite 41793: type 43, type 6 values 2 and 3).
 //// - A join the map refuses is not entered (`map_message.NotJoined`), and the character
 ////   select refuses the play (`world_entry.NotInTheWorld`).
 
@@ -18,6 +23,7 @@ import character_intent_support
 import character_rule_driver_support as driver
 import character_tables
 import facts_support
+import game_client
 import game_connection_support
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
@@ -28,10 +34,16 @@ import genesis_prime/game/character_rule.{
   type Out, type Rules, Ask, Ends, ToLink, ToUnit,
 }
 import genesis_prime/game/connection/casting
+import genesis_prime/game/connection/movement as connection_movement
+import genesis_prime/game/connection/objective as connection_objective
+import genesis_prime/game/copies
 import genesis_prime/game/intent/character as intent_character
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
 import genesis_prime/game/objective
 import genesis_prime/game/shown
+import genesis_prime/game/start_place
+import genesis_prime/game/target_group
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
@@ -39,9 +51,11 @@ import genesis_prime/map/message as map_message
 import genesis_prime/message/item_action_failed.{ItemActionFailed}
 import genesis_prime/message/item_move
 import genesis_prime/message/item_place
-import genesis_prime/shared/copy.{GearKind, ItemsKind}
+import genesis_prime/message/player_movement.{PlayerMovement}
+import genesis_prime/shared/copy.{GearKind, ItemsKind, Quests}
 import genesis_prime/shared/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature_path
+import genesis_prime/shared/departures
 import genesis_prime/shared/gear
 import genesis_prime/shared/objective_event
 import genesis_prime/step.{ConnectionId, LogError}
@@ -50,6 +64,9 @@ import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/readiness.{
+  ClientLoading, ClientReady, InWorldLoading, Placed,
+}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/unit_address
@@ -60,6 +77,7 @@ import gleam/set
 import item_flags_support
 import owned_test
 import place_support
+import quest_support
 import spawn_support
 import tutorial_support
 import unit_take_support
@@ -435,6 +453,181 @@ pub fn departures_rows_1_test() -> Nil {
   assert character_id == 42
   assert warning
     == "the map refused the join of character 42: no Novice set holds class 1 and faction 166"
+}
+
+// ---- departures_rows_3: the use that starts a terminal's move ----
+
+/// A use of a departures terminal whose landing the player's log still opens keeps the landing
+/// and starts the 0 ms timer of the move after telling the count; a log that does not open it
+/// (the quest gone, the talk not done) or a creature that is no terminal tells the count and
+/// starts nothing. The count itself is the character's (`objective.advance`), so an Achieved
+/// or Completed quest, which counts nothing, still lands (`departures.landing`). The move after
+/// the timer is `unit_rule_test`'s DeparturesTimer rows and `character_rule_test`'s map change.
+pub fn departures_rows_3_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let #(_, entered) =
+    world_entry_support.entry(
+      tables:,
+      character: world_entry_support.character(class: 1, faction: 166, level: 1),
+    )
+  let landing =
+    place_support.at(
+      world_id: 426,
+      world_zone_id: 648,
+      x: 4098.16015625,
+      y: -665.9780883789062,
+      z: -5165.10009765625,
+    )
+  let holding = fn(rows) {
+    unit_state.State(
+      ..entered,
+      copies: copies.Copies(
+        ..entered.copies,
+        quests: Quests(
+          view: quest_support.view_of(rows:),
+          held_buttons: set.new(),
+        ),
+      ),
+    )
+  }
+  let bon_voyage = fn(state, done_mask, progress) {
+    [
+      quest_support.active(
+        quest_id: 10_528,
+        state:,
+        placeholder: 0,
+        tracked: False,
+        done_mask:,
+        progress:,
+      ),
+    ]
+  }
+  let used = fn(unit, creature_id) {
+    let target =
+      target_group.Unit(
+        creature_id: Creature2Id(creature_id),
+        faction_id: id.Faction2Id(0),
+        unit_race_id: id.UnitRaceId(0),
+      )
+    let event =
+      objective_event.Used(
+        target:,
+        checklist_index: 0,
+        unit: quest_support.unit_ref(unit_id: 77),
+        by_item: False,
+      )
+    let #(after, outs) =
+      connection_objective.used(
+        entered: unit,
+        rules: world_entry_support.unit_rules(),
+        now: world_entry_support.now(),
+        target:,
+        event:,
+      )
+    #(
+      after.departing,
+      list.filter_map(outs, fn(out) {
+        case out {
+          unit_out.StartTimer(timer:, after_ms:) -> Ok(#(timer, after_ms))
+          _ -> Error(Nil)
+        }
+      }),
+    )
+  }
+  let moves = [#(departures.timer, 0)]
+  let rows = [
+    #(
+      "the travel open: the landing is kept and the move starts at once",
+      used(holding(bon_voyage(1, 1, [1, 0, 0, 0, 0])), 73_606),
+      #(Some(landing), moves),
+    ),
+    #(
+      "the quest Achieved (a second yes): the landing too",
+      used(holding(bon_voyage(2, 7, [1, 1, 1, 0, 0])), 73_606),
+      #(Some(landing), moves),
+    ),
+    #(
+      "the quest Completed and out of the active list: the landing too",
+      used(holding([quest_support.completed(quest_id: 10_528, at: 7)]), 73_606),
+      #(Some(landing), moves),
+    ),
+    #(
+      "no Bon Voyage in the log: no landing and no move",
+      used(holding([]), 73_606),
+      #(None, []),
+    ),
+    #(
+      "a creature that is no terminal: no landing and no move",
+      used(holding(bon_voyage(1, 1, [1, 0, 0, 0, 0])), 73_463),
+      #(None, []),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, #(kept, timers), #(expected_kept, expected_timers)) = row
+    assert option.map(kept, fn(place) {
+        #(start_place.world_id(place), start_place.x(place))
+      })
+      == option.map(expected_kept, fn(place) {
+        #(start_place.world_id(place), start_place.x(place))
+      })
+      as name
+    assert timers == expected_timers as { name <> ": the timers" }
+  })
+}
+
+// ---- departures_rows_4: the moves of the ghost the client keeps until the landing's 0xAD ----
+
+/// The client moves its old unit until the join's 0xAD reaches it (`opcode.0x637`): a 0x637 of
+/// a player whose join came from inside the world is dropped until the stay's first 0xF2, and
+/// so is one before the client took a placement; a player loading a play, or ready, is moved
+/// (`readiness.InWorldLoading`'s doc).
+pub fn departures_rows_4_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let #(_, entered) =
+    world_entry_support.entry(
+      tables:,
+      character: world_entry_support.character(class: 1, faction: 166, level: 1),
+    )
+  let before = start_place.x(movement.place(entered.movement))
+  let moved_x = fn(readiness) {
+    let #(after, outs) =
+      connection_movement.take(
+        entered: unit_state.State(..entered, readiness:),
+        rules: world_entry_support.unit_rules(),
+        now: world_entry_support.now(),
+        movement: intent_unit.PlayerMoved(
+          moves: PlayerMovement(client_clock: 1000, commands: [
+            game_client.position_command(x: before +. 3.0, y: 2.5, z: 500.0),
+          ]),
+        ),
+      )
+    #(start_place.x(movement.place(after.movement)) != before, outs == [])
+  }
+  let rows = [
+    #(
+      "the ghost of a join from inside the world is dropped, and tells nothing",
+      moved_x(InWorldLoading),
+      #(False, True),
+    ),
+    #(
+      "a move before the client took a placement is dropped",
+      moved_x(Placed(echo_value: 7, before: ClientReady)),
+      #(False, True),
+    ),
+    #(
+      "a player loading a play is moved",
+      moved_x(ClientLoading),
+      #(True, False),
+    ),
+    #("a ready player is moved", moved_x(ClientReady), #(True, False)),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, #(changed, silent), #(expected_changed, expected_silent)) = row
+    assert changed == expected_changed as { name <> ": the place" }
+    assert silent == expected_silent as { name <> ": the outs" }
+  })
 }
 
 // ---- objective_rows_1: what a go counts of the creature it used ----
