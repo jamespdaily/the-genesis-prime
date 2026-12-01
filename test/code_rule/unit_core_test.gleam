@@ -1,9 +1,9 @@
 //// The unit's core, read as code (the Design of #1483, 4.1 and 4.2): each input the unit takes has
 //// one row where it is taken, and the unit never asks. Expected values: the variants of the
-//// unit's own types (`unit/message`, `unit/intent/unit`) and the levels table
-//// (`test/code_rule/levels.txt`) are the second source; the source of the unit's modules is read
-//// as text.
+//// unit's own types (`unit/message`, `unit/intent/unit`) and the unit's folder (the unit
+//// level's modules) are the second source; the source of the unit's modules is read as text.
 
+import code_rule/repository
 import code_rule/source
 import code_rule/syntax
 import gleam/int
@@ -186,14 +186,9 @@ pub fn the_unit_never_asks_test() -> Nil {
   assert asking_kinds == []
     as "no variant of the unit's messages or outs asks or waits"
   let unit_modules =
-    string.split(source.read("test/code_rule/levels.txt"), "\n")
-    |> list.filter_map(fn(row) {
-      case string.split(row, " ") {
-        [module, "unit"] -> Ok(module)
-        _ -> Error(Nil)
-      }
-    })
-  assert unit_modules != [] as "the levels table has unit modules"
+    repository.sources(under: ["src/genesis_prime/unit"])
+    |> list.map(fn(file) { syntax.module_name(file.path) })
+  assert unit_modules != [] as "the unit's folder has modules"
   let breaches =
     list.flat_map(unit_modules, fn(module) {
       let text = source.read("src/" <> module <> ".gleam")
