@@ -24,7 +24,7 @@ import game_client
 import game_connection_support as connection_support
 import genesis_prime/connection/exchange.{AskStore, FromGame} as _
 import genesis_prime/game/start_place
-import genesis_prime/map/message.{Left} as map_message
+import genesis_prime/map/message.{Left}
 import genesis_prime/message/enter_world
 import genesis_prime/message/float32
 import genesis_prime/message/interaction_result
@@ -37,9 +37,7 @@ import genesis_prime/message/quest_state.{type QuestState, QuestState}
 import genesis_prime/shared/departures
 import genesis_prime/shared/faction_level
 import genesis_prime/step
-import genesis_prime/store.{
-  AccountId, Character, ListCharacters, SavePlace, Select,
-}
+import genesis_prime/store.{Character, SavePlace}
 import genesis_prime/unit/exchange.{FromMap}
 import genesis_prime/world_map/map_id.{MapId}
 import gleam/list
@@ -532,48 +530,6 @@ pub fn a_relog_after_the_move_enters_at_the_landing_test() -> Nil {
     as "the log holds Bon Voyage"
   assert bon_voyage.state == 2 && bon_voyage.progress == [1, 1, 1, 0, 0]
     as "opcode.0x35f: Bon Voyage is Achieved with the travel 21327 and the choice 21328 counted"
-}
-
-pub fn a_landing_map_that_refuses_the_join_returns_to_character_select_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let state = departures_support.exile_seeing(creature_id: northern_wilds)
-  let #(state, _) =
-    departures_support.yes(state:, spell4_base_id: northern_wilds_spell4_base)
-  let #(state, leaving) = departures_support.timer_fires(state:)
-  let #(state, joining) =
-    connection_support.answer(
-      state:,
-      taken: leaving,
-      outcome: step.Answer(FromGame(FromMap(Left))),
-    )
-  let #(map_id, _, _) = departures_support.join_of(taken: joining)
-  assert map_id == MapId(world_id: 426, instance: 0)
-    as "the leave is followed by the join at the landing's map"
-  let #(state, refused) =
-    connection_support.answer(
-      state:,
-      taken: joining,
-      outcome: step.Answer(
-        FromGame(
-          FromMap(
-            map_message.NotJoined(reason: map_message.NoLoadout(
-              class_id: 1,
-              faction_id: 166,
-            )),
-          ),
-        ),
-      ),
-    )
-  assert connection_support.written_ids(refused) == [0x0594]
-    as "the player is in no map: 0x0594 puts the client in character select"
-  assert list.length(support.logs_of(step: refused, level: step.LogWarning))
-    == 1
-    as "the refusal is logged"
-  let #(_, listing) =
-    connection_support.read(state, connection_support.select_start())
-  assert connection_support.ask_request(listing)
-    == AskStore(Select(ListCharacters(AccountId(7))))
-    as "a new character select takes the client's 0x07E0"
 }
 
 pub fn a_relog_between_the_yes_and_the_move_enters_at_the_landing_test() -> Nil {

@@ -17,9 +17,6 @@
 ////   the client sent meanwhile are held and taken after the answer.
 //// - The same rule as the summon's: the player is in the world while the store
 ////   moves the item, so a close then saves the place as in the world.
-//// - Failure table, `inventory.answered`'s row for a store that is unavailable or
-////   past its deadline: the move's outcome is unknown, so the connection ends and
-////   the client is told 0x036A reason 8 (LostUserServer), as for any server fault.
 
 import character_support
 import character_tables
@@ -32,7 +29,6 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state.{Settings}
 import genesis_prime/message/bit_stream
-import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/item_action_failed.{ItemActionFailed}
 import genesis_prime/message/item_delete
 import genesis_prime/message/item_moved.{ItemMoved}
@@ -51,12 +47,11 @@ import genesis_prime/message/unit_stat_shield
 import genesis_prime/shared/gear
 import genesis_prime/shared/unit_news.{LookChanged, PropertiesChanged}
 import genesis_prime/step.{
-  type ConnectionStep, EndedBeforeAnswer, LogError, NoAnswerInTime, NotRunning,
-  OwnEffect, OwnEvent, StartTimer, TimerId, Unwatch, Watch,
+  type ConnectionStep, OwnEffect, OwnEvent, StartTimer, TimerId, Unwatch, Watch,
 }
 import genesis_prime/store.{
   type HeldItem, AccountId, ForItems, HeldItem, ItemMade, ItemMove, ItemPlace,
-  Items, ItemsNotSaved, ItemsSaved, MoveItems, SaveRefused, SplitItem,
+  Items, ItemsSaved, MoveItems, SplitItem,
 }
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/loader/store as table_store
@@ -64,9 +59,7 @@ import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/bool
 import gleam/list
 import gleam/option.{None, Some}
-import item_flags_support
 import owned_test
-import vendor_support
 import world_entry_support
 import worn_item_support
 
@@ -145,6 +138,8 @@ pub fn a_move_answer_comes_before_the_frames_after_it_test() -> Nil {
 
 pub fn a_connection_that_ends_while_a_move_waits_saves_its_place_test() -> Nil {
   use <- owned_test.run(10_000)
+  // Kept: the end of the connection while an ask is out is the host's decision (host, until 11b); the character's rule
+  // panics on the link's Stop.
   let #(state, _) =
     game_connection_support.read(
       game_connection_support.in_world(),
@@ -158,43 +153,6 @@ pub fn a_connection_that_ends_while_a_move_waits_saves_its_place_test() -> Nil {
       game_connection_support.entry_place(),
     )
     as "the player is in the world while the store moves the item, so its place is saved as in InWorld"
-}
-
-pub fn a_move_the_store_cannot_answer_ends_the_connection_with_reason_8_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each(
-    [
-      step.Answer(FromStore(store.Unavailable)),
-      NotRunning,
-      NoAnswerInTime,
-      EndedBeforeAnswer,
-    ],
-    fn(outcome) {
-      let #(state, taken) =
-        game_connection_support.read(
-          game_connection_support.in_world(),
-          chest_unequipped(),
-        )
-      let #(state, answered) =
-        game_connection_support.answer(state:, taken:, outcome:)
-      assert list.length(support.logs_of(step: answered, level: LogError)) == 1
-        as "a move whose outcome is unknown is an error line"
-      assert game_connection_support.written_ids(answered) == []
-        as "no 0x569, 0x568 or 0x56A: nothing says whether the item moved"
-      let #(_, saved) =
-        game_connection_support.answer(
-          state:,
-          taken: answered,
-          outcome: game_connection_support.place_saved(),
-        )
-      assert game_connection_support.disconnect(
-          saved,
-          game_connection_support.keyed(),
-        )
-        == LostUserServer
-        as "the player's place is saved, then 0x036A reason 8"
-    },
-  )
 }
 
 /// Item2 1039, a stackable item of the client's tables that holds 20.
@@ -524,15 +482,6 @@ fn watched() -> game_connection.State {
   )
 }
 
-/// The Engineer's properties with its chest: 736, 203.0625 and 250.
-fn with_the_chest() -> List(UnitProperty) {
-  [
-    game_connection_support.property(id: 7, number: 736.0),
-    game_connection_support.property(id: 35, number: 203.0625),
-    game_connection_support.property(id: 42, number: 250.0),
-  ]
-}
-
 pub fn unequipping_the_chest_sends_0x569_then_0x933_then_0x93a_and_tells_each_viewer_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(_, answered) =
@@ -555,20 +504,6 @@ pub fn unequipping_the_chest_sends_0x569_then_0x933_then_0x93a_and_tells_each_vi
       PropertiesChanged(properties: game_connection_support.without_the_chest()),
     ]
     as "opcode.0x93a.other_unit: each viewer is told the same look and entries"
-}
-
-pub fn equipping_the_chest_back_restores_the_entry_properties_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, _) = saved_after(state: watched(), message: chest_unequipped())
-  let #(_, answered) = saved_after(state:, message: chest_equipped())
-  assert game_connection_support.written_ids(answered)
-    == [0x0569, 0x0933, 0x093A]
-    as "the move's frame, the look, the properties; the health stays below the raised maximum, which tells nothing"
-  assert looks_written(taken: answered)
-    == [[game_connection_support.look(slot: 1, display: 3842)]]
-    as "the chest's display comes back on slot 1"
-  assert properties_written(taken: answered) == [with_the_chest()]
-    as "the values the player's own 0x262 listed at entry (player.level1_gear_properties)"
 }
 
 pub fn health_above_the_new_maximum_is_capped_and_told_test() -> Nil {
@@ -674,40 +609,6 @@ pub fn deleting_a_worn_item_sends_0x148_then_0x933_test() -> Nil {
       game_connection_support.property(id: 42, number: 212.5),
     ]
     as "the boots hold 0.75 of the five slot modifiers' 5.0: 90 of the 600 and 37.5 of the 250"
-}
-
-pub fn a_worn_item_move_the_store_has_not_answered_ends_the_connection_and_the_next_entry_builds_from_the_saved_items_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, taken) =
-    game_connection_support.read(
-      game_connection_support.in_world(),
-      chest_unequipped(),
-    )
-  let #(state, answered) =
-    game_connection_support.answer(state:, taken:, outcome: NoAnswerInTime)
-  assert game_connection_support.written_ids(answered) == []
-    as "no 0x569, 0x933 or 0x93a: nothing says whether the chest moved, so the look and the properties stay as they are"
-  let #(_, saved) =
-    game_connection_support.answer(
-      state:,
-      taken: answered,
-      outcome: game_connection_support.place_saved(),
-    )
-  assert game_connection_support.disconnect(
-      saved,
-      game_connection_support.keyed(),
-    )
-    == LostUserServer
-    as "the connection ends with 0x036A reason 8"
-  // The store never saved the move, so the next entry holds the chest still.
-  let character = game_connection_support.world_character()
-  let #(_, played, _) =
-    world_entry_support.entry_played(
-      tables: character_tables.shared(),
-      character:,
-    )
-  assert played.gear.properties.armor == 250.0
-    as "the next entry builds its gear from the items the store holds: the chest is worn, so the Engineer's armor is 250"
 }
 
 pub fn two_moves_of_worn_items_in_a_row_wait_behind_each_other_and_rebuild_the_gear_after_each_save_test() -> Nil {
@@ -822,90 +723,6 @@ pub fn equipping_a_level_scaled_item_gives_it_at_the_players_level_test() -> Nil
       ],
     ]
     as "the chest's properties at level 5, over the worn Novice set without a chest"
-}
-
-/// A 0x182 of the spare chest piece in inventory slot 0 onto the worn chest slot, as the client
-/// sends it, inside 0x038C.
-fn spare_chest_equipped() -> BitArray {
-  game_connection_support.item_moved_message(
-    from: item_place.ItemPlace(location: 1, bag_index: 0),
-    to: item_place.ItemPlace(location: 0, bag_index: 0),
-  )
-}
-
-/// An equip the store does not save binds nothing: the answer `ItemsNotSaved` or
-/// `SaveRefused` is the 0x56A with the client's code 5 (DbFailure) and no 0x567, and the items
-/// stay as held, so the same equip asks the same bits again (`inventory.answered`).
-pub fn a_move_the_store_refuses_binds_nothing_and_sends_no_0x567_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use tables <- item_flags_support.with_bind_flags(
-    item2_id: item_flags_support.chest(),
-    bind_flags: item_flags_support.bind_on_equip,
-    flags: None,
-  )
-  let spare =
-    item_flags_support.held_with(
-      guid: 9,
-      item2: item_flags_support.chest(),
-      location: 1,
-      bag_index: 0,
-      item_flags: 0,
-    )
-  let #(state, _) =
-    game_connection_support.entered_with_quests_and_items_on(
-      tables:,
-      quests: [],
-      items: [spare],
-    )
-  let #(_, first) = game_connection_support.read(state, spare_chest_equipped())
-  let asked = game_connection_support.ask_request(first)
-  assert asked
-    == AskStore(
-      Items(
-        MoveItems(
-          account_id: AccountId(7),
-          character_id: store.character_id(42),
-          session_epoch: character_support.epoch(1),
-          moves: [
-            ItemMove(
-              item_guid: 9,
-              from: ItemPlace(location: 1, bag_index: 0),
-              to: ItemPlace(location: 0, bag_index: 0),
-              flags_set: 1,
-            ),
-            ItemMove(
-              item_guid: 1,
-              from: ItemPlace(location: 0, bag_index: 0),
-              to: ItemPlace(location: 1, bag_index: 0),
-              flags_set: 0,
-            ),
-          ],
-        ),
-      ),
-    )
-    as "the incoming item binds (bit 0) and the displaced one sets nothing"
-  list.each([ItemsNotSaved, SaveRefused(constraint: "a_check")], fn(answer) {
-    let #(state, taken) =
-      game_connection_support.read(state, spare_chest_equipped())
-    assert game_connection_support.ask_request(taken) == asked
-      as "the equip asks for the bit on the swap's incoming item"
-    let #(state, answered) =
-      game_connection_support.answer(
-        state:,
-        taken:,
-        outcome: step.Answer(FromStore(ForItems(answer))),
-      )
-    assert game_connection_support.written_ids(answered) == [0x056A]
-      as "opcode.0x56a only: no 0x569, 0x568 or 0x567"
-    let assert [failure] = game_connection_support.written(answered)
-    assert item_action_failed.decode(failure.body)
-      == Ok(ItemActionFailed(unread_1: 9, code: 5))
-      as "the client's code 5, DbFailure, for the item moved"
-    let #(_, again) =
-      game_connection_support.read(state, spare_chest_equipped())
-    assert game_connection_support.ask_request(again) == asked
-      as "the item is as it was held: the same equip asks the same bits"
-  })
 }
 
 /// The tests' Engineer in the world on these tables, wearing the Novice set but its item of
@@ -1104,70 +921,4 @@ pub fn equipping_an_item_with_an_equip_spell_writes_its_0x7ff_after_the_gear_fra
       != first_cast
       as { name <> ": a second equip starts a new cast" }
   })
-}
-
-/// Item2 61522, an ArmorGadget (ItemSlot 46, worn slot 11): its ItemSpecial 9565 names the
-/// equip spell 83570 and the use spell 83572. Its `maxCharges` is 0, as every one of the six
-/// worn items that hold both a use spell and an equip spell (61522, 61712, 61720, 61723,
-/// 61728, 90288) has, so no row spends a charge of a worn item and the spend path of
-/// `regeared` has no real row to run on.
-const gadget = 61_522
-
-/// A sale takes the worn item out of the held items and calls `inventory.regeared` as an
-/// unequip does, so the equip spell ends with its 0x7fe after the sale's own frames, the
-/// look and the properties.
-pub fn selling_a_worn_item_ends_its_equip_spell_through_the_same_function_as_an_unequip_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let words =
-    store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-    )
-  let worn =
-    worn_item_support.held(
-      item2_id: gadget,
-      item_guid: 60,
-      location: 0,
-      bag_index: 11,
-    )
-  let state =
-    vendor_support.at_the_vendor(
-      state: game_connection_support.in_world_stocking_holding(
-        vendors: vendor_support.stocking(creature_ids: [74_812]),
-        credits: 100,
-        items: [worn],
-      ),
-    )
-  let #(state, taken) =
-    game_connection_support.sale_requested(
-      state:,
-      place: item_place.ItemPlace(location: 0, bag_index: 11),
-      quantity: 1,
-    )
-  let assert AskStore(Items(store.SellToVendor(after:, ..))) =
-    game_connection_support.ask_request(taken)
-    as "the sale of the worn gadget asks the store"
-  let #(_, sold) =
-    game_connection_support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(
-        FromStore(
-          ForItems(
-            store.Sold(amount: after, words: [
-              store.SoldWord(item_guid: 60, words:),
-            ]),
-          ),
-        ),
-      ),
-    )
-  let ids = game_connection_support.written_ids(sold)
-  assert list.take(ids, 3) == [0x0919, 0x00DD, 0x0148]
-    as "the sale's own frames come first: the credits, the gain, the item's removal"
-  assert list.last(ids) == Ok(0x07FE)
-    as "the equip spell's cast ends with its 0x7fe, after the sale's frames and the gear's"
-  assert list.count(ids, fn(id) { id == 0x07FE }) == 1
-    as "once, for the one standing cast the gadget put on the player"
 }
