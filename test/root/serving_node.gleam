@@ -72,7 +72,7 @@ pub fn start(
   folder folder: String,
   database database: String,
 ) -> Node {
-  start_node("serving_node", [
+  start_node("root@serving_node", [
     #("SERVING_MODE", mode_name(mode)),
     #("SERVING_FOLDER", folder),
     #("SERVING_DATABASE", database),

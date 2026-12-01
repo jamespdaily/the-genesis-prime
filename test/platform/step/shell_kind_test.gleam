@@ -109,10 +109,10 @@ fn shells_project(folder: String) -> String {
 }
 
 /// Makes the scratch project's one planted module the file `name`, in
-/// `test/planted_shell`; the module before it is replaced.
+/// `test/platform/step/planted_shell`; the module before it is replaced.
 fn planted(project: String, name: String) -> Nil {
   let assert Ok(text) =
-    simplifile.read("test/planted_shell/" <> name <> ".gleam.txt")
+    simplifile.read("test/platform/step/planted_shell/" <> name <> ".gleam.txt")
     as "the planted module reads"
   scratch_project.write_file(project:, path: "src/planted_shell.gleam", text:)
 }

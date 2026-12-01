@@ -181,7 +181,7 @@ pub fn a_wait_that_can_no_longer_end_fails_the_test_at_once_test() -> Nil {
     == Some(
       "the test body crashed: "
       <> owned_test.hopeless_warning(
-        test_name: "hopeless_wait_test:a_wait_that_can_no_longer_end_fails_the_test_at_once_test",
+        test_name: "root@hopeless_wait_test:a_wait_that_can_no_longer_end_fails_the_test_at_once_test",
         what: waiting_for,
       ),
     )

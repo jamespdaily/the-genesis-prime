@@ -68,7 +68,7 @@ fn seed_hex_of(
 ) -> String {
   bit_array.base16_encode(
     seed.bytes(fixed_seed.seed_of(
-      name: "fixed_seed_test:" <> test_name,
+      name: "root@fixed_seed_test:" <> test_name,
       salt: "s",
       seed_name:,
       listener:,
@@ -306,7 +306,7 @@ pub fn a_test_that_names_its_seed_gets_other_seeds_than_its_name_gives_test() ->
     ask_support.panic_message(ask_support.raised(ended)),
     string.join(
       [
-        "the seeds of the connections of fixed_seed_test:a_test_that_names_its_seed_gets_other_seeds_than_its_name_gives_test:",
+        "the seeds of the connections of root@fixed_seed_test:a_test_that_names_its_seed_gets_other_seeds_than_its_name_gives_test:",
         "  GENESIS_TEST_SEED_SALT: s",
         "  seed name: x",
         "  repeat it: GENESIS_TEST_SEED_SALT=s gleam test -- test/root/fixed_seed_test.gleam",
@@ -365,7 +365,7 @@ pub fn the_trees_settings_seed_the_sts_auth_and_game_listeners_each_on_its_own_t
 pub fn a_fresh_node_a_test_starts_holds_the_tests_name_test() -> Nil {
   use <- owned_test.run(60_000)
   fresh_node.must_return(
-    module: "fixed_seed_test",
+    module: "root@fixed_seed_test",
     function: "name_in_a_fresh_node",
   )
 }
@@ -373,7 +373,7 @@ pub fn a_fresh_node_a_test_starts_holds_the_tests_name_test() -> Nil {
 /// Run in a fresh node, which the test started.
 pub fn name_in_a_fresh_node() -> Nil {
   assert fixed_seed.test_name()
-    == "fixed_seed_test:a_fresh_node_a_test_starts_holds_the_tests_name_test"
+    == "root@fixed_seed_test:a_fresh_node_a_test_starts_holds_the_tests_name_test"
     as "the node holds the name of the test that started it, so the settings it builds are seeded"
 }
 

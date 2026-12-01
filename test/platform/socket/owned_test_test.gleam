@@ -90,7 +90,7 @@ pub fn a_test_is_listed_from_its_start_to_its_end_test() -> Nil {
       let assert [["start", _, seconds, name]] = progress_lines(file)
         as "while the body runs, one line holds its start"
       assert name
-        == "owned_test_test:a_test_is_listed_from_its_start_to_its_end_test"
+        == "platform@socket@owned_test_test:a_test_is_listed_from_its_start_to_its_end_test"
         as "the line names the test's module and function"
       assert int.parse(seconds) != Error(Nil)
         as "the line holds the seconds of the wall clock"
@@ -152,7 +152,7 @@ fn failure_report_under(salt salt: String) -> String {
 pub fn a_crashed_bodys_failure_names_the_seeds_its_listeners_were_given_test() -> Nil {
   use <- owned_test.run(60_000)
   // The body is written in `failure_report_under`, which is the name the report gives.
-  let name = "owned_test_test:failure_report_under"
+  let name = "platform@socket@owned_test_test:failure_report_under"
   // Each row: the salt, the line that names it, the command that repeats the run,
   // and the seeds of the sts connection 1, the game connections 1 and 2 (SHA-256 of
   // their parts, by Python's hashlib).
@@ -162,9 +162,9 @@ pub fn a_crashed_bodys_failure_names_the_seeds_its_listeners_were_given_test() -
       "GENESIS_TEST_SEED_SALT: b",
       "GENESIS_TEST_SEED_SALT=b gleam test -- test/platform/socket/owned_test_test.gleam",
       [
-        "D40164176F3ED8E811E2A4A1624E7CE97B467EFC0CC3AE5195EED08D2B172E82",
-        "512A1C8BEFBE410CE4D880EC9062C7DB87B94964D944BF492A85432BA9A8738B",
-        "89639719EAC576EC0B083651520B56E9D37AF6A70152448B4696CF60E51E181F",
+        "143E42B67CD786C6DBE67708CD3CCB1009543F58922A183D4315F1AA705C8E8A",
+        "059ABDD4E37522E4A6A08960CC9EE9A7AFBB2B1D725B2EF6FD14CC690573AAF8",
+        "4F9E1EF9153AA69D6F07F8133B184EB981C58B16EF49C73FF7C995C37B820172",
       ],
     ),
     #(
@@ -172,9 +172,9 @@ pub fn a_crashed_bodys_failure_names_the_seeds_its_listeners_were_given_test() -
       "GENESIS_TEST_SEED_SALT: unset",
       "gleam test -- test/platform/socket/owned_test_test.gleam",
       [
-        "8B022FE713F9CFB1D2C8C11E80E278E46B6FACF70AA5D46D11408D38D2D163E1",
-        "2605CF4AD7B6376625CD27C529882E1C25D837D90D59A764E66320FE1ADE0211",
-        "A511334D97D55145419114C28037E751E0E0955CCFFA6F7A7955A317C980CAF6",
+        "B5CC031931A8F9F776AFA3AA3C185FAC7B4EAAD339FC4A24F515C9246B37B2B4",
+        "29E8EFA21B4C4CC33BD1BF4C0DF21DAD433F430518F63F61FFB356754BB98E8E",
+        "37081A194AA2AE982F1AC671D0E264CB3511B70E31F570E36DB6932165CB9A32",
       ],
     ),
   ]

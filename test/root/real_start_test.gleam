@@ -97,7 +97,7 @@ fn with_node(
     option.None -> []
   }
   body(serving_node.start_node(
-    "real_start_node",
+    "root@real_start_node",
     list.append(password, [
       #("PGHOST", settings.tcp_host),
       #("PGPORT", int.to_string(settings.port)),

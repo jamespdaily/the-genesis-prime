@@ -120,7 +120,7 @@ pub fn without_the_applications_root_no_tree_starts_test() -> Nil {
   use <- owned_test.run(60_000)
   let returned =
     fresh_node.run(
-      module: "application_test",
+      module: "root@application_test",
       function: "start_without_the_application",
       timeout_ms: 50_000,
     )

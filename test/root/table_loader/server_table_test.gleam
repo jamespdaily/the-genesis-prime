@@ -154,7 +154,10 @@ pub fn the_servers_tables_are_those_its_rules_read_test() -> Nil {
 
 /// Runs a function of this module in a fresh node, which must return.
 fn in_a_fresh_node(function: String) -> Nil {
-  fresh_node.must_return(module: "server_table_test", function:)
+  fresh_node.must_return(
+    module: "root@table_loader@server_table_test",
+    function:,
+  )
 }
 
 /// Loads a folder of the committed fixture files of the server's tables, with
