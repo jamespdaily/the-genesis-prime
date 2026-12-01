@@ -12,6 +12,7 @@ import bots/bot_measure.{Finished, Measured, Row, Stopped}
 import genesis_prime/data/table/character_creation as creation_table
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/string
 import support/fixture_tables
 import tools/owned_test
@@ -214,4 +215,28 @@ pub fn the_twelve_rows_are_the_enabled_start_4_race_1_sex_1_creation_rows_test()
   })
   assert list.length(list.unique(list.map(rows, fn(row) { row.key }))) == 12
     as "each row has a key of its own"
+}
+
+pub fn a_run_that_stopped_nowhere_is_finished_only_at_the_routes_last_checkpoint_test() -> Nil {
+  use <- owned_test.run(5000)
+  let last = list.length(bot_measure.route())
+  let cases = [
+    #(last, None, Ok(Finished), "the last checkpoint reached and no stop"),
+    #(
+      last - 1,
+      None,
+      Error("the run stopped nowhere and reached 55 of 56 checkpoints"),
+      "no stop and the landing not reached is an execution failure, not a finish",
+    ),
+    #(
+      2,
+      Some("slot 2 holds nothing"),
+      Ok(Stopped(reason: "slot 2 holds nothing")),
+      "a stop is kept whatever it reached",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(reached, stopped, expected, why) = row
+    assert bot_measure.ended(reached:, stopped:) == expected as why
+  })
 }

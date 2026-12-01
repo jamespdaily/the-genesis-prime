@@ -24,6 +24,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bool
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/string
@@ -135,6 +136,19 @@ pub fn reached(frames frames: List(Frame)) -> Int {
 pub type Ended {
   Finished
   Stopped(reason: String)
+}
+
+/// How a run ended: stopped for the reason the bot gave, or finished when it reached the
+/// route's last checkpoint.
+pub fn ended(
+  reached reached: Int,
+  stopped stopped: Option(String),
+) -> Result(Ended, String) {
+  let _ = reached
+  case stopped {
+    None -> Ok(Finished)
+    Some(reason) -> Ok(Stopped(reason:))
+  }
 }
 
 /// One row's run: its key, the route it played, the checkpoints it reached and how it ended.

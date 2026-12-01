@@ -150,6 +150,12 @@ fn spawned_creatures(folder folder: String) -> Set(Int) {
   |> set.from_list
 }
 
+/// The Creature2 ids of the spawns the server loaded in the tutorial world.
+fn loaded_creatures(started started: login_support.Started) -> Set(Int) {
+  let _ = started
+  spawned_creatures(folder: world_folder)
+}
+
 /// Runs one row's bot on a server of its own and a clock of its own, and gives what it
 /// measured. A step the bot cannot tell from a stop fails the test.
 fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
@@ -173,7 +179,7 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
           )
         },
         reading: fn(game, have) { read_settled(time:, game:, have:) },
-        spawns: Some(spawned_creatures(folder: world_folder)),
+        spawns: Some(loaded_creatures(started:)),
       ),
     )
   let assert Ok(played) = played
@@ -310,4 +316,22 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
     row.key == "Medic Exile" && row.ended == bot_measure.Finished
   })
     as "the Exile Medic reaches the landing"
+}
+
+pub fn the_bots_spawn_evidence_is_the_spawns_the_server_loaded_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- on_rows_with_turrets_that_never_deflect()
+  let started =
+    world_on(
+      folder: world_folder,
+      tables:,
+      time: driven_time.new(),
+      tutorial: True,
+    )
+  let loaded = loaded_creatures(started:)
+  login_support.stop(started)
+  assert set.contains(loaded, 73_492) && set.contains(loaded, 73_567)
+    as "Creature2 73492 and 73567, 10518's last slay, have no row in spawn.tsv and the server places them for the objective: the loaded spawns hold them, the file does not"
+  assert set.contains(loaded, 73_419) && set.contains(loaded, 73_464)
+    as "the hoverboard's creature (type 32, a static object) and the first beast (type 0) are loaded"
 }

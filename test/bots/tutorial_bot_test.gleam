@@ -230,7 +230,7 @@ pub fn a_slot_that_holds_another_ability_stops_with_the_slot_contents_test() -> 
     #(
       [#(1, paralytic_surge_base)],
       tutorial_bot.AbilityInSlot(bag_index: 2, spell4_base_id: None),
-      "the ability is in another slot and slot 2 holds nothing",
+      "the bag arrived with the ability in another slot: slot 2 holds nothing",
     ),
   ]
   list.each(cases, fn(row) {
@@ -338,4 +338,64 @@ pub fn a_missing_creature_stop_needs_its_absence_from_the_loaded_spawns_test() -
     let #(spawns, creatures, stop, why) = row
     assert tutorial_bot.missing_spawn(spawns:, creatures:) == stop as why
   })
+}
+
+pub fn an_entry_with_no_bag_is_an_execution_failure_and_never_an_empty_slot_stop_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let played =
+    tutorial_bot.play(
+      game: silent_game(),
+      have: <<>>,
+      entry: entry_with(quest_id: 10_513, bag: []),
+      env: env(spawns: None),
+    )
+  case played {
+    Error(stuck) -> {
+      assert string.contains(stuck.reason, "no 0x111")
+        as { "the step names the frame that never came: " <> stuck.reason }
+      Nil
+    }
+    Ok(played) ->
+      panic as {
+        "an entry with no bag frame gave "
+        <> string.inspect(played.stopped)
+        <> ", a stop with no frame behind it"
+      }
+  }
+}
+
+pub fn a_search_for_a_spawned_creature_that_runs_out_crashes_and_never_stops_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let entry = entry_with(quest_id: 10_513, bag: [#(2, paralytic_surge_base)])
+  let search = fn(spawns) {
+    tutorial_bot.play_search(
+      game: silent_game(),
+      have: <<>>,
+      entry:,
+      env: env(spawns:),
+      creatures: [73_419],
+    )
+  }
+  assert search(Some(set.from_list([73_735])))
+    == Ok(tutorial_bot.Played(
+      frames: entry,
+      stopped: Some(tutorial_bot.MissingSpawn(creature_id: 73_419)),
+    ))
+    as "positive control: a creature with no loaded spawn row is a stop at the search"
+  let ended =
+    ask_support.ended_running(fn() {
+      let _played = search(Some(set.from_list([73_419])))
+      Nil
+    })
+  case ended {
+    process.Abnormal(reason) -> {
+      let message =
+        ask_support.panic_message(ask_support.raised(process.Abnormal(reason)))
+      assert string.contains(message, "0x262 of a unit of Creature2 73419")
+        as { "the crash is the search's own wait: " <> message }
+      Nil
+    }
+    process.Normal | process.Killed ->
+      panic as "a search for a spawned creature that found nothing returned"
+  }
 }

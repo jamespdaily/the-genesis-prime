@@ -360,6 +360,18 @@ pub fn play_opening(
   Ok(played(bot))
 }
 
+/// Plays only the search for a unit of one of the creatures, from the entry.
+pub fn play_search(
+  game game: Game,
+  have have: BitArray,
+  entry entry: List(Frame),
+  env env: Env,
+  creatures creatures: List(Int),
+) -> Result(Played, Stuck) {
+  let _ = #(game, have, env, creatures)
+  Ok(Played(frames: entry, stopped: None))
+}
+
 /// What the bot has heard of the units around it.
 pub fn units(bot bot: Bot) -> Units {
   bot.units
