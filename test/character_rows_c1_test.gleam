@@ -16,7 +16,9 @@
 
 import cast_support
 import character_rule_driver_support as driver
+import character_tables
 import facts_support
+import fixture_tables
 import game_connection_support
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame}
@@ -29,6 +31,7 @@ import genesis_prime/game/connection/unit_sent
 import genesis_prime/game/connection/viewers
 import genesis_prime/game/currency
 import genesis_prime/game/dev_command
+import genesis_prime/game/quest_log
 import genesis_prime/game/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, InsideWorldMessage, OnItsOwn,
 }
@@ -37,6 +40,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/message/bit_stream
 import genesis_prime/message/chat_line
 import genesis_prime/message/item_added
+import genesis_prime/message/quest_state
 import genesis_prime/message/send_chat_line
 import genesis_prime/message/send_whisper
 import genesis_prime/message/unit_create_creature
@@ -48,23 +52,29 @@ import genesis_prime/shared/chat_tell
 import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/spawn.{
   FailsTheChecks, NoCreatureLevelRow, NoCreatureRow, ServiceLink, WouldNotStart,
 }
 import genesis_prime/shared/unit_news.{CreatureAppeared, PeerNews, Removed}
 import genesis_prime/step.{LogError, LogInfo, LogWarning}
 import genesis_prime/store
-import genesis_prime/table/id.{Creature2Id, Item2Id}
+import genesis_prime/table/id.{Creature2Id, Faction2Id, Item2Id}
 import genesis_prime/unit/exchange
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/unit_address
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import item_expiry_support
+import message_support
 import owned_test
+import planted_table
+import quest_support
+import quest_turn_in_support
 import spawn_support
 import world_entry_support
 
@@ -709,4 +719,124 @@ pub fn dev_command_rows_2_test() -> Nil {
   assert second.bag_index == 1
     as "the character holds the new stack in slot 0, so the next one goes to slot 1"
   assert logged(outs, LogInfo) == 0
+  a_quest_done_by_command_is_completed_in_the_log_and_told_as_state_3()
+  the_last_other_required_objective_completes_the_hidden_one_then_achieves_the_quest()
+}
+
+/// Quest 6296 (Nature's Uprising) holds objectives 9658 (made a kill of the Beast, Creature2
+/// 73464, count 1), 9659 (done) and 16132 (type 5, flags 8, data 0: hidden, completed by the
+/// server once the others are). The kill that completes the last other required objective is
+/// written as 0x361 for its objective, 0x361 for the hidden one at 1 of 1, then 0x35C state 2
+/// (`opcode.0x361`, `opcode.0x35c`; `objective_hidden_test` for the rule).
+fn the_last_other_required_objective_completes_the_hidden_one_then_achieves_the_quest() -> Nil {
+  use tables <- fixture_tables.changed(table: "QuestObjective", id: 9658, with: [
+    #("type", planted_table.Integer(2)),
+    #("data", planted_table.Integer(73_464)),
+    #("count", planted_table.Integer(1)),
+  ])
+  let #(entered, rules) =
+    driver.a_player_in(tables:, level: 1, quests: [
+      quest_support.active(
+        quest_id: 6296,
+        state: 1,
+        placeholder: 0,
+        tracked: False,
+        done_mask: 2,
+        progress: [0, 4, 0],
+      ),
+    ])
+  let #(_, outs) =
+    driver.steps(state: entered.character, rules:, messages: [
+      character_message.Event(
+        from: entered.unit.address,
+        facts: facts_support.none(),
+        event: character_message.Killed(credit: Credit(
+          unit_id: 7,
+          creature_id: Creature2Id(73_464),
+          faction_id: Faction2Id(0),
+          level: 1,
+        )),
+      ),
+    ])
+  assert list.filter(written(outs), fn(frame) {
+      frame.message_id == 0x0361 || frame.message_id == 0x035C
+    })
+    |> list.map(fn(frame) { #(frame.message_id, frame.body) })
+    == [
+      message_support.quest_progress_frame(quest: 6296, index: 0, progress: 1),
+      message_support.quest_progress_frame(quest: 6296, index: 2, progress: 1),
+      message_support.quest_state_frame(quest: 6296, state: 2),
+    ]
+    as "opcode.0x361 for the kill's objective, then 0x361 for the hidden objective at 1 of 1, then 0x35c state 2"
+}
+
+/// `!quest N done` completes the quest in the character's own log at the tests' clock
+/// (2025-04-24 20:26:40 UTC, the FILETIME 133,900,000,000,000,000), tells the client state 3
+/// (`opcode.0x35c.complete_unheld`: the client takes it for a quest with no log entry) before
+/// one System line, and moves the quest deadline timer with the log: Quest2 2910 holds a limit
+/// of 30000 ms, so its running timer is cancelled.
+fn a_quest_done_by_command_is_completed_in_the_log_and_told_as_state_3() -> Nil {
+  let now_ms = 1_745_526_400_000
+  list.each(
+    [
+      #(
+        [],
+        5972,
+        False,
+        "a quest with no entry: the client takes state 3 for it",
+      ),
+      #(
+        [quest_support.timed(2910, progress: [0], quest_ms_left: 0)],
+        2910,
+        True,
+        "Quest2 2910's limit is 30000 ms: the entry's running deadline timer is cancelled with the quest completed",
+      ),
+      #(
+        [quest_turn_in_support.achieved(quest_id: 10_520)],
+        10_520,
+        False,
+        "an Achieved quest a creature receives is completed in the log as well",
+      ),
+    ],
+    fn(row) {
+      let #(held, quest_id, cancels_timer, why) = row
+      let #(entered, rules) =
+        driver.a_player_in(
+          tables: character_tables.shared(),
+          level: 1,
+          quests: held,
+        )
+      let rules = Rules(..rules, dev_commands: True)
+      let #(after, outs) =
+        driver.steps(state: entered.character, rules:, messages: [
+          character_message.QuestDone(facts: facts_support.none(), quest_id:),
+        ])
+      assert cast_support.ids(frames: written(outs)) == [0x035C, 0x01C8] as why
+      let assert [quest_state_frame, _] = written(outs)
+      assert quest_state.decode(quest_state_frame.body)
+        == Ok(quest_state.QuestState(quest_id:, state: 3, objective_id: 0))
+        as why
+      assert lines(written(outs))
+        == ["quest " <> int.to_string(quest_id) <> " completed"]
+        as why
+      assert list.filter(outs, fn(out) {
+          case out {
+            character_rule.MovesQuestDeadline(..) -> True
+            _ -> False
+          }
+        })
+        == case cancels_timer {
+          True -> [
+            character_rule.MovesQuestDeadline(
+              move: deadline_timer.CancelDeadlineTimer,
+            ),
+          ]
+          False -> []
+        }
+        as why
+      assert quest_log.rows(log: after.quests, now_ms:)
+        == [quest_support.completed(quest_id, at: now_ms / 1000)]
+        as "the log holds the quest Completed at now, and nothing else"
+    },
+  )
 }
