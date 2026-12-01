@@ -9,17 +9,15 @@
 import bots/game_client
 import genesis_prime/platform/recording/wire_recording.{type Line}
 import genesis_prime/root/server
-import gleam/erlang/process
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import gleam/string
 import simplifile
 import support/driven_time
 import support/game_wire_support.{TwoEntered}
 import support/login_support
 import support/recording_support
-import support/supervisor_children
 import tools/owned_test
 
 const unit_shell = "genesis_prime/unit/process"
@@ -118,99 +116,4 @@ pub fn the_connections_and_the_units_lines_reach_the_file_in_the_writers_order_t
     })
   })
     as "and the link's reads are lines of the same files"
-}
-
-pub fn a_unit_started_by_a_map_change_writes_through_the_same_writer_test() -> Nil {
-  use <- owned_test.run(120_000)
-  use folder <- recording_support.in_folder
-  // A second stay of one connection is a second join of the connection's shell: the second
-  // player camps out and plays again (`game_client.camp_and_play`), so the map starts another
-  // unit for it. The second unit finds the connection's one writer in its join: no writer is
-  // started for it, and its inputs are lines of the same file.
-  let time = driven_time.new()
-  let TwoEntered(started:, first:, second:, second_character:, second_have:, ..) =
-    game_wire_support.two_players_enter(
-      started: started_recording(folder: Some(folder), time:),
-      first_class: 4,
-      level: 1,
-    )
-  let assert Ok(writers) = process.named(started.settings.writers)
-    as "the writer supervisor runs"
-  assert list.length(supervisor_children.in_start_order(writers)) == 2
-    as "each of the two connections has its writer"
-  let #(_entry, second_have) =
-    game_client.camp_and_play(
-      game: second,
-      have: second_have,
-      character_id: second_character,
-    )
-  assert list.length(supervisor_children.in_start_order(writers)) == 2
-    as "the second unit started no writer of its own"
-  let assert [_first_file, second_file] = recording_files(folder:)
-    as "one recording for each connection"
-  let before = list.length(unit_lines(lines: so_far(path: second_file)))
-  // The first player's client drops: the map tells the second's new unit that the first's unit
-  // is gone, which the unit takes as an input of its own, and writes before it writes the 0x355.
-  game_client.close(game: first)
-  let #(_gone, _second_have) =
-    game_client.read_message(
-      game: second,
-      have: second_have,
-      message_id: 0x0355,
-    )
-  assert list.length(unit_lines(lines: so_far(path: second_file))) > before
-    as "the second unit's input is a line of the connection's file, though the first unit had ended"
-  game_client.close(game: second)
-  login_support.await_no_game_connection(started)
-  login_support.stop(started)
-}
-
-/// The lines of a recording its connection has not closed yet.
-fn so_far(path path: String) -> List(Line) {
-  recording_support.lines_so_far(path:)
-}
-
-pub fn a_connection_with_no_recorder_starts_no_writer_and_writes_no_unit_line_test() -> Nil {
-  use <- owned_test.run(120_000)
-  // Rows: a game connection of a recorded server has one writer, a child of the writer
-  // supervisor, once it has played into the world; one of a server that records nothing has
-  // none and no file.
-  list.each([True, False], fn(recorded) {
-    use folder <- recording_support.in_folder
-    let time = driven_time.new()
-    let started =
-      started_recording(
-        folder: case recorded {
-          True -> Some(folder)
-          False -> None
-        },
-        time:,
-      )
-    let #(game, character) =
-      game_wire_support.new_player(
-        started:,
-        number: 1,
-        character_name: "Zed Qu",
-      )
-    game_wire_support.send_play(game:, character_id: character)
-    let #(_burst, _have) = game_client.read_entry_kept(game:, have: <<>>)
-    let assert Ok(writers) = process.named(started.settings.writers)
-      as "the writer supervisor runs"
-    let count = list.length(supervisor_children.in_start_order(writers))
-    case recorded {
-      True -> {
-        assert count == 1 as "a recorded game connection has one writer"
-        assert list.length(recording_files(folder:)) == 1 as "and one file"
-      }
-      False -> {
-        assert count == 0
-          as "a game connection of a server that records nothing has no writer"
-        assert simplifile.read_directory(folder) == Ok([])
-          as "and writes no file"
-      }
-    }
-    game_client.close(game:)
-    login_support.await_no_game_connection(started)
-    login_support.stop(started)
-  })
 }

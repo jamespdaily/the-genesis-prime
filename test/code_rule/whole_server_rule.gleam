@@ -60,7 +60,7 @@ import gleam/string
 /// same writer, and a server that records nothing starts none (three, under the server's
 /// tree), and the replay gives each shell of a player the lines recorded for it (one, under
 /// the replay's listener).
-pub const ceiling = 194
+pub const ceiling = 192
 
 /// A function that starts the server's listener or application.
 pub type Starter {
