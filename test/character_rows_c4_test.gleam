@@ -59,7 +59,10 @@ import genesis_prime/game/start_place
 import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
+import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/player_character_state
+import genesis_prime/message/quest_abandon.{QuestAbandon}
+import genesis_prime/message/quest_accept.{QuestAccept}
 import genesis_prime/message/quest_log as quest_log_message
 import genesis_prime/message/quest_periodic_reset.{
   type QuestPeriodicReset, QuestPeriodicReset,
@@ -69,6 +72,7 @@ import genesis_prime/message/unit_properties_changed
 import genesis_prime/message/unit_property.{type UnitProperty}
 import genesis_prime/shared/after_save
 import genesis_prime/shared/copy.{LevelChanged, LevelKind}
+import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/faction_level
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/player_unit
@@ -1566,4 +1570,446 @@ pub fn action_set_copy_rows_1_test() -> Nil {
   assert !follows as "a tier changes no standing spell"
   assert tier_of_the_surge(unit) == 51_979
     as "the press after buying tier 2 starts the held tier's row 51979, not tier 1's 42352"
+}
+
+// ---- the quest deadline timer ----
+
+/// The messages in order at a monotonic time (the clock the deadlines run on), and the outs of
+/// the last.
+fn stepped_ms(
+  state state: State,
+  rules rules: Rules,
+  at ms: Int,
+  messages messages: List(character_message.Message),
+) -> #(State, List(Out)) {
+  list.fold(messages, #(state, []), fn(so_far, message) {
+    character_rule.step(
+      state: so_far.0,
+      rules:,
+      now: Now(monotonic_ms: ms, filetime: world_entry_support.now().filetime),
+      message:,
+    )
+  })
+}
+
+/// The moves of the quest deadline timer the outs make, in order.
+fn deadline_moves(outs outs: List(Out)) -> List(deadline_timer.DeadlineTimer) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.MovesQuestDeadline(move:) -> Ok(move)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The 0x35C states the outs write, as (quest, state).
+fn states_of(outs outs: List(Out)) -> List(#(Int, Int)) {
+  states_written(frames: written(outs))
+}
+
+/// What the unit's report after `state` pulled it leads to: the character asking the store to
+/// save the place, and the quest rows it carries.
+fn saving_after(
+  state state: State,
+  rules rules: Rules,
+  player player: driver.Player,
+  at ms: Int,
+) -> #(State, List(store.QuestRow)) {
+  let assert Some(character.Pulling(request:, ..)) = state.pulling
+    as "the step pulls the unit's report"
+  let #(saving, outs) =
+    stepped_ms(state:, rules:, at: ms, messages: [
+      character_message.Reported(
+        from: player.unit.address,
+        request:,
+        report: unit_report.Report(
+          revision: 1,
+          place: player.unit.entered_at,
+          health: Some(100),
+        ),
+      ),
+    ])
+  let assert [
+    character_rule.Ask(request: store.Move(store.SavePlace(quests:, ..)), ..),
+  ] = asks(outs:)
+    as "the report is saved"
+  #(saving, quests)
+}
+
+/// The quest rows the periodic save at a time asks the store to keep.
+fn quests_of_the_save_at(
+  state state: State,
+  rules rules: Rules,
+  player player: driver.Player,
+  at ms: Int,
+) -> List(store.QuestRow) {
+  let #(pulling, _) =
+    stepped_ms(state:, rules:, at: ms, messages: [
+      character_message.Timer(timer: character_message.SaveTimer),
+    ])
+  saving_after(state: pulling, rules:, player:, at: ms).1
+}
+
+/// The save of a place the step pulled, answered: the character goes on taking the player's
+/// messages.
+fn after_the_save_answered(
+  state state: State,
+  rules rules: Rules,
+  player player: driver.Player,
+  at ms: Int,
+) -> State {
+  let #(saving, _) = saving_after(state:, rules:, player:, at: ms)
+  stepped_ms(state: saving, rules:, at: ms, messages: [
+    character_message.Answered(
+      outcome: character_ask.Answered(answer: store.ForMove(
+        answer: store.PlaceSaved,
+      )),
+    ),
+  ]).0
+}
+
+fn abandoned(quest_id quest_id: Int) -> character_message.Message {
+  let assert Ok(body) = quest_abandon.encode(QuestAbandon(quest_id:))
+    as "a quest id fits the message"
+  quest_forwarded(message_id: quest_abandon.message_id, body:)
+}
+
+/// The player's accept of quest 1872 from the communicator, a dialog accept: location 300 and
+/// bag index -1 (`opcode.0x35b`).
+fn accepts_1872() -> character_message.Message {
+  let assert Ok(body) =
+    quest_accept.encode(QuestAccept(
+      item: ItemPlace(location: 300, bag_index: 4_294_967_295),
+      quest_id: 1872,
+    ))
+    as "the dialog's accept fits the message"
+  quest_forwarded(message_id: quest_accept.message_id, body:)
+}
+
+fn quest_forwarded(
+  message_id message_id: Int,
+  body body: BitArray,
+) -> character_message.Message {
+  character_message.Forwarded(
+    seq: 1,
+    intent: intent_character.Quest(asked: character_intent_support.quest(
+      message_id:,
+      body:,
+    )),
+    facts: facts_support.none(),
+  )
+}
+
+/// The `0x35F` the entry writes: the quest ids with their milliseconds left.
+fn ms_left_sent(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  let assert [log] =
+    game_connection_support.decoded(
+      frames,
+      quest_log_message.message_id,
+      quest_log_message.decode,
+    )
+    as "one 0x35F"
+  list.map(log.active, fn(active) { #(active.quest_id, active.quest_ms_left) })
+}
+
+/// The timer the quest log starts for the character at the entry's clock (0 ms): its next
+/// deadline.
+fn timer_at_the_entry(
+  player player: driver.Player,
+) -> List(deadline_timer.DeadlineTimer) {
+  timer_started_for(log: player.character.quests)
+}
+
+fn timer_started_for(
+  log log: quest_log.QuestLog,
+) -> List(deadline_timer.DeadlineTimer) {
+  deadline_timer.moved(
+    before: None,
+    after: quest_log.next_deadline(log:),
+    now_ms: 0,
+  )
+}
+
+/// The frames of the entry of a character holding these quests and the character it builds.
+fn entry_on(
+  tables tables: table_store.Tables,
+  quests quests: List(store.QuestRow),
+) -> #(List(Frame), State) {
+  let #(effects, played, _) =
+    world_entry_support.entry_at_played(
+      tables:,
+      character: world_entry_support.character(class: 1, faction: 166, level: 1),
+      items: [],
+      quests:,
+      now: world_entry_support.now(),
+    )
+  #(world_entry_support.frames_of(effects:), played)
+}
+
+pub fn quest_deadline_rows_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // `Quest2.maxTimeAllowedMS` (milliseconds; the client's table has 14 timed quests and the
+  // fixture none, so quests 1872 and 1806 are given a limit of 60,000 and 120,000 ms): a quest
+  // with a limit is timed. The client shows the countdown and sends nothing at zero
+  // (`opcode.0x35c`), so the server sends the Botched state, 4. Every deadline is the time of
+  // the entry or accept plus the milliseconds left: 1872 with a full timer entered at 0 ms is
+  // due at 60,000 ms, and 1806 with 90,000 ms left at 90,000 ms.
+  use tables <- quest_support.with_time_limits(limits: [
+    #(1872, 60_000),
+    #(1806, 120_000),
+  ])
+  let in_the_world = fn(quests) {
+    let #(player, rules) = driver.a_player_in(tables:, level: 1, quests:)
+    #(player, rules)
+  }
+  let fire =
+    character_message.Timer(timer: character_message.QuestDeadlineTimer)
+  // A timed quest is botched at its deadline: an early firing starts the timer again for what is
+  // left, on time 1872 is botched and the timer moves to 1806, late both are botched in quest id
+  // order and no timer is left.
+  let #(player, rules) =
+    in_the_world([
+      quest_support.timed(1872, progress: [], quest_ms_left: 0),
+      quest_support.timed(1806, progress: [0], quest_ms_left: 90_000),
+    ])
+  assert timer_at_the_entry(player:)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 60_000)]
+    as "the entry starts the timer for the earliest deadline: 1872's full 60,000 ms"
+  let #(early, outs) =
+    stepped_ms(state: player.character, rules:, at: 40_000, messages: [fire])
+  assert states_of(outs) == [] as "a quest before its deadline is not botched"
+  assert deadline_moves(outs)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 20_000)]
+    as "an early firing starts the timer again for the 20,000 ms left"
+  assert asks(outs:) == [] && early.pulling == None
+    as "an early firing saves nothing"
+  let #(botched, outs) =
+    stepped_ms(state: early, rules:, at: 60_000, messages: [fire])
+  assert states_of(outs) == [#(1872, 4)]
+    as "0x35C tells the client 1872 is Botched, and only 1872"
+  assert deadline_moves(outs)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 30_000)]
+    as "the timer starts again for 1806, 90,000 ms - 60,000 ms"
+  assert saving_after(state: botched, rules:, player:, at: 60_000).1
+    == [
+      quest_support.timed(1806, progress: [0], quest_ms_left: 30_000),
+      quest_support.known(1872, 4),
+    ]
+    as "the botch is saved at once: 1872 held Botched with no active entry, 1806 with 30,000 ms left"
+  let #(_, outs) =
+    stepped_ms(state: player.character, rules:, at: 200_000, messages: [fire])
+  assert states_of(outs) == [#(1806, 4), #(1872, 4)]
+    as "every entry past its deadline is botched in one step, one 0x35C each"
+  assert deadline_moves(outs) == []
+    as "no timed quest is left, so no timer starts"
+  // The deadline timer follows the earliest timed quest. Accepting the quest with the earlier
+  // deadline cancels the timer and starts it for that one: 1872 accepted at 10,000 ms is due at
+  // 70,000 ms, before 1806 at 120,000 ms.
+  let #(player, rules) =
+    in_the_world([
+      quest_support.known(1872, 5),
+      quest_support.timed(1806, progress: [0], quest_ms_left: 0),
+    ])
+  assert timer_at_the_entry(player:)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 120_000)]
+    as "the entry starts the timer for 1806's full 120,000 ms"
+  let #(accepted, outs) =
+    stepped_ms(state: player.character, rules:, at: 10_000, messages: [
+      accepts_1872(),
+    ])
+  assert deadline_moves(outs)
+    == [
+      deadline_timer.CancelDeadlineTimer,
+      deadline_timer.StartDeadlineTimer(after_ms: 60_000),
+    ]
+    as "a running timer is cancelled before it starts again, so the id is never started twice"
+  let #(botched, outs) =
+    stepped_ms(state: accepted, rules:, at: 70_000, messages: [fire])
+  assert states_of(outs) == [#(1872, 4)] as "the botch of the earliest"
+  assert deadline_moves(outs)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 50_000)]
+    as "the timer that fired is not running, so it starts for 120,000 ms - 70,000 ms"
+  let answered =
+    after_the_save_answered(state: botched, rules:, player:, at: 70_000)
+  let #(_, outs) =
+    stepped_ms(state: answered, rules:, at: 80_000, messages: [
+      abandoned(quest_id: 1806),
+    ])
+  assert deadline_moves(outs) == [deadline_timer.CancelDeadlineTimer]
+    as "abandoning the last timed quest cancels the timer"
+  // With no timer running, an accept starts one and cancels nothing.
+  let #(alone, alone_rules) = in_the_world([quest_support.known(1872, 5)])
+  assert timer_at_the_entry(player: alone) == []
+    as "no timed quest, so the entry starts no deadline timer"
+  let #(_, outs) =
+    stepped_ms(
+      state: alone.character,
+      rules: alone_rules,
+      at: 10_000,
+      messages: [
+        accepts_1872(),
+      ],
+    )
+  assert deadline_moves(outs)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 60_000)]
+    as "the first timed quest starts the timer, with nothing to cancel"
+  // Abandoning a quest that is not the earliest leaves the timer alone, and abandoning the
+  // earliest moves it to the next.
+  let #(both, both_rules) =
+    in_the_world([
+      quest_support.timed(1872, progress: [], quest_ms_left: 0),
+      quest_support.timed(1806, progress: [0], quest_ms_left: 0),
+    ])
+  let #(_, outs) =
+    stepped_ms(state: both.character, rules: both_rules, at: 5000, messages: [
+      abandoned(quest_id: 1806),
+    ])
+  assert deadline_moves(outs) == []
+    as "1806's deadline is not the earliest, so the timer keeps its time"
+  let #(_, outs) =
+    stepped_ms(state: both.character, rules: both_rules, at: 5000, messages: [
+      abandoned(quest_id: 1872),
+    ])
+  assert deadline_moves(outs)
+    == [
+      deadline_timer.CancelDeadlineTimer,
+      deadline_timer.StartDeadlineTimer(after_ms: 115_000),
+    ]
+    as "the timer moves to 1806: 120,000 ms - 5000 ms"
+  // A timed quest saves its time left and never zero (`opcode.0x35f`, `0x1406118a0`: a
+  // `quest_ms_left` of 0 shows a full timer).
+  let #(timed, timed_rules) =
+    in_the_world([quest_support.timed(1872, progress: [], quest_ms_left: 0)])
+  assert quests_of_the_save_at(
+      state: timed.character,
+      rules: timed_rules,
+      player: timed,
+      at: 20_000,
+    )
+    == [quest_support.timed(1872, progress: [], quest_ms_left: 40_000)]
+    as "the periodic save writes the time left, 60,000 ms - 20,000 ms"
+  assert quests_of_the_save_at(
+      state: timed.character,
+      rules: timed_rules,
+      player: timed,
+      at: 60_000,
+    )
+    == [quest_support.timed(1872, progress: [], quest_ms_left: 1)]
+    as "opcode.0x35f: 0 means a full timer, so a quest at its deadline is saved with 1 ms left"
+  // A timed quest resumes from its saved time left: the timer runs for it and the client is
+  // sent it; a saved 0 is a full timer; a quest with no limit has no timer.
+  let #(frames, resumed) =
+    entry_on(tables:, quests: [
+      quest_support.timed(1872, progress: [], quest_ms_left: 30_000),
+    ])
+  assert timer_started_for(log: resumed.quests)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 30_000)]
+    as "the entry starts the timer for the 30,000 ms saved"
+  assert ms_left_sent(frames:) == [#(1872, 30_000)]
+    as "0x35F carries the time left"
+  let #(frames, full) =
+    entry_on(tables:, quests: [
+      quest_support.timed(1872, progress: [], quest_ms_left: 0),
+    ])
+  assert timer_started_for(log: full.quests)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 60_000)]
+    as "a saved 0 shows the client a full timer, so the server's runs for the full 60,000 ms"
+  assert ms_left_sent(frames:) == [#(1872, 0)]
+    as "0x35F carries the 0 the client reads as a full timer"
+  let #(_, unlimited) =
+    entry_on(tables:, quests: [
+      quest_support.timed(2417, progress: [], quest_ms_left: 0),
+    ])
+  assert timer_started_for(log: unlimited.quests) == []
+    as "Quest2 2417 has no maxTimeAllowedMS, so no timer runs"
+  // A quest that is achieved is not botched at its deadline and shows no countdown
+  // (QuestTracker.lua 775-782): 1872 is achieved with a full timer and 1806 accepted with
+  // 90,000 ms left; both are saved with their time left, and only the accepted one is botched.
+  let achieved = fn(quest_id, ms_left) {
+    let assert store.ActiveRow(active:, ..) =
+      quest_support.timed(quest_id, progress: [], quest_ms_left: ms_left)
+      as "a timed quest is an active row"
+    store.ActiveRow(quest_id:, state: store.Achieved, active:)
+  }
+  let #(held, held_rules) =
+    in_the_world([
+      achieved(1872, 0),
+      quest_support.timed(1806, progress: [0], quest_ms_left: 90_000),
+    ])
+  assert timer_at_the_entry(player: held)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 90_000)]
+    as "the timer is for the accepted quest alone"
+  assert quests_of_the_save_at(
+      state: held.character,
+      rules: held_rules,
+      player: held,
+      at: 20_000,
+    )
+    == [
+      quest_support.timed(1806, progress: [0], quest_ms_left: 70_000),
+      achieved(1872, 40_000),
+    ]
+    as "the periodic save writes the time left of each, 60,000 ms and 90,000 ms - 20,000 ms"
+  let #(late, outs) =
+    stepped_ms(state: held.character, rules: held_rules, at: 200_000, messages: [
+      fire,
+    ])
+  assert states_of(outs) == [#(1806, 4)]
+    as "a quest that is achieved is not botched when its time runs out"
+  assert saving_after(state: late, rules: held_rules, player: held, at: 200_000).1
+    == [store.KnownRow(quest_id: 1806, state: store.Botched), achieved(1872, 1)]
+    as "the achieved quest stays, with 1 ms left (0 would show a full timer)"
+}
+
+pub fn quest_objective_deadline_rows_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 2911 has no limit of its own; its one objective, QuestObjective 3677, has 60,000 ms
+  // (`QuestObjective.maxTimeAllowedMS`), so the fixture's rows are the real ones.
+  use tables <- quest_support.with_time_limits(limits: [])
+  let started =
+    quest_support.with_objective_time(
+      2911,
+      progress: [0],
+      done_mask: 0,
+      objective_ms_left: [0],
+    )
+  let #(player, rules) =
+    driver.a_player_in(tables:, level: 1, quests: [started])
+  assert timer_at_the_entry(player:)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 60_000)]
+    as "the entry starts the timer for the objective's full 60,000 ms (0x1406118a0: a saved 0 is a full timer)"
+  // The time runs out at 60,000 ms: the quest is Botched, saved at once, and no timer is left.
+  let #(botched, outs) =
+    stepped_ms(state: player.character, rules:, at: 60_000, messages: [
+      character_message.Timer(timer: character_message.QuestDeadlineTimer),
+    ])
+  assert states_of(outs) == [#(2911, 4)]
+    as "0x35C tells the client 2911 is Botched"
+  assert saving_after(state: botched, rules:, player:, at: 60_000).1
+    == [quest_support.known(2911, 4)]
+    as "the botch is saved: the quest held Botched with no active entry"
+  assert deadline_moves(outs) == [] as "no deadline is left, so no timer starts"
+  // The periodic save at 20,000 ms writes the objective's time left, and a relog resumes it.
+  let saved_midway =
+    quest_support.with_objective_time(
+      2911,
+      progress: [0],
+      done_mask: 0,
+      objective_ms_left: [40_000],
+    )
+  assert quests_of_the_save_at(
+      state: player.character,
+      rules:,
+      player:,
+      at: 20_000,
+    )
+    == [saved_midway]
+    as "the periodic save writes the objective's time left, 60,000 ms - 20,000 ms"
+  let #(_, relog) = entry_on(tables:, quests: [saved_midway])
+  assert timer_started_for(log: relog.quests)
+    == [deadline_timer.StartDeadlineTimer(after_ms: 40_000)]
+    as "the entry starts the timer for the 40,000 ms saved"
+  let #(_, stays) = entry_on(tables:, quests: [quest_support.known(2911, 4)])
+  assert timer_started_for(log: stays.quests) == []
+    as "a Botched quest has no deadline after a relog"
 }
