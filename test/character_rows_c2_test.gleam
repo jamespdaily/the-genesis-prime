@@ -2131,6 +2131,60 @@ pub fn objective_rows_8_test() -> Nil {
     as "a talk that leaves the quest open writes the dialog and the progress and no state"
 }
 
+// ---- objective_rows_9: an accept at a marker ----
+
+/// A quest accepted by a player already standing in the marker of its arrival objective counts the
+/// objective at once: 0x35c state 1 for the accept, then 0x361 at the count and 0x35c state 2
+/// (`QuestObjective.type.5`, `place_objective`). The scene is quest 3667 "The Tower", given by the
+/// communicator (flags 4) with its prerequisite quests taken out and its faction set to either (the
+/// player's is not the quest's Exile), its marker WorldLocation2 7778 centred at the player's place.
+pub fn objective_rows_9_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    #("WorldLocation2", 7778, [
+      #("worldId", planted_table.Integer(3460)),
+      #("worldZoneId", planted_table.Integer(6009)),
+      #("position0", planted_table.Float(29.128599166870117)),
+      #("position1", planted_table.Float(-853.87158203125)),
+      #("position2", planted_table.Float(-560.18798828125)),
+    ]),
+    #("Quest2", 3667, [
+      #("flags", planted_table.Integer(4)),
+      #("preq_flags", planted_table.Integer(0)),
+      #("questPlayerFactionEnum", planted_table.Integer(2)),
+      #("preq_quest0", planted_table.Integer(0)),
+      #("preq_quest01", planted_table.Integer(0)),
+      #("prerequisiteId", planted_table.Integer(0)),
+    ]),
+  ])
+  let #(known, rules, unit) =
+    arriving(tables:, rows: [quest_support.known(3667, 5)], arrival: [4770])
+  let assert Ok(body) =
+    quest_accept.encode(QuestAccept(
+      item: item_place.ItemPlace(location: 300, bag_index: 4_294_967_295),
+      quest_id: 3667,
+    ))
+  let #(_, accepted) =
+    driver.steps(state: known, rules:, messages: [
+      character_message.Forwarded(
+        seq: 1,
+        intent: intent_character.Quest(asked: character_intent_support.quest(
+          message_id: quest_accept.message_id,
+          body:,
+        )),
+        facts: facts_support.none(),
+      ),
+      applied(unit:, kind: QuestsKind),
+    ])
+  assert { ids_and_quest_frames(accepted) }.1
+    == [
+      state_of(quest: 3667, state: 1),
+      progress_of(quest: 3667, index: 0, count: 1),
+      state_of(quest: 3667, state: 2),
+    ]
+    as "0x35c 1 for the accept, then 0x361 and 0x35c 2: the player already stands in the marker, so the objective completes at accept"
+}
+
 // ---- departures_rows_3: the use that starts a terminal's move ----
 
 /// A use of a departures terminal whose landing the player's log still opens keeps the landing
