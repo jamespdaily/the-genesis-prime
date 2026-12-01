@@ -2,7 +2,7 @@
 //// values are the forms measured in this repository's own `pgo` 0.20.0
 //// (`test/fixture/otp_log`: the key and its string on one line, the string
 //// on the next line when it is long, five times in one crash), the updater's
-//// copy of a container's last lines (`dev/play_service/lib.sh` turns each
+//// copy of a container's last lines (`scripts/workflow/play_service/lib.sh` turns each
 //// newline into `|`), and the rule that a line without a measured form is
 //// shown whole.
 

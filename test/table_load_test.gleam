@@ -26,7 +26,7 @@
 //// - a load's digest is SHA-256 over each `.tbl` file of the folder, in name
 ////   order, each as its name, a zero byte and its bytes, as upper-case hex,
 ////   whatever entries the load reads: the folder holds exactly the client's
-////   index files (`setup_check/extract_tables.py` `verify_staged`), so the
+////   index files (`scripts/setup/extract_tables.py` `verify_staged`), so the
 ////   digest changes only when a client table file does
 ////   (genesis_prime/table/loader/store).
 //// - a derived value is built once when the tables load, after the

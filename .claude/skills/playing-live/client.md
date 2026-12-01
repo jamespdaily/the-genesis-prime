@@ -19,7 +19,7 @@ Each script's header is its contract: what it runs on the PC, what it refuses, a
 6. `scripts/screenshot.sh <folder>/screen.jpg`.
 7. When the report is wanted, enter the world from character select: `scripts/client.sh key enter` (a background key; it plays the first character in the list), or, for another character, the takeover click (`scripts/client.sh click enter-game --pc-free`). Wait about 15 s, then `scripts/report.sh collect <folder>`.
 8. `scripts/client-log.sh collect <folder>`.
-9. `scripts/client.sh stop`, then `scripts/report.sh remove`, then stop the server, then `dev/play_service/start.sh`.
+9. `scripts/client.sh stop`, then `scripts/report.sh remove`, then stop the server, then `scripts/workflow/play_service/start.sh`.
 
 ## A live test from a scenario
 

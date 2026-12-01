@@ -1,5 +1,5 @@
 //// What the updater does with its lock, the Podman machine and Postgres
-//// (`dev/play_service/update.sh` and `lib.sh`), run against fake `podman` and
+//// (`scripts/workflow/play_service/update.sh` and `lib.sh`), run against fake `podman` and
 //// planted files (`play_service_support`). These pin the behaviour that
 //// `state.sh` shares through `lib.sh`: the functions it reads were moved or
 //// extracted from the updater, and each row here passed before that and must
@@ -137,7 +137,7 @@ pub fn update_sh_still_decides_by_the_moved_lock_check_test() -> Nil {
     let ran =
       support.run_script(
         scene:,
-        script: "dev/play_service/update.sh",
+        script: "scripts/workflow/play_service/update.sh",
         extra: [],
       )
     case row.outcome(scene) {

@@ -1,10 +1,10 @@
-"""dev/pr_wait.py: how its wait ends, and that a failed GitHub call is an error, not a CI state.
+"""scripts/workflow/pr_wait.py: how its wait ends, and that a failed GitHub call is an error, not a CI state.
 
-Three layers, as dev/ci_gate.py's tests:
+Three layers, as scripts/workflow/ci_gate.py's tests:
 - `decide(rows, mergeable)` is pure: the checks' (bucket, name) rows and the `mergeable` value in, a verdict out.
 - `wait(...)` is the loop with its fetch, sleep and clock passed in: a fake clock that only a
   fake sleep moves, so the deadline of 1500 s is crossed with no waiting.
-- the script (dev/pr_wait.sh) runs on a planted `gh`, with the deadline, the poll and the
+- the script (scripts/workflow/pr_wait.sh) runs on a planted `gh`, with the deadline, the poll and the
   limit of one call set small by environment. The planted gh answers
   `gh pr checks N --json name,bucket` with a JSON list (and `gh pr view N --json mergeable` with
   the value PLANT_MERGEABLE, default MERGEABLE): the names in PLANT_FAILING (a
@@ -17,7 +17,7 @@ Three layers, as dev/ci_gate.py's tests:
   comma-separated lists with one item per call, the last item repeated
   (plant_support.NEXT_LINE reads them from files). Every call is kept in PLANT_DIR/calls.
 
-Run: python3.13 -I -m unittest discover -s setup_check -p 'test_pr_wait.py'
+Run: python3.13 -I -m unittest discover -s scripts/workflow -p 'test_pr_wait.py'
 """
 
 import json
@@ -31,14 +31,14 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-for folder in (HERE, HERE.parent / "dev"):
+for folder in (HERE, HERE.parent / "setup"):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 
 import pr_wait  # noqa: E402
 from plant_support import NEXT_LINE  # noqa: E402
 
-SCRIPT = HERE.parent / "dev" / "pr_wait.sh"
+SCRIPT = HERE / "pr_wait.sh"
 
 RUNNABLE = shutil.which("bash") is not None and shutil.which("python3.13") is not None
 
@@ -329,7 +329,7 @@ class PullRequestWaitScriptTest(unittest.TestCase):
             with self.subTest(arguments):
                 done = self.wait(arguments)
                 self.assertEqual(done.returncode, 2, done.stderr)
-                self.assertIn("usage: dev/pr_wait.sh N", done.stderr)
+                self.assertIn("usage: scripts/workflow/pr_wait.sh N", done.stderr)
                 self.assertEqual(done.calls, [])
 
 

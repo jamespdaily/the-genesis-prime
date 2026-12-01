@@ -1,11 +1,11 @@
-"""dev/migration_base.py: a pull request changes no migration its base already has.
+"""scripts/data/migration_base.py: a pull request changes no migration its base already has.
 
 Each test plants a git repository whose commit `base` holds two migrations, changes it
 in a second commit (HEAD) and runs the script with `base` as BASE, as CI runs it with the
 first parent of the merge commit. Exit status: 0 nothing of the base's migrations
 changed, 1 one did (the output names the file), 2 the arguments or the commit are wrong.
 
-Run: python3.13 -I -m unittest discover -s setup_check -p 'test_migration_base.py'
+Run: python3.13 -I -m unittest discover -s scripts/data -p 'test_migration_base.py'
 """
 
 import shutil
@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parent.parent / "dev" / "migration_base.py"
+SCRIPT = Path(__file__).resolve().parent / "migration_base.py"
 RUNNABLE = shutil.which("git") is not None
 
 

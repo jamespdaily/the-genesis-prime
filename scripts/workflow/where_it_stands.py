@@ -1,6 +1,6 @@
 """Prints the draft of a milestone parent's "Where it stands" comment from GitHub's state.
 
-    python3 -I dev/where_it_stands.py PARENT [--body]
+    python3 -I scripts/workflow/where_it_stands.py PARENT [--body]
 
 PARENT is the milestone parent's issue number. The script reads GitHub through `gh` and prints
 Markdown; it posts nothing, so the coordinator adds the notes and posts it. Sections: the pull

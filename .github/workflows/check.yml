@@ -33,13 +33,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: dev/play_service/tested_tree.sh
+          sparse-checkout: scripts/workflow/play_service/tested_tree.sh
           sparse-checkout-cone-mode: false
       - id: tree
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if parent=$(dev/play_service/tested_tree.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA" check tools); then
+          if parent=$(scripts/workflow/play_service/tested_tree.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA" check tools); then
             echo "$GITHUB_SHA has the files that passed runs of check and tools tested on $parent"
             echo "tested=true" >> "$GITHUB_OUTPUT"
           else
@@ -67,10 +67,14 @@ jobs:
       # parent is the base: a migration the base has is never modified, deleted or renamed.
       - name: No migration of the base is changed
         if: ${{ github.event_name == 'pull_request' }}
-        run: python3.13 -I dev/migration_base.py HEAD^1
+        run: python3.13 -I scripts/data/migration_base.py HEAD^1
       - name: Record the tree tested
         run: echo "::notice title=tested tree::tested tree $(git rev-parse 'HEAD^{tree}')"
-      - run: python3.13 -I -m unittest discover -s setup_check -p 'test_*.py'
+      - name: Tests of the scripts
+        run: |
+          for folder in setup workflow data; do
+            python3.13 -I -m unittest discover -s "scripts/$folder" -p 'test_*.py'
+          done
 
   # On a pull request: whether the files it changes are all in the light set of ./check
   # (guidance and untested tools), which only the parts of ./check fast read. The checkout
@@ -135,7 +139,7 @@ jobs:
           - {name: squirrel}
           - {name: client-suite}
     env:
-      # The client's data is in the private repository dev/client_data.sh publishes to,
+      # The client's data is in the private repository scripts/data/client_data.sh publishes to,
       # read with the secret CLIENT_DATA_KEY. A run without the secret (a fork's pull
       # request) has no client, and its check skips the client's parts.
       GENESIS_NO_CLIENT: ${{ secrets.CLIENT_DATA_KEY == '' && '1' || '' }}
@@ -213,7 +217,7 @@ jobs:
       - name: Unpack the client's data
         if: ${{ env.GENESIS_NO_CLIENT != '1' && (matrix.fast || needs.scope.outputs.light != 'true') }}
         run: |
-          dev/client_data.sh unpack client-data
+          scripts/data/client_data.sh unpack client-data
           rm -rf client-data
           {
             echo "WILDSTAR_CLIENT_EXE=$HOME/.genesis-prime/client/Client64/WildStar64.exe"
@@ -256,7 +260,7 @@ jobs:
           key: ${{ steps.toolchain.outputs.gleam-cache-key }}
 
   # The one check branch protection requires of the parts: it passes only when every leg
-  # of `part` and `tools` succeeded (dev/ci_gate.py), and records the tree it tested as a
+  # of `part` and `tools` succeeded (scripts/workflow/ci_gate.py), and records the tree it tested as a
   # notice unless the change was light (then main's push runs every part). It
   # runs when a leg fails, and it fails when the run is cancelled. The leg jobs are
   # named after their parts, so none is named check, tools or repeat.
@@ -270,15 +274,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: dev/ci_gate.py
+          sparse-checkout: scripts/workflow/ci_gate.py
           sparse-checkout-cone-mode: false
       - name: Pass only when every leg passed
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: python3 -I dev/ci_gate.py "$(git rev-parse 'HEAD^{tree}')"
+        run: python3 -I scripts/workflow/ci_gate.py "$(git rev-parse 'HEAD^{tree}')"
 
   # The test files a pull request adds or changes, run many times at once (see
-  # dev/repeat_tests.py), so a test that depends on timing fails in the pull request
+  # scripts/workflow/repeat_tests.py), so a test that depends on timing fails in the pull request
   # that brings it. It runs beside check on the same toolchain and build cache,
   # builds the code itself and saves no cache (check does). A pull request's checkout
   # is the merge of its head into its base, so the full history is fetched for the
@@ -320,7 +324,7 @@ jobs:
         env:
           BASE_BRANCH: ${{ github.base_ref }}
         run: |
-          files=$(python3.13 -I dev/repeat_tests.py --list "origin/$BASE_BRANCH")
+          files=$(python3.13 -I scripts/workflow/repeat_tests.py --list "origin/$BASE_BRANCH")
           echo "$files"
           if [ -n "$files" ]; then
             echo "any=true" >> "$GITHUB_OUTPUT"
@@ -337,7 +341,7 @@ jobs:
         if: steps.files.outputs.any == 'true'
         env:
           BASE_BRANCH: ${{ github.base_ref }}
-        run: . setup_check/environment.sh && python3.13 -I dev/repeat_tests.py "origin/$BASE_BRANCH"
+        run: . scripts/setup/environment.sh && python3.13 -I scripts/workflow/repeat_tests.py "origin/$BASE_BRANCH"
 
   # On a push to main whose check was skipped: the caches a pull request restores
   # are only those saved on main, so this builds and saves what the key says is

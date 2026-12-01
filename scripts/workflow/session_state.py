@@ -1,6 +1,6 @@
 """The state block a session starts with: what runs and where the work stands.
 
-Run through dev/session_state.sh (the SessionStart hook in .claude/settings.json does).
+Run through scripts/workflow/session_state.sh (the SessionStart hook in .claude/settings.json does).
 It prints, in about 40 lines: main's commit and whether this checkout is clean, the open
 pull requests with their checks, the play server (ports 23115, 6600 and 24000), the newest
 sitting, the two watchers, and the newest "Where it stands" comment of the milestone parents.
@@ -21,7 +21,7 @@ PORTS = (23115, 6600, 24000)
 DISCORD_CHANNEL = "1567245238521831534"
 CHANNELS = Path.home() / ".claude" / "channels" / "discord"
 SITTINGS = Path.home() / ".genesis-prime" / "sittings"
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 WATCH_SERVER = ROOT / ".claude" / "skills" / "playing-live" / "scripts" / "watch_server.py"
 STANDS_LINES = 15
 LINE_WIDTH = 170

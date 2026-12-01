@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Lists each test a step's test list names that the step's diff does not define.
 
-    python3 -I dev/test_list_check.py ISSUE BASE HEAD
-    python3 -I dev/test_list_check.py --existing BASE LIST
+    python3 -I scripts/workflow/test_list_check.py ISSUE BASE HEAD
+    python3 -I scripts/workflow/test_list_check.py --existing BASE LIST
 
 The test list is the newest comment on ISSUE headed "test list" (any case) that
 names a test, else the issue's body when it is headed so and names one; a headed

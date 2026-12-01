@@ -14,7 +14,7 @@
 # must wait for or end them. A second try lets it through with a warning naming them (for a
 # stop, `stop_hook_active`; for a hand-back, a marker file this hook leaves on its refusal), so
 # a process the agent cannot end never traps it. A refusal is a `fail` and a let-through a `warn`
-# in the rule fire log (dev/rule_fire.sh). An agent with no such worktree (a reviewer, an
+# in the rule fire log (scripts/workflow/rule_fire.sh). An agent with no such worktree (a reviewer, an
 # investigator) passes. Anything it cannot read passes.
 input=$(cat)
 read -r agent_id active event < <(printf '%s' "$input" |
@@ -42,10 +42,10 @@ pids=$( { pgrep -f -- "$tree/"
 listing=$(ps -o pid=,etime=,command= -p "$(echo $pids | tr ' ' ,)" 2>/dev/null | cut -c1-160)
 [ -n "$listing" ] || { rm -f "$marker"; exit 0; }
 
-# fire KIND: one line of the rule fire log (dev/rule_fire.sh, the writer the code rules and the
+# fire KIND: one line of the rule fire log (scripts/workflow/rule_fire.sh, the writer the code rules and the
 # check script use), from the project's copy of the script; a log that cannot be written is no refusal.
 fire() {
-  "${CLAUDE_PROJECT_DIR:-$PWD}/dev/rule_fire.sh" leaves_nothing_running "$1" "$tree" >/dev/null || true
+  "${CLAUDE_PROJECT_DIR:-$PWD}/scripts/workflow/rule_fire.sh" leaves_nothing_running "$1" "$tree" >/dev/null || true
 }
 
 if [ "$event" = PreToolUse ] && [ -e "$marker" ]; then

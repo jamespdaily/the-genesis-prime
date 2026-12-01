@@ -50,7 +50,7 @@ What a planted command answers (the contract the checks run against):
 The erl on PATH is the OTP: its version must be .tool-versions' (the setup check
 starts no OTP of its own and looks in no folder).
 
-Run: python3.13 -I -m unittest discover -s setup_check -p 'test_*.py'
+Run: python3.13 -I -m unittest discover -s scripts/setup -p 'test_*.py'
 """
 
 import hashlib
@@ -68,7 +68,7 @@ from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
-REPOSITORY = HERE.parent
+REPOSITORY = HERE.parent.parent
 SCRIPTS = REPOSITORY / ".claude" / "skills" / "decoding-the-client" / "scripts"
 for directory in (HERE, SCRIPTS):
     if str(directory) not in sys.path:
@@ -190,7 +190,7 @@ class PlantedTestCase(unittest.TestCase):
         for name in (".tool-versions", "gleam.toml"):
             shutil.copyfile(REPOSITORY / name, repository / name)
         (repository / "manifest.toml").write_text("# planted\n")
-        (repository / "setup_check").mkdir()
+        (repository / "scripts" / "setup").mkdir(parents=True)
         env = {
             "HOME": str(self.root / "home"),
             "GENESIS_HOME": str(self.root / "home" / ".genesis-prime"),
@@ -551,14 +551,14 @@ class TableFolderTest(PlantedTestCase):
 
 
 class TestVmFlagsTest(unittest.TestCase):
-    """The flag every test VM gets comes from setup_check/environment.sh alone; the release names its own."""
+    """The flag every test VM gets comes from scripts/setup/environment.sh alone; the release names its own."""
 
     def sourced(self, **environment):
         """ERL_AFLAGS as a shell holds it after sourcing environment.sh from the repository's folder."""
         with tempfile.TemporaryDirectory() as home:
             variables = {"PATH": os.environ["PATH"], "GENESIS_HOME": home, "GENESIS_NO_CLIENT": "1", **environment}
             done = subprocess.run(
-                ["sh", "-c", '. setup_check/environment.sh && printf %s "$ERL_AFLAGS"'],
+                ["sh", "-c", '. scripts/setup/environment.sh && printf %s "$ERL_AFLAGS"'],
                 cwd=REPOSITORY, env=variables, capture_output=True, text=True, check=True,
             )
         return done.stdout

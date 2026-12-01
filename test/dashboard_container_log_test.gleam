@@ -1,6 +1,6 @@
 //// The containers whose logs the dashboard follows. The expected values are
 //// the play service's scripts: the two container names are the ones
-//// `dev/play_service/lib.sh` sets, and the other sources are not containers.
+//// `scripts/workflow/play_service/lib.sh` sets, and the other sources are not containers.
 
 import genesis_prime/dashboard/container_log
 import genesis_prime/dashboard/log_lines.{DatabaseLog, ServerLog}
@@ -14,7 +14,8 @@ import simplifile
 
 pub fn the_followed_containers_are_the_two_the_scripts_name_test() -> Nil {
   use <- owned_test.run(60_000)
-  let assert Ok(library) = simplifile.read("dev/play_service/lib.sh")
+  let assert Ok(library) =
+    simplifile.read("scripts/workflow/play_service/lib.sh")
     as "the play service's library is in the repository"
   let value_of = fn(name) {
     let assert [assignment] =

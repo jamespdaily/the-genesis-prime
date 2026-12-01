@@ -15,7 +15,7 @@ so a milestone's parent issue never takes a step's work.
                 belongs to it whole. A session that names several is shared: each of
                 its replies goes to the branch it was written on, else to the step last
                 mentioned in a tool call (a branch, a worktree, `gh issue <verb> <n>` or
-                `dev/card.sh <verb> <n>`), and the step's table marks it rough. A reply
+                `scripts/workflow/card.sh <verb> <n>`), and the step's table marks it rough. A reply
                 before the session's first mention of any step has no step and is left
                 out; the table states what those cost.
   coordinator, not in transcript
@@ -51,9 +51,9 @@ transcript work. With --types, the number of types the milestone handled at its 
 it ends with the cost per type.
 
 Usage:
-  python3 -I dev/step_measure.py 143
-  python3 -I dev/step_measure.py --milestone "Milestone 4: Fight" --types 37
-  python3 -I dev/step_measure.py --check-prices
+  python3 -I scripts/workflow/step_measure.py 143
+  python3 -I scripts/workflow/step_measure.py --milestone "Milestone 4: Fight" --types 37
+  python3 -I scripts/workflow/step_measure.py --check-prices
 """
 
 import argparse

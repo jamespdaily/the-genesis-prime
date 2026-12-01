@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Files and moves issues on the project board, so no one looks up the board's ids.
 #
-#   dev/card.sh file --title T --body-file F --milestone M --parent N [--after S] --status STATUS
-#   dev/card.sh status N STATUS
-#   dev/card.sh get N
-#   dev/card.sh move N --parent P [--after S]
-#   dev/card.sh order N --after S
-#   dev/card.sh block N --by S
-#   dev/card.sh unblock N --by S
+#   scripts/workflow/card.sh file --title T --body-file F --milestone M --parent N [--after S] --status STATUS
+#   scripts/workflow/card.sh status N STATUS
+#   scripts/workflow/card.sh get N
+#   scripts/workflow/card.sh move N --parent P [--after S]
+#   scripts/workflow/card.sh order N --after S
+#   scripts/workflow/card.sh block N --by S
+#   scripts/workflow/card.sh unblock N --by S
 #
 # STATUS is one of: "To do", "In progress", "Waiting on Jim", "Done".
 # N, P and S are issue numbers. For --after, S is the sibling the issue goes right after in its

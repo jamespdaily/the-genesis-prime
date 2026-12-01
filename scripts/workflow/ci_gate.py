@@ -1,6 +1,6 @@
 """The gate of CI's pull request run: the job `check`, which branch protection requires.
 
-    NEEDS=<toJSON(needs)> python3 -I dev/ci_gate.py TREE
+    NEEDS=<toJSON(needs)> python3 -I scripts/workflow/ci_gate.py TREE
 
 NEEDS is the `needs` context of the gate job (`{"job": {"result": "success", ...}}`) and TREE
 the git tree the run tested. Every needed job but `tested` must have ended `success`: a
@@ -16,7 +16,7 @@ A light change (the files `./check scope` names) still ends every leg `success`:
 has nothing to run ends its steps as skipped inside the job, so a skipped job is never an
 accepted outcome here.
 
-On success the gate prints the notice dev/play_service/tested_tree.sh reads, `tested tree
+On success the gate prints the notice scripts/workflow/play_service/tested_tree.sh reads, `tested tree
 TREE`, so a push to main of the same tree skips a second run; a light run (scope's output
 `light` is `true`) prints none, since it ran only the fast parts, so main's push runs every
 part. Exit status: 0 passed, 1 not
@@ -33,7 +33,7 @@ IGNORED = ("tested", "scope")
 
 def main() -> int:
     if len(sys.argv) != 2:
-        print("usage: NEEDS=JSON python3 -I dev/ci_gate.py TREE", file=sys.stderr)
+        print("usage: NEEDS=JSON python3 -I scripts/workflow/ci_gate.py TREE", file=sys.stderr)
         return 2
     try:
         needs = json.loads(os.environ.get("NEEDS", ""))

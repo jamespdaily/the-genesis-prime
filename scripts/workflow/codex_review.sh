@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs Codex read-only on a clean, detached worktree of a commit, and always removes it.
 #
-#   dev/codex_review.sh code BASE HEAD "instructions"   review the changes since BASE's merge base with HEAD
-#   dev/codex_review.sh ask COMMIT "question"           a design question
+#   scripts/workflow/codex_review.sh code BASE HEAD "instructions"   review the changes since BASE's merge base with HEAD
+#   scripts/workflow/codex_review.sh ask COMMIT "question"           a design question
 #
 # CODEX_REVIEW_SECONDS limits the run (default 900).
 set -euo pipefail

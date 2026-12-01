@@ -48,7 +48,7 @@ touch "$home/env.sh"
 if ! grep -q '^export GENESIS_PLAY_PGPASSWORD=' "$home/env.sh"; then
   {
     echo ""
-    echo "# The play Postgres container's password (dev/play_service), read by the play service and the playing-live scripts."
+    echo "# The play Postgres container's password (scripts/workflow/play_service), read by the play service and the playing-live scripts."
     echo "export GENESIS_PLAY_PGPASSWORD=$(openssl rand -hex 16)"
   } >>"$home/env.sh"
   say "made GENESIS_PLAY_PGPASSWORD in $home/env.sh"

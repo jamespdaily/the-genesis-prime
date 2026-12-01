@@ -1,7 +1,7 @@
-"""dev/merge_when_green.sh: each path of the merge of one pull request, on a planted `git`, `gh`
+"""scripts/workflow/merge_when_green.sh: each path of the merge of one pull request, on a planted `git`, `gh`
 and `pr_wait.sh`, and the safety properties again on a real git with a local bare origin.
 
-The script is copied into a temporary `dev/` beside a planted pr_wait.sh, and runs with a PATH
+The script is copied into a temporary `scripts/workflow/` beside a planted pr_wait.sh, and runs with a PATH
 whose `git` and `gh` are planted. Every call is kept in PLANT_DIR/calls as one line. The merge
 worktree (MERGE_WHEN_GREEN_WORKTREE) is a folder of the test's own.
 
@@ -22,7 +22,7 @@ The real-git tests plant only `gh` (answering from the local origin), pr_wait.sh
 
 The tests merge nothing: gh never reaches GitHub.
 
-Run: python3.13 -I -m unittest discover -s setup_check -p 'test_merge_when_green.py'
+Run: python3.13 -I -m unittest discover -s scripts/workflow -p 'test_merge_when_green.py'
 """
 
 import os
@@ -37,13 +37,13 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
+if str(HERE.parent / "setup") not in sys.path:
+    sys.path.insert(0, str(HERE.parent / "setup"))
 
 from plant_support import NEXT_LINE  # noqa: E402
 
-SCRIPT = HERE.parent / "dev" / "merge_when_green.sh"
-LOCK_HELPER = HERE.parent / "dev" / "merge_lock.py"
+SCRIPT = HERE / "merge_when_green.sh"
+LOCK_HELPER = HERE / "merge_lock.py"
 
 RUNNABLE = shutil.which("bash") is not None and shutil.which("git") is not None
 
@@ -164,16 +164,16 @@ class MergeWhenGreenTest(unittest.TestCase):
             executable(worktree / "check", CHECK_STUB)
         executable(root / "bin" / "git", GIT_STUB)
         executable(root / "bin" / "gh", GH_STUB)
-        executable(root / "repository" / "dev" / "pr_wait.sh", PR_WAIT_STUB)
-        shutil.copyfile(SCRIPT, root / "repository" / "dev" / "merge_when_green.sh")
-        shutil.copyfile(LOCK_HELPER, root / "repository" / "dev" / "merge_lock.py")
+        executable(root / "repository" / "scripts" / "workflow" / "pr_wait.sh", PR_WAIT_STUB)
+        shutil.copyfile(SCRIPT, root / "repository" / "scripts" / "workflow" / "merge_when_green.sh")
+        shutil.copyfile(LOCK_HELPER, root / "repository" / "scripts" / "workflow" / "merge_lock.py")
         environment = {
             "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "PLANT_DIR": str(state), "PLANT_BRANCH": BRANCH,
             "MERGE_WHEN_GREEN_POLL_SECONDS": "0", "MERGE_WHEN_GREEN_WORKTREE": str(worktree),
             "TMPDIR": str(root), **plant,
         }
         done = subprocess.run(
-            ["bash", str(root / "repository" / "dev" / "merge_when_green.sh"), "7"],
+            ["bash", str(root / "repository" / "scripts" / "workflow" / "merge_when_green.sh"), "7"],
             capture_output=True, text=True, env=environment, cwd=caller,
         )
         calls = state / "calls"
@@ -326,10 +326,10 @@ class MergeWhenGreenQueueTest(unittest.TestCase):
         (self.state / "head").write_text(FIRST_HEAD + "\n")
         executable(self.root / "bin" / "git", GIT_STUB)
         executable(self.root / "bin" / "gh", GH_STUB)
-        self.dev = self.root / "repository" / "dev"
-        executable(self.dev / "pr_wait.sh", QUEUE_WAIT_STUB)
-        shutil.copyfile(SCRIPT, self.dev / "merge_when_green.sh")
-        shutil.copyfile(LOCK_HELPER, self.dev / "merge_lock.py")
+        self.workflow = self.root / "repository" / "scripts" / "workflow"
+        executable(self.workflow / "pr_wait.sh", QUEUE_WAIT_STUB)
+        shutil.copyfile(SCRIPT, self.workflow / "merge_when_green.sh")
+        shutil.copyfile(LOCK_HELPER, self.workflow / "merge_lock.py")
         self.environment = {
             "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "PLANT_DIR": str(self.state),
             "MERGE_WHEN_GREEN_POLL_SECONDS": "0",
@@ -356,7 +356,7 @@ class MergeWhenGreenQueueTest(unittest.TestCase):
 
     def start(self, *numbers: int, **plant: str) -> subprocess.Popen:
         return subprocess.Popen(
-            ["bash", str(self.dev / "merge_when_green.sh"), *map(str, numbers)],
+            ["bash", str(self.workflow / "merge_when_green.sh"), *map(str, numbers)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=self.caller,
             env={**self.environment, **plant},
         )
@@ -405,8 +405,8 @@ class MergeWhenGreenQueueTest(unittest.TestCase):
     def test_checks_that_have_not_started_are_waited_for_not_judged(self):
         self.plant(1)
         executable(self.root / "bin" / "gh", CHECKS_GH_STUB)
-        shutil.copyfile(SCRIPT.parent / "pr_wait.sh", self.dev / "pr_wait.sh")
-        shutil.copyfile(SCRIPT.parent / "pr_wait.py", self.dev / "pr_wait.py")
+        shutil.copyfile(SCRIPT.parent / "pr_wait.sh", self.workflow / "pr_wait.sh")
+        shutil.copyfile(SCRIPT.parent / "pr_wait.py", self.workflow / "pr_wait.py")
         (self.state / "checks").write_text(
             "[]\n[]\n"
             '[{"name":"check","bucket":"pending"}]\n'
@@ -575,9 +575,9 @@ class MergeWhenGreenOnRealGitTest(unittest.TestCase):
         self.git("push", "-q", "origin", BRANCH, cwd=self.clone)
         self.git("switch", "-q", "main", cwd=self.clone)
         executable(self.root / "bin" / "gh", REAL_GH_STUB)
-        executable(self.clone / "dev" / "pr_wait.sh", PR_WAIT_STUB)
-        shutil.copyfile(SCRIPT, self.clone / "dev" / "merge_when_green.sh")
-        shutil.copyfile(LOCK_HELPER, self.clone / "dev" / "merge_lock.py")
+        executable(self.clone / "scripts" / "workflow" / "pr_wait.sh", PR_WAIT_STUB)
+        shutil.copyfile(SCRIPT, self.clone / "scripts" / "workflow" / "merge_when_green.sh")
+        shutil.copyfile(LOCK_HELPER, self.clone / "scripts" / "workflow" / "merge_lock.py")
 
     def git(self, *args: str, cwd: Path) -> str:
         done = subprocess.run(
@@ -606,7 +606,7 @@ class MergeWhenGreenOnRealGitTest(unittest.TestCase):
         }
         (self.state / "calls").unlink(missing_ok=True)
         done = subprocess.run(
-            ["bash", str(self.clone / "dev" / "merge_when_green.sh"), "7"],
+            ["bash", str(self.clone / "scripts" / "workflow" / "merge_when_green.sh"), "7"],
             capture_output=True, text=True, env=environment, cwd=self.caller,
         )
         calls = self.state / "calls"

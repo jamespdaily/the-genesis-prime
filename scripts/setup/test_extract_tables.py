@@ -23,7 +23,7 @@ Expected values and their sources:
   verified before the swap). These rules are this script's own design;
   the 384 is the fact file's.
 
-Run: python3.13 -I -m unittest discover -s setup_check -p 'test_*.py'
+Run: python3.13 -I -m unittest discover -s scripts/setup -p 'test_*.py'
 """
 
 import hashlib

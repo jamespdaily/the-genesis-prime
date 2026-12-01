@@ -443,7 +443,7 @@ fn describe(error: GenerateError) -> String {
     NoTables(folder:) ->
       "no tables in "
       <> folder
-      <> "; run python3.13 -I setup_check/extract_tables.py"
+      <> "; run python3.13 -I scripts/setup/extract_tables.py"
     UnreadableTable(file:) -> file <> ".tbl is not a game table file"
     BadTable(file:, error:) -> file <> ".tbl: " <> describe_module(error)
     DuplicateModule(module:, first:, second:) ->

@@ -1,5 +1,5 @@
 # The play server's image, built from a clean checkout of main by
-# dev/play_service/update.sh:
+# scripts/workflow/play_service/update.sh:
 #
 #   git archive <sha> | tar -x -C <context>
 #   podman build --build-arg REVISION=<sha> -t genesis-play:<sha> \
@@ -32,7 +32,7 @@ RUN set -eu; \
     pinned=$(awk '$1 == "erlang" { print $2 }' .tool-versions); \
     found=$(erl -noshell -eval '{ok, V} = file:read_file(filename:join([code:root_dir(), "releases", erlang:system_info(otp_release), "OTP_VERSION"])), io:format("~s", [string:trim(V)]), halt().'); \
     [ "$found" = "$pinned" ] || { echo "the base image holds OTP $found, .tool-versions names $pinned" >&2; exit 1; }
-COPY setup_check/sha256.sh setup_check/
+COPY scripts/setup/sha256.sh scripts/setup/
 COPY release/fetch_release.sh release/
 RUN set -eu; \
     mkdir -p /opt/tools /tmp/fetched; \
@@ -58,8 +58,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /repository/build/erlang-shipment /app
 COPY release/container_start /app/container_start
-COPY dev/apply_migrations.sh /migrate/dev/apply_migrations.sh
-COPY setup_check/sha256.sh /migrate/setup_check/sha256.sh
+COPY scripts/data/apply_migrations.sh /migrate/scripts/data/apply_migrations.sh
+COPY scripts/setup/sha256.sh /migrate/scripts/setup/sha256.sh
 COPY priv/migrations /migrate/priv/migrations
 RUN ! find / -xdev -type f \( -name '*.tbl' -o -name '*.heights' \) | grep -q .
 ENV GENESIS_TABLE_DIR=/tables \

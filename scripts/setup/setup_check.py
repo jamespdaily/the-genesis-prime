@@ -6,11 +6,11 @@ then exits non-zero. It installs nothing.
 
 Settings come from the environment; on a development machine
 $GENESIS_HOME/env.sh (default ~/.genesis-prime/env.sh) sets them, and
-./setup-check and the full check read it (setup_check/environment.sh).
+./setup-check and the full check read it (scripts/setup/environment.sh).
 GENESIS_NO_CLIENT=1 marks a machine without the client, such as a fork's CI: the
 client and the client query process are not checked there.
 GENESIS_NO_QUERY_PROCESS=1 marks a machine that has the client's files
-and no Ghidra, such as CI with the client's data (dev/client_data.sh): the
+and no Ghidra, such as CI with the client's data (scripts/data/client_data.sh): the
 client query process is not checked there, the client's files still are.
 
 Usage: ./setup-check
@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping
 
-REPOSITORY = Path(__file__).resolve().parent.parent
+REPOSITORY = Path(__file__).resolve().parent.parent.parent
 SCRIPTS = Path(".claude") / "skills" / "decoding-the-client" / "scripts"
 sys.path.insert(0, str(REPOSITORY / SCRIPTS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -344,7 +344,7 @@ def check_table_folder(machine: Machine) -> list[Missing]:
     return [Missing(
         "every table of the client's index in %s" % folder,
         "%s; missing: %s" % (found, ", ".join(missing)),
-        "extract them: python3.13 -I setup_check/extract_tables.py",
+        "extract them: python3.13 -I scripts/setup/extract_tables.py",
     )]
 
 

@@ -1,6 +1,6 @@
 """Holds the merge worktree's lock for the whole life of a command.
 
-    python3.13 -I dev/merge_lock.py LOCKFILE LIMIT_SECONDS POLL_SECONDS -- COMMAND [ARGS...]
+    python3.13 -I scripts/workflow/merge_lock.py LOCKFILE LIMIT_SECONDS POLL_SECONDS -- COMMAND [ARGS...]
 
 The lock is fcntl.flock on LOCKFILE, held by the open file descriptor that COMMAND inherits (this
 process becomes COMMAND by exec). The operating system frees it when every holder of the descriptor

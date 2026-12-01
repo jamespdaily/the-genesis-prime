@@ -3,8 +3,8 @@
 # one in its schema_migration table, the one place that does either: ./check,
 # the tests' template database and the play database all use it.
 #
-# Usage: dev/apply_migrations.sh DATABASE
-#        dev/apply_migrations.sh --adopt DATABASE
+# Usage: scripts/data/apply_migrations.sh DATABASE
+#        scripts/data/apply_migrations.sh --adopt DATABASE
 #
 # DATABASE is on the Postgres PGHOST, PGPORT and PGUSER name (psql's own
 # environment). The first form applies each file, in name order, that the
@@ -35,9 +35,9 @@
 
 set -u
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 
-. setup_check/sha256.sh
+. scripts/setup/sha256.sh
 
 folder=priv/migrations
 first=0000_schema_migration
@@ -49,7 +49,7 @@ if [ "${1:-}" = --adopt ]; then
   shift
 fi
 if [ $# -ne 1 ]; then
-  echo "usage: dev/apply_migrations.sh [--adopt] DATABASE" >&2
+  echo "usage: scripts/data/apply_migrations.sh [--adopt] DATABASE" >&2
   exit 2
 fi
 database=$1
@@ -116,7 +116,7 @@ fi
 if [ "$has_record" != t ]; then
   tables=$(sql -c "select count(*) from information_schema.tables where table_schema = 'public'") || exit 1
   if [ "$tables" != 0 ]; then
-    echo "apply_migrations: $database has tables and no schema_migration; run dev/apply_migrations.sh --adopt $database once" >&2
+    echo "apply_migrations: $database has tables and no schema_migration; run scripts/data/apply_migrations.sh --adopt $database once" >&2
     exit 1
   fi
 fi

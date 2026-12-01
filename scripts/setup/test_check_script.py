@@ -1,6 +1,6 @@
 """./check: what the script does with the parts it runs, tested on a planted repository.
 
-Each test copies ./check and setup_check/environment.sh into a temporary
+Each test copies ./check and scripts/setup/environment.sh into a temporary
 repository and runs that copy with a PATH of planted tools, so no test touches
 the real toolchain, the real database or the real client:
 
@@ -54,7 +54,7 @@ has six parts instead of all of them.
 
 The part names are the ones ./check prints.
 
-Run: python3.13 -I -m unittest discover -s setup_check -p 'test_*.py'
+Run: python3.13 -I -m unittest discover -s scripts/setup -p 'test_*.py'
 """
 
 import os
@@ -72,7 +72,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPOSITORY = HERE.parent
+REPOSITORY = HERE.parent.parent
 CHECK = REPOSITORY / "check"
 SCRIPTS = Path(".claude") / "skills" / "decoding-the-client" / "scripts"
 PYTHON = shutil.which("python3.13")
@@ -379,17 +379,18 @@ class PlantedCheckCase(unittest.TestCase):
         repository.mkdir()
         shutil.copyfile(CHECK, repository / "check")
         (repository / "check").chmod(0o755)
-        (repository / "setup_check").mkdir()
-        shutil.copyfile(HERE / "environment.sh", repository / "setup_check" / "environment.sh")
-        shutil.copyfile(HERE / "sha256.sh", repository / "setup_check" / "sha256.sh")
+        (repository / "scripts" / "setup").mkdir(parents=True)
+        shutil.copyfile(HERE / "environment.sh", repository / "scripts" / "setup" / "environment.sh")
+        shutil.copyfile(HERE / "sha256.sh", repository / "scripts" / "setup" / "sha256.sh")
         shutil.copyfile(REPOSITORY / ".tool-versions", repository / ".tool-versions")
         executable(repository / "setup-check", SETUP_CHECK_STUB)
         (repository / "priv" / "migrations").mkdir(parents=True)
         for folder in ("src", "dev", "test/code_rule"):
             (repository / folder).mkdir(parents=True)
         # The real script, which the migrations part runs; the planted psql answers its questions.
-        executable(repository / "dev" / "apply_migrations.sh", (REPOSITORY / "dev" / "apply_migrations.sh").read_text())
-        executable(repository / "dev" / "rule_fire.sh", (REPOSITORY / "dev" / "rule_fire.sh").read_text())
+        for script in ("data/apply_migrations.sh", "workflow/rule_fire.sh"):
+            (repository / "scripts" / script).parent.mkdir(parents=True, exist_ok=True)
+            executable(repository / "scripts" / script, (REPOSITORY / "scripts" / script).read_text())
         (repository / "test" / "code_rule" / "planted_test.gleam").write_text('// a code-rule test, which names the tags "gaps" and "code_rule"\n')
         scripts = repository / SCRIPTS
         scripts.mkdir(parents=True)
@@ -1381,8 +1382,8 @@ LIGHT_FILES = [
     ".claude/agents/implementer.md",
     "LICENSE",
     ".gitignore",
-    "dev/card.sh",
-    "dev/step_measure.py",
+    "scripts/workflow/card.sh",
+    "scripts/workflow/step_measure.py",
 ]
 
 
@@ -1486,14 +1487,14 @@ class LightScopeTest(unittest.TestCase):
         self.assert_every_part(run, ".github/workflows/check.yml")
 
     def test_the_check_script_and_its_tests_and_the_compiled_tools_under_dev_are_not_light(self):
-        for path in ("check", "setup_check/test_check_script.py", "dev/planted.gleam", "dev/genesis_prime/planted.sh"):
+        for path in ("check", "scripts/setup/test_check_script.py", "dev/planted.gleam", "dev/genesis_prime/planted.sh"):
             with self.subTest(path=path):
                 run = scoped_run("not-light " + path, lambda case, path=path: plant_light_changes(case, ["CLAUDE.md", path]))
                 self.assert_every_part(run, path)
 
     def test_a_branch_changing_only_the_migration_script_runs_every_part_since_the_migrations_part_runs_it(self):
-        run = scoped_run("migration-script-only", lambda case: plant_light_changes(case, ["dev/apply_migrations.sh"]))
-        self.assert_every_part(run, "dev/apply_migrations.sh")
+        run = scoped_run("migration-script-only", lambda case: plant_light_changes(case, ["scripts/data/apply_migrations.sh"]))
+        self.assert_every_part(run, "scripts/data/apply_migrations.sh")
 
     def test_an_edit_not_yet_committed_counts_as_a_change(self):
         def plant(case):
@@ -1522,7 +1523,7 @@ class LightScopeTest(unittest.TestCase):
         # Git's rename detection would list only the new name, which is light.
         def plant(case):
             case.settle()
-            case.git("mv", "test/code_rule/planted_test.gleam", "dev/planted_test.sh")
+            case.git("mv", "test/code_rule/planted_test.gleam", "scripts/workflow/planted_test.sh")
             case.git("commit", "-q", "-m", "rename into the light set")
 
         self.assert_every_part(scoped_run("light-renamed", plant), "test/code_rule/planted_test.gleam")
@@ -1745,7 +1746,7 @@ class LiteralAreaTest(unittest.TestCase):
 
     def test_the_test_vm_reserves_the_literal_region_the_check_measures_against_test(self):
         flags = subprocess.run(
-            ["sh", "-c", '. setup_check/environment.sh && printf %s "$ERL_AFLAGS"'],
+            ["sh", "-c", '. scripts/setup/environment.sh && printf %s "$ERL_AFLAGS"'],
             cwd=REPOSITORY, env={"PATH": os.environ["PATH"], "GENESIS_HOME": "/nonexistent", "GENESIS_NO_CLIENT": "1"},
             capture_output=True, text=True, check=True,
         ).stdout

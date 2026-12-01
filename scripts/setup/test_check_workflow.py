@@ -3,17 +3,17 @@
 The standard library has no YAML reader, so the tests read the file by its layout: a job is
 a key at two spaces, a step a dash at six, a matrix leg one flow-style line
 `- {name: PART}` (`fast: true` for a part of ./check fast). What the legs and the gate do
-with a result is tested where it is decided: dev/ci_gate.py (test_ci_gate.py), `./check part`
-and `./check scope` (test_check_script.py), dev/pr_wait.sh (test_pr_wait.py).
+with a result is tested where it is decided: scripts/workflow/ci_gate.py (test_ci_gate.py), `./check part`
+and `./check scope` (test_check_script.py), scripts/workflow/pr_wait.sh (test_pr_wait.py).
 
-Run: python3.13 -I -m unittest discover -s setup_check -p 'test_check_workflow.py'
+Run: python3.13 -I -m unittest discover -s scripts/setup -p 'test_check_workflow.py'
 """
 
 import re
 import unittest
 from pathlib import Path
 
-REPOSITORY = Path(__file__).resolve().parent.parent
+REPOSITORY = Path(__file__).resolve().parent.parent.parent
 WORKFLOW = REPOSITORY / ".github" / "workflows" / "check.yml"
 TOOLCHAIN = REPOSITORY / ".github" / "actions" / "toolchain" / "action.yml"
 CHECK = REPOSITORY / "check"
@@ -93,7 +93,7 @@ class CheckWorkflowTest(unittest.TestCase):
         self.assertEqual(field(gate, "needs"), "[tested, scope, tools, part]")
         self.assertIn("!cancelled()", field(gate, "if"))
         self.assertEqual(field(gate, "if"), field(job("part"), "if"), "the gate is skipped only when the part job is")
-        self.assertIn("python3 -I dev/ci_gate.py", gate)
+        self.assertIn("python3 -I scripts/workflow/ci_gate.py", gate)
         self.assertIn("NEEDS: ${{ toJSON(needs) }}", gate, "the needs reach the script through the environment, not its text")
         leg_names = [name for name, _ in legs()]
         for reserved in ("check", "repeat", "tools"):
@@ -105,7 +105,7 @@ class CheckWorkflowTest(unittest.TestCase):
         self.assertEqual(field(tools, "fetch-depth"), "2", "the first parent of the merge commit must be fetched")
         guard = step_named(steps(tools), "No migration of the base is changed")
         self.assertEqual(field(guard, "if"), "${{ github.event_name == 'pull_request' }}")
-        self.assertEqual(field(guard, "run"), "python3.13 -I dev/migration_base.py HEAD^1")
+        self.assertEqual(field(guard, "run"), "python3.13 -I scripts/data/migration_base.py HEAD^1")
 
     def test_only_the_gleam_build_leg_saves_the_build_cache(self):
         saves = [step for step in steps(job("part")) if "actions/cache/save" in step]

@@ -566,7 +566,7 @@ fn describe(failure failure: Failure) -> String {
       <> table_folder.path()
       <> ": "
       <> store.describe(error)
-      <> "; run python3.13 -I setup_check/extract_tables.py"
+      <> "; run python3.13 -I scripts/setup/extract_tables.py"
     NoSpawns(groups_read: 0) ->
       "the spawn table holds no rows, so every retail_record row would be retired: run genesis_prime/import_world_data first; nothing was written"
     NoSpawns(groups_read:) ->

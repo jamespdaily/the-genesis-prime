@@ -24,7 +24,7 @@
 //// - The settings come from `GENESIS_HOME` (else the user's `.genesis-prime`,
 ////   as `table_folder.home` says), `GENESIS_DASHBOARD_PORT` (default 7700) and
 ////   `GENESIS_CLIENT_FILES_DIR` (else `client-files` under the home). The
-////   state script is `dev/play_service/state.sh` of the worktree the dashboard
+////   state script is `scripts/workflow/play_service/state.sh` of the worktree the dashboard
 ////   runs from; it is run with `GENESIS_HOME` set to the settings' home.
 //// - A poller that dies is rebuilt together with the Overview's runtimes, and a
 ////   log follower that dies with the Logs page's runtimes, whose sockets then
@@ -154,7 +154,7 @@ fn settings_from_environment() -> Result(Settings, SettingsError) {
     genesis_home: table_folder.home(),
     client_fonts_folder: table_folder.client_files_path() <> "/UI/Fonts",
     stylesheet_folder: "dev/dashboard",
-    state_script: "dev/play_service/state.sh",
+    state_script: "scripts/workflow/play_service/state.sh",
     poll_interval_ms: host.interval_ms,
     read_deadline_ms: host.deadline_ms,
     log_interval_ms: follow.interval_ms,

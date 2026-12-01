@@ -1,7 +1,7 @@
 """Runs the test files a branch adds or changes many times at once, so a test that depends on timing fails in the pull request that brings it.
 
-    python3.13 -I dev/repeat_tests.py BASE
-    python3.13 -I dev/repeat_tests.py --list BASE
+    python3.13 -I scripts/workflow/repeat_tests.py BASE
+    python3.13 -I scripts/workflow/repeat_tests.py --list BASE
 
 BASE is the branch the pull request goes into (CI passes origin/<base branch>). The files are
 the `test/**/*_test.gleam` files added or changed between `git merge-base BASE HEAD` and HEAD
@@ -37,7 +37,7 @@ tests, killed by a signal, a non-zero exit, no result line, still going at the r
 "Failures:" section (a refusal the server logged is among them, and the section hides it) and the part of its output that
 says why. The output of every run is kept in the folder the failure names. The script exits 1 when a run's tests failed, a run crashed or a run was killed at the limit, 2 for a setting or a
 git answer it cannot use, and 0 otherwise, warnings included. It starts `erl` from PATH, so run it in a shell that loaded the environment,
-`. setup_check/environment.sh`, which sets
+`. scripts/setup/environment.sh`, which sets
 ERL_AFLAGS to `+hmqd off_heap`, the flag every test VM runs with; without that flag the script prints
 why and exits 2, before it starts a run.
 """
@@ -55,7 +55,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 
 DEFAULT_RUNS = 40
 MINIMUM_RUNS_PER_FILE = 2
@@ -64,7 +64,7 @@ DEFAULT_BUDGET_SECONDS = 450
 WARNING = "check WARNING:"
 # The variable test/fixed_seed.gleam reads: the salt every seed of a whole-server test is derived with.
 SALT_VARIABLE = "GENESIS_TEST_SEED_SALT"
-# The VM flag setup_check/environment.sh puts in ERL_AFLAGS for every VM that runs the tests.
+# The VM flag scripts/setup/environment.sh puts in ERL_AFLAGS for every VM that runs the tests.
 VM_FLAG = "+hmqd off_heap"
 
 # The variables ./check's gleam_test sets for its first test run (test/genesis_prime_test.gleam
@@ -179,7 +179,7 @@ def execute(run: Run, logs: Path, seconds: int, without_tests: set[str], deadlin
 
 def repeat_command(run: Run) -> str:
     """The command that repeats the run: the same test order and the same dice."""
-    return ". setup_check/environment.sh && %s=%d gleam test -- %s --seed %d" % (SALT_VARIABLE, run.seed, run.file, run.seed)
+    return ". scripts/setup/environment.sh && %s=%d gleam test -- %s --seed %d" % (SALT_VARIABLE, run.seed, run.file, run.seed)
 
 
 def report_failure(outcome: Outcome) -> None:
@@ -253,7 +253,7 @@ def schedule(files: list[str], runs_per_file: int) -> list[Run]:
 def main(arguments: list[str]) -> int:
     list_only = arguments[:1] == ["--list"]
     if len(arguments) != (2 if list_only else 1):
-        print("usage: python3.13 -I dev/repeat_tests.py [--list] BASE")
+        print("usage: python3.13 -I scripts/workflow/repeat_tests.py [--list] BASE")
         return 2
     base = arguments[-1]
     try:
@@ -274,7 +274,7 @@ def main(arguments: list[str]) -> int:
         return 0
     if VM_FLAG not in os.environ.get("ERL_AFLAGS", ""):
         print(
-            "ERL_AFLAGS lacks %r, which every test VM runs with; load the environment first: . setup_check/environment.sh"
+            "ERL_AFLAGS lacks %r, which every test VM runs with; load the environment first: . scripts/setup/environment.sh"
             % VM_FLAG
         )
         return 2

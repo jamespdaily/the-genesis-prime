@@ -2,14 +2,14 @@
 # The client's data for CI's full check, kept in the private repository
 # <owner>/genesis-client-data and read by CI with a read-only deploy key.
 #
-#   dev/client_data.sh publish          Jim's command, run once at his terminal, and again
+#   scripts/data/client_data.sh publish          Jim's command, run once at his terminal, and again
 #                                       whenever the extractor or the client's data changes
-#   dev/client_data.sh pack DIR         writes the files CI needs into the empty folder DIR
-#   dev/client_data.sh unpack DIR [HOME]  checks DIR's stamp, then unpacks it under HOME
+#   scripts/data/client_data.sh pack DIR         writes the files CI needs into the empty folder DIR
+#   scripts/data/client_data.sh unpack DIR [HOME]  checks DIR's stamp, then unpacks it under HOME
 #                                       (default $HOME) in the layout ./check reads
 #
-# What is packed, from this machine's settings (setup_check/environment.sh, so env.sh):
-#   tables        every file of $GENESIS_TABLE_DIR (setup_check/extract_tables.py fills it)
+# What is packed, from this machine's settings (scripts/setup/environment.sh, so env.sh):
+#   tables        every file of $GENESIS_TABLE_DIR (scripts/setup/extract_tables.py fills it)
 #   client-files  en-US.bin of the client-files folder (client_files.py extract fills it)
 #   client        Client64/WildStar64.exe and Patch/*.index of the client $WILDSTAR_CLIENT_EXE names
 #   world-data    every file of $GENESIS_WORLD_DATA
@@ -22,8 +22,8 @@
 # unpack puts the parts at $HOME/.genesis-prime/{tables,client-files,client,world-data}, where
 # ./check finds the tables and the client files by default; CI names the client's exe
 # ($HOME/.genesis-prime/client/Client64/WildStar64.exe) and the world data. It refuses, naming
-# `dev/client_data.sh publish`, when the unpacked Patch/*.index files are not the ones STAMP
-# lists, or one is of another build than setup_check/extract_tables.py's TARGET_BUILD, the
+# `scripts/data/client_data.sh publish`, when the unpacked Patch/*.index files are not the ones STAMP
+# lists, or one is of another build than scripts/setup/extract_tables.py's TARGET_BUILD, the
 # build the server is written for (the setup check holds the same pin, and CI's check also
 # compares the exe with its pinned SHA-256).
 #
@@ -34,8 +34,8 @@
 # It needs gh logged in with rights to create repositories, deploy keys and secrets.
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
-. setup_check/sha256.sh
+cd "$(dirname "$0")/../.."
+. scripts/setup/sha256.sh
 
 part_size=47185920
 key_title="CI read-only"
@@ -55,11 +55,11 @@ archive() {
 
 pack() {
   local out=${1:-}
-  [ -n "$out" ] || fail "pack needs a folder: dev/client_data.sh pack DIR"
+  [ -n "$out" ] || fail "pack needs a folder: scripts/data/client_data.sh pack DIR"
   mkdir -p "$out"
   [ -z "$(ls -A "$out")" ] || fail "$out is not empty"
   # shellcheck source=/dev/null
-  . setup_check/environment.sh
+  . scripts/setup/environment.sh
   [ -n "${GENESIS_TABLE_DIR:-}" ] || fail "GENESIS_TABLE_DIR is not set (GENESIS_NO_CLIENT=1 is)"
   [ -f "${WILDSTAR_CLIENT_EXE:-}" ] || fail "WILDSTAR_CLIENT_EXE names no file"
   [ -d "${GENESIS_WORLD_DATA:-}" ] || fail "GENESIS_WORLD_DATA names no folder"
@@ -93,7 +93,7 @@ check_stamp() {
     listed+=("$path")
     [ -f "$2/$path" ] && [ "$(sha256 "$2/$path")" = "$hash" ] || stale+=("$path")
     python3.13 -I -c 'import sys
-sys.path.insert(0, "setup_check")
+sys.path.insert(0, "scripts/setup")
 import extract_tables
 build = extract_tables.build_of_index(open(sys.argv[1], "rb").read())[0]
 sys.exit(0 if build == extract_tables.TARGET_BUILD else 1)' "$2/$path" 2>/dev/null || stale+=("$path")
@@ -102,12 +102,12 @@ sys.exit(0 if build == extract_tables.TARGET_BUILD else 1)' "$2/$path" 2>/dev/nu
     case " ${listed[*]} " in *" Patch/$(basename "$other") "*) ;; *) stale+=("Patch/$(basename "$other")") ;; esac
   done
   [ "${#listed[@]}" -gt 0 ] && [ "${#stale[@]}" -eq 0 ] ||
-    fail "the client data holds other client indexes than this commit expects (${stale[*]:-none listed}): Jim runs 'dev/client_data.sh publish' at his terminal to pack it again"
+    fail "the client data holds other client indexes than this commit expects (${stale[*]:-none listed}): Jim runs 'scripts/data/client_data.sh publish' at his terminal to pack it again"
 }
 
 unpack() {
   local from=${1:-} dest=${2:-$HOME}/.genesis-prime part
-  [ -n "$from" ] || fail "unpack needs the packed folder: dev/client_data.sh unpack DIR [HOME]"
+  [ -n "$from" ] || fail "unpack needs the packed folder: scripts/data/client_data.sh unpack DIR [HOME]"
   for part in client tables client-files world-data; do
     rm -rf "${dest:?}/$part"
     mkdir -p "$dest/$part"
@@ -126,7 +126,7 @@ publish() {
   data_repo=${code_repo%%/*}/genesis-client-data
   pack "$work/pack"
   if ! gh repo view "$data_repo" >/dev/null 2>&1; then
-    gh repo create "$data_repo" --private --description "The client's data for CI's full check; written by dev/client_data.sh publish"
+    gh repo create "$data_repo" --private --description "The client's data for CI's full check; written by scripts/data/client_data.sh publish"
   fi
   git -C "$work/pack" init -q -b main
   git -C "$work/pack" add .
@@ -147,5 +147,5 @@ case "${1:-}" in
   pack) pack "${2:-}" ;;
   unpack) unpack "${2:-}" "${3:-}" ;;
   publish) publish ;;
-  *) fail "usage: dev/client_data.sh pack DIR | unpack DIR [HOME] | publish" ;;
+  *) fail "usage: scripts/data/client_data.sh pack DIR | unpack DIR [HOME] | publish" ;;
 esac

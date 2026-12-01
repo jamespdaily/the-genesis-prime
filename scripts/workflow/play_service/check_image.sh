@@ -6,13 +6,13 @@
 # alike. A match prints the image's path and exits 1. update.sh runs it on each
 # image it builds, before the image is used.
 #
-# Usage: dev/play_service/check_image.sh IMAGE FOLDER...
+# Usage: scripts/workflow/play_service/check_image.sh IMAGE FOLDER...
 #
 # Needs podman, and shasum or sha256sum on this machine.
 set -euo pipefail
 export LC_ALL=C
 
-[ $# -ge 2 ] || { echo "usage: dev/play_service/check_image.sh IMAGE FOLDER..." >&2; exit 2; }
+[ $# -ge 2 ] || { echo "usage: scripts/workflow/play_service/check_image.sh IMAGE FOLDER..." >&2; exit 2; }
 image=$1
 shift
 

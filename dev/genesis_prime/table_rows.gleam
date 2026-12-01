@@ -548,7 +548,7 @@ pub fn describe(error: RowsError) -> String {
     UnreadableFolder(folder:) ->
       "the tables folder "
       <> folder
-      <> " cannot be read; run python3.13 -I setup_check/extract_tables.py"
+      <> " cannot be read; run python3.13 -I scripts/setup/extract_tables.py"
     UnknownTable(table:, folder:) ->
       "no table named " <> table <> " in " <> folder
     UnreadableFile(path:) -> "the table file " <> path <> " cannot be read"

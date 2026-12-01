@@ -1,6 +1,6 @@
 """CI's guard that a pull request changes no migration already on its base.
 
-    python3 -I dev/migration_base.py BASE
+    python3 -I scripts/data/migration_base.py BASE
 
 BASE is a commit of the base branch (CI's pull request checkout is the merge of the head
 into the base, so `HEAD^1`, as `./check scope HEAD^1` takes it). The script compares BASE
@@ -44,7 +44,7 @@ def changed(base: str) -> list[tuple[str, str]]:
 
 def main() -> int:
     if len(sys.argv) != 2:
-        print("usage: python3 -I dev/migration_base.py BASE", file=sys.stderr)
+        print("usage: python3 -I scripts/data/migration_base.py BASE", file=sys.stderr)
         return 2
     try:
         found = changed(sys.argv[1])

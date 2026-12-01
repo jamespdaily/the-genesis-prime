@@ -140,7 +140,7 @@ load_environment() {
   read_environment_file
   require_value GENESIS_PLAY_ADDRESS "set GENESIS_PLAY_ADDRESS (the address of this machine on the PC network) in $home/env.sh"
   require_value GENESIS_PLAY_ACCOUNT "set GENESIS_PLAY_ACCOUNT in $home/env.sh"
-  require_value GENESIS_PLAY_PGPASSWORD "set GENESIS_PLAY_PGPASSWORD (the password of the play Postgres) in $home/env.sh; dev/play_service/install.sh makes it"
+  require_value GENESIS_PLAY_PGPASSWORD "set GENESIS_PLAY_PGPASSWORD (the password of the play Postgres) in $home/env.sh; scripts/workflow/play_service/install.sh makes it"
   tables=${GENESIS_TABLE_DIR:-$home/tables}
   terrain=${GENESIS_TERRAIN_DIR:-$home/terrain}
   PGPASSWORD=$GENESIS_PLAY_PGPASSWORD
@@ -154,7 +154,7 @@ load_environment() {
 read_config() {
   config_problem=
   if [ ! -f "$state/config.sh" ]; then
-    config_problem="config.sh is missing in $state; dev/play_service/install.sh writes it"
+    config_problem="config.sh is missing in $state; scripts/workflow/play_service/install.sh writes it"
     return 1
   fi
   # shellcheck source=/dev/null
@@ -348,7 +348,7 @@ update_lock_is_stale() {
 stale_stand_description() {
   local scripts=.claude/skills/playing-live/scripts running=gone
   if [ "$1" = hold ]; then
-    echo "the service is held by stop.sh --hold; dev/play_service/start.sh releases it"
+    echo "the service is held by stop.sh --hold; scripts/workflow/play_service/start.sh releases it"
     return 0
   fi
   if [ -z "$(lock_field pid)" ]; then

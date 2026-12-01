@@ -1,11 +1,11 @@
 """The server's ground files: the height layer of every area file the server's units stand in (and its
 8 neighbours), read from the client's archive into a folder outside every git tree.
 
-    python3.13 -I dev/terrain_extract.py
+    python3.13 -I scripts/data/terrain_extract.py
 
 Run with ~/.genesis-prime/env.sh read (WILDSTAR_CLIENT_EXE names the client, whose Patch folder holds
 ClientData.index and ClientData.archive; PGHOST, PGPORT and PGUSER name the Postgres that holds the spawn
-table) and with the client's game tables extracted (setup_check/extract_tables.py), for World.tbl.
+table) and with the client's game tables extracted (scripts/setup/extract_tables.py), for World.tbl.
 Reads: Patch/ClientData.index and .archive (a ClientData.index of any build but 16042 is refused), World.tbl
 in $GENESIS_TABLE_DIR, and the `spawn` table of the database named by $GENESIS_TERRAIN_DATABASE (default
 genesis_play). Writes: the terrain folder, $GENESIS_TERRAIN_DIR, else $GENESIS_HOME/terrain, else
@@ -50,9 +50,9 @@ import sys
 import time
 from pathlib import Path
 
-REPOSITORY = Path(__file__).resolve().parent.parent
+REPOSITORY = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPOSITORY / ".claude" / "skills" / "decoding-the-client" / "scripts"))
-sys.path.insert(0, str(REPOSITORY / "setup_check"))
+sys.path.insert(0, str(REPOSITORY / "scripts" / "setup"))
 
 import client_files  # noqa: E402
 import decompiled  # noqa: E402
@@ -360,7 +360,7 @@ def main() -> int:
         extract_tables.require_target_build(index)
         table_path = extract_tables.table_folder(os.environ) / "World.tbl"
         if not table_path.is_file():
-            raise Refused("no World.tbl in %s; run python3.13 -I setup_check/extract_tables.py" % table_path.parent)
+            raise Refused("no World.tbl in %s; run python3.13 -I scripts/setup/extract_tables.py" % table_path.parent)
         assets = world_assets(table_path.read_bytes())
         listed = {f.path: f for f in extract_tables.read_index(index) if f.path.startswith("Map/") and f.path.endswith(".area")}
         squares = spawn_squares(os.environ.get("GENESIS_TERRAIN_DATABASE", DEFAULT_DATABASE))

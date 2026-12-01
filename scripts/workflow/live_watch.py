@@ -8,7 +8,7 @@ Flags:
 - a cast that ended before any go;
 - a player death (0x88c on unit 1).
 Finished casts are judged after the whole pass, since a death is told just after the finish.
-Run during a live sitting, from the repository: python3 -I dev/live_watch.py .
+Run during a live sitting, from the repository: python3 -I scripts/workflow/live_watch.py .
 """
 
 import re

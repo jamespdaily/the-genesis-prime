@@ -1,6 +1,6 @@
 """Report the existing Gleam functions that each function added by a diff resembles.
 
-Run: python3 -I dev/similar_functions.py BASE HEAD   (for example origin/main HEAD)
+Run: python3 -I scripts/workflow/similar_functions.py BASE HEAD   (for example origin/main HEAD)
 
 For each function that HEAD has in src, test or dev and BASE does not (same file and name), it
 prints up to five functions of BASE, in any file: file:line, score and longest run. A new
@@ -136,5 +136,5 @@ def main(base, head):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        sys.exit("usage: python3 -I dev/similar_functions.py BASE HEAD")
+        sys.exit("usage: python3 -I scripts/workflow/similar_functions.py BASE HEAD")
     main(sys.argv[1], sys.argv[2])

@@ -2,7 +2,7 @@
 # Merges the listed pull requests strictly in the order given, each only after CI passed on
 # its branch combined with the current main.
 #
-#   dev/merge_when_green.sh P1 [P2 ...]
+#   scripts/workflow/merge_when_green.sh P1 [P2 ...]
 #
 # GitHub's merge queue is offered only to organization-owned repositories, so this script
 # is the queue: one pull request at a time, the next only when the one before has merged. Each
@@ -15,7 +15,7 @@
 # work (untracked files are removed; ignored ones stay) and its build/ stays warm. A fresh
 # worktree builds cold, and ./check fast (its fast budget, which includes the gap tests) is
 # stopped as hung at 3 times that.
-# One run at a time uses it: dev/merge_lock.py holds an flock on the file beside it for the
+# One run at a time uses it: scripts/workflow/merge_lock.py holds an flock on the file beside it for the
 # run's whole life (the operating system frees it when the run dies, SIGKILL included), and a
 # second run waits for it (a line on stderr naming the holder's pid), up to
 # MERGE_WHEN_GREEN_LOCK_SECONDS (default 3600), then stops naming the holder. Before it waits,
@@ -32,7 +32,7 @@
 #      combination (CI tests the head merged with main), so nothing is merged in; otherwise
 #      origin/main is merged into the worktree's copy of the branch, `./check fast` runs
 #      there (so the merge commit builds before it is pushed), and the merge is pushed to the branch.
-#   2. dev/pr_wait.sh P waits for the head's checks: it waits while none exists or one is
+#   2. scripts/workflow/pr_wait.sh P waits for the head's checks: it waits while none exists or one is
 #      pending, and gives no verdict on an empty set.
 #   3. origin/main is fetched again. If the branch holds it, `gh pr merge P --merge
 #      --match-head-commit <head>` merges the pull request; if main moved while CI ran,
@@ -72,12 +72,12 @@ die() {
   exit 1
 }
 
-(($# >= 1)) || { echo "usage: dev/merge_when_green.sh P1 [P2 ...]" >&2; exit 2; }
+(($# >= 1)) || { echo "usage: scripts/workflow/merge_when_green.sh P1 [P2 ...]" >&2; exit 2; }
 for argument; do
-  [[ $argument =~ ^[0-9]+$ ]] || { echo "usage: dev/merge_when_green.sh P1 [P2 ...]" >&2; exit 2; }
+  [[ $argument =~ ^[0-9]+$ ]] || { echo "usage: scripts/workflow/merge_when_green.sh P1 [P2 ...]" >&2; exit 2; }
 done
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-repository=$(cd "$here/.." && pwd)
+repository=$(cd "$here/../.." && pwd)
 poll_seconds=${MERGE_WHEN_GREEN_POLL_SECONDS:-5}
 work=${MERGE_WHEN_GREEN_WORKTREE:-$HOME/.genesis-prime/merge-worktree}
 lock="$work.lock"
@@ -189,7 +189,7 @@ wait_for_ci() {
   case $status in
     0) ;;
     1) die "CI failed: ${failing:-no check passed}" ;;
-    *) die "dev/pr_wait.sh could not tell the state of the checks (exit $status)" ;;
+    *) die "scripts/workflow/pr_wait.sh could not tell the state of the checks (exit $status)" ;;
   esac
 }
 

@@ -1,5 +1,5 @@
 //// What the dashboard's reading tests share: the text the state script prints
-//// when everything is healthy (`dev/play_service/state.sh`'s contract, one
+//// when everything is healthy (`scripts/workflow/play_service/state.sh`'s contract, one
 //// `key=value` line for each fact), changes to it, and the reading that text
 //// gives, written out value by value.
 

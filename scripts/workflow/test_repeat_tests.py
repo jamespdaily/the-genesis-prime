@@ -1,4 +1,4 @@
-"""dev/repeat_tests.py: which test files it repeats, how it starts the runs, and how it
+"""scripts/workflow/repeat_tests.py: which test files it repeats, how it starts the runs, and how it
 reports a failing one, tested on a planted repository.
 
 Each test copies the script into a temporary git repository (a branch `feature` of
@@ -24,7 +24,7 @@ ends with the GENESIS_TEST_SEED_SALT the stub was given (test/fixed_seed.gleam r
 - a file named *all_skipped* prints "0 passed, no failures, 3 skipped", as unitest does
   for a file whose tests are all skipped.
 
-Run: python3.13 -I -m unittest discover -s setup_check -p 'test_*.py'
+Run: python3.13 -I -m unittest discover -s scripts/workflow -p 'test_*.py'
 """
 
 import ast
@@ -38,8 +38,8 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPOSITORY = HERE.parent
-SCRIPT = REPOSITORY / "dev" / "repeat_tests.py"
+REPOSITORY = HERE.parent.parent
+SCRIPT = HERE / "repeat_tests.py"
 
 RUNNABLE = shutil.which("git") is not None and shutil.which("sh") is not None
 
@@ -140,8 +140,8 @@ class PlantedRepeatCase(unittest.TestCase):
         self.state = self.root / "state"
         self.state.mkdir()
         self.repository.mkdir()
-        (self.repository / "dev").mkdir()
-        shutil.copyfile(SCRIPT, self.repository / "dev" / "repeat_tests.py")
+        (self.repository / "scripts" / "workflow").mkdir(parents=True)
+        shutil.copyfile(SCRIPT, self.repository / "scripts" / "workflow" / "repeat_tests.py")
         for package in ("alpha", "beta"):
             (self.repository / "build" / "dev" / "erlang" / package / "ebin").mkdir(parents=True)
         (self.repository / "test" / "nested").mkdir(parents=True)
@@ -197,7 +197,7 @@ class PlantedRepeatCase(unittest.TestCase):
         }
         env.update(settings)
         return subprocess.run(
-            [sys.executable, "-I", "dev/repeat_tests.py", *(arguments or ("main",))],
+            [sys.executable, "-I", "scripts/workflow/repeat_tests.py", *(arguments or ("main",))],
             cwd=self.repository, env=env, capture_output=True, text=True, timeout=120,
         )
 
@@ -257,7 +257,7 @@ class RepeatTestsTest(PlantedRepeatCase):
             with self.subTest(ERL_AFLAGS=flags):
                 done = self.run_script(ERL_AFLAGS=flags)
                 self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
-                self.assertIn("setup_check/environment.sh", done.stdout)
+                self.assertIn("scripts/setup/environment.sh", done.stdout)
                 self.assertIn("+hmqd off_heap", done.stdout)
                 self.assertEqual(self.starts(), [], "no VM is started")
 
@@ -296,7 +296,7 @@ class RepeatTestsTest(PlantedRepeatCase):
         self.assertEqual(printed, checked_variables)
         # The script's own list is the one check sets, in its order: the stub only prints
         # what it is given, so a variable the script adds or reorders would pass above.
-        script = ast.parse((REPOSITORY / "dev" / "repeat_tests.py").read_text())
+        script = ast.parse(SCRIPT.read_text())
         listed = next(
             ast.literal_eval(node.value)
             for node in script.body
@@ -324,7 +324,7 @@ class RepeatTestsTest(PlantedRepeatCase):
         self.assertEqual(len(set(salts)), 6, "every run has a salt of its own, so each rolls other dice")
         failing = next(row for row in rows if row["start"] == "4")
         self.assertIn(
-            "repeat it: . setup_check/environment.sh && GENESIS_TEST_SEED_SALT=%s gleam test -- test/changed_test.gleam --seed %s"
+            "repeat it: . scripts/setup/environment.sh && GENESIS_TEST_SEED_SALT=%s gleam test -- test/changed_test.gleam --seed %s"
             % (failing["salt"], failing["seed"]),
             output,
             "the failing run's command names the salt its VM was given",
@@ -387,7 +387,7 @@ class RepeatTestsTest(PlantedRepeatCase):
         self.assertIn("FAILED test/changed_test.gleam with seed %s" % hung["seed"], output)
         self.assertIn("still going after 1 seconds and was killed", output)
         self.assertIn(
-            "repeat it: . setup_check/environment.sh && GENESIS_TEST_SEED_SALT=%s gleam test -- test/changed_test.gleam --seed %s"
+            "repeat it: . scripts/setup/environment.sh && GENESIS_TEST_SEED_SALT=%s gleam test -- test/changed_test.gleam --seed %s"
             % (hung["salt"], hung["seed"]),
             output,
             "a killed run's command names its salt too",

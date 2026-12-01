@@ -2,12 +2,12 @@
 folder $GENESIS_TABLE_DIR, once per machine. The server reads the plain files; nothing else reads the
 client's archive.
 
-Usage: python3.13 -I setup_check/extract_tables.py
+Usage: python3.13 -I scripts/setup/extract_tables.py
 
 Settings (env.sh, GENESIS_HOME/env.sh): WILDSTAR_CLIENT_EXE names the client,
 whose Patch folder sits beside Client64 and holds ClientData.index and
 ClientData.archive; GENESIS_TABLE_DIR names the folder to fill (default
-$GENESIS_HOME/tables, set by setup_check/environment.sh).
+$GENESIS_HOME/tables, set by scripts/setup/environment.sh).
 
 A ClientData.index of any build but 16042 (TARGET_BUILD) is refused, naming the
 build it carries. Every file is checked against the SHA-1 the index holds for it

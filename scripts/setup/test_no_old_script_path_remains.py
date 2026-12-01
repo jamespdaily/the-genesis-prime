@@ -35,11 +35,15 @@ def old_paths(name: str, text: str) -> list[str]:
     ]
 
 
+# A migration's bytes are recorded by hash and never edited, so its comment keeps the path it was written with.
+MIGRATIONS = "priv/migrations/"
+
+
 def tracked_files() -> list[str]:
     listing = subprocess.run(
         ["git", "ls-files", "-z"], cwd=REPOSITORY, check=True, capture_output=True
     ).stdout
-    return [name for name in listing.decode().split("\0") if name]
+    return [name for name in listing.decode().split("\0") if name and not name.startswith(MIGRATIONS)]
 
 
 class NoOldScriptPathRemains(unittest.TestCase):

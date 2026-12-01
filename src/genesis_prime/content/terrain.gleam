@@ -1,5 +1,5 @@
 //// The ground as the server reads it at start: each served asset's `.heights` files
-//// read from the terrain folder (dev/terrain_extract.py's output), checked against the
+//// read from the terrain folder (scripts/data/terrain_extract.py's output), checked against the
 //// squares the spawn rows stand in, and put into one persistent term for each row of
 //// the client's World table, under the load's key (genesis_prime/content/term).
 ////

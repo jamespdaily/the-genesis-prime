@@ -1,4 +1,4 @@
-"""dev/ci_gate.py: the job `check` of CI passes only when every part job succeeded.
+"""scripts/workflow/ci_gate.py: the job `check` of CI passes only when every part job succeeded.
 
 The gate reads the `needs` context of its job as JSON from the variable NEEDS and the tree
 the run tested as its one argument. Exit status: 0 every needed job but `tested` succeeded
@@ -6,7 +6,7 @@ the run tested as its one argument. Exit status: 0 every needed job but `tested`
 JSON of an object. The tests run it as a script on hand-made JSON of GitHub's shape
 (`{"job": {"result": ..., "outputs": {}}}`).
 
-Run: python3.13 -I -m unittest discover -s setup_check -p 'test_ci_gate.py'
+Run: python3.13 -I -m unittest discover -s scripts/workflow -p 'test_ci_gate.py'
 """
 
 import json
@@ -16,7 +16,7 @@ import sys
 import unittest
 from pathlib import Path
 
-GATE = Path(__file__).resolve().parent.parent / "dev" / "ci_gate.py"
+GATE = Path(__file__).resolve().parent / "ci_gate.py"
 TREE = "76759fc1d0b8b0c2a1e1a4d5a3d6e7f8091a2b3c"
 NOTICE = "::notice title=tested tree::tested tree " + TREE
 

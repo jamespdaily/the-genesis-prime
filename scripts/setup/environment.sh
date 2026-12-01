@@ -1,12 +1,12 @@
 # Sourced by ./check and ./setup-check (POSIX sh), from the repository's folder. Load it in
-# any shell that runs the tests outside them (`gleam test`, dev/repeat_tests.py):
-# `. setup_check/environment.sh`; a shell that cannot source it runs `dev/with_env <command>`.
+# any shell that runs the tests outside them (`gleam test`, scripts/workflow/repeat_tests.py):
+# `. scripts/setup/environment.sh`; a shell that cannot source it runs `scripts/workflow/with_env <command>`.
 # Reads the machine's settings, $GENESIS_HOME/env.sh (GENESIS_HOME defaults to
 # ~/.genesis-prime) if it exists. The erl on PATH is the OTP: the setup check refuses
 # any version but .tool-versions' (Homebrew's erlang on a Mac, setup-beam in CI).
 # Where the client is installed it also names GENESIS_TABLE_DIR, the folder
-# setup_check/extract_tables.py fills with the client's game tables (default
-# $GENESIS_HOME/tables), and GENESIS_TERRAIN_DIR, the folder dev/terrain_extract.py fills
+# scripts/setup/extract_tables.py fills with the client's game tables (default
+# $GENESIS_HOME/tables), and GENESIS_TERRAIN_DIR, the folder scripts/data/terrain_extract.py fills
 # with the ground files (default $GENESIS_HOME/terrain); env.sh may set either first.
 genesis_home=${GENESIS_HOME:-$HOME/.genesis-prime}
 if [ -f "$genesis_home/env.sh" ]; then

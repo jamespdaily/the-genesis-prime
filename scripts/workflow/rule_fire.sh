@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Records one fire of a rule: `dev/rule_fire.sh RULE KIND [DIRECTORY]`, KIND `warn` or `fail`.
+# Records one fire of a rule: `scripts/workflow/rule_fire.sh RULE KIND [DIRECTORY]`, KIND `warn` or `fail`.
 # The line is `UTC-time RULE KIND COMMIT`, COMMIT the `git rev-parse HEAD` of DIRECTORY (default:
 # here), so the audit of the rules can count what each one caught before a push.
 #

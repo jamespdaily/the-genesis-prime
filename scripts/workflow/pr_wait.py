@@ -1,6 +1,6 @@
 """Waits for pull request N's checks to finish and exits with their outcome.
 
-    dev/pr_wait.sh N          (runs this file)
+    scripts/workflow/pr_wait.sh N          (runs this file)
 
 The checks are read every POLL_SECONDS with `gh pr checks N --json name,bucket` (never
 `--watch`, whose own loop has no deadline). While no check has appeared, the pull request's
@@ -33,7 +33,7 @@ Exit status:
 
 The environment sets the limits for the tests: PR_WAIT_DEADLINE_SECONDS, PR_WAIT_POLL_SECONDS,
 PR_WAIT_CALL_SECONDS and PR_WAIT_NO_CHECK_SECONDS (seconds, a decimal point allowed).
-Run: python3.13 -I dev/pr_wait.py N
+Run: python3.13 -I scripts/workflow/pr_wait.py N
 """
 
 import enum
@@ -209,7 +209,7 @@ def seconds_from(name: str, default: float) -> float:
 
 def main() -> int:
     if len(sys.argv) != 2 or not re.fullmatch(r"[0-9]+", sys.argv[1]):
-        print("usage: dev/pr_wait.sh N", file=sys.stderr)
+        print("usage: scripts/workflow/pr_wait.sh N", file=sys.stderr)
         return 2
     number = int(sys.argv[1])
     call_seconds = seconds_from("PR_WAIT_CALL_SECONDS", CALL_SECONDS)

@@ -18,7 +18,7 @@
 #     inputs (what release/Containerfile copies, and           logs one line; no build, no migration, no
 #     priv/migrations, compared by git blob hashes) those      restart, so a merge of tools, tests or
 #     of the commit the server runs                            guidance never touches the running server;
-#                                                            its dev/play_service scripts are installed
+#                                                            its scripts/workflow/play_service scripts are installed
 #                                                            (the launcher takes effect at the next start)
 #   main's commit new and its check run passed, the server   waits (one log line): no migration, no restart,
 #     runs and a game connection is open (the newest           asked again at the next run; the wait is
@@ -202,7 +202,7 @@ build_image() {
 migrate() {
   podman run --rm --network "$network" \
     -e PGHOST="$postgres_container" -e PGPORT=5432 -e PGUSER=postgres -e PGPASSWORD \
-    --entrypoint /migrate/dev/apply_migrations.sh "$1" "$play_database"
+    --entrypoint /migrate/scripts/data/apply_migrations.sh "$1" "$play_database"
 }
 
 # install_scripts COMMIT: replaces the installed copies of the scripts with the ones of
@@ -216,12 +216,12 @@ install_scripts() {
     fetch_repository || return 1
   fi
   scripts_folder=$(mktemp -d "$state/scripts.XXXXXX") || return 1
-  git -C "$state/repository.git" archive "$commit" dev/play_service | tar -x -C "$scripts_folder" || return 1
-  for script in "$scripts_folder"/dev/play_service/*.sh; do
+  git -C "$state/repository.git" archive "$commit" scripts/workflow/play_service | tar -x -C "$scripts_folder" || return 1
+  for script in "$scripts_folder"/scripts/workflow/play_service/*.sh; do
     [ -e "$script" ] && found=1
   done
   [ "$found" = 1 ] || return 1
-  for script in "$scripts_folder"/dev/play_service/*.sh; do
+  for script in "$scripts_folder"/scripts/workflow/play_service/*.sh; do
     cp "$script" "$here/$(basename "$script").next"
     mv -f "$here/$(basename "$script").next" "$here/$(basename "$script")"
   done

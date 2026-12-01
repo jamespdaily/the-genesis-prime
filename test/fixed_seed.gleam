@@ -19,7 +19,7 @@
 ////   the seed's name, the listener (`sts`, `auth` or `game`) and the ordinal (64
 ////   bits), each followed by one 0x00 but the ordinal. A name, a variable value or a
 ////   listener cannot hold a 0x00, so no two sets of parts give one text.
-//// - The salt is `GENESIS_TEST_SEED_SALT`, empty when unset. `dev/repeat_tests.py`
+//// - The salt is `GENESIS_TEST_SEED_SALT`, empty when unset. `scripts/workflow/repeat_tests.py`
 ////   gives each of its runs a salt of its own, so a test that depends on a roll
 ////   still fails in the pull request's repeat job; a person tries one with
 ////   `GENESIS_TEST_SEED_SALT=any_word gleam test -- test/FILE.gleam`, and

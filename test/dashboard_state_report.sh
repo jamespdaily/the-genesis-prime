@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stands in for dev/play_service/state.sh in the dashboard's tests that do not
+# Stands in for scripts/workflow/play_service/state.sh in the dashboard's tests that do not
 # read the play service: prints one fixed report, so a dashboard that
 # subscribes a page never runs the developer's real podman.
 printf '%s\n' \
