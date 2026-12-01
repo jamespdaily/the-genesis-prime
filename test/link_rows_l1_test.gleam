@@ -16,22 +16,41 @@
 ////   `opcode.0x180`, `opcode.0x570` and the empty ones), tried on each body
 ////   of the thirteen dropped messages the client was seen to send
 ////   (`dropped_support`).
+//// - The facts `opcode.0x637` (the server sends no answer to a player's move:
+////   no echo, no 0x638 for a unit under the client's control and no 0x639),
+////   `opcode.0x63a`, `opcode.0xd5`, `opcode.0x63b`, `opcode.0xfb` and
+////   `opcode.0xfc` (the client waits for no answer to any of them), and the
+////   place the next save writes: the last position the client sent in the
+////   world's frame (`movement_command.position_bound`).
 //// - The most bytes held, 131,070 and one read of 16,384: a server choice
 ////   (`client_connection.hold`).
 
+import character_tables
 import dropped_support.{type Recorded, Recorded}
+import game_client
 import genesis_prime/client_connection.{type Link, Flow}
 import genesis_prime/connection/exchange.{Continue, Done}
 import genesis_prime/connection/frame.{type Frame, type FrameError}
+import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/intent
+import genesis_prime/game/movement
+import genesis_prime/game/start_place
+import genesis_prime/message/fell_below_floor.{FellBelowFloor}
+import genesis_prime/message/impact_severity.{ImpactSeverity}
+import genesis_prime/message/move_speed_setting.{MoveSpeedSetting}
+import genesis_prime/message/world_entry_options.{WorldEntryOptions}
+import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/step.{
   Effects, EffectsThenAsk, Log, LogError, LogLine, LogWarning, Stop,
 }
+import genesis_prime/unit/out
+import genesis_prime/unit/state as unit_state
 import gleam/bit_array
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import intent_support
 import owned_test
+import world_entry_support
 
 type Effects =
   List(step.Effect(step.ConnectionEffect(exchange.Request(Nil))))
@@ -366,4 +385,116 @@ pub fn a_body_of_a_dropped_message_of_another_size_is_refused_by_its_own_id_test
         as { named <> ": the client's reader refuses it" }
     })
   })
+}
+
+/// The unit of a Dominion character of the class 4 as its entry builds it.
+fn entered() -> unit_state.State {
+  let #(_, entered) =
+    world_entry_support.entry(
+      tables: character_tables.shared(),
+      character: world_entry_support.character(class: 4, faction: 166, level: 1),
+    )
+  entered
+}
+
+/// The movement message of this id and body as the unit takes it.
+fn taken(
+  entered entered: unit_state.State,
+  message_id message_id: Int,
+  body body: BitArray,
+) -> #(unit_state.State, List(out.Out)) {
+  connection_movement.take(
+    entered:,
+    rules: world_entry_support.unit_rules(),
+    now: world_entry_support.now(),
+    movement: intent_support.movement(message_id:, body:),
+  )
+}
+
+/// Whether the unit wrote to the client, logged or ended the connection.
+fn answered_or_ended(outs: List(out.Out)) -> Bool {
+  list.any(outs, fn(unit_out) {
+    case unit_out {
+      out.Write(..) | out.Log(..) | out.End(..) -> True
+      out.TellMap(..)
+      | out.TellMove(..)
+      | out.StartTimer(..)
+      | out.CancelTimer(..)
+      | out.ToCharacter(..) -> False
+    }
+  })
+}
+
+fn position_of(entered: unit_state.State) -> #(Float, Float, Float) {
+  let place = movement.place(entered.movement)
+  #(start_place.x(place), start_place.y(place), start_place.z(place))
+}
+
+pub fn the_players_movement_messages_are_taken_with_no_answer_and_the_last_position_kept_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let moves = fn(x) {
+    game_client.moves_body(client_clock: 1, commands: [
+      game_client.position_command(x:, y: 2.5, z: 3.5),
+    ])
+  }
+  let #(first, outs) =
+    taken(entered: entered(), message_id: 0x0637, body: moves(1.5))
+  assert !answered_or_ended(outs)
+    as "opcode.0x637: the server sends nothing in answer, logs nothing and does not end the connection"
+  assert position_of(first) == #(1.5, 2.5, 3.5) as "the move is kept"
+  let #(second, outs) =
+    taken(entered: first, message_id: 0x0637, body: moves(2.5))
+  assert !answered_or_ended(outs)
+  assert position_of(second) == #(2.5, 2.5, 3.5)
+    as "every later move is read, and the last is where the player stands"
+  let #(beyond, _) =
+    taken(
+      entered: second,
+      message_id: 0x0637,
+      body: game_client.moves_body(client_clock: 1, commands: [
+        game_client.position_command(x: 40_000.0, y: 3000.0, z: -40_000.0),
+      ]),
+    )
+  assert position_of(beyond) == #(40_000.0, 3000.0, -40_000.0)
+    as "movement_command.position_bound: x and z beyond 32768 and y above 2048 come from the client's own frames at the edge, so they are kept as sent"
+  let assert Ok(zone) =
+    world_zone_changed.encode(WorldZoneChanged(
+      old_world_zone_id: 6009,
+      new_world_zone_id: 4962,
+    ))
+  let assert Ok(options) =
+    world_entry_options.encode(WorldEntryOptions(
+      input_flags: 4,
+      combat_log_hides_other_players: 1,
+      combat_log_hidden_kinds: 14,
+    ))
+  let assert Ok(speed) =
+    move_speed_setting.encode(MoveSpeedSetting(move_speed: 2))
+  let assert Ok(severity) =
+    impact_severity.encode(ImpactSeverity(impact_severity: 0x40490FDB))
+  let assert Ok(floor) =
+    fell_below_floor.encode(FellBelowFloor(
+      no_ground: 1,
+      camera_x: 0x3F800000,
+      camera_y: 0x40000000,
+      camera_z: 0xC0400000,
+    ))
+  list.each(
+    [
+      #(0x063A, zone, "0x063A"),
+      #(0x00D5, options, "0x00D5"),
+      #(0x063B, speed, "0x063B"),
+      #(0x00FB, severity, "0x00FB"),
+      #(0x00FC, floor, "0x00FC"),
+    ],
+    fn(row) {
+      let #(message_id, body, name) = row
+      let #(_, outs) = taken(entered: second, message_id:, body:)
+      assert !answered_or_ended(outs)
+        as {
+          name
+          <> ": taken with nothing written or logged, the connection goes on"
+        }
+    },
+  )
 }
