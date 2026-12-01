@@ -148,7 +148,7 @@ fn buy_saved() -> step.Outcome(Answer) {
   )
 }
 
-// Kept: the ally's event reaches a Proc row through `connection/casting`, whose other tests are the cast builds' (host, until 11b).
+// Kept: the ally's event reaches a Proc row through `connection/casting`, whose other tests are the cast builds'.
 pub fn a_proc_event_for_another_address_fires_no_row_of_the_caster_test() -> Nil {
   use <- owned_test.run(10_000)
   // An ally's event reaches a caster that holds a Proc row on that ally only for the caster's
@@ -264,7 +264,7 @@ fn buying_with_a_departure_due() -> #(
   )
 }
 
-// Kept: the departures timer's firing is the host's (`connection/departures`, host, until 11b).
+// Kept: the departures timer's firing is the host's (`connection/departures`).
 pub fn a_departure_due_during_a_buy_leaves_once_the_store_answers_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) = buying_with_a_departure_due()
@@ -291,7 +291,7 @@ pub fn a_departure_due_during_a_buy_leaves_once_the_store_answers_test() -> Nil 
     as "the join is the Northern Wilds', not the Holocrypt's"
 }
 
-// Kept: the pause of the unit's timers during the claim is the host's (`connection/world.paused`, host, until 11b).
+// Kept: the pause of the unit's timers during the claim is the host's (`connection/world.paused`).
 pub fn a_regeneration_firing_while_the_session_is_claimed_again_runs_once_the_claim_is_answered_test() -> Nil {
   use <- owned_test.run(10_000)
   // The player enters with 700 of its 736 health, so its health timer runs
@@ -327,7 +327,7 @@ pub fn a_regeneration_firing_while_the_session_is_claimed_again_runs_once_the_cl
     as "the health timer starts again for the next tick: the regeneration is not left marked running with no timer"
 }
 
-// Kept: the held frame beside a unit's timer is the host's drive (`connection/state.stay_timer_fired_paused`, host, until 11b).
+// Kept: the held frame beside a unit's timer is the host's drive (`connection/state.stay_timer_fired_paused`).
 pub fn a_move_held_while_the_claim_waits_stays_held_when_a_unit_timer_fires_and_is_taken_once_the_claim_is_answered_test() -> Nil {
   use <- owned_test.run(10_000)
   // The player enters with 700 of its 736 health, so its health timer runs.
@@ -378,7 +378,7 @@ fn cheat_gain(experience experience: Int) -> ExperienceGained {
   )
 }
 
-// Kept: `!level` is run by the host (`connection/dev_command`), and so are its frames and its watchers' news (host, until 11b).
+// Kept: `!level` is run by the host (`connection/dev_command`), and so are its frames and its watchers' news.
 pub fn level_by_command_reaches_the_client_as_the_gain_and_the_level_stat_test() -> Nil {
   use <- owned_test.run(60_000)
   let state =
@@ -396,7 +396,7 @@ pub fn level_by_command_reaches_the_client_as_the_gain_and_the_level_stat_test()
     as "each connection the map named as a watcher is told the level, to write the same 0x938 under the unit it shows"
 }
 
-// Kept: `!xp` is run by the host (`connection/dev_command`), and so are its frames and its watchers' news (host, until 11b).
+// Kept: `!xp` is run by the host (`connection/dev_command`), and so are its frames and its watchers' news.
 pub fn an_xp_command_in_two_steps_reaches_the_level_at_its_minimum_test() -> Nil {
   use <- owned_test.run(60_000)
   let state =
@@ -422,7 +422,7 @@ pub fn an_xp_command_in_two_steps_reaches_the_level_at_its_minimum_test() -> Nil
     as "a watcher is told the level"
 }
 
-// Kept: `!go` is run by the host (`connection/dev_command`), and so are the move told to each watcher and the control given back (host, until 11b).
+// Kept: `!go` is run by the host (`connection/dev_command`), and so are the move told to each watcher and the control given back.
 pub fn go_in_the_same_world_moves_the_unit_the_client_sees_test() -> Nil {
   use <- owned_test.run(60_000)
   let state =
@@ -485,7 +485,7 @@ fn accept_message(quest_id quest_id: Int) -> BitArray {
   connection_support.world_message(message_id: quest_accept.message_id, body:)
 }
 
-// Kept: the log the command completes is read by the unit's accept check, a flow of two processes the host joins (host, until 11b).
+// Kept: the log the command completes is read by the unit's accept check, a flow of two processes the host joins.
 pub fn quest_done_lets_the_player_accept_the_quest_that_needs_it_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest2 5918 (preq_level 10, questPlayerFactionEnum 1 for the Dominion player, preq_quest0
@@ -515,7 +515,7 @@ pub fn quest_done_lets_the_player_accept_the_quest_that_needs_it_test() -> Nil {
     as "opcode.0x35c: with 5972 done the accept is answered in state 1"
 }
 
-// Kept: `!go` to another world is the host's leave and join of two maps (host, until 11b).
+// Kept: `!go` to another world is the host's leave and join of two maps.
 pub fn go_to_another_world_enters_it_and_the_first_maps_watcher_sees_the_unit_leave_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, first_map) =
@@ -580,7 +580,7 @@ pub fn go_to_another_world_enters_it_and_the_first_maps_watcher_sees_the_unit_le
     as "the second map holds the player under its new address: its leave logs no error"
 }
 
-// Kept: the pause's hold on a completion is the host's (`connection/world.paused`, host, until 11b).
+// Kept: the pause's hold on a completion is the host's (`connection/world.paused`).
 pub fn a_quest_completion_owed_while_the_session_is_paused_waits_for_the_claim_test() -> Nil {
   use <- owned_test.run(10_000)
   // Quest 1857's kill makes it Achieved and the server completes it (the entry test
@@ -606,7 +606,7 @@ pub fn a_quest_completion_owed_while_the_session_is_paused_waits_for_the_claim_t
     as "the claim answered, the owed completion asks the store"
 }
 
-// Kept: the departures timer and its pause are the host's (`connection/departures`, host, until 11b).
+// Kept: the departures timer and its pause are the host's (`connection/departures`).
 pub fn a_departure_due_while_the_session_is_paused_starts_its_timer_again_and_asks_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
   // The player said yes at a departures terminal: its landing is kept and the departures timer

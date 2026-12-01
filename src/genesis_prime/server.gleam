@@ -127,6 +127,7 @@ import genesis_prime/content/game_number as content_game_number
 import genesis_prime/content/spawn as content_spawn
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
+import genesis_prime/game/objective
 import genesis_prime/game/tell_route
 import genesis_prime/group_registry.{type Scope}
 import genesis_prime/hand_off
@@ -155,7 +156,7 @@ import genesis_prime/unit/exchange.{
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
-import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/start
 import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/unit/tell as unit_tell
@@ -767,7 +768,7 @@ fn world(
     realm_id: settings.game.settings.realm_id,
     tables: settings.game.settings.tables,
     reach: connection_reach(settings, fn(_to, _outgoing) { Error(Nil) }),
-    unit_rules: connection_state.unit_rules_of(settings: settings.game.settings),
+    unit_rules: unit_rules_of(settings: settings.game.settings),
     players: settings.game.players,
     unit_reach: connection_reach(settings, fn(_to, outgoing) {
       unit_sent_to_a_connection(outgoing:)
@@ -1343,5 +1344,30 @@ fn serve(
         stamped:,
       ),
     )),
+  )
+}
+
+/// What the unit's rules read of the game's settings, which a unit that is a process of its own
+/// is started with.
+pub fn unit_rules_of(
+  settings settings: connection_state.Settings,
+) -> UnitRules {
+  UnitRules(
+    tables: settings.tables,
+    zone_welcomes: settings.zone_welcomes,
+    projector_landings: settings.projector_landings,
+    server_proxies: settings.server_proxies,
+    visibility: settings.visibility,
+    ask_deadline_ms: settings.ask_deadline_ms,
+    numbers: settings.numbers,
+    class_resources: settings.class_resources,
+    camp_countdown_ms: settings.game.camp_countdown_ms,
+    use_targets: fn(view) {
+      objective.use_targets(
+        view:,
+        tables: settings.tables,
+        scripts: settings.script_rows,
+      )
+    },
   )
 }

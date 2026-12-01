@@ -194,7 +194,7 @@ fn ids_of(steps steps: List(step.ConnectionStep(Request))) -> List(Int) {
 
 pub fn using_a_target_sends_progress_after_the_activate_go_test() -> Nil {
   use <- owned_test.run(10_000)
-  // Kept (host, until 11b): the go and the finish the unit writes come before the character's
+  // Kept: the go and the finish the unit writes come before the character's
   // 0x361 and 0x35c, the host's order of the two writers; what the use counts is
   // `objective_rows_1_test` and `objective_rows_2_test`.
   let #(state, started) =

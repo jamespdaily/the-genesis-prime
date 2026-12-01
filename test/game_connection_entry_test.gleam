@@ -283,7 +283,7 @@ pub fn message_0x262_carries_the_characters_values_its_health_its_place_its_body
     as "opcode.0x262: the unit id the map gave, the row's character id, the settings' realm id, name, race, class, gender, both factions 166 (vector.opcode.0x262.roxo: a base faction with a row, or 0x19B fails); stat 0 and property 7 are 736, CreatureLevel row 1's 135.97 and the Novice armor's 600 (player.level1_base_health; above 0 as the client's creation check needs, 0x140457bc5), stat 10 is the character's level 1 (0x140458140), and the Engineer's Novice set gives properties 35 and 36 (203.0625, 55.6875), 42 (250), 41 (450), 175, 176 and 178 (0.625, 0.15, 5125) and stat 20, a full shield (Item2.novice_set, player.level1_gear_properties); one kind 2 movement command at the saved position, which the client never moves to the ground after 0xAD (0x1403e828a); the body of the character list (CharacterCustomization row 10: display 137 on slot 25), then the Engineer of faction 166's Novice set worn: chest 3842 in slot 1, legs 3844 in 2, shoulder 4179 in 4, feet 3845 in 5, hands 3843 in 6 and the weapon 3409 in 20, with colour set 0 and dye 0 (opcode.0x262.worn_visuals, Item2.novice_visuals), and the stored bones; PvP flags 0, not the path 3 (0x1403b48b0); every other value is the client's no-value case (opcode.0x262.player_fields, opcode.0x262.unit_fields)"
 }
 
-// Kept: the store's and the map's asks of the entry are the host's (`connection/entry`, host, until 11b).
+// Kept: the store's and the map's asks of the entry are the host's (`connection/entry`).
 pub fn a_store_a_maps_or_a_map_that_gives_no_answer_ends_the_play_with_0x036a_reason_8_and_a_warning_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each([NoAnswerInTime, NotRunning, EndedBeforeAnswer], fn(outcome) {
@@ -340,7 +340,7 @@ pub fn a_store_a_maps_or_a_map_that_gives_no_answer_ends_the_play_with_0x036a_re
   )
 }
 
-// Kept: the store's and the map's asks of the entry are the host's (`connection/entry`, host, until 11b).
+// Kept: the store's and the map's asks of the entry are the host's (`connection/entry`).
 pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_an_error_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each(
@@ -396,7 +396,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
   )
 }
 
-// Kept: the context of a log line is the host's (`connection/state.about_of`, host, until 11b).
+// Kept: the context of a log line is the host's (`connection/state.about_of`).
 pub fn a_log_line_in_the_world_is_about_the_players_map_and_character_and_one_in_character_select_is_not_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(_, taken) =
@@ -430,7 +430,7 @@ pub fn a_log_line_in_the_world_is_about_the_players_map_and_character_and_one_in
     as "the lines of the shared connection code, which log a refused frame, carry them too"
 }
 
-// Kept: a watch ending in the world is the host's (`connection/world.unit_watch_ended`, host, until 11b).
+// Kept: a watch ending in the world is the host's (`connection/world.unit_watch_ended`).
 pub fn a_watch_the_rule_did_not_open_ending_in_the_world_is_a_bug_with_an_error_and_the_end_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) =
@@ -457,7 +457,7 @@ pub fn a_watch_the_rule_did_not_open_ending_in_the_world_is_a_bug_with_an_error_
   assert list.length(support.logs_of(step: taken, level: LogError)) == 1
 }
 
-// Kept: the pause cancels the stay's four timers, which is the host's (`connection/world.paused`, host, until 11b).
+// Kept: the pause cancels the stay's four timers, which is the host's (`connection/world.paused`).
 pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_player_back_in_the_world_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) =
@@ -507,7 +507,7 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
     as "the map's watch is still open after the claim"
 }
 
-// Kept: the map's watch ending while the claim waits is the host's (`connection/world.unit_watch_ended`, host, until 11b).
+// Kept: the map's watch ending while the claim waits is the host's (`connection/world.unit_watch_ended`).
 pub fn the_end_of_the_map_while_the_claim_waits_ends_the_connection_with_reason_8_and_a_takeover_with_reason_19_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, _) =
@@ -544,7 +544,7 @@ pub fn the_end_of_the_map_while_the_claim_waits_ends_the_connection_with_reason_
     == AccountDisconnected
 }
 
-// Kept: the frames of the player in the world are routed by the host (host, until 11b).
+// Kept: the frames of the player in the world are routed by the host.
 pub fn a_second_0x058f_or_a_play_in_the_world_is_not_taken_again_test() -> Nil {
   use <- owned_test.run(10_000)
   let second =

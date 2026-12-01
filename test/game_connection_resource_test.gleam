@@ -17,12 +17,12 @@ import game_connection_support
 import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/state as connection_state
 import genesis_prime/message/float32
 import genesis_prime/message/unit_float_stat_changed.{
   type UnitFloatStatChanged, UnitFloatStatChanged,
 }
 import genesis_prime/random
+import genesis_prime/server
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/hit
 import genesis_prime/shared/lasting
@@ -475,7 +475,7 @@ pub fn a_gain_of_a_fired_cast_moves_the_resource_and_raises_no_resource_event_te
       let #(after, outs) =
         casting.cast_effects(
           entered: unit_state.State(..entered, cast: held),
-          rules: connection_state.unit_rules_of(
+          rules: server.unit_rules_of(
             settings: game_connection_support.settings(),
           ),
           now:,

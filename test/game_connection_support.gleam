@@ -83,6 +83,7 @@ import genesis_prime/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/message/vendor_sale.{VendorSale}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/random
+import genesis_prime/server
 import genesis_prime/shared/ability_book
 import genesis_prime/shared/creature_combat
 import genesis_prime/shared/creature_kind.{Kind, Kinds}
@@ -236,7 +237,7 @@ pub fn step(
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   unit_driver.step(
     state:,
-    default_rules: fn() { connection_state.unit_rules_of(settings: settings()) },
+    default_rules: fn() { server.unit_rules_of(settings: settings()) },
     input:,
   )
 }
@@ -309,7 +310,7 @@ fn joined(
 pub fn accepted(
   settings: game_connection.Settings,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  unit_driver.use_rules(rules: connection_state.unit_rules_of(settings:))
+  unit_driver.use_rules(rules: server.unit_rules_of(settings:))
   feed(
     state: game_connection.new(settings),
     event: step.OwnEvent(step.Accepted(

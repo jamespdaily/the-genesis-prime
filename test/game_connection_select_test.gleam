@@ -109,7 +109,7 @@ pub fn message_0x025c_with_a_valid_0x025b_asks_the_store_to_make_the_character_a
   assert support.asked(taken) == None
 }
 
-// Kept (host, until 11b): the host's `refused` (genesis_prime/game/connection/world) hands the
+// Kept: the host's `refused` (genesis_prime/game/connection/world) hands the
 // refusal to the link and opens no watch; the refusal's warning is `world_entry`'s
 // (`departures_rows_1_test`) and the 0x0162 and the new list are the link's (`link_rule_test`).
 pub fn a_join_the_map_refuses_hands_the_client_back_to_character_select_with_no_watch_test() -> Nil {

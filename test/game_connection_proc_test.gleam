@@ -33,6 +33,7 @@ import genesis_prime/message/spell_started
 import genesis_prime/message/unit_combat_state.{UnitCombatState}
 import genesis_prime/message/unit_properties_changed
 import genesis_prime/random
+import genesis_prime/server
 import genesis_prime/shared/hit
 import genesis_prime/shared/lasting
 import genesis_prime/shared/lasts
@@ -1124,5 +1125,5 @@ pub fn a_tell_of_an_allys_event_draws_its_chance_words_from_the_casters_seed_and
 }
 
 fn unit_rules() -> unit_rules.UnitRules {
-  state.unit_rules_of(settings: connection_support.settings())
+  server.unit_rules_of(settings: connection_support.settings())
 }

@@ -34,6 +34,7 @@
 import genesis_prime/connection/client_refusal.{type Unwritten}
 import genesis_prime/game/cast/cost
 import genesis_prime/game/cast/state as cast_state
+import genesis_prime/game/intent/unit.{type Kind, Knockdown, Press}
 import genesis_prime/game/player_life
 import genesis_prime/gap
 import genesis_prime/message/dash
@@ -52,14 +53,6 @@ import gleam/result
 /// The dash of each direction: its Spell4 and what the press pays.
 pub opaque type Dashes {
   Dashes(by_direction: Dict(#(Kind, Int), Dash))
-}
-
-/// Which message the client sent a dash in: both are paid by the same rule.
-pub type Kind {
-  /// 0x00DE, the ordinary dash press.
-  Press
-  /// 0x015C, the dash out of a knockdown.
-  Knockdown
 }
 
 type Dash {

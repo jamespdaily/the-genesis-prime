@@ -8,6 +8,7 @@ import class_resource_support
 import fixture_tables
 import genesis_prime/connection/client_refusal.{Unwritten}
 import genesis_prime/game/dash
+import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/player_life
 import genesis_prime/shared/class_resource
 import genesis_prime/shared/spell_plan
@@ -36,10 +37,10 @@ pub fn each_dash_direction_names_one_dash_spell_and_each_costs_100_of_type_16_te
       as "the dash's GameFormula row is in the fixture"
     assert formula_row.dataint0 == spell4_id
       as "the rows as the client's table holds them (table_rows -- GameFormula 477 478 479 480)"
-    assert dash.spell4_id_of(dashes:, kind: dash.Knockdown, direction:)
+    assert dash.spell4_id_of(dashes:, kind: intent_unit.Knockdown, direction:)
       == Ok(spell4_id)
       as "the direction's GameFormula row names its Spell4 in dataint0"
-    assert dash.costs_of(dashes:, kind: dash.Knockdown, direction:)
+    assert dash.costs_of(dashes:, kind: intent_unit.Knockdown, direction:)
       == Ok([
         spell_plan.SlotCost(
           slot: class_resource.dash_slot,
@@ -50,10 +51,10 @@ pub fn each_dash_direction_names_one_dash_spell_and_each_costs_100_of_type_16_te
       as "innateCostType0 16 reads resource slot 7 (stat 9) and refuses with 177; innateCost0 is 100"
   })
   list.each([0, 5, 7], fn(direction) {
-    assert dash.spell4_id_of(dashes:, kind: dash.Knockdown, direction:)
+    assert dash.spell4_id_of(dashes:, kind: intent_unit.Knockdown, direction:)
       == Error(Nil)
       as "the client sends no other direction (0x14039f590 maps only 1 to 4)"
-    assert dash.costs_of(dashes:, kind: dash.Knockdown, direction:)
+    assert dash.costs_of(dashes:, kind: intent_unit.Knockdown, direction:)
       == Error(Nil)
   })
 }
@@ -87,10 +88,10 @@ pub fn each_dash_press_direction_names_the_spell_of_its_game_formula_row_and_eac
       as "the press's GameFormula row is in the fixture"
     assert formula_row.dataint0 == on_foot && formula_row.dataint01 == spaceship
       as "the rows as the client's table holds them (table_rows -- GameFormula 419 420 421 422)"
-    assert dash.spell4_id_of(dashes:, kind: dash.Press, direction:)
+    assert dash.spell4_id_of(dashes:, kind: intent_unit.Press, direction:)
       == Ok(on_foot)
       as "the direction's GameFormula row names its Spell4 in dataint0, not the knockdown's 477 to 480"
-    assert dash.costs_of(dashes:, kind: dash.Press, direction:)
+    assert dash.costs_of(dashes:, kind: intent_unit.Press, direction:)
       == Ok(dash_cost())
       as "innateCostType0 16 reads resource slot 7 (stat 9) and refuses with 177; innateCost0 is 100"
     let assert Ok(spaceship_row) = spell4.get(tables:, id: Spell4Id(spaceship))
@@ -104,11 +105,12 @@ pub fn a_dash_press_direction_the_client_never_sends_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
   let dashes = dash.dashes(tables: fixture_tables.shared())
   use direction <- list.each([0, 5, 6, 7])
-  assert dash.costs_of(dashes:, kind: dash.Press, direction:) == Error(Nil)
+  assert dash.costs_of(dashes:, kind: intent_unit.Press, direction:)
+    == Error(Nil)
     as "0x14039ef50 gives no spell for any other direction"
   assert dash.take(
       dashes:,
-      kind: dash.Press,
+      kind: intent_unit.Press,
       life: player_life.Alive,
       resources: class_resource_support.resources_of(1),
       direction:,
@@ -139,7 +141,7 @@ fn taken_by_both(
   let take = fn(kind) {
     dash.take(dashes:, kind:, life:, resources:, direction: 2)
   }
-  #(take(dash.Press), take(dash.Knockdown))
+  #(take(intent_unit.Press), take(intent_unit.Knockdown))
 }
 
 pub fn a_dash_press_and_a_knockdown_dash_pay_the_same_from_the_same_energy_test() -> Nil {

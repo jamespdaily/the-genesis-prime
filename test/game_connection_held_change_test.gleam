@@ -31,7 +31,6 @@ import genesis_prime/connection/exchange.{AskGame} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/landing as connection_landing
-import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/held_changes
 import genesis_prime/map/message as map_message
 import genesis_prime/message/float32
@@ -50,6 +49,7 @@ import genesis_prime/message/unit_stat_absorption.{UnitStatAbsorption}
 import genesis_prime/message/unit_stat_change
 import genesis_prime/message/unit_stat_changed
 import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
+import genesis_prime/server
 import genesis_prime/shared/hit
 import genesis_prime/shared/player_change.{
   type PlayerChange, type Sight, type Told, EndsWhenUnseen, KeptWhenUnseen,
@@ -1022,7 +1022,7 @@ pub fn the_allys_ledger_clears_every_caster_at_its_death_test() -> Nil {
     let #(after, _) =
       connection_landing.ended_at_death(
         entered: held_by_a_player_in_the_world,
-        rules: connection_state.unit_rules_of(settings: support.settings()),
+        rules: server.unit_rules_of(settings: support.settings()),
         now:,
       )
     assert held_changes.all(held: after.held) == []
