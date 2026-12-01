@@ -107,6 +107,18 @@ def old_paths(name: str, text: str) -> list[str]:
 MIGRATIONS = "priv/migrations/"
 
 
+def deeper_test_names(tracked: list[str]) -> set[str]:
+    """The names of the Gleam, Erlang and shell files that live below a folder of test/ and have no
+    file of that name at the top of test/."""
+    raise NotImplementedError
+
+
+def flat_test_paths(name: str, text: str, deeper: set[str]) -> list[str]:
+    """Each place in `text` that names `test/NAME` flat, as `name:line: path`, where a file of that
+    name lives deeper (`deeper`)."""
+    raise NotImplementedError
+
+
 def tracked_files() -> list[str]:
     listing = subprocess.run(
         ["git", "ls-files", "-z"], cwd=REPOSITORY, check=True, capture_output=True
@@ -134,6 +146,31 @@ class NoOldScriptPathRemains(unittest.TestCase):
         self.assertEqual(4, len(old_paths("planted", planted)))
         kept = "scripts/workflow/with_env\nbuild/dev/erlang\ntest/support/driven_time_ffi.erl\ntest/planted_ffi.erl\n"
         self.assertEqual([], old_paths("kept", kept))
+
+    def test_no_flat_test_path_remains(self):
+        tracked = tracked_files()
+        deeper = deeper_test_names(tracked)
+        found = []
+        for name in tracked:
+            path = REPOSITORY / name
+            if path == Path(__file__).resolve() or not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            found += flat_test_paths(name, text, deeper)
+        self.assertEqual([], found, "test files named flat that live in a folder of test/")
+
+    def test_the_search_finds_a_planted_flat_test_path(self):
+        deeper = deeper_test_names(
+            ["test/unit/cast_test.gleam", "test/support/cast_ffi.erl", "test/platform/step/planted_shell/tool.sh"]
+        )
+        self.assertEqual({"cast_test.gleam", "cast_ffi.erl", "tool.sh"}, deeper)
+        planted = "read test/" + "cast_test.gleam and test/" + "cast_ffi.erl\nsh test/" + "tool.sh\n"
+        self.assertEqual(3, len(flat_test_paths("planted", planted, deeper)))
+        kept = "test/unit/cast_test.gleam\ntest/genesis_prime_test.gleam\nbuild/test/cast_test.gleam\n"
+        self.assertEqual([], flat_test_paths("kept", kept, deeper))
 
     def test_the_search_finds_a_planted_old_module_name(self):
         planted = (
