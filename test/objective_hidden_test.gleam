@@ -26,7 +26,6 @@
 import character_tables
 import client_tables
 import content_support
-import experience_support
 import fixture_tables
 import game_connection_support as connection_support
 import genesis_prime/game/communicator
@@ -55,7 +54,6 @@ import gleam/option.{Some}
 import gleam/result
 import gleam/set
 import gleam/string
-import message_support
 import owned_test
 import place_support
 import planted_table.{Integer}
@@ -127,55 +125,6 @@ fn saved_nature() -> QuestRow {
     done_mask: 3,
     progress: [1000, 4, 0],
   )
-}
-
-pub fn the_last_other_required_objective_completes_the_hidden_one_then_achieves_the_quest_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // Objective 9658 (type 8, count 7) is changed to a kill of the Beast, Creature2 73464,
-  // count 1, so one kill is the last other required objective; objective 1 is done.
-  use tables <- fixture_tables.changed(table: "QuestObjective", id: 9658, with: [
-    #("type", Integer(2)),
-    #("data", Integer(73_464)),
-    #("count", Integer(1)),
-  ])
-  let #(state, _) =
-    connection_support.entered_with_quests_on(tables:, quests: [
-      quest_support.active(
-        quest_id: nature,
-        state: 1,
-        placeholder: 0,
-        tracked: False,
-        done_mask: 2,
-        progress: [0, 4, 0],
-      ),
-    ])
-  let #(_, credit) =
-    experience_support.credited(state:, creature_id: 73_464, level: 1)
-  assert connection_support.written(taken: credit)
-    |> list.filter(fn(frame) {
-      frame.message_id == 0x0361 || frame.message_id == 0x035C
-    })
-    |> list.map(fn(frame) { #(frame.message_id, frame.body) })
-    == [
-      progress(quest: nature, index: 0, progress: 1),
-      progress(quest: nature, index: 2, progress: 1),
-      state_of(quest: nature, state: 2),
-    ]
-    as "opcode.0x361 for the kill's objective, then 0x361 for the hidden objective at 1 of 1, then 0x35c state 2"
-}
-
-/// A 0x361 of the client's reader.
-fn progress(
-  quest quest: Int,
-  index index: Int,
-  progress progress: Int,
-) -> #(Int, BitArray) {
-  message_support.quest_progress_frame(quest:, index:, progress:)
-}
-
-/// A 0x35c of the client's reader with objective id 0.
-fn state_of(quest quest: Int, state state: Int) -> #(Int, BitArray) {
-  message_support.quest_state_frame(quest:, state:)
 }
 
 pub fn a_hidden_objective_waits_while_a_required_objective_is_open_test() -> Nil {

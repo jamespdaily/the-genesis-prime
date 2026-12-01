@@ -40,14 +40,13 @@ import genesis_prime/message/disconnect_reason.{
 import genesis_prime/message/enter_world
 import genesis_prime/message/experience_gained.{ExperienceGained}
 import genesis_prime/message/float32
-import genesis_prime/message/quest_state.{type QuestState, QuestState}
 import genesis_prime/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
 import genesis_prime/shared/strike_tell
 import genesis_prime/step.{
-  type ConnectionEvent, type ConnectionStep, type Event, type Outcome,
-  CancelTimer, OwnEffect, OwnEvent, StoppedWaiting, TimerId,
+  type ConnectionEvent, type Event, type Outcome, CancelTimer, OwnEffect,
+  OwnEvent, StoppedWaiting, TimerId,
 }
 import genesis_prime/store.{Move, SavePlace}
 import genesis_prime/unit/exchange.{type Answer, type Request, AskMap, TellMoved}
@@ -58,7 +57,6 @@ import gleam/option.{type Option, None, Some}
 import owned_test
 import place_support
 import quest_support
-import quest_turn_in_support
 
 /// A Medic (class 4), level 3, holding 1800 experience: 90 past level 3's 1710.
 fn medic() -> game_connection.State {
@@ -80,6 +78,7 @@ type Raise {
   )
 }
 
+// Kept: `!level` and `!xp` are run by the host (`connection/dev_command`), and so are their frames and lines (host, until 11b).
 pub fn a_raise_writes_the_frames_of_an_experience_gain_and_the_level_rise_then_one_line_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -136,6 +135,7 @@ pub fn a_raise_writes_the_frames_of_an_experience_gain_and_the_level_rise_then_o
   )
 }
 
+// Kept: `!level` and `!xp` are run by the host (`connection/dev_command`), and so are their frames and lines (host, until 11b).
 pub fn a_lowering_or_an_equal_target_changes_nothing_and_says_so_in_one_system_line_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -182,100 +182,6 @@ fn holding(credits credits: Int) -> game_connection.State {
   )
 }
 
-// ---------------------------------------------------------------- !quest
-
-/// The Unix seconds of the tests' clock: the FILETIME 133,900,000,000,000,000 is
-/// 2025-04-24 20:26:40 UTC.
-const now_seconds = 1_745_526_400
-
-/// The quest states the step writes, decoded.
-fn quest_states_written(
-  taken taken: ConnectionStep(Request),
-) -> List(QuestState) {
-  support.decoded(
-    support.written(taken:),
-    quest_state.message_id,
-    quest_state.decode,
-  )
-}
-
-/// The effects of the step that start or cancel the quest deadline timer.
-fn deadline_timer_effects(
-  taken taken: ConnectionStep(Request),
-) -> List(step.Effect(step.ConnectionEffect(Request))) {
-  list.filter(rule_support.effects_of(taken), fn(effect) {
-    case effect {
-      step.OwnEffect(step.StartTimer(timer:, ..))
-      | step.OwnEffect(step.CancelTimer(timer:)) ->
-        timer == connection_state.quest_deadline_timer
-      step.OwnEffect(_)
-      | step.Watch(..)
-      | step.Unwatch(..)
-      | step.Log(..)
-      | step.Stop -> False
-    }
-  })
-}
-
-/// One quest done by command: what the log holds, the quest, the timer effects the step
-/// holds, and why.
-type Completion {
-  Completion(
-    held: List(store.QuestRow),
-    quest_id: Int,
-    timer: List(step.Effect(step.ConnectionEffect(Request))),
-    why: String,
-  )
-}
-
-pub fn a_completed_quest_is_completed_in_the_log_and_told_as_state_3_test() -> Nil {
-  use <- owned_test.run(60_000)
-  list.each(
-    [
-      Completion(
-        held: [],
-        quest_id: 5972,
-        timer: [],
-        why: "a quest with no entry: the client takes state 3 for it (opcode.0x35c.complete_unheld)",
-      ),
-      Completion(
-        held: [quest_support.timed(2910, progress: [0], quest_ms_left: 0)],
-        quest_id: 2910,
-        timer: [
-          step.OwnEffect(step.CancelTimer(connection_state.quest_deadline_timer)),
-        ],
-        why: "Quest2 2910's limit is 30000 ms: the entry's running deadline timer is cancelled with the quest completed",
-      ),
-      Completion(
-        held: [quest_turn_in_support.achieved(quest_id: 10_520)],
-        quest_id: 10_520,
-        timer: [],
-        why: "an Achieved quest a creature receives is completed in the log as well",
-      ),
-    ],
-    fn(row) {
-      let state =
-        dev_support.in_world_holding_quests(level: 1, quests: row.held)
-      let #(state, taken) =
-        dev_support.said(
-          state:,
-          text: "!quest " <> int.to_string(row.quest_id) <> " done",
-        )
-      assert support.written_ids(taken) == [0x01C2, 0x035C, 0x01C8] as row.why
-      assert quest_states_written(taken:)
-        == [QuestState(quest_id: row.quest_id, state: 3, objective_id: 0)]
-        as row.why
-      assert support.system_lines(taken)
-        == ["quest " <> int.to_string(row.quest_id) <> " completed"]
-        as row.why
-      assert deadline_timer_effects(taken:) == row.timer as row.why
-      assert dev_support.saved_quests(state:)
-        == [quest_support.completed(row.quest_id, at: now_seconds)]
-        as "the log holds the quest Completed at now, and nothing else"
-    },
-  )
-}
-
 // ---- !currency ----
 //
 // Expected values come from these places.
@@ -284,6 +190,10 @@ pub fn a_completed_quest_is_completed_in_the_log_and_told_as_state_3_test() -> N
 // - `character_currency` holds one row for each currency the player has: the connection
 //   holds what the store's load gave (a missing row reads as 0) and the request names it.
 // - The tests' player is account 7, character 42, epoch 1 (`game_connection_support`).
+
+/// The Unix seconds of the tests' clock: the FILETIME 133,900,000,000,000,000 is
+/// 2025-04-24 20:26:40 UTC.
+const now_seconds = 1_745_526_400
 
 const credits_800 = store.HeldCurrency(currency_type_id: 1, amount: 800)
 
@@ -307,6 +217,7 @@ fn answered(
   support.answer(state:, taken:, outcome:)
 }
 
+// Kept: the end of a connection on a lost ask, its save and its 0x036A, is the host's (host, until 11b).
 pub fn a_store_that_gives_no_answer_to_a_currency_ask_ends_the_connection_with_reason_8_and_saves_the_place_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -425,6 +336,7 @@ pub fn a_position_is_written_as_a_plain_decimal_test() -> Nil {
   )
 }
 
+// Kept: `!go` is run by the host, which places the unit and tells the map (host, until 11b).
 pub fn a_go_in_the_same_world_places_the_player_at_once_and_tells_the_map_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -547,6 +459,7 @@ type Refused {
   )
 }
 
+// Kept: the host runs a development command and answers a refusal (host, until 11b).
 pub fn a_refused_command_writes_only_its_line_and_asks_tells_logs_and_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -683,6 +596,7 @@ type Crossing {
   )
 }
 
+// Kept: the host carries the unit and the character across a `!go` to another world (host, until 11b).
 pub fn a_kill_after_a_go_to_another_world_still_gives_experience_test() -> Nil {
   use <- owned_test.run(10_000)
   // The character is attached to the unit of the stay it joined; the kill credit comes from the
@@ -721,6 +635,7 @@ pub fn a_kill_after_a_go_to_another_world_still_gives_experience_test() -> Nil {
     as "opcode.0x1ac: the kill of the new stay's unit gives its experience once"
 }
 
+// Kept: the host runs `!go` and carries out the leave and the join in order (host, until 11b).
 pub fn a_go_to_another_world_leaves_the_map_then_joins_the_new_one_at_the_place_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
@@ -839,6 +754,7 @@ pub fn a_go_to_another_world_leaves_the_map_then_joins_the_new_one_at_the_place_
   )
 }
 
+// Kept: the host carries the leave's outcome to the join (host, until 11b).
 pub fn an_old_map_that_is_gone_lets_the_join_go_on_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, leaving) = leaving_world_22()
@@ -857,6 +773,7 @@ type Ending {
   )
 }
 
+// Kept: the end of a connection while the host leaves or enters is the host's (host, until 11b).
 pub fn a_connection_that_ends_while_leaving_or_entering_makes_no_final_save_test() -> Nil {
   use <- owned_test.run(60_000)
   let endings = [
@@ -897,6 +814,7 @@ pub fn a_connection_that_ends_while_leaving_or_entering_makes_no_final_save_test
   })
 }
 
+// Kept: the host holds the stay a message is for across a join (host, until 11b).
 pub fn a_message_for_the_old_stay_is_dropped_once_the_join_has_given_a_new_one_test() -> Nil {
   use <- owned_test.run(60_000)
   // While the leave and the join are out the shell takes no message; what other processes sent
