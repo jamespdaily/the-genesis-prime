@@ -58,6 +58,7 @@ import gleam/result
 import gleam/set
 import root/unit_take_support
 import simplifile
+import support/already_there
 import support/character_rule_driver_support as driver
 import support/connection_rule_support as support
 import support/driven_time
@@ -568,7 +569,11 @@ pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil 
     process.new_selector()
     |> process.select_specific_monitor(monitor, fn(down) { down })
     |> process.selector_receive_forever
-  assert process.receive(world.sink, within: 0) == Error(Nil)
+  assert already_there.look(
+      world.sink,
+      because: "the unit's end, which the test took, follows every send it made to its host",
+    )
+    == Error(Nil)
     as "a unit that was never begun sends its host nothing as it stops on its deadline"
 }
 
@@ -1425,9 +1430,17 @@ pub fn a_unit_input_taken_after_the_connection_closed_its_file_writes_nothing_an
   unit_has_taken_what_was_sent(pid:)
   assert unit_inputs(path:) == [wire_recording.Woken]
     as "the input after the close is not written"
-  assert mailbox_support.drain(lines) == []
+  assert already_there.drained(
+      lines,
+      because: "settled(pid) in unit_has_taken_what_was_sent follows every log line the unit wrote",
+    )
+    == []
     as "a clean close is no fault: nothing is logged"
-  assert process.receive(failures, 0) == Error(Nil)
+  assert already_there.look(
+      failures,
+      because: "a failed write is told to failed in the unit's process, before the settled reply that follows it",
+    )
+    == Error(Nil)
     as "and the connection is not told of a failure"
   log_capture.stop(capture)
   assert process.is_alive(pid) as "the unit goes on"
@@ -1470,7 +1483,11 @@ pub fn a_unit_write_that_fails_ends_the_recording_and_its_connection_test() -> N
       let assert Ok(Nil) =
         unit_registry.tell(world.registry, launch.placement.address, a_notice())
       unit_has_taken_what_was_sent(pid:)
-      let assert Ok(error) = process.receive(failures, 0)
+      let assert Ok(error) =
+        already_there.look(
+          failures,
+          because: "a failed write is told to failed in the unit's process, before the settled reply that follows it",
+        )
         as { reason <> ": the connection is told the recording failed" }
       assert error.path == path as reason
       assert process.is_alive(pid) as { reason <> ": the unit goes on" }
@@ -1498,13 +1515,21 @@ pub fn a_unit_write_with_no_answer_in_time_ends_the_recording_and_its_late_answe
   let assert Ok(Nil) =
     unit_registry.tell(world.registry, launch.placement.address, a_notice())
   unit_has_taken_what_was_sent(pid:)
-  let assert Ok(_error) = process.receive(failures, 0)
+  let assert Ok(_error) =
+    already_there.look(
+      failures,
+      because: "a failed write is told to failed in the unit's process, before the settled reply that follows it",
+    )
     as "the connection is told the recording failed, the writer having given no answer in time"
   // The writer wakes and answers the line late: the answer goes to no one that waits for it.
   system.resume(writer_pid)
   let _settled = mailbox_support.settled(writer_pid)
   unit_has_taken_what_was_sent(pid:)
-  assert mailbox_support.drain(lines) == []
+  assert already_there.drained(
+      lines,
+      because: "settled(writer_pid) then settled(pid) follow the late answer and every log line the unit wrote for it",
+    )
+    == []
     as "the late answer is not logged as a message the unit does not take"
   log_capture.stop(capture)
   assert process.is_alive(pid) as "the unit goes on"

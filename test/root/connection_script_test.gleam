@@ -45,6 +45,7 @@ import map/map_support
 import mug
 import root/ask_support
 import root/signalling_rule
+import support/already_there
 import support/driven_time
 import support/event_wait
 import support/mailbox_support
@@ -350,7 +351,11 @@ pub fn a_timer_starts_through_the_scripts_scheduler_and_fires_when_the_script_sa
   )
   assert read_record(client) == Record(signalling_rule.timer_fired, 5)
     as "the timer fired when the script's scheduler sent its message"
-  assert process.receive(started, 0) == Ok(#(TimerId(5), 60_000))
+  assert open_wait.received(
+      from: started,
+      what: "the shell's ask for the 60 s timer",
+    )
+    == #(TimerId(5), 60_000)
     as "the shell asked the script's scheduler for timer 5 and 60 s"
   ask_support.stop(server)
 }
@@ -670,9 +675,11 @@ pub fn a_shell_that_waits_for_the_rest_of_a_read_gives_up_when_the_bound_its_fir
   process.send(subject, Elapsed(timer:, reference:))
   assert read_record(client) == Record(signalling_rule.woken, 9)
     as "after the bound the message is taken, and the held parts are not a read"
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(bounds, 0) == Error(Nil)
+  assert already_there.look(
+      bounds,
+      because: "the wait above shows the shell took all four parts, and a bound is started in the handler that takes a part, before the probe's reply",
+    )
+    == Error(Nil)
     as "no part started another bound: the one the first part started is the only one"
   event_wait.until("the connection is still open", fn() {
     ask_support.connections(server) != []
@@ -708,11 +715,20 @@ pub fn a_read_that_comes_whole_in_parts_starts_one_bound_and_cancels_it_when_the
   )
   assert read_record(client) == Record(signalling_rule.pong, 1)
   assert read_record(client) == Record(signalling_rule.pong, 2)
-  assert process.receive(bounds, 0) == Ok(BoundCancelled(reference: first))
+  assert open_wait.received(
+      from: bounds,
+      what: "the bound the complete read cancelled",
+    )
+    == BoundCancelled(reference: first)
     as "the complete read cancelled its bound, and the second part started none"
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(bounds, 0) == Error(Nil)
+  let assert [shell] = ask_support.connections(server)
+    as "one connection process"
+  let _settled = mailbox_support.settled(shell)
+  assert already_there.look(
+      bounds,
+      because: "settled(shell) is answered after the handler that sent the cancel, so every send of that handler is already here",
+    )
+    == Error(Nil)
   // A firing of the cancelled bound that was already sent is dropped, also
   // while the shell holds the next read: it does not end that read's bound.
   ask_support.command(
@@ -736,7 +752,11 @@ pub fn a_read_that_comes_whole_in_parts_starts_one_bound_and_cancels_it_when_the
   )
   assert read_record(client) == Record(signalling_rule.pong, 3)
   assert read_record(client) == Record(signalling_rule.pong, 4)
-  assert process.receive(bounds, 0) == Ok(BoundCancelled(reference: second))
+  assert open_wait.received(
+      from: bounds,
+      what: "the bound the stale firing did not end",
+    )
+    == BoundCancelled(reference: second)
     as "the bound the stale firing did not end was still running, and the complete read cancelled it"
   ask_support.stop(server)
 }

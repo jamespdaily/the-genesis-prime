@@ -36,6 +36,7 @@ import gleam/set
 import map/map_support
 import root/ask_support
 import shared/creature/spawn_support
+import support/already_there
 import support/driven_time
 import support/event_wait
 import support/join_support
@@ -533,7 +534,12 @@ pub fn is_removal(message: Message) -> Bool {
 /// sends in the order it acts and a send is immediate, so a removal it sent before a
 /// message the test has taken from the same creature is here already.
 pub fn removals_waiting(received received: Subject(Message)) -> Int {
-  case process.receive(received, 0) {
+  case
+    already_there.look(
+      received,
+      because: "a creature sends in the order it acts, so a removal sent before a message the test took from the same creature is there",
+    )
+  {
     Ok(message) ->
       case is_removal(message) {
         True -> 1 + removals_waiting(received:)

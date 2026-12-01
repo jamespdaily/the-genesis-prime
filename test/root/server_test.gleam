@@ -34,6 +34,7 @@ import gleam/otp/supervision.{Permanent}
 import map/map_support
 import root/ask_support
 import root/supervisor_flags.{Flags}
+import support/already_there
 import support/driven_time
 import support/login_support
 import support/place_support
@@ -195,7 +196,10 @@ pub fn a_move_is_told_to_the_run_as_moved_and_any_other_request_is_an_error_sent
   let unit = map_support.address(number: 7)
   let place = place_support.live_character_place()
   server.tell_the_run(run, AskGame(TellMoved(unit:, place:, seq: 4)))
-  assert process.receive(run, 0)
+  assert already_there.look(
+      run,
+      because: "tell_the_run ran in this process and sent to run",
+    )
     == Ok(service.TellCall(map_message.Moved(unit:, place:, seq: 4)))
     as "a move reaches the run as the map's own Moved, told with no reply"
   let logged = process.new_subject()
@@ -222,8 +226,10 @@ pub fn a_move_is_told_to_the_run_as_moved_and_any_other_request_is_an_error_sent
       what: "the error line for a tell for a connection that is none for a map",
     )
   log_capture.stop(capture)
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(run, 0) == Error(Nil)
+  assert already_there.look(
+      run,
+      because: "tell_the_run ran in this process, and the error line read above is its outcome",
+    )
+    == Error(Nil)
     as "and nothing is sent to the map"
 }

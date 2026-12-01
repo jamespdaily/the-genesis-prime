@@ -73,6 +73,7 @@ import load/load_sample
 import load/load_sight
 import shared/creature/legal_order_support
 import shared/creature/spawn_support
+import support/already_there
 import support/character_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
@@ -142,7 +143,11 @@ pub fn an_answer_stamped_before_its_send_is_in_the_round_it_closed_whatever_the_
         clock_runs_on(microseconds: pause_us)
         True
       })
-    let assert Ok(closed_us) = process.receive(closed, within: 0)
+    let assert Ok(closed_us) =
+      already_there.look(
+        closed,
+        because: "stamped_send runs the send closure in this process, which sends closed",
+      )
       as "the creature closed the round while the send ran"
     assert delivered
     assert arrived_us <= closed_us

@@ -36,6 +36,7 @@ import gleam/string
 import mug
 import root/ask_support
 import root/signalling_rule
+import support/already_there
 import support/driven_time
 import support/event_wait
 import support/mailbox_support
@@ -837,13 +838,20 @@ pub fn a_tell_goes_through_the_target_resolved_when_the_watch_opened_and_looks_n
     )
   let client = ask_support.connect(server)
   let _id = accepted_id(client)
+  let assert [connection] = ask_support.connections(server)
+    as "one connection process"
   command_then_pong(
     client:,
     letter: signalling_rule.watch_command,
     n: 1,
     pong: 1,
   )
-  let assert [generation] = mailbox_support.drain(lookups)
+  let _settled = mailbox_support.settled(connection)
+  let assert [generation] =
+    already_there.drained(
+      lookups,
+      because: "settled(connection) follows every send of the handler that took the watch, which resolved the target once",
+    )
     as "the watch's open resolved the target once, before any tell"
   list.each([2, 3, 4], fn(pong) {
     command_then_pong(
@@ -853,8 +861,18 @@ pub fn a_tell_goes_through_the_target_resolved_when_the_watch_opened_and_looks_n
       pong:,
     )
   })
-  assert mailbox_support.drain(lookups) == [] as "a tell looks nothing up"
-  assert mailbox_support.drain(told) == [generation, generation, generation]
+  let _settled = mailbox_support.settled(connection)
+  assert already_there.drained(
+      lookups,
+      because: "settled(connection) follows the handlers of the three tells, and a tell looks nothing up",
+    )
+    == []
+    as "a tell looks nothing up"
+  assert already_there.drained(
+      told,
+      because: "settled(connection) above follows the handlers of the three tells, each of which told through the resolve",
+    )
+    == [generation, generation, generation]
     as "each tell went through the resolve the watch's open made"
   ask_support.stop(server)
 }
@@ -876,13 +894,20 @@ pub fn a_tell_after_the_watch_is_dropped_goes_nowhere_and_one_after_a_watch_open
     )
   let client = ask_support.connect(server)
   let _id = accepted_id(client)
+  let assert [connection] = ask_support.connections(server)
+    as "one connection process"
   command_then_pong(
     client:,
     letter: signalling_rule.watch_command,
     n: 1,
     pong: 1,
   )
-  let assert [first] = mailbox_support.drain(lookups)
+  let _settled = mailbox_support.settled(connection)
+  let assert [first] =
+    already_there.drained(
+      lookups,
+      because: "settled(connection) follows every send of the handler that took the watch",
+    )
   command_then_pong(
     client:,
     letter: signalling_rule.unwatch_command,
@@ -895,7 +920,12 @@ pub fn a_tell_after_the_watch_is_dropped_goes_nowhere_and_one_after_a_watch_open
     n: 0,
     pong: 3,
   )
-  assert mailbox_support.drain(told) == []
+  let _settled = mailbox_support.settled(connection)
+  assert already_there.drained(
+      told,
+      because: "settled(connection) follows the handler that took the tell, which was dropped",
+    )
+    == []
     as "the watch was dropped: the tell has no target and is dropped"
   command_then_pong(
     client:,
@@ -903,7 +933,12 @@ pub fn a_tell_after_the_watch_is_dropped_goes_nowhere_and_one_after_a_watch_open
     n: 1,
     pong: 4,
   )
-  let assert [second] = mailbox_support.drain(lookups)
+  let _settled = mailbox_support.settled(connection)
+  let assert [second] =
+    already_there.drained(
+      lookups,
+      because: "settled(connection) follows every send of the handler that took the second watch",
+    )
   assert second != first
   command_then_pong(
     client:,
@@ -911,7 +946,12 @@ pub fn a_tell_after_the_watch_is_dropped_goes_nowhere_and_one_after_a_watch_open
     n: 0,
     pong: 5,
   )
-  assert mailbox_support.drain(told) == [second]
+  let _settled = mailbox_support.settled(connection)
+  assert already_there.drained(
+      told,
+      because: "settled(connection) follows the handler that took the tell",
+    )
+    == [second]
     as "a rejoin tells the run it joined, never the one it left"
   ask_support.stop(server)
 }
@@ -930,6 +970,8 @@ pub fn a_tell_after_the_watched_process_ended_goes_nowhere_test() -> Nil {
     )
   let client = ask_support.connect(server)
   let _id = accepted_id(client)
+  let assert [connection] = ask_support.connections(server)
+    as "one connection process"
   command_then_pong(
     client:,
     letter: signalling_rule.watch_command,
@@ -950,7 +992,12 @@ pub fn a_tell_after_the_watched_process_ended_goes_nowhere_test() -> Nil {
     n: 0,
     pong: 2,
   )
-  assert mailbox_support.drain(told) == []
+  let _settled = mailbox_support.settled(connection)
+  assert already_there.drained(
+      told,
+      because: "settled(connection) follows the handler that took the tell, which had no target",
+    )
+    == []
     as "the process the tell would reach is gone: its end forgot the way to it"
   ask_support.stop(server)
 }
@@ -993,9 +1040,13 @@ pub fn a_read_that_cannot_be_armed_because_the_peer_closed_reaches_the_rule_as_a
     )
   ask_support.stop(server)
   log_capture.stop(capture)
-  assert list.filter(mailbox_support.drain(lines), fn(line) {
-      line.0 == "warning" || line.0 == "error"
-    })
+  assert list.filter(
+      already_there.drained(
+        lines,
+        because: "the connection's own DOWN, taken above, follows every log line it wrote",
+      ),
+      fn(line) { line.0 == "warning" || line.0 == "error" },
+    )
     == []
     as "a socket the peer closed is no warning, whichever call found it out"
 }
@@ -1046,14 +1097,28 @@ pub fn a_tell_to_a_connection_is_delivered_with_no_watch_and_one_that_is_gone_is
     n: 99,
     pong: 2,
   )
-  assert mailbox_support.drain(delivered)
+  let _settled = mailbox_support.settled(connection)
+  assert already_there.drained(
+      delivered,
+      because: "settled(connection) follows the handlers of both tells, which delivered by the hook",
+    )
     == [step.Connection(ConnectionId(7)), step.Connection(ConnectionId(99))]
     as "each tell reached the settings' deliver by the connection's address, with no watch opened"
+  let gone = process.monitor(connection)
   ask_support.stop(server)
+  let _reason =
+    ask_support.ended(
+      watched: gone,
+      what: "the connection to end when the tree stopped",
+    )
   log_capture.stop(capture)
-  assert list.filter(mailbox_support.drain(lines), fn(line) {
-      line.0 == "warning" || line.0 == "error"
-    })
+  assert list.filter(
+      already_there.drained(
+        lines,
+        because: "the connection's own DOWN, taken after the tree's stop, follows every log line it wrote",
+      ),
+      fn(line) { line.0 == "warning" || line.0 == "error" },
+    )
     == []
     as "a connection that is gone is no warning: a player's viewers end all the time"
 }
@@ -1148,7 +1213,11 @@ pub fn a_tell_to_a_zone_channel_is_delivered_with_no_watch_test() -> Nil {
     n: 9,
     pong: 1,
   )
-  assert mailbox_support.drain(delivered)
+  let _settled = mailbox_support.settled(connection)
+  assert already_there.drained(
+      delivered,
+      because: "settled(connection) follows the handler of the tell, which delivered by the hook",
+    )
     == [
       step.ZoneChannel(
         map: map_id.MapId(world_id: 1, instance: 0),
@@ -1157,11 +1226,21 @@ pub fn a_tell_to_a_zone_channel_is_delivered_with_no_watch_test() -> Nil {
       ),
     ]
     as "the tell reached the settings' deliver by the zone channel's address, with no watch opened"
+  let gone = process.monitor(connection)
   ask_support.stop(server)
+  let _reason =
+    ask_support.ended(
+      watched: gone,
+      what: "the connection to end when the tree stopped",
+    )
   log_capture.stop(capture)
-  assert list.filter(mailbox_support.drain(lines), fn(line) {
-      line.0 == "warning" || line.0 == "error"
-    })
+  assert list.filter(
+      already_there.drained(
+        lines,
+        because: "the connection's own DOWN, taken after the tree's stop, follows every log line it wrote",
+      ),
+      fn(line) { line.0 == "warning" || line.0 == "error" },
+    )
     == []
     as "a tell to a zone channel needs no watch and warns of none"
 }
@@ -1194,16 +1273,33 @@ pub fn a_rule_that_tells_a_creature_directly_is_logged_and_sends_nothing_test() 
     n: 9,
     pong: 1,
   )
-  assert mailbox_support.drain(delivered) == []
+  let _settled = mailbox_support.settled(connection)
+  assert already_there.drained(
+      delivered,
+      because: "settled(connection) follows the handler of the tell, which reached no deliver",
+    )
+    == []
     as "a creature is told by its map alone: the tell reached no deliver"
+  let gone = process.monitor(connection)
   ask_support.stop(server)
+  let _reason =
+    ask_support.ended(
+      watched: gone,
+      what: "the connection to end when the tree stopped",
+    )
   log_capture.stop(capture)
-  assert list.filter_map(mailbox_support.drain(lines), fn(line) {
-      case line.0 {
-        "error" -> Ok(line.1)
-        _ -> Error(Nil)
-      }
-    })
+  assert list.filter_map(
+      already_there.drained(
+        lines,
+        because: "the connection's own DOWN, taken after the tree's stop, follows every log line it wrote",
+      ),
+      fn(line) {
+        case line.0 {
+          "error" -> Ok(line.1)
+          _ -> Error(Nil)
+        }
+      },
+    )
     == [
       "a rule told a creature directly, which a connection does not: a creature is told through its map",
     ]
@@ -1262,13 +1358,28 @@ pub fn a_tell_through_a_watch_goes_through_that_watchs_target_only_and_one_throu
     n: 1,
     pong: 2,
   )
-  assert mailbox_support.drain(told) == []
+  let _settled = mailbox_support.settled(connection)
+  assert already_there.drained(
+      told,
+      because: "settled(connection) follows the handler of the tell, which found no way to tell",
+    )
+    == []
     as "the watch that found no process has no way to tell, so the tell goes nowhere"
+  let gone = process.monitor(connection)
   ask_support.stop(server)
+  let _reason =
+    ask_support.ended(
+      watched: gone,
+      what: "the connection to end when the tree stopped",
+    )
   log_capture.stop(capture)
-  assert list.filter(mailbox_support.drain(lines), fn(line) {
-      line.0 == "warning" || line.0 == "error"
-    })
+  assert list.filter(
+      already_there.drained(
+        lines,
+        because: "the connection's own DOWN, taken after the tree's stop, follows every log line it wrote",
+      ),
+      fn(line) { line.0 == "warning" || line.0 == "error" },
+    )
     == []
     as "a tell through a watch that found none is no warning: an offline whisper's target ends its watch instead"
 }
@@ -1290,6 +1401,8 @@ pub fn a_tell_through_a_watch_reaches_the_process_its_own_watch_found_and_not_an
     )
   let client = ask_support.connect(server)
   let _id = accepted_id(client)
+  let assert [connection] = ask_support.connections(server)
+    as "one connection process"
   command_then_pong(
     client:,
     letter: signalling_rule.watch_command,
@@ -1302,7 +1415,12 @@ pub fn a_tell_through_a_watch_reaches_the_process_its_own_watch_found_and_not_an
     n: 2,
     pong: 2,
   )
-  let assert [first, second] = mailbox_support.drain(lookups)
+  let _settled = mailbox_support.settled(connection)
+  let assert [first, second] =
+    already_there.drained(
+      lookups,
+      because: "settled(connection) follows every send of the handlers that took the two watches",
+    )
     as "each watch resolved its target once"
   command_then_pong(
     client:,
@@ -1316,7 +1434,11 @@ pub fn a_tell_through_a_watch_reaches_the_process_its_own_watch_found_and_not_an
     n: 1,
     pong: 4,
   )
-  assert mailbox_support.drain(told) == [second, first]
+  assert already_there.drained(
+      told,
+      because: "settled(connection) above follows the handlers of both tells, each of which told through its own watch",
+    )
+    == [second, first]
     as "each tell went through the way its own watch found, whichever watch was opened first"
   ask_support.stop(server)
 }

@@ -22,6 +22,7 @@
 //// its own picture of the creature, through the viewers and `casting.usable`, judges the press.
 //// Every wait is for an event, and the clock moves only when the test advances it.
 
+import support/already_there
 import support/driven_time
 import support/fixture_tables
 import support/game_connection_support as connection_support
@@ -216,7 +217,12 @@ fn state_news_waiting(
   received received: Subject(Message),
   unit_id unit_id: Int,
 ) -> List(StateNews) {
-  case process.receive(received, 0) {
+  case
+    already_there.look(
+      received,
+      because: "a creature sends in the order it acts, so news sent before a message the test took from the same creature is there",
+    )
+  {
     Ok(message) ->
       case state_news(unit_id:)(message) {
         Ok(news) -> [news, ..state_news_waiting(received:, unit_id:)]
