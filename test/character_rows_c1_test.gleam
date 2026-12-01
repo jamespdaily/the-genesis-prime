@@ -23,7 +23,9 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character.{State}
 import genesis_prime/game/character_ask
 import genesis_prime/game/character_rule.{type Out, Ask, AskMap, Log, Rules}
+import genesis_prime/game/chat
 import genesis_prime/game/connection/state as connection_state
+import genesis_prime/game/connection/unit_sent
 import genesis_prime/game/connection/viewers
 import genesis_prime/game/currency
 import genesis_prime/game/dev_command
@@ -39,7 +41,10 @@ import genesis_prime/message/send_chat_line
 import genesis_prime/message/send_whisper
 import genesis_prime/message/unit_create_creature
 import genesis_prime/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/message/whisper_failed
+import genesis_prime/shared/after_save
 import genesis_prime/shared/chat_channel
+import genesis_prime/shared/chat_tell
 import genesis_prime/shared/creature_unit
 import genesis_prime/shared/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/deadline_timer
@@ -50,9 +55,11 @@ import genesis_prime/shared/unit_news.{CreatureAppeared, PeerNews, Removed}
 import genesis_prime/step.{LogError, LogInfo, LogWarning}
 import genesis_prime/store
 import genesis_prime/table/id.{Creature2Id, Item2Id}
+import genesis_prime/unit/exchange
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out
 import genesis_prime/world_map/generation
+import genesis_prime/world_map/unit_address
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -226,6 +233,15 @@ pub fn chat_rows_2_test() -> Nil {
         refused(map_message.CreatureNotStarted(reason: "no supervisor")),
         ["not summoned: the creature did not start"],
       ),
+      #("the map was not running", character_ask.NotRunning, [
+        "not summoned: the map was not running",
+      ]),
+      #("the map ended before it answered", character_ask.EndedBeforeAnswer, [
+        "not summoned: the map ended before it answered",
+      ]),
+      #("the map gave no answer in time", character_ask.NoAnswerInTime, [
+        "not summoned: the map gave no answer in time",
+      ]),
     ],
     fn(row) {
       let #(name, outcome, expected) = row
@@ -240,6 +256,7 @@ pub fn chat_rows_2_test() -> Nil {
         as { name <> ": one frame for each line" }
       assert answered.asking == None
         as { name <> ": the character goes on in the world" }
+      assert logged(outs, LogError) == 0 as { name <> ": no error line" }
       assert !list.any(outs, fn(out) {
         case out {
           character_rule.Ends(..) | character_rule.AskMap(..) -> True
@@ -247,6 +264,43 @@ pub fn chat_rows_2_test() -> Nil {
         }
       })
         as { name <> ": nothing ends and nothing more is asked" }
+    },
+  )
+  // With the setting off a `!` line is a Say line as any other: the 0x1C2 and one line told to
+  // the map, and no command is run or asked.
+  let off = Rules(..rules, dev_commands: False)
+  list.each(
+    [
+      "!summon 75048",
+      "!level 4",
+      "!xp 2859",
+      "!item 90021 3",
+      "!quest 5972 done",
+      "!currency 1 5000",
+      "!go 22 1189 1 2 3",
+    ],
+    fn(text) {
+      let #(_, outs) =
+        driver.steps(state:, rules: off, messages: [
+          driver.said_by_the_player(chat_channel.Say, 0, text),
+        ])
+      assert cast_support.ids(frames: written(outs)) == [0x01C2]
+        as { text <> ": opcode.0x1c2, the speaker's own line" }
+      assert list.count(outs, fn(out) {
+          case out {
+            character_rule.ToUnit(unit_message.Say(..)) -> True
+            _ -> False
+          }
+        })
+        == 1
+        as { text <> ": told to the map as a Say line" }
+      assert !list.any(outs, fn(out) {
+        case out {
+          character_rule.RunCommand(..) | AskMap(..) -> True
+          _ -> False
+        }
+      })
+        as { text <> ": nothing is run or asked" }
     },
   )
 }
@@ -332,6 +386,131 @@ pub fn chat_rows_3_test() -> Nil {
   let #(_, never) = unseen(player)
   assert never == []
     as "an Unseen for a creature the client never showed writes nothing"
+  a_line_is_written_for_the_units_own_stay_only()
+  a_camp_and_a_watch_that_ends_answer_each_pending_whisper()
+}
+
+/// A line another player said, relayed by the map to the unit it was sent to, is one 0x1C8 of
+/// the speaker (`opcode.0x1c8`: the name, the unit, and cross faction 1 when the factions
+/// differ), and one sent to an earlier unit of the player (before a camp or the Holocrypt)
+/// changes nothing and writes nothing.
+fn a_line_is_written_for_the_units_own_stay_only() -> Nil {
+  let entered = world_entry_support.entered_after(clock_origin_ms: 600)
+  let rules = world_entry_support.unit_rules()
+  let now = world_entry_support.now()
+  let said =
+    chat_tell.Said(
+      speaker: chat_tell.Speaker(
+        realm_id: 1,
+        character_id: 7,
+        name: "Zed Other",
+        faction_id: entered.identity.faction_id + 1,
+        unit_id: 9,
+        map: entered.map,
+        incarnation: entered.incarnation,
+      ),
+      line: chat_tell.Line(
+        channel_type: chat_channel.Say,
+        channel_id: 0,
+        text: [0x48, 0x69],
+        formats: [],
+      ),
+    )
+  let #(after, outs) =
+    unit_sent.taken(
+      entered:,
+      rules:,
+      now:,
+      address: entered.address,
+      sent: exchange.SentByLine(said:),
+    )
+  assert after == entered
+  let assert [frame] = out.frames(outs:) as "one 0x1C8"
+  let assert Ok(line) = chat_line.decode(frame.body)
+  assert line.sender_name == "Zed Other" && line.unit_id == 9
+  assert line.cross_faction == 1
+    as "chat.cross_faction: the speaker's faction is not the player's"
+  let earlier =
+    unit_address.issue(
+      map: entered.map,
+      incarnation: entered.incarnation,
+      number: unit_address.number(address: entered.address) + 1,
+      rank: unit_address.rank(address: entered.address),
+    )
+  assert unit_sent.taken(
+      entered:,
+      rules:,
+      now:,
+      address: earlier,
+      sent: exchange.SentByLine(said:),
+    )
+    == #(entered, [])
+    as "a line queued for the unit of an earlier stay is dropped, though its speaker's map and run are the viewer's"
+}
+
+/// A whisper whose target's watch ends is answered 0x1D9 with the name as sent and forgotten,
+/// so the watch's end is taken once (`opcode.0x1d9`); a camp leaves the name group and the zone
+/// channel, then drops each pending whisper's watch and answers it 0x1D9, before the unit
+/// leaves, the stay's timers end and the place is pulled to be saved.
+fn a_camp_and_a_watch_that_ends_answer_each_pending_whisper() -> Nil {
+  let #(state, rules, _) = driver.a_chatter()
+  let #(one, _) =
+    driver.steps(state:, rules:, messages: [
+      driver.whispered_by_the_player("Cd Ef"),
+    ])
+  let #(two, _) =
+    driver.steps(state: one, rules:, messages: [
+      driver.whispered_by_the_player("Gh Ij"),
+    ])
+  let failed = fn(frame: Frame, target: String) {
+    assert frame.message_id == whisper_failed.message_id
+    assert whisper_failed.decode(frame.body)
+      == Ok(whisper_failed.WhisperFailed(
+        target_name: bit_stream.utf16_units(target),
+        account: 0,
+        chat_message_id: 3,
+      ))
+  }
+  let assert Ok(#(ended, outs)) =
+    character_rule.watch_ended(state: one, watch: step.WatchId(101))
+    as "101 is the first whisper's watch"
+  let assert [frame] = written(outs) as "one 0x1D9"
+  failed(frame, "Cd Ef")
+  assert character_rule.watch_ended(state: ended, watch: step.WatchId(101))
+    == Error(Nil)
+    as "the whisper is forgotten, so its watch's end is taken once"
+  let #(_, camp) =
+    driver.steps(state: two, rules:, messages: [
+      character_message.Save(then: after_save.Camped),
+    ])
+  let assert [
+    character_rule.Chatted(chat.LeaveGroup(name)),
+    character_rule.Chatted(chat.LeaveGroup(zone)),
+    character_rule.Chatted(chat.Unwatch(first_watch)),
+    character_rule.ToLink(link_message.Frames([first])),
+    character_rule.Chatted(chat.Unwatch(second_watch)),
+    character_rule.ToLink(link_message.Frames([second])),
+    character_rule.ToUnit(unit_message.Leave(..)),
+    ..after
+  ] = camp
+    as "the camp's chat comes first, one answer for each whisper, then the unit leaves"
+  assert name == step.CharacterNamed("ab cd")
+  assert zone
+    == step.ZoneChannel(
+      map: driver.speaker().map,
+      incarnation: driver.speaker().incarnation,
+      top_zone_id: driver.top_zone_4961,
+    )
+  assert first_watch == step.WatchId(101) && second_watch == step.WatchId(102)
+  failed(first, "Cd Ef")
+  failed(second, "Gh Ij")
+  assert !list.any(after, fn(out) {
+    case out {
+      Ask(..) -> True
+      _ -> False
+    }
+  })
+    as "the place is saved after the unit's report, not in this step"
 }
 
 // ---- dev_command_rows_1: the store's answer to a `!currency` ----
