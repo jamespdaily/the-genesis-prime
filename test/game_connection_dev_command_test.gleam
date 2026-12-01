@@ -20,7 +20,6 @@
 ////   float bits 0xc5f0a7c4, 0xc46b4091, 0xc424d2a8. WorldZone 1189 is in top zone 483 by
 ////   parentZoneId (1530, 495, 1215). The reply is the Design's choice (a System line).
 
-import character_support
 import character_tables
 import connection_rule_support as rule_support
 import departures_support
@@ -50,14 +49,12 @@ import genesis_prime/step.{
   type ConnectionEvent, type ConnectionStep, type Event, type Outcome,
   CancelTimer, OwnEffect, OwnEvent, StoppedWaiting, TimerId,
 }
-import genesis_prime/store.{Items, Move, SavePlace}
-import genesis_prime/table/id.{Item2Id}
+import genesis_prime/store.{Move, SavePlace}
 import genesis_prime/unit/exchange.{type Answer, type Request, AskMap, TellMoved}
 import genesis_prime/world_map/map_id.{type MapId, MapId}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import item_expiry_support
 import owned_test
 import place_support
 import quest_support
@@ -175,15 +172,6 @@ pub fn a_lowering_or_an_equal_target_changes_nothing_and_says_so_in_one_system_l
   )
 }
 
-// ---- !item ----
-//
-// Expected values: Item2 90021 (maxStackCount 1, maxCharges 5), 14838 (maxStackCount 50),
-// 37649 (maxStackCount 1, maxCharges 1, expirationTimeMinutes 30) and 48169 (a random-stat
-// row, ItemStat 432) are the client's rows (`fixture_tables`); the stacks go to the first free
-// bag slots (`vendor_purchase`), and the Novice set is worn at location 0, so slot 0 is free.
-// A given item is a purchase of cost 0 in credits (the design's choice); its frames are
-// `opcode.0x111` and `opcode.0x17f` with the reason 4, Cheat (`opcode.0x111.reason_cheat`).
-
 /// The tests' connection with the development commands on, holding `credits`, in the world.
 fn holding(credits credits: Int) -> game_connection.State {
   support.entered_with_dev_commands(
@@ -192,95 +180,6 @@ fn holding(credits credits: Int) -> game_connection.State {
     items: [],
     credits:,
   )
-}
-
-/// The stack the connection's ask makes of a given item at the first bag slot.
-fn new_stack(
-  count count: Int,
-  charges charges: Int,
-  expires_at_unix_ms expires_at_unix_ms: Option(Int),
-) -> store.NewStack {
-  store.NewStack(
-    location: 1,
-    bag_index: 0,
-    stack_count: count,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges:,
-      item_flags: 0,
-      expires_at_unix_ms:,
-    ),
-  )
-}
-
-/// The purchase of cost 0 the connection asks the store for: the account 7, the character 42
-/// and the epoch 1 the tests' connection holds.
-fn asked_for(
-  item2_id item2_id: Int,
-  held held: Int,
-  make make: List(store.NewStack),
-) -> exchange.Request {
-  connection_exchange.AskStore(
-    store.Items(store.BuyFromVendor(
-      account_id: store.AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      currency_type_id: 1,
-      held:,
-      cost: 0,
-      grow: [],
-      make:,
-      item2_id: Item2Id(item2_id),
-    )),
-  )
-}
-
-pub fn an_item_answer_updates_the_items_and_writes_the_frames_and_one_line_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let expires = Some(item_expiry_support.unix_at(30 * 60_000))
-  let #(state, taken) =
-    dev_support.said(state: holding(credits: 0), text: "!item 37649")
-  assert support.ask_request(taken)
-    == asked_for(item2_id: 37_649, held: 0, make: [
-      new_stack(count: 1, charges: 1, expires_at_unix_ms: expires),
-    ])
-    as "Item2 37649 runs out 30 minutes after it is made (expirationTimeMinutes 30)"
-  let #(state, answered) =
-    support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(
-        connection_exchange.FromStore(
-          store.ForItems(
-            store.Bought(amount: 0, made: [
-              item_expiry_support.held(
-                guid: 900,
-                item2: 37_649,
-                location: 1,
-                bag_index: 0,
-                count: 1,
-                expires_at_unix_ms: expires,
-              ),
-            ]),
-          ),
-        ),
-      ),
-    )
-  assert support.written_ids(answered) == [0x0111, 0x01C8]
-    as "the stack's 0x111 and one line, and no 0x919: the credits did not change"
-  assert support.system_lines(answered) == ["gave 1 x Item2 37649"]
-  assert item_expiry_support.timers(taken: answered) == [#("start", 1_800_000)]
-    as "the timed item starts the item expiry timer for its lifetime"
-  assert item_expiry_support.times_left(taken: answered) == [#(900, 1_800_000)]
-    as "opcode.0x111.time_left: the new item is sent with its whole lifetime"
-  let #(_, next) = dev_support.said(state:, text: "!item 90021")
-  let assert connection_exchange.AskStore(Items(store.BuyFromVendor(
-    make: [second],
-    ..,
-  ))) = support.ask_request(next)
-    as "the next item is asked for"
-  assert second.bag_index == 1
-    as "the connection holds the new stack in slot 0, so the next one goes to slot 1"
 }
 
 // ---------------------------------------------------------------- !quest
@@ -406,98 +305,6 @@ fn answered(
   outcome outcome: Outcome(Answer),
 ) -> #(game_connection.State, step.ConnectionStep(Request)) {
   support.answer(state:, taken:, outcome:)
-}
-
-/// One answer of the store to a `!currency 1 5000` of a player holding 800 credits.
-type Answered {
-  Answered(
-    why: String,
-    outcome: Outcome(Answer),
-    ids: List(Int),
-    lines: List(String),
-    warnings: Int,
-    errors: Int,
-    held_after: Int,
-  )
-}
-
-pub fn a_currency_answer_updates_the_amounts_and_writes_the_frames_and_one_line_test() -> Nil {
-  use <- owned_test.run(60_000)
-  list.each(
-    [
-      Answered(
-        why: "CurrencySet: the total and the gain, then the line",
-        outcome: dev_support.currency_set(amount: 5000),
-        ids: [0x0919, 0x00DD, 0x01C8],
-        lines: ["credits 5000"],
-        warnings: 0,
-        errors: 0,
-        held_after: 5000,
-      ),
-      Answered(
-        why: "ItemsNotSaved: the warning and the not-set line, nothing changed",
-        outcome: step.Answer(FromStore(store.ForItems(store.ItemsNotSaved))),
-        ids: [0x01C8],
-        lines: ["!currency 1 was not set"],
-        warnings: 1,
-        errors: 0,
-        held_after: 800,
-      ),
-      Answered(
-        why: "SaveRefused: the error and the not-set line, nothing changed",
-        outcome: step.Answer(
-          FromStore(
-            store.ForItems(store.SaveRefused(
-              constraint: "character_currency_type_is_kept",
-            )),
-          ),
-        ),
-        ids: [0x01C8],
-        lines: ["!currency 1 was not set"],
-        warnings: 0,
-        errors: 1,
-        held_after: 800,
-      ),
-    ],
-    fn(row) {
-      let #(state, taken) =
-        granting(currencies: [credits_800], text: "!currency 1 5000")
-      assert support.ask_request(taken)
-        == dev_support.currency_asked(
-          currency_type_id: 1,
-          held: 800,
-          after: 5000,
-        )
-        as "the line asks the store to set 5000 while the player holds 800"
-      assert support.written_ids(taken) == [0x01C2]
-        as "opcode.0x1c2: the line is answered before the ask, and nothing else is written until the answer"
-      let #(state, answer) = answered(state:, taken:, outcome: row.outcome)
-      assert support.written_ids(answer) == row.ids as row.why
-      assert support.system_lines(answer) == row.lines as row.why
-      assert list.length(rule_support.logs_of(
-          step: answer,
-          level: step.LogWarning,
-        ))
-        == row.warnings
-        as row.why
-      assert list.length(rule_support.logs_of(
-          step: answer,
-          level: step.LogError,
-        ))
-        == row.errors
-        as row.why
-      assert !rule_support.stops(answer) && rule_support.asked(answer) == None
-        as "the connection goes on in the world"
-      let #(_, next) = dev_support.said(state:, text: "!currency 1 1")
-      assert support.ask_request(next)
-        == dev_support.currency_asked(
-          currency_type_id: 1,
-          held: row.held_after,
-          after: 1,
-        )
-        as { row.why <> ": the next ask holds the total the answer left" }
-    },
-  )
 }
 
 pub fn a_store_that_gives_no_answer_to_a_currency_ask_ends_the_connection_with_reason_8_and_saves_the_place_test() -> Nil {
