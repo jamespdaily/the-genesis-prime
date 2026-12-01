@@ -282,3 +282,86 @@ pub fn a_deploy_that_fails_to_come_up_puts_back_the_last_good_revision_with_the_
   assert string.contains(installed, "/migrate/moved/apply_migrations.sh")
     as "the installed updater is the commit's"
 }
+
+pub fn a_commit_that_merged_during_the_re_exec_is_asked_at_the_next_run_with_its_own_scripts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use scene <- support.with_scene
+  update.prepare(scene:, installed_edits: [], server: update.ComesUp)
+  let later =
+    update.push_commit(
+      scene:,
+      files: update.commit_files(folder: scripts, edits: [
+        update.moved_entrypoint,
+      ]),
+    )
+  let first =
+    update.push_commit(
+      scene:,
+      files: update.commit_files(folder: scripts, edits: [
+        update.moving_main_to(later),
+      ]),
+    )
+  let ran = update.run_update(scene)
+  let story = update.story(scene, ran)
+  assert ran.status == 0 as story
+  assert update.called(scene:, text: "genesis-play:" <> first)
+    as { "the commit whose scripts ran is deployed: " <> story }
+  assert !update.called(scene:, text: "genesis-play:" <> later)
+    as { "the commit that merged after is left to the next run: " <> story }
+}
+
+pub fn an_image_is_started_by_the_launcher_of_its_own_commit_not_the_installed_scripts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rows = [
+    #("an address change while a newer commit's check is unfinished", False),
+    #("the put-back after a deploy that did not come up", True),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, deploy_fails) = row
+    use scene <- support.with_scene
+    let server = case deploy_fails {
+      True -> update.DoesNotComeUp
+      False -> update.ComesUp
+    }
+    update.prepare(scene:, installed_edits: [], server:)
+    let running =
+      update.push_commit(
+        scene:,
+        files: update.launcher_marked(
+          update.commit_files(folder: scripts, edits: []),
+          "running",
+        ),
+      )
+    support.plant_container(
+      scene:,
+      name: support.server_container,
+      status: case deploy_fails {
+        True -> "exited 1 0"
+        False -> "running 0 0"
+      },
+      labels: running <> " 192.0.2.99 true",
+    )
+    support.plant_home_file(
+      scene:,
+      name: "play-service/good",
+      text: running <> "\n",
+    )
+    case deploy_fails {
+      True -> Nil
+      False -> update.plant_checks(scene:, exit: 0, output: "in_progress:\n")
+    }
+    update.push_commit(
+      scene:,
+      files: update.launcher_marked(
+        update.commit_files(folder: scripts, edits: [update.moved_entrypoint]),
+        "newer",
+      ),
+    )
+    let ran = update.run_update(scene)
+    let story = update.story(scene, ran)
+    assert update.called(scene:, text: "launcher=running")
+      as {
+        name <> ": the running commit's launcher started its image: " <> story
+      }
+  })
+}

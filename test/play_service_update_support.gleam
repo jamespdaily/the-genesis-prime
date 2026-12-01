@@ -78,6 +78,43 @@ pub fn counting_its_runs(text: String) -> String {
   )
 }
 
+/// The script that, when it runs, moves the remote's `main` to `commit`: a
+/// commit that merged between two reads of the remote.
+pub fn moving_main_to(commit: String) -> Edit {
+  fn(text) {
+    replace_once(
+      text,
+      "\nmain_commit=\nif ",
+      "\ngit -C \"$remote\" update-ref refs/heads/main "
+        <> commit
+        <> "\nmain_commit=\nif ",
+    )
+  }
+}
+
+/// The files with the launcher's server start marked `launcher=TAG`: a
+/// launcher that differs from another commit's.
+pub fn launcher_marked(
+  files: List(#(String, String)),
+  tag: String,
+) -> List(#(String, String)) {
+  list.map(files, fn(file) {
+    case string.ends_with(file.0, "/lib.sh") {
+      True -> #(
+        file.0,
+        replace_once(
+          file.1,
+          "--label \"genesis.revision=$revision\"",
+          "--label launcher="
+            <> tag
+            <> " --label \"genesis.revision=$revision\"",
+        ),
+      )
+      False -> file
+    }
+  })
+}
+
 /// The script with a syntax error at its end.
 pub fn broken(text: String) -> String {
   text <> "\nif then\n"
