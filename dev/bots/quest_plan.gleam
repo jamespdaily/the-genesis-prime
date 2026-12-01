@@ -1,15 +1,77 @@
-//// The tutorial bot's next action, decided from the client's tables and a log of what
-//// the server told. (Stub: the planner is not written yet.)
+//// The tutorial bot's next action: a pure rule over the client's tables, the server's
+//// choice tables and a log of what the server told, one unit of work at a time.
+////
+//// ```
+//// frames ─ hear ─▶ Log (quests in the order told, state, progress, departure heard)
+//// Log, Sources ─ next ─▶ Action ─ the bot's helper ─▶ frames ─ hear ─▶ judge ─▶ next
+//// ```
+////
+//// - **Order of `next`.** The departure heard ends the run, before any quest action
+////   (a quest Achieved after the landing is not turned in). Then the first quest in the
+////   log that is Accepted (its first open slot) or Achieved (a turn-in), in the order told.
+////   With none open, a log that is empty or ends in a Completed quest waits for the
+////   server's grant, up to `awaiting_reads` further reads, then takes a candidate.
+//// - **Slots.** A slot is open when it is not optional (flag 0x20, `0x1405fbc40`),
+////   reachable (`0x140553790`) and its progress is short of what it needs (`0x140551840`,
+////   `0x1406113b0`); a checklist counts set bits. A kill, a visit, a talk or a press
+////   is asked one at a time, so the caller stops at a credited boundary.
+//// - **Candidates** are Quest2 rows of the log's faction (`questPlayerFactionEnum`, from the
+////   first quest told) that are not in the log and name at least one `preq_quest` and
+////   only completed ones; the lowest `preq_level`, then the lowest id, is taken. That
+////   order is the server's choice. Its giver is read from Creature2 `questIdGiven`.
+//// - **Projectors and terminals.** A use or zone slot that a `projector_landing` row names
+////   is a `Project`; a terminal is the one in the objective's TargetGroup whose landing
+////   (`departures.landing`) is the quest's `WorldLocation2IdReceiver`: this bot's choice.
+//// - **The judgement** of an action reads the folded log only: the slot it was for gained
+////   progress or its quest changed state, the departure came, or the awaited state or grant
+////   came. A duplicate or another quest's update is no change; an unchanged action is read
+////   again `awaiting_reads` times, then is exhausted.
+////
+//// Gaps: a slot kind with no action (`UnhandledObjective`), a quest with no giver or a
+//// departure with no terminal is a `Stop`; the spawns a creature stands at are the bot's
+//// to check.
 
+import bots/bot_frames
+import genesis_prime/character/quest/place_objective
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/message/enter_world
+import genesis_prime/data/message/quest_objective_progress
+import genesis_prime/data/message/quest_state
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id, WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/player/departures
+import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/activate
 import genesis_prime/unit/movement/projector
-import gleam/option.{type Option, None}
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/order
+import gleam/result
+
+/// The Quest2 flag of a quest that is mentioned before it is accepted (`needs_mention_flag`
+/// of the server's quest rule).
+const mention_flag = 0x400
 
 /// What the planner reads besides the log: the client's tables, the projectors' landings
-/// and the creature kinds the server chose.
+/// and the creature kinds the server chose (turrets are the kinds with a guard).
 pub type Sources {
   Sources(
     tables: table_store.Tables,
@@ -26,107 +88,779 @@ pub type QuestState {
   OtherState(state: Int)
 }
 
-/// What the bot has heard of its quests.
+/// What the bot has heard of its quests: each quest in the order it was told, with its
+/// state and the stored progress of its slots; the reads heard since the last action was
+/// sent; and whether the departure was sent and its arrival heard.
 pub opaque type Log {
-  Log
+  Log(
+    quests: List(Held),
+    reads_since_sent: Int,
+    departure_sent: Bool,
+    departed: Bool,
+  )
 }
 
-/// What the bot waits for.
+type Held {
+  Held(quest_id: Int, state: QuestState, progress: Dict(Int, Int))
+}
+
+/// What a wait is for.
 pub type Awaiting {
+  /// A quest the server grants.
   Grant
+  /// The next state of this quest.
   StateOf(quest_id: Int)
 }
 
 /// Why the plan ends in a stop.
 pub type Reason {
+  /// A quest the log would take next has no creature that gives it.
   NoGiver(quest_id: Int)
+  /// A slot's objective is of a type with no action (`type_number` is the row's type).
   UnhandledObjective(quest_id: Int, slot: Int, type_number: Int)
+  /// The client's tables hold no row of this quest, or one of its objectives.
   UnknownQuest(quest_id: Int)
+  /// No terminal of the departure's group lands where the quest's receiver is.
   NoTerminal(quest_id: Int)
+  /// Nothing is open, nothing was granted and no quest is eligible.
   NoNextQuest
 }
 
-/// One unit of work.
+/// One unit of work. Each names its quest and, where it works on a slot, the slot.
 pub type Action {
+  /// Talk to a giver (mentioning first when the quest needs it) and accept.
   Accept(quest_id: Int, givers: List(Int), mention: Bool)
+  /// Move to a place.
   Visit(quest_id: Int, slot: Int, place: Place)
+  /// Talk to one unit of these creatures.
   Talk(quest_id: Int, slot: Int, creatures: List(Int))
+  /// Use one unit of the creature, which has no activate spell.
   UseUnit(quest_id: Int, slot: Int, creature: Int)
+  /// Press the creature's activate spell and wait its cast time.
   Press(quest_id: Int, slot: Int, creature: Int, cast_ms: Int)
+  /// Press a projector and arrive at its landing.
   Project(quest_id: Int, slot: Int, creature: Int, place: Place, cast_ms: Int)
+  /// Kill one unit of these creatures.
   Slay(quest_id: Int, slot: Int, creatures: List(Int))
+  /// Break the charge of one turret and destroy it; `kind` is its loaded record.
   DestroyTurret(
     quest_id: Int,
     slot: Int,
     creature: Int,
     kind: creature_kind.Kind,
   )
+  /// Use the terminal and answer yes to its window of the spell base.
   Depart(quest_id: Int, slot: Int, terminal: Int, window_base: Int)
+  /// Turn the quest in at one of its receivers.
   TurnIn(quest_id: Int, receivers: List(Int))
+  /// Read again for what the server has yet to tell.
   AwaitUpdate(awaiting: Awaiting)
+  /// The run is over: the departure arrived.
   Finished
+  /// The run cannot go on.
   Stop(reason: Reason)
 }
 
-/// How an action went.
+/// How an action went, from the log before and after it.
 pub type Judgement {
+  /// The change it was for came.
   Brought
+  /// None yet, and the bound is not reached: read again.
   ReadAgain
+  /// None after `awaiting_reads` further reads.
   Exhausted
 }
 
-/// The further reads an action that brought no relevant change is given.
+/// The reads after the first one that an action with no relevant change is given.
 pub const awaiting_reads = 3
 
 /// The log of a bot that has heard nothing.
 pub fn new() -> Log {
-  Log
+  Log(quests: [], reads_since_sent: 0, departure_sent: False, departed: False)
 }
 
-/// The log after these frames.
-pub fn hear(log log: Log, frames _frames: List(Frame)) -> Log {
-  log
+/// The log after one read of these frames: a 0x35C sets its quest's state, a 0x361 a slot's
+/// stored progress (of a quest told), and a 0xAD after a `Depart` was sent is the
+/// departure's arrival.
+pub fn hear(log log: Log, frames frames: List(Frame)) -> Log {
+  let log = list.fold(frames, log, hear_frame)
+  Log(..log, reads_since_sent: log.reads_since_sent + 1)
 }
 
-/// The log after the bot sent the action.
-pub fn sent(log log: Log, action _action: Action) -> Log {
-  log
+fn hear_frame(log log: Log, frame frame: Frame) -> Log {
+  case frame.message_id {
+    id if id == quest_state.message_id ->
+      list.fold(
+        bot_frames.decoded([frame], id, quest_state.decode),
+        log,
+        fn(log, told) {
+          told_state(
+            log:,
+            quest_id: told.quest_id,
+            state: state_of_number(told.state),
+          )
+        },
+      )
+    id if id == quest_objective_progress.message_id ->
+      list.fold(
+        bot_frames.decoded([frame], id, quest_objective_progress.decode),
+        log,
+        fn(log, told) {
+          told_progress(
+            log:,
+            quest_id: told.quest_id,
+            slot: told.objective_index,
+            progress: told.progress,
+          )
+        },
+      )
+    id if id == enter_world.message_id ->
+      Log(..log, departed: log.departed || log.departure_sent)
+    _ -> log
+  }
+}
+
+fn state_of_number(state state: Int) -> QuestState {
+  case state {
+    1 -> Accepted
+    2 -> Achieved
+    3 -> Completed
+    other -> OtherState(state: other)
+  }
+}
+
+/// A quest told in a state: set in its place when held, else added last.
+fn told_state(
+  log log: Log,
+  quest_id quest_id: Int,
+  state state: QuestState,
+) -> Log {
+  case list.any(log.quests, fn(held) { held.quest_id == quest_id }) {
+    True ->
+      Log(
+        ..log,
+        quests: list.map(log.quests, fn(held) {
+          case held.quest_id == quest_id {
+            True -> Held(..held, state:)
+            False -> held
+          }
+        }),
+      )
+    False ->
+      Log(
+        ..log,
+        quests: list.append(log.quests, [
+          Held(quest_id:, state:, progress: dict.new()),
+        ]),
+      )
+  }
+}
+
+/// A slot's progress told: kept for a quest the log holds, and ignored for another.
+fn told_progress(
+  log log: Log,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  progress progress: Int,
+) -> Log {
+  Log(
+    ..log,
+    quests: list.map(log.quests, fn(held) {
+      case held.quest_id == quest_id {
+        True ->
+          Held(..held, progress: dict.insert(held.progress, slot, progress))
+        False -> held
+      }
+    }),
+  )
+}
+
+/// The log after the bot sent the action: the reads counted since then start again, and a
+/// `Depart` makes the next 0xAD the departure's.
+pub fn sent(log log: Log, action action: Action) -> Log {
+  Log(
+    ..log,
+    reads_since_sent: 0,
+    departure_sent: log.departure_sent || is_departure(action:),
+  )
+}
+
+fn is_departure(action action: Action) -> Bool {
+  case action {
+    Depart(..) -> True
+    Accept(..)
+    | Visit(..)
+    | Talk(..)
+    | UseUnit(..)
+    | Press(..)
+    | Project(..)
+    | Slay(..)
+    | DestroyTurret(..)
+    | TurnIn(..)
+    | AwaitUpdate(..)
+    | Finished
+    | Stop(..) -> False
+  }
 }
 
 /// The quests of the log in the order they were told.
-pub fn quest_ids(log _log: Log) -> List(Int) {
-  []
+pub fn quest_ids(log log: Log) -> List(Int) {
+  list.map(log.quests, fn(held) { held.quest_id })
 }
 
-/// The state of the quest in the log.
-pub fn state_of(log _log: Log, quest_id _quest_id: Int) -> Option(QuestState) {
-  None
+/// The state of the quest in the log, none for a quest never told.
+pub fn state_of(log log: Log, quest_id quest_id: Int) -> Option(QuestState) {
+  list.find(log.quests, fn(held) { held.quest_id == quest_id })
+  |> result.map(fn(held) { held.state })
+  |> option.from_result
 }
 
 /// The stored progress of a quest's slot, 0 when none was told.
 pub fn progress_of(
-  log _log: Log,
-  quest_id _quest_id: Int,
-  slot _slot: Int,
+  log log: Log,
+  quest_id quest_id: Int,
+  slot slot: Int,
 ) -> Int {
-  0
+  list.find(log.quests, fn(held) { held.quest_id == quest_id })
+  |> result.try(fn(held) { dict.get(held.progress, slot) })
+  |> result.unwrap(or: 0)
 }
 
 /// Whether the arrival of the departure was heard.
-pub fn departed(log _log: Log) -> Bool {
-  False
+pub fn departed(log log: Log) -> Bool {
+  log.departed
 }
 
-/// The next action.
-pub fn next(sources _sources: Sources, log _log: Log) -> Action {
-  Stop(NoNextQuest)
+/// Whether the reads since the last action sent are past the bound.
+fn exhausted(log log: Log) -> Bool {
+  log.reads_since_sent > awaiting_reads
 }
 
-/// Whether the action brought the change it was for.
+/// The next action, in the order of the module's doc.
+pub fn next(sources sources: Sources, log log: Log) -> Action {
+  use <- bool.guard(when: log.departed, return: Finished)
+  case list.find_map(log.quests, fn(held) { open_quest(sources:, held:) }) {
+    Ok(action) -> action
+    Error(Nil) -> after_the_open_quests(sources:, log:)
+  }
+}
+
+/// The action for a quest that is Accepted or Achieved; none for another state.
+fn open_quest(
+  sources sources: Sources,
+  held held: Held,
+) -> Result(Action, Nil) {
+  case held.state {
+    Accepted -> Ok(work_on(sources:, held:))
+    Achieved -> Ok(finish(sources:, quest_id: held.quest_id))
+    Completed | OtherState(..) -> Error(Nil)
+  }
+}
+
+/// The action for the first open slot of an accepted quest, or the wait for its state
+/// when every required slot is credited.
+fn work_on(sources sources: Sources, held held: Held) -> Action {
+  case quest_row.quest_of(tables: sources.tables, id: held.quest_id) {
+    Error(..) -> Stop(UnknownQuest(quest_id: held.quest_id))
+    Ok(quest) -> {
+      let stored = fn(slot) { result.unwrap(dict.get(held.progress, slot), 0) }
+      let done = fn(slot) { slot_done(quest:, slot:, stored: stored(slot)) }
+      case
+        list.index_map(quest.objectives, fn(objective, slot) {
+          #(slot, objective)
+        })
+        |> list.find(fn(entry) {
+          let #(slot, objective) = entry
+          !is_optional(objective:)
+          && !done(slot)
+          && quest_row.reachable_when(quest:, index: slot, done:)
+        })
+      {
+        Ok(#(slot, objective)) ->
+          slot_action(
+            sources:,
+            quest_id: held.quest_id,
+            slot:,
+            objective:,
+            stored: stored(slot),
+          )
+        Error(Nil) -> AwaitUpdate(StateOf(quest_id: held.quest_id))
+      }
+    }
+  }
+}
+
+fn is_optional(objective objective: quest_row.Objective) -> Bool {
+  quest_row.has_flag(flags: objective.flags, flag: quest_row.optional_flag)
+}
+
+/// Whether the slot's stored progress is what it needs (`0x1406113b0`, `0x140551840`).
+fn slot_done(
+  quest quest: quest_row.Quest,
+  slot slot: Int,
+  stored stored: Int,
+) -> Bool {
+  case list.drop(quest.objectives, slot) {
+    [objective, ..] ->
+      quest_row.in_log_progress(objective:, stored:)
+      >= quest_row.needed(objective:)
+    [] -> False
+  }
+}
+
+/// The turn-in of an achieved quest at the creatures that receive it, or the wait for its
+/// completion when none does.
+fn finish(sources sources: Sources, quest_id quest_id: Int) -> Action {
+  let receivers =
+    list.filter(creature2.all(sources.tables), fn(row) {
+      list.contains(creature_quest.received_quest_ids(row), quest_id)
+    })
+    |> list.map(fn(row) { { creature2.id(row) }.value })
+  case receivers {
+    [] -> AwaitUpdate(StateOf(quest_id:))
+    [_, ..] -> TurnIn(quest_id:, receivers:)
+  }
+}
+
+/// With no quest open: wait for the grant when the log is empty or ends in a completed
+/// quest and the wait is not out, else take the next candidate.
+fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
+  let waiting = case list.last(log.quests) {
+    Error(Nil) -> True
+    Ok(last) -> last.state == Completed
+  }
+  use <- bool.guard(
+    when: waiting && !exhausted(log:),
+    return: AwaitUpdate(Grant),
+  )
+  case log.quests {
+    [] -> Stop(NoNextQuest)
+    [first, ..] ->
+      case quest2.get(tables: sources.tables, id: Quest2Id(first.quest_id)) {
+        Error(Nil) -> Stop(UnknownQuest(quest_id: first.quest_id))
+        Ok(row) ->
+          candidate(sources:, log:, faction_enum: row.quest_player_faction_enum)
+      }
+  }
+}
+
+/// The accept of the eligible quest with the lowest level, then id: a quest of the
+/// faction, not in the log, whose prerequisites are all completed quests.
+fn candidate(
+  sources sources: Sources,
+  log log: Log,
+  faction_enum faction_enum: Int,
+) -> Action {
+  let completed =
+    list.filter(log.quests, fn(held) { held.state == Completed })
+    |> list.map(fn(held) { held.quest_id })
+  let eligible =
+    list.filter(quest2.all(sources.tables), fn(row) {
+      let prerequisites =
+        list.filter(
+          [row.preq_quest0, row.preq_quest01, row.preq_quest02],
+          fn(quest_id) { quest_id != 0 },
+        )
+      row.quest_player_faction_enum == faction_enum
+      && !list.contains(quest_ids(log:), row.id)
+      && prerequisites != []
+      && list.all(prerequisites, list.contains(completed, _))
+    })
+    |> list.sort(fn(left, right) {
+      case int.compare(left.preq_level, right.preq_level) {
+        order.Eq -> int.compare(left.id, right.id)
+        other -> other
+      }
+    })
+  case eligible {
+    [] -> Stop(NoNextQuest)
+    [row, ..] ->
+      case unplayable(sources:, quest_id: row.id) {
+        Some(stop) -> stop
+        None ->
+          case givers_of(tables: sources.tables, quest_id: row.id) {
+            [] -> Stop(NoGiver(quest_id: row.id))
+            givers ->
+              Accept(
+                quest_id: row.id,
+                givers:,
+                mention: quest_row.has_flag(
+                  flags: row.flags,
+                  flag: mention_flag,
+                ),
+              )
+          }
+      }
+  }
+}
+
+/// The stop of the first required slot of the quest that has no action, none when each has.
+fn unplayable(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+) -> Option(Action) {
+  case quest_row.quest_of(tables: sources.tables, id: quest_id) {
+    Error(..) -> Some(Stop(UnknownQuest(quest_id:)))
+    Ok(quest) ->
+      list.index_map(quest.objectives, fn(objective, slot) {
+        #(slot, objective)
+      })
+      |> list.filter(fn(entry) { !is_optional(objective: entry.1) })
+      |> list.find_map(fn(entry) {
+        case
+          slot_action(
+            sources:,
+            quest_id:,
+            slot: entry.0,
+            objective: entry.1,
+            stored: 0,
+          )
+        {
+          Stop(..) as stop -> Ok(stop)
+          Accept(..)
+          | Visit(..)
+          | Talk(..)
+          | UseUnit(..)
+          | Press(..)
+          | Project(..)
+          | Slay(..)
+          | DestroyTurret(..)
+          | Depart(..)
+          | TurnIn(..)
+          | AwaitUpdate(..)
+          | Finished -> Error(Nil)
+        }
+      })
+      |> option.from_result
+  }
+}
+
+/// The creatures that give the quest (Creature2 `questIdGiven`), in id order.
+fn givers_of(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+) -> List(Int) {
+  list.filter(creature2.all(tables), fn(row) {
+    list.contains(creature_quest.given_quest_ids(row), quest_id)
+  })
+  |> list.map(fn(row) { { creature2.id(row) }.value })
+}
+
+/// The action of a slot by its objective's kind, or the stop that names a kind with none.
+fn slot_action(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective objective: quest_row.Objective,
+  stored stored: Int,
+) -> Action {
+  let tables = sources.tables
+  let unhandled =
+    Stop(UnhandledObjective(
+      quest_id:,
+      slot:,
+      type_number: type_number_of(tables:, objective_id: objective.objective_id),
+    ))
+  case objective.kind {
+    objective_kind.ReachPlace ->
+      first_marker(tables:, objective_id: objective.objective_id)
+      |> result.map(Visit(quest_id:, slot:, place: _))
+      |> result.unwrap(or: unhandled)
+    objective_kind.ChecklistUse(..) ->
+      uncounted_place(
+        tables:,
+        objective_id: objective.objective_id,
+        counted: quest_row.set_bits(of: stored),
+      )
+      |> result.map(Visit(quest_id:, slot:, place: _))
+      |> result.unwrap(or: unhandled)
+    objective_kind.UseCreature(creature2_id:) ->
+      case
+        projector.projector_for(
+          landings: sources.landings,
+          objective_id: objective.objective_id,
+        )
+      {
+        Ok(projection) -> project(tables:, quest_id:, slot:, projection:)
+        Error(Nil) ->
+          use_or_press(tables:, quest_id:, slot:, creature: creature2_id.value)
+      }
+    objective_kind.VisitZone(..) ->
+      case
+        projector.projector_for(
+          landings: sources.landings,
+          objective_id: objective.objective_id,
+        )
+      {
+        Ok(projection) -> project(tables:, quest_id:, slot:, projection:)
+        Error(Nil) -> unhandled
+      }
+    objective_kind.Scripted ->
+      case objective_link.creatures_linked(tables:, quest_id:, index: slot) {
+        [creature, ..] ->
+          use_or_press(tables:, quest_id:, slot:, creature: creature.value)
+        [] -> unhandled
+      }
+    objective_kind.TalkTo(creature2_id:) ->
+      Talk(quest_id:, slot:, creatures: [creature2_id.value])
+    objective_kind.ChecklistTalk(target_group_id:) ->
+      case
+        target_group.listed_creatures(tables:, group: target_group_id.value)
+      {
+        [] -> unhandled
+        creatures -> Talk(quest_id:, slot:, creatures:)
+      }
+    objective_kind.KillCreature(creature2_id:) ->
+      kill(
+        sources:,
+        quest_id:,
+        slot:,
+        creatures: [creature2_id.value],
+        unhandled:,
+      )
+    objective_kind.KillGroup(target_group_id:) ->
+      kill(
+        sources:,
+        quest_id:,
+        slot:,
+        creatures: target_group.listed_creatures(
+          tables:,
+          group: target_group_id.value,
+        ),
+        unhandled:,
+      )
+    objective_kind.UseGroup(target_group_id:) ->
+      departure(tables:, quest_id:, slot:, group: target_group_id.value)
+    objective_kind.Unconditional
+    | objective_kind.CollectItem(..)
+    | objective_kind.ServerChecklist
+    | objective_kind.CastSpell(..)
+    | objective_kind.KillByCluster(..)
+    | objective_kind.FinishQuest(..)
+    | objective_kind.ChecklistActivate(..)
+    | objective_kind.Placeholder
+    | objective_kind.CollectVirtualItem(..)
+    | objective_kind.CraftItem(..)
+    | objective_kind.KillByDifficulty(..)
+    | objective_kind.Unread(..) -> unhandled
+  }
+}
+
+/// The QuestObjective row's type number, 0 for a row the tables lack.
+fn type_number_of(
+  tables tables: table_store.Tables,
+  objective_id objective_id: Int,
+) -> Int {
+  quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
+  |> result.map(fn(row) { row.type_ })
+  |> result.unwrap(or: 0)
+}
+
+/// The place of the first marker the objective names that the server can place a unit at.
+fn first_marker(
+  tables tables: table_store.Tables,
+  objective_id objective_id: Int,
+) -> Result(Place, Nil) {
+  use row <- result.try(quest_objective.get(
+    tables:,
+    id: QuestObjectiveId(objective_id),
+  ))
+  place_objective.markers(tables:, objective: row)
+  |> list.find_map(fn(location) { start_place.of_row(row: location) })
+}
+
+/// The place of a checklist objective after the ones counted, in the order of its
+/// QuestDirection's entries: the bot visits them in that order, a bit each.
+fn uncounted_place(
+  tables tables: table_store.Tables,
+  objective_id objective_id: Int,
+  counted counted: Int,
+) -> Result(Place, Nil) {
+  use row <- result.try(quest_objective.get(
+    tables:,
+    id: QuestObjectiveId(objective_id),
+  ))
+  place_objective.places(tables:, objective: row)
+  |> list.drop(counted)
+  |> list.first
+  |> result.try(fn(location) { start_place.of_row(row: location) })
+}
+
+/// The press of a creature that has an activate spell, else the use of its unit.
+fn use_or_press(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  creature creature: Int,
+) -> Action {
+  case activation_cast_ms(tables:, creature:) {
+    Ok(cast_ms) -> Press(quest_id:, slot:, creature:, cast_ms:)
+    Error(Nil) -> UseUnit(quest_id:, slot:, creature:)
+  }
+}
+
+/// The cast time of the creature's activate cast: its own `activateSpellCastTime` when not
+/// 0, else the spell's `castTime` (`0x1407a1680`, `0x14054e340`); none for a creature with no
+/// activate spell.
+fn activation_cast_ms(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(Int, Nil) {
+  use row <- result.try(creature2.get(tables:, id: Creature2Id(creature)))
+  let activation = activate.creature_of(row:)
+  use column <- result.try(
+    list.find(activation.columns, fn(column) { column.spell4_id != 0 }),
+  )
+  case
+    activate.cast_time_for(creature: activation, spell4_id: column.spell4_id)
+  {
+    0 ->
+      spell4.get(tables:, id: Spell4Id(column.spell4_id))
+      |> result.map(fn(spell) { spell.cast_time })
+    cast_ms -> Ok(cast_ms)
+  }
+}
+
+/// The press of a projector the objective names, to its landing.
+fn project(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  projection projection: projector.Projection,
+) -> Action {
+  let cast_ms =
+    activation_cast_ms(tables:, creature: projection.creature_id)
+    |> result.unwrap(or: 0)
+  Project(
+    quest_id:,
+    slot:,
+    creature: projection.creature_id,
+    place: projection.place,
+    cast_ms:,
+  )
+}
+
+/// A kill of one unit of the creatures: a turret fight for the first that has a guard
+/// among the kinds, else a plain kill; the stop when no creature is named.
+fn kill(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  creatures creatures: List(Int),
+  unhandled unhandled: Action,
+) -> Action {
+  let guarded =
+    list.find_map(creatures, fn(creature) {
+      let kind =
+        creature_kind.kind_of(kinds: sources.kinds, creature2_id: creature)
+      case kind.guard {
+        Some(..) -> Ok(#(creature, kind))
+        None -> Error(Nil)
+      }
+    })
+  case guarded, creatures {
+    Ok(#(creature, kind)), _ ->
+      DestroyTurret(quest_id:, slot:, creature:, kind:)
+    Error(Nil), [] -> unhandled
+    Error(Nil), [_, ..] -> Slay(quest_id:, slot:, creatures:)
+  }
+}
+
+/// The use of the terminal of the group whose landing is where the quest's receiver is (this
+/// bot's choice of terminal; `departures` knows each terminal's landing), with the base of
+/// the spell its window opens for.
+fn departure(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  group group: Int,
+) -> Action {
+  let found = {
+    use log <- result.try(
+      quest_log.from_rows(rows: [store.CompletedRow(quest_id:, at: 0)], tables:)
+      |> result.replace_error(Nil),
+    )
+    let view = quest_log.view(log:)
+    use quest <- result.try(quest2.get(tables:, id: Quest2Id(quest_id)))
+    use location <- result.try(world_location2.get(
+      tables:,
+      id: WorldLocation2Id(quest.world_location2_id_receiver),
+    ))
+    use receiver <- result.try(start_place.of_row(row: location))
+    use terminal <- result.try(
+      list.find(target_group.listed_creatures(tables:, group:), fn(creature) {
+        departures.landing(
+          tables:,
+          quests: view,
+          creature_id: Creature2Id(creature),
+        )
+        == Ok(receiver)
+      }),
+    )
+    use window_base <- result.map(window_base(tables:, terminal:))
+    Depart(quest_id:, slot:, terminal:, window_base:)
+  }
+  result.unwrap(found, or: Stop(NoTerminal(quest_id:)))
+}
+
+/// The base of the spell the creature's activate window opens for (Spell4
+/// `spell4BaseIdBaseSpell` of its activate spell).
+fn window_base(
+  tables tables: table_store.Tables,
+  terminal terminal: Int,
+) -> Result(Int, Nil) {
+  use row <- result.try(creature2.get(tables:, id: Creature2Id(terminal)))
+  use column <- result.try(
+    list.find(activate.creature_of(row:).columns, fn(column) {
+      column.spell4_id != 0
+    }),
+  )
+  spell4.get(tables:, id: Spell4Id(column.spell4_id))
+  |> result.map(fn(spell) { spell.spell4_base_id_base_spell })
+}
+
+/// Whether the action brought the change it was for, from the log before it and after
+/// the read that followed: the slot it worked on gained progress or its quest changed
+/// state; the quest told its next state; the departure came; or the grant came. A
+/// duplicate 0x361 or another quest's news is none. Without it the action is read
+/// again until `awaiting_reads` further reads have passed, then it is exhausted.
 pub fn judge(
-  action _action: Action,
-  before _before: Log,
-  after _after: Log,
+  action action: Action,
+  before before: Log,
+  after after: Log,
 ) -> Judgement {
-  ReadAgain
+  use <- bool.guard(when: brought(action:, before:, after:), return: Brought)
+  case exhausted(log: after) {
+    True -> Exhausted
+    False -> ReadAgain
+  }
+}
+
+fn brought(
+  action action: Action,
+  before before: Log,
+  after after: Log,
+) -> Bool {
+  let state_changed = fn(quest_id) {
+    state_of(log: before, quest_id:) != state_of(log: after, quest_id:)
+  }
+  let progressed = fn(quest_id, slot) {
+    progress_of(log: after, quest_id:, slot:)
+    > progress_of(log: before, quest_id:, slot:)
+    || state_changed(quest_id)
+  }
+  case action {
+    Visit(quest_id:, slot:, ..)
+    | Talk(quest_id:, slot:, ..)
+    | UseUnit(quest_id:, slot:, ..)
+    | Press(quest_id:, slot:, ..)
+    | Project(quest_id:, slot:, ..)
+    | Slay(quest_id:, slot:, ..)
+    | DestroyTurret(quest_id:, slot:, ..) -> progressed(quest_id, slot)
+    Accept(quest_id:, ..) | TurnIn(quest_id:, ..) -> state_changed(quest_id)
+    AwaitUpdate(StateOf(quest_id:)) -> state_changed(quest_id)
+    AwaitUpdate(Grant) -> list.length(after.quests) > list.length(before.quests)
+    Depart(..) -> after.departed
+    Finished | Stop(..) -> True
+  }
 }

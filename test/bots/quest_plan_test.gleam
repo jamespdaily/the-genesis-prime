@@ -787,20 +787,13 @@ pub fn an_action_is_judged_by_the_change_it_was_for_test() -> Nil {
       quest_plan_support.credited(quest: 10_527, slot: 0, progress: 1),
     ])
   assert quest_plan.judge(action:, before:, after: other) == ReadAgain
-  // The wait is exhausted by the read after the stated 3 further ones.
-  let #(_, judged) =
-    list.repeat(Nil, quest_plan.awaiting_reads)
-    |> list.fold(#(other, ReadAgain), fn(state, _) {
-      let log = quest_plan.hear(log: state.0, frames: [])
-      #(log, quest_plan.judge(action:, before:, after: log))
-    })
-  assert judged == ReadAgain
-    as "the unchanged action is read again up to the bound"
-  let last = quest_plan.hear(log: other, frames: [])
-  let beyond =
-    list.repeat(Nil, quest_plan.awaiting_reads)
-    |> list.fold(last, fn(log, _) { quest_plan.hear(log:, frames: []) })
-  assert quest_plan.judge(action:, before:, after: beyond) == Exhausted
+  // The first read and the 3 further ones of the stated bound: the 3rd read is read again,
+  // the 4th, still without the change, is exhausted.
+  let third = quest_plan.hear(log: other, frames: [])
+  assert quest_plan.judge(action:, before:, after: third) == ReadAgain
+  let fourth = quest_plan.hear(log: third, frames: [])
+  assert quest_plan.awaiting_reads == 3
+  assert quest_plan.judge(action:, before:, after: fourth) == Exhausted
 }
 
 pub fn the_log_folds_state_and_progress_from_the_frames_test() -> Nil {

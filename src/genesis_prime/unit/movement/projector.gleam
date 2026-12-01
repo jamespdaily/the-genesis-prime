@@ -19,6 +19,8 @@
 ////   Exile, 1 Dominion), the objective that asks for the use and the WorldLocation2 row of
 ////   the landing. The objective ties the landing to the client's own text: a type 12 (use)
 ////   of the creature, or a type 17 (zone) of a zone the landing lies in or under.
+//// - **The objective index** (`projector_for`) answers the other way round: the projector,
+////   faction and landing of an objective, for a reader that starts from a quest's slot.
 //// - **The gate is the projector's own prerequisite** (`objective_link.of`), as for every
 ////   creature with an activation: only an open link moves the player. The same link is
 ////   read at the press and again at the go. No tutorial quest can be abandoned in between
@@ -76,9 +78,13 @@ pub type Row {
   )
 }
 
-/// The landing of each projector for each faction enum.
+/// The landing of each projector for each faction enum, and the projector each objective
+/// asks for.
 pub opaque type Landings {
-  Landings(by_projector: Dict(#(Int, Int), Place))
+  Landings(
+    by_projector: Dict(#(Int, Int), Place),
+    by_objective: Dict(Int, Projection),
+  )
 }
 
 /// Why a creature does not take the player.
@@ -98,10 +104,7 @@ pub fn select(
   let #(landings, refusals) =
     list.fold(rows, #([], []), fn(done, row) {
       case row_refusal(row:, tables:) {
-        Ok(place) -> #(
-          [#(#(row.creature_id, row.faction_enum), place), ..done.0],
-          done.1,
-        )
+        Ok(place) -> #([#(row, place), ..done.0], done.1)
         Error(broken) -> #(done.0, [
           refusal.Refusal(
             table:,
@@ -114,7 +117,26 @@ pub fn select(
     })
   case refusals {
     [_, ..] -> Error(list.reverse(refusals))
-    [] -> Ok(Landings(by_projector: dict.from_list(landings)))
+    [] ->
+      Ok(Landings(
+        by_projector: dict.from_list(
+          list.map(landings, fn(landed) {
+            #(#({ landed.0 }.creature_id, { landed.0 }.faction_enum), landed.1)
+          }),
+        ),
+        by_objective: dict.from_list(
+          list.map(landings, fn(landed) {
+            #(
+              { landed.0 }.objective_id,
+              Projection(
+                creature_id: { landed.0 }.creature_id,
+                faction_enum: { landed.0 }.faction_enum,
+                place: landed.1,
+              ),
+            )
+          }),
+        ),
+      ))
   }
 }
 
@@ -296,12 +318,13 @@ pub type Projection {
   Projection(creature_id: Int, faction_enum: Int, place: Place)
 }
 
-/// The projector the objective asks for and where it lands.
+/// The projector the objective asks for and where it lands: the row of the table whose
+/// objective it is (`Row.objective_id`).
 pub fn projector_for(
-  landings _landings: Landings,
-  objective_id _objective_id: Int,
+  landings landings: Landings,
+  objective_id objective_id: Int,
 ) -> Result(Projection, Nil) {
-  Error(Nil)
+  dict.get(landings.by_objective, objective_id)
 }
 
 /// The place the projector `creature_id` puts a player of the Faction2 `faction_id` at,
