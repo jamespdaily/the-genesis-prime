@@ -57,6 +57,8 @@ import genesis_prime/message/item_place
 import genesis_prime/message/item_split.{ItemSplit}
 import genesis_prime/message/player_health
 import genesis_prime/message/player_movement.{PlayerMovement}
+import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
+import genesis_prime/message/quest_state.{QuestState}
 import genesis_prime/message/unit_item_visuals_changed
 import genesis_prime/message/unit_properties_changed
 import genesis_prime/message/unit_stat_change
@@ -1128,6 +1130,284 @@ pub fn inventory_rows_7_test() -> Nil {
       }
     }
   })
+}
+
+// ---- objective_rows_2: what the character tells of a counted use ----
+
+/// One use of a creature as unit `unit_id` (checklist index `checklist_index`) told to the
+/// character: the state after it, and the 0x361 and 0x35c frames and the released units of its
+/// step.
+fn used_creature(
+  state state: State,
+  rules rules: Rules,
+  from from: unit_address.UnitAddress,
+  creature_id creature_id: Int,
+  unit_id unit_id: Int,
+  checklist_index checklist_index: Int,
+) -> #(State, #(List(#(Int, BitArray)), List(Int))) {
+  let target =
+    target_group.Unit(
+      creature_id: Creature2Id(creature_id),
+      faction_id: id.Faction2Id(0),
+      unit_race_id: id.UnitRaceId(0),
+    )
+  let #(after, outs) =
+    driver.steps(state:, rules:, messages: [
+      character_message.Event(
+        from:,
+        facts: facts_support.none(),
+        event: character_message.Counted(event: objective_event.Used(
+          target:,
+          checklist_index:,
+          unit: quest_support.unit_ref(unit_id:),
+          by_item: False,
+        )),
+      ),
+    ])
+  #(
+    after,
+    #(
+      list.filter_map(link_frames(outs), fn(frame) {
+        case frame.message_id == 0x0361 || frame.message_id == 0x035C {
+          True -> Ok(#(frame.message_id, frame.body))
+          False -> Error(Nil)
+        }
+      }),
+      list.filter_map(outs, fn(out) {
+        case out {
+          ToUnit(unit_message.Release(unit_id:, ..)) -> Ok(unit_id)
+          _ -> Error(Nil)
+        }
+      }),
+    ),
+  )
+}
+
+/// The uses in order, each as `#(creature, unit, checklist index)`, and what the character tells
+/// for each: its (frames, released units).
+fn uses_told(
+  rows rows: List(store.QuestRow),
+  reusing reusing: List(Int),
+  uses uses: List(#(Int, Int, Int)),
+) -> List(#(List(#(Int, BitArray)), List(Int))) {
+  let #(entered, rules) = driver.a_player_with(quests: rows)
+  let rules =
+    character_rule.Rules(
+      ..rules,
+      quests: character_rule.QuestRules(
+        ..rules.quests,
+        reused_unit_objectives: set.from_list(reusing),
+      ),
+    )
+  let #(_, told) =
+    list.fold(uses, #(entered.character, []), fn(so_far, pressed) {
+      let #(state, told) = so_far
+      let #(creature_id, unit_id, checklist_index) = pressed
+      let #(state, one) =
+        used_creature(
+          state:,
+          rules:,
+          from: entered.unit.address,
+          creature_id:,
+          unit_id:,
+          checklist_index:,
+        )
+      #(state, list.append(told, [one]))
+    })
+  told
+}
+
+fn progress_of(
+  quest quest_id: Int,
+  index objective_index: Int,
+  count progress: Int,
+) -> #(Int, BitArray) {
+  let assert Ok(body) =
+    quest_objective_progress.encode(QuestObjectiveProgress(
+      quest_id:,
+      objective_index:,
+      progress:,
+    ))
+  #(0x0361, body)
+}
+
+fn state_of(quest quest_id: Int, state state: Int) -> #(Int, BitArray) {
+  let assert Ok(body) =
+    quest_state.encode(QuestState(quest_id:, state:, objective_id: 0))
+  #(0x035C, body)
+}
+
+/// A use the character counts is told as the objective's 0x361, and the unit it used is
+/// released when the objective counts a unit once (`QuestObjective.type.12`, `type.32.sources`:
+/// the client keeps no record of a unit it used, so the once and the release are the server's
+/// choice); a second use of the same unit credits and releases nothing; an objective in the
+/// server's reuse set counts the same unit again and releases nothing, as a station used over and
+/// over (QuestObjective 8093, 16373, 16557 and 6692: one spawn each, for a count above it); a
+/// use that sets a checklist bit (type 28, `0x1405517a0`) is told as the mask; a TargetGroup
+/// objective (type 23) counts a unit once and releases it (`objective.counts`). The scenes are quests 3480
+/// (objective 4470: type 12, Creature2 11070, count 3), 3741 (4813: type 32, Creature2 12919,
+/// count 6), 10527 (21324: type 12, Creature2 73419 once 21321 and 21322 are done), 5261 (7647:
+/// type 28 on Creature2 35249) and 9122 (16479: type 23, captives 52900 to 52905, count 9) and 6723 (10383: type 23 on TargetGroup 3568,
+/// Creature2 30826 and 30827, count 15).
+pub fn objective_rows_2_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let survivors = fn(uses, reusing) {
+    uses_told(
+      rows: [quest_support.accepted(quest_id: 3480, progress: [0, 0])],
+      reusing:,
+      uses: list.map(uses, fn(one: #(Int, Int)) { #(11_070, one.0, one.1) }),
+    )
+  }
+  let crates = fn(uses) {
+    uses_told(
+      rows: [quest_support.untouched(quest_id: 3741)],
+      reusing: [],
+      uses: list.map(uses, fn(one: #(Int, Int)) { #(12_919, one.0, one.1) }),
+    )
+  }
+  let rows = [
+    #(
+      "the first use of a survivor counts one and releases it; the same unit again credits nothing; two others reach 3 of 3",
+      survivors([#(40, 0), #(40, 0), #(41, 0), #(42, 0)], []),
+      [
+        #([progress_of(quest: 3480, index: 0, count: 1)], [40]),
+        #([], []),
+        #([progress_of(quest: 3480, index: 0, count: 2)], [41]),
+        #([progress_of(quest: 3480, index: 0, count: 3)], [42]),
+      ],
+    ),
+    #(
+      "an objective in the reuse set counts the same unit again and releases nothing",
+      survivors([#(40, 0), #(40, 0)], [4470]),
+      [
+        #([progress_of(quest: 3480, index: 0, count: 1)], []),
+        #([progress_of(quest: 3480, index: 0, count: 2)], []),
+      ],
+    ),
+    #(
+      "five uses of one crate count once and release it once",
+      crates([#(40, 0), #(40, 0), #(40, 0), #(40, 0), #(40, 0)]),
+      [
+        #([progress_of(quest: 3741, index: 0, count: 1)], [40]),
+        #([], []),
+        #([], []),
+        #([], []),
+        #([], []),
+      ],
+    ),
+    #(
+      "six different crates count 1 to 6 of 6, release each, and the sixth achieves the quest",
+      crates([#(40, 0), #(41, 0), #(42, 0), #(43, 0), #(44, 0), #(45, 0)]),
+      [
+        #([progress_of(quest: 3741, index: 0, count: 1)], [40]),
+        #([progress_of(quest: 3741, index: 0, count: 2)], [41]),
+        #([progress_of(quest: 3741, index: 0, count: 3)], [42]),
+        #([progress_of(quest: 3741, index: 0, count: 4)], [43]),
+        #([progress_of(quest: 3741, index: 0, count: 5)], [44]),
+        #(
+          [
+            progress_of(quest: 3741, index: 0, count: 6),
+            state_of(quest: 3741, state: 2),
+          ],
+          [45],
+        ),
+      ],
+    ),
+    #(
+      "a static object that credits a type 12 objective is released; one no objective names credits nothing",
+      list.append(
+        uses_told(
+          rows: [
+            quest_support.active(
+              quest_id: 10_527,
+              state: 1,
+              placeholder: 0,
+              tracked: False,
+              done_mask: 0b11,
+              progress: [1, 1, 0, 0, 0],
+            ),
+          ],
+          reusing: [],
+          uses: [#(73_619, 42, 0)],
+        ),
+        uses_told(
+          rows: [
+            quest_support.active(
+              quest_id: 10_527,
+              state: 1,
+              placeholder: 0,
+              tracked: False,
+              done_mask: 0b11,
+              progress: [1, 1, 0, 0, 0],
+            ),
+          ],
+          reusing: [],
+          uses: [#(73_419, 41, 0)],
+        ),
+      ),
+      [#([], []), #([progress_of(quest: 10_527, index: 2, count: 1)], [41])],
+    ),
+    #(
+      "a use that sets a checklist bit tells the mask and releases the unit",
+      uses_told(
+        rows: [quest_support.untouched(quest_id: 5261)],
+        reusing: [],
+        uses: [#(35_249, 40, 0)],
+      ),
+      [#([progress_of(quest: 5261, index: 0, count: 1)], [40])],
+    ),
+    #(
+      "two creatures of one group count once each: the same unit again counts nothing",
+      uses_told(
+        rows: [quest_support.untouched(quest_id: 6723)],
+        reusing: [],
+        uses: [#(30_826, 40, 0), #(30_826, 40, 0), #(30_827, 41, 0)],
+      ),
+      [
+        #([progress_of(quest: 6723, index: 0, count: 1)], [40]),
+        #([], []),
+        #([progress_of(quest: 6723, index: 0, count: 2)], [41]),
+      ],
+    ),
+    #(
+      "a captive of a TargetGroup objective counts once and is released: the same unit again counts nothing",
+      uses_told(
+        rows: [quest_support.untouched(quest_id: 9122)],
+        reusing: [],
+        uses: [#(52_900, 40, 0), #(52_900, 40, 0)],
+      ),
+      [#([progress_of(quest: 9122, index: 2, count: 1)], [40]), #([], [])],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, told, expected) = row
+    assert told == expected as name
+  })
+  // The release follows the frames of the use that credited it.
+  let #(entered, rules) =
+    driver.a_player_with(quests: [quest_support.untouched(quest_id: 5261)])
+  let #(_, outs) =
+    driver.steps(state: entered.character, rules:, messages: [
+      character_message.Event(
+        from: entered.unit.address,
+        facts: facts_support.none(),
+        event: character_message.Counted(event: objective_event.Used(
+          target: target_group.Unit(
+            creature_id: Creature2Id(35_249),
+            faction_id: id.Faction2Id(0),
+            unit_race_id: id.UnitRaceId(0),
+          ),
+          checklist_index: 0,
+          unit: quest_support.unit_ref(unit_id: 40),
+          by_item: False,
+        )),
+      ),
+    ])
+  assert list.last(outs)
+    == Ok(
+      ToUnit(unit_message.Release(from: entered.character.address, unit_id: 40)),
+    )
+    as "the use that sets a checklist bit releases the unit after its 0x361: the release is the last out"
 }
 
 // ---- departures_rows_3: the use that starts a terminal's move ----
