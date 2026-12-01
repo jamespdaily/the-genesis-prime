@@ -21,7 +21,7 @@
 # A dump that fails (the checkout does not build, the file is refused) ends the wait at once with
 # the dump's own message and exit 1.
 #
-# The recording is the newest `genesis_prime.connection.connection-*.jsonl` under ~/.genesis-prime/sittings
+# The recording is the newest `genesis_prime.game.connection-*.jsonl` under ~/.genesis-prime/sittings
 # (GENESIS_SITTINGS_DIR), the folder the play server's container writes; a sitting being written is
 # read up to its last whole line (src/genesis_prime/root/sitting.gleam). It is read through
 # `gleam run -m tools/recording_dump`, whose start costs a few seconds, so the dump is read
@@ -38,7 +38,7 @@ usage() { sed -n '2,24p' "$0" >&2; exit 2; }
 
 # The newest game connection recording, empty when there is none.
 newest_recording() {
-  ls -t "$sittings"/*/genesis_prime.connection.connection-*.jsonl 2> /dev/null | head -n 1 || true
+  ls -t "$sittings"/*/genesis_prime.game.connection-*.jsonl 2> /dev/null | head -n 1 || true
 }
 
 # The sequence number of the recording's last whole line.

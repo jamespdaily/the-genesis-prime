@@ -45,7 +45,7 @@ fn header() -> wire_recording.Header {
   let assert Ok(seed) = seed.from_bytes(seed_bytes()) as "32 bytes are a seed"
   Header(
     format: 1,
-    rule: "genesis_prime/platform/login/sts_connection",
+    rule: "genesis_prime/login/sts_connection",
     client_build: 16_042,
     tables_digest: Some("52E6"),
     seed:,
@@ -94,7 +94,7 @@ pub fn a_recording_keeps_its_name_when_its_module_moves_test() -> Nil {
 pub fn the_header_is_one_json_line_with_its_keys_in_order_test() -> Nil {
   use <- owned_test.run(30_000)
   assert wire_recording.encode_header(header())
-    == "{\"format\":1,\"rule\":\"genesis_prime/platform/login/sts_connection\",\"client_build\":16042,\"tables_digest\":\"52E6\",\"seed\":\""
+    == "{\"format\":1,\"rule\":\"genesis_prime/login/sts_connection\",\"client_build\":16042,\"tables_digest\":\"52E6\",\"seed\":\""
     <> seed_hex()
     <> "\",\"accept_ordinal\":3,\"realm\":null}\n"
     as "the header's keys are format, rule, client_build, tables_digest, seed, accept_ordinal and realm, the seed in lower-case hex"

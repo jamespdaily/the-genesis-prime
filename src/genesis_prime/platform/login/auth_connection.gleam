@@ -82,8 +82,11 @@ import gleam/option.{type Option, None, Some}
 import gleam/pair
 import gleam/result
 
-/// The rule's name in a recording's header and in the server's tree.
-pub const rule_name = "genesis_prime/platform/login/auth_connection"
+/// The rule's name in a recording's header and the stem of its file's name. It is a fixed name,
+/// the one the rule's module had when the recordings in `~/.genesis-prime/sittings` and the
+/// committed ones were made, so a move of the module neither renames new recordings nor
+/// strands old ones (the replay tool and the play updater find a connection by it).
+pub const rule_name = "genesis_prime/login/auth_connection"
 
 /// The realm the client is handed to.
 pub type Realm {

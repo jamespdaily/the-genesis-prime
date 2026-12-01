@@ -3,7 +3,7 @@
 //// `genesis_prime/data/table/` reads, and a test fails when a module reads a table
 //// that is missing here (a new engine that reads a table adds it) or when an
 //// entry is read by none. The coverage tool and the tests of the client's
-//// tables load every table (`genesis_prime/data/table.load`).
+//// tables load every table (`genesis_prime/root/table_loader/table.load`).
 
 import genesis_prime/data/table/action_slot_prereq
 import genesis_prime/data/table/cc_state_additional_data

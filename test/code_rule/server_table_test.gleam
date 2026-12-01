@@ -168,7 +168,7 @@ pub fn the_loader_the_table_folder_and_the_registry_are_not_readers_test() -> Ni
       reader("src/genesis_prime/data/table/spell4.gleam", [
         "genesis_prime/data/table/world",
       ]),
-      reader("src/genesis_prime/data/table.gleam", [
+      reader("src/genesis_prime/root/table_loader/table.gleam", [
         "genesis_prime/data/table/world",
       ]),
     ])

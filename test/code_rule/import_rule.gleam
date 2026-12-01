@@ -13,8 +13,9 @@
 //// The levels rule: a module's level is its first folder under `genesis_prime/`, and a module of
 //// an enforced level imports only what its level allows. A module's level says which part of
 //// the server it belongs to, so a module of one process's state cannot reach into another's.
-//// `src/genesis_prime.gleam`, the entry, is root. A hand-written module loose under
-//// `genesis_prime/` or under a folder that names no level is a breach at its first line.
+//// `src/genesis_prime.gleam`, the entry, is root. A module loose under
+//// `genesis_prime/`, under a folder that names no level, or outside `genesis_prime/` is a
+//// breach at its first line; a generated module is read like any other.
 ////
 //// Each line below is a level, the levels whose modules it may import, and
 //// the levels whose message modules (its `contract`) it may import, since
@@ -98,17 +99,13 @@ fn from_name(word: String) -> Result(Level, Nil) {
   list.find(all_levels(), fn(level) { name(level) == word })
 }
 
-/// A breach, at the first line, for each hand-written module under `genesis_prime/` that
-/// sits in no level folder.
+/// A breach, at the first line, for each module that sits in no level folder: loose under
+/// `genesis_prime/`, under a folder that names no level, or outside `genesis_prime/`.
 pub fn folder_breaches(files files: List(SourceFile)) -> List(Breach) {
   list.filter_map(files, fn(file) {
     let module = module_of(file)
-    case
-      is_generated(file),
-      string.starts_with(module, "genesis_prime"),
-      folder_level(module:)
-    {
-      False, True, Error(Nil) ->
+    case folder_level(module:) {
+      Error(Nil) ->
         Ok(Breach(
           path: file.path,
           line: 1,
@@ -116,13 +113,13 @@ pub fn folder_breaches(files files: List(SourceFile)) -> List(Breach) {
             <> " is in no level folder: its first folder under genesis_prime/ is one of "
             <> string.join(list.map(all_levels(), name), ", "),
         ))
-      _, _, _ -> Error(Nil)
+      Ok(_) -> Error(Nil)
     }
   })
 }
 
-/// The levels whose imports are checked. Every other level is read from the
-/// table but its imports are not checked.
+/// The levels whose imports are checked. Every other level is read from its folder
+/// but its imports are not checked.
 pub const enforced: List(Level) = [
   Data,
   Platform,
@@ -145,7 +142,7 @@ pub fn all_levels() -> List(Level) {
   [Data, Platform, Shared, Link, Character, Unit, Map, Connection, Root]
 }
 
-/// The level's word in the table and in the diagram.
+/// The level's word in its folder name and in the diagram.
 pub fn name(level: Level) -> String {
   case level {
     Data -> "data"
@@ -243,21 +240,6 @@ pub fn parse_allowed(text text: String) -> List(Allowed) {
   })
 }
 
-/// The first line of a generated module names its generator or says it holds
-/// the code of its queries; no row is kept for such a module.
-pub const generated_markers = [
-  "//// Generated", "//// This module contains the code to run the sql queries",
-]
-
-/// Whether the module's first line marks it as generated.
-pub fn is_generated(file: SourceFile) -> Bool {
-  let first = case string.split_once(file.text, "\n") {
-    Ok(#(first, _)) -> first
-    Error(Nil) -> file.text
-  }
-  list.any(generated_markers, string.starts_with(first, _))
-}
-
 fn module_of(file: SourceFile) -> String {
   syntax.module_name(file.path)
 }
@@ -322,22 +304,21 @@ pub fn import_breaches(
   list.flatten([unlisted, gone, disordered])
 }
 
-/// The shared per-file import scan: for each hand-written file that sits in a level
-/// folder, each import `check` turns into a breach. `check` gets the importer's file and
-/// level and the import (its line and module); a generated file or one in no level folder
-/// has no breach. Gives the importer's module, the imported module and the breach.
+/// The shared per-file import scan: for each file that sits in a level folder, each import
+/// `check` turns into a breach. `check` gets the importer's file and level and the import
+/// (its line and module); a file in no level folder has none (`folder_breaches` reports it). Gives the importer's module, the imported module and the breach.
 pub fn import_breaches_by(
   files files: List(SourceFile),
   check check: fn(SourceFile, Level, #(Int, String)) -> Result(Breach, Nil),
 ) -> List(#(String, String, Breach)) {
   list.flat_map(files, fn(file) {
-    case is_generated(file), folder_level(module: module_of(file)) {
-      False, Ok(from) ->
+    case folder_level(module: module_of(file)) {
+      Ok(from) ->
         list.filter_map(imports_of(file:), fn(found) {
           check(file, from, found)
           |> result.map(fn(breach) { #(module_of(file), found.1, breach) })
         })
-      _, _ -> []
+      Error(Nil) -> []
     }
   })
 }
@@ -438,7 +419,7 @@ fn may_import(from from: Level, to to: Level, module module: String) -> Bool {
 
 /// One row of the rule's table: what a file may not import, build or hold.
 pub type Rule {
-  /// A hand-written module of `src` sits in a folder under `genesis_prime/` that names a level
+  /// A module of `src` sits in a folder under `genesis_prime/` that names a level
   /// (`folder_level`).
   LevelFolder
   /// A module of an enforced level imports no level the matrix forbids, except the imports
@@ -452,7 +433,7 @@ pub type Rule {
   /// No file names `UnitRef`: a quest remembers an object by its spawn, because a unit of a
   /// map run names an object only until the map restarts.
   UnitRef
-  /// A module whose row says unit, map or shared imports the quest log.
+  /// A module of the unit, map or shared level imports the quest log.
   QuestLogImport
   /// A call of `quest_view.of` outside the quest log and the view's own module.
   QuestViewBuilder
@@ -882,8 +863,8 @@ pub const quest_view_module = "genesis_prime/shared/quest/quest_view"
 /// The levels whose modules never import the quest log.
 const reading_levels: List(Level) = [Unit, Map, Shared]
 
-/// A breach, at its line, for each import of the quest log by a module whose row
-/// says unit, map or shared.
+/// A breach, at its line, for each import of the quest log by a module of the unit, map or
+/// shared level.
 fn log_import_breaches(files files: List(SourceFile)) -> List(Breach) {
   import_breaches_by(files:, check: fn(file, from, found) {
     case list.contains(reading_levels, from), found.1 == quest_log_module {

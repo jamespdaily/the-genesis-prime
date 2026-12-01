@@ -2,7 +2,7 @@
 //// them all, from the headers of the client's extracted `.tbl` files.
 ////
 //// `gleam run -m tools/table_generator write` regenerates
-//// `src/genesis_prime/data/table/` and `src/genesis_prime/data/table.gleam` from the
+//// `src/genesis_prime/data/table/` and `src/genesis_prime/root/table_loader/table.gleam` from the
 //// folder named by `GENESIS_TABLE_DIR`. `gleam run -m tools/table_generator check`
 //// generates into a scratch folder and fails when the committed code differs;
 //// `./check` does not start it where `GENESIS_NO_CLIENT=1`, because there is no
@@ -63,7 +63,7 @@ pub type GenerateError {
 
 const table_folder = "genesis_prime/data/table"
 
-const registry_path = "genesis_prime/data/table.gleam"
+const registry_path = "genesis_prime/root/table_loader/table.gleam"
 
 /// A table file read: its file name, its header and its names.
 type Named {
@@ -88,7 +88,7 @@ pub type Generated {
 }
 
 /// The generated code as path to text, one entry per `.tbl` file given as file
-/// name without extension and bytes, plus the `genesis_prime/data/table` module and
+/// name without extension and bytes, plus the `genesis_prime/root/table_loader/table` module and
 /// the typed ids of `genesis_prime/data/table/id`, and the columns that name an id
 /// of no loaded table. A path is relative to the source folder:
 /// `genesis_prime/data/table/creature2.gleam`. The text is unformatted. A 32-bit

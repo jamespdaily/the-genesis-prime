@@ -66,7 +66,6 @@
 //// with `gleam test -- --tag coverage`.
 
 import genesis_prime/data/content/refusal
-import genesis_prime/data/table
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
@@ -78,6 +77,7 @@ import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_special as content_creature_special
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/table_loader/table
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind

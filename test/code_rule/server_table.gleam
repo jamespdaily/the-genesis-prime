@@ -16,7 +16,7 @@ pub const list_path = "src/genesis_prime/root/table_loader/server_table.gleam"
 
 /// The path of the generated module that imports every table module of the
 /// client.
-pub const registry_path = "src/genesis_prime/data/table.gleam"
+pub const registry_path = "src/genesis_prime/root/table_loader/table.gleam"
 
 const table_folder = "genesis_prime/data/table/"
 

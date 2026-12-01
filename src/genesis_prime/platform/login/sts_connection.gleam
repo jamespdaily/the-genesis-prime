@@ -94,8 +94,11 @@ import genesis_prime/platform/store/store.{
 import gleam/int
 import gleam/option.{type Option, None, Some}
 
-/// The rule's name in a recording's header and in the server's tree.
-pub const rule_name = "genesis_prime/platform/login/sts_connection"
+/// The rule's name in a recording's header and the stem of its file's name. It is a fixed name,
+/// the one the rule's module had when the recordings in `~/.genesis-prime/sittings` and the
+/// committed ones were made, so a move of the module neither renames new recordings nor
+/// strands old ones (the replay tool and the play updater find a connection by it).
+pub const rule_name = "genesis_prime/login/sts_connection"
 
 /// What every STS connection is made with, at start.
 pub type Settings {

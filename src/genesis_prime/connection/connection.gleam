@@ -81,8 +81,11 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 
-/// The rule's name in a recording's header and in the server's tree.
-pub const rule_name = "genesis_prime/connection/connection"
+/// The rule's name in a recording's header and the stem of its file's name. It is a fixed name,
+/// the one the rule's module had when the recordings in `~/.genesis-prime/sittings` and the
+/// committed ones were made, so a move of the module neither renames new recordings nor
+/// strands old ones (the replay tool and the play updater find a connection by it).
+pub const rule_name = "genesis_prime/game/connection"
 
 /// What every game connection is made with, at start
 /// (genesis_prime/connection/state).

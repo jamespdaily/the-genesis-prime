@@ -4,9 +4,9 @@
 //// as its start loads them, and `every_table` all 384 of the client's.
 
 import client_tables
-import genesis_prime/data/table
 import genesis_prime/data/table/loader/store
 import genesis_prime/root/table_loader/server_table
+import genesis_prime/root/table_loader/table
 import gleam/erlang/process
 import gleam/list
 import literal_area

@@ -1,4 +1,4 @@
-//// The text of the generated `genesis_prime/data/table` module: one entry per
+//// The text of the generated `genesis_prime/root/table_loader/table` module: one entry per
 //// generated table module, in file-name order, and the read of all of them
 //// (the coverage tool's and the tests'; the server loads its own list).
 
@@ -6,7 +6,7 @@ import gleam/list
 import gleam/string
 import tools/table_generator/difference
 
-/// The module `genesis_prime/data/table` for the table modules named, each by its
+/// The module `genesis_prime/root/table_loader/table` for the table modules named, each by its
 /// module name (`creature2`), in the order given.
 pub fn render(modules modules: List(String)) -> String {
   let imports =

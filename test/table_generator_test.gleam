@@ -347,9 +347,9 @@ pub fn a_generated_module_of_a_table_the_client_lacks_is_a_difference_test() -> 
     as "the planted table can be removed from the client's folder"
   assert differences(folder, source)
     == Ok([
-      Changed("genesis_prime/root/table_loader/table.gleam"),
       Changed("genesis_prime/data/table/id.gleam"),
       Extra("genesis_prime/data/table/planted_other.gleam"),
+      Changed("genesis_prime/root/table_loader/table.gleam"),
     ])
     as "the registry no longer lists the table, the id module still holds its id, and its module is left over"
 }

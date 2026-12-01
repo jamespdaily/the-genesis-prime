@@ -201,7 +201,7 @@ fn shared_table_cases() -> List(Case) {
       [
         test_module([
           "import client_tables as real",
-          "import genesis_prime/data/table",
+          "import genesis_prime/root/table_loader/table",
           "import genesis_prime/root/table_loader/server_table.{read}",
           "import genesis_prime/data/table/loader/store as table_store",
           "fn through_the_registry() { table.load(from: real.folder()) }",
@@ -230,7 +230,7 @@ fn shared_table_cases() -> List(Case) {
         planted.file(path: "test/client_tables.gleam", lines: [
           "//// The planted shared load.",
           "import client_tables",
-          "import genesis_prime/data/table",
+          "import genesis_prime/root/table_loader/table",
           "fn every_table() { table.load(from: client_tables.folder()) }",
         ]),
       ],
@@ -257,7 +257,7 @@ fn shared_table_cases() -> List(Case) {
         planted.file(path: "test/fixture_tables.gleam", lines: [
           "//// The planted fixture load.",
           "import fixture_tables",
-          "import genesis_prime/data/table",
+          "import genesis_prime/root/table_loader/table",
           "fn shared() { table.load(from: fixture_tables.folder) }",
         ]),
       ],

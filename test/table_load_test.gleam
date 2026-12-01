@@ -40,7 +40,6 @@ import ask_support
 import client_tables
 import fixture_tables
 import fresh_node
-import genesis_prime/data/table
 import genesis_prime/data/table/class
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id
@@ -48,6 +47,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file
 import genesis_prime/data/table/localized_text
 import genesis_prime/data/table/spell4
+import genesis_prime/root/table_loader/table
 import gleam/bit_array
 import gleam/crypto
 import gleam/dynamic

@@ -237,7 +237,7 @@ pub fn another_time_for_the_answer_that_makes_the_character_list_changes_the_byt
   let #(result, _logged) = support.replay_tree(folder: copy)
   let assert Error(Differs(connection:, ..)) = result
     as "the list carries the time of its answer, so the bytes differ"
-  assert string.contains(connection, "connection.connection")
+  assert string.contains(connection, "game.connection")
     as "on the game connection, where the list is written"
 }
 
@@ -254,7 +254,7 @@ pub fn the_replay_logs_the_unhandled_messages_the_live_session_logged_and_nothin
     as "the STS request the rule has no handler for, logged once for each time the live session's STS connection holds one: the client sends it a different number of times in different sessions, so only what the lines say is checked"
   assert lines_of(logged, "auth_connection") == []
     as "the auth connection logged no warning and no error"
-  assert list.sort(lines_of(logged, "connection.connection"), string.compare)
+  assert list.sort(lines_of(logged, "game.connection"), string.compare)
     == list.sort(
       list.map(["0x082D", "0x07CC"], fn(id) { "unhandled game message " <> id }),
       string.compare,
