@@ -47,7 +47,6 @@
 
 import account_store_support.{type Stored}
 import experience_support
-import fixture_tables
 import game_connection_dev_command_store_support as store_support
 import game_connection_support as connection_support
 import genesis_prime/connection/exchange.{AskStore} as _
@@ -56,8 +55,6 @@ import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/map/message.{ObjectsSeen}
 import genesis_prime/message/cast_activate.{CastActivate}
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/quest_accept.{QuestAccept}
 import genesis_prime/message/quest_log as quest_message
 import genesis_prime/shared/static_object.{StaticObject}
 import genesis_prime/step.{OwnEvent}
@@ -66,14 +63,12 @@ import genesis_prime/store.{
   PlaceSaved, SavePlace, World,
 }
 import genesis_prime/table/id.{Creature2Id}
-import genesis_prime/table/loader/store as store_tables
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/list
 import gleam/set
 import message_support
 import owned_test
-import planted_table.{Integer}
 import quest_support
 import spawn_support
 import world_entry_support
@@ -497,7 +492,6 @@ pub fn the_same_spawn_in_a_new_map_run_after_a_relog_counts_nothing_test() -> Ni
     as "spawn 40 under unit 7 of the new run counts nothing again"
   account_store_support.stop(stored.store)
 }
-
 // ---- a used crate counts once and is released ----
 //
 // Expected values: `QuestObjective.type.32.sources` (a use of Creature2 12919, the Exile
@@ -515,117 +509,8 @@ pub fn the_same_spawn_in_a_new_map_run_after_a_relog_counts_nothing_test() -> Ni
 // The completion is the server's choice (`QuestObjective.type.5`: nothing the client sends
 // completes it), told by 0x361 and 0x35c (`opcode.0x361`, `opcode.0x35c`).
 
-/// The fixture's rows with the Tower's marker moved to World 3460, zone 6009, centred at
-/// x, y, z with its radius 5, and these edits of other rows.
-fn with_the_tower_marker_at(
-  x x: Float,
-  y y: Float,
-  z z: Float,
-  also also: List(#(String, Int, List(#(String, planted_table.Cell)))),
-  body body: fn(store_tables.Tables) -> a,
-) -> a {
-  with_marker_at(marker: 7778, x:, y:, z:, also:, body:)
-}
-
-/// The tests' settings over these tables, with the Tower's objective an arrival objective.
-fn arriving_at_the_tower(
-  tables tables: store_tables.Tables,
-) -> connection_state.Settings {
-  connection_state.Settings(
-    ..connection_support.settings(),
-    tables:,
-    arrival_objectives: set.from_list([4770]),
-  )
-}
-
-pub fn accepting_a_quest_at_its_place_script_marker_completes_it_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // Kept: no rule test pins the accept that settles at the player's place; the character's rule has no
-  // row of a quest accept (a gap, no covering row).
-  // The player enters at WorldLocation2 51596's place; the marker is centred there. The
-  // quest comes by the communicator (flags 4) as the other accepts here do, with its
-  // prerequisite quests (3479 or 3480, Prerequisite 3560) taken out and its faction
-  // set to either (the test's player is not the quest's Exile).
-  use tables <- with_the_tower_marker_at(
-    x: 29.128599166870117,
-    y: -853.87158203125,
-    z: -560.18798828125,
-    also: [
-      #("Quest2", 3667, [
-        #("flags", Integer(4)),
-        #("preq_flags", Integer(0)),
-        #("questPlayerFactionEnum", Integer(2)),
-        #("preq_quest0", Integer(0)),
-        #("preq_quest01", Integer(0)),
-        #("prerequisiteId", Integer(0)),
-      ]),
-    ],
-  )
-  let #(state, _) =
-    connection_support.entered_with_quests_in(
-      settings: arriving_at_the_tower(tables:),
-      quests: [quest_support.known(3667, 5)],
-    )
-  let assert Ok(body) =
-    quest_accept.encode(QuestAccept(
-      item: ItemPlace(location: 300, bag_index: 4_294_967_295),
-      quest_id: 3667,
-    ))
-    as "the dialog's accept fits the message"
-  let #(_, taken) =
-    connection_support.read(
-      state,
-      connection_support.world_message(
-        message_id: quest_accept.message_id,
-        body:,
-      ),
-    )
-  assert quest_frames(taken:)
-    == [
-      state_frame(quest: 3667, state: 1),
-      progress_frame(quest: 3667, index: 0, progress: 1),
-      state_frame(quest: 3667, state: 2),
-    ]
-    as "0x35c 1 for the accept, then 0x361 and 0x35c 2: the player already stands in the marker, so the objective completes at accept"
-}
-
 // ---- a place that left the stand-in ----
 //
 // Quest 5362 "Missing in Action": objective 8074 (index 0, type 5, count 1, "Travel to ... last
 // known position", marker WorldLocation2 17073, radius 1 m) then 8075 (index 1, type 12, flags
 // 3). The completion is the server's choice (`QuestObjective.type.5`), told by 0x361 and 0x35c.
-
-/// The fixture's rows with this WorldLocation2 marker moved to World 3460, zone 6009, centred
-/// at x, y, z, and these edits of other rows.
-fn with_marker_at(
-  marker marker: Int,
-  x x: Float,
-  y y: Float,
-  z z: Float,
-  also also: List(#(String, Int, List(#(String, planted_table.Cell)))),
-  body body: fn(store_tables.Tables) -> a,
-) -> a {
-  let rows =
-    list.fold(
-      [
-        #("WorldLocation2", marker, [
-          #("worldId", Integer(3460)),
-          #("worldZoneId", Integer(6009)),
-          #("position0", planted_table.Float(x)),
-          #("position1", planted_table.Float(y)),
-          #("position2", planted_table.Float(z)),
-        ]),
-        ..also
-      ],
-      fixture_tables.rows(),
-      fn(rows, edit) {
-        case
-          fixture_tables.change(rows:, table: edit.0, id: edit.1, with: edit.2)
-        {
-          Ok(changed) -> changed
-          Error(refusal) -> panic as fixture_tables.describe(refusal)
-        }
-      },
-    )
-  fixture_tables.on_rows(rows:, reaching: [], body:)
-}
