@@ -33,6 +33,7 @@ import support/asking_rule.{
 import support/driven_time
 import support/event_wait
 import support/gate_rule
+import support/recording_support
 import tools/open_wait
 
 /// The wait, in milliseconds, of an ask whose answer is expected: the most a
@@ -100,13 +101,16 @@ pub fn driven_settings(
     rule:,
     send_deadline_ms:,
     shutdown_ms: 2 * beyond_the_test_ms,
-    wire_recorder:,
+    wire_recorder: option.map(wire_recorder, fn(recorder) {
+      recording_support.records(recorder:, answer_ms: beyond_the_test_ms)
+    }),
     scripts:,
     directory:,
     registry:,
     locate:,
     deliver:,
     stamped: fn(_message) { None },
+    recorded: fn(request, _writer) { request },
   )
 }
 

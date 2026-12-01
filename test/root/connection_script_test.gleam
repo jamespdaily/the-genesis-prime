@@ -564,7 +564,7 @@ pub fn a_recorded_read_the_socket_delivers_in_parts_reaches_the_rule_as_one_inpu
   let inputs =
     list.filter_map(lines, fn(line) {
       case line {
-        Took(input:, ..) -> Ok(input)
+        Took(input:, ..) | wire_recording.TookBy(input:, ..) -> Ok(input)
         Wrote(..) -> Error(Nil)
       }
     })
@@ -600,7 +600,7 @@ pub fn a_stop_while_the_shell_holds_part_of_a_read_reaches_the_rule_as_stopping_
   let inputs =
     list.filter_map(lines, fn(line) {
       case line {
-        Took(input:, ..) -> Ok(input)
+        Took(input:, ..) | wire_recording.TookBy(input:, ..) -> Ok(input)
         Wrote(..) -> Error(Nil)
       }
     })

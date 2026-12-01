@@ -375,6 +375,7 @@ pub fn settings(
     hand_off_shutdown_ms: 5000,
     writers: process.new_name("writers"),
     writer_shutdown_ms: 5000,
+    writer_answer_ms: 5000,
     sessions: process.new_name("sessions"),
     sessions_shutdown_ms: 5000,
     registry: registry.new(),

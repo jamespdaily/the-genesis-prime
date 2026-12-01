@@ -90,6 +90,13 @@ fn copy_of_the_session(
             wire_recording.encode_line(case line {
               Took(sequence:, at:, input:) ->
                 Took(sequence: sequence * 2, at:, input:)
+              wire_recording.TookBy(sequence:, at:, input:, shell:) ->
+                wire_recording.TookBy(
+                  sequence: sequence * 2,
+                  at:,
+                  input:,
+                  shell:,
+                )
               Wrote(sequence:, bytes:) -> Wrote(sequence: sequence * 2, bytes:)
             })
           }),
@@ -230,7 +237,7 @@ pub fn another_time_for_the_answer_that_makes_the_character_list_changes_the_byt
       case line {
         Took(sequence:, at:, input: Answered(..) as input) ->
           Took(sequence:, at: Now(..at, filetime: at.filetime + 1), input:)
-        Took(..) | Wrote(..) -> line
+        Took(..) | wire_recording.TookBy(..) | Wrote(..) -> line
       }
     })
   })

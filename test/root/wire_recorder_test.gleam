@@ -294,6 +294,8 @@ fn without_sequences(
   list.map(lines, fn(line) {
     case line {
       Took(at:, input:, ..) -> Took(0, at, input)
+      wire_recording.TookBy(at:, input:, shell:, ..) ->
+        wire_recording.TookBy(0, at, input, shell)
       Wrote(bytes:, ..) -> Wrote(0, bytes)
     }
   })
@@ -306,7 +308,9 @@ fn grows(lines: List(wire_recording.Line), closing: Closing) -> Bool {
     list.append(
       list.map(lines, fn(line) {
         case line {
-          Took(sequence:, ..) | Wrote(sequence:, ..) -> sequence
+          Took(sequence:, ..)
+          | wire_recording.TookBy(sequence:, ..)
+          | Wrote(sequence:, ..) -> sequence
         }
       }),
       [closing.sequence],

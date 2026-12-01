@@ -129,7 +129,7 @@ import genesis_prime/platform/hand_off
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/recorder.{type WireRecorder}
-import genesis_prime/platform/recording/writer
+import genesis_prime/platform/recording/writer.{type Writer}
 import genesis_prime/platform/service/service.{
   type Call, type Locate, type Reach, type Sent, TellCall,
 }
@@ -199,6 +199,9 @@ pub type Settings {
     writers: Name(writer.WriterSupervisor),
     /// How long a writer has to stop.
     writer_shutdown_ms: Int,
+    /// How long a shell that calls a writer waits for its answer before it takes the recording
+    /// as failed.
+    writer_answer_ms: Int,
     /// The sessions service.
     sessions: Name(Call(account_session.Message, account_session.Outgoing)),
     /// How long Sessions has to stop.
@@ -1249,6 +1252,7 @@ fn login(
     directory:,
     registry: None,
     stamped: not_stamped,
+    recorded: not_recorded,
   )
   |> serve(
     settings:,
@@ -1257,12 +1261,72 @@ fn login(
     directory:,
     registry: None,
     stamped: not_stamped,
+    recorded: not_recorded,
   )
 }
 
 /// The login's connections take no message from a player's other shell.
 fn not_stamped(_message: message) -> Option(Now) {
   None
+}
+
+/// The login's connections start no shell of their player's, so no request carries a writer.
+fn not_recorded(request: request, _writer: Writer) -> request {
+  request
+}
+
+/// The join a game connection asks of a map, with the connection's writer put in, so the unit the
+/// map starts for the join writes its inputs through it; any other request as it is.
+fn recorded_join(request request: Request, writer writer: Writer) -> Request {
+  case request {
+    AskGame(AskMap(
+      map:,
+      message: map_message.Join(
+        joiner:,
+        character:,
+        place:,
+        alive:,
+        hidden:,
+        start:,
+        ordinal:,
+        stamp:,
+        writer: _,
+      ),
+    )) ->
+      AskGame(AskMap(
+        map:,
+        message: map_message.Join(
+          joiner:,
+          character:,
+          place:,
+          alive:,
+          hidden:,
+          start:,
+          ordinal:,
+          stamp:,
+          writer: Some(writer),
+        ),
+      ))
+    AskStore(..)
+    | AskHandOff(..)
+    | AskSessions(..)
+    | AskGame(AskMap(..))
+    | AskGame(AskMapRun(..))
+    | AskGame(TellMoved(..))
+    | AskGame(TellReady(..))
+    | AskGame(TellStealthChanged(..))
+    | AskGame(TellLifeChanged(..))
+    | AskGame(TellVisibilityChanged(..))
+    | AskGame(TellReleased(..))
+    | AskGame(TellMove(..))
+    | AskGame(TellChat(..))
+    | AskGame(TellCreature(..))
+    | AskGame(TellBroadcast(..))
+    | AskGame(TellSnapshot(..))
+    | AskGame(TellLanding(..))
+    | AskGame(TellSay(..))
+    | AskGame(TellUnit(..)) -> request
+  }
 }
 
 /// The time a message to a game connection carries when its player's unit sent it: the
@@ -1293,6 +1357,7 @@ fn game(
     directory:,
     registry: Some(settings.registry),
     stamped: stamped_by_the_unit,
+    recorded: recorded_join,
   )
 }
 
@@ -1324,6 +1389,7 @@ fn serve(
   directory directory: Directory,
   registry registry: Option(Registry(message)),
   stamped stamped: fn(message) -> Option(Now),
+  recorded recorded: fn(Request, Writer) -> Request,
 ) -> supervisor.Builder {
   supervisor.add(
     tree,
@@ -1335,13 +1401,20 @@ fn serve(
         rule: rule(served.settings),
         send_deadline_ms: settings.send_deadline_ms,
         shutdown_ms: settings.connection_shutdown_ms,
-        wire_recorder: served.wire_recorder,
+        wire_recorder: option.map(served.wire_recorder, fn(recorder) {
+          writer.Records(
+            recorder:,
+            writers: settings.writers,
+            answer_ms: settings.writer_answer_ms,
+          )
+        }),
         scripts: served.scripts,
         directory:,
         registry:,
         locate: connection_locate(settings),
         deliver: connection_deliver(settings),
         stamped:,
+        recorded:,
       ),
     )),
   )

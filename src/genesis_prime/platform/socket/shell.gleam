@@ -48,9 +48,10 @@
 ////   an id already running or negative (the shell's own) ends the connection.
 
 import genesis_prime/platform/recording/recorder.{
-  type WireRecorder, type WireWriter, type WriteError,
+  type WireWriter, type WriteError,
 }
 import genesis_prime/platform/recording/wire_recording.{type Side}
+import genesis_prime/platform/recording/writer.{type Records, type Writer}
 import genesis_prime/platform/seed
 import genesis_prime/platform/service/service.{type Sent}
 import genesis_prime/platform/socket/frame
@@ -87,9 +88,10 @@ pub type Settings(settings, state, message, answer, request) {
     /// How long a connection has to stop once the server stops.
     shutdown_ms: Int,
     /// Where the bytes of each connection's socket reads and writes are
-    /// recorded, a line after each (genesis_prime/platform/recording/wire_recording); `None`
-    /// unless GENESIS_RECORD_DIR turns recording on (genesis_prime/root/sitting).
-    wire_recorder: Option(WireRecorder),
+    /// recorded, a line after each (genesis_prime/platform/recording/wire_recording), with the
+    /// writer supervisor that starts the connection's writer; `None` unless GENESIS_RECORD_DIR
+    /// turns recording on (genesis_prime/root/sitting).
+    wire_recorder: Option(Records),
     /// Hands each connection, once the shell holds its socket, its own script:
     /// its seed, the clock that gives each input its `Now` and the scheduler
     /// its timers start through (genesis_prime/platform/socket/script). The server's
@@ -121,6 +123,11 @@ pub type Settings(settings, state, message, answer, request) {
     /// and records no line for it, since the sender's input caused it. `None` for a message of
     /// any other process, which takes the clock's reading as any input does.
     stamped: fn(message) -> Option(Now),
+    /// How a request that makes another shell of the player's life (the join that starts the
+    /// unit) carries the connection's writer, so the unit's shell writes its inputs through it:
+    /// the request with the writer put in, or the request as it is for any other. Made once at
+    /// start by the root, so this shell knows no request type.
+    recorded: fn(request, Writer) -> request,
   )
 }
 
@@ -519,7 +526,9 @@ fn accepted(
   )
   let wire = case
     recorder.open_if(
-      recorder: settings.wire_recorder,
+      recorder: option.map(settings.wire_recorder, fn(records) {
+        records.recorder
+      }),
       rule_name: settings.rule.name,
       connection: id,
       accept_ordinal: issued.ordinal,

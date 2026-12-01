@@ -62,10 +62,12 @@ import gleam/otp/actor
 import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
 
-/// One recorded input of a connection: the line it is on (the header is line 0)
-/// and the `Now` it carried.
+/// One recorded input of a connection: the line it is on (the header is line 0), the `Now` it
+/// carried and, for a line a shell of the player other than the connection's own took, that
+/// shell's name (`None` for a line without one: the connection's, or any shell's in a
+/// recording made before the unit wrote lines).
 pub type Recorded {
-  Recorded(line: Int, input: Input, at: Now)
+  Recorded(line: Int, input: Input, at: Now, shell: Option(String))
 }
 
 /// A connection as the table is loaded with it: its file's name, its accept

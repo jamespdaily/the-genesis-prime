@@ -70,7 +70,7 @@ import genesis_prime/platform/recording/fixture.{type FixtureError}
 import genesis_prime/platform/recording/recorder
 import genesis_prime/platform/recording/wire_recording.{
   type Input, type ReadFailure, type Recording, type Side, NoAnswerInTime, Took,
-  Wrote,
+  TookBy, Wrote,
 }
 import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/socket/frame
@@ -421,7 +421,7 @@ pub fn refuse_unreproducible(
                 ..,
               ) ->
               Ok(ShutdownRecorded(connection: connection.name, line: numbered.0))
-            Took(..) | Wrote(..) -> Error(Nil)
+            Took(..) | TookBy(..) | Wrote(..) -> Error(Nil)
           }
         })
       {
@@ -476,7 +476,12 @@ fn last_read_at(connection: Connection) -> Int {
 fn inputs_of(connection: Connection) -> List(Recorded) {
   list.index_map(connection.recording.lines, fn(line, index) {
     case line {
-      Took(at:, input:, ..) -> [Recorded(line: index + 1, input:, at:)]
+      Took(at:, input:, ..) -> [
+        Recorded(line: index + 1, input:, at:, shell: None),
+      ]
+      TookBy(at:, input:, shell:, ..) -> [
+        Recorded(line: index + 1, input:, at:, shell: Some(shell)),
+      ]
       Wrote(..) -> []
     }
   })
@@ -853,7 +858,7 @@ fn items_of(connection: Connection) -> List(Item) {
       fn(so_far, line, index) {
         let #(items, inputs) = so_far
         case line {
-          Took(sequence:, input:, ..) -> #(
+          Took(sequence:, input:, ..) | TookBy(sequence:, input:, ..) -> #(
             [
               Item(
                 sequence:,

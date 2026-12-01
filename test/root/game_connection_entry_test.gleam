@@ -113,6 +113,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
         join_support.start(),
         1,
         join_support.stamp(),
+        writer: None,
       ),
     ))
     as "the saved world of the character, its one open instance, the connection's id, the character and the place the client is told"

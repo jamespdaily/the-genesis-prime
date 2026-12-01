@@ -228,7 +228,7 @@ pub fn a_recording_of_every_kind_of_line_reads_back_as_written_test() -> Nil {
   let written =
     list.flat_map(lines, fn(line) {
       case line {
-        Took(sequence:, ..) -> [
+        Took(sequence:, ..) | wire_recording.TookBy(sequence:, ..) -> [
           line,
           Wrote(sequence: sequence + 1, bytes: <<7>>),
         ]

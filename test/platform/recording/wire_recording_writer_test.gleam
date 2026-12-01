@@ -73,7 +73,9 @@ fn an_owner(
     process.spawn_unlinked(fn() {
       process.send(
         started,
-        writer.start(supervisor:, wire:, answer_ms: 600_000),
+        writer.start(supervisor:, wire:, answer_ms: 600_000, failed: fn(_error) {
+          Nil
+        }),
       )
       process.receive_forever(end)
     })
@@ -102,7 +104,7 @@ fn fifty() -> List(Int) {
 
 fn sequence_of(line line: Line) -> Int {
   case line {
-    Took(sequence:, ..) -> sequence
+    Took(sequence:, ..) | wire_recording.TookBy(sequence:, ..) -> sequence
     Wrote(sequence:, ..) -> sequence
   }
 }
@@ -161,7 +163,7 @@ pub fn a_recorder_that_fails_ends_the_recording_and_no_shell_test() -> Nil {
   let capture = log_capture.start(from: writer_pid(writer: link), into: lines)
   // The folder goes away: the next line cannot be written.
   let assert Ok(Nil) = simplifile.delete(folder) as "the folder is removed"
-  let assert Error(first) = writer.sent(link, bytes: <<1>>)
+  let assert Error(writer.Failed(first)) = writer.sent(link, bytes: <<1>>)
     as "a line that cannot be written fails its call"
   assert first.path == path
   let #(level, text) =
@@ -172,7 +174,7 @@ pub fn a_recorder_that_fails_ends_the_recording_and_no_shell_test() -> Nil {
   let assert Ok(Nil) = simplifile.create_directory_all(folder)
     as "the folder is made again"
   assert writer.taken(link, at: at(1), input: wire_recording.Woken)
-    == Error(first)
+    == Error(writer.Failed(first))
     as "every later call answers the first failure"
   assert simplifile.read_directory(folder) == Ok([])
     as "nothing was written after the failure"
@@ -227,7 +229,7 @@ pub fn a_unit_line_that_reaches_the_writer_after_its_owner_died_fails_the_call_a
       )
       process.sleep_forever()
     })
-  let assert Error(error) =
+  let assert Error(writer.Failed(error)) =
     open_wait.received(from: answers, what: "the call's answer")
     as "the call to a writer that has ended fails"
   assert error.path == path
@@ -303,7 +305,7 @@ pub fn a_recorder_that_dies_ends_the_recording_and_no_shell_test() -> Nil {
     process.new_selector()
     |> process.select_specific_monitor(monitor, fn(down) { down })
     |> process.selector_receive_forever
-  let assert Error(error) =
+  let assert Error(writer.Failed(error)) =
     writer.taken(link, at: at(2), input: wire_recording.Woken)
     as "a call to the writer that died fails"
   assert error.path == path
@@ -326,12 +328,13 @@ pub fn a_call_to_a_writer_that_is_alive_and_answers_nothing_fails_when_its_wait_
   let supervisor = started_supervisor()
   let #(wire, path) = opened(folder:)
   let started = process.new_subject()
-  let assert Ok(impatient) = writer.start(supervisor:, wire:, answer_ms: 0)
+  let assert Ok(impatient) =
+    writer.start(supervisor:, wire:, answer_ms: 0, failed: fn(_error) { Nil })
     as "the writer starts"
   process.send(started, impatient)
   let pid = writer_pid(writer: impatient)
   system.suspend(pid)
-  let assert Error(error) = writer.sent(impatient, bytes: <<1>>)
+  let assert Error(writer.Failed(error)) = writer.sent(impatient, bytes: <<1>>)
     as "a call to a writer that gives no answer fails"
   assert error.path == path
   assert error.reason == "the writer gave no answer in time"

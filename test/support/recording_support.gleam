@@ -2,12 +2,14 @@
 //// wire recording read back from it, and a recorder that writes into it.
 
 import genesis_prime/platform/recording/recorder.{type WireRecorder}
+import genesis_prime/platform/recording/writer.{type Records, Records}
 import genesis_prime/platform/seed.{type Seed}
 import gleam/bit_array
 import gleam/crypto
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None}
+import gleam/otp/static_supervisor as supervisor
 import gleam/string
 import simplifile
 
@@ -68,6 +70,23 @@ pub fn wire_text_in(folder: String) -> String {
 /// made for and with no table digest and no realm.
 pub fn wire_recorder(folder folder: String) -> WireRecorder {
   recorder.new(folder:, client_build: 16_042, tables_digest: None, realm: None)
+}
+
+/// The recording of a listener whose connections `recorder` records: the recorder, a writer
+/// supervisor started for the test and linked to the calling process, so it ends with the test,
+/// and a wait for a writer's answer that no test reaches (`answer_ms`).
+pub fn records(
+  recorder recorder: WireRecorder,
+  answer_ms answer_ms: Int,
+) -> Records {
+  let writers = process.new_name("test_writers")
+  let assert Ok(_started) =
+    supervisor.new(supervisor.OneForOne)
+    |> supervisor.restart_tolerance(intensity: 3, period: 10)
+    |> supervisor.add(writer.supervisor(name: writers, shutdown_ms: 1000))
+    |> supervisor.start
+    as "the writer supervisor started"
+  Records(recorder:, writers:, answer_ms:)
 }
 
 /// The seed of `counting_seed_bytes`.

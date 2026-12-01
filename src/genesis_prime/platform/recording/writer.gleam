@@ -34,7 +34,7 @@
 ////   shell is linked to the writer, so its end never ends one.
 
 import genesis_prime/platform/recording/recorder.{
-  type WireWriter, type WriteError, WriteError,
+  type WireRecorder, type WireWriter, type WriteError, WriteError,
 }
 import genesis_prime/platform/recording/wire_recording.{type Input, type Side}
 import genesis_prime/platform/service/service
@@ -45,18 +45,49 @@ import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision.{type ChildSpecification}
+import gleam/result
 
 /// The open recording of one connection: the address of the actor that owns its file, the
 /// file's path for the errors it answers, and how long a call waits for the actor's answer. Only
 /// this module makes one, so a shell reaches the file through `taken`, `sent` and `closed`.
 pub opaque type Writer {
-  Writer(commands: Subject(Command), path: String, answer_ms: Int)
+  Writer(
+    commands: Subject(Command),
+    path: String,
+    answer_ms: Int,
+    failed: fn(WriteError) -> Nil,
+  )
+}
+
+/// Where and how a listener's connections are recorded: the recorder that makes each file, the
+/// writer supervisor that starts the file's writer, and how long a call waits for the writer's
+/// answer. A connection shell that holds one records through a writer.
+pub type Records {
+  Records(
+    recorder: WireRecorder,
+    writers: Name(WriterSupervisor),
+    answer_ms: Int,
+  )
+}
+
+/// Why a line was not appended, as a shell that asked must tell the two apart: the recording was
+/// closed cleanly by its connection, so a line that comes after the close is dropped and is no
+/// fault; or the recording failed (a write the file refused, a writer that ended or gave no
+/// answer in time) and has no closing line.
+pub type Unwritten {
+  Closed
+  Failed(error: WriteError)
 }
 
 /// What a shell asks the writer, each answered with the line's sequence: the writer's own
 /// protocol, which only this module sends.
 pub opaque type Command {
-  Take(at: Now, input: Input, reply: Subject(Result(Int, WriteError)))
+  Take(
+    shell: Option(String),
+    at: Now,
+    input: Input,
+    reply: Subject(Result(Int, WriteError)),
+  )
   Send(bytes: BitArray, reply: Subject(Result(Int, WriteError)))
   Close(by: Side, reply: Subject(Result(Int, WriteError)))
 }
@@ -125,10 +156,21 @@ fn start_actor(
 fn handle(state: State, message: Message) -> actor.Next(State, Message) {
   case message {
     OwnerEnded -> actor.stop()
-    Commanded(Take(at:, input:, reply:)) ->
+    Commanded(Take(shell:, at:, input:, reply:)) ->
       actor.continue(
         appended(state:, reply:, write: fn(sequence) {
-          recorder.taken(writer: Some(state.wire), sequence:, at:, input:)
+          case shell {
+            None ->
+              recorder.taken(writer: Some(state.wire), sequence:, at:, input:)
+            Some(shell) ->
+              recorder.taken_by(
+                writer: Some(state.wire),
+                sequence:,
+                shell:,
+                at:,
+                input:,
+              )
+          }
         }),
       )
     Commanded(Send(bytes:, reply:)) ->
@@ -184,6 +226,7 @@ pub fn start(
   supervisor supervisor: Name(WriterSupervisor),
   wire wire: WireWriter,
   answer_ms answer_ms: Int,
+  failed failed: fn(WriteError) -> Nil,
 ) -> Result(Writer, WriteError) {
   case
     service.start_child(
@@ -192,7 +235,12 @@ pub fn start(
     )
   {
     Ok(started) ->
-      Ok(Writer(commands: started.data, path: recorder.path(wire:), answer_ms:))
+      Ok(Writer(
+        commands: started.data,
+        path: recorder.path(wire:),
+        answer_ms:,
+        failed:,
+      ))
     Error(error) ->
       Error(WriteError(
         path: recorder.path(wire:),
@@ -201,13 +249,27 @@ pub fn start(
   }
 }
 
-/// Appends the line of an input a shell of the player is taking, at `at`; the line's sequence.
+/// Appends the line of an input the connection's own shell is taking, at `at`; the line's
+/// sequence.
 pub fn taken(
   writer writer: Writer,
   at at: Now,
   input input: Input,
-) -> Result(Int, WriteError) {
-  asked(writer:, command: fn(reply) { Take(at:, input:, reply:) })
+) -> Result(Int, Unwritten) {
+  asked(writer:, command: fn(reply) { Take(shell: None, at:, input:, reply:) })
+}
+
+/// Appends the line of an input another shell of the player (the unit's) is taking, at `at`,
+/// named by `shell`; the line's sequence.
+pub fn taken_by(
+  writer writer: Writer,
+  shell shell: String,
+  at at: Now,
+  input input: Input,
+) -> Result(Int, Unwritten) {
+  asked(writer:, command: fn(reply) {
+    Take(shell: Some(shell), at:, input:, reply:)
+  })
 }
 
 /// Appends the line of bytes the socket is about to take from the link's shell; the line's
@@ -215,13 +277,13 @@ pub fn taken(
 pub fn sent(
   writer writer: Writer,
   bytes bytes: BitArray,
-) -> Result(Int, WriteError) {
+) -> Result(Int, Unwritten) {
   asked(writer:, command: fn(reply) { Send(bytes:, reply:) })
 }
 
 /// Appends the closing line, naming the side that ended the connection, and stops the writer;
 /// the line's sequence.
-pub fn closed(writer writer: Writer, by by: Side) -> Result(Int, WriteError) {
+pub fn closed(writer writer: Writer, by by: Side) -> Result(Int, Unwritten) {
   asked(writer:, command: fn(reply) { Close(by:, reply:) })
 }
 
@@ -240,14 +302,16 @@ pub fn process(writer writer: Writer) -> Result(Pid, Nil) {
 fn asked(
   writer writer: Writer,
   command command: fn(Subject(Result(Int, WriteError))) -> Command,
-) -> Result(Int, WriteError) {
+) -> Result(Int, Unwritten) {
   let ended =
-    Error(WriteError(path: writer.path, reason: "the writer has ended"))
+    Error(Failed(WriteError(path: writer.path, reason: "the writer has ended")))
   let unanswered =
-    Error(WriteError(
-      path: writer.path,
-      reason: "the writer gave no answer in time",
-    ))
+    Error(
+      Failed(WriteError(
+        path: writer.path,
+        reason: "the writer gave no answer in time",
+      )),
+    )
   case process.subject_owner(writer.commands) {
     Error(Nil) -> ended
     Ok(pid) -> {
@@ -261,7 +325,7 @@ fn asked(
         |> process.selector_receive(within: writer.answer_ms)
       process.demonitor_process(monitor)
       case answer {
-        Ok(Ok(answered)) -> answered
+        Ok(Ok(answered)) -> result.map_error(answered, Failed)
         Ok(Error(ended)) -> ended
         Error(Nil) -> unanswered
       }

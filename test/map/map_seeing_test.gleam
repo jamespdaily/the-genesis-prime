@@ -30,6 +30,7 @@ import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit/sight
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/set
 import gleam/string
 import map/map_support
@@ -84,6 +85,7 @@ fn join(
         start: join_support.start(),
         ordinal: 1,
         stamp: step.Now(monotonic_ms: 0, filetime: 0),
+        writer: None,
       ),
     )),
   )

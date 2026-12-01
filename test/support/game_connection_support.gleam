@@ -776,6 +776,7 @@ pub fn map_of_world_with_four_players(
               start: join_support.start(),
               ordinal: 1,
               stamp: step.Now(monotonic_ms: 0, filetime: 0),
+              writer: None,
             ),
           )),
         ),

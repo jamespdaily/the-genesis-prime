@@ -168,8 +168,12 @@ pub type Side {
 
 /// One line after the header and before the closing line.
 pub type Line {
-  /// An input the shell took, with the `Now` its clock gave it.
+  /// An input the connection's own shell took, with the `Now` its clock gave it.
   Took(sequence: Int, at: Now, input: Input)
+  /// An input another shell of the player took (the unit's), with the `Now` its clock gave it and
+  /// the name of the shell that took it (its rule's name), which tells the replay which shell the
+  /// line belongs to.
+  TookBy(sequence: Int, at: Now, input: Input, shell: String)
   /// Bytes the shell wrote to the socket, which the socket took.
   Wrote(sequence: Int, bytes: BitArray)
 }
@@ -224,6 +228,8 @@ pub fn encode_line(line line: Line) -> String {
         ],
         input_entries(input),
       ))
+    TookBy(sequence:, at:, input:, shell: _) ->
+      encode_line(Took(sequence:, at:, input:))
     Wrote(sequence:, bytes:) ->
       line_of([
         #("sequence", json.int(sequence)),

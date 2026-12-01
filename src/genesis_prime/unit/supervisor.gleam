@@ -41,6 +41,7 @@
 ////   start.
 
 import genesis_prime/platform/recording/wire_recording
+import genesis_prime/platform/recording/writer.{type Writer}
 import genesis_prime/platform/service/service.{type Reach}
 import genesis_prime/platform/service/shell.{type ServiceTime} as service_shell
 import genesis_prime/platform/socket/script.{type Players, type Script}
@@ -53,7 +54,7 @@ import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/start.{type UnitLaunch}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/int
-import gleam/option.{Some}
+import gleam/option.{type Option, Some}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision.{type ChildSpecification}
@@ -137,7 +138,11 @@ pub fn start_process(
           scope: unit_registry.scope(registry),
           address: step.Unit(address: start.launch.placement.address),
         )),
-        time: started_by(script:, stamp: start.launch.stamp),
+        time: started_by(
+          script:,
+          stamp: start.launch.stamp,
+          writer: start.launch.writer,
+        ),
       ))
     }
   }
@@ -147,7 +152,11 @@ pub fn start_process(
 /// input) takes the time the host stamped on the join, as the script's `caused` gives it, so a
 /// replay of the player's recording gives the start no line of its own. `dispatched` was called
 /// before the start, and `caused` takes that message in flight.
-fn started_by(script script: Script, stamp stamp: Now) -> ServiceTime {
+fn started_by(
+  script script: Script,
+  stamp stamp: Now,
+  writer _writer: Option(Writer),
+) -> ServiceTime {
   service_shell.ServiceTime(
     ..service_shell.script_time(script:),
     clock: fn(taking) {

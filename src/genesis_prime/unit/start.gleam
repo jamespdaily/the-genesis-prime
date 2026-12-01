@@ -10,6 +10,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/recording/writer.{type Writer}
 import genesis_prime/platform/step/step.{type ConnectionId, type Now}
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/item/gear.{type Gear}
@@ -113,5 +114,9 @@ pub type UnitLaunch {
     /// input, its start, takes it from the player's script (`caused`), so it consumes no
     /// recorded line of its own.
     stamp: Now,
+    /// The writer of the player's recording when its connection is recorded: the unit writes the
+    /// unstamped inputs it takes through it, named by its rule (`genesis_prime/unit/supervisor`
+    /// `started_by`).
+    writer: Option(Writer),
   )
 }

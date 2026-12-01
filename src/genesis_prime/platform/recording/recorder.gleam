@@ -8,7 +8,7 @@
 //// and hands it in, since the runtime module calls this one.
 
 import genesis_prime/platform/recording/wire_recording.{
-  type Input, type Realm, type Side, Closing, Header, Took, Wrote,
+  type Input, type Realm, type Side, Closing, Header, Took, TookBy, Wrote,
 }
 import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/step/step.{type Now}
@@ -124,6 +124,20 @@ pub fn taken(
 ) -> Result(Nil, WriteError) {
   append(writer, fn() {
     wire_recording.encode_line(Took(sequence:, at:, input:))
+  })
+}
+
+/// Appends the line of an input a shell other than the connection's own is taking, named by
+/// `shell`, with the `Now` its clock gave it. With no recording open it writes nothing.
+pub fn taken_by(
+  writer writer: Option(WireWriter),
+  sequence sequence: Int,
+  shell shell: String,
+  at at: Now,
+  input input: Input,
+) -> Result(Nil, WriteError) {
+  append(writer, fn() {
+    wire_recording.encode_line(TookBy(sequence:, at:, input:, shell:))
   })
 }
 

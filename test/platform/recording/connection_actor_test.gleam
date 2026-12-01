@@ -385,7 +385,8 @@ pub fn no_read_a_rule_takes_holds_more_than_16384_bytes_test() -> Nil {
       case line {
         Took(input: wire_recording.Read(bytes:), ..) ->
           Ok(bit_array.byte_size(bytes))
-        Took(..) | wire_recording.Wrote(..) -> Error(Nil)
+        Took(..) | wire_recording.TookBy(..) | wire_recording.Wrote(..) ->
+          Error(Nil)
       }
     })
   assert list.all(reads, fn(size) { size <= 16_384 })
