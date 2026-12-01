@@ -61,6 +61,7 @@ import simplifile
 import support/client_tables
 import support/database_support
 import support/driven_time
+import support/event_wait
 import support/game_wire_support
 import support/login_support
 import support/recording_support
@@ -487,24 +488,20 @@ pub fn an_account_that_saves_and_logs_in_again_replays_from_the_one_fixture_test
   // Each connection ends by the client's close and so holds the closing line a
   // replay needs; a tree's stop would end them as a shutdown, which a replay
   // refuses.
-  driven_time.wait_for(
-    time:,
-    what: "every connection's recording is closed",
-    condition: fn() {
-      let assert Ok(names) = simplifile.read_directory(sitting_folder)
-        as "the sitting's folder reads"
-      list.all(
-        list.filter(names, string.ends_with(_, recorder.file_suffix)),
-        fn(name) {
-          let assert Ok(text) = simplifile.read(sitting_folder <> "/" <> name)
-            as "a recording reads"
-          wire_recording.read(text)
-          |> result.map(fn(recording) { recording.closing != None })
-          |> result.unwrap(False)
-        },
-      )
-    },
-  )
+  event_wait.until("every connection's recording is closed", fn() {
+    let assert Ok(names) = simplifile.read_directory(sitting_folder)
+      as "the sitting's folder reads"
+    list.all(
+      list.filter(names, string.ends_with(_, recorder.file_suffix)),
+      fn(name) {
+        let assert Ok(text) = simplifile.read(sitting_folder <> "/" <> name)
+          as "a recording reads"
+        wire_recording.read(text)
+        |> result.map(fn(recording) { recording.closing != None })
+        |> result.unwrap(False)
+      },
+    )
+  })
   login_support.stop(started)
   let #(result, _logged) = support.replay_tree(folder: sitting_folder)
   assert result == Ok(Nil)
