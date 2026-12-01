@@ -892,7 +892,7 @@ pub fn a_record_in_place_is_written_and_read_by_its_module_and_a_half_float_refu
   )
 }
 
-pub fn a_module_that_sorts_before_the_bit_stream_is_imported_before_it_test() -> Nil {
+pub fn the_bit_stream_is_imported_before_the_message_modules_test() -> Nil {
   use <- owned_test.run(5000)
   let files =
     generated(string.replace(
@@ -903,17 +903,17 @@ pub fn a_module_that_sorts_before_the_bit_stream_is_imported_before_it_test() ->
       "aaa_record",
     ))
   let message = generated_file(files, "planted")
-  let assert Ok(#(before_bit_stream, _)) =
+  let assert Ok(#(_, after_bit_stream)) =
     string.split_once(
       message,
       "import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}",
     )
     as "the message imports the bit stream"
   assert string.contains(
-    before_bit_stream,
+    after_bit_stream,
     "import genesis_prime/message/aaa_record.{type AaaRecord}",
   )
-    as "`gleam format` keeps imports in the order of their modules' names, so the codec writes them in that order and the full check's comparison of the generated files holds"
+    as "`gleam format` keeps imports in the order of their modules' names and `data/` sorts before `message/`, so the codec writes the bit stream first and the full check's comparison of the generated files holds"
 }
 
 // ---- the modules that read a message by its number ----
