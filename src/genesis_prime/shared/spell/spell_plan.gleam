@@ -7994,7 +7994,9 @@ pub fn caster_cast_of(
   }
 }
 
-fn global_cooldown_of(
+/// What the row does to the global cooldown: the SpellCoolDown row of its
+/// `spellCoolDownIdGlobal` is read only for kinds 0 and 1.
+pub fn global_cooldown_of(
   tables tables: table_store.Tables,
   row row: spell4.Spell4,
 ) -> Result(GlobalCooldown, PlanError) {

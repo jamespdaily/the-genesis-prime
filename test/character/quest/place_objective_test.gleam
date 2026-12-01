@@ -24,6 +24,7 @@
 ////   67630 has no spawn, so none of the seven places of 9730 and 10099 holds a unit.
 
 import genesis_prime/character/quest/place_objective
+import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/combat/rating
@@ -37,6 +38,7 @@ import shared/creature/spawn_support
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/fixture_tables
 import tools/import_world_data
 import tools/owned_test
 import unitest
@@ -138,4 +140,22 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
       ]),
     ]
     as "9730 and 10099 have no unit anywhere, 16365's place 25438 and nine of 18202's ten places hold none; 16307, 21294 and 21307 have a unit at every place"
+}
+
+pub fn places_of_a_place_counted_objective_are_its_direction_entries_test() -> Nil {
+  // deadline: 5 s measured: the fixture tables
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let places_of = fn(objective_id) {
+    let assert Ok(row) =
+      quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
+      as "the fixture holds the objective"
+    place_objective.places(tables:, objective: row)
+    |> list.map(fn(location) { location.id })
+  }
+  // QuestObjective 21294 names QuestDirection 2488, whose entries name WorldLocation2
+  // 51698, 51699 and 51700.
+  assert places_of(21_294) == [51_698, 51_699, 51_700]
+  // 21271 (type 22) names no direction.
+  assert places_of(21_271) == []
 }

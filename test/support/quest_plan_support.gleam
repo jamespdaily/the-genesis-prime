@@ -1,0 +1,127 @@
+//// What the tests of the tutorial bot's planner (`bots/quest_plan`) share: its sources over
+//// the client's fixture tables, the frames a server tells quests in, and logs made of them.
+
+import bots/quest_plan.{type Log, type Sources, Sources}
+import genesis_prime/data/table/id.{WorldLocation2Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/creature/creature_kind
+import genesis_prime/unit/movement/projector
+import gleam/list
+import gleam/option.{None, Some}
+import support/fixture_tables
+import support/message_support
+import unit/movement/projector_support
+
+/// The creature_kind rows the migrations 0010, 0029 and 0030 seed that the tutorial reads: the
+/// default and the two Sim-Turrets, each with its charge, the 3000 ms interval and the guard
+/// pair 85474 and 85472.
+pub fn kind_rows(interval_ms interval_ms: Int) -> List(creature_kind.Row) {
+  [
+    creature_kind.Row(
+      creature_id: 0,
+      respawn_ms: 60_000,
+      attack_spell4_id: 5649,
+      attack_interval_ms: 1500,
+      guard: None,
+    ),
+    turret_row(creature_id: 73_494, charge: 85_469, interval_ms:),
+    turret_row(creature_id: 74_862, charge: 86_978, interval_ms:),
+  ]
+}
+
+fn turret_row(
+  creature_id creature_id: Int,
+  charge charge: Int,
+  interval_ms interval_ms: Int,
+) -> creature_kind.Row {
+  creature_kind.Row(
+    creature_id:,
+    respawn_ms: 60_000,
+    attack_spell4_id: charge,
+    attack_interval_ms: interval_ms,
+    guard: Some(creature_kind.GuardSpells(
+      guard_spell4_id: 85_474,
+      opening_spell4_id: 85_472,
+    )),
+  )
+}
+
+/// The kinds of `kind_rows` over the tables.
+pub fn kinds_over(
+  tables tables: table_store.Tables,
+  interval_ms interval_ms: Int,
+) -> creature_kind.Kinds {
+  let assert Ok(kinds) =
+    creature_kind.select(
+      rows: kind_rows(interval_ms:),
+      special_rows: [],
+      auto_attack_rows: [],
+      tables:,
+    )
+    as "the default row and the turrets' rows are ones the fixture's Spell4 rows hold"
+  kinds
+}
+
+/// The planner's sources over these tables: the migration's projector landings and the
+/// turrets' kinds.
+pub fn sources_over(tables tables: table_store.Tables) -> Sources {
+  let assert Ok(landings) =
+    projector.select(rows: projector_support.rows(), tables:)
+    as "each landing row names a creature, a place in world 3460 and an objective the tables hold"
+  Sources(tables:, landings:, kinds: kinds_over(tables:, interval_ms: 3000))
+}
+
+/// The planner's sources over the client's fixture tables.
+pub fn sources() -> Sources {
+  sources_over(tables: fixture_tables.shared())
+}
+
+/// A 0x35C telling the quest's state.
+pub fn told(quest quest: Int, state state: Int) -> Frame {
+  let #(message_id, body) = message_support.quest_state_frame(quest:, state:)
+  Frame(message_id:, body:)
+}
+
+/// A 0x361 telling a slot's stored progress.
+pub fn credited(
+  quest quest: Int,
+  slot slot: Int,
+  progress progress: Int,
+) -> Frame {
+  let #(message_id, body) =
+    message_support.quest_progress_frame(quest:, index: slot, progress:)
+  Frame(message_id:, body:)
+}
+
+/// A 0x00AD, the server's entry into a world; the planner reads only that it came.
+pub fn entered_world() -> Frame {
+  Frame(message_id: 0x00AD, body: <<>>)
+}
+
+/// The log after these frames, heard in one read.
+pub fn heard(frames frames: List(Frame)) -> Log {
+  quest_plan.hear(log: quest_plan.new(), frames:)
+}
+
+/// The log after these frames, each in a read of its own.
+pub fn heard_one_by_one(frames frames: List(Frame)) -> Log {
+  list.fold(frames, quest_plan.new(), fn(log, frame) {
+    quest_plan.hear(log:, frames: [frame])
+  })
+}
+
+/// The place of a WorldLocation2 row of the fixture, as the server's reader makes it.
+pub fn place_of(location_id location_id: Int) -> Place {
+  let assert Ok(row) =
+    world_location2.get(
+      tables: fixture_tables.shared(),
+      id: WorldLocation2Id(location_id),
+    )
+    as "the fixture holds the WorldLocation2 row"
+  let assert Ok(place) = start_place.of_row(row:)
+    as "the row is one the server can place a unit at"
+  place
+}

@@ -178,7 +178,7 @@ fn never_offered(row row: creature2.Creature2) -> Bool {
 
 /// The places of a place-counted objective: the WorldLocation2 rows of its
 /// QuestDirection's entries (the entries' inactive rows are not places).
-fn places(
+pub fn places(
   tables tables: table_store.Tables,
   objective objective: QuestObjective,
 ) -> List(WorldLocation2) {

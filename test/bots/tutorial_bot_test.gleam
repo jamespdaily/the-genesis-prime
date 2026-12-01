@@ -17,48 +17,54 @@
 ////   (`opcode.0x7fc`); a bot's read that finds nothing is no answer.
 
 import bots/bot_measure
+import bots/fight_plan
 import bots/game_client.{type Game}
+import bots/quest_plan
 import bots/socket_read
 import bots/tutorial_bot.{Units}
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
+import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/movement_command
+import genesis_prime/data/message/player_movement
+import genesis_prime/data/message/quest_turn_in
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_go.{SpellGo}
 import genesis_prime/data/message/spell_position.{SpellPosition}
 import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
 import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
 import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
-import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_target.{UnitTarget}
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{Spell4Id}
-import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/unit/cast/frame as cast_frame
 import gleam/dict
+import gleam/erlang/process
+import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/set
 import gleam/string
+import support/already_there
+import support/fixture_tables
 import support/message_support
+import support/planted_table.{Integer}
+import support/quest_plan_support
 import support/tutorial_bot_support
 import tools/owned_test
 
 const battle_beast = 73_464
 
 const beast_at = #(-131.5, -875.25, 333.5)
-
-const beast_vector =
-  "01 10 00 00 00 be 47 00 00 02 40 03 00 00 a0 08 00 00 00 00 00 00 00 10 02 00 70 60 18 00 5a 8b 18 00 d8 74 88 03 00 00 fe 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 5a 84 16 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00 00 00 00 00 00 00 00 08 00 00 00 00 00 00 00 a0 f8 0c 00 00"
-
-fn created_beast(unit_id unit_id: Int) -> Frame {
-  let assert <<_:size(32), rest:bits>> = message_support.hex(beast_vector)
-    as "the vector starts with the unit id"
-  Frame(message_id: 0x0262, body: <<unit_id:size(32)-little, rest:bits>>)
-}
 
 fn death(unit_id unit_id: Int, dead dead: Int) -> Frame {
   let assert Ok(body) =
@@ -87,7 +93,10 @@ fn heard(frames: List(Frame)) -> tutorial_bot.Units {
 pub fn a_creature_whose_death_news_came_in_an_earlier_read_is_not_chosen_test() -> Nil {
   use <- owned_test.run(5000)
   let units =
-    heard([created_beast(unit_id: 0x1001), created_beast(unit_id: 0x1002)])
+    heard([
+      tutorial_bot_support.created_beast(unit_id: 0x1001),
+      tutorial_bot_support.created_beast(unit_id: 0x1002),
+    ])
   assert tutorial_bot.nearest(units:, from: beast_at, creatures: [battle_beast])
     == Ok(#(0x1001, beast_at))
     as "both stand at the vector's place, so the lower id is the nearest"
@@ -103,7 +112,10 @@ pub fn a_creature_whose_death_news_came_in_an_earlier_read_is_not_chosen_test() 
 pub fn a_unit_marked_alive_is_not_a_death_test() -> Nil {
   use <- owned_test.run(5000)
   let units =
-    heard([created_beast(unit_id: 0x1001), death(unit_id: 0x1001, dead: 0)])
+    heard([
+      tutorial_bot_support.created_beast(unit_id: 0x1001),
+      death(unit_id: 0x1001, dead: 0),
+    ])
   assert tutorial_bot.nearest(units:, from: beast_at, creatures: [battle_beast])
     == Ok(#(0x1001, beast_at))
     as "a 0x88c with the dead bit clear marks the unit alive"
@@ -113,9 +125,9 @@ pub fn a_wanted_death_heard_outside_the_slays_own_reads_counts_toward_its_kills_
   use <- owned_test.run(5000)
   let units =
     heard([
-      created_beast(unit_id: 0x1001),
-      created_beast(unit_id: 0x1002),
-      created_beast(unit_id: 0x1003),
+      tutorial_bot_support.created_beast(unit_id: 0x1001),
+      tutorial_bot_support.created_beast(unit_id: 0x1002),
+      tutorial_bot_support.created_beast(unit_id: 0x1003),
     ])
   let before = units.dead
   let units =
@@ -151,6 +163,9 @@ pub fn an_entry_that_grants_another_factions_first_quest_stops_with_the_quest_gr
       have: <<>>,
       entry:,
       env: tutorial_bot_support.env(spawns: None),
+      route_start: tutorial_bot_support.route_start,
+      start_zone: tutorial_bot_support.start_zone(),
+      until: tutorial_bot_support.never,
     )
     as "a stop is a played run"
   assert played.stopped == Some(tutorial_bot.QuestGranted(quest_id: 10_521))
@@ -227,6 +242,9 @@ pub fn an_entry_with_no_bag_is_an_execution_failure_and_never_an_empty_slot_stop
       have: <<>>,
       entry: tutorial_bot_support.entry_with(quest_id: 10_513, bag: []),
       env: tutorial_bot_support.env(spawns: None),
+      route_start: tutorial_bot_support.route_start,
+      start_zone: tutorial_bot_support.start_zone(),
+      until: tutorial_bot_support.never,
     )
   case played {
     Error(stuck) -> {
@@ -246,54 +264,13 @@ pub fn an_entry_with_no_bag_is_an_execution_failure_and_never_an_empty_slot_stop
   }
 }
 
-/// The 0x0638 that puts the unit `unit_id` 5 metres from where the player's vector stands
-/// (4605.65, -7.571, 494.996), well inside the player's sight.
-fn moved_beside_the_player(unit_id unit_id: Int) -> Frame {
-  let assert Ok(body) =
-    unit_movement.encode(
-      UnitMovement(
-        unit_id:,
-        server_time: 0,
-        reset_movement: 0,
-        kept: 0,
-        commands: [
-          relayed_movement.Position(UnitPositionCommand(
-            x: float32.to_bits(4600.65),
-            y: float32.to_bits(-7.571),
-            z: float32.to_bits(494.996),
-            blends: 0,
-          )),
-        ],
-      ),
-    )
-    as "a 0x0638 encodes"
-  Frame(message_id: 0x0638, body:)
-}
-
 /// A game whose connection is held whole in the bytes the server wrote before the bot reads:
 /// each frame in the 0x3DC wrapper under the session cipher, each pong as the connection's own
 /// frame. The peer writes nothing more.
 fn game_that_wrote(frames frames: List(Frame)) -> #(Game, BitArray) {
-  let cipher = game_client.session_cipher(session_key: <<1:128>>)
-  let bytes =
-    list.map(frames, fn(frame) {
-      case frame.message_id {
-        0x0001 -> {
-          let assert Ok(bytes) = frame.encode(frame.message_id, frame.body)
-            as "a pong encodes"
-          bytes
-        }
-        _ -> {
-          let assert Ok(bytes) =
-            encrypted_frame.wrap(GameWrapper, frame, cipher)
-            as "a game message wraps"
-          bytes
-        }
-      }
-    })
   #(
     tutorial_bot_support.peer_game(limit: socket_read.Open),
-    list.fold(bytes, <<>>, fn(held, next) { <<held:bits, next:bits>> }),
+    tutorial_bot_support.wrapped(frames:),
   )
 }
 
@@ -328,16 +305,24 @@ pub fn a_refused_press_in_a_fight_keeps_the_fights_frames_in_the_played_run_test
         bag: tutorial_bot_support.medic_bag,
       ),
       [
-        created_beast(unit_id: 0x1001),
-        moved_beside_the_player(unit_id: 0x1001),
+        tutorial_bot_support.created_beast(unit_id: 0x1001),
+        tutorial_bot_support.moved_beside_the_player(unit_id: 0x1001),
       ],
     )
+  let advances = process.new_subject()
   let assert Ok(played) =
     tutorial_bot.play_slay(
       game:,
       have:,
       entry:,
-      env: tutorial_bot_support.env(spawns: None),
+      env: tutorial_bot_support.env_with(
+        spawns: None,
+        sources: quest_plan_support.sources(),
+        advance: fn(ms) { process.send(advances, ms) },
+        reading: fn(_, have) { #([], have) },
+      ),
+      route_start: tutorial_bot_support.route_start,
+      start_zone: tutorial_bot_support.start_zone(),
       creatures: [battle_beast],
       kills: 1,
     )
@@ -349,6 +334,20 @@ pub fn a_refused_press_in_a_fight_keeps_the_fights_frames_in_the_played_run_test
     as "the refusal's 0x7fc is among the frames the run holds"
   assert bot_measure.reached(played.frames) == 3
     as "the entered zone, the grant of 10513 and the credit the fight read"
+  // The press waits the plan's own wait of the killer, which holds the next press back (the
+  // global cooldown at the least), before it is made.
+  let assert Ok(plan) =
+    fight_plan.plan(
+      bag: tutorial_bot_support.medic_bag,
+      rows: tutorial_bot_support.fight_rows(),
+    )
+    as "the Medic's bag plans"
+  assert list.first(already_there.drained(
+      from: advances,
+      because: "the run advanced the clock itself, in this process",
+    ))
+    == Ok(plan.killer.wait_ms)
+    as "the fight's first wait is the killer's wait in the plan"
 }
 
 pub fn a_run_that_stopped_is_an_error_for_the_real_start_node_test() -> Nil {
@@ -376,7 +375,10 @@ pub fn a_stuck_run_is_described_by_its_step_and_reason_and_never_its_frames_test
     tutorial_bot.Stuck(
       step: "10518: beasts, mines, turrets, ring",
       reason: "the unit 4097 did not die",
-      frames: [created_beast(unit_id: 0x1001), death(unit_id: 0x1001, dead: 1)],
+      frames: [
+        tutorial_bot_support.created_beast(unit_id: 0x1001),
+        death(unit_id: 0x1001, dead: 1),
+      ],
     )
   assert tutorial_bot.describe_stuck(stuck:)
     == "10518: beasts, mines, turrets, ring: the unit 4097 did not die"
@@ -488,6 +490,7 @@ fn verdict_of(
     client_cast_id: 9,
     charge_cast: 50,
     guard_cast: 60,
+    opening_spell4_id: 85_472,
     turret:,
     strikes_damage:,
   )
@@ -543,4 +546,658 @@ pub fn a_press_that_strikes_damage_with_its_stun_needs_the_turrets_immunity_log_
   assert verdict_of(frames: broken, strikes_damage: False)
     == tutorial_bot.Broken
     as "a stun with no damage in its tree writes no immunity log"
+}
+
+/// What a run over a scripted peer left: how it ended, every message the client sent, the
+/// reads it made through the environment's reading and each move of the clock it asked for.
+type PeerRun {
+  PeerRun(
+    ended: Result(tutorial_bot.Played, tutorial_bot.Stuck),
+    sent: List(Frame),
+    reads: Int,
+    advances: List(Int),
+  )
+}
+
+/// Plays the entry over a scripted peer. `answer` is given the messages the client sent
+/// since its last read and gives the frames the reading returns; it may write to the peer.
+fn run_over_peer(
+  peer peer: tutorial_bot_support.Peer,
+  entry entry: List(Frame),
+  sources sources: quest_plan.Sources,
+  route_start route_start: Int,
+  answer answer: fn(List(Frame)) -> List(Frame),
+) -> PeerRun {
+  run_over_peer_knowing(
+    spawns: None,
+    peer:,
+    entry:,
+    sources:,
+    route_start:,
+    answer:,
+  )
+}
+
+/// `run_over_peer` with the loaded spawns the caller knows: a creature missing from them is a
+/// stop at once, not a search without end.
+fn run_over_peer_knowing(
+  spawns spawns: Option(set.Set(Int)),
+  peer peer: tutorial_bot_support.Peer,
+  entry entry: List(Frame),
+  sources sources: quest_plan.Sources,
+  route_start route_start: Int,
+  answer answer: fn(List(Frame)) -> List(Frame),
+) -> PeerRun {
+  let reads = process.new_subject()
+  let advances = process.new_subject()
+  let env =
+    tutorial_bot_support.env_with(
+      spawns:,
+      sources:,
+      advance: fn(ms) { process.send(advances, ms) },
+      reading: fn(_, have) {
+        process.send(reads, Nil)
+        #(answer(tutorial_bot_support.take_sent(peer)), have)
+      },
+    )
+  let ended =
+    tutorial_bot.play(
+      game: peer.game,
+      have: <<>>,
+      entry:,
+      env:,
+      route_start:,
+      start_zone: tutorial_bot_support.start_zone(),
+      until: tutorial_bot_support.never,
+    )
+  PeerRun(
+    ended:,
+    sent: tutorial_bot_support.all_sent(peer),
+    reads: list.length(already_there.drained(
+      from: reads,
+      because: "the run read through its own environment, in this process",
+    )),
+    advances: already_there.drained(
+      from: advances,
+      because: "the run advanced the clock itself, in this process",
+    ),
+  )
+}
+
+/// The first action of 10513 over a peer that answers the move with a 0x361 that repeats
+/// what the log holds (slot 0 at progress 0).
+fn first_visit_run() -> PeerRun {
+  let duplicate =
+    quest_plan_support.credited(quest: 10_513, slot: 0, progress: 0)
+  run_over_peer(
+    peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+    entry: tutorial_bot_support.entry_with(
+      quest_id: 10_513,
+      bag: tutorial_bot_support.medic_bag,
+    ),
+    sources: quest_plan_support.sources(),
+    route_start: 10_513,
+    answer: fn(sent) {
+      case list.any(sent, fn(frame) { frame.message_id == 0x0637 }) {
+        True -> [duplicate]
+        False -> []
+      }
+    },
+  )
+}
+
+pub fn a_credit_read_in_the_entrys_answer_is_in_the_log_before_the_first_action_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The server answers the control grant with the credit of 10513 slot 0 (the marker of
+  // WorldLocation2 51735): the plan goes to the next slot and never visits that marker.
+  let credit = quest_plan_support.credited(quest: 10_513, slot: 0, progress: 1)
+  let run =
+    run_over_peer(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: tutorial_bot_support.entry_with(
+        quest_id: 10_513,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      sources: quest_plan_support.sources(),
+      route_start: 10_513,
+      answer: fn(sent) {
+        case list.any(sent, fn(frame) { frame.message_id == 0x0635 }) {
+          True -> [credit]
+          False -> []
+        }
+      },
+    )
+  let place = quest_plan_support.place_of(location_id: 51_735)
+  let visited_the_credited_marker =
+    list.any(
+      list.filter(run.sent, fn(frame) { frame.message_id == 0x0637 }),
+      fn(frame) {
+        let assert Ok(report) = player_movement.decode(frame.body)
+          as "the 0x637 decodes"
+        list.contains(
+          report.commands,
+          movement_command.Position(UnitPositionCommand(
+            x: float32.to_bits(start_place.x(place)),
+            y: float32.to_bits(start_place.y(place)),
+            z: float32.to_bits(start_place.z(place)),
+            blends: 0,
+          )),
+        )
+      },
+    )
+  assert !visited_the_credited_marker
+    as "slot 0 was credited in the entry's answer, so its marker is not visited again"
+}
+
+pub fn an_action_with_no_relevant_change_is_stuck_after_the_bounded_wait_and_never_resent_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let run = first_visit_run()
+  let assert Error(stuck) = run.ended
+    as "an action that changed nothing is a stuck run, no stop"
+  assert string.contains(stuck.reason, "10513")
+    as { "the reason names the quest: " <> stuck.reason }
+  assert list.count(run.sent, fn(frame) { frame.message_id == 0x0637 }) == 1
+    as "the visit was sent once and never again"
+  // The entry's answer of the control grant is one read, the visit's own read the next, and
+  // the bound's further reads the rest.
+  assert run.reads == 1 + 1 + quest_plan.awaiting_reads
+    as "the guard read the stated number of further times"
+}
+
+pub fn a_step_name_starts_with_its_quest_number_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let assert Error(stuck) = first_visit_run().ended
+    as "the run is stuck in the visit"
+  let assert Ok(#(first, _)) = string.split_once(stuck.step, ": ")
+    as { "the step is a number, a colon and its words: " <> stuck.step }
+  assert int.parse(first) == Ok(10_513)
+    as "the real start's scan for a quest step reads this number"
+}
+
+pub fn a_visit_sends_one_position_at_the_rows_place_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let moves =
+    list.filter(first_visit_run().sent, fn(frame) { frame.message_id == 0x0637 })
+  let assert [moved] = moves as "one 0x637"
+  let assert Ok(report) = player_movement.decode(moved.body)
+    as "the 0x637 decodes"
+  // WorldLocation2 51735, the marker of QuestObjective 21271 (10513 slot 0).
+  let place = quest_plan_support.place_of(location_id: 51_735)
+  assert report.commands
+    == [
+      movement_command.Position(UnitPositionCommand(
+        x: float32.to_bits(start_place.x(place)),
+        y: float32.to_bits(start_place.y(place)),
+        z: float32.to_bits(start_place.z(place)),
+        blends: 0,
+      )),
+    ]
+    as "the position is the row's"
+}
+
+/// 10527 with slots 0 to 3 credited, whose open slot 4 is the press of projector 73735
+/// (QuestObjective 21325), over a peer that stands the projector beside the player and
+/// answers its press with the confirmation and the 0x636 of the move.
+fn projector_run(sources sources: quest_plan.Sources) -> PeerRun {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  tutorial_bot_support.write_frames(
+    peer:,
+    frames: tutorial_bot_support.standing_beside_the_player(
+      unit_id: 0x2001,
+      creature_id: 73_735,
+    ),
+  )
+  let entry =
+    list.append(
+      tutorial_bot_support.entry_with(
+        quest_id: 10_527,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      list.map([0, 1, 2, 3], fn(slot) {
+        quest_plan_support.credited(quest: 10_527, slot:, progress: 1)
+      }),
+    )
+  run_over_peer(peer:, entry:, sources:, route_start: 10_527, answer: fn(sent) {
+    case list.any(sent, fn(frame) { frame.message_id == 0x0097 }) {
+      True -> {
+        tutorial_bot_support.write_frames(peer:, frames: [
+          message_support.encoded_frame(
+            0x0636,
+            client_control_granted.encode(ClientControlGranted(
+              echo_value: 7,
+              reset_movement: 0,
+              unit_id: 1,
+            )),
+          ),
+        ])
+        [
+          cast_frame.confirmed_frame(
+            client_cast_id: 1,
+            start: started(
+              cast_id: 70,
+              spell4_id: 86_744,
+              root: 86_744,
+              caster: 0x2001,
+            ),
+          ),
+        ]
+      }
+      False -> []
+    }
+  })
+}
+
+pub fn a_projector_press_reports_the_landing_zone_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let run = projector_run(sources: quest_plan_support.sources())
+  let assert Error(_) = run.ended
+    as "the run is stuck for the credit the peer never sends"
+  let zone_reports =
+    list.filter_map(run.sent, fn(frame) {
+      case frame.message_id {
+        0x063A -> Ok(world_zone_changed.decode(frame.body))
+        _ -> Error(Nil)
+      }
+    })
+  // WorldLocation2 51615, the landing of the projector (migration 0032), is in zone 5967.
+  assert zone_reports
+    == [
+      Ok(WorldZoneChanged(
+        old_world_zone_id: tutorial_bot_support.start_zone(),
+        new_world_zone_id: 5967,
+      )),
+    ]
+    as "the zone left and the zone entered"
+  let terrain =
+    list.filter_map(run.sent, fn(frame) {
+      case frame.message_id {
+        0x00F2 -> Ok(terrain_loaded.decode(frame.body))
+        _ -> Error(Nil)
+      }
+    })
+  assert list.last(terrain) == Ok(Ok(TerrainLoaded(world_zone_id: 5967)))
+    as "the landing's terrain is reported after the zone"
+  assert list.any(run.sent, fn(frame) { frame.message_id == 0x0635 })
+    as "the control grant of the move is answered"
+}
+
+pub fn an_entry_that_grants_another_route_start_stops_with_the_quest_granted_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The caller expects 10521, the Dominion's first quest; the entry grants the Exile's 10513.
+  let assert Ok(played) =
+    tutorial_bot.play(
+      game: tutorial_bot_support.peer_game(limit: socket_read.Open),
+      have: <<>>,
+      entry: tutorial_bot_support.entry_with(
+        quest_id: 10_513,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      env: tutorial_bot_support.env(spawns: None),
+      route_start: 10_521,
+      start_zone: tutorial_bot_support.start_zone(),
+      until: tutorial_bot_support.never,
+    )
+    as "a stop is a played run"
+  assert played.stopped == Some(tutorial_bot.QuestGranted(quest_id: 10_513))
+    as "the route's start is the caller's, not a constant of the bot"
+}
+
+pub fn a_stop_from_an_unhandled_kind_is_played_not_stuck_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // No tutorial objective is of type 11 (cast a spell): QuestObjective 21286, the first
+  // slot of 10518, is edited, and the entry grants 10518.
+  fixture_tables.changed(
+    table: "QuestObjective",
+    id: 21_286,
+    with: [#("type", Integer(11))],
+    body: fn(tables) {
+      let assert Ok(played) =
+        tutorial_bot.play(
+          game: tutorial_bot_support.peer_game(limit: socket_read.Open),
+          have: <<>>,
+          entry: tutorial_bot_support.entry_with(
+            quest_id: 10_518,
+            bag: tutorial_bot_support.medic_bag,
+          ),
+          env: tutorial_bot_support.env_with(
+            spawns: None,
+            sources: quest_plan_support.sources_over(tables:),
+            advance: fn(_) { Nil },
+            reading: fn(_, have) { #([], have) },
+          ),
+          route_start: 10_518,
+          start_zone: tutorial_bot_support.start_zone(),
+          until: tutorial_bot_support.never,
+        )
+        as "a slot with no action is a stop, a played run"
+      assert played.stopped
+        == Some(
+          tutorial_bot.Unplayable(quest_plan.UnhandledObjective(10_518, 0, 11)),
+        )
+        as "the stop names the quest, the slot and the row's type"
+    },
+  )
+}
+
+pub fn the_ending_sends_no_turn_in_after_the_destination_is_entered_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  // Departures Terminal 73606 stands beside the player (the landing of its group is
+  // WorldLocation2 42074, the receiver of 10528).
+  tutorial_bot_support.write_frames(
+    peer:,
+    frames: tutorial_bot_support.standing_beside_the_player(
+      unit_id: 0x2002,
+      creature_id: 73_606,
+    ),
+  )
+  let entry =
+    list.append(
+      tutorial_bot_support.entry_with(
+        quest_id: 10_528,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      [quest_plan_support.credited(quest: 10_528, slot: 0, progress: 1)],
+    )
+  // A regressed order would turn 10528 in at its receivers (Creature2 53532, 53533); no
+  // spawn holds them, so the run would stop with a missing creature rather than wait.
+  let run =
+    run_over_peer_knowing(
+      spawns: Some(set.from_list([73_606])),
+      peer:,
+      entry:,
+      sources: quest_plan_support.sources(),
+      route_start: 10_528,
+      answer: fn(sent) {
+        let sent_ids = list.map(sent, fn(frame) { frame.message_id })
+        case list.contains(sent_ids, 0x0097), list.contains(sent_ids, 0x0805) {
+          True, _ -> [
+            cast_frame.confirmed_frame(
+              client_cast_id: 1,
+              start: started(
+                cast_id: 70,
+                spell4_id: 34_680,
+                root: 34_680,
+                caster: 0x2002,
+              ),
+            ),
+          ]
+          False, True -> {
+            // The yes counts the travel and the choice, Achieves the quest, and enters the
+            // destination.
+            tutorial_bot_support.write_frames(peer:, frames: [
+              quest_plan_support.credited(quest: 10_528, slot: 1, progress: 1),
+              quest_plan_support.credited(quest: 10_528, slot: 2, progress: 1),
+              quest_plan_support.told(quest: 10_528, state: 2),
+              quest_plan_support.entered_world(),
+              message_support.encoded_frame(
+                0x01BC,
+                chat_channel_joined.encode(ChatChannelJoined(
+                  channel_type: 9,
+                  channel_id: 1,
+                  name: "",
+                  unread_4: 0,
+                  custom_channel_slot: 0,
+                  unread_6: 0,
+                )),
+              ),
+            ])
+            []
+          }
+          False, False -> []
+        }
+      },
+    )
+  let assert Ok(played) = run.ended
+    as "the run ends at the destination, not stuck"
+  assert played.stopped == None as "the run reached its landing"
+  assert !list.any(run.sent, fn(frame) {
+    frame.message_id == quest_turn_in.message_id
+  })
+    as "10528 is Achieved after the landing and is never turned in"
+}
+
+pub fn the_turret_fight_consumes_its_guard_data_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The first wait of a turret fight is the attack tick: the injected record's interval is
+  // what the clock moves by (the peer writes no charge, so the run ends there).
+  let waits_of = fn(interval_ms) {
+    let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+    let turret = 0x3001
+    tutorial_bot_support.write_frames(peer:, frames: [
+      unit_target_frame(unit_id: turret, target_unit_id: 1),
+    ])
+    let entry =
+      list.flatten([
+        tutorial_bot_support.entry_with(
+          quest_id: 10_518,
+          bag: tutorial_bot_support.medic_bag,
+        ),
+        list.map([#(0, 5), #(1, 1), #(2, 1), #(3, 1)], fn(credit) {
+          quest_plan_support.credited(
+            quest: 10_518,
+            slot: credit.0,
+            progress: credit.1,
+          )
+        }),
+        tutorial_bot_support.standing_beside_the_player(
+          unit_id: turret,
+          creature_id: 73_494,
+        ),
+        // The turret's guard cast: Spell4 85474 (creature_kind 73494).
+        [
+          cast_frame.started_frame(start: started(
+            cast_id: 60,
+            spell4_id: 85_474,
+            root: 85_474,
+            caster: turret,
+          )),
+        ],
+      ])
+    let tables = fixture_tables.shared()
+    let run =
+      run_over_peer(
+        peer:,
+        entry:,
+        sources: quest_plan.Sources(
+          ..quest_plan_support.sources_over(tables:),
+          kinds: quest_plan_support.kinds_over(tables:, interval_ms:),
+        ),
+        route_start: 10_518,
+        answer: fn(_) { [] },
+      )
+    let assert Error(stuck) = run.ended
+      as "no charge came, so the fight cannot go on"
+    assert string.contains(stuck.reason, "opened no charge")
+      as { "the fight waited for the charge: " <> stuck.reason }
+    run.advances
+  }
+  assert waits_of(3000) == [3000] as "the interval of migration 0029's row"
+  assert waits_of(2500) == [2500] as "the interval of the injected record"
+  // The presses that fit in an opening are the injected opening's: a shorter opening
+  // holds fewer of them.
+  let assert Ok(plan) =
+    fight_plan.plan(
+      bag: tutorial_bot_support.medic_bag,
+      rows: tutorial_bot_support.fight_rows(),
+    )
+    as "the Medic's bag plans"
+  let #(long_presses, long_used) =
+    tutorial_bot.opening_presses(
+      opening_ms: 15_000,
+      interrupter: plan.interrupter,
+      killer: plan.killer,
+    )
+  let #(short_presses, short_used) =
+    tutorial_bot.opening_presses(
+      opening_ms: 6000,
+      interrupter: plan.interrupter,
+      killer: plan.killer,
+    )
+  assert short_presses < long_presses && short_used < long_used
+    as "an opening of 6 s holds fewer presses than one of 15 s"
+  assert long_used <= 15_000 || long_presses == 1
+    as "the presses fit in the opening unless one press is all that can be made"
+  // The activation of a projector waits the cooldown of its own spell: SpellCoolDown 100
+  // edited from 1500 to 1750.
+  fixture_tables.changed(
+    table: "SpellCoolDown",
+    id: 100,
+    with: [#("cooldownTime", Integer(1750))],
+    body: fn(tables) {
+      let run = projector_run(sources: quest_plan_support.sources_over(tables:))
+      assert list.take(run.advances, 2) == [1750, 1000]
+        as "the cooldown is the table's: then the creature's cast time"
+    },
+  )
+  assert list.take(
+      projector_run(sources: quest_plan_support.sources()).advances,
+      2,
+    )
+    == [1500, 1000]
+    as "SpellCoolDown 100 holds 1500 and Creature2 73735's cast time is 1000"
+}
+
+/// The advances of a fight against a turret whose opening is the Spell4 85472 record of
+/// `tables`: its charge (cast 50) is open when the fight starts, the interrupting press is
+/// answered with the broken charge, and the turret is never killed, so the fight waits out
+/// the opening.
+fn opening_waits_over(tables tables: store.Tables) -> List(Int) {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let turret = 0x3001
+  tutorial_bot_support.write_frames(peer:, frames: [
+    unit_target_frame(unit_id: turret, target_unit_id: 1),
+  ])
+  let entry =
+    list.flatten([
+      tutorial_bot_support.entry_with(
+        quest_id: 10_518,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      list.map([#(0, 5), #(1, 1), #(2, 1), #(3, 1)], fn(credit) {
+        quest_plan_support.credited(
+          quest: 10_518,
+          slot: credit.0,
+          progress: credit.1,
+        )
+      }),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: turret,
+        creature_id: 73_494,
+      ),
+      [
+        cast_frame.started_frame(start: started(
+          cast_id: 60,
+          spell4_id: 85_474,
+          root: 85_474,
+          caster: turret,
+        )),
+        cast_frame.started_frame(start: started(
+          cast_id: 50,
+          spell4_id: 85_469,
+          root: 85_469,
+          caster: turret,
+        )),
+      ],
+    ])
+  let answered = process.new_subject()
+  let own =
+    started(
+      cast_id: 70,
+      spell4_id: interrupter_spell4,
+      root: interrupter_spell4,
+      caster: player,
+    )
+  let broken = [
+    cast_frame.confirmed_frame(client_cast_id: 1, start: own),
+    cast_frame.started_frame(start: own),
+    cast_frame.started_frame(start: started(
+      cast_id: 71,
+      spell4_id: 140_382,
+      root: interrupter_spell4,
+      caster: player,
+    )),
+    cast_frame.immunity_logged_frame(
+      caster_unit_id: player,
+      unit_id: turret,
+      spell4_id: Spell4Id(interrupter_spell4),
+    ),
+    ..the_break()
+  ]
+  let run =
+    run_over_peer(
+      peer:,
+      entry:,
+      sources: quest_plan.Sources(
+        ..quest_plan_support.sources_over(tables:),
+        kinds: quest_plan_support.kinds_over(tables:, interval_ms: 3000),
+      ),
+      route_start: 10_518,
+      answer: fn(sent) {
+        let pressed = list.any(sent, fn(frame) { frame.message_id == 0x009A })
+        let answered_before =
+          already_there.look(
+            from: answered,
+            because: "this answer sent the flag itself, in this process",
+          )
+        // The killer's press is read to the server's pongs 1 and 3, which the peer writes for each press.
+        case pressed {
+          True ->
+            tutorial_bot_support.write_frames(peer:, frames: [
+              Frame(message_id: 0x0001, body: <<1>>),
+              Frame(message_id: 0x0001, body: <<3>>),
+            ])
+          False -> Nil
+        }
+        case pressed, answered_before {
+          True, Error(Nil) -> {
+            process.send(answered, Nil)
+            broken
+          }
+          True, Ok(Nil) -> {
+            process.send(answered, Nil)
+            // The killer's press strikes the turret and leaves it standing.
+            [go_of(cast_id: 90, units: [turret])]
+          }
+          False, Ok(Nil) -> {
+            process.send(answered, Nil)
+            []
+          }
+          False, Error(Nil) -> []
+        }
+      },
+    )
+  let assert Error(_) = run.ended as "the turret is never killed"
+  run.advances
+}
+
+pub fn the_opening_of_a_turret_fight_is_the_loaded_records_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4Effects 224716, the Proxy of Spell4 85472 that puts the guard back, has delayTime
+  // 15000 (read with `table_rows`): the advances of the fight sum to the opening: the interrupter's
+  // landing and linger, each press, and the wait for the guard's return that is the rest.
+  let opening_of = fn(tables) { int.sum(opening_waits_over(tables:)) }
+  assert opening_of(fixture_tables.shared()) == 15_000
+    as "the interrupter's landing, its linger, the presses and the rest fill the opening"
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 224_716,
+    with: [#("delayTime", Integer(9000))],
+    body: fn(tables) {
+      assert opening_of(tables) == 9000
+        as "the clock runs the record's opening, not a constant"
+    },
+  )
+}
+
+/// The 0x908 that targets the unit `target_unit_id` from the unit, at threat 1: a creature's
+/// aggro on a player.
+fn unit_target_frame(
+  unit_id unit_id: Int,
+  target_unit_id target_unit_id: Int,
+) -> Frame {
+  let assert Ok(body) =
+    unit_target.encode(UnitTarget(unit_id:, target_unit_id:, threat: 1))
+    as "0x908 encodes"
+  Frame(message_id: 0x0908, body:)
 }

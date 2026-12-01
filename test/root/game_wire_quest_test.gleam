@@ -49,6 +49,7 @@ import support/game_wire_support.{
   read_settled, send_play, world_on,
 }
 import support/login_support
+import support/tutorial_bot_support
 import tools/owned_test
 import unitest
 
@@ -183,7 +184,17 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
         },
         reading: fn(game, have) { read_settled(time:, game:, have:) },
         spawns: Some(loaded),
+        sources: game_wire_support.quest_sources(
+          tables:,
+          settings: started.settings,
+        ),
       ),
+      route_start: 10_513,
+      start_zone: tutorial_bot_support.start_zone_of(
+        tables:,
+        creation_id: row.creation_id,
+      ),
+      until: tutorial_bot_support.never,
     )
   let played = case played {
     Ok(played) -> played
