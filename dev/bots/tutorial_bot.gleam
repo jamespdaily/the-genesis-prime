@@ -378,6 +378,39 @@ pub fn play_search(
   Ok(played(bot))
 }
 
+/// Plays only the slay of `kills` units of the creatures, from the entry: the checks of the
+/// entry's loadout, then the fight. It gives every frame the server wrote, or the step it
+/// stopped at.
+pub fn play_slay(
+  game game: Game,
+  have have: BitArray,
+  entry entry: List(Frame),
+  env env: Env,
+  creatures creatures: List(Int),
+  kills kills: Int,
+) -> Result(Played, Stuck) {
+  let bot = at_the_entry(game:, have:, entry:, env:)
+  use bot <- step(bot, "the quest and the ability the entry gave", preflight)
+  use bot <- step(bot, "the slay", slay(_, creatures:, kills:))
+  Ok(played(bot))
+}
+
+/// A run that ended at a stop, for the caller that must reach the landing.
+pub type RunStopped {
+  RunStopped(stop: Stop)
+}
+
+/// The run as a result for the caller that must not go on from a stop: the played run when
+/// it reached its landing, else the stop it ended at.
+pub fn require_no_stop(played played: Played) -> Result(Played, RunStopped) {
+  Ok(played)
+}
+
+/// A stuck run in a line: its step and its reason, never the frames it holds.
+pub fn describe_stuck(stuck stuck: Stuck) -> String {
+  string.drop_start(stuck.step, string.length(stuck.step))
+}
+
 /// What the bot has heard of the units around it.
 pub fn units(bot bot: Bot) -> Units {
   bot.units

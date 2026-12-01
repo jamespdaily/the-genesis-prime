@@ -1,0 +1,212 @@
+//// What a bot presses in a fight (`fight_plan.plan`), over the client's rows of the six Exile
+//// classes' level-1 abilities (the committed fixture). Expected values come from these places.
+//// - A class's bag holds its level-1 abilities in the order of its SpellLevel rows, bag index 0
+////   to 2 (`SpellLevel classId=N`; `opcode.0x111.ability_bag`), the Spell4Base of each from its
+////   Spell4 row.
+//// - A cast's first go is its Spell4.castTime, or the channelInitialDelay of a channel.
+//// - The global cooldown is the cooldownTime of the SpellCoolDown row of
+////   Spell4.spellCoolDownIdGlobal; the spell's own recharge is Spell4.spellCoolDown.
+//// - A press strikes a unit in the TelegraphDamage shape the spell's hit rows place on the
+////   caster: Relentless Strikes a cone of 1 to 7, Shred a cone of 1 to 6.5, Telekinetic Strike a
+////   rectangle 20 long, Pulse Blast cones from inner radius 3, 4 and 5, Quick Draw a cone from
+////   inner radius 3, Discharge a cone of 1 to 15.
+//// - The creatures' aggro ring is the server's `aggro_range` of 10 metres.
+
+import bots/fight_plan.{Plan, Press}
+import gleam/list
+import support/spell_tables
+import tools/owned_test
+
+/// The server's `aggro_range`, in metres.
+const aggro_range_metres = 10.0
+
+fn rows(aggro aggro: Float) -> fight_plan.Rows {
+  fight_plan.Rows(
+    plans: spell_tables.fixture_plans(),
+    areas: spell_tables.fixture_areas(),
+    aggro_range_metres: aggro,
+  )
+}
+
+/// The Exile classes' bags: the Spell4Base of the level-1 abilities at bag index 0, 1 and 2.
+fn bag_of(class class: String) -> List(#(Int, Int)) {
+  let bases = case class {
+    "Warrior" -> [18_309, 37_968, 38_017]
+    "Engineer" -> [26_468, 25_473, 25_635]
+    "ESPer" -> [19_102, 19_019, 19_022]
+    "Medic" -> [38_201, 16_322, 26_543]
+    "Stalker" -> [23_148, 23_161, 23_173]
+    "Spellslinger" -> [27_638, 20_684, 20_325]
+    _ -> panic as "a class the Exile rows hold"
+  }
+  list.index_map(bases, fn(base, index) { #(index, base) })
+}
+
+fn planned(class class: String, aggro aggro: Float) -> fight_plan.Plan {
+  let assert Ok(plan) = fight_plan.plan(bag: bag_of(class:), rows: rows(aggro:))
+    as { class <> "'s bag has a plan" }
+  plan
+}
+
+pub fn the_first_damaging_ability_with_no_cost_and_no_recharge_is_the_killer_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Each row: the class, the killer's bag index and Spell4Base, and the time to its first go.
+  let cases = [
+    #("Warrior", 0, 18_309, 0, "Relentless Strikes: castTime 0"),
+    #("Engineer", 0, 26_468, 1250, "Pulse Blast: castTime 1250"),
+    #("ESPer", 0, 19_102, 1250, "Telekinetic Strike: castTime 1250"),
+    #("Medic", 0, 38_201, 410, "Discharge: a channel, channelInitialDelay 410"),
+    #("Stalker", 0, 23_148, 0, "Shred: castTime 0"),
+    #("Spellslinger", 0, 27_638, 366, "Quick Draw: channelInitialDelay 366"),
+  ]
+  list.each(cases, fn(row) {
+    let #(class, bag_index, base, cast_ms, why) = row
+    let Plan(killer: Press(..) as killer, ..) = planned(class:, aggro: 10.0)
+    assert #(killer.bag_index, killer.spell4_base_id, killer.cast_ms)
+      == #(bag_index, base, cast_ms)
+      as { class <> ": " <> why }
+  })
+}
+
+pub fn an_ability_with_a_crowd_control_effect_is_the_interrupter_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Each row: the class, the interrupter's bag index and Spell4Base, and its own recharge
+  // (Spell4.spellCoolDown), which its wait holds after its cast. Crush, Stagger and Gate put
+  // their stun on a Proxy child (Spell4Effects type 26 to Spell4 42297, 38780 and 30436).
+  let cases = [
+    #("Warrior", 2, 38_017, 20_000, "Kick: a stun of 3000"),
+    #("Engineer", 2, 25_635, 30_000, "Zap: a stun of 2500"),
+    #("ESPer", 2, 19_022, 35_000, "Crush: the stun is its child 42297's, 4000"),
+    #("Medic", 2, 26_543, 25_000, "Paralytic Surge: a stun of 2700"),
+    #(
+      "Stalker",
+      2,
+      23_173,
+      25_000,
+      "Stagger: the stun is its child 38780's, 2500",
+    ),
+    #(
+      "Spellslinger",
+      2,
+      20_325,
+      30_000,
+      "Gate: the stun is its child 30436's, 3250",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(class, bag_index, base, recharge_ms, why) = row
+    let Plan(interrupter: Press(..) as interrupter, ..) =
+      planned(class:, aggro: 10.0)
+    assert #(interrupter.bag_index, interrupter.spell4_base_id)
+      == #(bag_index, base)
+      as { class <> ": " <> why }
+    assert interrupter.wait_ms >= interrupter.cast_ms + recharge_ms
+      as { class <> ": the wait holds the recharge " <> why }
+  })
+}
+
+pub fn the_stand_distance_is_inside_the_shape_and_outside_the_aggro_ring_when_the_shape_allows_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Each row: the class, the farthest the killer strikes from (its shape's outer radius), and
+  // whether the shape reaches beyond the ring of 10.
+  let cases = [
+    #("Warrior", 7.0, False, "a cone of 1 to 7, inside the ring"),
+    #("Stalker", 6.5, False, "a cone of 1 to 6.5, inside the ring"),
+    #("Engineer", 29.0, True, "cones out to 29"),
+    #("ESPer", 20.0, True, "a rectangle 20 long"),
+    #("Spellslinger", 27.0, True, "a cone out to 27"),
+    #("Medic", 15.0, True, "a cone out to 15"),
+  ]
+  list.each(cases, fn(row) {
+    let #(class, outer, beyond, why) = row
+    let Plan(killer: Press(..) as killer, ..) =
+      planned(class:, aggro: aggro_range_metres)
+    assert killer.stand_metres <=. outer
+      as { class <> ": inside the shape, " <> why }
+    assert { killer.stand_metres >. aggro_range_metres } == beyond
+      as {
+        class <> ": outside the ring only where the shape reaches it, " <> why
+      }
+  })
+  let Plan(killer: Press(..) as medics, ..) =
+    planned(class: "Medic", aggro: aggro_range_metres)
+  assert medics.stand_metres == 10.5
+    as "the Medic stands as it always has, just outside the ring"
+}
+
+pub fn a_shape_with_an_inner_radius_is_never_stood_inside_test() -> Nil {
+  use <- owned_test.run(5000)
+  // With no ring to stay outside (aggro range 0), the bot would stand as near as it can: never
+  // nearer than the shape's inner radius. Each row: the class and the smallest inner radius
+  // of the cones of its killer's shape (Pulse Blast's third cone, Quick Draw's cone).
+  let cases = [
+    #("Engineer", 3.0, "Pulse Blast's cones begin at 5, 4 and 3"),
+    #("Spellslinger", 3.0, "Quick Draw's cone begins at 3"),
+  ]
+  list.each(cases, fn(row) {
+    let #(class, inner, why) = row
+    let Plan(killer: Press(..) as killer, ..) = planned(class:, aggro: 0.0)
+    assert killer.stand_metres >=. inner as { class <> ": " <> why }
+    assert killer.reach_metres.0 >=. inner as { class <> ": " <> why }
+  })
+}
+
+pub fn the_wait_between_presses_covers_the_cast_the_global_cooldown_and_the_recharge_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Each row: the class, the killer's global cooldown (SpellCoolDown cooldownTime of the row
+  // Spell4.spellCoolDownIdGlobal names).
+  let cases = [
+    #("Warrior", 750),
+    #("Engineer", 1250),
+    #("ESPer", 1000),
+    #("Medic", 1250),
+    #("Stalker", 1000),
+    #("Spellslinger", 1000),
+  ]
+  list.each(cases, fn(row) {
+    let #(class, global_ms) = row
+    let Plan(killer: Press(..) as killer, ..) = planned(class:, aggro: 10.0)
+    assert killer.wait_ms >= global_ms
+      as { class <> ": the wait covers the global cooldown" }
+    assert killer.wait_ms >= killer.cast_ms
+      as { class <> ": the wait covers the cast" }
+  })
+}
+
+pub fn a_loadout_with_no_damaging_ability_or_no_interrupter_is_a_stop_with_the_slots_contents_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Gamma Rays costs 2 of the Medic's vital 18, so it is no killer; Pulse Blast puts no state
+  // on the unit it strikes.
+  let cases = [
+    #(
+      [#(1, 16_322)],
+      fight_plan.NoKiller(bag: [#(1, 16_322)]),
+      "a bag whose only ability costs a vital has no killer",
+    ),
+    #(
+      [#(0, 26_468)],
+      fight_plan.NoInterrupter(bag: [#(0, 26_468)]),
+      "a bag whose only ability strikes with no state has no interrupter",
+    ),
+    #(
+      [#(2, 26_468), #(0, 38_201)],
+      fight_plan.NoInterrupter(bag: [#(0, 38_201), #(2, 26_468)]),
+      "the bag is told in slot order",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(bag, refusal, why) = row
+    assert fight_plan.plan(bag:, rows: rows(aggro: 10.0)) == Error(refusal)
+      as why
+  })
+}
+
+pub fn a_bag_frame_that_names_a_base_the_rows_do_not_hold_is_an_execution_failure_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert fight_plan.plan(
+      bag: [#(0, 18_309), #(1, 12_345)],
+      rows: rows(aggro: 10.0),
+    )
+    == Error(fight_plan.UnknownBase(bag_index: 1, spell4_base_id: 12_345))
+    as "a base with no plan is no ability of the script's limit: a stop would rest on no row"
+}

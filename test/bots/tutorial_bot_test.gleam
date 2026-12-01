@@ -24,8 +24,13 @@ import bots/tutorial_bot.{Units}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
+import genesis_prime/data/message/unit_movement.{UnitMovement}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/dict
 import gleam/erlang/process
@@ -401,4 +406,138 @@ pub fn a_search_for_a_spawned_creature_that_runs_out_crashes_and_never_stops_tes
     process.Normal | process.Killed ->
       panic as "a search for a spawned creature that found nothing returned"
   }
+}
+
+/// The 0x0638 that puts the unit `unit_id` 5 metres from where the player's vector stands
+/// (4605.65, -7.571, 494.996), well inside the player's sight.
+fn moved_beside_the_player(unit_id unit_id: Int) -> Frame {
+  let assert Ok(body) =
+    unit_movement.encode(
+      UnitMovement(
+        unit_id:,
+        server_time: 0,
+        reset_movement: 0,
+        kept: 0,
+        commands: [
+          relayed_movement.Position(UnitPositionCommand(
+            x: float32.to_bits(4600.65),
+            y: float32.to_bits(-7.571),
+            z: float32.to_bits(494.996),
+            blends: 0,
+          )),
+        ],
+      ),
+    )
+    as "a 0x0638 encodes"
+  Frame(message_id: 0x0638, body:)
+}
+
+/// The Medic's bag: Discharge, Gamma Rays and Paralytic Surge at bag index 0 to 2.
+const medic_bag = [#(0, 38_201), #(1, 16_322), #(2, 26_543)]
+
+/// A game whose connection is held whole in the bytes the server wrote before the bot reads:
+/// each frame in the 0x3DC wrapper under the session cipher, each pong as the connection's own
+/// frame. The peer writes nothing more.
+fn game_that_wrote(frames frames: List(Frame)) -> #(Game, BitArray) {
+  let cipher = game_client.session_cipher(session_key: <<1:128>>)
+  let bytes =
+    list.map(frames, fn(frame) {
+      case frame.message_id {
+        0x0001 -> {
+          let assert Ok(bytes) = frame.encode(frame.message_id, frame.body)
+            as "a pong encodes"
+          bytes
+        }
+        _ -> {
+          let assert Ok(bytes) =
+            encrypted_frame.wrap(GameWrapper, frame, cipher)
+            as "a game message wraps"
+          bytes
+        }
+      }
+    })
+  #(
+    silent_game(),
+    list.fold(bytes, <<>>, fn(held, next) { <<held:bits, next:bits>> }),
+  )
+}
+
+pub fn a_refused_press_in_a_fight_keeps_the_fights_frames_in_the_played_run_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The fight's first press: the server credits objective 0 of the quest (a collateral kill
+  // of an earlier press), refuses the press (0x7fc, result 14: a cooldown running) and
+  // answers both pings.
+  let #(credit_id, credit_body) =
+    message_support.quest_progress_frame(quest: 10_513, index: 0, progress: 1)
+  let credit = Frame(message_id: credit_id, body: credit_body)
+  let refusal =
+    message_support.encoded_frame(
+      0x07FC,
+      spell_cast_refused.encode(SpellCastRefused(
+        client_cast_id: 1,
+        spell4_id: 58_832,
+        result: cast_result.from_value(14),
+      )),
+    )
+  let #(game, have) =
+    game_that_wrote(frames: [
+      credit,
+      refusal,
+      Frame(message_id: 0x0001, body: <<1>>),
+      Frame(message_id: 0x0001, body: <<2>>),
+    ])
+  let entry =
+    list.append(entry_with(quest_id: 10_513, bag: medic_bag), [
+      created_beast(unit_id: 0x1001),
+      moved_beside_the_player(unit_id: 0x1001),
+    ])
+  let assert Ok(played) =
+    tutorial_bot.play_slay(
+      game:,
+      have:,
+      entry:,
+      env: env(spawns: None),
+      creatures: [battle_beast],
+      kills: 1,
+    )
+    as "a refused press is a stop, a played run"
+  assert played.stopped
+    == Some(tutorial_bot.PressRefused(client_cast_id: 1, results: [14]))
+    as "the press was refused with its result"
+  assert list.contains(played.frames, refusal)
+    as "the refusal's 0x7fc is among the frames the run holds"
+  assert bot_measure.reached(played.frames) == 3
+    as "the entered zone, the grant of 10513 and the credit the fight read"
+}
+
+pub fn a_run_that_stopped_is_an_error_for_the_real_start_node_test() -> Nil {
+  use <- owned_test.run(5000)
+  let stopped =
+    tutorial_bot.Played(
+      frames: [],
+      stopped: Some(tutorial_bot.PressRefused(client_cast_id: 3, results: [4])),
+    )
+  assert tutorial_bot.require_no_stop(played: stopped)
+    == Error(
+      tutorial_bot.RunStopped(
+        stop: tutorial_bot.PressRefused(client_cast_id: 3, results: [4]),
+      ),
+    )
+    as "a run that stopped is refused with its stop"
+  let finished = tutorial_bot.Played(frames: [], stopped: None)
+  assert tutorial_bot.require_no_stop(played: finished) == Ok(finished)
+    as "a run that reached its landing is the played run"
+}
+
+pub fn a_stuck_run_is_described_by_its_step_and_reason_and_never_its_frames_test() -> Nil {
+  use <- owned_test.run(5000)
+  let stuck =
+    tutorial_bot.Stuck(
+      step: "10518: beasts, mines, turrets, ring",
+      reason: "the unit 4097 did not die",
+      frames: [created_beast(unit_id: 0x1001), death(unit_id: 0x1001, dead: 1)],
+    )
+  assert tutorial_bot.describe_stuck(stuck:)
+    == "10518: beasts, mines, turrets, ring: the unit 4097 did not die"
+    as "the line is the step and the reason, with none of the frames' bytes"
 }
