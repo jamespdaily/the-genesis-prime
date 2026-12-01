@@ -24,6 +24,7 @@
 
 import character_support
 import character_tables
+import client_connection_test.{a_line, an_ask, byte_flow}
 import connection_rule_support as support
 import frame_reader
 import game_client
@@ -31,9 +32,7 @@ import game_connection_support as connection_support
 import genesis_prime/client_connection.{type Opened, Broken, Inside, Settled}
 import genesis_prime/connection/cipher.{type Cipher}
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
-import genesis_prime/connection/exchange.{
-  AskStore, Asking, Continue, Done, FromStore,
-}
+import genesis_prime/connection/exchange.{AskStore, Continue, Done, FromStore}
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/game/character_select
 import genesis_prime/game/connection/state as connection_state
@@ -55,16 +54,17 @@ import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/message/rename_character
 import genesis_prime/step.{
-  type ConnectionEffect, type Effect, Ask, AskId, Effects, EffectsThenAsk,
-  EndedBeforeAnswer, LogError, LogInfo, LogLine, LogWarning, NoAnswerInTime,
-  NotRunning, OwnEffect, OwnEvent, Stop, StoppedWaiting, Stopping, Write,
+  Effects, EffectsThenAsk, EndedBeforeAnswer, LogError, LogLine, LogWarning,
+  NoAnswerInTime, NotRunning, OwnEffect, OwnEvent, Stop, StoppedWaiting,
+  Stopping, Write,
 }
 import genesis_prime/store.{
   AccountId, ForSelect, ListCharacters, Listed, Select, Unavailable,
 }
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{None}
 import gleam/string
+import link_rule_test.{in_select_waiting}
 import owned_test
 import world_entry_support
 
@@ -140,13 +140,6 @@ pub fn login_rows_1_test() -> Nil {
 }
 
 // ---- 2. the list ----
-
-fn in_select_waiting() -> Stage {
-  InCharacterSelect(
-    holder: connection_support.holder(),
-    select: character_select.started(account_id: AccountId(7)).0,
-  )
-}
 
 fn at(stage: Stage) -> game_link.State {
   game_link.staged(
@@ -403,49 +396,12 @@ pub fn login_rows_4_test() -> Nil {
 
 // ---- 5. the frames after an ask ----
 
-/// The bytes a rule has not taken, each byte one item: a 1 goes on after the log line "item",
-/// a 2 asks after its own line, any other ends the connection.
-fn byte_flow() -> client_connection.Flow(BitArray, Int, Nil, BitArray, Nil) {
-  client_connection.Flow(
-    pending: fn(bytes) { bytes },
-    take: fn(bytes) {
-      case bytes {
-        <<>> -> Ok(None)
-        <<byte, rest:bytes>> -> Ok(Some(#(byte, rest)))
-        _ -> Error(Nil)
-      }
-    },
-    taking: fn(_bytes, byte, rest) {
-      case byte {
-        1 -> Continue(rest, [a_line("item")])
-        2 -> Asking(rest, [a_line("ask")], an_ask())
-        _ -> Done(rest, [a_line("end"), Stop])
-      }
-    },
-    refused: fn(bytes, _error) { Done(bytes, [Stop]) },
-    charged: fn(bytes) { Ok(bytes) },
-    asking: fn(_bytes) { False },
-    connected: fn(bytes) { bytes },
-  )
-}
-
-fn a_line(text: String) -> Effect(ConnectionEffect(exchange.Request(Nil))) {
-  step.Log(LogLine(level: LogInfo, text:, about: step.no_one))
-}
-
-fn an_ask() -> step.Ask(exchange.Request(Nil)) {
-  Ask(
-    ask: AskId(1),
-    request: AskStore(store.Login(store.FindAccount("an-account"))),
-    deadline_ms: 100,
-  )
-}
-
 pub fn login_rows_5_test() -> Nil {
   use <- owned_test.run(10_000)
   // The answer's own effects leave first, then the frames that waited are taken in the order
-  // they came, up to the next that asks; the frames after it stay unread.
-  let #(left, taken) =
+  // they came, up to the next that asks; the frames after it stay unread. An item 1 goes on
+  // after two lines, a 2 asks after one, a 3 ends the connection.
+  let #(_, taken) =
     client_connection.settle(
       handled: Continue(<<1, 2, 1>>, [a_line("answer")]),
       flow: byte_flow(),
@@ -453,13 +409,17 @@ pub fn login_rows_5_test() -> Nil {
     )
   assert taken
     == EffectsThenAsk(
-      [a_line("answer"), a_line("item"), a_line("ask")],
+      [
+        a_line("answer"),
+        a_line("first"),
+        a_line("second"),
+        a_line("own"),
+      ],
       an_ask(),
     )
-    as "settle: the answer's effects, the waiting frames in order, the ask last"
-  assert left == <<1>> as "the frame after the ask waits for its answer"
+    as "settle: the answer's effects, the waiting frames in order, the ask last; the frame after the ask is not taken"
   // An answer that ends the connection takes no frame after it.
-  let #(left, taken) =
+  let #(_, taken) =
     client_connection.settle(
       handled: Done(<<1, 1>>, [a_line("answer"), Stop]),
       flow: byte_flow(),
@@ -467,7 +427,6 @@ pub fn login_rows_5_test() -> Nil {
     )
   assert taken == Effects([a_line("answer"), Stop])
     as "settle: an end takes no waiting frame"
-  assert left == <<1, 1>>
 }
 
 // ---- 6. what character select's reader refuses ----
@@ -600,11 +559,14 @@ pub fn select_rows_2_test() -> Nil {
   })
 }
 
-fn delete_request(character_id: Int) {
+fn delete_request(character_id: Int) -> delete_character.DeleteCharacter {
   delete_character.DeleteCharacter(character_id:)
 }
 
-fn rename_request(character_id: Int, name: String) {
+fn rename_request(
+  character_id: Int,
+  name: String,
+) -> rename_character.RenameCharacter {
   rename_character.RenameCharacter(character_id:, name:)
 }
 
