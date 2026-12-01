@@ -106,9 +106,7 @@ fn stay_sent() -> List(Row) {
       module: connection,
       type_name: "StaySent",
       variants: ["SentByLine"],
-      cover: Owner(
-        "game_connection_chat_test.a_line_queued_across_a_same_run_re_entry_is_dropped_by_the_stay_fence_test",
-      ),
+      cover: Owner("character_rows_c1_test.chat_rows_3_test"),
     ),
     Row(
       module: connection,
