@@ -1,0 +1,153 @@
+//// What the tests of the unit's taker (genesis_prime/unit/take) share: a Dominion Spellslinger of
+//// level 1 started, begun and taken inputs by the committed rows.
+
+import character/world_entry_support
+import genesis_prime/data/table/id.{PrerequisiteId}
+import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/unit/copy
+import genesis_prime/shared/unit/unit_casts.{ViewTarget}
+import genesis_prime/unit/cast/state.{Told} as cast_state
+import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/life/player_life
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/rules.{type UnitRules, UnitRules}
+import genesis_prime/unit/start.{ArrivesFromPlay, UnitStart}
+import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/take as unit_take
+import gleam/dict
+import gleam/option
+import gleam/set
+import shared/quest/prerequisite_support
+import unit/cast/cast_support
+import unit/life/player_life_support
+
+pub fn the_rules() -> UnitRules {
+  world_entry_support.unit_rules()
+}
+
+/// A Dominion Spellslinger of level 1 that is started and not begun.
+pub fn entering() -> unit_state.State {
+  let #(start, placement) =
+    world_entry_support.start_inputs(class_id: 4, level: 1)
+  let assert Ok(unit) =
+    unit_entry.start(
+      start: UnitStart(..start, arrival: ArrivesFromPlay),
+      placement:,
+      rules: the_rules(),
+    )
+    as "the tables hold the level's rows"
+  unit
+}
+
+/// The quest copy the unit starts with, which a `Begin` here gives it again.
+pub fn loaded_quests() -> copy.Quests {
+  entering().copies.quests
+}
+
+pub fn the_character() -> CharacterAddress {
+  let #(start, _) = world_entry_support.start_inputs(class_id: 4, level: 1)
+  start.character
+}
+
+/// The same unit begun, with no block.
+pub fn entered() -> unit_state.State {
+  let #(unit, _) =
+    unit_entry.begin(
+      state: entering(),
+      from: the_character(),
+      block: [],
+      rules: the_rules(),
+      now: world_entry_support.now(),
+    )
+  unit
+}
+
+pub fn take(
+  state state: unit_state.State,
+  input input: unit_input.Input,
+) -> #(unit_state.State, List(Out)) {
+  unit_take.take(
+    state:,
+    rules: the_rules(),
+    now: world_entry_support.now(),
+    input:,
+  )
+}
+
+/// The life of a player that enters at the health a save kept (`saved`), at the maximum of a
+/// level-1 Spellslinger.
+pub fn life_entering(saved saved: option.Option(Int)) -> player_life.Life {
+  player_life.entering(
+    saved:,
+    max_health: 736,
+    shield: 450,
+    regeneration: player_life_support.regeneration,
+    place: player_life_support.place(),
+  ).0
+}
+
+/// A prerequisite of the unit's world that fails while the player is stealthed (type 116,
+/// comparison 2 passes for a unit that is not: `Prerequisite.prerequisiteTypeId.116`).
+pub const sight_planted = 900_001
+
+/// The creature the planted record says was told the player's cast.
+pub const creature_told_of_the_cast = 9
+
+/// The rules with the planted prerequisite on the unit's world.
+pub fn rules_with_sight(unit unit: unit_state.State) -> UnitRules {
+  UnitRules(
+    ..the_rules(),
+    visibility: dict.from_list([
+      #(unit.map.world_id, [
+        prerequisite_support.single(id: sight_planted, condition: #(
+          116,
+          2,
+          0,
+          0,
+        )),
+      ]),
+    ]),
+  )
+}
+
+/// `unit` holding a hiding cast whose persistence (in combat) has stopped holding, a creature
+/// told its view of that cast, and the sight the cast's stealth hid it from: the cast's id and
+/// the unit. The creature's record and the hidden sight are planted: the rule makes neither
+/// from a self-only stealth cast, and the order of the after leaves needs both to show. Its
+/// after leaves end the cast, tell the creature, and recheck the sight.
+pub fn hiding_past_its_persistence(
+  unit unit: unit_state.State,
+) -> #(Int, unit_state.State) {
+  let #(casting, pressed) =
+    cast_support.press_by(
+      plans: cast_support.plans_of([cast_support.hiding_while_in_combat()]),
+      state: cast_state.new(),
+      caster: cast_support.caster_in_combat(in_combat: True),
+      bag: 11,
+      at: 1000,
+    )
+  let buff = cast_support.pressed_id(effects: pressed)
+  let told =
+    Told(
+      life: 1,
+      target: ViewTarget(
+        unit_id: creature_told_of_the_cast,
+        count: 1,
+        effects: [],
+      ),
+    )
+  #(
+    buff,
+    unit_state.State(
+      ..unit,
+      cast: cast_state.State(
+        ..casting,
+        creature_told: dict.from_list([
+          #(#(buff, creature_told_of_the_cast), told),
+        ]),
+      ),
+      hidden: set.from_list([PrerequisiteId(sight_planted)]),
+    ),
+  )
+}

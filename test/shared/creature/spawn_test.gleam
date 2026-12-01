@@ -1,0 +1,2968 @@
+//// The selection and the checks of the spawn table's rows
+//// (`genesis_prime/shared/creature/spawn`, `select`), run as the pure function it is:
+//// rows and the client's tables in, the spawns that start, the refusals and the
+//// coverage out. Expected values come from these places.
+//// - The decode of issue 375 (its facts `world_data.entity_type`,
+////   `world_data.creature_disposition`, `world_data.spawn_checks`, `0x140649e20`,
+////   `0x140787760`, `0x140717560`, `0x1403ad540`): only NonPlayer rows start; a
+////   row Friendly to both player factions, a row whose creature
+////   has only a service link and a row whose health stat is 0 do not; a creature
+////   that gives or receives a quest starts, Friendly to both included; a row with
+////   no stats starts, with the creature's own level and health.
+//// - A creature with no faction (faction 0) starts and is Neutral to both player
+////   factions (`0x14045a950.faction_zero`: level 5 when no faction row is found,
+////   `0x140787760`, `0x140787830`).
+//// - The client's faction levels: faction 219 is level 10 to 165 through the
+////   parent walk (Friendly to both), faction 1441 is level 0 to 167 and 10 to 166
+////   (Hostile to Exile, Friendly to Dominion), faction 189 relates only to 165
+////   (Hostile to both) and faction 174 has no relationship (level 5, Neutral).
+//// - The client's Creature2 validity rules (`0x140485790`, `0x140483d20`): a row
+////   whose creature the client would not load is refused, naming the rule.
+//// - The creature trace of the combat core (facts `Creature2.73464` and
+////   `Creature2.73465`, `0x1404585c0`): the Virtual Battle Beast is level 1 with
+////   Base Health 135.97028 x 1.0 x 0.387 x 1.0 = 52.6205, so 52; the Virtual
+////   Defense Dagun is level 1 with the archetype's 0.96, Base Health 50.5157, so 50.
+//// - The rule of the creature's values (the module's doc comment): an override
+////   of property 7 is Base Health; a difficulty or resist id of 0 needs no row,
+////   and the difficulty multiplies by 1.0.
+//// Every test loads the client's committed rows, so it runs in CI.
+
+import genesis_prime/character/vendor/vendor
+import genesis_prime/data/content/refusal.{Refusal}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  Creature2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/combatant
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/address/spawn_source.{Summoned}
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/hit.{Blow, Worked}
+import genesis_prime/shared/creature/creature_combat.{
+  Attackable, Charged, Hostile,
+}
+import genesis_prime/shared/creature/creature_faction.{type Factions}
+import genesis_prime/shared/creature/creature_kind.{type Kinds, Kinds}
+import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/creature/creature_unit_type.{Turret}
+import genesis_prime/shared/creature/spawn.{
+  type Row, type Selection, Dead, FriendlyToBoth,
+}
+import genesis_prime/shared/creature/static_object.{
+  type StaticObject, StaticObject,
+}
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/telegraph_entries
+import genesis_prime/shared/unit/faction_level
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_properties
+import gleam/dict
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/result
+import gleam/set
+import gleam/string
+import shared/combat/rating_support
+import shared/creature/spawn_support
+import support/character_tables
+import support/client_tables
+import support/fixture_tables
+import support/place_support
+import support/planted_table.{Float, Integer}
+import support/vendor_support
+import tools/owned_test
+import unitest
+
+/// The selection of the rows against the client's rows.
+fn selected(rows rows: List(Row)) -> Selection {
+  selected_selling(rows:, vendors: vendor.none())
+}
+
+/// The selection of the rows against the client's rows with these vendors.
+fn selected_selling(
+  rows rows: List(Row),
+  vendors vendors: vendor.Vendors,
+) -> Selection {
+  spawn.select(
+    rows:,
+    tables: character_tables.content_tables(),
+    formulas: rating_support.formulas(),
+    kinds: spawn_support.kinds(),
+    vendor_creatures: set.from_list(vendor.creatures(vendors:)),
+    factions: creature_faction.none(),
+  )
+}
+
+/// The selection of the rows against the content load over these tables, a
+/// test's edit of the client's rows.
+fn selected_over(
+  tables tables: store.Tables,
+  rows rows: List(Row),
+) -> Selection {
+  spawn.select(
+    rows:,
+    tables: character_tables.content_over(tables:),
+    formulas: rating_support.formulas(),
+    kinds: spawn_support.kinds(),
+    vendor_creatures: set.new(),
+    factions: creature_faction.none(),
+  )
+}
+
+/// The selection of the rows when the client's Creature2 73464, the Virtual
+/// Battle Beast, holds these cells in place of its own.
+fn selected_beast_changed(
+  changes changes: List(#(String, planted_table.Cell)),
+  rows rows: List(Row),
+) -> Selection {
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: 73_464,
+    with: changes,
+  )
+  selected_over(tables:, rows:)
+}
+
+/// The ids of the spawns that start, in id order.
+fn started(selection: Selection) -> List(Int) {
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.keys(world.by_id) })
+  |> list.map(fn(id) {
+    let SpawnId(number) = id
+    number
+  })
+  |> list.sort(int.compare)
+}
+
+/// How many NonPlayer rows of the world were left out for the reason.
+fn left_out(
+  selection selection: Selection,
+  reason reason: spawn.LeftOut,
+) -> Int {
+  let assert Ok(coverage) =
+    list.find(selection.coverage, fn(world) { world.world_id == 3460 })
+    as "the world has a coverage"
+  let assert Ok(found) =
+    list.find(coverage.left_out, fn(entry) { entry.0 == reason })
+    as "the coverage counts the reason"
+  found.1
+}
+
+pub fn only_nonplayer_rows_start_and_every_other_type_is_counted_for_the_coverage_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 0x140649e20: type 0 is NonPlayer, 2 Destructible, 5 Harvest (`world_data.entity_type`).
+  let selection =
+    selected(rows: [
+      spawn_support.beast_row(number: 1),
+      spawn.Row(..spawn_support.beast_row(number: 2), entity_type: 2),
+      spawn.Row(..spawn_support.beast_row(number: 3), entity_type: 5),
+      spawn.Row(..spawn_support.beast_row(number: 4), entity_type: 5),
+    ])
+  assert started(selection) == [1] as "the NonPlayer row starts and no other"
+  let assert [coverage] = selection.coverage as "one world"
+  assert coverage.started == 1
+  assert list.sort(coverage.other_types, fn(first, second) {
+      int.compare(first.0, second.0)
+    })
+    == [#(2, 1), #(5, 2)]
+    as "each other type counted: one Destructible and two Harvest"
+}
+
+// ------------------------------------------- static objects
+//
+// The rows of unit types 4 (Door), 8 (Collectible), 10 (Simple), 11 (Platform),
+// 12 (Mailbox), 13 (Turret), 14 (InstancePortal) and 32 (SimpleCollidable), which
+// load as static objects (`genesis_prime/shared/creature/static_object`).
+// Expected values come from these places.
+// - The trace's field table (the issue's "Client trace" of the static objects,
+//   `opcode.0x262.simple`): an object carries its row's entity type, Creature2 id,
+//   place and facing, both factions (0 included), display, outfit, quest checklist
+//   index, `active_prop_id` and WorldSocket id. Types 10 and 11 carry stat 0 and
+//   stat 10 when the row records them, truncated, and nothing else; type 32's level
+//   and health follow the creature rule (this file's creature tests: minLevel 1
+//   and Base Health 52 for the Battle Beast's row, a recorded stat truncated), the
+//   coordinator's settlement of the trace's question 1.
+// - `0x140485790` and `0x14047c210`, checks 2 and 3 of the trace: a static row whose
+//   creature the client would not load, or whose display or outfit has no row,
+//   fails the load as a creature row does, naming the rule.
+// - `0x140457a53` (check 4, opcode.0x262.simple (2)): type 32 is created dead
+//   with health 0, so such a row is left out and counted; types 10 and 11 never
+//   are, so a recorded 0 is sent as it stands.
+// - `0x140457bc5`: types 4, 8, 12 and 14 are never created dead, as 10 and 11 are,
+//   so they carry only the stats their row records; type 13 is not in that set, so
+//   a turret follows type 32's rule: the creature's level and Base Health, and one
+//   with health 0 is left out and counted.
+// - Check 11 and `world_data.entity_type`: types 2, 5, 9 and 19 are other units,
+//   counted by type.
+
+/// The static objects of the selection, in id order.
+fn objects_in(selection: Selection) -> List(StaticObject) {
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.objects) })
+  |> list.sort(fn(first, second) {
+    let SpawnId(first) = first.id
+    let SpawnId(second) = second.id
+    int.compare(first, second)
+  })
+}
+
+pub fn rows_of_types_10_11_and_32_load_as_static_objects_with_every_field_of_the_trace_test() -> Nil {
+  use <- owned_test.run(5000)
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 1),
+        entity_type: 10,
+        area_id: 5967,
+        x: 10.5,
+        y: 20.25,
+        z: -30.0,
+        rotation_x: 1.5,
+        faction_id: 0,
+        base_faction_id: 0,
+        world_object_id: 0x369123456789,
+        world_socket_id: 0x1234,
+        health: Some(442.9),
+        level: Some(3.0),
+      ),
+      spawn.Row(..spawn_support.beast_row(number: 2), entity_type: 11),
+      spawn.Row(
+        ..spawn_support.beast_row(number: 3),
+        entity_type: 32,
+        faction_id: 1441,
+        base_faction_id: 1442,
+        health: Some(50.0),
+      ),
+    ])
+  assert selection.refusals == []
+    as "every static row passes the client's checks"
+  assert started(selection) == [] as "no static object starts a creature"
+  let at = fn(x, y, z, yaw) {
+    let assert Ok(place) =
+      start_place.place(
+        world_id: 3460,
+        world_zone_id: 5967,
+        x:,
+        y:,
+        z:,
+        facing: start_place.Facing(yaw:, pitch: 0.0, roll: 0.0),
+      )
+      as "World 3460 is a world"
+    place
+  }
+  let origin = fn() {
+    place_support.at(world_id: 3460, world_zone_id: 0, x: 0.0, y: 0.0, z: 0.0)
+  }
+  assert objects_in(selection)
+    == [
+      StaticObject(
+        id: SpawnId(1),
+        unit_type: static_object.Simple,
+        creature_id: Creature2Id(73_464),
+        place: at(10.5, 20.25, -30.0, 1.5),
+        level: Some(3),
+        health: Some(static_object.Health(
+          value: 442,
+          source: unit_fields.Recorded,
+        )),
+        faction_id: 0,
+        base_faction_id: 0,
+        display_info_id: 26_565,
+        outfit_info_id: 0,
+        checklist_index: 0,
+        world_object_id: 0x369123456789,
+        world_socket_id: 0x1234,
+        visibility: option.None,
+      ),
+      StaticObject(
+        id: SpawnId(2),
+        unit_type: static_object.Platform,
+        creature_id: Creature2Id(73_464),
+        place: origin(),
+        level: option.None,
+        health: option.None,
+        faction_id: 1441,
+        base_faction_id: 1441,
+        display_info_id: 26_565,
+        outfit_info_id: 0,
+        checklist_index: 0,
+        world_object_id: 0,
+        world_socket_id: 0,
+        visibility: option.None,
+      ),
+      StaticObject(
+        id: SpawnId(3),
+        unit_type: static_object.SimpleCollidable,
+        creature_id: Creature2Id(73_464),
+        place: origin(),
+        level: Some(1),
+        health: Some(static_object.Health(
+          value: 50,
+          source: unit_fields.Recorded,
+        )),
+        faction_id: 1441,
+        base_faction_id: 1442,
+        display_info_id: 26_565,
+        outfit_info_id: 0,
+        checklist_index: 0,
+        world_object_id: 0,
+        world_socket_id: 0,
+        visibility: option.None,
+      ),
+    ]
+    as "each object holds its row's type, creature, place, factions (0 kept), display, outfit, checklist index and world object link; types 10 and 11 the stats the row records, type 32 the creature rule's level (minLevel 1) and health"
+}
+
+pub fn a_static_row_whose_creature_has_no_row_or_is_not_loaded_by_the_client_fails_the_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let selection =
+    selected(
+      rows: list.map([10, 11, 32], fn(entity_type) {
+        spawn.Row(
+          ..spawn_support.beast_row(number: entity_type),
+          entity_type:,
+          creature_id: 200_002,
+        )
+      }),
+    )
+  assert selection.refusals
+    == list.map([10, 11, 32], fn(number) {
+      Refusal(
+        table: "spawn",
+        row: refusal.RowId(number),
+        rule: "Creature2 200002 has no row",
+      )
+    })
+    as "type 10 would be an invisible unit with no report, 11 and 32 refused by the client: each fails the load"
+  list.each([10, 11, 32], fn(entity_type) {
+    let selection =
+      selected_beast_changed(changes: [#("modelScale", Float(0.0))], rows: [
+        spawn.Row(..spawn_support.beast_row(number: 1), entity_type:),
+      ])
+    let assert [Refusal(table: "spawn", row: refusal.RowId(1), rule:)] =
+      selection.refusals
+      as "a creature the client would not load refuses the static row"
+    assert string.contains(rule, "Creature2 73464")
+      && string.contains(rule, "modelScale is not above 0")
+      as { "the rule names the creature and the client's rule: " <> rule }
+  })
+}
+
+pub fn a_static_rows_display_must_be_its_creatures_and_have_a_row_and_its_outfit_a_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let not_in_group =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 1),
+        entity_type: 10,
+        display_info_id: 12_345,
+      ),
+      spawn.Row(
+        ..spawn_support.beast_row(number: 2),
+        entity_type: 32,
+        outfit_info_id: 999,
+      ),
+    ])
+  assert not_in_group.refusals
+    == [
+      Refusal(
+        table: "spawn",
+        row: refusal.RowId(1),
+        rule: "display 12345 is not in the display group of Creature2 73464",
+      ),
+      Refusal(
+        table: "spawn",
+        row: refusal.RowId(2),
+        rule: "Creature2OutfitInfo 999 has no row",
+      ),
+    ]
+    as "a display outside the creature's group and an outfit with no row each fail the load"
+  // The client's rows hold no Creature2DisplayInfo 99999: the beast's display
+  // group, 28793, gets one more entry (a copy of its own, 27192) naming it.
+  let no_display_row = {
+    use tables <- fixture_tables.added(
+      table: "Creature2DisplayGroupEntry",
+      copy_of: 27_192,
+      id: 1,
+      with: [#("creature2DisplayInfoId", Integer(99_999))],
+    )
+    selected_over(tables:, rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 3),
+        entity_type: 11,
+        display_info_id: 99_999,
+      ),
+    ])
+  }
+  assert no_display_row.refusals
+    == [
+      Refusal(
+        table: "spawn",
+        row: refusal.RowId(3),
+        rule: "Creature2DisplayInfo 99999 has no row",
+      ),
+    ]
+    as "a display in the group with no Creature2DisplayInfo row draws no model: the load fails"
+}
+
+pub fn a_type_32_objects_health_follows_the_creature_rule_and_with_0_is_left_out_test() -> Nil {
+  use <- owned_test.run(5000)
+  let row = fn(number, health) {
+    spawn.Row(..spawn_support.beast_row(number:), entity_type: 32, health:)
+  }
+  let selection =
+    selected(rows: [
+      row(1, option.None),
+      row(2, Some(50.0)),
+      row(3, Some(0.0)),
+      row(4, Some(0.9)),
+    ])
+  assert list.map(objects_in(selection), fn(object) {
+      let SpawnId(number) = object.id
+      #(number, object.level, object.health)
+    })
+    == [
+      #(
+        1,
+        Some(1),
+        Some(static_object.Health(value: 52, source: unit_fields.ClientDefault)),
+      ),
+      #(
+        2,
+        Some(1),
+        Some(static_object.Health(value: 50, source: unit_fields.Recorded)),
+      ),
+    ]
+    as "no recorded health: the client's Base Health 52 at minLevel 1, above 0; recorded: as recorded; 0 (and 0.9, which truncates to 0) left out"
+  let assert [coverage] = selection.coverage as "one world"
+  assert coverage.objects_dead == 2
+    as "the two type 32 rows the client would create dead are counted"
+}
+
+pub fn a_type_10_or_11_object_carries_only_the_stats_its_row_records_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The 107 world database spawns of types 10 and 11 whose creatures have minLevel
+  // 0 (Creature2 15187 and 13 others, CreationTypeEnum 10) record no stats, and
+  // CreatureLevel has no row 0: such a row loads, with no stat to send. The
+  // Battle Beast's row stands in, with minLevel and maxLevel 0.
+  let selection =
+    selected_beast_changed(
+      changes: [#("minLevel", Integer(0)), #("maxLevel", Integer(0))],
+      rows: [
+        spawn.Row(..spawn_support.beast_row(number: 1), entity_type: 10),
+        spawn.Row(..spawn_support.beast_row(number: 2), entity_type: 11),
+        spawn.Row(
+          ..spawn_support.beast_row(number: 3),
+          entity_type: 10,
+          health: Some(0.0),
+        ),
+        spawn.Row(
+          ..spawn_support.beast_row(number: 4),
+          entity_type: 11,
+          health: Some(442.9),
+          level: Some(3.0),
+        ),
+      ],
+    )
+  assert selection.refusals == [] as "every row loads"
+  assert list.map(objects_in(selection), fn(object) {
+      let SpawnId(number) = object.id
+      #(number, object.level, object.health)
+    })
+    == [
+      #(1, option.None, option.None),
+      #(2, option.None, option.None),
+      #(
+        3,
+        option.None,
+        Some(static_object.Health(value: 0, source: unit_fields.Recorded)),
+      ),
+      #(
+        4,
+        Some(3),
+        Some(static_object.Health(value: 442, source: unit_fields.Recorded)),
+      ),
+    ]
+    as "no recorded stat: none; a recorded health or level as recorded, 0 included, since types 10 and 11 are never created dead"
+  let assert [coverage] = selection.coverage as "one world"
+  assert coverage.objects_dead == 0 as "no type 10 or 11 object is left out"
+}
+
+pub fn other_unit_types_stay_out_and_the_coverage_counts_static_objects_by_type_and_world_test() -> Nil {
+  use <- owned_test.run(5000)
+  let others = [2, 5, 9, 19]
+  let selection =
+    selected(
+      rows: list.flatten([
+        list.map(others, fn(entity_type) {
+          spawn.Row(
+            ..spawn_support.beast_row(number: entity_type),
+            entity_type:,
+          )
+        }),
+        [
+          spawn.Row(..spawn_support.beast_row(number: 100), entity_type: 10),
+          spawn.Row(..spawn_support.beast_row(number: 101), entity_type: 10),
+          spawn.Row(..spawn_support.beast_row(number: 102), entity_type: 11),
+          spawn.Row(..spawn_support.beast_row(number: 103), entity_type: 32),
+          spawn.Row(
+            ..spawn_support.beast_row(number: 104),
+            entity_type: 32,
+            world_id: 22,
+          ),
+        ],
+      ]),
+    )
+  assert list.map(objects_in(selection), fn(object) { object.id })
+    == list.map([100, 101, 102, 103, 104], SpawnId)
+    as "only the static types load as objects"
+  let assert [world_22, world_3460] = selection.coverage
+    as "two worlds, in world order"
+  assert world_3460.other_types == list.map(others, fn(type_) { #(type_, 1) })
+    as "each other type counted, by type"
+  assert world_3460.objects_sent
+    == list.zip(spawn.object_types, [0, 0, 2, 1, 0, 0, 0, 1])
+    as "world 3460's objects sent, by type"
+  assert world_22.objects_sent
+    == list.zip(spawn.object_types, [0, 0, 0, 0, 0, 0, 0, 1])
+    as "world 22's"
+  assert spawn.describe_coverage(coverage: world_22)
+    == "world 22: 0 spawns start; left out: friendly to both 0, a service link 0, health 0 0; static objects sent: type 4 0, type 8 0, type 10 0, type 11 0, type 12 0, type 13 0, type 14 0, type 32 1, left out dead 0; other entity types: none"
+    as "the coverage line counts the static objects by type"
+}
+
+pub fn turret_health_follows_creature_rule_test() -> Nil {
+  use <- owned_test.run(5000)
+  let row = fn(number, entity_type, health, level) {
+    spawn.Row(..spawn_support.beast_row(number:), entity_type:, health:, level:)
+  }
+  let selection =
+    selected(rows: [
+      row(1, 13, option.None, option.None),
+      row(2, 13, Some(50.0), option.None),
+      row(3, 13, Some(0.0), option.None),
+      row(4, 4, option.None, option.None),
+      row(5, 8, Some(0.0), Some(3.0)),
+      row(6, 12, Some(442.9), option.None),
+      row(7, 14, option.None, Some(2.0)),
+    ])
+  assert selection.refusals == [] as "every row passes the client's checks"
+  assert list.map(objects_in(selection), fn(object) {
+      let SpawnId(number) = object.id
+      #(number, object.level, object.health)
+    })
+    == [
+      #(
+        1,
+        Some(1),
+        Some(static_object.Health(value: 52, source: unit_fields.ClientDefault)),
+      ),
+      #(
+        2,
+        Some(1),
+        Some(static_object.Health(value: 50, source: unit_fields.Recorded)),
+      ),
+      #(4, option.None, option.None),
+      #(
+        5,
+        Some(3),
+        Some(static_object.Health(value: 0, source: unit_fields.Recorded)),
+      ),
+      #(
+        6,
+        option.None,
+        Some(static_object.Health(value: 442, source: unit_fields.Recorded)),
+      ),
+      #(7, Some(2), option.None),
+    ]
+    as "a turret with no stats: minLevel 1 and the client's Base Health 52 above 0; recorded: as recorded; health 0 left out (0x140457bc5: type 13 is created dead); a door, collectible, mailbox or portal only what its row records, a recorded 0 included"
+  let assert [coverage] = selection.coverage as "one world"
+  assert coverage.objects_dead == 1
+    as "the one turret the client would create dead is counted, and no other type is"
+}
+
+pub fn unsent_types_are_sent_and_counted_test() -> Nil {
+  use <- owned_test.run(5000)
+  let types = [4, 8, 12, 13, 14]
+  let selection =
+    selected(
+      rows: list.map(types, fn(entity_type) {
+        spawn.Row(
+          ..spawn_support.beast_row(number: entity_type),
+          entity_type:,
+          world_id: 426,
+        )
+      }),
+    )
+  assert selection.refusals == [] as "every row passes the client's checks"
+  assert list.map(objects_in(selection), fn(object) { object.id })
+    == list.map(types, SpawnId)
+    as "each row of types 4, 8, 12, 13 and 14 is sent as an object"
+  let assert [coverage] = selection.coverage as "one world"
+  assert coverage.world_id == 426
+  assert coverage.objects_sent
+    == list.zip(spawn.object_types, [1, 1, 0, 0, 1, 1, 1, 0])
+    as "each counted by its type, in the coverage's order of the unit types' numbers"
+  assert coverage.other_types == []
+    as "none of these types is an other type any more"
+  assert spawn.describe_coverage(coverage:)
+    == "world 426: 0 spawns start; left out: friendly to both 0, a service link 0, health 0 0; static objects sent: type 4 1, type 8 1, type 10 0, type 11 0, type 12 1, type 13 1, type 14 1, type 32 0, left out dead 0; other entity types: none"
+    as "the coverage line counts them by type"
+}
+
+pub fn a_row_whose_creature_has_no_row_or_whose_display_is_not_its_creatures_is_refused_naming_the_rule_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 0x140485790: the client loads no creature without a Creature2 row; the
+  // row's own display must be one of the creature's display group's.
+  let selection =
+    selected(rows: [
+      spawn.Row(..spawn_support.beast_row(number: 7), creature_id: 200_002),
+      spawn.Row(..spawn_support.beast_row(number: 8), display_info_id: 12_345),
+    ])
+  assert selection.refusals
+    == [
+      Refusal(
+        table: "spawn",
+        row: refusal.RowId(7),
+        rule: "Creature2 200002 has no row",
+      ),
+      Refusal(
+        table: "spawn",
+        row: refusal.RowId(8),
+        rule: "display 12345 is not in the display group of Creature2 73464",
+      ),
+    ]
+    as "each refusal names the table, the row and the rule"
+}
+
+/// The refusal the selection gives the row of the beast when its Creature2 row
+/// holds these cells.
+fn refused_by(changes changes: List(#(String, planted_table.Cell))) -> String {
+  let selection =
+    selected_beast_changed(changes:, rows: [spawn_support.beast_row(number: 1)])
+  let assert [Refusal(table: "spawn", row: refusal.RowId(1), rule:)] =
+    selection.refusals
+    as {
+      "a creature row the client would not load refuses the spawn: "
+      <> string.inspect(changes)
+    }
+  rule
+}
+
+// T3c-1 test 4
+pub fn a_creature_row_the_client_would_not_load_refuses_its_spawns_naming_the_rule_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 0x140485790: a row is a creature the client loads only when its modelScale
+  // is above 0, its CreationTypeEnum is below 26, its archetype row exists, its
+  // difficulty and resist are 0 or have a row, and its display group is not 0;
+  // 0x140483d20: a soldier mission or an instance portal with no row and an
+  // outfit group with no entries fail it too.
+  list.each(
+    [
+      #(
+        [#("modelScale", planted_table.Float(0.0))],
+        "modelScale is not above 0",
+      ),
+      #(
+        [#("CreationTypeEnum", planted_table.Integer(26))],
+        "CreationTypeEnum is not below 26",
+      ),
+      #(
+        [#("creature2ArcheTypeId", planted_table.Integer(99))],
+        "Creature2ArcheType row does not exist",
+      ),
+      #(
+        [#("creature2DifficultyId", planted_table.Integer(99))],
+        "Creature2Difficulty row does not exist",
+      ),
+      #(
+        [#("creature2ResistId", planted_table.Integer(99))],
+        "Creature2Resist row does not exist",
+      ),
+      #(
+        [#("creature2DisplayGroupId", planted_table.Integer(0))],
+        "display group is 0",
+      ),
+      #(
+        [#("pathMissionIdSoldier", planted_table.Integer(99))],
+        "pathMissionIdSoldier row does not exist",
+      ),
+      #(
+        // The client's InstancePortal holds a row 99 and none of 2.
+        [#("instancePortalId", planted_table.Integer(2))],
+        "instancePortalId row does not exist",
+      ),
+      #(
+        [#("creature2OutfitGroupId", planted_table.Integer(99))],
+        "outfit group has no entries",
+      ),
+    ],
+    fn(case_) {
+      let #(changes, words) = case_
+      let rule = refused_by(changes:)
+      assert string.contains(rule, "Creature2 73464")
+        && string.contains(rule, words)
+        as { "the rule names the creature and the client's rule: " <> rule }
+    },
+  )
+}
+
+pub fn a_creature_row_with_no_faction_starts_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `opcode.0x262`: a 0x262 with base faction 0 is read, and the unit has no faction
+  // object; `0x14045a950.faction_zero`: such a unit is Neutral, so nothing leaves it out.
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 1),
+        faction_id: 0,
+        base_faction_id: 0,
+      ),
+    ])
+  assert started(selection) == [1] as "faction 0 starts"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(standing) = dict.get(world.by_id, SpawnId(1))
+    as "the creature stands"
+  assert standing.faction_id == 0 && standing.base_faction_id == 0
+    as "the unit carries faction 0 and base faction 0, as its row gives them"
+  assert standing.combat.attackable == Attackable(exile: True, dominion: True)
+    as "Neutral to both player factions, it is attackable by both"
+  assert standing.combat.hostile_to == Hostile(exile: False, dominion: False)
+    as "and it fights neither on sight"
+  assert left_out(selection:, reason: FriendlyToBoth) == 0
+    && left_out(selection:, reason: spawn.ServiceLink) == 0
+    && left_out(selection:, reason: Dead) == 0
+    as "no reason leaves it out"
+}
+
+pub fn a_creature_with_no_faction_is_neutral_to_both_player_factions_test() -> Nil {
+  use <- owned_test.run(5000)
+  // GetFactionLevelTo `0x140787760` returns 5 when FindFactionEntry finds nothing
+  // for faction 0; FactionDispositionFromLevel `0x140787830` reads 5 as Neutral,
+  // which is no Hostile level (0 to 2).
+  let tables = character_tables.content_tables()
+  assert spawn.faction_levels(tables:, faction: 0) == #(5, 5)
+    as "level 5 from the Exile faction 167 and from the Dominion faction 166"
+  assert faction_level.hostile_to_players(
+      levels: faction_level.build(tables:),
+      faction_id: 0,
+    )
+    == Hostile(exile: False, dominion: False)
+    as "level 5 is no Hostile level, 0 to 2"
+}
+
+pub fn a_row_friendly_to_both_player_factions_is_left_out_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `0x140787760`, Faction2Relationship (165, 219): faction 219 is level 10 with
+  // the parent 165 of both player factions, Friendly to Exile and Dominion
+  // (spawn 42, creature 11254).
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 42),
+        faction_id: 219,
+        base_faction_id: 219,
+      ),
+    ])
+  assert spawn.faction_levels(
+      tables: character_tables.content_tables(),
+      faction: 219,
+    )
+    == #(10, 10)
+    as "Faction2Relationship 726 (165, 219): level 10 to the parent of both, Friendly"
+  assert started(selection) == [] as "Friendly to both does not start"
+  assert left_out(selection:, reason: FriendlyToBoth) == 1
+}
+
+pub fn a_linked_creature_friendly_to_both_factions_starts_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Creature2 13814 (world 51 row 262 of the world database) has faction 219,
+  // Friendly to both player factions, and links to quest 3915 through
+  // questAnimStateId (objective index 0). The client keeps and draws a unit sent
+  // in 0x262 whatever its faction (`0x140456960.faction`) and makes no faction
+  // test on its activation (`0x14039d4a0.faction`). The Dagun, also faction 219
+  // and with no link column, is left out as a Friendly creature is.
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 262),
+        creature_id: 13_814,
+        world_id: 51,
+        display_info_id: 24_207,
+        faction_id: 219,
+        base_faction_id: 219,
+      ),
+      spawn.Row(
+        ..spawn_support.beast_row(number: 2),
+        creature_id: 73_465,
+        display_info_id: 26_578,
+        faction_id: 219,
+        base_faction_id: 219,
+      ),
+    ])
+  assert started(selection) == [262]
+    as "the linked creature starts and the unlinked one does not"
+  assert left_out(selection:, reason: FriendlyToBoth) == 1
+}
+
+pub fn a_row_hostile_to_one_faction_and_friendly_to_the_other_starts_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Faction2Relationship.factionLevel rows 2943 and 2944: faction 1441 is level 0
+  // to 167 (Exile) and 10 to 166 (Dominion), so a player of one faction can
+  // attack it (`0x1403ad540`): spawn 73464 of world 3460.
+  let selection = selected(rows: [spawn_support.beast_row(number: 73_464)])
+  assert spawn.faction_levels(
+      tables: character_tables.content_tables(),
+      faction: 1441,
+    )
+    == #(0, 10)
+    as "Faction2Relationship 2943 and 2944: level 0 to Exile 167, 10 to Dominion 166"
+  assert started(selection) == [73_464]
+}
+
+pub fn whom_a_creature_fights_on_sight_is_its_factions_hostile_level_to_each_player_faction_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Faction2Relationship 2943 and 2944: the Beast's faction 1441 is level 0,
+  // Hostile, to Exile 167 and 10, Friendly, to Dominion 166; 2946 and 2947: the
+  // Dagun's faction 1442 is level 0 to Dominion 166 and 10 to Exile 167
+  // (`world_data.creature_disposition`: Hostile is 0 to 2).
+  let selection =
+    selected(rows: [
+      spawn_support.beast_row(number: 1),
+      spawn.Row(
+        ..spawn_support.beast_row(number: 2),
+        creature_id: 73_465,
+        display_info_id: 26_578,
+        faction_id: 1442,
+        base_faction_id: 1442,
+      ),
+    ])
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let hostility = fn(number) {
+    let assert Ok(found) = dict.get(world.by_id, SpawnId(number))
+      as "the spawn starts"
+    found.combat.hostile_to
+  }
+  assert hostility(1) == Hostile(exile: True, dominion: False)
+    as "the Beast (Creature2 73464, faction 1441) fights Exiles on sight, not the Dominion"
+  assert hostility(2) == Hostile(exile: False, dominion: True)
+    as "the Dagun (Creature2 73465, faction 1442) fights the Dominion on sight, not Exiles"
+}
+
+pub fn a_row_whose_faction_relates_only_to_the_players_parent_faction_is_hostile_to_both_and_starts_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `0x140787760`, `0x140717560`: the walk takes the relationship of 165, the
+  // parent of Dominion 166 and Exile 167: faction 189 (spawn 14, creature 4148).
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 14),
+        faction_id: 189,
+        base_faction_id: 189,
+      ),
+    ])
+  assert spawn.faction_levels(
+      tables: character_tables.content_tables(),
+      faction: 189,
+    )
+    == #(0, 0)
+    as "Faction2Relationship 691 (189, 165) is level 0, Hostile, to the parent both player factions have"
+  assert started(selection) == [14]
+}
+
+pub fn a_row_whose_faction_has_no_relationship_is_neutral_and_starts_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `0x140787760`'s fallback: with no relationship at all the level is 5, which is
+  // Neutral, and a player may attack it: faction 174 (spawn 556).
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 556),
+        faction_id: 174,
+        base_faction_id: 174,
+      ),
+    ])
+  assert spawn.faction_levels(
+      tables: character_tables.content_tables(),
+      faction: 174,
+    )
+    == #(5, 5)
+    as "no relationship at all: level 5, Neutral, to both"
+  assert started(selection) == [556]
+}
+
+pub fn a_quest_creature_starts_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // `0x1405a8d40`, called by the chooser at `0x14047993c`, offers quest kinds from
+  // the creature's own Creature2 quest lists, and a click on one sends 0x7ea
+  // {unit, 37} (`0x14039d5d0`): a creature that gives or receives a quest stands.
+  let gives =
+    selected_beast_changed(changes: [#("questIdGiven00", Integer(5))], rows: [
+      spawn_support.beast_row(number: 1),
+    ])
+  assert started(gives) == [1] as "a creature that gives a quest starts"
+  let receives =
+    selected_beast_changed(changes: [#("questIdReceive00", Integer(5))], rows: [
+      spawn_support.beast_row(number: 1),
+    ])
+  assert started(receives) == [1] as "a creature that receives a quest starts"
+  assert left_out(selection: gives, reason: spawn.ServiceLink) == 0
+  assert left_out(selection: receives, reason: spawn.ServiceLink) == 0
+  // A quest does not bring back a creature the client would create dead (health
+  // 0, `opcode.0x262.creature`): it stays out whatever the creature's quest list
+  // holds, while a creature with no faction starts as any other does.
+  let quest_selection =
+    selected_beast_changed(changes: [#("questIdGiven00", Integer(5))], rows: [
+      spawn.Row(..spawn_support.beast_row(number: 1), health: Some(0.0)),
+      spawn.Row(
+        ..spawn_support.beast_row(number: 2),
+        faction_id: 0,
+        base_faction_id: 0,
+      ),
+      spawn.Row(
+        ..spawn_support.beast_row(number: 3),
+        faction_id: 255,
+        base_faction_id: 255,
+        health: Some(0.0),
+      ),
+    ])
+  assert started(quest_selection) == [2]
+    as "a quest does not start a dead row, and the row with no faction starts"
+  assert left_out(selection: quest_selection, reason: Dead) == 2
+    as "the dead rows, the second of them Friendly to both"
+}
+
+pub fn a_quest_creature_friendly_to_both_starts_and_no_player_may_attack_it_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // Faction2Relationship 803 (255, 165): faction 255 is level 10 to the parent of
+  // both player factions, Friendly to Exile and Dominion, as Phineas T. Rotostar
+  // (Creature2 73421, world 3460 row 29213) is. The Dagun's row, with no quest,
+  // is left out as a Friendly creature is; the Beast's, with a quest, stands.
+  let selection =
+    selected_beast_changed(changes: [#("questIdGiven00", Integer(5))], rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 1),
+        faction_id: 255,
+        base_faction_id: 255,
+      ),
+      spawn.Row(
+        ..spawn_support.beast_row(number: 2),
+        creature_id: 73_465,
+        display_info_id: 26_578,
+        faction_id: 255,
+        base_faction_id: 255,
+      ),
+    ])
+  assert spawn.faction_levels(
+      tables: character_tables.content_tables(),
+      faction: 255,
+    )
+    == #(10, 10)
+    as "Faction2Relationship 803 (255, 165): level 10 to the parent of both, Friendly"
+  assert started(selection) == [1]
+    as "the quest creature starts and the other does not"
+  assert left_out(selection:, reason: FriendlyToBoth) == 1
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(giver) = dict.get(world.by_id, SpawnId(1)) as "the giver starts"
+  assert giver.combat.attackable == Attackable(exile: False, dominion: False)
+    as "Friendly (8 to 10) to both player factions is no target (0x1403ad540)"
+  assert giver.combat.hostile_to == Hostile(exile: False, dominion: False)
+    as "a Friendly creature fights no one on sight"
+}
+
+pub fn a_quest_creature_with_a_tradeskill_trainer_link_starts_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // Crafting Trainer Thorpe (Creature2 36404, world 426) gives quests and trains a
+  // tradeskill. The trainer kind, 43, only sends 0x7ea (kind table `0x140c48150`),
+  // and the quest kinds work as for any giver.
+  let selection =
+    selected_beast_changed(
+      changes: [
+        #("questIdGiven00", Integer(5)),
+        #("tradeSkillIdTrainer", Integer(1)),
+      ],
+      rows: [spawn_support.beast_row(number: 1)],
+    )
+  assert started(selection) == [1] as "a quest wins over a trainer link"
+  assert left_out(selection:, reason: spawn.ServiceLink) == 0
+}
+
+pub fn a_creature_with_only_a_service_link_is_left_out_test() -> Nil {
+  use <- owned_test.run(300_000)
+  // The station and bind clicks act on the client with no answer from the server
+  // (`0x14039d880` opens the crafting window, `0x14039d840` calls `0x14039c1e0`),
+  // and the trainer and taxi kinds send 0x7ea (`0x140c48150`): each waits for its
+  // own system.
+  let columns = [
+    "trainerClassIdMask",
+    "tradeSkillIdTrainer",
+    "tradeSkillIdStation",
+    "taxiNodeId",
+    "bindPointId",
+    "instancePortalId",
+  ]
+  let selections =
+    list.map(columns, fn(column) {
+      #(
+        column,
+        selected_beast_changed(changes: [#(column, Integer(1))], rows: [
+          spawn_support.beast_row(number: 1),
+        ]),
+      )
+    })
+  list.each(selections, fn(entry) {
+    assert started(entry.1) == [] as { entry.0 <> " alone does not start" }
+    assert left_out(selection: entry.1, reason: spawn.ServiceLink) == 1
+      as { entry.0 <> " alone is a service link" }
+  })
+  assert list.length(selections) == 6
+}
+
+pub fn dorian_walker_s_row_starts_with_the_values_the_world_tests_give_him_test() -> Nil {
+  use <- owned_test.run(5000)
+  // World 3460's row of Creature2 74812 (world database row 29395): faction 171,
+  // display 25510, outfit 8952. Faction2Relationship 771 (167, 171) is level 10
+  // and 685 (166, 171) is level 0, so the Dominion may attack him and fights him
+  // on sight, and Exiles do neither.
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 29_395),
+        creature_id: 74_812,
+        display_info_id: 25_510,
+        outfit_info_id: 8952,
+        faction_id: 171,
+        base_faction_id: 171,
+      ),
+    ])
+  assert spawn.faction_levels(
+      tables: character_tables.content_tables(),
+      faction: 171,
+    )
+    == #(10, 0)
+    as "Faction2Relationship 771 (167, 171) is level 10 and 685 (166, 171) is level 0"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(standing) = dict.get(world.by_id, SpawnId(29_395))
+    as "Dorian Walker starts"
+  let walker =
+    spawn_support.dorian_walker(number: 29_395, place: standing.place)
+  assert standing.creature_id == walker.creature_id
+  assert standing.faction_id == walker.faction_id
+    && standing.base_faction_id == walker.base_faction_id
+  assert standing.display_info_id == walker.display_info_id
+    && standing.outfit_info_id == walker.outfit_info_id
+  assert standing.combat.attackable == Attackable(exile: False, dominion: True)
+  assert standing.combat.hostile_to == Hostile(exile: False, dominion: True)
+  assert walker.combat.attackable == standing.combat.attackable
+    as "the hand-made giver of the world tests is attackable as the selection makes him"
+  assert walker.combat.hostile_to == standing.combat.hostile_to
+    as "and as hostile"
+}
+
+pub fn a_row_with_health_0_is_left_out_and_a_row_with_no_stats_starts_with_the_creatures_own_values_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `opcode.0x262.creature`: a NonPlayer unit created with health 0 is created
+  // dead. `Creature2.creature2ArcheTypeId` and `0x1404585c0`: a row with no
+  // stats takes the creature's minLevel and its Base Health, 52 for the Battle
+  // Beast.
+  let selection =
+    selected(rows: [
+      spawn.Row(..spawn_support.beast_row(number: 1), health: Some(0.0)),
+      spawn_support.beast_row(number: 2),
+      spawn.Row(
+        ..spawn_support.beast_row(number: 3),
+        health: Some(0.9),
+        level: Some(3.0),
+      ),
+    ])
+  assert started(selection) == [2] as "dead is left out, no stats is kept"
+  assert left_out(selection:, reason: Dead) == 2
+    as "a recorded health that truncates to 0 is 0 to the client"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(no_stats) = dict.get(world.by_id, SpawnId(2))
+  assert #(no_stats.level, no_stats.health) == #(1, 52)
+    as "the creature's minLevel and Base Health 52.6205 truncated"
+}
+
+pub fn a_spawn_with_no_recorded_health_has_the_base_health_of_its_own_level_not_its_rows_minimum_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `0x1404585c0`: Base Health is the CreatureLevel row of the level times the
+  // difficulty's multiplier. The Battle Beast's row has minLevel 1 (52); a spawn
+  // of stat 10 = 3 has the client's CreatureLevel 3 (342.0863)
+  // times Creature2Difficulty 1's 0.387 = 132.3874, truncated to 132, and one of
+  // level 8 (1715.1594) 663.7667, so 663.
+  let selection =
+    selected(rows: [
+      spawn.Row(..spawn_support.beast_row(number: 1), level: Some(3.0)),
+      spawn.Row(..spawn_support.beast_row(number: 2), level: Some(8.0)),
+    ])
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(third) = dict.get(world.by_id, SpawnId(1))
+  assert #(third.level, third.health, third.health_source)
+    == #(3, 132, unit_fields.ClientDefault)
+    as "level 3: the formula at the spawn's own level"
+  let assert Ok(eighth) = dict.get(world.by_id, SpawnId(2))
+  assert #(eighth.level, eighth.health, eighth.health_source)
+    == #(8, 663, unit_fields.ClientDefault)
+    as "level 8"
+}
+
+pub fn a_recorded_health_is_the_spawns_health_and_maximum_whatever_the_clients_formula_gives_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The world database's stat 0 is a retail record of each spawn's health
+  // (`world_data.spawn_health`): Creature2 11945 at level 3 records 442 where the
+  // client's formula gives 274; the 0x262 sends it as stat 0 and property 7, so
+  // current and maximum are the one recorded value, whether above or below the
+  // formula's 132 for the Beast at level 3.
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 1),
+        health: Some(442.9),
+        level: Some(3.0),
+      ),
+      spawn.Row(
+        ..spawn_support.beast_row(number: 2),
+        health: Some(50.0),
+        level: Some(3.0),
+      ),
+    ])
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(above) = dict.get(world.by_id, SpawnId(1))
+  assert #(above.level, above.health, above.health_source)
+    == #(3, 442, unit_fields.Recorded)
+    as "recorded 442.9 is the health, truncated as the client truncates"
+  let assert Ok(below) = dict.get(world.by_id, SpawnId(2))
+  assert #(below.health, below.health_source) == #(50, unit_fields.Recorded)
+    as "world_data.spawn_health: a recorded health below the formula's 132 is the health too"
+}
+
+pub fn a_level_outside_its_rows_range_is_kept_and_listed_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `world_data.spawn_checks`: the 6 spawns of world 426 with level 1 on rows with
+  // range 0..0 start with the spawn's level; whether the client compares them is
+  // not read.
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 1),
+        health: Some(50.0),
+        level: Some(9.0),
+      ),
+    ])
+  assert started(selection) == [1] as "the spawn starts"
+  assert selection.out_of_range_levels == [SpawnId(1)]
+    as "and is listed for the info line"
+}
+
+pub fn the_beast_has_the_creature_traces_numbers_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let selection = selected(rows: [spawn_support.beast_row(number: 1)])
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(beast) = dict.get(world.by_id, SpawnId(1))
+  assert #(beast.level, beast.health, beast.faction_id, beast.display_info_id)
+    == #(1, 52, 1441, 26_565)
+    as "Creature2.73464: level 1, Base Health 52.6205 truncated, faction 1441, display 26565"
+}
+
+pub fn a_creatures_override_of_property_7_is_its_base_health_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2OverrideProperties row 2866 is the client's: creature 11467,
+  // property 7 (base health), 5000.0. Creature2 11467 has no other override.
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 1),
+        creature_id: 11_467,
+        display_info_id: 26_051,
+        faction_id: 171,
+        base_faction_id: 171,
+      ),
+    ])
+  assert selection.refusals == [] as "the creature is one the client loads"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(creature) = dict.get(world.by_id, SpawnId(1))
+  assert creature.health == 5000
+    as "the override's 5000.0, in place of the formula's"
+}
+
+pub fn a_difficulty_and_a_resist_of_0_need_no_row_and_the_difficulty_multiplies_by_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let selection =
+    selected_beast_changed(
+      changes: [
+        #("creature2DifficultyId", Integer(0)),
+        #("creature2ResistId", Integer(0)),
+      ],
+      rows: [spawn_support.beast_row(number: 1)],
+    )
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(beast) = dict.get(world.by_id, SpawnId(1))
+  assert beast.health == 135
+    as "CreatureLevel 1's 135.97028 x 1.0 x 1.0 x 1.0, truncated"
+}
+
+pub fn a_soldier_mission_an_instance_portal_and_an_outfit_group_with_rows_are_loaded_by_the_client_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client's rows hold PathMission 33, InstancePortal 6 and the outfit
+  // group 8170 (Creature2OutfitGroupEntry 8170), all roots of the fixture.
+  let selection =
+    selected_beast_changed(
+      changes: [
+        #("pathMissionIdSoldier", Integer(33)),
+        #("instancePortalId", Integer(6)),
+        #("creature2OutfitGroupId", Integer(8170)),
+      ],
+      rows: [spawn_support.beast_row(number: 1)],
+    )
+  assert selection.refusals == []
+    as "the creature with a mission and a portal that have rows is one the client loads"
+}
+
+// ------------------------------------------- a creature's own attack
+//
+// A creature's own attack as the content load works it out
+// (`genesis_prime/shared/creature/creature_attack`, `genesis_prime/shared/creature/spawn`
+// `Attack`), on the client's committed rows of the Virtual Battle Beast and of Spell4
+// 5649. Expected values come from these places.
+// - `Spell4Effects.184741`: spell 5649's two Physical damage effects, 184741
+//   (Strength 0.55, Assault Power 0.55) for a caster of difficulty at most 6 and
+//   184777 (0.8 each) for difficulty at least 7, each threatMultiplier 1.0; the
+//   prerequisite type 179 is the caster's difficulty (`0x14049eeb0`).
+// - The creature formula (`0x140565600`, GameFormula 712: 70, 100, 1, 1): the stat
+//   part S rounded, held under c = (level x 70 + 100) x the mean of the stat
+//   parameters. A level-1 Beast of difficulty 1 has Strength 15.392292 x 0.68 =
+//   10.4668 and AssaultRating 61.569168 x 0.68 = 41.867, Assault Power 10.4668
+//   (CreatureLevel 1, Creature2Difficulty 1, GameFormula 1266): 0.55 x 10.4668 x 2
+//   = 11.51, rounded to 12, under c = 93.5. At difficulty 7 (multipliers 0.7)
+//   both are 10.7746: 0.8 x 10.7746 x 2 = 17.24, rounded to 17, under c = 136.
+// - Its run speed is runLand 10.0 times MoveSpeedMultiplier 1.0 (`0x1405b45e0`,
+//   `Creature2.73464`), its reach the spell's targetMaxRange 5.0 (`Spell4.5649`)
+//   plus its hit radius 3.0, a server choice.
+// - Its critical hit chance is BaseCritChance (CreatureLevel 101's 0.05 x
+//   difficulty 1's 0.32 = 0.016), its severity CriticalHitSeverityMultiplier (1.5
+//   x tier 1's 0.85 = 1.275), its strikethrough 0 (CreatureLevel 101's 0.0), each
+//   with no rating (274's damage trace, `0x140453b60`).
+
+/// The Beast of spawn 1 as the content load over these tables selects it.
+fn attack_beast_over(tables tables: store.Tables) -> creature_spawn.Spawn {
+  let selection = beast_selection_over(tables:)
+  let assert [] = selection.refusals as "the Beast's row is taken"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(beast) = dict.get(world.by_id, SpawnId(1)) as "spawn 1 starts"
+  beast
+}
+
+/// The selection of the Beast's row, spawn 1, over the content load of these tables.
+fn beast_selection_over(tables tables: store.Tables) -> spawn.Selection {
+  selected_over(tables:, rows: [spawn_support.beast_row(number: 1)])
+}
+
+pub fn an_attack_effect_whose_multiplier_is_not_a_finite_float_refuses_the_spawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: the client's effect 184741 has dataBits00 1.0; 0x7F800000 is the
+  // 32-bit float's infinity, which the VM cannot hold.
+  let selection = {
+    use tables <- fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 184_741,
+      with: [#("dataBits00", Integer(0x7F800000))],
+    )
+    beast_selection_over(tables:)
+  }
+  assert selection.refusals
+    == [
+      Refusal(
+        table: "spawn",
+        row: refusal.RowId(1),
+        rule: "Creature2 73464's attack: Spell4Effects 184741 has a multiplier, dataBits00 2139095040, that is not a finite 32-bit float",
+      ),
+    ]
+    as "the load names the effect, where a multiplier read as 0 would strike for the stat part alone"
+}
+
+// T3c-1 test 3
+pub fn a_creature_of_difficulty_1_strikes_with_effect_184741_for_12_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let attack =
+    { attack_beast_over(tables: fixture_tables.shared()) }.combat.attack
+  assert attack.spell4_id == Spell4Id(5649)
+    as "the kind's spell (migration 0010)"
+  assert attack.offence.blows
+    == [
+      Blow(
+        spell4_effects_id: 184_741,
+        damage_type: 1,
+        damage: Worked(12),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+    ]
+    as "difficulty 1 passes prerequisite 30526 (at most 6) and fails 30527 (at least 7): effect 184741 alone, Physical, 12 by the creature formula"
+  assert attack.run_speed == 10.0 && attack.reach == 8.0
+    as "runLand 10.0 x 1.0; targetMaxRange 5.0 plus hit radius 3.0"
+  assert float.loosely_equals(
+      attack.offence.crit_chance,
+      with: 0.016,
+      tolerating: 0.000001,
+    )
+    && float.loosely_equals(
+      attack.offence.crit_severity,
+      with: 1.275,
+      tolerating: 0.000001,
+    )
+    && attack.offence.strikethrough == 0.0
+    as "BaseCritChance 0.05 x 0.32, severity 1.5 x 0.85, no strikethrough"
+}
+
+pub fn a_creature_of_difficulty_7_strikes_with_effect_184777_for_17_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2Difficulty 7 is the client's row (whole in the fixture): 0.7 for
+  // Strength and AssaultRating, 2.5 for Base Health.
+  let beast = {
+    use tables <- fixture_tables.changed(table: "Creature2", id: 73_464, with: [
+      #("creature2DifficultyId", Integer(7)),
+    ])
+    attack_beast_over(tables:)
+  }
+  let attack = beast.combat.attack
+  assert beast.health == 339
+    as "CreatureLevel 1's base health 135.97028 x difficulty 7's 2.5 (x archetype 1's 1.0 x tier 1's 1.0), truncated"
+  assert attack.offence.blows
+    == [
+      Blow(
+        spell4_effects_id: 184_777,
+        damage_type: 1,
+        damage: Worked(17),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+    ]
+    as "difficulty 7 (Creature2Difficulty 7, multipliers 0.7) fails 30526 and passes 30527: effect 184777 alone, 17"
+}
+
+pub fn an_attack_reads_its_caster_condition_mask_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client's Spell4 5649 names Spell4CCConditions row 1 for its caster
+  // (spell4CCConditionsIdCaster), whose ccStateMask is 218960739: Stun, Sleep,
+  // Polymorph, Fear, Knockdown, Vulnerability, Disable, Knockback, Pull, PositionSwitch,
+  // Subdue, DisableCinematic and AbilityRestriction (`Spell4CCConditions` in the fact file).
+  let attack =
+    { attack_beast_over(tables: fixture_tables.shared()) }.combat.attack
+  assert attack.caster_cc_mask == 218_960_739
+    as "Spell4 5649's caster row, Spell4CCConditions 1, holds ccStateMask 218960739"
+  assert attack.run_stopped_by == 68_096_391
+    as "the states whose CCStates flags hold the value 2: 0, 1, 2, 7, 8, 12, 16, 17, 18, 19 and 26"
+  // Synthetic: the mask is the row's own, not a constant of the server.
+  let changed = {
+    use tables <- fixture_tables.changed(
+      table: "Spell4CCConditions",
+      id: 1,
+      with: [#("ccStateMask", Integer(5))],
+    )
+    { attack_beast_over(tables:) }.combat.attack
+  }
+  assert changed.caster_cc_mask == 5
+    as "the load reads the mask from the row the spell names"
+  let selection = {
+    use tables <- fixture_tables.changed(table: "Spell4", id: 5649, with: [
+      #("spell4CCConditionsIdCaster", Integer(999_999)),
+    ])
+    beast_selection_over(tables:)
+  }
+  assert selection.refusals
+    == [
+      Refusal(
+        table: "spawn",
+        row: refusal.RowId(1),
+        rule: "Creature2 73464 has no Spell4CCConditions row 999999 for its properties",
+      ),
+    ]
+    as "a conditions id with no row fails the spawn, never a mask of 0 that would let a held creature attack"
+}
+
+pub fn a_spawn_is_a_vendor_when_its_creature_has_stock_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client has no vendor column (`vendor.stock_gap`), so the server marks the
+  // vendors: every spawn of a creature that has stock is one, both of a creature
+  // with two spawns included, and no spawn of any other creature is.
+  let walker =
+    spawn.Row(
+      ..spawn_support.beast_row(number: 3),
+      creature_id: 74_812,
+      display_info_id: 25_510,
+      outfit_info_id: 8952,
+      faction_id: 171,
+      base_faction_id: 171,
+    )
+  let selection =
+    selected_selling(
+      rows: [
+        spawn_support.beast_row(number: 1),
+        spawn_support.beast_row(number: 2),
+        walker,
+      ],
+      vendors: vendor_support.stocking(creature_ids: [73_464]),
+    )
+  assert started(selection) == [1, 2, 3] as "all three rows start"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let vendor_of = fn(number) {
+    let assert Ok(spawn) = dict.get(world.by_id, SpawnId(number))
+    spawn.vendor
+  }
+  assert vendor_of(1) && vendor_of(2)
+    as "both spawns of the creature with stock are vendors"
+  assert !vendor_of(3) as "a spawn of a creature with no stock is not"
+}
+
+/// The ids of the prerequisites in the world's visibility index, in order.
+fn visibility_ids(selection selection: Selection) -> List(Int) {
+  dict.get(selection.visibility, 3460)
+  |> result.unwrap([])
+  |> list.map(fn(one) { prerequisite.id(one).value })
+}
+
+pub fn a_started_spawn_whose_visibility_prerequisite_has_no_row_fails_the_spawn_load_test() -> Nil {
+  use <- owned_test.run(120_000)
+  // `Creature2.prerequisiteIdVisibility`: the client never tests it, so the server
+  // keeps each started spawn's prerequisite and every one must load. Prerequisite
+  // 41803 has a row (`table_rows -- Prerequisite 41803`), 999999 has none.
+  let two_beasts = [
+    spawn_support.beast_row(number: 1),
+    spawn_support.beast_row(number: 2),
+  ]
+  let held =
+    selected_beast_changed(
+      changes: [#("prerequisiteIdVisibility", Integer(41_803))],
+      rows: two_beasts,
+    )
+  assert held.refusals == [] as "a prerequisite with a row loads"
+  assert visibility_ids(selection: held) == [41_803]
+    as "two started spawns of one prerequisite hold it once in their world's index"
+  // A row left out (health 0, so the client creates it dead,
+  // `opcode.0x262.creature`, and it never starts) names no prerequisite: its
+  // creature's prerequisite is neither loaded nor required.
+  let dead = fn(number) {
+    spawn.Row(..spawn_support.beast_row(number:), health: Some(0.0))
+  }
+  let left_out_only =
+    selected_beast_changed(
+      changes: [#("prerequisiteIdVisibility", Integer(999_999))],
+      rows: [dead(1)],
+    )
+  assert left_out_only.refusals == []
+    as "a left-out spawn whose prerequisite has no row does not fail the load"
+  assert visibility_ids(selection: left_out_only) == []
+    as "and its prerequisite is not in the index"
+  let missing =
+    selected_beast_changed(
+      changes: [#("prerequisiteIdVisibility", Integer(999_999))],
+      rows: [spawn_support.beast_row(number: 1), dead(2)],
+    )
+  let assert [Refusal(table: "spawn", row: refusal.RowId(1), rule:)] =
+    missing.refusals
+    as "the started spawn is refused, the left-out one is not"
+  assert string.contains(rule, "Creature2 73464")
+    && string.contains(rule, "the table Prerequisite has no row 999999")
+    as {
+      "the rule names the creature, the prerequisite and the missing row: "
+      <> rule
+    }
+  assert started(missing) == [] as "the refused spawn does not start"
+  assert visibility_ids(selection: missing) == []
+    as "a refused spawn's prerequisite is not in the index"
+}
+
+/// The creature_faction rows the server seeds: the boss 73499 stands with faction 233
+/// (Faction2Relationship 746).
+fn the_boss_is_given_233() -> Factions {
+  spawn_support.the_boss_is_given_233(tables: character_tables.content_tables())
+}
+
+/// The row of Creature2 73499, the tutorial boss, as the content load builds it
+/// from its Creature2 row with these chosen factions.
+fn the_boss_row(number number: Int, factions factions: Factions) -> Row {
+  let tables = character_tables.content_tables()
+  let assert Ok(creature) = creature2.get(tables, Creature2Id(73_499))
+    as "the client holds the boss"
+  spawn.creature_row(
+    looks: spawn.looks(tables:),
+    id: SpawnId(number),
+    creature:,
+    place: place_support.at(
+      world_id: 3460,
+      world_zone_id: 5968,
+      x: 0.0,
+      y: 0.0,
+      z: 0.0,
+    ),
+    level: option.None,
+    factions:,
+  )
+}
+
+/// The selection of the rows with these chosen factions.
+fn selected_choosing(
+  rows rows: List(Row),
+  factions factions: Factions,
+) -> Selection {
+  spawn.select(
+    rows:,
+    tables: character_tables.content_tables(),
+    formulas: rating_support.formulas(),
+    kinds: spawn_support.kinds(),
+    vendor_creatures: set.new(),
+    factions:,
+  )
+}
+
+pub fn a_chosen_faction_is_applied_before_the_left_out_rule_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 73499 gives faction 219, Friendly to both player factions, which
+  // leaves a row out (a_row_friendly_to_both_player_factions_is_left_out_test);
+  // creature_faction 73499 -> 233 stands it with 233, Hostile to both
+  // (Faction2Relationship 746).
+  let boss = the_boss_row(number: 1, factions: creature_faction.none())
+  assert boss.faction_id == 219 && boss.base_faction_id == 219
+    as "Creature2 73499's own faction"
+  assert started(selected(rows: [boss])) == []
+    as "with no chosen faction the boss is Friendly to both and left out"
+  let selection =
+    selected_choosing(rows: [boss], factions: the_boss_is_given_233())
+  assert started(selection) == [1] as "with the chosen faction it starts"
+  assert left_out(selection:, reason: FriendlyToBoth) == 0
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(started_boss) = dict.get(world.by_id, SpawnId(1))
+    as "the boss starts"
+  assert started_boss.faction_id == 233 && started_boss.base_faction_id == 233
+    as "the unit stands with faction 233 as both its faction and its base faction"
+}
+
+pub fn the_boss_is_attackable_and_hostile_to_both_sides_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Faction2Relationship 746 (233, 165) is level 0 to the parent of both player
+  // factions; FactionDispositionFromLevel `0x140787830` reads 0 to 2 as Hostile.
+  let factions = the_boss_is_given_233()
+  let selection =
+    selected_choosing(rows: [the_boss_row(number: 1, factions:)], factions:)
+  assert spawn.faction_levels(
+      tables: character_tables.content_tables(),
+      faction: 233,
+    )
+    == #(0, 0)
+    as "Faction2Relationship 746 (233, 165): level 0 to the parent both player factions have"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(boss) = dict.get(world.by_id, SpawnId(1)) as "the boss starts"
+  assert boss.combat.attackable == Attackable(exile: True, dominion: True)
+    as "an Exile and a Dominion player may attack it (0x1403ad540)"
+  assert boss.combat.hostile_to == Hostile(exile: True, dominion: True)
+    as "it fights both sides on sight"
+}
+
+/// The row of Creature2 73494 or 74862, a Sim-Turret, as the world database stores it
+/// (entity type 13, `world_data.entity_type`): the creature's own faction, 219, and
+/// its first display.
+fn turret_row(number number: Int, creature creature: Int) -> Row {
+  let tables = character_tables.content_tables()
+  let assert Ok(row) = creature2.get(tables, Creature2Id(creature))
+    as "the client holds the Sim-Turret"
+  spawn.Row(
+    ..spawn.creature_row(
+      looks: spawn.looks(tables:),
+      id: SpawnId(number),
+      creature: row,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 5968,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+      level: option.None,
+      factions: creature_faction.none(),
+    ),
+    entity_type: 13,
+  )
+}
+
+/// The selection of the rows with the Sim-Turrets' kinds and chosen factions.
+fn selected_with_the_turrets_kinds(rows rows: List(Row)) -> Selection {
+  spawn.select(
+    rows:,
+    tables: character_tables.content_tables(),
+    formulas: rating_support.formulas(),
+    kinds: spawn_support.turret_kinds(),
+    vendor_creatures: set.new(),
+    factions: spawn_support.the_turrets_are_given_their_factions(
+      tables: character_tables.content_tables(),
+    ),
+  )
+}
+
+pub fn a_turret_row_with_its_own_kind_starts_as_a_creature_of_type_13_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // World database rows 29178 and 29179 are type 13 rows of Creature2 73494; the
+  // creature gives faction 219, Friendly to both player factions, which leaves a
+  // row out, so creature_faction 73494 -> 1441 stands it.
+  let rows = [
+    turret_row(number: 1, creature: 73_494),
+    turret_row(number: 2, creature: 73_494),
+  ]
+  assert list.all(rows, fn(row) { row.faction_id == 219 })
+    as "Creature2 73494's own faction is 219"
+  let selection = selected_with_the_turrets_kinds(rows:)
+  assert selection.refusals == [] as "the rows pass the client's checks"
+  assert started(selection) == [1, 2]
+    as "a type 13 row with a creature_kind row of its own starts as a creature"
+  assert objects_in(selection) == [] as "and is not sent as an object"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(turret) = dict.get(world.by_id, SpawnId(1))
+    as "the turret starts"
+  assert turret.unit_type == Turret as "it is created as unit type 13"
+  assert turret.faction_id == 1441 && turret.base_faction_id == 1441
+    as "creature_faction 73494 -> 1441"
+  assert turret.combat.attack.spell4_id == Spell4Id(85_469)
+    as "its kind's charge, Spell4 85469"
+  // The charge's area, Spell4AoeTargetConstraints 335 and TelegraphDamage 16212, is read
+  // with its cast time: a `Charged` attack holds both.
+  let assert Charged(cast_ms:, ..) = turret.combat.attack.cast
+    as "the spell is a charge, which has its area"
+  assert cast_ms == 8000 as "Spell4 85469 has castTime 8000"
+  assert turret.combat.attack.run_speed == 0.0
+    as "a turret never moves, though a turret display may carry a run speed"
+}
+
+pub fn the_exile_turret_is_attackable_by_exiles_only_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Faction2Relationship 2943 (1441 to 167, Exile) is level 0 and 2944 (1441 to 166,
+  // Dominion) level 10; `0x1403ad540` lets a player attack a unit up to level 7 and
+  // `FactionDispositionFromLevel` reads 0 to 2 as Hostile.
+  let selection =
+    selected_with_the_turrets_kinds(rows: [
+      turret_row(number: 1, creature: 73_494),
+    ])
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(turret) = dict.get(world.by_id, SpawnId(1))
+    as "the turret starts"
+  assert turret.combat.attackable == Attackable(exile: True, dominion: False)
+    as "an Exile may attack it and a Dominion player may not"
+  assert turret.combat.hostile_to == Hostile(exile: True, dominion: False)
+    as "it fights an Exile on sight and leaves a Dominion player alone"
+  // Faction2Relationship 2946 (1442 to 166) is level 0 and 2947 (1442 to 167) level 10.
+  let selection =
+    selected_with_the_turrets_kinds(rows: [
+      turret_row(number: 1, creature: 74_862),
+    ])
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(turret) = dict.get(world.by_id, SpawnId(1))
+    as "the Dominion's turret starts"
+  assert turret.combat.attackable == Attackable(exile: False, dominion: True)
+    as "the other turret is the Dominion's to attack"
+  assert turret.combat.hostile_to == Hostile(exile: False, dominion: True)
+    as "and fights a Dominion player on sight"
+}
+
+pub fn a_turret_row_without_its_own_kind_stays_an_object_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The world database holds 241 type 13 rows, 40 of faction 170; a creature with no
+  // creature_kind row keeps being sent as an object, which #336 owns.
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 1),
+        entity_type: 13,
+        faction_id: 170,
+        base_faction_id: 170,
+      ),
+    ])
+  assert selection.refusals == [] as "the row passes the client's checks"
+  assert started(selection) == [] as "no creature starts"
+  assert list.map(objects_in(selection), fn(object) { object.id })
+    == [SpawnId(1)]
+    as "the row is sent as an object"
+  let assert [coverage] = selection.coverage as "one world"
+  assert coverage.objects_sent
+    == list.zip(spawn.object_types, [0, 0, 0, 0, 0, 1, 0, 0])
+    as "counted as a type 13 object"
+}
+
+pub fn a_creature_without_a_chosen_faction_keeps_its_own_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 73464, the Virtual Battle Beast, has factionId 1441; the only chosen
+  // faction is the boss's.
+  let selection =
+    selected_choosing(
+      rows: [spawn_support.beast_row(number: 1)],
+      factions: the_boss_is_given_233(),
+    )
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(beast) = dict.get(world.by_id, SpawnId(1)) as "the beast starts"
+  assert beast.faction_id == 1441 && beast.base_faction_id == 1441
+    as "no creature_faction row for 73464, so its own faction stands"
+}
+
+pub fn a_summoned_creature_takes_its_chosen_faction_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The summon is checked as a start is, so the boss, whose own faction 219 is
+  // Friendly to both player factions, is summoned only with its chosen 233.
+  let tables = character_tables.content_tables()
+  let checks = fn(factions) {
+    spawn.summon_checks(
+      tables:,
+      formulas: rating_support.formulas(),
+      kinds: spawn_support.kinds(),
+      factions:,
+      vendor_creatures: set.new(),
+    )
+  }
+  let summon = fn(factions) {
+    spawn.summoned(
+      checks: checks(factions),
+      summoned: Summoned(
+        id: SpawnId(-1),
+        creature_id: Creature2Id(73_499),
+        level: option.None,
+        place: place_support.at(
+          world_id: 3460,
+          world_zone_id: 5968,
+          x: 0.0,
+          y: 0.0,
+          z: 0.0,
+        ),
+      ),
+    )
+  }
+  assert summon(creature_faction.none())
+    == Error(spawn.WouldNotStart(
+      creature_id: Creature2Id(73_499),
+      reason: FriendlyToBoth,
+    ))
+    as "with no chosen faction the boss is Friendly to both and would not start"
+  let assert Ok(summoned) = summon(the_boss_is_given_233())
+    as "with the chosen faction the boss is summoned"
+  assert summoned.faction_id == 233 && summoned.base_faction_id == 233
+    as "Faction2Relationship 746 names 233 for the boss; its Creature2 row says 219"
+}
+
+pub fn a_chosen_faction_replaces_a_base_faction_that_differs_from_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A row whose faction is already the chosen one but whose base faction is
+  // another still takes the chosen one as both.
+  let boss =
+    spawn.Row(
+      ..the_boss_row(number: 1, factions: creature_faction.none()),
+      faction_id: 233,
+      base_faction_id: 219,
+    )
+  let selection =
+    selected_choosing(rows: [boss], factions: the_boss_is_given_233())
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(started_boss) = dict.get(world.by_id, SpawnId(1))
+    as "the boss starts"
+  assert started_boss.faction_id == 233 && started_boss.base_faction_id == 233
+    as "the chosen faction is both the faction and the base faction"
+}
+
+pub fn a_creature_row_placed_as_part_of_a_map_object_starts_with_the_link_and_no_run_speed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // World database spawn 10663, a Thrasher Fern, is placed as part of the map object
+  // 1238827 (`active_prop_id`). The second row is the same creature with no link and
+  // shares its creature, level, display and faction, so the load must not hand it the
+  // first row's combat values.
+  let selection =
+    selected(rows: [
+      spawn.Row(
+        ..spawn_support.beast_row(number: 1),
+        world_object_id: 1_238_827,
+      ),
+      spawn_support.beast_row(number: 2),
+    ])
+  assert selection.refusals == [] as "both rows pass the client's checks"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(linked) = dict.get(world.by_id, SpawnId(1))
+    as "the linked row starts"
+  let assert Ok(free) = dict.get(world.by_id, SpawnId(2))
+    as "the unlinked row starts"
+  assert linked.world_object_id == 1_238_827 && free.world_object_id == 0
+    as "each spawn carries its row's link"
+  assert linked.combat.attack.run_speed == 0.0
+    as "a creature placed with a map object never moves, though its display's runLand is 10"
+  assert free.combat.attack.run_speed == 10.0
+    as "the same creature with no link runs at its display's runLand 10 (Creature2DisplayInfo 26565)"
+}
+
+/// QuestObjective 9659 (type 12) names Creature2 27768, 21324 and 21354 name 73419,
+/// and 21325 and 21356 name 73735; Creature2 28112 and 73619 are named by no
+/// objective (the fixture's `QuestObjective` rows). A captive is a spawn at the
+/// key's x and z, within 0.01 m, whether a creature or a static object.
+pub fn captives_key_on_static_objects_too_and_leave_out_a_neighbour_a_type_12_objective_names_test() -> Nil {
+  use <- owned_test.run(5000)
+  let at = fn(x: Float, z: Float, up: Float) {
+    place_support.at(
+      world_id: 3460,
+      world_zone_id: spawn_support.warfare_woods,
+      x:,
+      y: up,
+      z:,
+    )
+  }
+  let creature = fn(number, creature, place) {
+    creature_spawn.Spawn(
+      ..spawn_support.battle_beast(number:, x: 0.0),
+      creature_id: Creature2Id(creature),
+      place:,
+    )
+  }
+  let object = fn(number, creature, place) {
+    StaticObject(
+      ..spawn_support.holoring(number:, place:),
+      creature_id: Creature2Id(creature),
+    )
+  }
+  let world =
+    spawn.world_spawns(
+      spawns: [
+        creature(2, 28_112, at(0.0, 0.0, 0.07)),
+        creature(6, 27_768, at(5000.0, 0.0, 0.0)),
+        creature(7, 28_112, at(5000.0, 0.0, 0.07)),
+      ],
+      objects: [
+        object(1, 73_419, at(0.0, 0.0, 0.0)),
+        object(3, 73_619, at(0.0, 0.0, 2.3)),
+        object(4, 73_735, at(0.0, 0.0, 0.0)),
+        object(5, 73_619, at(0.02, 0.0, 0.0)),
+      ],
+    )
+  let found = spawn.captives(world:, tables: character_tables.shared())
+  assert dict.get(found, SpawnId(1)) == Ok([SpawnId(2), SpawnId(3)])
+    as "a static key has the creature and the static neighbour at its x and z, in spawn id order; 73735, which an objective names, is none, and 73619 0.02 m off in x is none"
+  assert dict.get(found, SpawnId(6)) == Ok([SpawnId(7)])
+    as "a creature key keeps its captive"
+  assert dict.get(found, SpawnId(3)) == Error(Nil)
+    as "a spawn whose creature no objective names is no key"
+}
+
+// ------------------------------------------ a creature's specials
+//
+// The spells a creature casts besides its attack, as the content load works them out
+// (`genesis_prime/shared/creature/spawn`, `creature_combat.Special`), on the Virtual Battle Beast
+// (Creature2 73464) given a kind with specials. Expected values come from these places.
+// - Earthen Roar, Spell4 55317: castTime 3000; SpellPhase 11191 (phaseDelay 2500) and 11192
+//   (500), so the gos fall at 2500 and 3000 ms; the one damage row 131967 has phaseFlags 2,
+//   go 1, the last; the NpcExecutionDelay row 131968 (targetFlags 1, durationTime 1000,
+//   phaseFlags 0xffff0002) names go 1. Its hit shape is TelegraphDamage 7880, a cone
+//   (shape 4) from 0.0 to 5.5 over 40 degrees on the caster, under the area row
+//   Spell4AoeTargetConstraints 116, maxRange 10.0.
+// - Crash, Spell4 55296: SpellPhase delays 2800 and 200, so gos at 2800 and 3000 ms
+//   (`table_rows -- SpellPhase spell4IdOwner=55296`).
+// - Haymaker, Spell4 66285: castTime 3033, SpellPhase delays 0, 2500 and 200, so gos at 0,
+//   2500 and 2700 ms; the damage row 166493 (phaseFlags 4) and the delay row 166492
+//   (durationTime 1500, phaseFlags 0xffff0004) name go 2, the last.
+// - The Beast is level 1 with Strength 10.4668 (the creature trace above): the damage row
+//   131967 has Physical damage and weights Strength and Assault Power 1.0 each
+//   (parameterType 1 and 12, parameterValue 1.0), so its stat part is 1.0 x 10.4668 x 2 =
+//   20.93, rounded to 21, under c = 170 (GameFormula 712: level x 70 + 100), as the
+//   attack's 12 is worked out from 0.55 x 10.4668 x 2 = 11.51.
+// - Spell4 85469, the Sim-Turret's charge: castTime 8000, a rectangle 30 long
+//   (TelegraphDamage 16212) under the area row 335, maxRange 30.0.
+
+/// The Beast of spawn 1 with these specials in its kind.
+fn special_beast(spell4_ids spell4_ids: List(Int)) -> creature_spawn.Spawn {
+  let selection =
+    spawn.select(
+      rows: [spawn_support.beast_row(number: 1)],
+      tables: character_tables.content_tables(),
+      formulas: rating_support.formulas(),
+      kinds: spawn_support.kinds_with_beast_specials(spell4_ids:),
+      vendor_creatures: set.new(),
+      factions: creature_faction.none(),
+    )
+  assert selection.refusals == [] as "the Beast's row is taken"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(beast) = dict.get(world.by_id, SpawnId(1)) as "spawn 1 starts"
+  beast
+}
+
+/// The one special the Beast carries: its charge and its cooldown.
+fn the_special_of(
+  beast beast: creature_spawn.Spawn,
+) -> creature_combat.Special {
+  let assert [special] = beast.combat.specials
+    as "the kind lists one special and the spawn carries it"
+  special
+}
+
+pub fn a_special_carries_the_gos_of_its_phases_and_strikes_at_the_last_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let roar = the_special_of(beast: special_beast(spell4_ids: [55_317]))
+  assert roar.attack.spell4_id == Spell4Id(55_317)
+  assert roar.cooldown_ms == 10_000 as "the kind's cooldown, a guess"
+  let assert Charged(cast_ms:, gos:, hold_ms:, ..) = roar.attack.cast
+    as "a spell with a cast time is a charge"
+  assert cast_ms == 3000 as "Spell4 55317 has castTime 3000"
+  assert go_blows(gos) == [#(2500, None), #(3000, Some([131_967]))]
+    as "SpellPhase 11191 and 11192: delays 2500 and 500, the running sum; the damage row's phaseFlags 2 is go 1, the last"
+  assert hold_ms == 1000
+    as "Spell4Effects 131968: NpcExecutionDelay, delayTime 0, durationTime 1000, naming go 1"
+  let assert Charged(gos: crash_gos, ..) =
+    the_special_of(beast: special_beast(spell4_ids: [55_296])).attack.cast
+  assert go_blows(crash_gos) == [#(2800, None), #(3000, Some([131_925]))]
+    as "SpellPhase of Spell4 55296: delays 2800 and 200; its damage row 131925 has phaseFlags 2, go 1"
+}
+
+/// Each go's time and, for a go that strikes, the Spell4Effects ids it strikes with.
+fn go_blows(
+  gos: List(creature_combat.Go),
+) -> List(#(Int, option.Option(List(Int)))) {
+  list.map(gos, fn(go) {
+    #(go.at_ms, option.map(go.strike, fn(strike) { strike.spell4_effects_ids }))
+  })
+}
+
+pub fn a_special_follows_its_gos_when_they_end_before_the_cast_time_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let haymaker = the_special_of(beast: special_beast(spell4_ids: [66_285]))
+  let assert Charged(cast_ms:, gos:, hold_ms:, ..) = haymaker.attack.cast
+  assert cast_ms == 3033 as "Spell4 66285 has castTime 3033"
+  assert go_blows(gos) == [#(0, None), #(2500, None), #(2700, Some([166_493]))]
+    as "the delays 0, 2500 and 200 sum to 2700, below the cast time; the damage row 166493 (phaseFlags 4) is go 2"
+  assert hold_ms == 1500
+    as "Spell4Effects 166492: durationTime 1500, phaseFlags 0xffff0004 names go 2"
+}
+
+pub fn a_special_with_a_cast_time_of_0_is_charged_with_the_gos_of_its_plan_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each case is a spell with castTime 0 (`table_rows -- Spell4 N`) as the Beast's special: its
+  // gos from `table_rows -- SpellPhase spell4IdOwner=N` (the running sum of the delays; the
+  // pulses of a channel: channelInitialDelay 250, channelMaxTime 2000, channelPulseTime 250; the
+  // cast time, 0, when it has neither), the blows each strikes with from `-- Spell4Effects
+  // spellId=N` (the damage rows' phaseFlags name the gos), and the hold from the
+  // NpcExecutionDelay row at the last go.
+  [
+    #(
+      "Savage Shred: delays 0, 1, 199, 500, 500, 500 and 1100, the first go at 0; 67447 to 67451 name gos 2 to 6",
+      34_252,
+      [
+        #(0, None),
+        #(1, None),
+        #(200, Some([67_447])),
+        #(700, Some([67_448])),
+        #(1200, Some([67_449])),
+        #(1700, Some([67_450])),
+        #(2800, Some([67_451])),
+      ],
+      1200,
+    ),
+    #(
+      "Ground Pound: delays 200, 466, 434 and 500; 67504 to 67507 name gos 0 to 3",
+      34_262,
+      [
+        #(200, Some([67_504])),
+        #(666, Some([67_505])),
+        #(1100, Some([67_506])),
+        #(1600, Some([67_507])),
+      ],
+      1000,
+    ),
+    #(
+      "Suppressing Fire: eight pulses 250 ms apart; 123152 (phaseFlags -1) names all, and its one hit row, 7108 (0 to 1,500 ms), is drawn at the first six",
+      52_150,
+      [
+        #(250, Some([123_152])),
+        #(500, Some([123_152])),
+        #(750, Some([123_152])),
+        #(1000, Some([123_152])),
+        #(1250, Some([123_152])),
+        #(1500, Some([123_152])),
+        #(1750, None),
+        #(2000, None),
+      ],
+      0,
+    ),
+    #(
+      "Fighting Dirty: no SpellPhase row, so one go at the cast time, 0, with 177440",
+      70_136,
+      [#(0, Some([177_440]))],
+      0,
+    ),
+  ]
+  |> list.each(fn(found) {
+    let #(reason, spell4_id, expected_gos, expected_hold_ms) = found
+    let assert Charged(cast_ms:, gos:, hold_ms:, ..) =
+      the_special_of(beast: special_beast(spell4_ids: [spell4_id])).attack.cast
+      as { reason <> ": a special is a charge whatever its cast time" }
+    assert cast_ms == 0 as { reason <> ": castTime 0" }
+    assert go_blows(gos) == expected_gos as { reason <> ": gos" }
+    assert hold_ms == expected_hold_ms as { reason <> ": hold" }
+  })
+}
+
+pub fn the_attacks_role_decides_whether_a_cast_time_of_0_is_instant_or_charged_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 34252 has castTime 0 and 33251 (`[AUTO-ATTACK]`) too. The kind's list decides: an
+  // auto-attack or an alternate strikes at once, a special is a cast with its own gos.
+  assert the_special_of(beast: special_beast(spell4_ids: [34_252])).attack.cast
+    != creature_combat.Instant
+    as "34252 listed as a special is a charge"
+  assert autos_beast(spell4_ids: [34_252]).combat.attack.cast
+    == creature_combat.Instant
+    as "34252 listed as the kind's auto-attack is instant"
+  let assert [alternate] =
+    autos_beast(spell4_ids: [33_251, 34_252]).combat.alternates
+    as "the kind lists one alternate and the spawn carries it"
+  assert alternate.cast == creature_combat.Instant
+    as "34252 listed as an alternate auto-attack is instant"
+  assert autos_beast(spell4_ids: [33_251]).combat.attack.cast
+    == creature_combat.Instant
+    as "the kind's auto-attack 33251 is instant"
+}
+
+pub fn an_auto_attack_with_a_cast_time_has_one_go_though_another_kind_lists_its_spell_as_a_special_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 55317 has castTime 3000 and a plan of two gos, 2500 and 3000 ms
+  // (`table_rows -- SpellPhase spell4IdOwner=55317`). One kind lists it as a special; the
+  // Beast's kind lists it as the auto-attack, which has the one go at its cast time and
+  // strikes with every applied row.
+  let autos = spawn_support.kinds_with_beast_autos(spell4_ids: [55_317])
+  let specials =
+    spawn_support.kinds_with_specials(creature_id: 1, spell4_ids: [55_317])
+  let selection =
+    spawn.select(
+      rows: [spawn_support.beast_row(number: 1)],
+      tables: character_tables.content_tables(),
+      formulas: rating_support.formulas(),
+      kinds: Kinds(
+        ..autos,
+        by_creature: dict.merge(autos.by_creature, specials.by_creature),
+      ),
+      vendor_creatures: set.new(),
+      factions: creature_faction.none(),
+    )
+  assert selection.refusals == [] as "the Beast's row is taken"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(beast) = dict.get(world.by_id, SpawnId(1)) as "spawn 1 starts"
+  let assert Charged(gos:, ..) = beast.combat.attack.cast
+    as "a cast time above 0 is a charge"
+  assert go_blows(gos) == [#(3000, Some([131_967]))]
+    as "one go at the cast time, striking with the row 131967"
+}
+
+pub fn a_charge_carries_the_draws_the_anchor_and_the_aim_bit_of_its_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each case is a spell as a creature's charge, read from its rows: its anchor is how the
+  // client places its hit rows (flag 0x4000 or 0x1000: fixed where the 0x7ff puts them; neither:
+  // on the caster each frame), its aim bit is Spell4.propertyFlags 0x2 (55317: 0x800000,
+  // 85469: 0x40002, 52448: 0xc00000, 44466: 0xc00002), and its draws are the rows of
+  // Spell4Telegraph the client makes (TelegraphDamage 7880; 16212; 7178 and 7182, both 0x1000;
+  // 3985, flags 0x1000000).
+  let turret_charge =
+    spawn_support.sim_turret(
+      number: 1,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 6009,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+    ).combat.attack.cast
+  let charge_of = fn(spell4_id) {
+    the_special_of(beast: special_beast(spell4_ids: [spell4_id])).attack.cast
+  }
+  [
+    #(
+      "Earthen Roar: a 0x4000 caster row, the aim not followed",
+      charge_of(55_317),
+      area.FixedAtCaster,
+      False,
+      [7880],
+    ),
+    #(
+      "the Sim-Turret's charge: a client-placed row, the aim followed",
+      turret_charge,
+      area.FollowsCaster,
+      True,
+      [16_212],
+    ),
+    #("52448: 0x1000 rows only", charge_of(52_448), area.FixedAtCaster, False, [
+      7178,
+      7182,
+    ]),
+    #(
+      "44466: a client-placed row, the aim followed",
+      charge_of(44_466),
+      area.FollowsCaster,
+      True,
+      [3985],
+    ),
+  ]
+  |> list.each(fn(found) {
+    let #(reason, cast, anchor, aims_at_target, draws) = found
+    let assert Charged(anchor: held, aims_at_target: aims, draws: drawn, ..) =
+      cast
+      as { reason <> ": the spell is a charge" }
+    assert held == anchor as { reason <> ": anchor" }
+    assert aims == aims_at_target as { reason <> ": aim bit" }
+    assert list.map(drawn, fn(draw) { draw.telegraph_damage_id }) == draws
+      as { reason <> ": draws" }
+  })
+}
+
+/// The charge of the Yeti Snowstalker (Creature2 51126) with the special `spell4_id`.
+fn yeti_charge(spell4_id: Int) -> creature_combat.Cast {
+  yeti_charge_over(tables: character_tables.content_tables(), spell4_id:)
+}
+
+/// The charge of the Yeti Snowstalker with the special `spell4_id` over these content tables.
+fn yeti_charge_over(
+  tables tables: store.Tables,
+  spell4_id spell4_id: Int,
+) -> creature_combat.Cast {
+  let assert Ok(yeti) =
+    spawn_support.special_creature_over(
+      tables:,
+      number: 1,
+      creature_id: 51_126,
+      spell4_id:,
+    )
+    as "the Yeti Snowstalker takes the special"
+  the_special_of(beast: yeti).attack.cast
+}
+
+/// A cone of 5.5 metres over 20 degrees from the caster, turned `turn` degrees: Ice Breath's
+/// TelegraphDamage rows 7956 (+10) and 7957 (-10).
+fn ice_breath_cone(turn turn: Float) -> area.Placement {
+  area.Placement(
+    shape: area.Cone(inner: 0.0, outer: 5.5, degrees: 20.0),
+    ahead: 0.0,
+    aside: 0.0,
+    turn_degrees: turn,
+  )
+}
+
+pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Ice Breath 55635: the damage row 132757 (phaseFlags 6) names gos 1 and 2 of four, the delay
+  // row 132758 the last, for 500 ms; its rows 7956 and 7957 are the cone turned +10, then -10.
+  let assert Charged(gos:, hold_ms:, inside:, anchor:, ..) = yeti_charge(55_635)
+    as "Ice Breath is a charge"
+  assert gos
+    == [
+      creature_combat.Go(at_ms: 2600, strike: None),
+      creature_combat.Go(
+        at_ms: 3000,
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [132_757],
+          inside: area.InsideShapes([ice_breath_cone(turn: 10.0)]),
+        )),
+      ),
+      creature_combat.Go(
+        at_ms: 3500,
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [132_757],
+          inside: area.InsideShapes([ice_breath_cone(turn: -10.0)]),
+        )),
+      ),
+      creature_combat.Go(at_ms: 3800, strike: None),
+    ]
+    as "the blow of row 132757 at gos 1 and 2, each with its own cone, and no strike at gos 0 and 3"
+  assert hold_ms == 500 as "Spell4Effects 132758 holds 500 ms"
+  assert inside
+    == area.InsideShapes([
+      ice_breath_cone(turn: 10.0),
+      ice_breath_cone(turn: -10.0),
+    ])
+    as "the charge's own shape is the union of the cast's cones"
+  assert anchor == area.FixedAtCaster as "both rows have flag 0x1000"
+  let assert Charged(gos: other_gos, ..) = yeti_charge(45_951)
+    as "Spell4 45951 is a charge"
+  assert other_gos
+    == [
+      creature_combat.Go(at_ms: 200, strike: None),
+      creature_combat.Go(
+        at_ms: 1000,
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [107_436],
+          inside: area.InsideShapes([
+            area.Placement(
+              shape: area.Box(width: 2.0, length: 4.0),
+              ahead: 4.0,
+              aside: 0.0,
+              turn_degrees: 0.0,
+            ),
+          ]),
+        )),
+      ),
+      creature_combat.Go(at_ms: 1200, strike: None),
+      creature_combat.Go(
+        at_ms: 1800,
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [107_454],
+          inside: area.InsideShapes([
+            area.Placement(
+              shape: area.Circle(radius: 4.0),
+              ahead: 0.0,
+              aside: 0.0,
+              turn_degrees: 0.0,
+            ),
+          ]),
+        )),
+      ),
+    ]
+    as "Spell4Effects 107436 (phaseFlags 2) strikes go 1 inside row 4664's box and 107454 (phaseFlags 8) go 3 inside row 4665's circle"
+  // A charge that is not a special has one go, at its cast time, that strikes with every blow
+  // and the charge's own shape: the Sim-Turret's Spell4 85469 has the one damage row 224644
+  // (`table_rows -- Spell4Effects spellId=85469`).
+  let assert Charged(cast_ms:, gos: turret_gos, inside: turret_inside, ..) =
+    spawn_support.sim_turret(
+      number: 1,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 6009,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+    ).combat.attack.cast
+    as "the turret's attack is a charge"
+  assert turret_gos
+    == [
+      creature_combat.Go(
+        at_ms: cast_ms,
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [224_644],
+          inside: turret_inside,
+        )),
+      ),
+    ]
+    as "one go at the cast time, with the attack's blow and the charge's own shape"
+}
+
+pub fn a_go_whose_damage_rows_all_fail_the_creatures_difficulty_strikes_no_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Spell4Effects 132757 (Ice Breath's damage row) is given the caster prerequisite
+  // 30527, the one of Spell4Effects 184777: a type 179 condition of difficulty at least 7, which
+  // the Yeti Snowstalker's difficulty 4 fails (`creature_attack.applying`, `0x14049eeb0`).
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 132_757,
+    with: [#("prerequisiteIdCasterApply", Integer(30_527))],
+  )
+  let assert Charged(gos:, hold_ms:, ..) =
+    yeti_charge_over(
+      tables: character_tables.content_over(tables:),
+      spell4_id: 55_635,
+    )
+    as "Ice Breath is still a charge"
+  assert list.map(gos, fn(go) { #(go.at_ms, go.strike) })
+    == [#(2600, None), #(3000, None), #(3500, None), #(3800, None)]
+    as "both damage gos have no blow left, so no go strikes, and the cast still has its four gos"
+  assert hold_ms == 500 as "and its hold"
+}
+
+/// The properties of the spawn's creature with the multiplier of its Physical damage
+/// (UnitProperty2 141, DamageDealtMultiplier of damage type 1) doubled.
+fn doubling_physical_damage(
+  beast beast: creature_spawn.Spawn,
+) -> unit_properties.Properties {
+  let properties =
+    unit_properties.of_creature(bases: beast.bases, level: beast.level)
+  let #(doubled, _) =
+    unit_properties.apply(
+      properties:,
+      source: unit_properties.Source(cast_id: 1, effect_id: Spell4EffectsId(1)),
+      modifier: unit_properties.Change(
+        property: UnitProperty2Id(141),
+        mode: 1,
+        multiplier: 2.0,
+        flat: 0.0,
+        per_level: 0.0,
+      ),
+    )
+  doubled
+}
+
+pub fn a_beast_without_deflect_keeps_no_deflect_after_its_properties_change_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let place =
+    place_support.at(
+      world_id: 3460,
+      world_zone_id: spawn_support.warfare_woods,
+      x: 0.0,
+      y: 0.0,
+      z: 0.0,
+    )
+  let ordinary = spawn_support.beast_at(number: 1, place:)
+  let never = spawn_support.beast_without_deflect_at(number: 1, place:)
+  assert never.combat.defence.deflect_chance == 0.0
+    as "the Beast that never deflects starts with a deflect chance of 0"
+  assert spawn.values_of(
+      spawn: ordinary,
+      properties: doubling_physical_damage(beast: ordinary),
+    ).combat.defence.deflect_chance
+    >. 0.0
+    as "an ordinary Beast's deflect chance is worked out again from its properties, to the client row's, above 0"
+  assert spawn.values_of(
+      spawn: never,
+      properties: doubling_physical_damage(beast: never),
+    ).combat.defence.deflect_chance
+    == 0.0
+    as "a property change works the never-deflecting Beast's deflect chance out again, and it is still 0"
+}
+
+/// The selection of the Beast of spawn 1 with these auto-attacks in turn in its kind.
+fn autos_selection(spell4_ids spell4_ids: List(Int)) -> spawn.Selection {
+  spawn.select(
+    rows: [spawn_support.beast_row(number: 1)],
+    tables: character_tables.content_tables(),
+    formulas: rating_support.formulas(),
+    kinds: spawn_support.kinds_with_beast_autos(spell4_ids:),
+    vendor_creatures: set.new(),
+    factions: creature_faction.none(),
+  )
+}
+
+/// The Beast of spawn 1 with these auto-attacks in turn in its kind.
+fn autos_beast(spell4_ids spell4_ids: List(Int)) -> creature_spawn.Spawn {
+  let selection = autos_selection(spell4_ids:)
+  assert selection.refusals == [] as "the Beast's row is taken"
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(beast) = dict.get(world.by_id, SpawnId(1)) as "spawn 1 starts"
+  beast
+}
+
+pub fn an_alternate_with_an_unread_damage_formula_refuses_the_spawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 6651's damage rows 185104 and 185116 read parameter type 2, which the creature
+  // formula does not (`damage.creature_unread`); the Beast, difficulty 1, takes 185104.
+  let assert [Refusal(rule:, ..)] =
+    autos_selection(spell4_ids: [5649, 6651]).refusals
+    as "the spawn whose alternate has an unread formula is refused"
+  assert string.contains(rule, "185104")
+    && string.contains(rule, "parameter type 2")
+    as "the refusal names the effect and the parameter"
+  let assert [Refusal(rule: lead_rule, ..)] =
+    autos_selection(spell4_ids: [6651, 5649]).refusals
+    as "and so is one whose lead has it"
+  assert lead_rule == rule
+    as "the lead and an alternate are refused by one rule"
+}
+
+pub fn a_property_change_works_the_alternates_blows_out_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 5652's damage row for difficulty 1 is 184742, the same formula as 5649's 184741:
+  // 12 at the Beast's level, 24 with the Physical damage multiplier doubled.
+  let beast = autos_beast(spell4_ids: [5649, 5652])
+  let blow = fn(damage) {
+    Blow(
+      spell4_effects_id: 184_742,
+      damage_type: 1,
+      damage: Worked(damage),
+      delay_ms: 0,
+      threat_multiplier: 1.0,
+    )
+  }
+  let assert [alternate] = beast.combat.alternates
+    as "the kind lists one alternate and the spawn carries it"
+  assert alternate.spell4_id == Spell4Id(5652)
+    && alternate.offence.blows == [blow(12)]
+    as "the alternate's blow, beside the lead's 12"
+  let values =
+    spawn.values_of(spawn: beast, properties: doubling_physical_damage(beast:))
+  let assert [doubled] = values.combat.alternates
+  assert doubled.offence.blows == [blow(24)]
+    as "the alternate's blow is worked out again from the doubled multiplier: 12 x 2"
+  assert values.combat.attack.offence.blows
+    == [
+      Blow(
+        spell4_effects_id: 184_741,
+        damage_type: 1,
+        damage: Worked(24),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+    ]
+    as "and the lead's too"
+  assert doubled.reach == alternate.reach
+    as "what no property sets stays the spawn's own"
+}
+
+pub fn a_property_change_works_the_special_blow_out_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let beast = special_beast(spell4_ids: [55_317])
+  let blow = fn(damage) {
+    Blow(
+      spell4_effects_id: 131_967,
+      damage_type: 1,
+      damage: Worked(damage),
+      delay_ms: 0,
+      threat_multiplier: 1.0,
+    )
+  }
+  assert the_special_of(beast:).attack.offence.blows == [blow(21)]
+    as "1.0 x 10.4668 x 2 = 20.93, rounded to 21"
+  assert beast.combat.attack.offence.blows
+    == [
+      Blow(
+        spell4_effects_id: 184_741,
+        damage_type: 1,
+        damage: Worked(12),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+    ]
+    as "the attack's 12 beside it"
+  let values =
+    spawn.values_of(spawn: beast, properties: doubling_physical_damage(beast:))
+  assert the_special_of(
+      beast: creature_spawn.Spawn(..beast, combat: values.combat),
+    ).attack.offence.blows
+    == [blow(42)]
+    as "the special's blow is worked out again from the doubled multiplier: 21 x 2"
+  assert values.combat.attack.offence.blows
+    == [
+      Blow(
+        spell4_effects_id: 184_741,
+        damage_type: 1,
+        damage: Worked(24),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+    ]
+    as "and the attack's blow too: 12 x 2"
+  let assert Charged(gos:, ..) =
+    the_special_of(beast: creature_spawn.Spawn(..beast, combat: values.combat)).attack.cast
+  assert list.length(gos) == 2 as "what no property sets stays the spawn's own"
+}
+
+pub fn a_specials_reach_is_the_extent_of_its_hit_shapes_and_the_turrets_stays_30_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let beast = special_beast(spell4_ids: [55_317, 85_469])
+  let assert [roar, charge] = beast.combat.specials
+  assert roar.attack.reach == 5.5
+    as "TelegraphDamage 7880: a cone to 5.5, under the area row's maxRange 10.0"
+  assert charge.attack.reach == 30.0
+    as "the Sim-Turret's rectangle is 30 long, under the area row's maxRange 30.0"
+  assert beast.combat.attack.reach == 8.0
+    as "the attack's reach is the spell's targetMaxRange 5.0 plus the hit radius 3.0, as before"
+  assert !beast.combat.attack.adds_target_radius
+    as "an instant attack's reach never adds the target's radius"
+  let turret =
+    spawn_support.sim_turret(
+      number: 1,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: spawn_support.warfare_woods,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+    )
+  assert turret.combat.attack.reach == 30.0
+    as "the turret's own charge keeps the area row's 30.0"
+}
+
+pub fn a_charge_on_its_target_reaches_as_far_as_the_spells_target_max_range_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client holds the gap between a caster's and a unit target's edges to
+  // Spell4.targetMaxRange (`0x1403b2240`), so a cast on a unit starts within that range plus
+  // both hit radii: the reach is that plus the caster's hit radius (the Eldan Security
+  // Construct's display row 23881: 1.0), and the target's radius is added by the fight
+  // (`adds_target_radius`). A targetMaxRange of 0 takes the area row's maxRange alone, a server
+  // choice the client's check does not cover, with no radius of either unit. Rows by
+  // `table_rows`: 55846 targetMaxRange 15; 55759 6; 46353 50 (area row 388, a circle of 5);
+  // 61226 0 (area row 629, maxRange 60); 55317 a charge on its caster.
+  [
+    #(
+      55_846,
+      16.0,
+      True,
+      "15 plus the hit radius, over the area row 116's maxRange of 10",
+    ),
+    #(55_759, 7.0, True, "6 plus the hit radius"),
+    #(
+      46_353,
+      51.0,
+      True,
+      "50 plus the hit radius, not capped by its area row or its shape",
+    ),
+    #(
+      61_226,
+      60.0,
+      False,
+      "targetMaxRange 0: the area row 629's maxRange, with no radius added",
+    ),
+    #(
+      55_317,
+      5.5,
+      False,
+      "a charge on its caster: the extent of its shapes, with no radius added",
+    ),
+  ]
+  |> list.each(fn(found) {
+    let #(spell4_id, reach, adds_target_radius, reason) = found
+    let special =
+      the_special_of(beast: spawn_support.special_creature(
+        number: 1,
+        creature_id: 25_986,
+        spell4_id:,
+      ))
+    assert #(special.attack.reach, special.attack.adds_target_radius)
+      == #(reach, adds_target_radius)
+      as reason
+  })
+}
+
+pub fn the_eldan_security_construct_loads_laser_bolt_with_its_circle_on_the_target_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The Constructs share display group 26468 (47430, a vignette one, has faction 219, which is
+  // friendly to both sides, so no spawn of it starts a fight). Laser Bolt (Spell4 55846):
+  // castTime 3000, area row 116, one SpellPhase (11613, delay 3000, index 0) and one damage
+  // row, so one strike go at 3000; its row 7874 is a circle of 4 (flags 0x905000, tt 2), fixed
+  // at the target.
+  list.each([25_986, 27_399], fn(creature_id) {
+    let special =
+      the_special_of(beast: spawn_support.special_creature(
+        number: 1,
+        creature_id:,
+        spell4_id: 55_846,
+      ))
+    let assert Charged(
+      cast_ms:,
+      area: row,
+      inside:,
+      anchor:,
+      draws:,
+      gos:,
+      aims_at_target:,
+      ..,
+    ) = special.attack.cast
+      as "Laser Bolt is a charge"
+    assert cast_ms == 3000
+    assert anchor == area.FixedAtTarget as "tt 2 with 0x1000 and 0x4000"
+    assert row.max_range == 10.0 as "area row 116"
+    let circle_of_4 =
+      area.InsideShapes(placements: [
+        area.Placement(
+          shape: area.Circle(radius: 4.0),
+          ahead: 0.0,
+          aside: 0.0,
+          turn_degrees: 0.0,
+        ),
+      ])
+    assert inside == circle_of_4
+    assert draws
+      == [
+        telegraph_entries.Draw(
+          telegraph_damage_id: 7874,
+          placing: telegraph_entries.AtTelegraphPosition,
+          target_type_flags: 2,
+          ahead: 0.0,
+          aside: 0.0,
+          up: 0.0,
+          turn_degrees: 0.0,
+        ),
+      ]
+    assert gos
+      == [
+        creature_combat.Go(
+          at_ms: 3000,
+          strike: Some(creature_combat.GoStrike(
+            spell4_effects_ids: [133_289],
+            inside: circle_of_4,
+          )),
+        ),
+      ]
+      as "SpellPhase 11613 at 3000 and the damage row 133289 (phaseFlags 1, go 0)"
+    assert !aims_at_target as "propertyFlags 12582912 has no bit 0x2"
+  })
+}
+
+/// Whether Creature2 `creature_id`, started over these client rows and these kinds, takes part
+/// in combat.
+fn fights_over(
+  tables tables: store.Tables,
+  creature_id creature_id: Int,
+  kinds kinds: Kinds,
+) -> Bool {
+  let tables = character_tables.content_over(tables:)
+  let assert [started] =
+    spawn_support.started_over_kinds(
+      tables:,
+      rows: [spawn_support.creature_row_of(tables:, number: 1, creature_id:)],
+      kinds:,
+    )
+    as "the creature starts"
+  started.combat.fights
+}
+
+/// Whether the creature of Creature2 `creature_id`, standing as a started spawn over the client's
+/// committed rows with these cells of its row changed and no row of its own in the kinds, takes
+/// part in combat.
+fn fights_with(
+  creature_id creature_id: Int,
+  changes changes: List(#(String, planted_table.Cell)),
+) -> Bool {
+  let kinds = spawn_support.kinds()
+  case changes {
+    [] -> fights_over(tables: character_tables.shared(), creature_id:, kinds:)
+    _ -> {
+      use tables <- fixture_tables.changed(
+        table: "Creature2",
+        id: creature_id,
+        with: changes,
+      )
+      fights_over(tables:, creature_id:, kinds:)
+    }
+  }
+}
+
+pub fn a_creature_the_client_draws_dead_never_fights_unless_a_kill_objective_names_it_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The cells of uiFlags are the client's: 0x1AF holds bit 8 and 0xAF does not.
+  let cases = [
+    #(
+      13_277,
+      [],
+      False,
+      "uiFlags 0x1AF has bit 8: InitUnitFromCreate 0x140456960 draws it lying dead at health 0",
+    ),
+    #(50_716, [], False, "uiFlags 0x1AF, as 13277"),
+    #(50_717, [], False, "uiFlags 0x1AF, as 13277"),
+    #(
+      13_277,
+      [#("uiFlags", Integer(0xAF))],
+      False,
+      "bit 8 cleared with flags bit 0 and no attack row of its own: the creature never fights, a server choice",
+    ),
+    #(
+      40_115,
+      [],
+      False,
+      "Road Warrior: flags 0x6093 and activate spell 41294, uiFlags 0x12F with bit 8: the bit decides whatever the activate spell",
+    ),
+    #(
+      8047,
+      [],
+      False,
+      "Vault Data Crystal: flags bit 0 and uiFlags 47 without bit 8, and no attack row of its own: it never fights, a server choice",
+    ),
+    #(
+      25_777,
+      [],
+      False,
+      "the flavor spotlight: flags bit 0 (0x1403b44b0: a player cannot target it), faction 218 Hostile, no attack row: it never fights, a server choice",
+    ),
+    #(73_464, [], True, "the Virtual Battle Beast, an ordinary enemy"),
+    #(73_465, [], True, "the Virtual Defense Dagun, an ordinary enemy"),
+    #(
+      37_723,
+      [],
+      True,
+      "a kill target (QuestObjective 13958, type 2) with flags bit 0 (1073758225) and no attack row of its own: the kill objective keeps it fighting",
+    ),
+    #(
+      37_723,
+      [#("uiFlags", Integer(0x100))],
+      True,
+      "no client row holds a kill target with bit 8, so the row is edited to: the objective's kill rule keeps it in its fights",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(creature_id, changes, fights, reason) = row
+    assert fights_with(creature_id:, changes:) == fights as reason
+  })
+}
+
+pub fn a_flavor_spotlight_with_flags_bit_0_and_no_recorded_strike_never_fights_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Creature2 25777: flags 16385 (bit 0, `0x1403b44b0`: a player cannot target it), faction
+  // 218 (Hostile to both player factions), and no attack row of its own.
+  assert !fights_over(
+    tables: character_tables.shared(),
+    creature_id: 25_777,
+    kinds: spawn_support.kinds(),
+  )
+    as "bit 0 and no attack row of its own: no ring aggro, no approach, no strike"
+}
+
+pub fn a_creature_with_flags_bit_0_and_a_recorded_auto_attack_special_or_kind_row_still_fights_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Creature2 8047 has flags bit 0; each kinds value holds a row of its own for it, as the
+  // retail record does (`creature_kind` `by_creature`). A kind row of its own is the
+  // default's fields under its id.
+  let cases = [
+    #(
+      spawn_support.kinds_with_autos(creature_id: 8047, spell4_ids: [5649]),
+      "an auto-attack row",
+    ),
+    #(
+      spawn_support.kinds_with_specials(creature_id: 8047, spell4_ids: [55_317]),
+      "a special row",
+    ),
+    #(
+      spawn_support.kinds_with_specials(creature_id: 8047, spell4_ids: []),
+      "a kind row of its own",
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(kinds, reason) = row
+    assert fights_over(
+      tables: character_tables.shared(),
+      creature_id: 8047,
+      kinds:,
+    )
+      as reason
+  })
+}
+
+pub fn every_creature2_row_with_flags_bit_0_and_no_kind_row_or_kill_objective_stays_out_of_fights_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let rows = creature2.all(tables)
+  let kill_named = combatant.kill_named(tables)
+  // Creature2 8047 is given a row of its own, so it is the one bit 0 creature with a row.
+  let kinds =
+    spawn_support.kinds_with_autos(creature_id: 8047, spell4_ids: [5649])
+  let drawn_dead = fn(row: creature2.Creature2) {
+    int.bitwise_and(row.ui_flags, 0x100) != 0
+  }
+  let fights = fn(row: creature2.Creature2) {
+    combatant.fights(
+      kill_named:,
+      has_attack_row: creature_kind.has_row(kinds:, creature2_id: row.id),
+      creature: row,
+    )
+  }
+  let with_bit_0 =
+    list.filter(rows, fn(row) {
+      int.bitwise_and(row.flags, 0x1) != 0 && !drawn_dead(row)
+    })
+  assert list.length(with_bit_0) == 30_954
+    as "Creature2.tbl: 30,954 rows have flags bit 0 and not uiFlags bit 8"
+  let stopped =
+    list.filter(with_bit_0, fn(row) {
+      !set.contains(kill_named, row.id) && row.id != 8047
+    })
+  let stopped_count = list.length(stopped)
+  assert stopped_count == 30_894
+    as "30,954 less the 59 a kill objective names and Creature2 8047, which has a row of its own"
+  assert list.all(stopped, fn(row) { !fights(row) }) as "each stops fighting"
+  let stopped_ids = set.from_list(list.map(stopped, fn(row) { row.id }))
+  let others = list.filter(rows, fn(row) { !set.contains(stopped_ids, row.id) })
+  assert list.all(others, fn(row) {
+    fights(row) == { !drawn_dead(row) || set.contains(kill_named, row.id) }
+  })
+    as "every other row fights as the lying-body rule alone decides"
+  assert list.all(rows, fn(row) {
+    combatant.area_pickable(kill_named:, creature: row)
+    == { !drawn_dead(row) || set.contains(kill_named, row.id) }
+  })
+    as "no row's area pick follows its flags bit 0 or its attack row: only the lying-body rule decides it"
+}
+
+pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without_it_only_if_a_kill_objective_names_it_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let kill_named = combatant.kill_named(tables)
+  // The creatures of Creature2 flags bit 0 and no uiFlags bit 8 that the retail record gives a
+  // row (genesis_929r: `creature_kind` above row 0, `creature_auto_attack` or
+  // `creature_special`, rows not retired) and that the world database (genesis_play `spawn`)
+  // spawns as a NonPlayer of a faction Hostile to a player (`faction_level.hostile` over the
+  // client's Faction2 rows): 64 creatures, 170 spawns.
+  let retail_strikers = [
+    13_501, 17_685, 17_690, 19_995, 19_996, 19_998, 19_999, 20_001, 20_002,
+    20_003, 20_004, 20_005, 20_895, 21_676, 22_076, 22_387, 22_690, 23_587,
+    23_679, 25_279, 26_446, 27_548, 30_238, 30_281, 30_902, 31_299, 36_030,
+    37_723, 38_871, 39_135, 39_859, 40_386, 40_532, 40_566, 40_611, 40_637,
+    40_677, 40_714, 41_226, 41_253, 41_254, 41_256, 41_274, 41_301, 45_495,
+    45_556, 45_581, 45_709, 45_710, 45_711, 45_712, 47_085, 47_946, 48_893,
+    51_819, 52_047, 52_071, 56_341, 57_141, 59_214, 63_302, 63_304, 75_201,
+    75_203,
+  ]
+  assert list.length(retail_strikers) == 64
+    as "the retail record's strikers among the creatures a player cannot target"
+  let fights = fn(creature_id, kinds) {
+    let assert Ok(row) = creature2.get(tables, Creature2Id(creature_id))
+      as "the creature has a Creature2 row"
+    assert int.bitwise_and(row.flags, 0x1) != 0
+      && int.bitwise_and(row.ui_flags, 0x100) == 0
+      as "the creature has flags bit 0 and not uiFlags bit 8"
+    combatant.fights(
+      kill_named:,
+      has_attack_row: creature_kind.has_row(kinds:, creature2_id: creature_id),
+      creature: row,
+    )
+  }
+  list.each(retail_strikers, fn(creature_id) {
+    assert fights(
+      creature_id,
+      spawn_support.kinds_with_autos(creature_id:, spell4_ids: [5649]),
+    )
+      as "with its retail row it fights"
+    assert fights(creature_id, spawn_support.kinds())
+      == set.contains(kill_named, creature_id)
+      as "without it, only a kill objective keeps it fighting"
+  })
+  assert list.filter(retail_strikers, fn(creature_id) {
+      set.contains(kill_named, creature_id)
+    })
+    == [37_723, 38_871, 40_386, 51_819]
+    as "four of the 64 are named by a kill objective of the client's tables, so the other 60 strike no one in a database without the retail rows"
+}
+
+pub fn only_a_creature_the_client_draws_dead_and_no_kill_objective_names_stays_out_of_fights_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let rows = creature2.all(tables)
+  let #(bodies, others) =
+    list.partition(rows, fn(row) { int.bitwise_and(row.ui_flags, 0x100) != 0 })
+  assert list.length(bodies) == 969
+    as "Creature2.tbl: 969 of its 56,369 rows have uiFlags bit 8 (the bit the client draws a lying body by)"
+  let kill_named = combatant.kill_named(tables)
+  let fights = fn(row: creature2.Creature2) {
+    combatant.fights(kill_named:, has_attack_row: True, creature: row)
+  }
+  assert list.map(list.filter(bodies, fights), fn(row) { row.id })
+    == [37_640, 37_641, 37_642]
+    as "of the 969, only the three Augmented XAS Scientists (Dead) are named by a kill objective of the client's tables (QuestObjective 16224 and 16231, types 8 and 16 over TargetGroups that list them); the world database spawns none of the three; the bodies a faction or race group names stay out of fights, as the \"[CORPSE] Nursery\" bodies (Creature2 54312 to 54314, QuestObjective 18873) and quest giver 11067 (QuestObjective 18988) do"
+  assert list.all(others, fights)
+    as "no row with bit 8 clear is kept out of fights"
+}
+
+pub fn a_creature_that_never_fights_keeps_its_factions_hostility_and_who_may_attack_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spawn 18388, Dead Crash Survivor 13277, faction 171: level 0 to the Dominion 166
+  // (Faction2Relationship 685, Hostile) and 10 to Exile 167 (771, Friendly), and a player
+  // attacks a Hostile unit and not a Friendly one (`0x1403ad540`). A click, a quest offer and
+  // the refusal codes read these two (CheckInteractionTarget `0x1403add00`), so a body that
+  // fights no one still answers them as its faction does.
+  let assert [body, ..] =
+    spawn_support.started_of(spawn_support.crash_site_bodies())
+    as "the bodies start"
+  assert body.creature_id == Creature2Id(13_277)
+  assert !body.combat.fights
+  assert body.combat.hostile_to == Hostile(exile: False, dominion: True)
+    as "the faction's disposition is not blanked"
+  assert body.combat.attackable == Attackable(exile: False, dominion: True)
+    as "who may attack it is the faction's"
+}
+
+/// The creature's maximum shield and its shield numbers from its own properties, as its
+/// process holds them (`values_of` over `unit_properties.of_creature`).
+fn shield_values_of(
+  spawn: creature_spawn.Spawn,
+) -> creature_spawn.CreatureValues {
+  spawn.values_of(
+    spawn:,
+    properties: unit_properties.of_creature(
+      bases: spawn.bases,
+      level: spawn.level,
+    ),
+  )
+}
+
+pub fn a_creatures_maximum_shield_is_its_level_row_times_its_archetype_difficulty_and_tier_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Property 41 is CreatureLevel[level].unitPropertyValue41 x the three multipliers (float32 at
+  // each step, `0x1404585c0`), cut to a whole number (`LuaUnitGetShieldCapacityMax`):
+  // `-- CreatureLevel 3 4 5` (342.0863, 569.6983, 735.8614), `-- Creature2ArcheType 11 13 29`
+  // (0.23, 0.22, 0), `-- Creature2Difficulty 2 4` (0.52, 0.7717), `-- Creature2Tier 1` (1.0).
+  list.each(
+    [
+      #(
+        24_099,
+        3,
+        58,
+        "342.0863 x 0.22 x 0.7717 = 58.08: the Megatech Battlebot of the live sighting",
+      ),
+      #(
+        12_516,
+        3,
+        40,
+        "342.0863 x 0.23 x 0.52 = 40.91 is cut to 40, not rounded to 41",
+      ),
+      #(11_388, 4, 101, "569.6983 x 0.23 x 0.7717 = 101.12"),
+      #(11_950, 5, 84, "735.8614 x 0.22 x 0.52 = 84.18"),
+      #(
+        73_464,
+        1,
+        0,
+        "an archetype whose multiplier 41 is 0 has no shield: the Beast",
+      ),
+    ],
+    fn(row) {
+      assert shield_values_of(spawn_support.loaded(
+          creature_id: row.0,
+          level: row.1,
+        )).max_shield
+        == row.2
+        as row.3
+    },
+  )
+  // An override row naming property 41 is the value (Creature2OverrideProperties; the client's
+  // row 26156 gives Creature2 74878 a 0). A synthetic row gives Creature2 11950 a 0 where its
+  // level row would give 84.
+  let overridden = {
+    use tables <- fixture_tables.added(
+      table: "Creature2OverrideProperties",
+      copy_of: 26_156,
+      id: 26_255,
+      with: [#("creature2Id", Integer(11_950))],
+    )
+    shield_values_of(spawn_support.loaded_over(
+      checks: spawn_support.summon_checks_over(tables:),
+      creature_id: 11_950,
+      level: 5,
+    ))
+  }
+  assert overridden.max_shield == 0
+    as "an override of property 41 at 0 leaves no shield"
+}
+
+pub fn a_creatures_shield_properties_are_mitigation_half_regen_5_percent_tick_500_and_reboot_10000_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Properties 175 to 178 are 100 and above, so they read CreatureLevel row 101 columns 75
+  // to 78 (0.5, 0.05, 500, 10000) times multipliers that are 1.0 in every archetype,
+  // difficulty and tier row (`creature.shield_properties`).
+  let values =
+    shield_values_of(spawn_support.loaded(creature_id: 24_099, level: 3))
+  assert values.combat.defence.shield_mitigation_max == 0.5
+    as "ShieldMitigationMax 0.5"
+  assert float.loosely_equals(values.regeneration.percent, 0.05, 0.000001)
+    && #(values.regeneration.reboot_ms, values.regeneration.tick_ms)
+    == #(10_000, 500)
+    as "ShieldRegenPct 0.05 (a float32), ShieldRebootTime 10000, ShieldTickTime 500"
+  // An override row changes one: a synthetic row names Creature2 11950's property 178 at 30000
+  // (0x46ea6000; the client has such an override for another creature).
+  let overridden = {
+    use tables <- fixture_tables.added(
+      table: "Creature2OverrideProperties",
+      copy_of: 26_156,
+      id: 26_256,
+      with: [
+        #("creature2Id", Integer(11_950)),
+        #("unitPropertyIndex", Integer(178)),
+        #("unitPropertyValue", Integer(0x46ea6000)),
+      ],
+    )
+    shield_values_of(spawn_support.loaded_over(
+      checks: spawn_support.summon_checks_over(tables:),
+      creature_id: 11_950,
+      level: 5,
+    ))
+  }
+  assert overridden.regeneration.reboot_ms == 30_000
+    && float.loosely_equals(overridden.regeneration.percent, 0.05, 0.000001)
+    as "the override's 30000 is the reboot, and the others stay"
+}

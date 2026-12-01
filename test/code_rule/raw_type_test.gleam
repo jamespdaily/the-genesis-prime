@@ -14,7 +14,7 @@ import code_rule/raw_type.{Gap}
 import code_rule/repository
 import code_rule/rule_report
 import gleam/list
-import owned_test
+import tools/owned_test
 import unitest
 
 const game_path = "src/genesis_prime/unit/planted.gleam"

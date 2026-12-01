@@ -13,7 +13,7 @@ import code_rule/source
 import genesis_prime
 import genesis_prime/platform/migration.{Migration}
 import gleam/string
-import owned_test
+import tools/owned_test
 import unitest
 
 const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"

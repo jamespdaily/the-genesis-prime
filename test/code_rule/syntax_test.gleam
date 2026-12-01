@@ -9,7 +9,7 @@ import glance
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import owned_test
+import tools/owned_test
 import unitest
 
 /// Each import's module and the name it goes by, in module order.

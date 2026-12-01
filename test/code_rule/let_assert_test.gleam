@@ -18,7 +18,7 @@ import code_rule/syntax
 import gleam/list
 import gleam/option.{None}
 import gleam/string
-import owned_test
+import tools/owned_test
 import unitest
 
 /// A planted file at `path` with one function whose body is the lines (the

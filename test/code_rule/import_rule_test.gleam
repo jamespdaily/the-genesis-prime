@@ -17,8 +17,8 @@ import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
-import owned_test
 import simplifile
+import tools/owned_test
 import unitest
 
 /// A planted module of `src` with the named imports, one to a line from

@@ -1,0 +1,126 @@
+//// The rule that hides a unit whose visibility prerequisite fails
+//// (`genesis_prime/shared/quest/visibility`). Expected values come from these places:
+//// - `Creature2.prerequisiteIdVisibility`: the client never tests the column; it removes a
+////   unit only on the server's 0x355 or a 0x262 flag of 128, so the server decides, and a
+////   prerequisite that passes, one the server does not read and none (0) show the unit.
+//// - `Prerequisite 41803` (`table_rows -- Prerequisite 41803`): flags 1 (OR), type 43
+////   comparison 1 on quest 10527 value 3 or on quest 10532 value 3 (objective index 3,
+////   open: in the active list, not done, reachable). Quest 10527's objective 3 is
+////   QuestObjective 21323 (flags 3: it waits for the earlier objectives without flag 0x20,
+////   which are 21321 and 21324 at indexes 0 and 2, so a done mask of 0b101 opens it).
+
+import genesis_prime/data/table/id.{PrerequisiteId}
+import genesis_prime/shared/quest/prerequisite.{type Prerequisite, Subject}
+import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/quest/visibility
+import gleam/option.{Some}
+import gleam/set
+import shared/quest/prerequisite_support
+import support/character_tables
+import support/quest_support
+import tools/owned_test
+
+/// Prerequisite 41803 as the client's rows give it, with the quests it reads.
+fn start_arrow() -> Prerequisite {
+  let tables = character_tables.shared()
+  let assert Ok(loaded) =
+    prerequisite.load(
+      id: PrerequisiteId(41_803),
+      rows: prerequisite.table_rows(tables:),
+      arcs: prerequisite.table_arcs(tables:),
+      quests: prerequisite.table_quests(tables:),
+    )
+    as "the client's rows hold Prerequisite 41803 and the quests it reads"
+  loaded
+}
+
+/// A player whose quest log is this.
+fn player_with(log log: QuestView) -> prerequisite.Subject {
+  Subject(
+    ..prerequisite_support.holding(held: [], second_unit: option.None),
+    quests: Some(log),
+  )
+}
+
+pub fn a_type_47_visibility_condition_is_not_decided_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Prerequisite 13046 (Creature2 34586's) is type 47 comparison 2. Type 47 fails every
+  // cast, effect and gossip entry (`Prerequisite.prerequisiteTypeId.47`, slot 0x140001ba0
+  // returns false), but the client never tests Creature2's visibility column, so a
+  // creature behind it stays shown until the server's reading of that gate is settled
+  // (issue 818).
+  let gated =
+    prerequisite_support.single(id: 13_046, condition: #(47, 2, 0, 12_156))
+  let subject = player_with(log: quest_support.view_of(rows: []))
+  assert prerequisite.check(prerequisite: gated, subject:) == prerequisite.Fails
+    as "a cast behind type 47 fails"
+  assert prerequisite.check_for_visibility(prerequisite: gated, subject:)
+    == prerequisite.NotRead(prerequisite_type: 47)
+    as "a visibility prerequisite behind type 47 is not decided"
+  assert visibility.hidden([gated], subject) == set.new()
+    as "so the creature stays shown"
+}
+
+pub fn visibility_hides_a_failing_prerequisite_and_shows_a_passing_or_unread_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let arrow = start_arrow()
+  let open_objective_3 =
+    quest_support.view_of(rows: [
+      quest_support.active(
+        quest_id: 10_527,
+        state: 1,
+        placeholder: 0,
+        tracked: False,
+        done_mask: 0b101,
+        progress: [1, 0, 1, 0, 0],
+      ),
+    ])
+  assert visibility.hidden([arrow], player_with(log: open_objective_3))
+    == set.new()
+    as "quest 10527 with objective 3 open passes Prerequisite 41803 (type 43 on quest 10527 value 3), so the unit is shown"
+  assert visibility.hidden(
+      [arrow],
+      player_with(log: quest_support.view_of(rows: [])),
+    )
+    == set.from_list([PrerequisiteId(41_803)])
+    as "neither quest in the log fails Prerequisite 41803 (type 43 needs the objective in the active list), so the unit is hidden"
+  assert !prerequisite.is_read(type_id: 117)
+    as "the condition type 117 is one the server does not read"
+  let unread = prerequisite_support.single(id: 7, condition: #(117, 1, 0, 0))
+  assert visibility.hidden(
+      [unread],
+      player_with(log: quest_support.view_of(rows: [])),
+    )
+    == set.new()
+    as "a type-117 condition reads as not read, which does not hide the unit"
+}
+
+pub fn a_mount_display_is_hidden_from_a_dominion_character_and_shown_to_an_exile_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // `table_rows -- Prerequisite 19`: type 250 comparison 1 value 167, the player's base
+  // faction is Exile (Faction2 167); the four EXILE mount displays of the tutorial hold it
+  // as their Creature2 `prerequisiteIdVisibility`, and 74787 holds none.
+  let tables = character_tables.shared()
+  let assert Ok(exiles_only) =
+    prerequisite.load(
+      id: PrerequisiteId(19),
+      rows: prerequisite.table_rows(tables:),
+      arcs: prerequisite.table_arcs(tables:),
+      quests: prerequisite.table_quests(tables:),
+    )
+    as "the client's rows hold Prerequisite 19"
+  let faction = fn(faction_id) {
+    Subject(
+      ..prerequisite_support.holding(held: [], second_unit: option.None),
+      factions: Some(prerequisite.Factions(
+        current: faction_id,
+        base: faction_id,
+      )),
+    )
+  }
+  assert visibility.hidden([exiles_only], faction(167)) == set.new()
+    as "an Exile (167) passes Prerequisite 19, so the mount displays are shown"
+  assert visibility.hidden([exiles_only], faction(166))
+    == set.from_list([PrerequisiteId(19)])
+    as "a Dominion character (166) fails it, so the mount displays are hidden and 74787, with no prerequisite, is shown"
+}

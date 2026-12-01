@@ -9,7 +9,7 @@ import code_rule/register_effect
 import code_rule/repository
 import code_rule/rule_report
 import gleam/list
-import owned_test
+import tools/owned_test
 import unitest
 
 pub fn a_variant_named_register_or_unregister_is_a_breach_test() -> Nil {

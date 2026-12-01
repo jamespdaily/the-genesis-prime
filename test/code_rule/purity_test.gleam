@@ -13,8 +13,8 @@ import code_rule/rule_report
 import code_rule/source.{SourceFile}
 import gleam/list
 import gleam/string
-import owned_test
 import simplifile
+import tools/owned_test
 import unitest
 
 fn nothing_allowed() -> purity.Allowed {

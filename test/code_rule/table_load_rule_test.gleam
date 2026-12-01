@@ -11,7 +11,7 @@ import code_rule/rule_report
 import code_rule/source.{type SourceFile}
 import code_rule/table_load_rule.{OwnedKeys, SharedTables}
 import gleam/list
-import owned_test
+import tools/owned_test
 import unitest
 
 const some_path = "test/some_test.gleam"
@@ -54,14 +54,14 @@ const loading_lines = [
 
 fn owned_key_cases() -> List(Case) {
   let exempt = [
-    "test/owned_key.gleam",
-    "test/owned_key_test.gleam",
-    "test/table_load_test.gleam",
+    "test/data/table/owned_key_test.gleam",
+    "test/root/table_loader/table_load_test.gleam",
+    "test/support/owned_key.gleam",
   ]
   let shared = [
-    "test/client_tables.gleam",
-    "test/character_tables.gleam",
-    "test/fixture_tables.gleam",
+    "test/support/client_tables.gleam",
+    "test/support/character_tables.gleam",
+    "test/support/fixture_tables.gleam",
   ]
   [
     Case(
@@ -151,7 +151,7 @@ fn owned_key_cases() -> List(Case) {
       [
         test_module([
           "import genesis_prime/data/table/loader/store",
-          "import owned_key",
+          "import support/owned_key",
           "fn put() {",
           "  store.put_content(key: owned_key.new_key(), table: \"T\", id: 1, value: 1)",
           "}",
@@ -186,7 +186,7 @@ fn shared_table_cases() -> List(Case) {
       SharedTables,
       [
         test_module([
-          "import client_tables",
+          "import support/client_tables",
           "import genesis_prime/data/table/loader/store",
           "fn load(entry) {",
           "  store.load(under: key, from: client_tables.folder(), entries: [entry])",
@@ -200,7 +200,7 @@ fn shared_table_cases() -> List(Case) {
       SharedTables,
       [
         test_module([
-          "import client_tables as real",
+          "import support/client_tables as real",
           "import genesis_prime/root/table_loader/table",
           "import genesis_prime/root/table_loader/server_table.{read}",
           "import genesis_prime/data/table/loader/store as table_store",
@@ -216,7 +216,7 @@ fn shared_table_cases() -> List(Case) {
       SharedTables,
       [
         test_module([
-          "import client_tables.{folder}",
+          "import support/client_tables.{folder}",
           "import genesis_prime/data/table/loader/store",
           "fn load() { store.load(from: folder()) }",
         ]),
@@ -227,9 +227,9 @@ fn shared_table_cases() -> List(Case) {
     Case(
       SharedTables,
       [
-        planted.file(path: "test/client_tables.gleam", lines: [
+        planted.file(path: "test/support/client_tables.gleam", lines: [
           "//// The planted shared load.",
-          "import client_tables",
+          "import support/client_tables",
           "import genesis_prime/root/table_loader/table",
           "fn every_table() { table.load(from: client_tables.folder()) }",
         ]),
@@ -241,7 +241,7 @@ fn shared_table_cases() -> List(Case) {
       SharedTables,
       [
         test_module([
-          "import fixture_tables",
+          "import support/fixture_tables",
           "import genesis_prime/data/table/loader/store",
           "fn load(entry) {",
           "  store.load(under: key, from: fixture_tables.folder, entries: [entry])",
@@ -249,14 +249,14 @@ fn shared_table_cases() -> List(Case) {
         ]),
       ],
       in_file([5]),
-      "the fixture's folder is loaded only by test/fixture_tables.gleam",
+      "the fixture's folder is loaded only by test/support/fixture_tables.gleam",
     ),
     Case(
       SharedTables,
       [
-        planted.file(path: "test/fixture_tables.gleam", lines: [
+        planted.file(path: "test/support/fixture_tables.gleam", lines: [
           "//// The planted fixture load.",
-          "import fixture_tables",
+          "import support/fixture_tables",
           "import genesis_prime/root/table_loader/table",
           "fn shared() { table.load(from: fixture_tables.folder) }",
         ]),
@@ -268,7 +268,7 @@ fn shared_table_cases() -> List(Case) {
       SharedTables,
       [
         test_module([
-          "import client_tables",
+          "import support/client_tables",
           "import genesis_prime/data/table/loader/store",
           "fn run_the_tool() { table_rows.run(folder: client_tables.folder()) }",
           "fn load_planted(folder) { store.load(from: folder) }",
@@ -281,7 +281,7 @@ fn shared_table_cases() -> List(Case) {
       SharedTables,
       [
         test_module([
-          "import client_tables",
+          "import support/client_tables",
           "import genesis_prime/data/table/loader/store",
           "fn folder_of_the_run() { client_tables.folder() }",
           "fn planted_load(folder) { store.load(from: folder) }",
@@ -294,7 +294,7 @@ fn shared_table_cases() -> List(Case) {
       SharedTables,
       [
         test_module([
-          "import client_tables",
+          "import support/client_tables",
           "import genesis_prime/data/table/loader/store",
           "fn real() { client_tables.folder() }",
           "fn load_real(entry) {",
@@ -309,7 +309,7 @@ fn shared_table_cases() -> List(Case) {
       SharedTables,
       [
         test_module([
-          "import client_tables",
+          "import support/client_tables",
           "import genesis_prime/data/table/loader/store",
           "fn load_from(folder) {",
           "  store.load(from: folder)",
@@ -338,7 +338,7 @@ fn shared_table_cases() -> List(Case) {
       SharedTables,
       [
         test_module([
-          "import client_tables",
+          "import support/client_tables",
           "import genesis_prime/data/table/loader/store",
           "fn load_real() { store.load(from: client_tables.folder()) }",
           "fn a_test() { load_real() }",
@@ -362,7 +362,7 @@ fn shared_table_cases() -> List(Case) {
       SharedTables,
       [
         test_module([
-          "import client_tables",
+          "import support/client_tables",
           "import genesis_prime/root/table_loader/server_table",
           "fn more(tables) {",
           "  server_table.load_content_tables(over: tables, from: client_tables.folder())",

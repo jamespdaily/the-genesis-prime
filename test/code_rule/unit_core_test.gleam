@@ -9,7 +9,7 @@ import code_rule/syntax
 import gleam/int
 import gleam/list
 import gleam/string
-import owned_test
+import tools/owned_test
 
 /// The text of a function of a source file: from its `fn name(` to the first closing brace that
 /// starts a line.

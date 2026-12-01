@@ -24,8 +24,8 @@
 //// folder) and reaches a table load (`load`, `read`, `load_for_server`, `read_more`,
 //// `load_content_tables`, `genesis_prime.load_content()`) is a breach, one call away
 //// through a function of the same module counting too. Only the lowest such function is
-//// reported. `test/client_tables.gleam` is the one place allowed to load the client's
-//// folder and `test/fixture_tables.gleam` the one for the client's rows kept as files.
+//// reported. `test/support/client_tables.gleam` is the one place allowed to load the client's
+//// folder and `test/support/fixture_tables.gleam` the one for the client's rows kept as files.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
@@ -57,12 +57,12 @@ pub fn breaches(
 }
 
 /// The path of the one module that loads the client's real tables.
-pub const loader_path = "test/client_tables.gleam"
+pub const loader_path = "test/support/client_tables.gleam"
 
 /// The path of the one module that loads the client's rows kept as files.
-pub const fixture_loader_path = "test/fixture_tables.gleam"
+pub const fixture_loader_path = "test/support/fixture_tables.gleam"
 
-const folder_modules = ["client_tables", "fixture_tables"]
+const folder_modules = ["support/client_tables", "support/fixture_tables"]
 
 const folder_function = "folder"
 
@@ -81,8 +81,8 @@ const real_load_module = "genesis_prime"
 
 const real_load_functions = ["load_tables", "load_content"]
 
-/// Each function in the files, outside `test/client_tables.gleam` and
-/// `test/fixture_tables.gleam`, that gets the client's or the fixture's table
+/// Each function in the files, outside `test/support/client_tables.gleam` and
+/// `test/support/fixture_tables.gleam`, that gets the client's or the fixture's table
 /// folder and calls a table load, reported at the first load or call to a
 /// function that loads, in order of line.
 fn shared_table_breaches(files: List(SourceFile)) -> List(Breach) {
@@ -236,13 +236,13 @@ fn grow(
 }
 
 const shared_paths = [
-  "test/client_tables.gleam", "test/fixture_tables.gleam",
-  "test/character_tables.gleam",
+  "test/support/client_tables.gleam", "test/support/fixture_tables.gleam",
+  "test/support/character_tables.gleam",
 ]
 
 const key_exempt_paths = [
-  "test/owned_key.gleam", "test/owned_key_test.gleam",
-  "test/table_load_test.gleam",
+  "test/support/owned_key.gleam", "test/data/table/owned_key_test.gleam",
+  "test/root/table_loader/table_load_test.gleam",
 ]
 
 const store_module = "genesis_prime/data/table/loader/store"

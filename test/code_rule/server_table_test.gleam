@@ -15,7 +15,7 @@ import code_rule/rule_report
 import code_rule/server_table
 import code_rule/source.{type SourceFile}
 import gleam/list
-import owned_test
+import tools/owned_test
 import unitest
 
 fn registry() -> SourceFile {

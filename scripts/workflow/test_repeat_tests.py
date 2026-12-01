@@ -9,7 +9,7 @@ PLANT_REPEAT/starts.log (its ticket number, seed, file, how many stubs were aliv
 beside it, and the skip variables it was given), and prints what unitest prints:
 the status line, the seed, and for a failing run a warning report and a crash report
 before its status line, then the "Failures:" section. The log line
-ends with the GENESIS_TEST_SEED_SALT the stub was given (test/fixed_seed.gleam reads it).
+ends with the GENESIS_TEST_SEED_SALT the stub was given (test/support/fixed_seed.gleam reads it).
 
 - PLANT_AT_ONCE=N: each of the first N stubs to start waits until all N have started
   (none leaves before the others have arrived), and fails when they have not within

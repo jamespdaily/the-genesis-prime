@@ -23,9 +23,9 @@ import envoy
 import gleam/list
 import gleam/result
 import gleam/string
-import owned_test
-import planted_table
 import simplifile
+import support/planted_table
+import tools/owned_test
 import unitest
 
 const accepted_list = [

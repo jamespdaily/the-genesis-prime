@@ -103,11 +103,11 @@
 #                  real_tables to the real-tables part, the test tagged
 #                  client_rows to the client-suite part. A test that returns
 #                  after more than half its deadline prints a `check WARNING: test`
-#                  line (test/owned_test.gleam), which the summary repeats from this
+#                  line (test/tools/owned_test.gleam), which the summary repeats from this
 #                  part's log and the world-data, real-start and real-tables parts';
 #                  it never fails the part. Each test is also listed in
 #                  $work/gleam-test.running while it runs (GENESIS_TEST_PROGRESS_FILE,
-#                  test/test_progress.gleam); the real-start, real-tables, world-data and
+#                  test/tools/test_progress.gleam); the real-start, real-tables, world-data and
 #                  client-suite parts' tests are in files of their own. When a hang
 #                  stops the check, the summary names under each hung part the tests
 #                  that had started and not ended, with the seconds each had run.
@@ -167,7 +167,7 @@
 #   literal-area   the test run's room for persistent terms: the highest carriers
 #                  size of the literal allocator (the region the VM keeps its
 #                  persistent terms in, 2 GiB) that the first test run recorded
-#                  (test/literal_area.gleam), against literal_limit_percent of
+#                  (test/support/literal_area.gleam), against literal_limit_percent of
 #                  the region. Never fails: over the limit, when the run recorded
 #                  nothing, or when ERL_FLAGS, ERL_AFLAGS, ERL_ZFLAGS or
 #                  ELIXIR_ERL_OPTIONS sets a +MIscs other than the environment's 2048
@@ -229,7 +229,7 @@
 # the chain.
 #
 # The committed message codec equals what the schema generates: the test
-# the_committed_codec_is_what_the_schema_generates_test (test/message_codec_test.gleam)
+# the_committed_codec_is_what_the_schema_generates_test (test/tools/message_codec_test.gleam)
 # makes that comparison in gleam-test, the same one as
 # `gleam run -m tools/generate_messages -- check`.
 
@@ -925,7 +925,7 @@ wait_for_status() {
 # the split of game_wire_test (the summary's ten slowest modules, all from the one run so the
 # seconds share a scale). The tail of the other modules has no measure and goes by hash. The
 # ten split 203.4, 181.6 and 224.0 seconds over three shards.
-heavy_modules="table_value_test:102.5 account_store_test:78.9 apply_migrations_test:66.7 game_wire_quest_test:58.1 objective_test:56.9 migration_start_test:56.7 sigterm_test:56.7 spell_area_test:45.8 spell_plan_lasting_test:44.2 limited_action_set_test:42.5"
+heavy_modules="shared/spell/table_value_test:102.5 platform/store/account_store_test:78.9 scripts/data/apply_migrations_test:66.7 root/game_wire_quest_test:58.1 character/quest/objective_test:56.9 root/migration_start_test:56.7 root/sigterm_test:56.7 shared/spell/spell_area_test:45.8 shared/spell/spell_plan_lasting_test:44.2 character/ability/limited_action_set_test:42.5"
 
 # shard_files NUMBER COUNT: prints the path below test of each .gleam file under test/ that
 # shard NUMBER of COUNT owns, one a line, by the rule in the header (equal seconds of two
@@ -1108,7 +1108,7 @@ fast_tag_test_run() {
 }
 
 # running_tests PART: prints the tests the part's run had started and not ended, from
-# the file `owned_test.run` lists them in (test/test_progress.gleam: a line
+# the file `owned_test.run` lists them in (test/tools/test_progress.gleam: a line
 # `start ID SECONDS module:function` when a test begins, `end ID` when it ends), the
 # longest-running first, as `module:function (N s)`, N the seconds since it began. It
 # prints one line saying so when no test was running, and one when the part never

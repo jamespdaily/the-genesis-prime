@@ -1,8 +1,9 @@
 """No tracked file names a script by the folder it used to live in.
 
 Every shell and Python tool lives under scripts/{setup,workflow,data}, and every Erlang helper and fake
-shell tool of the tests under test/support; a path such as `setup_check/`, `dev/with_env` or
-`test/fixed_seed_ffi.erl` in a tracked file points at nothing.
+shell tool of the tests beside the one Gleam module that names it, or under test/support when several
+levels use it; a path such as `setup_check/`, `dev/with_env`, `test/fixed_seed_ffi.erl` or a flat
+`test/NAME.gleam` whose file lives in a folder of test/ points at nothing.
 
 Run: python3.13 -I -m unittest discover -s scripts/setup -p 'test_no_old_script_path_remains.py'
 """
@@ -107,6 +108,34 @@ def old_paths(name: str, text: str) -> list[str]:
 MIGRATIONS = "priv/migrations/"
 
 
+TEST_FILE_SUFFIXES = (".gleam", ".erl", ".sh")
+
+# `test/NAME.ext` with nothing before `test/` that makes it another path (`build/test/`, `my_test/`).
+FLAT_TEST_PATH = re.compile(r"(?<![\w./-])test/(\w+(?:\.gleam|\.erl|\.sh))(?![\w/])")
+
+
+def deeper_test_names(tracked: list[str]) -> set[str]:
+    """The names of the Gleam, Erlang and shell files that live below a folder of test/ and have no
+    file of that name at the top of test/."""
+    below = {
+        name.rsplit("/", 1)[1]
+        for name in tracked
+        if name.startswith("test/") and name.count("/") > 1 and name.endswith(TEST_FILE_SUFFIXES)
+    }
+    return {name for name in below if f"test/{name}" not in tracked}
+
+
+def flat_test_paths(name: str, text: str, deeper: set[str]) -> list[str]:
+    """Each place in `text` that names `test/NAME` flat, as `name:line: path`, where a file of that
+    name lives deeper (`deeper`)."""
+    return [
+        f"{name}:{number}: {match.group(0)}"
+        for number, line in enumerate(text.splitlines(), 1)
+        for match in FLAT_TEST_PATH.finditer(line)
+        if match.group(1) in deeper
+    ]
+
+
 def tracked_files() -> list[str]:
     listing = subprocess.run(
         ["git", "ls-files", "-z"], cwd=REPOSITORY, check=True, capture_output=True
@@ -134,6 +163,31 @@ class NoOldScriptPathRemains(unittest.TestCase):
         self.assertEqual(4, len(old_paths("planted", planted)))
         kept = "scripts/workflow/with_env\nbuild/dev/erlang\ntest/support/driven_time_ffi.erl\ntest/planted_ffi.erl\n"
         self.assertEqual([], old_paths("kept", kept))
+
+    def test_no_flat_test_path_remains(self):
+        tracked = tracked_files()
+        deeper = deeper_test_names(tracked)
+        found = []
+        for name in tracked:
+            path = REPOSITORY / name
+            if path == Path(__file__).resolve() or not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            found += flat_test_paths(name, text, deeper)
+        self.assertEqual([], found, "test files named flat that live in a folder of test/")
+
+    def test_the_search_finds_a_planted_flat_test_path(self):
+        deeper = deeper_test_names(
+            ["test/unit/cast_test.gleam", "test/support/cast_ffi.erl", "test/platform/step/planted_shell/tool.sh"]
+        )
+        self.assertEqual({"cast_test.gleam", "cast_ffi.erl", "tool.sh"}, deeper)
+        planted = "read test/" + "cast_test.gleam and test/" + "cast_ffi.erl\nsh test/" + "tool.sh\n"
+        self.assertEqual(3, len(flat_test_paths("planted", planted, deeper)))
+        kept = "test/unit/cast_test.gleam\ntest/genesis_prime_test.gleam\nbuild/test/cast_test.gleam\n"
+        self.assertEqual([], flat_test_paths("kept", kept, deeper))
 
     def test_the_search_finds_a_planted_old_module_name(self):
         planted = (

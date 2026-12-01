@@ -20,7 +20,7 @@ import code_rule/source
 import code_rule/supervision_setting
 import gleam/list
 import gleam/string
-import owned_test
+import tools/owned_test
 import unitest
 
 /// A planted module whose one function, `tree`, has the body given. Its body

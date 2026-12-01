@@ -13,8 +13,8 @@ import code_rule/repository
 import code_rule/rule_report
 import gleam/list
 import gleam/string
-import owned_test
 import simplifile
+import tools/owned_test
 import unitest
 
 fn external_to(function: String) -> List(String) {

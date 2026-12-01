@@ -22,7 +22,7 @@ import code_rule/syntax
 import gleam/list
 import gleam/string
 import load/load_judged
-import owned_test
+import tools/owned_test
 import unitest
 
 const fight_path = "dev/load/load_fight.gleam"
