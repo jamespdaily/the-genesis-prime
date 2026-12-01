@@ -236,6 +236,24 @@ pub fn the_real_tree_imports_no_level_its_matrix_row_forbids_test() -> Nil {
     as "the list of allowed imports names modules that have a row"
 }
 
+/// Temporary: the levels table and the folders agree while the table still exists.
+pub fn every_levels_table_row_sits_in_its_levels_folder_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("code_rule")
+  let table = import_rule.parse_rows(source.read(import_rule.list_path))
+  let outside =
+    list.filter_map(table, fn(row) {
+      let folder = "genesis_prime/" <> import_rule.name(row.level) <> "/"
+      case
+        row.module == "genesis_prime" || string.starts_with(row.module, folder)
+      {
+        True -> Error(Nil)
+        False -> Ok(row.module <> " is " <> import_rule.name(row.level))
+      }
+    })
+  assert outside == [] as "a row sits outside the folder of its level"
+}
+
 pub fn the_connection_level_is_enforced_with_its_own_row_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")

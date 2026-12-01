@@ -58,6 +58,20 @@ MOVED_ROOT_MODULES = (
     "tutorial_bot",
 )
 
+# The folders and loose modules of `genesis_prime/` that the move into level folders emptied. A name
+# such as `connection/` or `unit/` is also a level's folder now, so only the build can tell its old
+# use; these name nothing else.
+EMPTIED_FOLDERS = (
+    "game", "world_map", "login", "content", "wire_recording", "step", "store", "service",
+    "account_session", "application", "client_archive", "client_connection", "digest",
+    "game_settings", "gap", "group_registry", "hand_off", "migration", "random", "readiness",
+    "seed", "server", "sitting", "terrain",
+)
+
+OLD_MODULE_PREFIX = re.compile(
+    r"(?<![\w@])genesis_prime(?:/|@)(?:" + "|".join(EMPTIED_FOLDERS) + r")(?!\w)"
+)
+
 OLD_PATH = re.compile(
     r"(?<![\w./-])(setup_check/|dev/(?:" + "|".join(MOVED_FROM_DEV) + r")(?!\w)"
     r"|test/(?:" + "|".join(re.escape(name) for name in MOVED_FROM_TEST) + r")(?![\w.]))"
@@ -117,6 +131,33 @@ class NoOldScriptPathRemains(unittest.TestCase):
         self.assertEqual(5, len(old_paths("planted", planted)))
         kept = "gleam run -m tools/coverage\nimport genesis_prime/connection/frame\nimport bots/game_client\n"
         self.assertEqual([], old_paths("kept", kept))
+
+    def test_no_moved_module_prefix_remains(self):
+        found = []
+        for name in tracked_files():
+            path = REPOSITORY / name
+            if path == Path(__file__).resolve() or not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            found += [
+                f"{name}:{number}: {match.group(0)}"
+                for number, line in enumerate(text.splitlines(), 1)
+                for match in OLD_MODULE_PREFIX.finditer(line)
+            ]
+        self.assertEqual([], found, "module prefixes that moved into level folders")
+
+    def test_the_search_finds_a_planted_old_module_prefix(self):
+        planted = (
+            "import genesis_prime/" + "game/chat\nsrc/genesis_prime/" + "world_map/terrain.gleam\n"
+            "genesis_prime@" + "login@srp\nimport genesis_prime/" + "gap\n"
+        )
+        found = [match.group(0) for line in planted.splitlines() for match in OLD_MODULE_PREFIX.finditer(line)]
+        self.assertEqual(4, len(found))
+        kept = "import genesis_prime/root/content/content\nimport genesis_prime/data/gap\ngenesis_prime@@main\n"
+        self.assertEqual([], [m.group(0) for m in OLD_MODULE_PREFIX.finditer(kept)])
 
 
 if __name__ == "__main__":
