@@ -137,27 +137,21 @@ pub type Ended {
 }
 
 /// Reads until the server's 0x036A, then waits for the connection to close with nothing more
-/// written. The frames before it are given in order.
+/// written. The frames read are given in order.
 pub fn ended(game game: game_client.Game, have have: BitArray) -> Ended {
-  let #(frames, notice) = until_the_notice(game:, have:, read: [])
+  let #(frames, _) =
+    game_client.read_until(game:, have:, found: fn(frames) {
+      notices_in(frames:) > 0
+    })
+  let assert Ok(notice) =
+    list.find(frames, fn(frame) { frame.message_id == 0x036A })
+    as "the frames hold the notice"
   let assert Ok(DisconnectNotice(reason:)) =
     disconnect_notice.decode(notice.body)
     as "0x036A decodes"
   game_client.nothing_more(game:)
   game_client.await_closed(game:)
-  Ended(frames: list.reverse([notice, ..frames]), reason:)
-}
-
-fn until_the_notice(
-  game game: game_client.Game,
-  have have: BitArray,
-  read read: List(Frame),
-) -> #(List(Frame), Frame) {
-  let #(next, have) = game_client.next(game:, have:)
-  case next.message_id {
-    0x036A -> #(read, next)
-    _ -> until_the_notice(game:, have:, read: [next, ..read])
-  }
+  Ended(frames:, reason:)
 }
 
 /// The number of 0x036A among `frames`.
