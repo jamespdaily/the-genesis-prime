@@ -511,8 +511,8 @@ pub fn two_players_enter_saved_each(
   send_play(game: second, character_id: second_character)
   let #(second_entry, second_have) =
     game_client.read_entry_kept(game: second, have: <<>>)
-  let #(second_entry, seen_first, second_have) =
-    first_players_picture(entry: second_entry, game: second, have: second_have)
+  let #(seen_first, second_have) =
+    game_client.next(game: second, have: second_have)
   let second_burst = list.append(second_entry, [seen_first])
   let #(seen_second, first_have) =
     game_client.next(game: first, have: first_have)
@@ -528,31 +528,6 @@ pub fn two_players_enter_saved_each(
     first_have:,
     second_have:,
   )
-}
-
-/// The 0x262 of the player who was in the map before, as the entering client is sent it: the
-/// unit holds the writes a map notice makes while it is `Entering` and writes them in its
-/// burst, after the 0x61 (genesis_prime/unit/entry), so the picture is among the burst's
-/// frames when the map's notice reached the unit before its `Begin`, and the next message
-/// otherwise, which of the two being a race between two processes. The burst without that
-/// picture, the picture, and the bytes read beyond.
-fn first_players_picture(
-  entry entry: List(Frame),
-  game game: game_client.Game,
-  have have: BitArray,
-) -> #(List(Frame), Frame, BitArray) {
-  let pictures = list.filter(entry, fn(frame) { frame.message_id == 0x0262 })
-  case pictures {
-    [_own, picture, ..] -> #(
-      list.filter(entry, fn(frame) { frame != picture }),
-      picture,
-      have,
-    )
-    [_own] | [] -> {
-      let #(picture, have) = game_client.next(game:, have:)
-      #(entry, picture, have)
-    }
-  }
 }
 
 /// The results of the refusals (0x7fc) among the frames, in order.

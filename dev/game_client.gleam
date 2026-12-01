@@ -1427,20 +1427,6 @@ pub fn without_passive_cast(ids ids: List(Int)) -> List(Int) {
   after_entered(ids, fn(id) { id })
 }
 
-/// The ids of an entry without what the map told the unit while it was entering: the unit
-/// writes the news it took before its `Begin` in the burst after the 0x61
-/// (genesis_prime/unit/entry), so any number of other units' messages may stand between the
-/// 0x61 and the two messages that close the burst, the zone channel's 0x1DA and 0x1BC. An
-/// entry with no 0x61 is as it is.
-pub fn without_held_news(ids ids: List(Int)) -> List(Int) {
-  let #(before, from) = list.split_while(ids, fn(id) { id != 0x0061 })
-  case from {
-    [0x0061, ..after] ->
-      list.append(before, [0x0061, ..list.drop(after, list.length(after) - 2)])
-    _ -> ids
-  }
-}
-
 /// The items without the passive's cast ids from the first 0x61 on.
 fn after_entered(items: List(a), id_of: fn(a) -> Int) -> List(a) {
   let #(before, from) =
