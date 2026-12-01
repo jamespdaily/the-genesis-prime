@@ -1434,9 +1434,10 @@ pub fn a_tell_through_a_watch_reaches_the_process_its_own_watch_found_and_not_an
     n: 1,
     pong: 4,
   )
+  let _settled = mailbox_support.settled(connection)
   assert already_there.drained(
       told,
-      because: "settled(connection) above follows the handlers of both tells, each of which told through its own watch",
+      because: "settled(connection) follows the handlers of both tells, each of which told through its own watch in the connection's process",
     )
     == [second, first]
     as "each tell went through the way its own watch found, whichever watch was opened first"

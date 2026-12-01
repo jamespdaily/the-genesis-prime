@@ -1107,7 +1107,11 @@ fn list_breaches(
 // A function in `receive_exceptions` may make one look of its own kind, with its reason.
 //
 // The rule reads names, not scopes: an unqualified `receive` that a parameter or a local
-// shadows is read as the import, a refusal, which is the safe side.
+// shadows is read as the import, a refusal, which is the safe side. The other way it
+// lets one through: a module constant's name that a `let` or parameter rebinds to 0 is
+// still read as the constant. Not refused either: an Erlang `after (0)` or `after ?MACRO`,
+// a bound written in hex, octal or binary (refused as not a plain literal), and an
+// external that calls the select function directly.
 
 /// The module whose functions look at a mailbox without waiting, as a path and as an
 /// import.

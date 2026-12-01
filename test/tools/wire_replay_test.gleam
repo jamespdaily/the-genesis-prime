@@ -1212,8 +1212,10 @@ pub fn a_service_that_crashes_is_restarted_as_live_and_the_replay_fails_only_if_
     as "the crash is the outcome the recording holds, and the second ask is answered as it was"
   let assert service.ToService(first) =
     open_wait.received(from: reached, what: "the first ask to reach the gate")
+    as "the first ask reached the gate"
   let assert service.ToService(second) =
     open_wait.received(from: reached, what: "the second ask to reach a gate")
+    as "the second ask reached a gate"
   assert first != second
     as "a process other than the one that crashed answered the second ask"
 }

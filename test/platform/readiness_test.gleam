@@ -421,7 +421,7 @@ pub fn a_database_that_does_not_answer_gets_a_warning_no_ready_line_and_a_login_
   assert string.contains(line, "the database is unreachable")
   already_there.nothing(
     serving.said,
-    because: "the ask gave up and no ready line was said: the serving process logged the warning and says the line, in that order, and it is one sender",
+    because: "the serving process logs the warning for the first ask's outcome before it acts on that outcome, so a line for the first ask would come after the warning; this look shows only that none came before it, and the later asks meet the same unreachable database",
   )
   let #(_sent, answer) =
     ask_support.ask_and_wait(send: fn(reply) {
