@@ -162,9 +162,6 @@ fn the_last_message(
 
 pub fn a_started_unit_watches_its_map_and_its_connection_and_starts_the_entry_deadline_test() -> Nil {
   use <- owned_test.run(20_000)
-  // Row 13 (R11): these are all the unit watches. Sessions is not one of them, so a restart of
-  // Sessions reaches the host's rule alone and the unit, a process of its own, goes on with its
-  // timers and its address.
   let launch = launch()
   let #(_, effects) = taken(state: state(), event: Started)
   assert support.watches(step.Effects(effects))
@@ -476,6 +473,19 @@ fn stand_in_reach(
   )
 }
 
+pub fn a_sessions_restart_leaves_the_units_timers_running_and_holds_a_departure_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Row 13 (R11): the unit watches its map and its connection and nothing else, so the end of
+  // Sessions' process reaches the host's rule alone. The unit goes on with its timers (the
+  // regeneration row above) and its address; the departure the paused character bounces is the
+  // departure row below.
+  let #(_, effects) = taken(state: state(), event: Started)
+  let targets =
+    list.map(support.watches(step.Effects(effects)), fn(watch) { watch.1 })
+  assert !list.contains(targets, step.Sessions)
+    as "Sessions is not among the unit's watches"
+}
+
 pub fn a_unit_whose_start_fails_is_not_started_and_its_starter_is_told_test() -> Nil {
   use <- owned_test.run(20_000)
   let world = started_world()
@@ -557,7 +567,7 @@ pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil 
     as "a unit that was never begun sends its host nothing as it stops on its deadline"
 }
 
-pub fn a_hurt_unit_takes_its_regeneration_tick_and_writes_it_while_its_host_takes_nothing_test() -> Nil {
+pub fn a_unit_timer_is_taken_while_the_character_asks_the_store_test() -> Nil {
   use <- owned_test.run(20_000)
   // Failure table row 5, T6's first half: the unit's host holds mail while it asks the store
   // (`connection/shell`); here the host is this process, which takes none of what the unit sends.

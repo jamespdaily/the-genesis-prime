@@ -612,7 +612,7 @@ pub fn a_unit_that_ends_without_a_leave_ends_the_connection_with_reason_8_after_
   })
 }
 
-pub fn a_unit_lost_at_each_step_of_the_players_life_gives_reason_8_once_after_the_save_and_stops_test() -> Nil {
+pub fn a_unit_killed_at_each_step_of_its_life_ends_the_connection_cleanly_for_each_step_test() -> Nil {
   use <- owned_test.run(20_000)
   // Rows 4 and 5 of the failure table: the end of the host's watch with no last message, in play
   // before the client did anything, after a move and in the camp's countdown. The loss writes
@@ -920,7 +920,7 @@ pub fn a_unit_that_ends_before_the_hosts_watch_opens_ends_the_connection_with_th
     as "the last thing the client is told is reason 8, once the entry's place is saved"
 }
 
-pub fn the_report_the_host_saves_for_a_unit_lost_before_it_entered_equals_the_report_of_the_same_unit_begun_and_ended_by_its_map_test() -> Nil {
+pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_final_one_test() -> Nil {
   use <- owned_test.run(20_000)
   // Row 3 (D11): a unit that ended in the entry window sends no last message, and the host saves
   // the report the join made. The same unit, begun with nothing in between and then ended by its
