@@ -63,6 +63,11 @@
 # ones that act. The commit's scripts are the folder of its tree that holds update.sh and
 # lib.sh side by side, wherever it is; a commit with none or several such folders, or with a
 # script that fails `bash -n`, installs nothing and is not deployed (logged once, asked again).
+# The run that starts again deploys the commit whose scripts it is (GENESIS_PLAY_REEXEC), not
+# the remote's branch as read again; a commit merged since is asked at the next run.
+# $state/scripts_commit names the commit the installed scripts came from; an image of any other
+# commit (the restart of the running one, the put-back of the last good one) is started and
+# waited for with the lib.sh of its own commit.
 #
 # Only one run goes at a time: the lock is the folder $state/update.lock, whose
 # owner file (the process id) is written whole by a move. A lock whose owner is
@@ -152,10 +157,12 @@ if ! take_lock; then
 fi
 context=
 scripts_folder=
+launcher_folder=
 cleanup() {
   rm -rf "$update_lock"
   [ -z "$context" ] || rm -rf "$context"
   [ -z "$scripts_folder" ] || rm -rf "$scripts_folder"
+  [ -z "$launcher_folder" ] || rm -rf "$launcher_folder"
 }
 trap cleanup EXIT
 
@@ -267,6 +274,47 @@ install_scripts() {
       scripts_changed=1
     fi
   done
+  echo "$commit" >"$state/scripts_commit"
+}
+
+# with_launcher_of COMMIT COMMAND...: runs COMMAND with the lib.sh of COMMIT's own tree
+# sourced over the installed one (in a subshell, so nothing it sets stays), so an image
+# is started and waited for by the launcher that was made for it, not by the launcher of
+# the commit whose scripts are installed ($state/scripts_commit). Runs COMMAND as it is
+# when the scripts are the commit's, when this copy is not the installed one, or when the
+# commit's lib.sh cannot be had or fails `bash -n`.
+with_launcher_of() {
+  local commit=$1 status=0
+  shift
+  if [ "$here" != "$state/bin" ] || [ "$commit" = "$(cat "$state/scripts_commit" 2>/dev/null || true)" ]; then
+    "$@"
+    return
+  fi
+  git -C "$state/repository.git" cat-file -e "$commit^{commit}" 2>/dev/null || fetch_repository 2>/dev/null || true
+  if ! scripts_folder_of "$commit" 2>/dev/null; then
+    "$@"
+    return
+  fi
+  launcher_folder=$(mktemp -d "$state/launcher.XXXXXX") || { "$@"; return; }
+  if git -C "$state/repository.git" archive "$commit" "$commit_scripts/lib.sh" 2>/dev/null | tar -x -C "$launcher_folder" 2>/dev/null &&
+    "$BASH" -n "$launcher_folder/$commit_scripts/lib.sh" 2>/dev/null; then
+    (
+      # shellcheck source=lib.sh
+      . "$launcher_folder/$commit_scripts/lib.sh"
+      "$@"
+    ) || status=$?
+  else
+    "$@" || status=$?
+  fi
+  rm -rf "$launcher_folder"
+  launcher_folder=
+  return $status
+}
+
+# replace_server IMAGE REVISION ADDRESS: run_server, then wait_up; fails when either does.
+replace_server() {
+  run_server "$@" || return 1
+  wait_up
 }
 
 # prune_images KEEP...: removes the dangling images and every genesis-play image
@@ -308,8 +356,7 @@ deploy() {
   skip_commit "$commit"
   if [ -n "$previous" ] && [ "$previous" != "$commit" ] && podman image exists "genesis-play:$previous"; then
     log "$commit did not come up; putting back $previous, and $commit is not tried again"
-    run_server "genesis-play:$previous" "$previous" "$address"
-    if wait_up; then
+    if with_launcher_of "$previous" replace_server "genesis-play:$previous" "$previous" "$address"; then
       log "$previous is back up"
       prune_images "$previous" "$previous"
       outcome="${previous:0:8} is back up"
@@ -334,8 +381,7 @@ restart_when_needed() {
       return 0
     fi
     log "replacing $server_container: $deployed_commit, address $deployed_address -> $address, running $running"
-    run_server "genesis-play:$deployed_commit" "$deployed_commit" "$address"
-    wait_up || exit 1
+    with_launcher_of "$deployed_commit" replace_server "genesis-play:$deployed_commit" "$deployed_commit" "$address" || exit 1
   fi
 }
 
@@ -349,7 +395,9 @@ if [ ! -s "$state/good" ] && [ -n "$deployed_commit" ] && [ "$running" = true ];
 fi
 
 main_commit=
-if ! main_commit=$(remote_head); then
+if [ -n "${GENESIS_PLAY_REEXEC:-}" ]; then
+  main_commit=$GENESIS_PLAY_REEXEC
+elif ! main_commit=$(remote_head); then
   log_once "could not read $branch from $remote; nothing built"
   main_commit=
 fi
