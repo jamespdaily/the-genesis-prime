@@ -534,36 +534,6 @@ pub fn using_a_moving_quest_creature_counts_its_objective_test() -> Nil {
     as "opcode.0x361: objective 0 of quest 3480 (QuestObjective 4470, type 12, Creature2 11070, count 3) is at 1 of 3"
 }
 
-pub fn a_creature_that_dies_before_the_go_counts_nothing_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, started) =
-    connection_support.at(
-      state: seeing_the_walking_survivor(),
-      ms: 0,
-      event: OwnEvent(step.Read(right_click())),
-    )
-  let #(state, _) =
-    connection_support.at(
-      state:,
-      ms: 1000,
-      event: connection_support.news_sent_by_a_peer(
-        unit_id: unit,
-        news: unit_news.Died,
-      ),
-    )
-  let #(_, go) =
-    connection_support.casts_run(
-      state:,
-      pending: connection_support.cast_timers(steps: [started], ms: 0),
-      until_ms: 2000,
-      steps: [],
-    )
-  assert list.contains(ids_of(steps: go), 0x07F4)
-    as "the cast still reaches its go at 2000 ms (the client's 0x801 result 6 has not arrived), so the 0x361 is absent because the use did not count, not because the timer was lost"
-  assert progress_frames(steps: go) == []
-    as "SetUnitDeathState 0x14045e740 cancels a cast whose target dies, so a use of a creature the picture shows dead counts nothing"
-}
-
 pub fn a_creature_dead_at_the_press_counts_at_the_go_when_its_spell_allows_the_dead_test() -> Nil {
   use <- owned_test.run(10_000)
   // 560 creatures have an activate spell that allows the dead (the table count of
@@ -629,36 +599,6 @@ pub fn a_creature_dead_at_the_press_counts_at_the_go_when_its_spell_allows_the_d
   assert progress_frames(steps: [go])
     == [progress_frame(quest: 3480, index: 0, progress: 1)]
     as "opcode.0x361: SetUnitDeathState 0x14045e740 cancels a cast only when its target dies during the cast, so a target dead at the press gets no 0x801 and the use counts at the go"
-}
-
-pub fn a_creature_that_leaves_the_picture_before_the_go_counts_nothing_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, started) =
-    connection_support.at(
-      state: seeing_the_walking_survivor(),
-      ms: 0,
-      event: OwnEvent(step.Read(right_click())),
-    )
-  let #(state, _) =
-    connection_support.at(
-      state:,
-      ms: 1000,
-      event: connection_support.news_sent_by_a_peer(
-        unit_id: unit,
-        news: unit_news.Removed,
-      ),
-    )
-  let #(_, go) =
-    connection_support.casts_run(
-      state:,
-      pending: connection_support.cast_timers(steps: [started], ms: 0),
-      until_ms: 2000,
-      steps: [],
-    )
-  assert list.contains(ids_of(steps: go), 0x07F4)
-    as "the cast still reaches its go at 2000 ms, so the 0x361 is absent because the unit is gone from the picture, not because the timer was lost"
-  assert progress_frames(steps: go) == []
-    as "a use counts only on a unit the player still sees"
 }
 
 pub fn using_the_same_survivor_again_counts_nothing_test() -> Nil {
@@ -1322,36 +1262,6 @@ pub fn accepting_a_quest_counts_held_items_and_the_current_zone_test() -> Nil {
     as "a quest accepted in the zone counts its visit at once (prerequisite 26, 0x1403c92e0), then 0x35c 2 for the quest it finishes"
 }
 
-pub fn a_zone_change_sends_visit_progress_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // Quest 1862's visit names zone 5998, inside 5997 inside 4961.
-  use tables <- fixture_tables.changed(table: "QuestObjective", id: 1965, with: [
-    #("data", Integer(5998)),
-  ])
-  let #(state, _) =
-    connection_support.entered_with_quests_on(tables:, quests: [
-      quest_support.accepted(quest_id: 1862, progress: [0]),
-    ])
-  let #(state, elsewhere) =
-    connection_support.read(
-      state,
-      connection_support.zone_changed_message(old: 6009, new: 4962),
-    )
-  assert quest_frames(taken: elsewhere) == []
-    as "opcode.0x63a: a zone outside the chain counts nothing"
-  let #(_, entered) =
-    connection_support.read(
-      state,
-      connection_support.zone_changed_message(old: 4962, new: 5998),
-    )
-  assert quest_frames(taken: entered)
-    == [
-      progress_frame(quest: 1862, index: 0, progress: 1),
-      state_frame(quest: 1862, state: 2),
-    ]
-    as "opcode.0x63a: entering zone 5998 finishes the visit: 0x361, then 0x35c 2 for the quest it finishes"
-}
-
 pub fn activating_a_quest_anim_collectible_sends_its_progress_test() -> Nil {
   use <- owned_test.run(10_000)
   // Creature2 12919 (display 21373) names quest 3741, objective index 0 (objective
@@ -1938,33 +1848,6 @@ pub fn a_crate_pressed_again_counts_nothing_and_releases_nothing_test() -> Nil {
   assert told_the_map(steps: [again, ..go]) == [] as "and releases nothing"
 }
 
-pub fn a_reused_type_32_objective_counts_each_press_and_releases_nothing_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // The server's reuse set holds objective 4813 here, as it holds the objectives whose
-  // world has fewer units than the count: the crate is a station used over and over.
-  let state =
-    seeing_crates(
-      settings: connection_state.Settings(
-        ..connection_support.settings(),
-        reused_unit_objectives: set.from_list([4813]),
-      ),
-      units: [unit],
-    )
-  let #(state, _, first) = used_once_on(state:, unit_id: unit, at: 0)
-  let #(_, _, again) = used_once_on(state:, unit_id: unit, at: 5000)
-  assert list.append(
-      progress_frames(steps: first),
-      progress_frames(steps: again),
-    )
-    == [
-      progress_frame(quest: 3741, index: 0, progress: 1),
-      progress_frame(quest: 3741, index: 0, progress: 2),
-    ]
-    as "opcode.0x361: each press counts one"
-  assert told_the_map(steps: list.append(first, again)) == []
-    as "and the crate is never released"
-}
-
 pub fn a_use_that_sets_a_checklist_bit_tells_the_map_the_release_test() -> Nil {
   use <- owned_test.run(10_000)
   // Quest 5261's objective 7647 is type 28 on PathSoldierActivate 37, a mode 1 row, so it
@@ -2063,6 +1946,8 @@ pub fn moving_into_the_marker_of_a_place_script_sends_its_progress_and_achieved_
 
 pub fn accepting_a_quest_at_its_place_script_marker_completes_it_test() -> Nil {
   use <- owned_test.run(10_000)
+  // Kept: no rule test pins the accept that settles at the player's place; the character's rule has no
+  // row of a quest accept (a gap, no covering row).
   // The player enters at WorldLocation2 51596's place; the marker is centred there. The
   // quest comes by the communicator (flags 4) as the other accepts here do, with its
   // prerequisite quests (3479 or 3480, Prerequisite 3560) taken out and its faction
