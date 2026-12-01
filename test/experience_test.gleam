@@ -26,8 +26,6 @@ import genesis_prime/message/float32
 import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news
-import gleam/int
-import gleam/list
 import gleam/option.{None, Some}
 import owned_test
 
@@ -42,81 +40,8 @@ fn gain_of(experience experience: Int) -> experience_gained.ExperienceGained {
   )
 }
 
-pub fn a_kill_credit_sends_experience_gained_of_kind_2_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // Level 1 player, level 1 Beast (Creature2 73464, difficulty 1): the same level is
-  // multiplier 1, so round(100 x 0.25 x 0.2 x 1) = 5.
-  let state =
-    support.watched_by(
-      state: experience.entered_at(level: 1, saved_experience: None),
-      viewers: [2],
-    )
-  let #(_, taken) = experience.credited(state:, creature_id: 73_464, level: 1)
-  assert experience.gains(taken:) == [gain_of(experience: 5)]
-    as "0x1ac {5, 0, 0, 2, the creature's unit}"
-  assert support.written_ids(taken) == [0x01AC]
-    as "nothing else is written: the level stands below 655 experience"
-  assert support.tells_to_players_but_moves(taken) == []
-    as "a viewer is told nothing of a gain that is the player's own"
-}
-
-pub fn the_level_gap_and_difficulty_scale_the_gain_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // Each case: the player's level, the creature's Creature2 row and level, and the
-  // gain, worked by hand from the rows in the module's doc; 0 sends nothing.
-  let cases = [
-    // gap -4 and below: multiplier 0
-    #(5, 73_464, 1, 0),
-    #(10, 73_464, 1, 0),
-    // 152 x 0.25 x 0.2 = 7.6 at gap 0; the gap's multiplier of it:
-    // gap -3, 7.6 x 0.25 = 1.9
-    #(6, 73_464, 3, 2),
-    // gap -2, 7.6 x 0.5 = 3.8
-    #(5, 73_464, 3, 4),
-    // gap -1, 7.6 x 0.75 = 5.7
-    #(4, 73_464, 3, 6),
-    // gap 0, 7.6 x 1
-    #(3, 73_464, 3, 8),
-    // gap 1, 7.6 x 1.1 = 8.36
-    #(3, 73_464, 4, 8),
-    // gap 2, 7.6 x 1.2 = 9.12
-    #(3, 73_464, 5, 9),
-    // gap 3, 245 x 0.25 x 0.2 x 1.3 = 15.925
-    #(3, 73_464, 6, 16),
-    // gap 4, 7.6 x 1.4 = 10.64
-    #(1, 73_464, 5, 11),
-    // gap 9 weighs as 4, 537 x 0.25 x 0.2 x 1.4 = 37.59
-    #(1, 73_464, 10, 38),
-    // Creature2Difficulty 2 at gap 0: 152 x 0.25 x 0.3 = 11.4
-    #(3, 11_467, 3, 11),
-  ]
-  list.each(cases, fn(case_) {
-    let #(player_level, creature_id, creature_level, expected) = case_
-    let state =
-      experience.entered_at(level: player_level, saved_experience: None)
-    let #(_, taken) =
-      experience.credited(state:, creature_id:, level: creature_level)
-    let described =
-      "a level "
-      <> int.to_string(player_level)
-      <> " player's credit for Creature2 "
-      <> int.to_string(creature_id)
-      <> " of level "
-      <> int.to_string(creature_level)
-    case expected {
-      0 -> {
-        assert experience.gains(taken:) == []
-          as { described <> " gives nothing and sends nothing" }
-        assert support.written_ids(taken) == []
-      }
-      _ -> {
-        assert experience.gains(taken:) == [gain_of(experience: expected)]
-          as { described <> " gives " <> int.to_string(expected) }
-      }
-    }
-  })
-}
-
+/// Kept: the viewers' 0x938 and the unit's stat 10 tail have no unit rule test yet; the amounts and
+/// the level the experience makes are the rows of `character_rows_c3_test`.
 pub fn crossing_a_level_sends_stat_10_to_the_player_and_its_viewers_test() -> Nil {
   use <- owned_test.run(10_000)
   // 649 experience is level 1 and 655 level 2 (XpPerLevel.minXpForLevel rows 1 and 2):
@@ -172,78 +97,4 @@ pub fn crossing_a_level_sends_stat_10_to_the_player_and_its_viewers_test() -> Ni
   let #(_, next) = experience.credited(state:, creature_id: 73_464, level: 1)
   assert experience.gains(taken: next) == [gain_of(experience: 4)]
     as "the next kill weighs the level the player holds now: a creature one level below is 0.75, round(100 x 0.25 x 0.2 x 0.75) = 4, where level 1 would give 5"
-}
-
-pub fn kill_experience_still_sends_kind_two_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // The kill's credit goes through the experience a quest's turn-in shares, which sends
-  // kind 3 (CodeEnumExpReason Quest): a kill still sends kind 2 and the creature's unit.
-  // A level 3 Beast (Creature2 73464) for a level 1 player is a gap of 2, the multiplier
-  // 1.2, and XpPerLevel 3 holds 152: round(152 x 0.25 x 0.2 x 1.2) = 9.
-  let #(_, taken) =
-    experience.credited(
-      state: experience.entered_at(level: 1, saved_experience: None),
-      creature_id: 73_464,
-      level: 3,
-    )
-  assert experience.gains(taken:) == [gain_of(experience: 9)]
-    as "0x1ac {9, 0, 0, 2, the creature's unit}"
-}
-
-pub fn the_top_level_gains_nothing_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // The player at level 50 holds the least experience of it, 26,360,090 (XpPerLevel
-  // row 50): a credit changes and sends nothing.
-  let #(state, taken) =
-    experience.credited(
-      state: experience.entered_at(level: 50, saved_experience: None),
-      creature_id: 73_464,
-      level: 50,
-    )
-  assert support.written_ids(taken) == []
-    as "the highest level (GameFormula 145) gains nothing, and the client is sent nothing"
-  let #(_, saved, level) = experience.camped(state:)
-  assert #(saved, level) == #(26_360_090, 50)
-    as "and the experience it keeps is the row's, unchanged"
-  // A level 49 player 90 short of level 50, killing a level 60 creature: the formula
-  // gives round(75000 x 0.25 x 0.2 x 1.4) = 5250 (XpPerLevel row 50's 75000 stands for
-  // every level above it), and the experience stops at row 50's minXpForLevel.
-  let #(state, taken) =
-    experience.credited(
-      state: experience.entered_at(
-        level: 49,
-        saved_experience: Some(26_360_000),
-      ),
-      creature_id: 73_464,
-      level: 60,
-    )
-  assert experience.gains(taken:) == [gain_of(experience: 90)]
-    as "the client is sent what was added, so its experience is the server's"
-  assert experience.level_writes(taken:) == [#(support.own_unit_id, 50)]
-  let #(state, again) =
-    experience.credited(state:, creature_id: 73_464, level: 60)
-  assert support.written_ids(again) == []
-    as "at level 50 the next credit gains nothing"
-  let #(_, saved, level) = experience.camped(state:)
-  assert #(saved, level) == #(26_360_090, 50)
-    as "the crossing stopped at row 50's minXpForLevel, below the 2147483647 of the rows above"
-}
-
-pub fn a_creature_with_no_difficulty_row_gives_no_experience_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // Creature2 12909 (Hycrest Farmer Male) names Creature2Difficulty 0, which has no
-  // row (the table's ids are 1 to 24): the kill gives 0 and sends
-  // nothing, as the credit of a gap that gives 0 does.
-  let #(state, taken) =
-    experience.credited(
-      state: experience.entered_at(level: 1, saved_experience: Some(100)),
-      creature_id: 12_909,
-      level: 1,
-    )
-  assert experience.gains(taken:) == []
-    as "a creature with no Creature2Difficulty row gives no experience"
-  assert support.written_ids(taken) == []
-  let #(_, saved, level) = experience.camped(state:)
-  assert #(saved, level) == #(100, 1)
-    as "the experience and level it keeps are unchanged"
 }
