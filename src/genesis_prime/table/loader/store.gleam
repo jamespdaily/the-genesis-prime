@@ -35,7 +35,7 @@
 ////   reads, in name order, each preceded by its name and a zero byte,
 ////   whatever entries the load reads, so it changes only when a table file
 ////   does and not when the server reads one more table. The folder holds the
-////   client's index files and nothing else (`setup_check/extract_tables.py`
+////   client's index files and nothing else (`scripts/setup/extract_tables.py`
 ////   `verify_staged`). A recording's header holds it, so a replay on other
 ////   table files is told to record again. Tables read beside a load's
 ////   (`read_more`) add no digest: the digest is the first read's.

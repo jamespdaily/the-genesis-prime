@@ -1,5 +1,5 @@
 //// The flags of every VM that runs the tests, set by ERL_AFLAGS in
-//// `setup_check/environment.sh`.
+//// `scripts/setup/environment.sh`.
 //// - OTP: `+hmqd off_heap` makes every new process keep its message queue off its heap,
 ////   read back by `process_info(Pid, message_queue_data)` (`mailbox_support.kept_off_heap`).
 ////   The VM aborts in `major_collection` after `move_msgs_to_heap`, a step that only a
@@ -16,5 +16,5 @@ pub fn a_test_process_keeps_its_messages_off_its_heap_test() -> Nil {
   let off_heap = mailbox_support.kept_off_heap(pid)
   process.send(release, Nil)
   assert off_heap
-    as "a process the test spawns keeps its message queue off its heap; run the tests in a shell that loaded the environment: . setup_check/environment.sh"
+    as "a process the test spawns keeps its message queue off its heap; run the tests in a shell that loaded the environment: . scripts/setup/environment.sh"
 }

@@ -19,7 +19,7 @@ pub fn present() -> Bool {
   envoy.get("GENESIS_NO_CLIENT") != Ok("1")
 }
 
-/// The folder `setup_check/extract_tables.py` fills: `GENESIS_TABLE_DIR`, else
+/// The folder `scripts/setup/extract_tables.py` fills: `GENESIS_TABLE_DIR`, else
 /// `tables` under `GENESIS_HOME`, else under `~/.genesis-prime`.
 pub fn folder() -> String {
   case envoy.get("GENESIS_TABLE_DIR") {
@@ -35,7 +35,7 @@ pub fn read(file: String) -> BitArray {
     as {
       "the client's table is missing or unreadable: "
       <> path
-      <> "; run python3.13 -I setup_check/extract_tables.py"
+      <> "; run python3.13 -I scripts/setup/extract_tables.py"
     }
   bytes
 }
@@ -46,7 +46,7 @@ pub fn files() -> List(String) {
     as {
       "the tables folder is missing: "
       <> folder()
-      <> "; run python3.13 -I setup_check/extract_tables.py"
+      <> "; run python3.13 -I scripts/setup/extract_tables.py"
     }
   names
 }

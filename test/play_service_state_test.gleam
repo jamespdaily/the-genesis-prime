@@ -1,4 +1,4 @@
-//// `dev/play_service/state.sh`: the one read of the play service, the play
+//// `scripts/workflow/play_service/state.sh`: the one read of the play service, the play
 //// database, the updater and the live lock, run against fake `podman` and
 //// `lsof` and planted files (`play_service_support`). Expected values are the
 //// words `podman` and `lsof` give, the rules of the lock scripts
@@ -15,7 +15,7 @@ import owned_test
 import play_service_support.{type Ran, type Scene, Answer} as support
 import simplifile
 
-const state_script = "dev/play_service/state.sh"
+const state_script = "scripts/workflow/play_service/state.sh"
 
 const server = support.server_container
 
@@ -647,7 +647,7 @@ pub fn a_hung_read_ends_within_its_bound_and_leaves_no_process_test() -> Nil {
   let ran =
     support.run_shell(
       scene:,
-      commands: "/bin/bash dev/play_service/state.sh >/dev/null 2>&1 & reader=$!; "
+      commands: "/bin/bash scripts/workflow/play_service/state.sh >/dev/null 2>&1 & reader=$!; "
         <> "until { [ -s "
         <> call
         <> " ] && [ -s "
@@ -751,11 +751,13 @@ pub fn bash_four_features_in(text: String) -> List(String) {
 
 pub fn the_play_service_scripts_use_no_bash_four_feature_test() -> Nil {
   use <- owned_test.run(10_000)
-  let assert Ok(names) = simplifile.read_directory("dev/play_service")
+  let assert Ok(names) =
+    simplifile.read_directory("scripts/workflow/play_service")
   let scripts = list.filter(names, string.ends_with(_, ".sh"))
   assert scripts != [] as "the scripts are found"
   list.each(scripts, fn(name) {
-    let assert Ok(text) = simplifile.read("dev/play_service/" <> name)
+    let assert Ok(text) =
+      simplifile.read("scripts/workflow/play_service/" <> name)
     assert bash_four_features_in(text) == []
       as { name <> " uses a bash 4 feature" }
   })

@@ -18,7 +18,7 @@ one this script made. A state.json that cannot be read is refused, naming the fi
 
 extract   Writes every file under UI/ of ClientData (the forms, scripts and art the client's UI loads, about
           16,000 files and 1.8 GB) and en-US.bin of ClientDataEN (at the root of that index) into the
-          folder, each file checked against the SHA-1 its index holds, as setup_check/extract_tables.py
+          folder, each file checked against the SHA-1 its index holds, as scripts/setup/extract_tables.py
           checks the game tables, then the whole staged set against the indexes' files and sizes, and
           swapped in whole (a run that fails leaves the folder as it was). About 20 seconds. Prints the
           file count of each part. state.json records each file's path in the archive, its index SHA-1 and
@@ -37,7 +37,7 @@ tokens    Lists the `$(kind=id.field)` tokens of every text a Spell4 tooltip col
           localizedTextId ActionBarTooltip, CasterIconSpellText, PrimaryTargetIconSpellText,
           SecondaryTargetIconSpellText, TooltipCastInfo, TooltipCostInfo and LASTier), read from en-US.bin in
           the client-files folder and Spell4.tbl in the extracted tables folder (run extract, and
-          setup_check/extract_tables.py, first). One tab-separated line per distinct token of a text, in text id
+          scripts/setup/extract_tables.py, first). One tab-separated line per distinct token of a text, in text id
           order then first appearance, after the header `text_id<TAB>kind<TAB>id<TAB>field`: the kind and the
           field in lower case with their suffixes kept (data02rawint), an empty field for a token that names
           a spell, creature, item and so on without a value. The list holds ids and field names only, no
@@ -83,7 +83,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import check_facts  # noqa: E402
 
-sys.path.insert(0, str(check_facts.REPOSITORY / "setup_check"))
+sys.path.insert(0, str(check_facts.REPOSITORY / "scripts" / "setup"))
 
 import decompiled  # noqa: E402
 import extract_tables  # noqa: E402
@@ -447,7 +447,7 @@ def token_rows(env) -> tuple[list[str], list[str]]:
     if not language_path.is_file():
         raise Refused("no %s in %s; run extract" % (LANGUAGE_FILE, language_path.parent))
     if not table_path.is_file():
-        raise Refused("no Spell4.tbl in %s; run python3.13 -I setup_check/extract_tables.py" % table_path.parent)
+        raise Refused("no Spell4.tbl in %s; run python3.13 -I scripts/setup/extract_tables.py" % table_path.parent)
     language = read_language_file(language_path.read_bytes())
     rows, irregular = [], []
     for text_id in spell4_text_ids(table_path.read_bytes()):

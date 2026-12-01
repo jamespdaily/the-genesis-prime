@@ -1,5 +1,5 @@
 //// The script that applies the migration files and records them
-//// (`dev/apply_migrations.sh`), which `./check`, the tests' template database
+//// (`scripts/data/apply_migrations.sh`), which `./check`, the tests' template database
 //// and the play database all use. Expected values come from these places.
 //// - The card's tests: each file is applied and recorded by name and hash; a
 ////   database made before the record has its first four migrations marked
@@ -97,9 +97,9 @@ pub fn applying_again_applies_nothing_and_records_nothing_twice_test() -> Nil {
 
 /// Runs a copy of the script on `database` beside a folder of migration files:
 /// the real first one, which makes `schema_migration`, and `extra`, each a path
-/// under the folder and the file's text. The script reads the folder next to
-/// its own `dev` folder, so the copy is the script, the file it sources and the
-/// folder in a folder of their own, removed afterwards. Gives what the script
+/// under the folder and the file's text. The script reads `priv/migrations` from
+/// the folder two levels above it, so the copy is the script, the file it sources
+/// and the folder in a folder of their own, removed afterwards. Gives what the script
 /// printed, or what it printed when it failed.
 fn script_over(
   shared shared: Shared,
@@ -107,17 +107,19 @@ fn script_over(
   extra extra: List(#(String, String)),
 ) -> Result(String, database_support.CommandFailed) {
   let folder = "build/apply_migrations_" <> database
-  let assert Ok(Nil) = simplifile.create_directory_all(folder <> "/dev")
-    as "the copy's dev folder"
-  let assert Ok(Nil) = simplifile.create_directory_all(folder <> "/setup_check")
-    as "the copy's setup_check folder"
+  let assert Ok(Nil) =
+    simplifile.create_directory_all(folder <> "/scripts/data")
+    as "the copy's scripts/data folder"
+  let assert Ok(Nil) =
+    simplifile.create_directory_all(folder <> "/scripts/setup")
+    as "the copy's scripts/setup folder"
   let assert Ok(Nil) =
     simplifile.create_directory_all(folder <> "/priv/migrations")
     as "the copy's migration folder"
   list.each(
     [
-      "dev/apply_migrations.sh",
-      "setup_check/sha256.sh",
+      "scripts/data/apply_migrations.sh",
+      "scripts/setup/sha256.sh",
       "priv/migrations/0000_schema_migration.sql",
     ],
     fn(file) {
@@ -134,7 +136,7 @@ fn script_over(
   let result =
     database_support.run_command(
       "bash",
-      [folder <> "/dev/apply_migrations.sh", database],
+      [folder <> "/scripts/data/apply_migrations.sh", database],
       database_support.psql_environment(shared.settings),
     )
   let assert Ok(Nil) = simplifile.delete(folder) as "the copy removed"

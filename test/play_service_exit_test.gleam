@@ -1,5 +1,5 @@
 //// The exit status of the play service's scripts when a value they need is
-//// missing (`dev/play_service/lib.sh`'s `load_environment` and `load_config`),
+//// missing (`scripts/workflow/play_service/lib.sh`'s `load_environment` and `load_config`),
 //// run under `/bin/bash` (3.2 on a Mac, which launchd runs). Under 3.2 a
 //// `${x:?word}`, or a `.` of a missing file, ends a script that sets an EXIT
 //// trap with status 0, because the trap already sees `$?` as 0; bash 5, and a
@@ -105,7 +105,7 @@ pub fn a_missing_environment_value_ends_update_sh_non_zero_under_bash_3_2_test()
     let ran =
       support.run_script(
         scene:,
-        script: "dev/play_service/update.sh",
+        script: "scripts/workflow/play_service/update.sh",
         extra: [],
       )
     assert ran.status != 0 as { label <> ": ends well: " <> ran.output }
@@ -124,13 +124,13 @@ pub fn a_refusal_the_next_run_repeats_is_written_once_test() -> Nil {
     let first =
       support.run_script(
         scene:,
-        script: "dev/play_service/update.sh",
+        script: "scripts/workflow/play_service/update.sh",
         extra: [],
       )
     let second =
       support.run_script(
         scene:,
-        script: "dev/play_service/update.sh",
+        script: "scripts/workflow/play_service/update.sh",
         extra: [],
       )
     assert first.status != 0 && second.status != 0
@@ -161,7 +161,7 @@ pub fn a_stale_stand_with_an_incomplete_config_leaves_the_stand_line_written_onc
       let ran =
         support.run_script(
           scene:,
-          script: "dev/play_service/update.sh",
+          script: "scripts/workflow/play_service/update.sh",
           extra: [],
         )
       assert ran.status == 0 as { pair.0 <> ": a held lock ends well" }
@@ -181,7 +181,7 @@ pub fn a_stale_stand_with_an_incomplete_config_leaves_the_stand_line_written_onc
 /// The play scripts that set an EXIT trap and call a loader of lib.sh, found by
 /// reading the folder, each with whether it calls `load_config`.
 fn trapped_loading_scripts() -> List(#(String, Bool)) {
-  let folder = "dev/play_service"
+  let folder = "scripts/workflow/play_service"
   let assert Ok(names) = simplifile.read_directory(folder)
   names
   |> list.filter(string.ends_with(_, ".sh"))

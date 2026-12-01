@@ -1,5 +1,5 @@
 //// The lines the Logs page shows, made from the bytes of a log file. Expected
-//// values are the scripts' own output (`dev/play_service/lib.sh` writes one
+//// values are the scripts' own output (`scripts/workflow/play_service/lib.sh` writes one
 //// stamped line a message, and the real logs hold every shape the level rows
 //// name), the project's text-only rule for the dashboard (a line is text,
 //// whatever its bytes), and the invariant that how a read was split into
@@ -18,8 +18,10 @@ const cap = 4096
 
 pub fn the_followed_files_are_the_files_the_scripts_write_test() -> Nil {
   use <- owned_test.run(5000)
-  let assert Ok(library) = simplifile.read("dev/play_service/lib.sh")
-  let assert Ok(installer) = simplifile.read("dev/play_service/install.sh")
+  let assert Ok(library) =
+    simplifile.read("scripts/workflow/play_service/lib.sh")
+  let assert Ok(installer) =
+    simplifile.read("scripts/workflow/play_service/install.sh")
 
   // `log_file=$home/NAME` in lib.sh.
   let assert Ok(log_name) = after_prefix(library, "log_file=$home/")

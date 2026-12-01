@@ -5,7 +5,7 @@
 //// A migration is a file in priv/migrations, named by its name without
 //// `.sql`, and the SHA-256 of its bytes as lower-case hex. A database records
 //// each file it ran in `schema_migration`, with the same two values
-//// (dev/apply_migrations.sh writes the row in the transaction that runs the
+//// (scripts/data/apply_migrations.sh writes the row in the transaction that runs the
 //// file). The two lists must agree: a file with no row is a migration the
 //// database lacks, a row with no file is a migration this build does not
 //// know, and a row whose hash differs from its file's is a migration edited
@@ -96,13 +96,13 @@ fn hashes(migrations: List(Migration)) -> dict.Dict(String, String) {
 pub fn describe(refusal: Refusal) -> String {
   case refusal {
     DatabasePredatesRecords ->
-      "the database predates migration records: it has no schema_migration table; run dev/apply_migrations.sh --adopt on it once if it already ran the first four migrations"
+      "the database predates migration records: it has no schema_migration table; run scripts/data/apply_migrations.sh --adopt on it once if it already ran the first four migrations"
     RecordUnreadable(reason:) ->
       "the database's schema_migration could not be read: " <> reason
     NotApplied(name:) ->
       "the database has not run the migration "
       <> name
-      <> "; apply it with dev/apply_migrations.sh"
+      <> "; apply it with scripts/data/apply_migrations.sh"
     Edited(name:) ->
       "the migration "
       <> name

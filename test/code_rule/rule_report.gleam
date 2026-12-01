@@ -7,7 +7,7 @@
 ////                        │
 ////                        ├─ `warn_only_rules` holds the names that only warn
 ////                        └─ a breach appends one line to the fire log
-////                           (`dev/rule_fire.sh`, the writer the check script
+////                           (`scripts/workflow/rule_fire.sh`, the writer the check script
 ////                           and the hooks use too)
 //// ```
 
@@ -40,7 +40,7 @@ pub fn breach_lines(breaches: List(Breach)) -> List(String) {
 
 /// Decides, words a `check WARNING: rule NAME: ...` line for each breach of a
 /// warn-only rule (`check` prints them) and appends one line to the fire log for a rule with any
-/// breach. `fire_log` names the file; none leaves it to `dev/rule_fire.sh`.
+/// breach. `fire_log` names the file; none leaves it to `scripts/workflow/rule_fire.sh`.
 pub fn report(
   rule rule: String,
   breaches breaches: List(String),
@@ -134,7 +134,7 @@ fn fire(
   let environment = [shellout.LetBeStderr, ..environment]
   case
     shellout.command(
-      run: "dev/rule_fire.sh",
+      run: "scripts/workflow/rule_fire.sh",
       with: [rule, kind],
       in: ".",
       opt: environment,

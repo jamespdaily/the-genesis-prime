@@ -121,7 +121,7 @@ pub fn main() -> Nil {
         <> folder
         <> ": "
         <> describe(error)
-        <> "; run python3.13 -I setup_check/extract_tables.py",
+        <> "; run python3.13 -I scripts/setup/extract_tables.py",
       )
       dev_exit.halt(1)
     }

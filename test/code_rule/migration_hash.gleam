@@ -6,7 +6,7 @@
 //// Two guards cover the change, and each catches what the other cannot:
 //// this rule compares the files with the list of the same tree, so it needs no
 //// git history and catches a file changed without its row; CI's
-//// `dev/migration_base.py` compares the pull request with its base, so it
+//// `scripts/data/migration_base.py` compares the pull request with its base, so it
 //// catches a file changed together with its row, which this rule accepts.
 //// ```
 //// genesis_prime.load_migrations ──► name, SHA-256 of each file

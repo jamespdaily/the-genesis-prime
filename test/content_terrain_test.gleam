@@ -1,6 +1,6 @@
 //// The ground at start (`genesis_prime/content/terrain`): the folder of ground files
 //// read as the extractor wrote it (`<asset>/<rr><cc>.heights`, the area's row and
-//// column as two lower-case hex digits each, 184,864 bytes a file; dev/terrain_extract.py's
+//// column as two lower-case hex digits each, 184,864 bytes a file; scripts/data/terrain_extract.py's
 //// header), the load's check that every square a spawn stands in has its file, and
 //// the load's refusal that puts no term when a file is missing.
 
