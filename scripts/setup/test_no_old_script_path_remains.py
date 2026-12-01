@@ -58,6 +58,32 @@ MOVED_ROOT_MODULES = (
     "tutorial_bot",
 )
 
+# The folders and loose modules of `genesis_prime/` that the move into level folders emptied. A name
+# such as `connection/` or `unit/` is also a level's folder now, so only the build can tell its old
+# use; these name nothing else.
+EMPTIED_FOLDERS = (
+    "game", "world_map", "login", "content", "wire_recording", "step", "store", "service",
+    "account_session", "application", "client_archive", "client_connection", "digest",
+    "game_settings", "gap", "group_registry", "hand_off", "migration", "random", "readiness",
+    "seed", "server", "sitting", "terrain", "message", "table",
+)
+
+OLD_MODULE_PREFIX = re.compile(
+    r"(?<![\w@])genesis_prime(?:/|@)(?:" + "|".join(EMPTIED_FOLDERS) + r")(?!\w)"
+)
+
+# The three names recordings are made under (header `rule`, and the file name with dots): fixed,
+# so a module's move never renames a recording (`rule_name` of the three listeners).
+RECORDING_NAMES = re.compile(
+    r"(?<![\w@])genesis_prime(?:/|\.|@)(?:game(?:/|\.|@)connection|login(?:/|\.|@)(?:sts|auth)_connection)(?!\w)"
+)
+
+
+def old_module_prefixes(line: str) -> list[str]:
+    """Each old module prefix in `line`, but for the names a recording is made under."""
+    return [match.group(0) for match in OLD_MODULE_PREFIX.finditer(RECORDING_NAMES.sub("", line))]
+
+
 OLD_PATH = re.compile(
     r"(?<![\w./-])(setup_check/|dev/(?:" + "|".join(MOVED_FROM_DEV) + r")(?!\w)"
     r"|test/(?:" + "|".join(re.escape(name) for name in MOVED_FROM_TEST) + r")(?![\w.]))"
@@ -115,8 +141,40 @@ class NoOldScriptPathRemains(unittest.TestCase):
             "dev/genesis_" + "prime/dashboard.gleam\nimport game_" + "client\ndev/open_" + "wait.gleam\n"
         )
         self.assertEqual(5, len(old_paths("planted", planted)))
-        kept = "gleam run -m tools/coverage\nimport genesis_prime/connection/frame\nimport bots/game_client\n"
+        kept = "gleam run -m tools/coverage\nimport genesis_prime/platform/socket/frame\nimport bots/game_client\n"
         self.assertEqual([], old_paths("kept", kept))
+
+    def test_no_moved_module_prefix_remains(self):
+        found = []
+        for name in tracked_files():
+            path = REPOSITORY / name
+            if path == Path(__file__).resolve() or not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            found += [
+                f"{name}:{number}: {prefix}"
+                for number, line in enumerate(text.splitlines(), 1)
+                for prefix in old_module_prefixes(line)
+            ]
+        self.assertEqual([], found, "module prefixes that moved into level folders")
+
+    def test_the_search_finds_a_planted_old_module_prefix(self):
+        planted = (
+            "import genesis_prime/" + "game/chat\nsrc/genesis_prime/" + "world_map/terrain.gleam\n"
+            "genesis_prime@" + "login@srp\nimport genesis_prime/" + "gap\n"
+        )
+        found = [prefix for line in planted.splitlines() for prefix in old_module_prefixes(line)]
+        self.assertEqual(4, len(found))
+        kept = (
+            "import genesis_prime/root/content/content\nimport genesis_prime/data/gap\ngenesis_prime@@main\n"
+            "rule: genesis_prime/game/connection\ngenesis_prime.login.sts_connection-3.jsonl\n"
+            "genesis_prime/login/auth_connection\n"
+        )
+        self.assertEqual([], [prefix for line in kept.splitlines() for prefix in old_module_prefixes(line)])
+        self.assertEqual(1, len(old_module_prefixes("genesis_prime/" + "login/srp")))
 
 
 if __name__ == "__main__":

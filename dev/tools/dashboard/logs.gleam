@@ -33,14 +33,6 @@
 //// not come up, git's and gh's messages, and this Mac's paths. The page is
 //// behind the dashboard's key like every route.
 
-import tools/dashboard/container_follow
-import tools/dashboard/container_log
-import tools/dashboard/follow.{type Followed}
-import tools/dashboard/log_lines.{type Entry, type Level, type Source}
-import tools/dashboard/otp_report
-import tools/dashboard/page.{type Page, LogsKey, Page}
-import tools/dashboard/read_poll
-import tools/dashboard/subscription
 import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/list
@@ -52,6 +44,14 @@ import lustre/effect.{type Effect}
 import lustre/element.{type Element}
 import lustre/element/html
 import lustre/element/keyed
+import tools/dashboard/container_follow
+import tools/dashboard/container_log
+import tools/dashboard/follow.{type Followed}
+import tools/dashboard/log_lines.{type Entry, type Level, type Source}
+import tools/dashboard/otp_report
+import tools/dashboard/page.{type Page, LogsKey, Page}
+import tools/dashboard/read_poll
+import tools/dashboard/subscription
 
 /// The followers a tab's runtime subscribes to: the updater's log, launchd's, the
 /// play server's container and its database's.

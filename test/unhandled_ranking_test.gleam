@@ -12,16 +12,16 @@
 ////   connection, written into a folder of its own and read back, as
 ////   `wire_client_message_test`'s recordings are.
 
-import genesis_prime/connection/frame
-import genesis_prime/game/connection as game_connection
-import tools/recording_dump
-import tools/unhandled_ranking
-import genesis_prime/wire_recording.{Accepted, Client, Read}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/platform/recording/wire_recording.{Accepted, Client, Read}
+import genesis_prime/platform/socket/frame
 import gleam/bit_array
 import gleam/list
 import gleam/string
 import owned_test
 import recording_support
+import tools/recording_dump
+import tools/unhandled_ranking
 import wire_replay_support as support
 
 /// The ranked lines and the stopped sentences of a planted folder: the first

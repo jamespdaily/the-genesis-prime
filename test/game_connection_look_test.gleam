@@ -1,4 +1,4 @@
-//// A player's look on the game connection (`genesis_prime/game/connection/look`,
+//// A player's look on the game connection (`genesis_prime/unit/sight/look`,
 //// `viewers` and `frames`): an Engineer's Mode: Eradicate puts the ExoSuit on it for
 //// 10,250 ms, its client and each viewer's are written 0x933, and a viewer that first
 //// sees it mid-suit is created with the suit. Expected values come from these places:
@@ -25,22 +25,24 @@
 
 import character_tables
 import game_connection_support as support
-import genesis_prime/connection/exchange.{FromGame} as _
-import genesis_prime/game/connection as game_connection
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/item_place
+import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_item_visuals_changed.{
+  UnitItemVisualsChanged,
+}
+import genesis_prime/data/message/unit_property.{type UnitProperty}
+import genesis_prime/data/table/id.{ClassId, Spell4BaseId}
 import genesis_prime/map/message.{SeenBy, UnseenBy} as map_message
-import genesis_prime/message/item_place
-import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/message/unit_item_visuals_changed.{UnitItemVisualsChanged}
-import genesis_prime/message/unit_property.{type UnitProperty}
-import genesis_prime/shared/ability_book
-import genesis_prime/shared/loadout
-import genesis_prime/shared/unit_news.{
+import genesis_prime/platform/socket/exchange.{FromGame} as _
+import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/platform/store/store.{Character}
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/spell/ability_book
+import genesis_prime/shared/unit/unit_news.{
   type News, Appeared, LookChanged, PeerNews, Removed,
 }
-import genesis_prime/step.{type ConnectionStep}
-import genesis_prime/store.{Character}
-import genesis_prime/table/id.{ClassId, Spell4BaseId}
 import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/list
 import gleam/option.{None}

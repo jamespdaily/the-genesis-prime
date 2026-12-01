@@ -11,65 +11,67 @@ import character_rule_driver_support.{type Player, Player, Seen} as driver
 import character_tables
 import facts_support
 import game_connection_support
-import genesis_prime/character/message as character_message
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/barrier.{
+import genesis_prime/character/barrier.{
   type Barrier, type Release, Release, Settled, Wait,
 }
-import genesis_prime/game/character.{State}
-import genesis_prime/game/character_ask
-import genesis_prime/game/character_rule.{
+import genesis_prime/character/character.{State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Log, Rules, SaveDone, ToLink, ToUnit,
 }
-import genesis_prime/game/chat
-import genesis_prime/game/copies.{type Copies, Applied, Copies, Stale}
-import genesis_prime/game/dev_command
-import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
-import genesis_prime/game/intent/character as intent_character
-import genesis_prime/game/inventory
-import genesis_prime/game/movement
-import genesis_prime/game/objective
-import genesis_prime/game/player_life
-import genesis_prime/game/quest_log
-import genesis_prime/game/quest_turn_in
-import genesis_prime/game/shown
-import genesis_prime/game/start_place
-import genesis_prime/game/vendor_purchase
-import genesis_prime/game/vendor_sale
+import genesis_prime/character/chat/chat
+import genesis_prime/character/chat/dev_command
+import genesis_prime/character/experience.{
+  Credited, GainSent, LevelRose, Progress,
+}
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/item/inventory
+import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_log
+import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/chat_channel_joined
+import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/chat_line_accepted
+import genesis_prime/data/message/chat_zone_named
+import genesis_prime/data/message/disconnect_reason
+import genesis_prime/data/message/item_move
+import genesis_prime/data/message/item_place
+import genesis_prime/data/table/id.{
+  Creature2Id, EldanAugmentationId, Faction2Id, Item2Id,
+}
+import genesis_prime/data/world/start_place
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
-import genesis_prime/message/bit_stream
-import genesis_prime/message/chat_channel_joined
-import genesis_prime/message/chat_line
-import genesis_prime/message/chat_line_accepted
-import genesis_prime/message/chat_zone_named
-import genesis_prime/message/disconnect_reason
-import genesis_prime/message/item_move
-import genesis_prime/message/item_place
-import genesis_prime/shared/after_save
-import genesis_prime/shared/chat_channel
-import genesis_prime/shared/chat_tell.{type Line, Line, Said, Speaker}
-import genesis_prime/shared/copy.{
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{ConnectionId, LogDebug, LogWarning}
+import genesis_prime/platform/store/store.{AccountId}
+import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/chat/chat_tell.{type Line, Line, Said, Speaker}
+import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/item/item_charge
+import genesis_prime/shared/item/worn_gear
+import genesis_prime/shared/player/after_save
+import genesis_prime/shared/unit/copy.{
   type Kind, type Revisions, BarsChanged, BarsKind, GearKind, ItemsKind,
   LevelChanged, LevelKind, QuestsKind, Revisions,
 }
-import genesis_prime/shared/deadline_timer
-import genesis_prime/shared/gear
-import genesis_prime/shared/item_charge
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/spawn
-import genesis_prime/shared/unit_carried
-import genesis_prime/shared/unit_facts
-import genesis_prime/shared/unit_report
-import genesis_prime/shared/worn_gear
-import genesis_prime/step.{ConnectionId, LogDebug, LogWarning}
-import genesis_prime/store.{AccountId}
-import genesis_prime/table/id.{
-  Creature2Id, EldanAugmentationId, Faction2Id, Item2Id,
-}
+import genesis_prime/shared/unit/unit_carried
+import genesis_prime/shared/unit/unit_facts
+import genesis_prime/shared/unit/unit_report
+import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/unit_address
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/player/copies.{type Copies, Applied, Copies, Stale}
+import genesis_prime/unit/sight/shown
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result

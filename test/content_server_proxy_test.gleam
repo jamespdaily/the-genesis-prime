@@ -1,4 +1,4 @@
-//// The server_proxy content table (migration 0018, `genesis_prime/content/server_proxy`):
+//// The server_proxy content table (migration 0018, `genesis_prime/root/content/server_proxy`):
 //// the seed row and the table's own refusals. Expected values come from these places:
 //// - One row, a server choice: Pulse Blast's Spell4Base 26468, go 1 (its striking go,
 ////   SpellPhase 5391), cast 42148.
@@ -8,8 +8,8 @@
 
 import content_support
 import database_support
-import genesis_prime/content/server_proxy as content_server_proxy
-import genesis_prime/shared/server_proxy.{Row}
+import genesis_prime/root/content/server_proxy as content_server_proxy
+import genesis_prime/shared/spell/server_proxy.{Row}
 import gleam/list
 import gleam/string
 import owned_test

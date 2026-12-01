@@ -1,4 +1,4 @@
-//// A class's innate active pressed from the ability bag (`genesis_prime/game/cast`
+//// A class's innate active pressed from the ability bag (`genesis_prime/unit/cast/cast`
 //// with the plans of the client's tables). The innate is held at bag index 3, after
 //// the three level-1 abilities, so its press is the ability press: 0x9A, or 0x4DB
 //// under hold to continue casting, with that index. Expected values come from these
@@ -28,13 +28,13 @@
 
 import cast_support as support
 import client_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_go
-import genesis_prime/shared/damage
-import genesis_prime/table/id.{Spell4BaseId}
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/id.{Spell4BaseId}
+import genesis_prime/shared/combat/damage
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/int
 import gleam/list
 import gleam/string

@@ -1,4 +1,4 @@
-//// The spawn table as the server reads it (`genesis_prime/content/spawn`): the
+//// The spawn table as the server reads it (`genesis_prime/root/content/spawn`): the
 //// one query and the persistent term of each world. Expected values come from
 //// these places.
 //// - Migration 0008 (`priv/migrations/0008_spawn.sql`): a migrated database holds
@@ -11,9 +11,9 @@
 
 import content_support
 import database_support
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/shared/spawn.{Selection}
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/creature/spawn.{Selection}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -88,7 +88,7 @@ pub fn a_selections_worlds_are_put_once_and_read_back_by_world_test() -> Nil {
 pub fn spawn_counts_count_rows_per_creature_test() -> Nil {
   use <- owned_test.run(60_000)
   // The `spawn` table holds one row for each spawn, with its creature_id and world_id
-  // (`content/sql/load_spawns.sql`): a creature in two worlds has two rows.
+  // (`root/content/sql/load_spawns.sql`): a creature in two worlds has two rows.
   let in_world = fn(row: spawn.Row, world_id) { spawn.Row(..row, world_id:) }
   let survivor = fn(number) {
     spawn.Row(..spawn_support.beast_row(number:), creature_id: 11_070)

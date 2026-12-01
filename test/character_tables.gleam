@@ -10,20 +10,20 @@
 
 import database_support
 import fixture_tables
-import genesis_prime/game/start_place.{type Facing, type Place, Facing}
-import genesis_prime/message/float32
-import genesis_prime/store.{type LookEntry, LookEntry} as _
-import genesis_prime/table/character_customization
-import genesis_prime/table/creature2_outfit_info
-import genesis_prime/table/customization_parameter_map
-import genesis_prime/table/id.{
+import genesis_prime/data/message/float32
+import genesis_prime/data/table/character_customization
+import genesis_prime/data/table/creature2_outfit_info
+import genesis_prime/data/table/customization_parameter_map
+import genesis_prime/data/table/id.{
   CharacterCustomizationId, CharacterCustomizationLabelId, WorldLocation2Id,
 }
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store
-import genesis_prime/table/tutorial
-import genesis_prime/table/world
-import genesis_prime/table/world_location2
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/tutorial
+import genesis_prime/data/table/world
+import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/start_place.{type Facing, type Place, Facing}
+import genesis_prime/platform/store/store.{type LookEntry, LookEntry} as _
+import genesis_prime/root/table_loader/server_table
 import gleam/int
 import gleam/list
 import place_support

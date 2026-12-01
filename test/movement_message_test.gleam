@@ -17,57 +17,57 @@
 ////   2.0 is 0x40000000, -3.0 is 0xC0400000, -1.0 is 0xBC00, and an exponent of
 ////   all ones with a zero fraction is infinity, 0x7C00 in 16 bits.
 
-import genesis_prime/message/bit_stream
-import genesis_prime/message/client_message
-import genesis_prime/message/dash.{Dash}
-import genesis_prime/message/dash_press.{DashPress}
-import genesis_prime/message/fell_below_floor.{FellBelowFloor}
-import genesis_prime/message/half_float.{Finite, Infinite}
-import genesis_prime/message/impact_severity.{ImpactSeverity}
-import genesis_prime/message/move_speed_setting.{MoveSpeedSetting}
-import genesis_prime/message/movement_command.{
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/dash.{Dash}
+import genesis_prime/data/message/dash_press.{DashPress}
+import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
+import genesis_prime/data/message/half_float.{Finite, Infinite}
+import genesis_prime/data/message/impact_severity.{ImpactSeverity}
+import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
+import genesis_prime/data/message/movement_command.{
   type MovementCommand, FacePoint, FaceUnit, Kind10, Kind12, Kind13, Kind15,
   Kind16, Kind17, Kind20, Kind21, Kind22, Kind23, Kind25, Kind26, Kind28, Kind29,
   Kind3, Kind4, Kind5, Kind6, Kind7, Kind9, Mode, MoveAsked, Platform, Position,
   Rotation, StateFlags, Time, Velocity,
 }
-import genesis_prime/message/movement_face_point.{MovementFacePoint}
-import genesis_prime/message/movement_face_unit.{MovementFaceUnit}
-import genesis_prime/message/movement_float_vector.{MovementFloatVector}
-import genesis_prime/message/movement_half_vector.{MovementHalfVector}
-import genesis_prime/message/movement_kind_10.{MovementKind10}
-import genesis_prime/message/movement_kind_12.{MovementKind12}
-import genesis_prime/message/movement_kind_13.{MovementKind13}
-import genesis_prime/message/movement_kind_15.{MovementKind15}
-import genesis_prime/message/movement_kind_16.{MovementKind16}
-import genesis_prime/message/movement_kind_17.{MovementKind17}
-import genesis_prime/message/movement_kind_20.{MovementKind20}
-import genesis_prime/message/movement_kind_21.{MovementKind21}
-import genesis_prime/message/movement_kind_22.{MovementKind22}
-import genesis_prime/message/movement_kind_23.{MovementKind23}
-import genesis_prime/message/movement_kind_25.{MovementKind25}
-import genesis_prime/message/movement_kind_26.{MovementKind26}
-import genesis_prime/message/movement_kind_28.{MovementKind28}
-import genesis_prime/message/movement_kind_29.{MovementKind29}
-import genesis_prime/message/movement_kind_3.{MovementKind3}
-import genesis_prime/message/movement_kind_4.{MovementKind4}
-import genesis_prime/message/movement_kind_5.{MovementKind5}
-import genesis_prime/message/movement_kind_6.{MovementKind6}
-import genesis_prime/message/movement_kind_7.{MovementKind7}
-import genesis_prime/message/movement_kind_9.{MovementKind9}
-import genesis_prime/message/movement_mode.{MovementMode}
-import genesis_prime/message/movement_move_asked.{MovementMoveAsked}
-import genesis_prime/message/movement_platform.{MovementPlatform}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_state_flags.{MovementStateFlags}
-import genesis_prime/message/movement_time.{MovementTime}
-import genesis_prime/message/movement_velocity.{MovementVelocity}
-import genesis_prime/message/player_movement.{PlayerMovement}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_movement.{UnitMovement}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/world_entry_options.{WorldEntryOptions}
-import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/data/message/movement_face_point.{MovementFacePoint}
+import genesis_prime/data/message/movement_face_unit.{MovementFaceUnit}
+import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
+import genesis_prime/data/message/movement_half_vector.{MovementHalfVector}
+import genesis_prime/data/message/movement_kind_10.{MovementKind10}
+import genesis_prime/data/message/movement_kind_12.{MovementKind12}
+import genesis_prime/data/message/movement_kind_13.{MovementKind13}
+import genesis_prime/data/message/movement_kind_15.{MovementKind15}
+import genesis_prime/data/message/movement_kind_16.{MovementKind16}
+import genesis_prime/data/message/movement_kind_17.{MovementKind17}
+import genesis_prime/data/message/movement_kind_20.{MovementKind20}
+import genesis_prime/data/message/movement_kind_21.{MovementKind21}
+import genesis_prime/data/message/movement_kind_22.{MovementKind22}
+import genesis_prime/data/message/movement_kind_23.{MovementKind23}
+import genesis_prime/data/message/movement_kind_25.{MovementKind25}
+import genesis_prime/data/message/movement_kind_26.{MovementKind26}
+import genesis_prime/data/message/movement_kind_28.{MovementKind28}
+import genesis_prime/data/message/movement_kind_29.{MovementKind29}
+import genesis_prime/data/message/movement_kind_3.{MovementKind3}
+import genesis_prime/data/message/movement_kind_4.{MovementKind4}
+import genesis_prime/data/message/movement_kind_5.{MovementKind5}
+import genesis_prime/data/message/movement_kind_6.{MovementKind6}
+import genesis_prime/data/message/movement_kind_7.{MovementKind7}
+import genesis_prime/data/message/movement_kind_9.{MovementKind9}
+import genesis_prime/data/message/movement_mode.{MovementMode}
+import genesis_prime/data/message/movement_move_asked.{MovementMoveAsked}
+import genesis_prime/data/message/movement_platform.{MovementPlatform}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
+import genesis_prime/data/message/movement_time.{MovementTime}
+import genesis_prime/data/message/movement_velocity.{MovementVelocity}
+import genesis_prime/data/message/player_movement.{PlayerMovement}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_movement.{UnitMovement}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import gleam/int
 import gleam/list
 import gleam/result

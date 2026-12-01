@@ -1,5 +1,5 @@
-//// The ability book on a level rise (`genesis_prime/game/character_rule`,
-//// `genesis_prime/shared/ability_book`), on the game connection and the client's committed
+//// The ability book on a level rise (`genesis_prime/character/character_rule`,
+//// `genesis_prime/shared/spell/ability_book`), on the game connection and the client's committed
 //// rows: the order of the frames of each rise. The abilities a later rise grants, the press of
 //// an ability with no plan and the bag of the next level are rows of `character_rows_c4_test`. Expected values come from these places.
 //// - `opcode.0x111.ability_level_up`: an ability is added by a 0x0111 of location 4 whose

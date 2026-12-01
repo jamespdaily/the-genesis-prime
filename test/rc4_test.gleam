@@ -9,7 +9,7 @@
 //// - OTP's RC4, `crypto:crypto_one_time(rc4, ...)`, which `rc4_oracle_ffi`
 ////   calls in one piece for a whole message.
 
-import genesis_prime/login/rc4
+import genesis_prime/platform/login/rc4
 import gleam/bit_array
 import gleam/list
 import login_vectors as vector

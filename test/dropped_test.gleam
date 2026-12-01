@@ -1,5 +1,5 @@
 //// The values the reports and window requests the game connection drops are
-//// checked against (`genesis_prime/game/dropped`): what the client would send,
+//// checked against (`genesis_prime/link/dropped`): what the client would send,
 //// and what it would not. Expected values come from these places.
 //// - `opcode.0x23d`: the sender 0x1403fa810 counts the event text's UTF-16
 ////   units and does not send when the count is over the limit it reads with
@@ -20,16 +20,16 @@
 
 import dropped_support
 import fixture_tables
-import genesis_prime/connection/client_refusal.{Unwritten}
-import genesis_prime/game/dropped.{
+import genesis_prime/connection/intent
+import genesis_prime/data/message/client_option
+import genesis_prime/data/message/statistic_event.{StatisticEvent}
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/link/dropped.{
   EventNamesAnotherCharacter, EventTextTooLong, NotWritten,
 }
-import genesis_prime/game/intent
-import genesis_prime/game/intent/link
-import genesis_prime/message/client_option
-import genesis_prime/message/statistic_event.{StatisticEvent}
-import genesis_prime/table/game_formula
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/link/intent/link
+import genesis_prime/platform/socket/client_refusal.{Unwritten}
 import gleam/bit_array
 import gleam/int
 import gleam/list

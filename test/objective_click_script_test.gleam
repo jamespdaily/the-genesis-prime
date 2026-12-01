@@ -1,5 +1,5 @@
 //// What the rule does with a click script, a visible, required, marked type 5 objective of the
-//// click table (`genesis_prime/game/objective`, `script_of`, `counts` and `advance`): the
+//// click table (`genesis_prime/character/quest/objective`, `script_of`, `counts` and `advance`): the
 //// activation of a creature of its reward pane counts, and nothing completes it when the quest
 //// is accepted. Expected values come from these places.
 //// - `QuestObjective.type.5`, `opcode.0x361`: nothing the client sends completes a type 5
@@ -21,10 +21,12 @@
 ////   Creature2 26436) and 9003.
 
 import character_tables
-import genesis_prime/game/objective.{Advanced, ReleaseUnit, SendProgress}
-import genesis_prime/game/quest_log
-import genesis_prime/shared/objective_event.{Killed, TalkedTo, Used}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/character/quest/objective.{
+  Advanced, ReleaseUnit, SendProgress,
+}
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/quest/objective_event.{Killed, TalkedTo, Used}
 import gleam/list
 import gleam/set
 import owned_test

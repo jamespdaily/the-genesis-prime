@@ -1,5 +1,5 @@
-//// The one writer of a recorded connection's file (genesis_prime/wire_recording/writer). Expected
-//// values come from the writer's doc comment and the file's layout (`genesis_prime/wire_recording`):
+//// The one writer of a recorded connection's file (genesis_prime/platform/recording/writer). Expected
+//// values come from the writer's doc comment and the file's layout (`genesis_prime/platform/recording/wire_recording`):
 //// the sequence numbers of a file grow from line to line, whichever shell of the player took the
 //// line, and each call answers the sequence of the line it appended; the writer ends with the
 //// connection that owns it, after the commands already in its mailbox; a call to a writer that has
@@ -7,23 +7,25 @@
 //// shell. Every wait is for an event the test's own condition ends.
 
 import event_wait
-import genesis_prime/step.{type Now, Now}
-import genesis_prime/wire_recording.{type Line, Client, Closing, Took, Wrote}
-import genesis_prime/wire_recording/recorder.{type WireWriter}
-import genesis_prime/wire_recording/writer.{type Writer}
+import genesis_prime/platform/recording/recorder.{type WireWriter}
+import genesis_prime/platform/recording/wire_recording.{
+  type Line, Client, Closing, Took, Wrote,
+}
+import genesis_prime/platform/recording/writer.{type Writer}
+import genesis_prime/platform/step/step.{type Now, Now}
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/otp/system
-import tools/log_capture
 import mailbox_support
-import tools/open_wait
 import owned_test
 import recording_support
 import simplifile
 import supervisor_children
+import tools/log_capture
+import tools/open_wait
 
 fn at(ms: Int) -> Now {
   Now(monotonic_ms: ms, filetime: ms * 10)

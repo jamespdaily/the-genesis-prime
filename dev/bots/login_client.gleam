@@ -11,12 +11,14 @@
 //// (`socket_read.Within`).
 
 import bots/frame_reader
-import genesis_prime/connection/cipher
-import genesis_prime/connection/encrypted_frame.{AuthWrapper}
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/login/rc4
-import genesis_prime/login/sts_xml
-import genesis_prime/message/server_hello
+import bots/scripted_client.{type Reply}
+import bots/socket_read.{type Limit}
+import genesis_prime/data/message/server_hello
+import genesis_prime/platform/login/rc4
+import genesis_prime/platform/login/sts_xml
+import genesis_prime/platform/socket/cipher
+import genesis_prime/platform/socket/encrypted_frame.{AuthWrapper}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bit_array
 import gleam/crypto
 import gleam/int
@@ -24,8 +26,6 @@ import gleam/option.{type Option, None, Some}
 import gleam/string
 import mug
 import tools/open_wait
-import bots/scripted_client.{type Reply}
-import bots/socket_read.{type Limit}
 
 /// The ports the tree's three listeners opened.
 pub type Ports {

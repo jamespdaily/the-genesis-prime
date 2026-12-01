@@ -1,17 +1,17 @@
-//// When a periodic row's ticks land (`genesis_prime/shared/ticking`). The schedule is the
+//// When a periodic row's ticks land (`genesis_prime/shared/spell/ticking`). The schedule is the
 //// server's own guess (`spell.tick_timing`: the client never times a tick), decided on
 //// issue 336: tick k lands delay + k * tickTime after the go, for k from 1 to
 //// durationTime / tickTime rounded down.
 
 import fixture_tables
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/ticking.{
+import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/ticking.{
   type Schedule, NoTick, Schedule, Ticks, UntilRemoved, UntilTheNodeEnds,
 }
-import genesis_prime/table/id.{Spell4EffectsId}
-import genesis_prime/table/spell4_effects
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

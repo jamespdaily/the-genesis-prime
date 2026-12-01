@@ -21,24 +21,15 @@
 
 import client_tables
 import coverage_support
-import tools/coverage
-import tools/coverage/checklist
-import tools/coverage/engine.{
-  type EngineDeclaration, EngineDeclaration, Listed, Missing,
-}
-import tools/coverage/measurement.{
-  type Measurement, type TypeLine, Handled, HandledWithUnstatedGap, Measured,
-  NotDecoded, TypeLine, Unmeasured,
-}
-import genesis_prime/table/creature2
-import genesis_prime/table/item2
-import genesis_prime/table/loader/store
-import genesis_prime/table/loader/tbl_file.{type Schema}
-import genesis_prime/table/prerequisite
-import genesis_prime/table/quest2_reward
-import genesis_prime/table/quest_objective
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/loader/tbl_file.{type Schema}
+import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/quest2_reward
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
 import gleam/bit_array
 import gleam/dict
 import gleam/int
@@ -48,6 +39,15 @@ import gleam/result
 import gleam/string
 import owned_test
 import planted_table.{Integer}
+import tools/coverage
+import tools/coverage/checklist
+import tools/coverage/engine.{
+  type EngineDeclaration, EngineDeclaration, Listed, Missing,
+}
+import tools/coverage/measurement.{
+  type Measurement, type TypeLine, Handled, HandledWithUnstatedGap, Measured,
+  NotDecoded, TypeLine, Unmeasured,
+}
 import unitest
 
 /// Plants a QuestObjective table with one row per type value, ids from 1, and

@@ -1,4 +1,4 @@
-//// The Stalker's procs on the game connection (`genesis_prime/game/connection`, with the
+//// The Stalker's procs on the game connection (`genesis_prime/connection/connection`, with the
 //// client's own tables): a press of Nano Skin: Lethal enters and leaves stealth, and the
 //// passive's Proc rows cast their spells at it; a killing strike in combat leaves combat and
 //// dies. Expected values come from these places:
@@ -20,38 +20,38 @@ import client_tables
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/game/player_address.{PlayerAddress}
-import genesis_prime/game/shown
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/unit_combat_state.{UnitCombatState}
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/random
-import genesis_prime/server
-import genesis_prime/shared/hit
-import genesis_prime/shared/lasting
-import genesis_prime/shared/lasts
-import genesis_prime/shared/player_change
-import genesis_prime/shared/proc_event
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news.{CastStarted}
-import genesis_prime/shared/unit_properties.{Source}
-import genesis_prime/step.{
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/random
+import genesis_prime/platform/step/step.{
   type ConnectionEvent, type ConnectionStep, type Event, LogWarning, Now,
   OwnEvent,
 }
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/root/server
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/proc_event
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_news.{CastStarted}
+import genesis_prime/shared/unit/unit_properties.{Source}
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Answer, type Message, type Request}
 import genesis_prime/unit/rules as unit_rules
+import genesis_prime/unit/sight/player_address.{PlayerAddress}
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/generation
 import gleam/dict
 import gleam/float
 import gleam/int

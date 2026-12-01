@@ -26,7 +26,7 @@
 ////   reader that refuses a frame does.
 
 import exception.{type Exception}
-import genesis_prime/step/runtime
+import genesis_prime/platform/step/runtime
 import gleam/erlang/process.{type Subject}
 import gleam/http/request.{type Request}
 import gleam/http/response.{type Response}

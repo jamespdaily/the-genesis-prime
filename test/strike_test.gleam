@@ -1,4 +1,4 @@
-//// A player's strikes (`genesis_prime/game/strike`), run as the pure rule it is on
+//// A player's strikes (`genesis_prime/unit/spell/strike`), run as the pure rule it is on
 //// a driven clock: a go's selection, its round, the answers, the deadline and the
 //// timer. Expected values come from these places.
 //// - The rule's doc comment: a strike is told to each selected unit in selection
@@ -23,37 +23,39 @@ import class_resource_support
 import client_tables
 import crowd_control_support
 import fixture_tables
-import genesis_prime/game/cast/state.{type GoAsked, GoAsked} as cast_state
-import genesis_prime/game/player_address
-import genesis_prime/game/shown.{ShownPlayer}
-import genesis_prime/game/strike.{
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/step/step.{Now}
+import genesis_prime/shared/combat/area.{Point, Pose}
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/combat/hit.{
+  type Offence, Blow, Offence, Rolls, Worked,
+}
+import genesis_prime/shared/combat/strike_tell.{
+  Answered, Dead, Deflected, Key, Landed, Refused,
+}
+import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/spell/class_resource.{Resource}
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_area.{DamageEffect}
+import genesis_prime/shared/spell/spell_plan.{AimsAtArea}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/state.{type GoAsked, GoAsked} as cast_state
+import genesis_prime/unit/sight/player_address
+import genesis_prime/unit/sight/shown.{ShownPlayer}
+import genesis_prime/unit/spell/strike.{
   type Attacker, type Effect, type Selection, type State, Aimed, Attacker,
   Selection,
 }
-import genesis_prime/message/combat_result
-import genesis_prime/message/crowd_control_state
-import genesis_prime/shared/area.{Point, Pose}
-import genesis_prime/shared/class_resource.{Resource}
-import genesis_prime/shared/creature_combat.{Attackable, Hostile}
-import genesis_prime/shared/crowd_control
-import genesis_prime/shared/damage
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/forced_move
-import genesis_prime/shared/gear
-import genesis_prime/shared/hit.{type Offence, Blow, Offence, Rolls, Worked}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/spell_area.{DamageEffect}
-import genesis_prime/shared/spell_plan.{AimsAtArea}
-import genesis_prime/shared/spend
-import genesis_prime/shared/strike_tell.{
-  Answered, Dead, Deflected, Key, Landed, Refused,
-}
-import genesis_prime/shared/target_mechanic
-import genesis_prime/shared/unit_news
-import genesis_prime/shared/unit_properties
-import genesis_prime/step.{Now}
-import genesis_prime/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
-import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -1892,7 +1894,7 @@ pub fn a_go_with_no_n_strikes_with_every_damage_effect_the_spell_holds_test() ->
     as "Spell4Effects.emmComparison: a cast with no n chooses nothing, so none of the five is left out"
 }
 
-// ---- crowd-control states (`genesis_prime/shared/crowd_control`) ----
+// ---- crowd-control states (`genesis_prime/shared/spell/crowd_control`) ----
 //
 // Expected values come from these places: Gate's Stun, Spell4Effects 100836 (state 0,
 // durationTime 3250, delayTime 0, dataBits03 1, aimed at the area) from
@@ -2375,7 +2377,7 @@ pub fn a_level_6_players_strike_carries_the_five_percent_crit_chance_of_its_entr
 pub fn a_planted_100_percent_crit_modifier_makes_every_blow_crit_test() -> Nil {
   use <- owned_test.run(5000)
   // The hit rule: a blow is critical when the crit roll is below the crit chance
-  // (genesis_prime/shared/hit), at a severity of 1.5. A roll of 0.99 never crits at a
+  // (genesis_prime/shared/combat/hit), at a severity of 1.5. A roll of 0.99 never crits at a
   // chance of 0.0 and always at a chance of 1.0.
   let roll = Rolls(crit: 0.99, deflect: 0.5, glance: 0.5)
   let outcome = fn(properties) {

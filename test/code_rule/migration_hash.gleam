@@ -1,7 +1,7 @@
 //// The migration-hash rule: a file of `priv/migrations` has the SHA-256 its
 //// row of the list records, so a change to a migration that a database may
 //// have run (the server refuses a database whose recorded hash differs,
-//// genesis_prime/migration) fails the local check unless its row is edited too.
+//// genesis_prime/platform/migration) fails the local check unless its row is edited too.
 ////
 //// Two guards cover the change, and each catches what the other cannot:
 //// this rule compares the files with the list of the same tree, so it needs no
@@ -24,7 +24,7 @@
 
 import code_rule/list_file
 import code_rule/source.{type Breach, Breach}
-import genesis_prime/migration.{type Migration}
+import genesis_prime/platform/migration.{type Migration}
 import gleam/dict
 import gleam/list
 import gleam/string

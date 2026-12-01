@@ -1,5 +1,5 @@
-//// A creature's fight (`genesis_prime/world_map/creature_fight`), run through the
-//// creature's own rule (`genesis_prime/world_map/creature`) as the pure rule it is:
+//// A creature's fight (`genesis_prime/unit/creature/creature_fight`), run through the
+//// creature's own rule (`genesis_prime/unit/creature/creature`) as the pure rule it is:
 //// its messages and timers in, its sends out. Expected values come from these
 //// places.
 //// - The design of step F (the Design artifact of issue 367, section 1, and its
@@ -27,54 +27,58 @@ import connection_rule_support as support
 import creature_news_support
 import crowd_control_support
 import fixture_tables
-import genesis_prime/game/start_place
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/spell_damage_description.{
+  SpellDamageDescription,
+}
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_initial_position.{SpellInitialPosition}
+import genesis_prime/data/message/spell_position.{SpellPosition}
+import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
+import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
+import genesis_prime/data/message/spell_telegraph_position.{
+  SpellTelegraphPosition,
+}
+import genesis_prime/data/table/id.{Creature2Id, Spell4Id, UnitProperty2Id}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
-import genesis_prime/message/combat_result
-import genesis_prime/message/crowd_control_state
-import genesis_prime/message/damage_type
-import genesis_prime/message/float32
-import genesis_prime/message/spell_damage_description.{SpellDamageDescription}
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_initial_position.{SpellInitialPosition}
-import genesis_prime/message/spell_position.{SpellPosition}
-import genesis_prime/message/spell_target_info.{SpellTargetInfo}
-import genesis_prime/message/spell_targets_removed.{SpellTargetsRemoved}
-import genesis_prime/message/spell_telegraph_position.{SpellTelegraphPosition}
-import genesis_prime/shared/area
-import genesis_prime/shared/creature_combat
-import genesis_prime/shared/creature_kind.{type Kind, type Kinds, Kind}
-import genesis_prime/shared/creature_path.{Running, Timed}
-import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
-import genesis_prime/shared/creature_turn
-import genesis_prime/shared/creature_unit_type
-import genesis_prime/shared/crowd_control
-import genesis_prime/shared/forced_move
-import genesis_prime/shared/hit.{Blow, Offence, Rolls, Worked}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/strike_tell.{
-  type Key, Answered, Attacks, CreatureStriker, Immune, Key, Landed,
-  PlayerStriker, Refused, Released, Strike, Threatened,
-}
-import genesis_prime/shared/telegraph_entries
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_news.{
-  type News, CastFinished, CastStarted, CastWent, CreatureAppeared,
-  CreatureFaces, CreatureMoved, CreaturePlaced, PeerNews,
-}
-import genesis_prime/shared/unit_properties.{type Modifier, Change}
-import genesis_prime/step.{
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{
   type QuietServiceStep, ConnectionId, CreatureStart, OwnEffect, OwnEvent,
   ServiceTimerFired, StartServiceTimer, Started, Told,
 }
-import genesis_prime/table/id.{Creature2Id, Spell4Id, UnitProperty2Id}
-import genesis_prime/table/loader/store
-import genesis_prime/world_map/creature.{type State, Settings}
-import genesis_prime/world_map/creature_fight
-import genesis_prime/world_map/generation
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/spawn_source
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
+import genesis_prime/shared/combat/strike_tell.{
+  type Key, Answered, Attacks, CreatureStriker, Immune, Key, Landed,
+  PlayerStriker, Refused, Released, Strike, Threatened,
+}
+import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/creature/creature_kind.{type Kind, type Kinds, Kind}
+import genesis_prime/shared/creature/creature_path.{Running, Timed}
+import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/creature/creature_turn
+import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/telegraph_entries
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news.{
+  type News, CastFinished, CastStarted, CastWent, CreatureAppeared,
+  CreatureFaces, CreatureMoved, CreaturePlaced, PeerNews,
+}
+import genesis_prime/shared/unit/unit_properties.{type Modifier, Change}
+import genesis_prime/unit/creature/creature.{type State, Settings}
+import genesis_prime/unit/creature/creature_fight
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -2326,7 +2330,7 @@ pub fn a_player_that_stops_seeing_the_creature_is_told_its_release_for_the_stay_
 }
 
 // A crowd-control state: the creature does not act until it ends
-// (`genesis_prime/world_map/creature_control`, `cc_state.end`).
+// (`genesis_prime/unit/creature/creature_control`, `cc_state.end`).
 
 /// A strike of the player of connection `number` that carries these states and no
 /// damage.
@@ -2570,7 +2574,7 @@ pub fn a_caster_ending_its_cast_ends_its_states_at_once_and_the_creature_acts_un
     as "the creature is still stunned and strikes nothing"
 }
 
-// ---- crowd-control states (`genesis_prime/world_map/creature_control`) ----
+// ---- crowd-control states (`genesis_prime/unit/creature/creature_control`) ----
 //
 // Expected values come from these places: Kick's Knockdown, Spell4Effects 140382
 // (delayTime 166, durationTime 3000, state 8), and Stagger's Stun, Spell4Effects 83827
@@ -2886,7 +2890,7 @@ pub fn a_deflected_stun_only_strike_lands_no_state_and_sends_no_0x87f_test() -> 
     && landed_in(taken) == []
 }
 
-// ---- Interrupt Armor (`genesis_prime/world_map/creature_control`) ----
+// ---- Interrupt Armor (`genesis_prime/unit/creature/creature_control`) ----
 //
 // Expected values come from these places: the server's choice for the step (Design 445
 // section 3): a state lands only on a creature whose armor is already 0 when the strike

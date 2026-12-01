@@ -7,21 +7,21 @@
 //// the `check WARNING` text naming the test and the wait.
 
 import ask_support
+import bots/login_client
+import bots/socket_read
 import driven_time
 import frame_peer
-import genesis_prime/service/shell.{type ServiceTime}
-import genesis_prime/wire_recording.{Woken}
+import genesis_prime/platform/recording/wire_recording.{Woken}
+import genesis_prime/platform/service/shell.{type ServiceTime}
 import gleam/bit_array
 import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/string
-import bots/login_client
 import mug
-import tools/open_wait
 import owned_test
-import bots/socket_read
+import tools/open_wait
 
 /// A server process of the driven clock: each message makes it read the clock,
 /// as a connection does for an input, and answer on the subject it came with.

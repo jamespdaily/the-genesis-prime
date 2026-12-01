@@ -1,5 +1,5 @@
 //// What world entry sends and decides for a class's innate
-//// (`genesis_prime/game/world_entry`), on the client's tables. Expected values
+//// (`genesis_prime/character/world_entry`), on the client's tables. Expected values
 //// come from these places.
 //// - `lua.ActionBarFrame.ActionBarInnate`: the innate button needs the active
 ////   spell's Spell4Base as an ability item (0x111, location 4), its tier (0x1A0)
@@ -19,20 +19,20 @@
 import cast_support
 import client_tables
 import fixture_tables
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection/casting
-import genesis_prime/game/copies
-import genesis_prime/game/limited_action_set
-import genesis_prime/message/ability_tier.{AbilityTier}
-import genesis_prime/message/ability_tiers
-import genesis_prime/message/action_set
-import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/message/innate_index_set.{InnateIndexSet}
-import genesis_prime/shared/gear
-import genesis_prime/shared/spell_plan
-import genesis_prime/step.{LogWarning}
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/data/message/ability_tier.{AbilityTier}
+import genesis_prime/data/message/ability_tiers
+import genesis_prime/data/message/action_set
+import genesis_prime/data/message/action_shortcut.{ActionShortcut}
+import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/player/copies
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 
 import gleam/bit_array

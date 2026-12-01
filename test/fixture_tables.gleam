@@ -12,14 +12,12 @@
 //// - **`root(table, id)`** names a row the rows are guaranteed to hold.
 
 import database_support
-import tools/fixture_rows
-import genesis_prime/message/float32
-import genesis_prime/table/loader/derivation
-import genesis_prime/table/loader/requirement
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store
-import genesis_prime/table/loader/tbl_file
-import tools/table_rows
+import genesis_prime/data/message/float32
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/loader/tbl_file
+import genesis_prime/root/table_loader/derivation
+import genesis_prime/root/table_loader/requirement
+import genesis_prime/root/table_loader/server_table
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -28,6 +26,8 @@ import gleam/result
 import gleam/set.{type Set}
 import planted_table.{type Cell}
 import simplifile
+import tools/fixture_rows
+import tools/table_rows
 
 /// The folder the rows are kept in.
 pub const folder = fixture_rows.fixture_folder

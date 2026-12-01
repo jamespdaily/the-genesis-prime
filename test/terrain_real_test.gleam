@@ -7,18 +7,17 @@ import client_tables
 import content_support
 import database_support
 import envoy
-import genesis_prime/content/terrain as content_terrain
-import genesis_prime/game/click_objective
-import genesis_prime/game/kill_objective
-import genesis_prime/game/start_place
-import tools/import_world_data
-import genesis_prime/shared/quest_row
-import genesis_prime/shared/spawn.{type Row}
-import genesis_prime/table/id
-import genesis_prime/table/quest_objective
-import genesis_prime/table/world_location2
-import genesis_prime/terrain.{type Ground}
-import genesis_prime/world_map/objective_spawn
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/data/table/id
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/start_place
+import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/map/objective_spawn
+import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/shared/creature/spawn.{type Row}
+import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -27,6 +26,7 @@ import gleam/result
 import owned_test
 import spawn_support
 import terrain_support
+import tools/import_world_data
 import unitest
 
 /// Every spawn row of the world database, through the real folder, against what the

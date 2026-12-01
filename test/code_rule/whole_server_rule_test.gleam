@@ -30,7 +30,7 @@ fn found(files: List(SourceFile)) -> List(#(String, Int)) {
 /// A module `support` whose public `start_it` starts the server.
 fn starting_support() -> SourceFile {
   module("support", [
-    "import genesis_prime/server",
+    "import genesis_prime/root/server",
     "",
     "pub fn start_it() {",
     "  server.start()",
@@ -48,15 +48,15 @@ pub fn a_function_that_refers_to_a_starter_is_whole_server_whichever_starter_it_
   use <- unitest.tag("code_rule")
   list.each(
     [
-      #("genesis_prime/server", "server", "start"),
-      #("genesis_prime/application", "application", "start"),
-      #("genesis_prime/application", "application", "start_server"),
+      #("genesis_prime/root/server", "server", "start"),
+      #("genesis_prime/root/application", "application", "start"),
+      #("genesis_prime/root/application", "application", "start_server"),
       #(
-        "genesis_prime/application",
+        "genesis_prime/root/application",
         "application",
         "start_server_unless_stopping",
       ),
-      #("genesis_prime/connection/listener", "listener", "supervised"),
+      #("genesis_prime/platform/socket/listener", "listener", "supervised"),
       #("serving_node", "serving_node", "start"),
       #("serving_node", "serving_node", "start_node"),
     ],
@@ -143,7 +143,7 @@ pub fn a_test_that_reaches_a_starter_through_helpers_and_support_modules_is_whol
   )
   let runner =
     planted.file("src/genesis_prime/runner.gleam", [
-      "import genesis_prime/server",
+      "import genesis_prime/root/server",
       "",
       "pub fn run() {",
       "  server.start()",
@@ -184,7 +184,7 @@ pub fn a_starter_named_through_an_alias_or_an_unqualified_import_is_found_test()
   use <- unitest.tag("code_rule")
   let replay =
     module("wire_replay_support", [
-      "import genesis_prime/server",
+      "import genesis_prime/root/server",
       "",
       "pub fn run() {",
       "  server.start()",
@@ -200,21 +200,21 @@ pub fn a_starter_named_through_an_alias_or_an_unqualified_import_is_found_test()
         "}",
       ]),
       #("an unqualified import", [
-        "import genesis_prime/server.{start}",
+        "import genesis_prime/root/server.{start}",
         "",
         "pub fn a_test() {",
         "  start()",
         "}",
       ]),
       #("an unqualified import under an alias", [
-        "import genesis_prime/server.{start as begin}",
+        "import genesis_prime/root/server.{start as begin}",
         "",
         "pub fn a_test() {",
         "  begin()",
         "}",
       ]),
       #("the starter's module aliased", [
-        "import genesis_prime/server as s",
+        "import genesis_prime/root/server as s",
         "",
         "pub fn a_test() {",
         "  s.start()",
@@ -236,21 +236,21 @@ pub fn a_name_that_is_not_a_starter_is_not_whole_server_test() -> Nil {
   list.each(
     [
       #("another function of the module", [
-        "import genesis_prime/server",
+        "import genesis_prime/root/server",
         "",
         "pub fn a_test() {",
         "  server.port()",
         "}",
       ]),
       #("another function of application", [
-        "import genesis_prime/application",
+        "import genesis_prime/root/application",
         "",
         "pub fn a_test() {",
         "  application.ending()",
         "}",
       ]),
       #("a type of the module", [
-        "import genesis_prime/server",
+        "import genesis_prime/root/server",
         "",
         "pub fn a_test() {",
         "  let _settings: server.Settings = todo",
@@ -264,7 +264,7 @@ pub fn a_name_that_is_not_a_starter_is_not_whole_server_test() -> Nil {
         "}",
       ]),
       #("a local variable named like the module", [
-        "import genesis_prime/server",
+        "import genesis_prime/root/server",
         "",
         "pub fn a_test() {",
         "  let server = Nil",
@@ -272,7 +272,7 @@ pub fn a_name_that_is_not_a_starter_is_not_whole_server_test() -> Nil {
         "}",
       ]),
       #("a comment", [
-        "import genesis_prime/server",
+        "import genesis_prime/root/server",
         "",
         "pub fn a_test() {",
         "  // server.start()",
@@ -280,14 +280,14 @@ pub fn a_name_that_is_not_a_starter_is_not_whole_server_test() -> Nil {
         "}",
       ]),
       #("a string", [
-        "import genesis_prime/server",
+        "import genesis_prime/root/server",
         "",
         "pub fn a_test() {",
         "  \"server.start()\"",
         "}",
       ]),
       #("a local binding named like an unqualified import", [
-        "import genesis_prime/server.{start}",
+        "import genesis_prime/root/server.{start}",
         "",
         "pub fn a_test() {",
         "  let start = fn() { Nil }",
@@ -295,7 +295,7 @@ pub fn a_name_that_is_not_a_starter_is_not_whole_server_test() -> Nil {
         "}",
       ]),
       #("a local binding named like a function of the module", [
-        "import genesis_prime/server",
+        "import genesis_prime/root/server",
         "",
         "pub fn a_test() {",
         "  let helper = fn() { Nil }",
@@ -319,7 +319,7 @@ pub fn only_a_public_function_ending_in_test_is_counted_test() -> Nil {
   use <- unitest.tag("code_rule")
   let file =
     module("a_test", [
-      "import genesis_prime/server",
+      "import genesis_prime/root/server",
       "",
       "fn private_test() {",
       "  server.start()",
@@ -346,7 +346,7 @@ pub fn support_functions_that_call_each_other_in_a_cycle_end_the_search_test() -
   use <- unitest.tag("code_rule")
   let file =
     module("a_test", [
-      "import genesis_prime/connection/listener",
+      "import genesis_prime/platform/socket/listener",
       "",
       "fn ping() {",
       "  pong()",
@@ -381,7 +381,7 @@ fn tests_file(count: Int) -> SourceFile {
   module(
     "a_test",
     list.flatten([
-      ["import genesis_prime/server", ""],
+      ["import genesis_prime/root/server", ""],
       list.index_map(list.repeat(Nil, count), fn(_, index) {
         "pub fn t" <> int.to_string(index) <> "_test() { server.start() }"
       }),

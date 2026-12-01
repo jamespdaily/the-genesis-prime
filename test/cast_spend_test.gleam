@@ -1,5 +1,5 @@
 //// A press of a spell with an innate cost EMM id, paid and chosen by the points
-//// spent (`genesis_prime/game/cast` with `genesis_prime/shared/spend`). Expected
+//// spent (`genesis_prime/unit/cast/cast` with `genesis_prime/shared/spell/spend`). Expected
 //// values come from these places, each named at its assertion:
 //// - `Spell4.32809`: Mind Burst costs 1 Psi Point (type 6, slot 1) with innateCostEMMId0
 ////   4, so a press that spends p Psi Points (1 to 5) strikes with the damage effect
@@ -21,17 +21,17 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/gate as cast_gate
-import genesis_prime/game/cast/state.{type GoAsked} as cast_state
-import genesis_prime/shared/class_resource.{type Resources, Payment}
-import genesis_prime/shared/lasting
-import genesis_prime/shared/lasts
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan.{type Spell, Proxy}
-import genesis_prime/shared/spend
-import genesis_prime/step.{LogWarning}
-import genesis_prime/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/class_resource.{type Resources, Payment}
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{type Spell, Proxy}
+import genesis_prime/shared/spell/spend
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/gate as cast_gate
+import genesis_prime/unit/cast/state.{type GoAsked} as cast_state
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

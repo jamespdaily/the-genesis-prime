@@ -2,23 +2,25 @@
 //// map tells the players about each other: the notices of sight, the owner's snapshot and
 //// news relayed through a relation, a landing delivered by its kind's checks. Every
 //// player stands on the x axis of Warfare Woods and sees every other within
-//// `genesis_prime/shared/sight.range`; a player of connection `n` joins as the `n`th
+//// `genesis_prime/shared/unit/sight.range`; a player of connection `n` joins as the `n`th
 //// unit when the tests join in the order of their numbers.
 
 import character_support
 import connection_rule_support as support
+import genesis_prime/data/message/bit_stream
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/bit_stream
-import genesis_prime/shared/chat_channel
-import genesis_prime/shared/chat_tell.{type Said as ChatSaid}
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news.{type PeerNews, Appeared, Health, PeerNews}
-import genesis_prime/step.{type QuietServiceStep, OwnEvent, Told}
-import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/map_id
-import genesis_prime/world_map/unit_address
+import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/platform/address/map_id
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
+import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/chat/chat_tell.{type Said as ChatSaid}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_news.{
+  type PeerNews, Appeared, Health, PeerNews,
+}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, Some}

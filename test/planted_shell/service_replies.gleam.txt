@@ -1,7 +1,7 @@
-import genesis_prime/service
-import genesis_prime/service/shell
+import genesis_prime/platform/service/service
+import genesis_prime/platform/service/shell
 import gleam/option.{None}
-import genesis_prime/step.{CallerId, Effects, OwnEffect, Reply, Rule}
+import genesis_prime/platform/step/step.{CallerId, Effects, OwnEffect, Reply, Rule}
 
 /// A service rule that answers a caller, handed to the service shell.
 pub fn settings() {

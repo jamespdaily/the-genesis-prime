@@ -21,7 +21,7 @@
 ////   the load refuses a kind below), and with `mutual` each blow is 100 (above a Dagun's 50
 ////   health), so every blow that lands kills and the Daguns die over and over, their next
 ////   lives starting in the run. The kinds are put over the load's own before the tree
-////   starts (`content/creature_kind.put`, which replaces the term); the database is
+////   starts (`root/content/creature_kind.put`, which replaces the term); the database is
 ////   untouched. Each walker counts the respawn gap: the time from the removal of a unit it
 ////   was sent to the next creation of the same unit, from the creature's own news or the
 ////   map's notices (`load/load_respawn`);
@@ -111,53 +111,41 @@
 //// above its minimum. The longest queue is printed beside them.
 
 import argv
-import genesis_prime/connection/registry
-import genesis_prime/content/creature_kind as content_creature_kind
-import genesis_prime/content/game_number as content_game_number
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/group_registry
-import load/load_deadline
-import load/load_join
-import load/load_judged.{Judged}
-import load/load_move_delay
-import load/load_moves
-import load/load_queue.{type Probe}
-import load/load_respawn.{type Gaps}
-import load/load_round.{
-  type Answer, type Mark, type Rounds, Answer, Mark,
-}
-import load/load_run
-import load/load_sample
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/id.{ClassId, Creature2Id, RaceId}
+import genesis_prime/data/world/spawn_id.{type SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/crowd_control_state
-import genesis_prime/server
-import genesis_prime/service
-import genesis_prime/service/shell as service_shell
-import genesis_prime/shared/creature_kind.{Kind, Kinds}
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/creature_spawn.{type Spawn}
-import genesis_prime/shared/crowd_control
-import genesis_prime/shared/hit
-import genesis_prime/shared/hit_radius
-import genesis_prime/shared/lasts
-import genesis_prime/shared/sight
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news
-import genesis_prime/step.{ConnectionId}
-import genesis_prime/step/runtime
-import genesis_prime/store.{Character, NameStands}
-import genesis_prime/table/id.{ClassId, Creature2Id, RaceId}
+import genesis_prime/map/registry as world_map_registry
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/group_registry
+import genesis_prime/platform/service/service
+import genesis_prime/platform/service/shell as service_shell
+import genesis_prime/platform/socket/registry
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/store/store.{Character, NameStands}
+import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/server
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_kind.{Kind, Kinds}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_spawn.{type Spawn}
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/unit/sight
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/exchange.{
   type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry as unit_registry
-import genesis_prime/world_map/creature_registry
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/registry as world_map_registry
-import genesis_prime/world_map/spawn_id.{type SpawnId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Pid, type Subject}
@@ -168,6 +156,16 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import gleam_community/maths
+import load/load_deadline
+import load/load_join
+import load/load_judged.{Judged}
+import load/load_move_delay
+import load/load_moves
+import load/load_queue.{type Probe}
+import load/load_respawn.{type Gaps}
+import load/load_round.{type Answer, type Mark, type Rounds, Answer, Mark}
+import load/load_run
+import load/load_sample
 
 /// The world of the pack: Warfare Woods of the training simulation.
 const world_id = 3460

@@ -1,5 +1,5 @@
 //// The rate bucket every client connection rule keeps
-//// (`genesis_prime/client_connection.bucket`) and the buckets the server
+//// (`genesis_prime/platform/client_connection.bucket`) and the buckets the server
 //// starts with. Expected values come from these places.
 //// - The bucket's rule: a bucket holds at least one request or frame and
 ////   fills by at least one a second, and frames that wait for an ask are
@@ -16,16 +16,16 @@
 import character_tables
 import envoy
 import genesis_prime
-import genesis_prime/client_connection.{
+import genesis_prime/platform/client_connection.{
   BurstBelowOne, BurstBelowWait, PerSecondBelowOne,
 }
-import genesis_prime/connection/exchange.{AskStore, Continue, Done} as connection_exchange
-import genesis_prime/server
-import genesis_prime/step.{
+import genesis_prime/platform/socket/exchange.{AskStore, Continue, Done} as connection_exchange
+import genesis_prime/platform/step/step.{
   type ConnectionEffect, type Effect, Ask, AskId, Effects, EffectsThenAsk, Log,
   LogInfo, LogLine, Stop,
 }
-import genesis_prime/store
+import genesis_prime/platform/store/store
+import genesis_prime/root/server
 import gleam/bool
 import gleam/int
 import gleam/list

@@ -2,12 +2,12 @@
 //// the play service's scripts: the two container names are the ones
 //// `scripts/workflow/play_service/lib.sh` sets, and the other sources are not containers.
 
-import tools/dashboard/container_log
-import tools/dashboard/log_lines.{DatabaseLog, ServerLog}
 import gleam/list
 import gleam/string
 import owned_test
 import simplifile
+import tools/dashboard/container_log
+import tools/dashboard/log_lines.{DatabaseLog, ServerLog}
 
 // ---------------------------------------------------------------------------
 // The two containers are the two the scripts name.

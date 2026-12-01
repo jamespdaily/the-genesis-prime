@@ -1,6 +1,6 @@
 //// Game and map code does not branch on a game table's raw type number,
-//// outside the modules that read the table (`table/`) or the wire
-//// (`message/`). A site is a `case` on a row's type field with integer
+//// outside the modules that read the table (`data/table/`) or the wire
+//// (`data/message/`). A site is a `case` on a row's type field with integer
 //// patterns (or a guard on a bound name), a `==`, `!=`, `<`, `<=`, `>` or `>=`
 //// of that field with an integer or a name that is not a constructor, or a
 //// `list.contains` (called as `list.contains(numbers, row.type_)` or piped
@@ -142,8 +142,9 @@ fn listed_sites(
 /// which hold the raw numbers on purpose.
 fn is_game_or_map_code(file: SourceFile) -> Bool {
   string.starts_with(file.path, "src/")
-  && !string.starts_with(file.path, "src/genesis_prime/table/")
-  && !string.starts_with(file.path, "src/genesis_prime/message/")
+  && !string.starts_with(file.path, "src/genesis_prime/data/table/")
+  && !string.starts_with(file.path, "src/genesis_prime/root/table_loader/")
+  && !string.starts_with(file.path, "src/genesis_prime/data/message/")
 }
 
 fn sites(file: SourceFile) -> List(Site) {

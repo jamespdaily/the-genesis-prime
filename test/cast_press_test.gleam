@@ -9,17 +9,17 @@
 import cast_support as support
 import class_resource_support
 import client_tables
-import genesis_prime/game/cast/press as cast_press
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/message/cast_result
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/loadout
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan
-import genesis_prime/step.{LogWarning}
-import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell_level
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell_level
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/unit/cast/press as cast_press
+import genesis_prime/unit/cast/state as cast_state
 import gleam/list
 import gleam/option.{None}
 import gleam/string

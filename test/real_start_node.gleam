@@ -17,28 +17,28 @@
 //// is linked to the node's main), and the last `step:` line names the wait it was in.
 
 import bots/bot_frames
+import bots/game_client
+import bots/login_client.{Ports}
+import bots/tutorial_bot
 import character_support
 import driven_time
 import fixed_seed
-import bots/game_client
 import game_wire_support
 import genesis_prime
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/connection/listener
-import load/load_player.{Account}
-import genesis_prime/message/create_result
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/message/quest_objective_progress
-import genesis_prime/message/quest_state
-import genesis_prime/server
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/quest_objective_progress
+import genesis_prime/data/message/quest_state
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/socket/listener
+import genesis_prime/root/server
 import gleam/erlang/process
 import gleam/int
 import gleam/io
 import gleam/list
-import bots/login_client.{Ports}
+import load/load_player.{Account}
 import login_support
 import tools/open_wait
-import bots/tutorial_bot
 
 /// The account the test seeds: its login name, password and SRP seed, and the name of
 /// the Medic it creates.

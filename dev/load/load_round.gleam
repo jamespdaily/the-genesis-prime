@@ -37,9 +37,7 @@
 //// Gaps: no scene of the run throws a creature, so `interrupt` counts only what a
 //// walker did not mark as its own state; a cancel with no sign near it is `unexplained`.
 
-import load/load_deadline.{type Deadline}
-import load/load_sample
-import genesis_prime/shared/strike_tell
+import genesis_prime/shared/combat/strike_tell
 import genesis_prime/unit/exchange.{
   type StaySent, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
   SentByPeer, SentByPlayer, SentByTarget,
@@ -50,6 +48,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import load/load_deadline.{type Deadline}
+import load/load_sample
 
 /// One strike a walker was told and answered, on the monotonic clock in
 /// microseconds: when it took the strike, when it handed the answer over, and when

@@ -8,14 +8,14 @@
 import character_tables
 import class_resource_support
 import connection_rule_support as support
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/objective
-import genesis_prime/game/vendor
-import genesis_prime/game_settings
-import genesis_prime/login/auth_connection
-import genesis_prime/login/sts_connection
-import genesis_prime/message/bit_stream.{Endpoint}
-import genesis_prime/world_map/spawn_id
+import genesis_prime/character/quest/objective
+import genesis_prime/character/vendor/vendor
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/bit_stream.{Endpoint}
+import genesis_prime/data/world/spawn_id
+import genesis_prime/platform/game_settings
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/platform/login/sts_connection
 import gleam/dict
 import gleam/option.{None}
 import gleam/set

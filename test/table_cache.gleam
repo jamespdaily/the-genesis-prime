@@ -15,7 +15,7 @@
 
 import filepath
 import genesis_home
-import genesis_prime/table/loader/store
+import genesis_prime/data/table/loader/store
 import gleam/bit_array
 import gleam/bool
 import gleam/crypto

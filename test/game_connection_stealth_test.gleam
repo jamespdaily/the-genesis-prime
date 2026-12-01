@@ -1,4 +1,4 @@
-//// A player's stealth on the game connection (`genesis_prime/game/connection/casting`,
+//// A player's stealth on the game connection (`genesis_prime/unit/spell/casting`,
 //// `life`, `viewers` and `frames`): the owner writes 0x8f5 to its own client and tells
 //// each viewer `Stealth`, a blow ends the stealth the cast rule holds, a viewer writes
 //// 0x8f5 and then 0x247 of type 24 for a unit it shows, and a viewer that first sees a
@@ -27,20 +27,20 @@
 import cast_support
 import connection_rule_support
 import game_connection_support as support
-import genesis_prime/connection/exchange.{FromGame, FromStore} as connection_exchange
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/combat_log
+import genesis_prime/data/message/combat_log_entry
+import genesis_prime/data/message/combat_log_stealth.{CombatLogStealth}
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/unit_stealth.{UnitStealth}
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/map/message.{Left, SeenBy}
-import genesis_prime/message/combat_log
-import genesis_prime/message/combat_log_entry
-import genesis_prime/message/combat_log_stealth.{CombatLogStealth}
-import genesis_prime/message/spell_finished
-import genesis_prime/message/unit_stealth.{UnitStealth}
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news.{Appeared, PeerNews, Stealth}
-import genesis_prime/step.{type ConnectionStep}
-import genesis_prime/store.{Character, ForSelect, Listed}
-import genesis_prime/table/id.{ClassId}
+import genesis_prime/platform/socket/exchange.{FromGame, FromStore} as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/platform/store/store.{Character, ForSelect, Listed}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/unit/unit_news.{Appeared, PeerNews, Stealth}
 import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/int
 import gleam/list

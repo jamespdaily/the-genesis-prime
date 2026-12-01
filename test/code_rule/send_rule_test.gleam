@@ -2,12 +2,11 @@
 //// through the map, and who makes a value others only read) is a row of one table, each in
 //// made-up files with the expectation its old test held. The last tests run every row over
 //// the tree and check what a row's lists name. Expected values are the rules': a viewer has
-//// one sender for what concerns another unit, the map (genesis_prime/world_map/map
+//// one sender for what concerns another unit, the map (genesis_prime/map/map
 //// `PlayerBroadcast`, `Snapshot`, `Broadcast`, `Relay`), and a move goes from its mover to
 //// each viewer in its own copy through no map.
 
 import code_rule/planted
-import code_rule/repository
 import code_rule/rule_report
 import code_rule/send_rule.{
   type Rule, Audience, ConnectionMoves, ConnectionTells, CreatureSends,
@@ -17,22 +16,22 @@ import code_rule/send_rule.{
 }
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import code_rule/syntax
-import genesis_prime/game/connection/landing as connection_landing
-import genesis_prime/gap
+import genesis_prime/data/gap
+import genesis_prime/unit/life/landing as connection_landing
 import gleam/list
 import gleam/string
 import owned_test
 import unitest
 
-const game_directory = "src/genesis_prime/game"
+const game_directory = "src/genesis_prime"
 
-const world_map_directory = "src/genesis_prime/world_map"
+const world_map_directory = "src/genesis_prime/unit/creature"
 
-const relay_path = "src/genesis_prime/world_map/relay.gleam"
+const relay_path = "src/genesis_prime/map/relay.gleam"
 
 const message_path = "src/genesis_prime/map/message.gleam"
 
-const viewers_path = "src/genesis_prime/game/connection/viewers.gleam"
+const viewers_path = "src/genesis_prime/unit/sight/viewers.gleam"
 
 /// One planted case: the rule's row, the file read, what the rule reports as a line and a
 /// detail, and why.
@@ -154,7 +153,7 @@ fn cases() -> List(Case) {
     relay_case(),
     Case(
       Audience,
-      planted.file(path: game_directory <> "/cast/state.gleam", lines: [
+      planted.file(path: game_directory <> "/unit/cast/state.gleam", lines: [
         "pub type State {",
         "  State(audience: Dict(Int, Set(ConnectionId)))",
         "}",
@@ -210,7 +209,7 @@ fn cases() -> List(Case) {
     ),
     Case(
       CreatureTold,
-      planted.file(path: game_directory <> "/connection/casting.gleam", lines: [
+      planted.file(path: game_directory <> "/unit/spell/casting.gleam", lines: [
         "fn to_the_map() {",
         "  OwnEffect(step.Tell(to: step.Map(map: a, incarnation: b), request: r))",
         "}",
@@ -240,8 +239,8 @@ fn cases() -> List(Case) {
     ),
     Case(
       RegistryTold,
-      planted.file(path: "src/genesis_prime/server.gleam", lines: [
-        "import genesis_prime/world_map/creature_registry",
+      planted.file(path: "src/genesis_prime/root/server.gleam", lines: [
+        "import genesis_prime/unit/creature/creature_registry",
         "",
         "fn map_reach() {",
         "  creature_registry.tell(a)",
@@ -257,7 +256,7 @@ fn cases() -> List(Case) {
     Case(
       RegistryTold,
       planted.file(path: "src/genesis_prime/other.gleam", lines: [
-        "import genesis_prime/world_map/creature_registry as registry",
+        "import genesis_prime/unit/creature/creature_registry as registry",
         "",
         "fn tell_creature() {",
         "  registry.tell(a)",
@@ -269,7 +268,7 @@ fn cases() -> List(Case) {
     Case(
       RegistryTold,
       planted.file(path: "dev/load/load_tool.gleam", lines: [
-        "import genesis_prime/world_map/creature_registry",
+        "import genesis_prime/unit/creature/creature_registry",
         "",
         "fn walks() {",
         "  creature_registry.tell(a)",
@@ -333,18 +332,21 @@ fn cases() -> List(Case) {
     ),
     Case(
       LifeStamp,
-      planted.file(path: "src/genesis_prime/client_connection.gleam", lines: [
-        "TellThrown(throw: Throw, struck_at_ms: Int)",
-        "TellDespawn(delay_ms: Int, went_at_ms: Int)",
-        "my_struck_at_ms",
-      ]),
+      planted.file(
+        path: "src/genesis_prime/platform/client_connection.gleam",
+        lines: [
+          "TellThrown(throw: Throw, struck_at_ms: Int)",
+          "TellDespawn(delay_ms: Int, went_at_ms: Int)",
+          "my_struck_at_ms",
+        ],
+      ),
       at([1]),
       "a tell's field is found at its line, and a longer name or a tell without it is not",
     ),
     Case(
       LifeStamp,
       planted.file(
-        path: "src/genesis_prime/game/cast/creature_view.gleam",
+        path: "src/genesis_prime/unit/cast/creature_view.gleam",
         lines: ["Told(life: Int, struck_at_ms: Int, target: ViewTarget)"],
       ),
       at([1]),
@@ -379,25 +381,28 @@ fn cases() -> List(Case) {
     Case(
       MoveImport,
       planted.file(path: world_map_directory <> "/relay.gleam", lines: [
-        "import genesis_prime/shared/move_stamp",
-        "import genesis_prime/message/relayed_movement.{type RelayedMovement}",
-        "import genesis_prime/game/movement",
+        "import genesis_prime/shared/unit/move_stamp",
+        "import genesis_prime/data/message/relayed_movement.{type RelayedMovement}",
+        "import genesis_prime/unit/movement/movement",
       ]),
       [
-        #(1, "genesis_prime/message/relayed_movement"),
-        #(1, "genesis_prime/shared/move_stamp"),
+        #(1, "genesis_prime/data/message/relayed_movement"),
+        #(1, "genesis_prime/shared/unit/move_stamp"),
       ],
       "an import of a move module is found, and another module is not",
     ),
     Case(
       NewsMove,
-      planted.file(path: "src/genesis_prime/shared/unit_news.gleam", lines: [
-        "pub type News {",
-        "  Health(points: Int)",
-        "  Moving(commands: List(RelayedMovement))",
-        "  Walked(at: option.Option(unit_position_command.UnitPositionCommand))",
-        "}",
-      ]),
+      planted.file(
+        path: "src/genesis_prime/shared/unit/unit_news.gleam",
+        lines: [
+          "pub type News {",
+          "  Health(points: Int)",
+          "  Moving(commands: List(RelayedMovement))",
+          "  Walked(at: option.Option(unit_position_command.UnitPositionCommand))",
+          "}",
+        ],
+      ),
       [#(1, "Moving"), #(1, "Walked")],
       "a variant whose field holds a move's type, at any depth, is found, and another is not",
     ),
@@ -432,7 +437,7 @@ fn cases() -> List(Case) {
     Case(
       MapRandom,
       planted.file(path: world_map_directory <> "/planted.gleam", lines: [
-        "import genesis_prime/random",
+        "import genesis_prime/platform/random",
         "import gleam/float",
         "import gleam/int",
         "import gleam/list",
@@ -446,7 +451,7 @@ fn cases() -> List(Case) {
         "}",
       ]),
       [
-        #(1, "imports genesis_prime/random"),
+        #(1, "imports genesis_prime/platform/random"),
         #(7, "calls int.random"),
         #(8, "calls float.random"),
         #(9, "calls list.shuffle"),
@@ -481,20 +486,20 @@ fn cases() -> List(Case) {
       MapRandom,
       planted.file(path: "src/genesis_prime/shared/planted.gleam", lines: [
         "import gleam/int",
-        "import genesis_prime/random",
+        "import genesis_prime/platform/random",
         "",
         "pub fn a_draw() {",
         "  int.random(6)",
         "}",
       ]),
-      [#(2, "imports genesis_prime/random"), #(5, "calls int.random")],
+      [#(2, "imports genesis_prime/platform/random"), #(5, "calls int.random")],
       "a shared file's own draw is found beside its import",
     ),
     Case(
       SharedRandom,
       planted.file(path: "src/genesis_prime/shared/planted.gleam", lines: [
         "import gleam/int",
-        "import genesis_prime/random",
+        "import genesis_prime/platform/random",
         "",
         "pub fn a_draw() {",
         "  int.random(6)",
@@ -506,9 +511,9 @@ fn cases() -> List(Case) {
     Case(
       GenerationMade,
       planted.file(path: world_map_directory <> "/creature.gleam", lines: [
-        "import genesis_prime/world_map/generation",
-        "import genesis_prime/world_map/generation as sight_number",
-        "import genesis_prime/world_map/generation.{first as begin}",
+        "import genesis_prime/platform/address/generation",
+        "import genesis_prime/platform/address/generation as sight_number",
+        "import genesis_prime/platform/address/generation.{first as begin}",
         "",
         "fn qualified() {",
         "  generation.first()",
@@ -577,12 +582,12 @@ pub fn a_merged_rule_refuses_every_breach_its_old_rules_refused_test() -> Nil {
 }
 
 /// `AskGame` wraps each of the game's asks by position or by its label
-/// (`connection/exchange.gleam`); both forms are read.
+/// (`platform/socket/exchange.gleam`); both forms are read.
 pub fn a_labelled_ask_game_is_read_like_an_unlabelled_one_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
   let file =
-    planted.file(path: game_directory <> "/connection/casting.gleam", lines: [
+    planted.file(path: game_directory <> "/unit/spell/casting.gleam", lines: [
       "fn unlabelled() {",
       "  OwnEffect(step.Tell(to: step.Connection(c), request: AskGame(exchange.TellCreature(a, b, c, d, e))))",
       "}",
@@ -624,7 +629,7 @@ pub fn the_places_the_rows_allow_exist_test() -> Nil {
   assert list.flat_map(send_rule.real_files(rule: RegistryTold), fn(file) {
       send_rule.registry_tellers(file:)
     })
-    == ["src/genesis_prime/server.gleam:map_reach"]
+    == ["src/genesis_prime/root/server.gleam:map_reach"]
     as "the creature registry is told by the map's reach alone, by the server and by the load tools"
   assert list.flat_map(send_rule.real_files(rule: CreatureWatch), fn(file) {
       send_rule.breaches(rule: CreatureWatch, file:)
@@ -644,7 +649,7 @@ pub fn the_places_the_rows_allow_exist_test() -> Nil {
   )
     as "every function the owner's-copy row names touches the copy: none of its lists is stale"
   assert string.contains(
-    source.read(game_directory <> "/connection/movement.gleam"),
+    source.read(game_directory <> "/unit/movement/movement_step.gleam"),
     "sorted_viewers",
   )
     as "the move's sender reads the copy through sorted_viewers"
@@ -665,7 +670,7 @@ pub fn a_move_is_no_relayed_payload_test() -> Nil {
     == []
     as "a move is no relayed payload: the mover tells its viewers itself"
   assert list.length(
-      list.filter(repository.sources(under: [world_map_directory]), fn(file) {
+      list.filter(send_rule.real_files(rule: send_rule.MapRandom), fn(file) {
         file.path == relay_path
       }),
     )

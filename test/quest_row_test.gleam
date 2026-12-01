@@ -1,15 +1,15 @@
 //// The row of one quest as the character_quest table keeps it
-//// (`genesis_prime/store.quest_row`). Expected values come from these places.
+//// (`genesis_prime/platform/store/store.quest_row`). Expected values come from these places.
 //// - `priv/migrations/0021_character_quest.sql:39-50`:
 ////   `character_quest_state_is_known` (the state is 1 to 7),
 ////   `character_quest_completed_has_a_time` (`(state = 3) = (completed_at is not
 ////   null)`) and `character_quest_active_has_its_entry` (the active columns are
 ////   all set for states 1 and 2 and all null for the others).
-//// - `genesis_prime/game/quest_log.entry_of`: the client's lists hold an active
+//// - `genesis_prime/character/quest/quest_log.entry_of`: the client's lists hold an active
 ////   quest (states 1, 2), a completed one (3) and a quest known by its state alone
 ////   (4 to 7).
 
-import genesis_prime/store.{
+import genesis_prime/platform/store/store.{
   Abandoned, Accepted, Achieved, ActiveQuest, ActiveRow, Botched, CompletedRow,
   Ignored, KnownRow, Mentioned,
 }

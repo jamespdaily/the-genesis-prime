@@ -25,13 +25,13 @@
 //// - **Any other condition** is open: the measure has no evidence that it cannot
 ////   pass at level 1.
 
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan.{type Proxy}
-import genesis_prime/table/eldan_augmentation
-import genesis_prime/table/id.{LevelUpUnlockId}
-import genesis_prime/table/level_up_unlock
-import genesis_prime/table/loader/store
-import genesis_prime/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/eldan_augmentation
+import genesis_prime/data/table/id.{LevelUpUnlockId}
+import genesis_prime/data/table/level_up_unlock
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/spell_plan.{type Proxy}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

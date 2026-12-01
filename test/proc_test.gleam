@@ -1,4 +1,4 @@
-//// The rule of a held Proc effect (`genesis_prime/game/proc`): whether one event of its
+//// The rule of a held Proc effect (`genesis_prime/unit/spell/proc`): whether one event of its
 //// holder fires it. Expected values come from these places:
 //// - `Spell4Effects.effectType.14` dataBits02: the chance as 32-bit float bits, 1.0 for
 ////   most rows and 0.25 here; a draw is a 32-bit word whose fraction (`random.fraction`)
@@ -17,20 +17,20 @@
 ////   (`Spell4Effects.effectType.14.client_evaluation`).
 
 import cast_support
-import genesis_prime/game/proc.{
-  CannotTell, EventGateFails, FilteredOut, Fires, HolderGateFails, MissedChance,
-  OutOfLimit,
-}
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/proc_event.{type EventSpell, EventSpell}
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/shared/combat/proc_event.{type EventSpell, EventSpell}
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{
   Always, AnySpell, AtHolder, AtOtherUnit, ForLife, InGroup, InWindow, LandsHit,
   OfBase, OneSpell, ProcRow,
 }
-import genesis_prime/shared/spend
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/shared/spell/spend
+import genesis_prime/unit/spell/proc.{
+  CannotTell, EventGateFails, FilteredOut, Fires, HolderGateFails, MissedChance,
+  OutOfLimit,
+}
 import gleam/int
 import gleam/option.{type Option, None, Some}
 import gleam/string

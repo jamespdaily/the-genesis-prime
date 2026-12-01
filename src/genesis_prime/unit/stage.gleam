@@ -11,8 +11,8 @@
 //// map answers the leave (`Left`); an `Ended` unit drops the client's messages, the sends and the
 //// timers, and still takes the character's messages and the map's end.
 
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/player_life
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/unit/life/player_life
 
 /// The unit's entry.
 pub type Stage {

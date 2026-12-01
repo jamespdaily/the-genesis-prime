@@ -1,11 +1,11 @@
-//// The client's use of a unit with no activate spell (`genesis_prime/message/client_activate_unit`).
+//// The client's use of a unit with no activate spell (`genesis_prime/data/message/client_activate_unit`).
 //// Expected values come from these places.
 //// - `opcode.0xb3`: the body is the unit id, 32 bits, and nothing else; the client
 ////   writes it with WriteUint32Body (`0x14007d010`) at `0x14039d583`, a 4-byte record
 ////   in the bit stream's order (least significant bit first).
 
-import genesis_prime/message/client_activate_unit.{ClientActivateUnit}
-import genesis_prime/message/client_message
+import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
+import genesis_prime/data/message/client_message
 import owned_test
 
 pub fn client_activate_unit_reads_the_unit_id_test() -> Nil {

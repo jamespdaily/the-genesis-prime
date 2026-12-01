@@ -2,8 +2,8 @@
 //// (`Message`), what it answers and sends (`Outgoing`, `Notice`, `NotJoined`,
 //// `NotSummoned`), and the payloads a creature and a player tell through it
 //// (`Payload`, `Delivered`, `Inbound`, `Landing`). Types only: the map's rules and state
-//// are in genesis_prime/world_map/map, and the checks the map makes of each payload's kind
-//// in genesis_prime/world_map/relay (`code_rule/import_rule`, row `MessageModule`, holds the module to types).
+//// are in genesis_prime/map/map, and the checks the map makes of each payload's kind
+//// in genesis_prime/map/relay (`code_rule/import_rule`, row `MessageModule`, holds the module to types).
 ////
 //// ```
 //// connection, creature ─ Message ─▶ map ─ Outgoing ─▶ connection, creature
@@ -11,30 +11,32 @@
 ////                                     ToldCreature(Inbound) to a creature)
 //// ```
 
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/shared/chat_tell.{type Said as ChatSaid}
-import genesis_prime/shared/forced_move
-import genesis_prime/shared/kill_credit.{type Credit}
-import genesis_prime/shared/loadout.{type Loadout}
-import genesis_prime/shared/player_change.{type PlayerChange}
-import genesis_prime/shared/spawn
-import genesis_prime/shared/static_object
-import genesis_prime/shared/strike_tell.{
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
+import genesis_prime/data/world/spawn_id.{type SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{
+  type ConnectionId, type Now, type RingMember,
+}
+import genesis_prime/platform/store/store.{type Character}
+import genesis_prime/shared/chat/chat_tell.{type Said as ChatSaid}
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/combat/player_change.{type PlayerChange}
+import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
   type PlayerStrike, type Tell as StrikeTell,
 }
-import genesis_prime/shared/unit_casts
-import genesis_prime/shared/unit_news.{type PeerNews}
-import genesis_prime/shared/unit_properties
-import genesis_prime/shared/unit_state
-import genesis_prime/step.{type ConnectionId, type Now, type RingMember}
-import genesis_prime/store.{type Character}
-import genesis_prime/table/id.{type Creature2Id, type PrerequisiteId}
+import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/spell/unit_state
+import genesis_prime/shared/unit/unit_casts
+import genesis_prime/shared/unit/unit_news.{type PeerNews}
+import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/start.{type UnitLaunch, type UnitStart}
-import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/spawn_id.{type SpawnId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
@@ -69,7 +71,7 @@ pub type Delivered {
 /// names the sender to the creature (`ToldCreature`).
 pub type Inbound {
   /// The strike of a cast's go, which the creature's owner process decides
-  /// (genesis_prime/shared/strike_tell).
+  /// (genesis_prime/shared/combat/strike_tell).
   Strike(tell: StrikeTell)
   /// The player stands at `place`, its move `seq`, with its race's hit radius, for a
   /// creature that holds it on its threat list.
@@ -124,9 +126,9 @@ pub type Message {
   /// `place`, the bounded place the client is told, as one unit the map issues an address
   /// for (`Joined`). `joiner` is the connection that hosts the player: the map registers it
   /// as the member of the address's group (`step.Register`) and watches it. `alive` is False for a player that
-  /// enters dead (its saved health is 0, genesis_prime/game/player_life `entering`),
+  /// enters dead (its saved health is 0, genesis_prime/unit/life/player_life `entering`),
   /// True otherwise and for the Holocrypt's join. `hidden` is the visibility
-  /// prerequisites of the world that fail for the player (genesis_prime/shared/visibility
+  /// prerequisites of the world that fail for the player (genesis_prime/shared/quest/visibility
   /// `hidden_at_entry`): the map shows it no static object and no creature whose
   /// visibility prerequisite is in it, from the join on. An ask, answered `Joined`.
   Join(
@@ -163,14 +165,14 @@ pub type Message {
   /// earlier stay's lower one. A tell.
   Ready(unit: UnitAddress, seq: Int)
   /// The connection's player entered stealth (`stealthed` True) or left it, as its
-  /// cast rule decided (genesis_prime/game/cast `StealthChanged`). A tell. A
+  /// cast rule decided (genesis_prime/unit/cast/cast `StealthChanged`). A tell. A
   /// stealthed player stands in no creature's ring, so no creature is told
   /// `Approached` for it, and one that held it in its ring is told `Withdrew`
   /// (a server choice: the client holds no rule, `UnitProperty2.stealth_detection`).
   /// Taken only from a connection that is in the map.
   StealthChanged(unit: UnitAddress, stealthed: Bool)
   /// The connection's player died (`alive` False) or woke where its body lies
-  /// (`alive` True), as its life rule decided (genesis_prime/game/player_life). A
+  /// (`alive` True), as its life rule decided (genesis_prime/unit/life/player_life). A
   /// tell. A dead player stands in no creature's ring, and each creature it sees is
   /// told `PlayerDied` (a server choice: the client holds no creature rule). A player
   /// that wakes inside a ring is told to its creatures as `Approached`. Taken only
@@ -178,7 +180,7 @@ pub type Message {
   LifeChanged(unit: UnitAddress, alive: Bool)
   /// The visibility prerequisites that fail for the connection's player are now
   /// `hidden`, as its connection's end-of-step check found
-  /// (genesis_prime/shared/visibility `hidden`). A tell, sent only when the set
+  /// (genesis_prime/shared/quest/visibility `hidden`). A tell, sent only when the set
   /// changed. The map shows the player each unit whose prerequisite left the set
   /// and hides each unit whose prerequisite entered it, within the player's sight:
   /// a shown static object is `ObjectsSeen`, a hidden one `ObjectsUnseen`; a shown
@@ -189,7 +191,7 @@ pub type Message {
   /// to the one held changes nothing.
   VisibilityChanged(unit: UnitAddress, hidden: Set(PrerequisiteId))
   /// A player's use of the unit `unit_id` counted a unit new to an objective that counts
-  /// each unit once (genesis_prime/game/objective `ReleaseUnit`): the
+  /// each unit once (genesis_prime/character/quest/objective `ReleaseUnit`): the
   /// spawn of that unit, and each spawn standing at its x and z (`spawn.captives`),
   /// vanish for every player in the map and stand again after the release time
   /// (`GameNumbers.used_object_release_ms`): a creature under a new unit id, a
@@ -281,7 +283,7 @@ pub type Message {
 /// or a level no table holds.
 pub type NotJoined {
   /// No Novice set holds the character's class and faction
-  /// (genesis_prime/shared/loadout).
+  /// (genesis_prime/shared/item/loadout).
   NoLoadout(class_id: Int, faction_id: Int)
 }
 
@@ -291,7 +293,7 @@ pub type NotSummoned {
   /// The connection has no player in this run of the map (it left, or it never
   /// joined), so there is no place to stand the creature at.
   NoPlayerHere
-  /// The creature does not pass a spawn's checks (genesis_prime/shared/spawn
+  /// The creature does not pass a spawn's checks (genesis_prime/shared/creature/spawn
   /// `summoned`).
   CreatureRefused(refusal: spawn.SummonRefusal)
   /// The creature was made a run-only spawn and its start failed, as the creature
@@ -355,7 +357,7 @@ pub type Outgoing {
   /// player told it, news through the player's relation or a payload.
   Relayed(delivered: Delivered)
   /// A send to a creature, never to a connection: no player has seen it for the
-  /// idle stop, so it ends (genesis_prime/world_map/creature).
+  /// idle stop, so it ends (genesis_prime/unit/creature/creature).
   Retire
   /// A send to a creature: the ready player `member` entered the creature's ring at
   /// its place and move; or stood in it when it became ready or when the creature
@@ -399,7 +401,7 @@ pub type Notice {
   /// join, whether or not the viewer took the unit's snapshot of that generation. The
   /// connection finishes the unit's casts, writes its 0x355 if its client shows it, ends
   /// the sources the unit's sight ended, and remembers that generation as the last that
-  /// ended, so a late move of it is dropped (genesis_prime/shared/move_stamp).
+  /// ended, so a late move of it is dropped (genesis_prime/shared/unit/move_stamp).
   PlayerUnseen(unit_id: Int, generation: Generation)
   /// The unit `unit_id` has no owner any more, since its connection or its
   /// creature ended, which sends nothing as it ends. It goes to every player in
@@ -410,7 +412,7 @@ pub type Notice {
   /// The player sees these static objects now, each as its 0x262 under the unit
   /// id the map gave its spawn for the run, with the spawn's id, in spawn order:
   /// the connection writes each one its client does not show
-  /// (genesis_prime/shared/static_object).
+  /// (genesis_prime/shared/creature/static_object).
   ObjectsSeen(units: List(#(SpawnId, static_object.Created)))
   /// The player no longer sees the static objects of these unit ids: the
   /// connection writes a 0x355 for each one its client shows.

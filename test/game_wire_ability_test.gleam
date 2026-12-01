@@ -4,29 +4,29 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
+import bots/game_client
 import character_support
 import driven_time
-import bots/game_client
 import game_wire_support.{
   a_medic_of_a_level_at_the_marker_ring, destroyed_units,
   kills_the_target_at_slot_0, location_4_items, new_player_at_level,
   on_rows_without_paralytic_surges_recharge, read_settled, refusals, ring_slot,
   send_play, targets_in, the_target_at_slot_0, world_with_the_markers_creatures,
 }
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/message/ability_tier.{AbilityTier}
-import genesis_prime/message/ability_tiers
-import genesis_prime/message/float32
-import genesis_prime/message/item_added
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_position
-import genesis_prime/message/spell_started
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed
-import genesis_prime/message/unit_stat_level.{UnitStatLevel}
-import genesis_prime/table/id.{XpPerLevelId}
-import genesis_prime/table/xp_per_level
+import genesis_prime/data/message/ability_tier.{AbilityTier}
+import genesis_prime/data/message/ability_tiers
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_position
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed
+import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
+import genesis_prime/data/table/id.{XpPerLevelId}
+import genesis_prime/data/table/xp_per_level
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bool
 import gleam/list
 import gleam/option.{Some}

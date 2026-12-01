@@ -5,13 +5,13 @@
 //// design or the client, never this module.
 
 import fixture_tables
-import genesis_prime/message/float32
-import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/shared/class_resource.{
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/id.{ClassId}
+import genesis_prime/shared/spell/class_resource.{
   type Classes, type Resource, type Resources, Row,
 }
-import genesis_prime/shared/unit_properties.{type Properties}
-import genesis_prime/table/id.{ClassId}
+import genesis_prime/shared/unit/unit_properties.{type Properties}
 import gleam/list
 import gleam/result
 import properties_support

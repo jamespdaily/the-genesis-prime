@@ -34,18 +34,18 @@
 //// run to the end of its call (Podman has no client timeout), as the
 //// Overview's reads do.
 
-import tools/dashboard/container_log.{type Read, type Tracking}
-import tools/dashboard/follow.{type Followed, type Trouble, Followed}
-import tools/dashboard/log_lines.{type Lines, type Source}
-import tools/dashboard/read_poll.{type Poll}
-import tools/dashboard/script
-import tools/dashboard/subscribers
 import gleam/erlang/process.{type Name, type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/supervision
 import gleam/result
+import tools/dashboard/container_log.{type Read, type Tracking}
+import tools/dashboard/follow.{type Followed, type Trouble, Followed}
+import tools/dashboard/log_lines.{type Lines, type Source}
+import tools/dashboard/read_poll.{type Poll}
+import tools/dashboard/script
+import tools/dashboard/subscribers
 
 /// How often a follower reads while a page is subscribed: 2 s, a guess (a read
 /// of both calls takes 0.3 s, measured, and a line may show up to that much

@@ -1,4 +1,4 @@
-//// The STS login's rule (`genesis_prime/login/sts_connection`), run as the
+//// The STS login's rule (`genesis_prime/platform/login/sts_connection`), run as the
 //// pure function it is: inputs in, new state and effects out, with the
 //// client's side played by `scripted_client` and the library's RC4. Expected
 //// values come from these places.
@@ -25,23 +25,27 @@
 //// - The rule's doc comment, as approved on the login card: the asks, the
 ////   token kept at LoginFinish, the refusals and the out-of-order cases.
 
+import bots/login_client
+import bots/scripted_client.{type Exchange, type Reply}
 import connection_rule_support as support
-import genesis_prime/client_connection
-import genesis_prime/connection/exchange.{
+import genesis_prime/platform/client_connection
+import genesis_prime/platform/hand_off.{
+  AlreadyHeld, GameToken, Holder, Kept, Put,
+}
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/login/rc4
+import genesis_prime/platform/login/srp
+import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/login/sts_xml
+import genesis_prime/platform/socket/exchange.{
   AskHandOff, AskStore, FromHandOff, FromStore,
 } as _
-import genesis_prime/hand_off.{AlreadyHeld, GameToken, Holder, Kept, Put}
-import genesis_prime/login/guid
-import genesis_prime/login/rc4
-import genesis_prime/login/srp
-import genesis_prime/login/sts_connection
-import genesis_prime/login/sts_xml
-import genesis_prime/step.{
+import genesis_prime/platform/step/step.{
   type ConnectionEvent, type ConnectionStep, type Event, type Outcome,
   ConnectionId, Effects, EndedBeforeAnswer, LogError, LogWarning, NoAnswerInTime,
   NotRunning, StoppedWaiting,
 }
-import genesis_prime/store.{
+import genesis_prime/platform/store/store.{
   AccountFound, AccountId, FindAccount, ForLogin, Login, NoSuchAccount,
   Unavailable,
 }
@@ -53,11 +57,9 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
-import bots/login_client
 import login_settings_support
 import login_vectors as vector
 import owned_test
-import bots/scripted_client.{type Exchange, type Reply}
 
 /// The client's side of one connection beside the rule's state: its RC4
 /// streams once the proof has passed, and the next sequence number.

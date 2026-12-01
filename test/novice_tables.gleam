@@ -1,10 +1,10 @@
-//// The Novice sets the loadout equips (`genesis_prime/shared/loadout`): the twelve
+//// The Novice sets the loadout equips (`genesis_prime/shared/item/loadout`): the twelve
 //// CharacterCreation rows of the PreTutorial start, each with its items, and what
 //// each set wears.
 
 import fixture_tables
-import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/item2
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/item2
 import gleam/int
 import gleam/list
 

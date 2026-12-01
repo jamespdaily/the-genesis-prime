@@ -2,17 +2,17 @@
 //// record decoder and the functions that read the table from a load. The text
 //// is unformatted; the generator runs `gleam format` over what it writes.
 
-import genesis_prime/table/loader/tbl_file
-import tools/table_generator/column_sign.{type ColumnSign}
-import tools/table_generator/difference
-import tools/table_generator/naming
-import tools/table_generator/reference.{type Table}
+import genesis_prime/data/table/loader/tbl_file
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
+import tools/table_generator/column_sign.{type ColumnSign}
+import tools/table_generator/difference
+import tools/table_generator/naming
+import tools/table_generator/reference.{type Table}
 
 /// Why a table's module could not be written.
 pub type ModuleError {
@@ -139,7 +139,7 @@ fn readers(
   #(list.reverse(readers), list.reverse(unmatched))
 }
 
-/// The id type of a table, which `genesis_prime/table/id` holds.
+/// The id type of a table, which `genesis_prime/data/table/id` holds.
 fn id_type(table: Table) -> String {
   table.type_name <> "Id"
 }
@@ -204,7 +204,7 @@ fn header(file: String, table: String) -> String {
         <> " table: its row type, its schema and the decoder",
       "//// of its records. The layout is the client's (game_table.file, game_table.schema",
       "//// and game_table.column_type in the fact file); the table loads only when its",
-      "//// file's header equals `schema`. Rows keep plain `Int` ids; `get` and the readers give the typed ids of `genesis_prime/table/id`, whose doc says why.",
+      "//// file's header equals `schema`. Rows keep plain `Int` ids; `get` and the readers give the typed ids of `genesis_prime/data/table/id`, whose doc says why.",
       "",
     ],
     "\n",
@@ -225,9 +225,11 @@ fn imports(
     |> list.flat_map(fn(name) { ["type " <> name, name] })
   string.join(
     [
-      "import genesis_prime/table/id.{" <> string.join(id_items, ", ") <> "}",
-      "import genesis_prime/table/loader/store",
-      "import genesis_prime/table/loader/tbl_file",
+      "import genesis_prime/data/table/id.{"
+        <> string.join(id_items, ", ")
+        <> "}",
+      "import genesis_prime/data/table/loader/store",
+      "import genesis_prime/data/table/loader/tbl_file",
       ..case converts {
         True -> ["import gleam/result"]
         False -> []

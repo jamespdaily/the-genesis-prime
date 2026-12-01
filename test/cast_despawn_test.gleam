@@ -1,5 +1,5 @@
-//// The cast rule's despawns of creatures (`genesis_prime/game/cast`,
-//// `genesis_prime/game/cast/control` `despawns_told`). Expected values come from these places:
+//// The cast rule's despawns of creatures (`genesis_prime/unit/cast/cast`,
+//// `genesis_prime/unit/cast/control` `despawns_told`). Expected values come from these places:
 //// - `Spell4Effects.effectType.97`: a DespawnUnit row removes the unit its targetFlags name
 ////   after its delayTime; the client reads no row of the type, so what the server tells is
 ////   its own: the rows are 99864 (Spell4 43559, targetFlags 2, delay 0, the spell's only
@@ -16,13 +16,13 @@
 ////   lists; a despawn is not among them, and the client reads no row of the type.
 
 import cast_support as support
-import genesis_prime/game/cast/state.{type State} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/message/spell_go
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan.{type Spell, Always}
-import genesis_prime/shared/spend
-import genesis_prime/table/id.{Spell4EffectsId}
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/spell_plan.{type Spell, Always}
+import genesis_prime/shared/spell/spend
+import genesis_prime/unit/cast/state.{type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import gleam/dict
 import gleam/list
 import owned_test

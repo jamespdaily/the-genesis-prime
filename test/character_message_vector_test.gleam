@@ -14,50 +14,50 @@
 //// is 0x40900000, 5.5 is 0x40B00000, 0.25 is 0x3E800000 and -0.5 is
 //// 0xBF000000 (IEEE 754 binary32).
 
-import genesis_prime/message/bit_stream
-import genesis_prime/message/camp_countdown.{CampCountdown}
-import genesis_prime/message/camp_finished.{CampFinished}
-import genesis_prime/message/camp_request.{CampRequest}
-import genesis_prime/message/character_list.{CharacterList}
-import genesis_prime/message/character_list_entry.{CharacterListEntry}
-import genesis_prime/message/choose_realm.{ChooseRealm}
-import genesis_prime/message/client_control_echoed.{ClientControlEchoed}
-import genesis_prime/message/client_control_granted.{ClientControlGranted}
-import genesis_prime/message/create_character.{CreateCharacter}
-import genesis_prime/message/create_character_carrier
-import genesis_prime/message/create_character_result.{CreateCharacterResult}
-import genesis_prime/message/create_result
-import genesis_prime/message/delete_character.{DeleteCharacter}
-import genesis_prime/message/delete_character_result.{DeleteCharacterResult}
-import genesis_prime/message/delete_result
-import genesis_prime/message/disconnect_notice.{DisconnectNotice}
-import genesis_prime/message/disconnect_reason.{
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/camp_countdown.{CampCountdown}
+import genesis_prime/data/message/camp_finished.{CampFinished}
+import genesis_prime/data/message/camp_request.{CampRequest}
+import genesis_prime/data/message/character_list.{CharacterList}
+import genesis_prime/data/message/character_list_entry.{CharacterListEntry}
+import genesis_prime/data/message/choose_realm.{ChooseRealm}
+import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
+import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
+import genesis_prime/data/message/create_character.{CreateCharacter}
+import genesis_prime/data/message/create_character_carrier
+import genesis_prime/data/message/create_character_result.{CreateCharacterResult}
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/delete_character.{DeleteCharacter}
+import genesis_prime/data/message/delete_character_result.{DeleteCharacterResult}
+import genesis_prime/data/message/delete_result
+import genesis_prime/data/message/disconnect_notice.{DisconnectNotice}
+import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, AccountDisconnected, CriticalTransactionFailure,
   Inactivity, LoggedOutByGm, LostGatewayServer, LostUserServer, LostWorldServer,
   OutOfGameTime,
 }
-import genesis_prime/message/item_visual.{ItemVisual}
-import genesis_prime/message/leave_world.{LeaveWorld}
-import genesis_prime/message/max_character_level.{MaxCharacterLevel}
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/message/play_character_refused.{PlayCharacterRefused}
-import genesis_prime/message/play_refusal
-import genesis_prime/message/player_entered_world.{PlayerEnteredWorld}
-import genesis_prime/message/player_path.{PlayerPath}
-import genesis_prime/message/rename_character.{RenameCharacter}
-import genesis_prime/message/rename_character_result.{RenameCharacterResult}
-import genesis_prime/message/rename_result
-import genesis_prime/message/start_movement
-import genesis_prime/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/message/unit_create_player.{
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/leave_world.{LeaveWorld}
+import genesis_prime/data/message/max_character_level.{MaxCharacterLevel}
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/play_character_refused.{PlayCharacterRefused}
+import genesis_prime/data/message/play_refusal
+import genesis_prime/data/message/player_entered_world.{PlayerEnteredWorld}
+import genesis_prime/data/message/player_path.{PlayerPath}
+import genesis_prime/data/message/rename_character.{RenameCharacter}
+import genesis_prime/data/message/rename_character_result.{RenameCharacterResult}
+import genesis_prime/data/message/rename_result
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_create_player.{
   type UnitCreatePlayer, UnitCreatePlayer,
 }
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_destroyed.{UnitDestroyed}
-import genesis_prime/message/unit_is_player.{UnitIsPlayer}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/shared/unit_fields
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/unit_is_player.{UnitIsPlayer}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/shared/unit/unit_fields
 import gleam/int
 import gleam/list
 import message_support

@@ -134,9 +134,9 @@ const test_deadline_ms = 30_000
 
 /// A function (or constructor) of a module, as `module` and `name`.
 const sources_of_real_time = [
-  #("genesis_prime/service/shell", "real_time"),
-  #("genesis_prime/connection/script", "operating_system"),
-  #("genesis_prime/connection/script", "operating_system_timer"),
+  #("genesis_prime/platform/service/shell", "real_time"),
+  #("genesis_prime/platform/socket/script", "operating_system"),
+  #("genesis_prime/platform/socket/script", "operating_system_timer"),
   #("gleam/erlang/process", "send_after"),
   #("gleam/erlang/process", "sleep"),
   #("tools/dashboard/subscribers", "send_after"),
@@ -165,34 +165,39 @@ type Where {
 }
 
 const deadlines = [
-  Deadline("genesis_prime/server", "Settings", ["send_deadline_ms"], Anywhere),
-  Deadline("genesis_prime/server", "World", ["maps_call_ms"], Anywhere),
   Deadline(
-    "genesis_prime/readiness",
+    "genesis_prime/root/server",
+    "Settings",
+    ["send_deadline_ms"],
+    Anywhere,
+  ),
+  Deadline("genesis_prime/root/server", "World", ["maps_call_ms"], Anywhere),
+  Deadline(
+    "genesis_prime/platform/readiness",
     "Settings",
     ["within_ms", "attempt_ms"],
     Anywhere,
   ),
   Deadline(
-    "genesis_prime/login/sts_connection",
+    "genesis_prime/platform/login/sts_connection",
     "Settings",
     ["ask_deadline_ms"],
     WithAServedListener,
   ),
   Deadline(
-    "genesis_prime/login/auth_connection",
+    "genesis_prime/platform/login/auth_connection",
     "Settings",
     ["ask_deadline_ms"],
     WithAServedListener,
   ),
   Deadline(
-    "genesis_prime/game/connection/state",
+    "genesis_prime/connection/state",
     "Settings",
     ["ask_deadline_ms"],
     WithAServedListener,
   ),
   Deadline(
-    "genesis_prime/world_map/registry",
+    "genesis_prime/map/registry",
     "find_or_start",
     ["deadline_ms"],
     Anywhere,
@@ -386,7 +391,7 @@ fn node_imports(file: SourceFile) -> List(#(Int, String)) {
 fn short_deadlines(module: glance.Module) -> List(#(Int, String)) {
   let expressions = syntax.expressions(module)
   let serves =
-    syntax.references_to(module:, from: ["genesis_prime/server"], named: [
+    syntax.references_to(module:, from: ["genesis_prime/root/server"], named: [
       "Served",
     ])
     != []
@@ -570,7 +575,7 @@ pub fn genuine_real_time() -> List(Exception) {
     ),
     Exception(
       "test/readiness_test.gleam",
-      "checks the wait for the database, which counts the monotonic clock (genesis_prime/readiness)",
+      "checks the wait for the database, which counts the monotonic clock (genesis_prime/platform/readiness)",
     ),
     Exception(
       "test/readiness_support.gleam",

@@ -1,5 +1,5 @@
 //// The decode of a QuestObjective row's `type` and `data` into one kind
-//// (genesis_prime/game/objective_kind). Expected values and their sources:
+//// (genesis_prime/data/kind/objective_kind). Expected values and their sources:
 //// - What each type is and what its data names: the fact `QuestObjective.type.N`
 ////   for each N (type 13 has no record of its own; `0x1405517a0` and `0x140550c50`
 ////   name it with 10, 14 and 18); type 0 is the objective `0x140553790` always
@@ -13,19 +13,19 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/game/objective_kind.{
+import genesis_prime/data/kind/objective_kind.{
   type Kind, CastSpell, ChecklistActivate, ChecklistTalk, ChecklistUse,
   CollectItem, CollectVirtualItem, CraftItem, FinishQuest, GroupOf,
   KillByCluster, KillByDifficulty, KillCreature, KillGroup, OneCreature,
   Placeholder, ReachPlace, Scripted, ServerChecklist, TalkTo, Unconditional,
   UnitOfSoldier, UnitsOfGroup, Unread, UseCreature, UseGroup, VisitZone,
 }
-import genesis_prime/table/id.{
+import genesis_prime/data/table/id.{
   Creature2DifficultyId, Creature2Id, Item2Id, PathSoldierActivateId, Quest2Id,
   Spell4Id, TargetGroupId, TradeskillSchematic2Id, VirtualItemId, WorldZoneId,
 }
-import genesis_prime/table/path_soldier_activate
-import genesis_prime/table/quest_objective
+import genesis_prime/data/table/path_soldier_activate
+import genesis_prime/data/table/quest_objective
 import gleam/int
 import gleam/list
 import owned_test

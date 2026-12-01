@@ -13,13 +13,13 @@
 import character_tables
 import content_support
 import database_support
-import tools/import_world_data
-import genesis_prime/table/id.{WorldLocation2Id}
-import genesis_prime/table/world_location2
+import genesis_prime/data/table/id.{WorldLocation2Id}
+import genesis_prime/data/table/world_location2
 import gleam/float
 import gleam/list
 import gleam/string
 import owned_test
+import tools/import_world_data
 
 /// The x, y and z of each spawn of the source, in the order of the world
 /// database's row ids for the beasts and of the ids for the Daguns.

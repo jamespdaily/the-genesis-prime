@@ -11,7 +11,7 @@ import code_rule/planted
 import code_rule/rule_report
 import code_rule/source
 import genesis_prime
-import genesis_prime/migration.{Migration}
+import genesis_prime/platform/migration.{Migration}
 import gleam/string
 import owned_test
 import unitest

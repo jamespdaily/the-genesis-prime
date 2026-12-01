@@ -1,6 +1,6 @@
-//// A class's level-1 innate (`genesis_prime/shared/innate`): which spells a Class
+//// A class's level-1 innate (`genesis_prime/shared/spell/innate`): which spells a Class
 //// row holds and what refuses the load; and the client's switch 0x16F
-//// (`genesis_prime/game/innate_choice`). Expected values come from these places.
+//// (`genesis_prime/unit/player/innate_choice`). Expected values come from these places.
 //// - `Class.spell4IdInnateAbilityActive00` and `Class.spell4IdInnateAbilityPassive00`:
 ////   Warrior (1) 46867 with passive 44926, Engineer (2) 47866 with 45000, Esper
 ////   (3) 58586, Medic (4) 69450 and Spellslinger (7) 47273 with none, Stalker (5)
@@ -16,15 +16,15 @@
 ////   `opcode.0x16f` says it never sends the index it already holds.
 
 import client_tables
-import genesis_prime/game/innate_choice.{NotHeld}
-import genesis_prime/message/innate_index_chosen.{InnateIndexChosen}
-import genesis_prime/shared/innate.{
-  type Innate, Innate, InnateAlsoAnAbility, NoSpell, Passive, SlotZeroGated,
-}
-import genesis_prime/step.{LogDebug}
-import genesis_prime/table/id.{
+import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
+import genesis_prime/data/table/id.{
   type Spell4BaseId, type Spell4Id, Spell4BaseId, Spell4Id,
 }
+import genesis_prime/platform/step/step.{LogDebug}
+import genesis_prime/shared/spell/innate.{
+  type Innate, Innate, InnateAlsoAnAbility, NoSpell, Passive, SlotZeroGated,
+}
+import genesis_prime/unit/player/innate_choice.{NotHeld}
 import gleam/dict
 import gleam/int
 import gleam/list

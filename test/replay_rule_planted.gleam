@@ -4,7 +4,7 @@
 //// the replay rule is a recording of this one, and a replay shows whether a
 //// change of internal types makes a recording refuse to replay.
 
-import genesis_prime/step.{
+import genesis_prime/platform/step/step.{
   type ConnectionInput, type ConnectionRule, type ConnectionStep, Rule,
 }
 import replay_rule

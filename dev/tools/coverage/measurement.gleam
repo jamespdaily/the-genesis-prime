@@ -1,14 +1,14 @@
 //// An engine's declaration set against what the client's data requires.
 
-import tools/coverage/engine.{type EngineDeclaration}
-import tools/coverage/starting_ability.{type MissingRow}
-import tools/coverage/type_count
-import genesis_prime/table/loader/store
+import genesis_prime/data/table/loader/store
 import gleam/bool
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import tools/coverage/engine.{type EngineDeclaration}
+import tools/coverage/starting_ability.{type MissingRow}
+import tools/coverage/type_count
 
 /// Where one type stands in an engine.
 pub type Status {

@@ -1,4 +1,4 @@
-//// A development summon in the map's rule (`genesis_prime/world_map/map`
+//// A development summon in the map's rule (`genesis_prime/map/map`
 //// `Summon`): a creature of a Creature2 row starts at a player's place and facing
 //// as a run-only spawn, is seen and fights as any spawn, and never comes back.
 //// Expected values come from these places.
@@ -9,26 +9,26 @@
 ////   `spawn_id_is_positive`); the asker is answered `Summoned` with the unit id
 ////   once the start's outcome is known, and `NotSummoned` otherwise; a creature
 ////   that ends is dropped with no restart timer.
-//// - The service shell's contract (`genesis_prime/service/shell` `take`): a
+//// - The service shell's contract (`genesis_prime/platform/service/shell` `take`): a
 ////   creature that did not start is the rule's next input after the step's
 ////   effects, before any timer's firing, so a timer the step started is the first
 ////   input that says the start had no failure.
 //// - The Virtual Defense Dagun (Creature2 73465) is hostile to the Dominion, whose
 ////   faction is the tests' players' (`Creature2.73465`, `0x1403ad540`), and the
 ////   aggro range is 10 units (migration 0010). Sight is 1024 units
-////   (`genesis_prime/shared/sight`).
+////   (`genesis_prime/shared/unit/sight`).
 //// - The world's unit ids start at 1 and each player and creature takes the next.
 
 import connection_rule_support as support
 import fixture_tables
-import genesis_prime/game/start_place.{type Place, Facing}
+import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place.{type Place, Facing}
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/spawn
-import genesis_prime/step.{CallerId, WatchId}
-import genesis_prime/table/id.{Creature2Id}
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/spawn_source.{RunOnly, Summoned}
+import genesis_prime/platform/address/spawn_source.{RunOnly, Summoned}
+import genesis_prime/platform/step/step.{CallerId, WatchId}
+import genesis_prime/shared/creature/spawn
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}

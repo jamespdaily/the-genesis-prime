@@ -42,6 +42,13 @@
 //// that also cut the head of the cursor's own second shows that second's lines
 //// the cut took as already shown.
 
+import gleam/bit_array
+import gleam/bool
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/string
 import tools/dashboard/follow.{
   type Trouble, NotThere, PodmanUnreachable, Unreadable,
 }
@@ -53,13 +60,6 @@ import tools/dashboard/script.{
   type Failure, type Finished, DeadlineReached, Finished, NotExecutable,
   NotFound, NotStarted,
 }
-import gleam/bit_array
-import gleam/bool
-import gleam/int
-import gleam/list
-import gleam/option.{type Option, None, Some}
-import gleam/result
-import gleam/string
 
 /// The server's container, as `lib.sh` names it (`server_container`).
 pub const server_container = "genesis-play"

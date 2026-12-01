@@ -31,25 +31,25 @@
 //// are idle.
 
 import bots/game_client
-import tools/add_account
-import genesis_prime/connection/frame.{type Frame}
-import load/load_sample
-import load/load_sight.{type Sight}
-import genesis_prime/message/create_character.{CreateCharacter}
-import genesis_prime/message/create_character_result
-import genesis_prime/message/create_result
-import genesis_prime/message/game_server_handoff
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/step/runtime
+import bots/login_client.{type Ports}
+import bots/socket_read
+import genesis_prime/data/message/create_character.{CreateCharacter}
+import genesis_prime/data/message/create_character_result
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/game_server_handoff
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/runtime
 import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
-import bots/login_client.{type Ports}
+import load/load_sample
+import load/load_sight.{type Sight}
 import mug
 import pog
-import bots/socket_read
+import tools/add_account
 
 /// A player's account: its login name, the one password every account has, the
 /// number its SRP secret is made from, and the name of the character it
@@ -418,7 +418,7 @@ pub fn create_character(
 /// character that holds the Novice set of a level-1 class: 11 items
 /// (`game_client.world_entry_ids`), and, on a server that holds the tutorial's
 /// quests, the 0x35C that begins the tutorial's first quest right after the quest
-/// log's 0x35F (`genesis_prime/game/quest`).
+/// log's 0x35F (`genesis_prime/character/quest/quest`).
 fn enter_world(
   game game: game_client.Game,
   character_id character_id: Int,

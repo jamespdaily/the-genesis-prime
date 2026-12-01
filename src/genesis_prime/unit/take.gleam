@@ -31,41 +31,41 @@
 ////   before its revision is read.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/camp
-import genesis_prime/game/connection/casting as connection_casting
-import genesis_prime/game/connection/copy as connection_copy
-import genesis_prime/game/connection/dash as connection_dash
-import genesis_prime/game/connection/departures as connection_departures
-import genesis_prime/game/connection/forward
-import genesis_prime/game/connection/leave as connection_leave
-import genesis_prime/game/connection/level_up as connection_level_up
-import genesis_prime/game/connection/life as connection_life
-import genesis_prime/game/connection/movement as connection_movement
-import genesis_prime/game/connection/projector as connection_projector
-import genesis_prime/game/connection/report as connection_report
-import genesis_prime/game/connection/unit_sent
-import genesis_prime/game/connection/unit_timer
-import genesis_prime/game/connection/visibility_check
-import genesis_prime/game/innate_choice
-import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/shared/after_save
-import genesis_prime/shared/character_address.{type CharacterAddress}
-import genesis_prime/shared/copy
-import genesis_prime/shared/departures
-import genesis_prime/shared/gear
-import genesis_prime/step.{type Now, LogDebug}
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type Now, LogDebug}
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/player/after_save
+import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/player/departures
+import genesis_prime/shared/unit/copy
 import genesis_prime/unit/entry
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/life/life as connection_life
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/dash_step
+import genesis_prime/unit/movement/departures as connection_departures
+import genesis_prime/unit/movement/movement_step
+import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/camp
+import genesis_prime/unit/player/copy as connection_copy
+import genesis_prime/unit/player/forward
+import genesis_prime/unit/player/innate_choice
+import genesis_prime/unit/player/leave as connection_leave
+import genesis_prime/unit/player/report as connection_report
 import genesis_prime/unit/rules.{type UnitRules}
+import genesis_prime/unit/sight/unit_sent
+import genesis_prime/unit/sight/visibility_check
+import genesis_prime/unit/spell/casting as connection_casting
+import genesis_prime/unit/spell/level_up_step
 import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_timer
 import gleam/bool
 import gleam/list
 import gleam/option.{None, Some}
@@ -374,7 +374,7 @@ fn placed(
   let #(stopped, stop) =
     connection_casting.stopped_by_placement(entered: state, rules:, now:)
   let #(unit, moved) =
-    connection_projector.placed_at(entered: stopped, rules:, now:, place:)
+    projector_step.placed_at(entered: stopped, rules:, now:, place:)
   #(unit, list.append(stop, moved))
 }
 
@@ -391,7 +391,7 @@ fn intended(
       // `TerrainReady` makes no character step that asks: none makes a `RunCommand` (only
       // `chat.take` does) and no objective rule asks on them.
       let #(moved, outs) =
-        connection_movement.take(entered: state, rules:, now:, movement:)
+        movement_step.take(entered: state, rules:, now:, movement:)
       let #(raised, procs) =
         connection_casting.moved(
           entered: moved,
@@ -426,7 +426,7 @@ fn intended(
     intent_unit.ResurrectionChosen(choice:) ->
       connection_life.life_message(entered: state, rules:, now:, chosen: choice)
     intent_unit.LevelReplayed(asked:) ->
-      connection_level_up.take_message(entered: state, rules:, now:, asked:)
+      level_up_step.take_message(entered: state, rules:, now:, asked:)
     intent_unit.InnateChosen(chosen:) ->
       case innate_choice.take(innate: state.loadout.innate, chosen:) {
         Ok(effects) -> #(
@@ -441,7 +441,7 @@ fn intended(
         ])
       }
     intent_unit.Dashing(kind:, direction:) ->
-      connection_dash.take_message(entered: state, rules:, kind:, direction:)
+      dash_step.take_message(entered: state, rules:, kind:, direction:)
   }
 }
 

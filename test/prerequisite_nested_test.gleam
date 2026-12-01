@@ -1,4 +1,4 @@
-//// Prerequisite type 11, a nested prerequisite (`genesis_prime/shared/prerequisite`).
+//// Prerequisite type 11, a nested prerequisite (`genesis_prime/shared/quest/prerequisite`).
 //// Rows are held in memory; the two rows the cast conditions reach are loaded from
 //// the client's tables where the client is present. Expected values come from these
 //// places:
@@ -22,11 +22,11 @@
 ////   39321 12939 29484 20117`): 39321 nests 12939, 29484 nests 20117.
 
 import client_tables
-import genesis_prime/shared/prerequisite.{
+import genesis_prime/data/table/id.{PrerequisiteId}
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/shared/quest/prerequisite.{
   type Subject, Fails, NotRead, Passes, PrerequisiteCycle, Subject,
 }
-import genesis_prime/table/id.{PrerequisiteId}
-import genesis_prime/table/prerequisite as prerequisite_table
 import gleam/int
 import gleam/list
 import gleam/option.{Some}

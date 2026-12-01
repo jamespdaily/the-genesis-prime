@@ -1,7 +1,7 @@
 //// The unit's entry into a world (the Design of #1483, 4.6 "Entry in time"): the unit starts
 //// from the character's `UnitStart` and the map's answer, and `begin` writes the burst the
 //// client orders, with the character's block between its first and last frames. The character
-//// builds the block and everything it keeps (genesis_prime/game/world_entry `joined`); nothing
+//// builds the block and everything it keeps (genesis_prime/character/world_entry `joined`); nothing
 //// here reads the session.
 ////
 //// ```
@@ -14,7 +14,7 @@
 //// ```
 ////
 //// - **The order** is the client's (0x1403b5ad0, 0x14057a630, 0x1403c74d0; the header of
-////   genesis_prime/game/world_entry): 0xAD first, 0x262 before 0x19B, the block after 0x19B,
+////   genesis_prime/character/world_entry): 0xAD first, 0x262 before 0x19B, the block after 0x19B,
 ////   0x636, 0xF1 and 0x61 after the block. The held writes follow the burst and the character's
 ////   frames of the entry (the chat burst), as they did when the map's news reached a player
 ////   inline: the client has a player only after the burst, and whether the map's notice or `Begin`
@@ -39,31 +39,31 @@
 ////   (vector.opcode.0x636.body); a player that enters dead is given control of its ghost by its
 ////   life's outs instead (`player_life.entering`).
 
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/connection/life_effect as connection_life_effect
-import genesis_prime/game/copies
-import genesis_prime/game/movement
-import genesis_prime/game/player_life
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/message/bit_stream
-import genesis_prime/message/enter_world.{EnterWorld}
-import genesis_prime/message/float32
-import genesis_prime/message/movement_send_interval.{MovementSendInterval}
-import genesis_prime/message/player_entered_world.{PlayerEnteredWorld}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/message/unit_is_player.{UnitIsPlayer}
-import genesis_prime/shared/character_address.{type CharacterAddress}
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/copy
-import genesis_prime/shared/gear
-import genesis_prime/shared/look
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_frame
-import genesis_prime/shared/unit_properties
-import genesis_prime/step.{type Now, LogDebug}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/enter_world.{EnterWorld}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/movement_send_interval.{MovementSendInterval}
+import genesis_prime/data/message/player_entered_world.{PlayerEnteredWorld}
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_is_player.{UnitIsPlayer}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{type Now, LogDebug}
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/item/look
+import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/unit/copy
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_frame
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/life/life_effect as connection_life_effect
+import genesis_prime/unit/life/player_life
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/copies
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/start.{type Placement, type UnitStart}

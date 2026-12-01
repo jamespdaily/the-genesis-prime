@@ -1,4 +1,4 @@
-//// The cast rule (`genesis_prime/game/cast`) for the level-up fanfare: a tier of the Level Up
+//// The cast rule (`genesis_prime/unit/cast/cast`) for the level-up fanfare: a tier of the Level Up
 //// spell the client's 0x07A5 asks for, on a clock the test drives. Expected values come from
 //// these places:
 //// - `opcode.0x7ff`, `opcode.0x7f4` and `opcode.0x7fe`: the start names the Spell4 as spell and
@@ -16,14 +16,14 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state.{type Effect, type State} as cast_state
-import genesis_prime/game/level_up
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_info.{SpellEffectInfo}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/shared/spell_plan.{type Spell}
-import genesis_prime/shared/unit_news.{CastFinished, CastStarted, CastWent}
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/shared/spell/spell_plan.{type Spell}
+import genesis_prime/shared/unit/unit_news.{CastFinished, CastStarted, CastWent}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
+import genesis_prime/unit/spell/level_up
 import gleam/dict
 import gleam/int
 import gleam/list

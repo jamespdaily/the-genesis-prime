@@ -1,9 +1,9 @@
-//// What a connection takes from its script (genesis_prime/connection/script):
+//// What a connection takes from its script (genesis_prime/platform/socket/script):
 //// the seed, the time of each input and the timers, and, under a replay, the
 //// byte count of the next recorded read. Expected values come from these
 //// places.
-//// - The shell's contract in the doc comments of `genesis_prime/connection/shell`
-////   and `genesis_prime/connection/script`: the seed of `Accepted` and the
+//// - The shell's contract in the doc comments of `genesis_prime/platform/socket/shell`
+////   and `genesis_prime/platform/socket/script`: the seed of `Accepted` and the
 ////   time of each input are the script's, a timer starts through the script's
 ////   scheduler, and a script whose `next_read` gives a byte count has the shell
 ////   hold what the socket delivers, taking no other input, until it holds that
@@ -20,21 +20,22 @@
 //// never reaches.
 
 import ask_support
+import bots/socket_read
 import driven_time
 import event_wait
-import genesis_prime/connection/registry
-import genesis_prime/connection/script.{
-  type Elapsed, type Scripts, Elapsed, Issued, Script,
-}
-import genesis_prime/seed
-import genesis_prime/step.{
-  type Address, type Now, type TimerId, ConnectionId, Now, Sessions, TimerId,
-}
-import genesis_prime/step/runtime
-import genesis_prime/step/watch
-import genesis_prime/wire_recording.{
+import genesis_prime/platform/recording/wire_recording.{
   Accepted, PeerClosed, Read, Recording, Server, Took, Wrote,
 }
+import genesis_prime/platform/seed
+import genesis_prime/platform/socket/registry
+import genesis_prime/platform/socket/script.{
+  type Elapsed, type Scripts, Elapsed, Issued, Script,
+}
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{
+  type Address, type Now, type TimerId, ConnectionId, Now, Sessions, TimerId,
+}
+import genesis_prime/platform/step/watch
 import gleam/bit_array
 import gleam/erlang/atom
 import gleam/erlang/process.{type Pid, type Subject}
@@ -46,12 +47,11 @@ import gleam/result
 import mailbox_support
 import map_support
 import mug
-import tools/open_wait
 import owned_test
 import recording_support
 import script_rule
 import signalling_rule
-import bots/socket_read
+import tools/open_wait
 
 // ---- the server's own script ----
 

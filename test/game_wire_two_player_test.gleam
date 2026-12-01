@@ -4,14 +4,14 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
-import driven_time
 import bots/game_client
+import driven_time
 import game_wire_support.{
   TwoEntered, send_play, two_players_enter_one_map, unit_of,
 }
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/message/unit_destroyed
-import genesis_prime/message/unit_movement
+import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/message/unit_movement
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict
 import gleam/list
 import gleam/result

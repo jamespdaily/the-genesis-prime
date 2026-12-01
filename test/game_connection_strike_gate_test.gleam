@@ -1,5 +1,5 @@
 //// A go's strike behind a target apply prerequisite on the game connection
-//// (`genesis_prime/game/connection/casting` `strike_begins`), on the client's rows kept in
+//// (`genesis_prime/unit/spell/casting` `strike_begins`), on the client's rows kept in
 //// the fixture. Expected values come from these places:
 //// - `Spell4Effects.prerequisiteIdTargetApply`: a damage row lands only on the units that
 ////   pass its gate, so the strike told to a creature carries the rows it passes and no
@@ -16,7 +16,7 @@
 
 import fixture_tables
 import game_connection_support as support
-import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/connection/state.{Settings}
 import gleam/int
 import gleam/list
 import gleam/option

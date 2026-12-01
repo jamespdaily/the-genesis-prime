@@ -26,15 +26,15 @@ import unitest
 fn planted_lines(body: List(String)) -> List(String) {
   list.flatten([
     [
-      "import genesis_prime/connection/script",
+      "import genesis_prime/platform/socket/script",
       "import tools/dashboard/subscribers",
-      "import genesis_prime/game/connection/state as connection_state",
-      "import genesis_prime/login/auth_connection",
-      "import genesis_prime/login/sts_connection",
-      "import genesis_prime/readiness",
-      "import genesis_prime/server",
-      "import genesis_prime/service/shell as service_shell",
-      "import genesis_prime/world_map/registry as world_map_registry",
+      "import genesis_prime/connection/state as connection_state",
+      "import genesis_prime/platform/login/auth_connection",
+      "import genesis_prime/platform/login/sts_connection",
+      "import genesis_prime/platform/readiness",
+      "import genesis_prime/root/server",
+      "import genesis_prime/platform/service/shell as service_shell",
+      "import genesis_prime/map/registry as world_map_registry",
       "import gleam/erlang/process",
       "import other",
       "import bots/socket_read",
@@ -168,7 +168,7 @@ fn a_reference_to_the_operating_system_script_in_a_test_file_is_a_breach_cases()
   let files = [
     #(
       [
-        "import genesis_prime/connection/script as os_script",
+        "import genesis_prime/platform/socket/script as os_script",
         "",
         "pub fn planted() {",
         "  os_script.operating_system",
@@ -179,7 +179,7 @@ fn a_reference_to_the_operating_system_script_in_a_test_file_is_a_breach_cases()
     ),
     #(
       [
-        "import genesis_prime/connection/script.{operating_system}",
+        "import genesis_prime/platform/socket/script.{operating_system}",
         "",
         "pub fn planted() {",
         "  operating_system",
@@ -190,7 +190,7 @@ fn a_reference_to_the_operating_system_script_in_a_test_file_is_a_breach_cases()
     ),
     #(
       [
-        "import genesis_prime/connection/script.{operating_system as os}",
+        "import genesis_prime/platform/socket/script.{operating_system as os}",
         "",
         "pub fn planted() {",
         "  os",
@@ -298,7 +298,7 @@ fn a_helper_in_a_support_module_cases() -> List(Case) {
   // A support module holds no test, so the rule reads every file under `test/`.
   let file =
     planted.file("test/planted_support.gleam", [
-      "import genesis_prime/connection/script",
+      "import genesis_prime/platform/socket/script",
       "",
       "pub fn scripts() {",
       "  script.operating_system",

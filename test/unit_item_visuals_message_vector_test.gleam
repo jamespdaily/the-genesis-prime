@@ -9,8 +9,10 @@
 //// weapon slot 20 with display 3409, colour set 5 and dye 0x12345, which starts at bit
 //// 68 of the stream, so it does not begin on a byte.
 
-import genesis_prime/message/item_visual.{ItemVisual}
-import genesis_prime/message/unit_item_visuals_changed.{UnitItemVisualsChanged}
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/unit_item_visuals_changed.{
+  UnitItemVisualsChanged,
+}
 import message_support
 import owned_test
 

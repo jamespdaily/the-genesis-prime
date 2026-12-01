@@ -1,4 +1,4 @@
-//// The camp's rule (`genesis_prime/game/camp`), run as the pure function it is.
+//// The camp's rule (`genesis_prime/unit/player/camp`), run as the pure function it is.
 //// Expected values come from these places.
 //// - The client's camp messages: 0xBF with the bit 1 starts a camp and is
 ////   answered with 0x92, a second one while the client has not had its first
@@ -10,7 +10,7 @@
 ////   camp the server started with 0x92 runs (opcode.0xc0).
 //// - The module's doc comment: the server never cancels a camp itself.
 
-import genesis_prime/game/camp.{
+import genesis_prime/unit/player/camp.{
   Answer, Cancelled, Finished, FinishedWithNoCamp, Ignored,
 }
 import gleam/list

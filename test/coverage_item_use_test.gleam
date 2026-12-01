@@ -9,15 +9,15 @@
 ////   each item.
 
 import client_tables
-import tools/coverage/item_use
-import genesis_prime/table/id
-import genesis_prime/table/item2
-import genesis_prime/table/item_special
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects
+import genesis_prime/data/table/id
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/item_special
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
 import gleam/list
 import gleam/set
 import owned_test
+import tools/coverage/item_use
 import unitest
 
 pub fn every_item_row_with_a_spell_is_counted_once_and_no_fewer_are_played_than_hold_an_activate_row_test() -> Nil {

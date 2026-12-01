@@ -45,14 +45,14 @@
 //// The chunks a read was cut into never change the entries; the module's
 //// property tests hold that.
 
-import tools/dashboard/otp_report.{type Report}
-import tools/dashboard/redaction
 import gleam/bit_array
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import tools/dashboard/otp_report.{type Report}
+import tools/dashboard/redaction
 
 /// How long a line may be, in bytes, before it is shown cut: a guess, seven
 /// times the longest line in either real log.

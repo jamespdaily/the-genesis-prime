@@ -35,22 +35,22 @@
 ////   stated and never reached; a unit has `shutdown_ms` to give its last report once the
 ////   supervisor stops it (`unit/process`, input `Stopping`).
 //// - **The run's pid** is the process that asks for the unit, the map's: the unit watches its
-////   map by it, as a creature does, so its start never asks Maps (genesis_prime/world_map/registry).
+////   map by it, as a creature does, so its start never asks Maps (genesis_prime/map/registry).
 //// - **A start that fails** gives the map's shell the reason, as the supervisor reported it,
 ////   and the map removes the player it placed. A supervisor that is not running is a failed
 ////   start.
 
-import genesis_prime/connection/script.{type Players, type Script}
-import genesis_prime/service.{type Reach}
-import genesis_prime/service/shell.{type ServiceTime} as service_shell
-import genesis_prime/step.{type Now}
+import genesis_prime/platform/recording/wire_recording
+import genesis_prime/platform/service/service.{type Reach}
+import genesis_prime/platform/service/shell.{type ServiceTime} as service_shell
+import genesis_prime/platform/socket/script.{type Players, type Script}
+import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/unit/entry
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/process as unit_process
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
 import genesis_prime/unit/rules.{type UnitRules}
 import genesis_prime/unit/start.{type UnitLaunch}
-import genesis_prime/wire_recording
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/int
 import gleam/option.{Some}

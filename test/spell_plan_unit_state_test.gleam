@@ -1,5 +1,5 @@
-//// The unit states of the plan (`genesis_prime/shared/spell_plan` `UnitState`,
-//// `genesis_prime/shared/effect_kind`). Expected values come from these places:
+//// The unit states of the plan (`genesis_prime/shared/spell/spell_plan` `UnitState`,
+//// `genesis_prime/shared/spell/effect_kind`). Expected values come from these places:
 //// - `Spell4Effects.effectType.15`: the columns of the client's rows (`table_rows --
 ////   Spell4Effects effectType=15`): 64365 (Spell4 32683 "Stun/Immune - 8 seconds", state 6,
 ////   targetFlags 2, durationTime 8500, phaseFlags 1), 204411 (Spell4 48565, state 6,
@@ -17,15 +17,15 @@
 ////   creature's own combat state, which each struck creature checks.
 
 import fixture_tables
-import genesis_prime/shared/activate.{Planned}
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_plan.{Always}
-import genesis_prime/shared/spend
-import genesis_prime/shared/unit_state
-import genesis_prime/table/id.{PrerequisiteId, Spell4EffectsId}
-import genesis_prime/table/spell4_effects
+import genesis_prime/data/table/id.{PrerequisiteId, Spell4EffectsId}
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/activate.{Planned}
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan.{Always}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/unit_state
 import gleam/list
 import gleam/option.{None}
 import gleam/string

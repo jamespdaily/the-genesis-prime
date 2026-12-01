@@ -1,5 +1,5 @@
 //// The creatures and static objects a player's use takes out of the world for a
-//// while (`genesis_prime/world_map/map`, `Released`), run as the pure rule it is:
+//// while (`genesis_prime/map/map`, `Released`), run as the pure rule it is:
 //// inputs in, new state and effects out, the clock driven through the inputs'
 //// times. Expected values come from these places.
 //// - The client's tables: QuestObjective 9659 is a type 12 objective (a use of the
@@ -27,16 +27,18 @@
 ////   (`creature_life_test`, `on_retire`).
 
 import connection_rule_support as support
-import genesis_prime/game/start_place.{type Place}
+import genesis_prime/data/table/id.{Creature2Id, PrerequisiteId}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
-import genesis_prime/shared/static_object.{type StaticObject, StaticObject}
-import genesis_prime/step.{
+import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEvent, ServiceTimerFired, WatchEnded,
 }
-import genesis_prime/table/id.{Creature2Id, PrerequisiteId}
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/creature/static_object.{
+  type StaticObject, StaticObject,
+}
 import gleam/dict
 import gleam/int
 import gleam/list

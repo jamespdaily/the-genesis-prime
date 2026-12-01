@@ -1,12 +1,12 @@
 //// The rule that compares a database's recorded migrations with the files
-//// (`genesis_prime/migration`). Expected values come from these places.
+//// (`genesis_prime/platform/migration`). Expected values come from these places.
 //// - The card's cases: a file the database never ran, a recorded file whose
 ////   hash differs from its file's (an applied migration edited after it ran),
 ////   a recorded name with no file, a database with no record and one whose
 ////   record cannot be read, each a
 ////   reason to refuse to start, named by the migration.
 
-import genesis_prime/migration.{
+import genesis_prime/platform/migration.{
   type Migration, DatabasePredatesRecords, Edited, Migration, NoFile, NoRecord,
   NotApplied, RecordUnreadable, Recorded, Unreadable,
 }

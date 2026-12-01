@@ -1,6 +1,6 @@
 //// The cast rule's Proxies behind a target apply prerequisite of type 108: Impale's four,
 //// each started on a struck unit only when the caster stands in the arc behind it
-//// (`genesis_prime/game/cast` `children`, `proxy_gates`). The spells are planted by hand
+//// (`genesis_prime/unit/cast/cast` `children`, `proxy_gates`). The spells are planted by hand
 //// from the client's rows (`table_rows -- Spell4Effects 83818 83819 85673 85682`, `--
 //// Prerequisite 38585 38587 5734 5735`, `-- PositionalRequirement 53`), on a clock the test
 //// drives. Expected values come from these places:
@@ -20,19 +20,19 @@
 
 import cast_support as support
 import character_tables
-import genesis_prime/game/cast/gate as cast_gate
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/game/start_place
-import genesis_prime/shared/area.{type Pose}
-import genesis_prime/shared/lasting
-import genesis_prime/shared/lasts
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/data/table/id.{PrerequisiteId, Spell4EffectsId}
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/step/step.{LogDebug}
+import genesis_prime/shared/combat/area.{type Pose}
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{
   type Plans, type Spell, GatedOnCasterAndTarget, Proxy, Spell,
 }
-import genesis_prime/shared/spend
-import genesis_prime/step.{LogDebug}
-import genesis_prime/table/id.{PrerequisiteId, Spell4EffectsId}
+import genesis_prime/shared/spell/spend
+import genesis_prime/unit/cast/gate as cast_gate
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/dict
 import gleam/int
 import gleam/list

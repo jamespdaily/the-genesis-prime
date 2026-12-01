@@ -5,8 +5,8 @@
 //// patterns, a `==`, `!=`, `<`, `<=`, `>` or `>=` of that field with an
 //// integer or a constant, and a `list.contains` of that field in a list of
 //// numbers are reported at their line; a tagged type, two type fields compared
-//// with each other, and the modules that read the table (`table/`) and the
-//// wire (`message/`) are not. Every case is planted in a made-up file; the
+//// with each other, and the modules that read the table (`data/table/`) and the
+//// wire (`data/message/`) are not. Every case is planted in a made-up file; the
 //// last tests read the source tree.
 
 import code_rule/planted
@@ -17,7 +17,7 @@ import gleam/list
 import owned_test
 import unitest
 
-const game_path = "src/genesis_prime/game/planted.gleam"
+const game_path = "src/genesis_prime/unit/planted.gleam"
 
 fn breach_lines(source_lines: List(String)) -> List(Int) {
   let file = planted.file(game_path, source_lines)
@@ -57,7 +57,7 @@ pub fn a_comparison_of_a_rows_type_field_with_an_integer_or_constant_is_a_breach
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let lines = [
-    "import genesis_prime/game/quest_log",
+    "import genesis_prime/character/quest/quest_log",
     "",
     "pub fn is_group(row: Row) -> Bool {",
     "  row.type_ == 8",
@@ -138,8 +138,8 @@ pub fn a_name_from_an_imported_module_is_a_constant_not_a_field_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let lines = [
-    "import genesis_prime/game/currency",
-    "import genesis_prime/game/objective",
+    "import genesis_prime/character/item/currency",
+    "import genesis_prime/character/quest/objective",
     "",
     "pub fn paid(price: Price) -> Bool {",
     "  price.currency_type_id != currency.credits_type",
@@ -218,8 +218,8 @@ pub fn the_module_that_decodes_a_table_may_read_its_type_field_test() -> Nil {
     "}",
   ]
   let decoders = [
-    "src/genesis_prime/table/quest_objective.gleam",
-    "src/genesis_prime/message/quest_objective.gleam",
+    "src/genesis_prime/data/table/quest_objective.gleam",
+    "src/genesis_prime/data/message/quest_objective.gleam",
   ]
   list.each(decoders, fn(path) {
     let file = planted.file(path, lines)
@@ -292,7 +292,7 @@ pub fn a_type_field_looked_up_in_a_list_of_numbers_is_a_breach_test() -> Nil {
   use <- unitest.tag("code_rule")
   let lines = [
     "import gleam/list",
-    "import genesis_prime/game/currency",
+    "import genesis_prime/character/item/currency",
     "",
     "pub fn listed(row: Row) -> Bool {",
     "  list.contains([14, 18, 28], row.type_)",

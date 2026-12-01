@@ -11,14 +11,12 @@
 
 import ask_support
 import event_wait
-import genesis_prime/connection/script
-import genesis_prime/step.{type Now}
-import genesis_prime/step/runtime
-import genesis_prime/wire_recording.{
+import genesis_prime/platform/recording/wire_recording.{
   Accepted, Client, PeerClosed, Read, TimerFired, WatchEnded, Woken,
 }
-import tools/wire_replay
-import tools/wire_replay/table as replay_table
+import genesis_prime/platform/socket/script
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{type Now}
 import gleam/dict
 import gleam/erlang/atom
 import gleam/erlang/process.{type Subject}
@@ -26,10 +24,12 @@ import gleam/erlang/reference
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import tools/open_wait
 import owned_test
 import recording_support
 import replay_rule
+import tools/open_wait
+import tools/wire_replay
+import tools/wire_replay/table as replay_table
 import wire_replay_support as support
 
 /// How long a wait that must end with nothing lasts, in milliseconds: the table

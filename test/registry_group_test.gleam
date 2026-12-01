@@ -1,5 +1,5 @@
 //// The registry's groups of a character's name and of a zone channel
-//// (genesis_prime/connection/registry), proven with plain processes that join
+//// (genesis_prime/platform/socket/registry), proven with plain processes that join
 //// and leave on a message. Expected values come from the module's doc comment
 //// and from OTP's `pg`: a process that ends leaves its groups by itself, and
 //// `pg:join` of a group the process is in adds it again unless the registry
@@ -7,14 +7,14 @@
 //// same process arriving without it: a sender's messages arrive in order.
 
 import event_wait
-import genesis_prime/connection/registry.{type Registry}
-import genesis_prime/step
-import genesis_prime/world_map/map_id.{MapId}
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/socket/registry.{type Registry}
+import genesis_prime/platform/step/step
 import gleam/erlang/process.{type Subject}
 import gleam/list
-import tools/open_wait
 import owned_test
 import registry_support
+import tools/open_wait
 
 /// What a member process is told to do, or was delivered.
 type Command {

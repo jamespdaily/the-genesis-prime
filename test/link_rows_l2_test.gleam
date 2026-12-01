@@ -33,42 +33,44 @@
 ////   length cut short, a length longer than the bytes or a byte after the frame is one the client
 ////   never writes (`opcode.0x38c`, 0x14007e180).
 //// - A unit's watch (`WatchId(2)`) ends only while the connection holds a player in the world;
-////   an id the link did not open is a bug (`genesis_prime/game/link`).
+////   an id the link did not open is a bug (`genesis_prime/link/link`).
 
+import bots/game_client
 import character_rule_driver_support as driver
 import character_tables
 import connection_rule_support as support
 import facts_support
 import fixture_tables
-import bots/game_client
 import game_connection_support as connection_support
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{type Out, StartsQuestResetTimer}
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character_ask
-import genesis_prime/game/character_rule.{type Out, StartsQuestResetTimer}
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/link as game_link
-import genesis_prime/game/start_place
-import genesis_prime/game/world_entry
+import genesis_prime/character/world_entry
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/enter_world.{EnterWorld}
+import genesis_prime/data/message/experience_gained
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_send_interval.{MovementSendInterval}
+import genesis_prime/data/message/player_entered_world
+import genesis_prime/data/message/player_path.{PlayerPath}
+import genesis_prime/data/message/quest_periodic_reset.{QuestPeriodicReset}
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/unit_is_player.{UnitIsPlayer}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/data/world/start_place
+import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
-import genesis_prime/message/client_control_granted.{ClientControlGranted}
-import genesis_prime/message/client_message
-import genesis_prime/message/enter_world.{EnterWorld}
-import genesis_prime/message/experience_gained
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_send_interval.{MovementSendInterval}
-import genesis_prime/message/player_entered_world
-import genesis_prime/message/player_path.{PlayerPath}
-import genesis_prime/message/quest_periodic_reset.{QuestPeriodicReset}
-import genesis_prime/message/start_movement
-import genesis_prime/message/unit_is_player.{UnitIsPlayer}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/player_unit
-import genesis_prime/step.{ConnectionId, LogDebug, LogError, LogWarning, Now}
-import genesis_prime/store.{Character}
-import genesis_prime/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
+  ConnectionId, LogDebug, LogError, LogWarning, Now,
+}
+import genesis_prime/platform/store/store.{Character}
+import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/unit/player_unit
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out

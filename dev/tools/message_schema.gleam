@@ -1,6 +1,6 @@
 //// The message schema as data: every message body, record and union, its
 //// fields in wire order with each field's width or kind and the fact-file key
-//// that proves it. The schema file is `src/genesis_prime/message/schema.toml`; this
+//// that proves it. The schema file is `src/genesis_prime/data/message/schema.toml`; this
 //// module reads it for the generator and for the rule that every field names
 //// its evidence.
 

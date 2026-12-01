@@ -1,5 +1,5 @@
 //// The game connection's timer for the moment a held item runs out
-//// (`genesis_prime/game/character_rule`, `genesis_prime/shared/item_expiry`): one timer,
+//// (`genesis_prime/character/character_rule`, `genesis_prime/shared/item/item_expiry`): one timer,
 //// set for the earliest moment of the items held, moved by every change of them, and on its
 //// firing the earliest item that is due is deleted as the player's own delete is, with
 //// the reason Expired. Expected values come from these places.
@@ -21,17 +21,17 @@
 ////   `character_rows_c3_test`.
 
 import game_connection_support
-import genesis_prime/account_session.{Claimed}
-import genesis_prime/connection/exchange.{
+import genesis_prime/data/message/item_removed
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/account_session.{Claimed}
+import genesis_prime/platform/socket/exchange.{
   AskStore, FromGame, FromSessions, FromStore,
 } as _
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/map/message as map_message
-import genesis_prime/message/item_removed
-import genesis_prime/step.{type ConnectionStep, type Outcome}
-import genesis_prime/store.{type HeldItem, ForItems, ItemsSaved}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type ConnectionStep, type Outcome}
+import genesis_prime/platform/store/store.{type HeldItem, ForItems, ItemsSaved}
 
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/unit/exchange.{type Request, FromMap}
 import gleam/list
 import gleam/option.{Some}

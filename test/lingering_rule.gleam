@@ -5,7 +5,7 @@
 //// client's close shows whether the replay waits for the shell to end.
 
 import connection_rule_support
-import genesis_prime/step.{
+import genesis_prime/platform/step/step.{
   type ConnectionInput, type ConnectionRule, type ConnectionStep, Accepted, Ask,
   AskId, Effects, EffectsThenAsk, Input, OwnEvent, PeerClosed, Read, ReadFailed,
   Rule, WriteFailed,

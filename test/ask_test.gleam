@@ -18,31 +18,32 @@
 
 import ask_support
 import asking_rule
+import bots/game_client
+import bots/item_bot
+import bots/socket_read
 import content_support
 import driven_time
 import event_wait
 import fixture_tables
-import bots/game_client
 import game_wire_support
 import gate_rule
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/connection/script.{type Scripts, Issued, Script}
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game_settings.{GameSettings}
-import load/load_wait_lock
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/experience_gained
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
+import genesis_prime/data/message/vendor_items
+import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/experience_gained
-import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/message/vendor_items
-import genesis_prime/message/vendor_purchase.{VendorPurchase}
-import genesis_prime/server
-import genesis_prime/service
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/step.{type Now, Now}
-import genesis_prime/step/runtime
-import genesis_prime/table/id.{Creature2Id, Faction2Id}
-import genesis_prime/wire_recording/recorder.{type WireRecorder}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/game_settings.{GameSettings}
+import genesis_prime/platform/recording/recorder.{type WireRecorder}
+import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/socket/script.{type Scripts, Issued, Script}
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{type Now, Now}
+import genesis_prime/root/server
+import genesis_prime/shared/combat/kill_credit.{Credit}
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/erlang/process
@@ -51,18 +52,17 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/result
-import bots/item_bot
-import tools/log_capture
+import load/load_wait_lock
 import login_support
 import mailbox_support
 import mug
-import tools/open_wait
 import owned_test
 import planted_table
 import pog
 import recording_support
-import bots/socket_read
 import spawn_support
+import tools/log_capture
+import tools/open_wait
 import vendor_support
 import wire_replay_support
 

@@ -1,5 +1,5 @@
 //// A player's damage whose formula names the caster's own vitals, on the game connection
-//// (`genesis_prime/game/connection/casting`): the strike reads the player's health as it
+//// (`genesis_prime/unit/spell/casting`): the strike reads the player's health as it
 //// stands when the go or the tick asks for it, not as it stood when the cast began.
 //// Expected values come from these places.
 //// - Spell4Effects 96125 (`table_rows -- Spell4Effects 96125`): Paralytic Surge's damage
@@ -17,13 +17,13 @@
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/game/connection as game_connection
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/table/loader/store as store_tables
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/hit.{Worked}
-import genesis_prime/shared/strike_tell
-import genesis_prime/step.{type ConnectionStep, OwnEffect}
-import genesis_prime/table/loader/store as store_tables
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/step/step.{type ConnectionStep, OwnEffect}
+import genesis_prime/shared/combat/hit.{Worked}
+import genesis_prime/shared/combat/strike_tell
 import genesis_prime/unit/exchange.{type Request}
 import gleam/float
 import gleam/int

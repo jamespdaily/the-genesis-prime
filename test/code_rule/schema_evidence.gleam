@@ -26,6 +26,10 @@
 ////   (`named_by`, or `open`), a never tag or an open tag.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/string
 import tools/message_schema.{
   type Direction, type Field, type Record, type Schema, type Union,
   ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy, ArrayOfUnsigned,
@@ -33,10 +37,6 @@ import tools/message_schema.{
   Guid, HalfFloatAtLeast, OneRecord, RawBytes, ServerToClient, Unsigned,
   UnsignedArrayCountedBy, UnsignedBelow, WholeFrame, WideText, WideUnits,
 }
-import gleam/int
-import gleam/list
-import gleam/option.{type Option, None, Some}
-import gleam/string
 
 /// Each field, message or record of the schema that names no evidence or
 /// names a key the fact file does not hold, at the line of the field; each

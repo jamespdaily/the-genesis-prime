@@ -1,4 +1,4 @@
-//// A unit's shield arithmetic (`genesis_prime/shared/shield`), the one the player and the
+//// A unit's shield arithmetic (`genesis_prime/shared/combat/shield`), the one the player and the
 //// creature share. Expected values come from these places.
 //// - The maximum is property 41 cut to a whole number, as the client's own getter cuts it
 ////   (`LuaUnitGetShieldCapacityMax`, `creature.shield_max`); retail records the cut value:
@@ -8,7 +8,7 @@
 ////   112), raised to at least 1 (the server's choice, `regen.client`), and stops at the
 ////   maximum.
 
-import genesis_prime/shared/shield
+import genesis_prime/shared/combat/shield
 import gleam/list
 import owned_test
 

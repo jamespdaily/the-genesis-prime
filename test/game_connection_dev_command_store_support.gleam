@@ -2,8 +2,8 @@
 //// ask made the stored character's own and answered by the store.
 
 import account_store_support.{type Stored}
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/store.{
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/store/store.{
   CharacterLoaded, ForWorld, Items, LoadCharacter, Move, SavePlace, World,
 }
 import genesis_prime/unit/exchange

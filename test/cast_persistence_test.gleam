@@ -1,5 +1,5 @@
 //// A lasting cast whose spell's persistence condition stops holding ends
-//// (`genesis_prime/game/cast` `persisted`). Expected values come from these places,
+//// (`genesis_prime/unit/cast/cast` `persisted`). Expected values come from these places,
 //// each named at its assertion:
 //// - `Spell4.prerequisiteIdCasterPersistence`, `Spell4.prerequisiteIdTargetPersistence`:
 ////   the client never evaluates either column, it keeps them to word the results 282 and
@@ -28,24 +28,24 @@ import cast_support as support
 import class_resource_support
 import client_tables
 import fixture_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/persist as cast_persist
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/message/cast_result
-import genesis_prime/message/spell_failed
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/prerequisite.{type Prerequisite}
-import genesis_prime/shared/spell_plan.{type Spell, Always, Spell}
-import genesis_prime/shared/spend
-import genesis_prime/shared/ticking.{Schedule, Ticks}
-import genesis_prime/shared/unit_news.{CastFinished}
-import genesis_prime/step.{type TimerId, LogDebug}
-import genesis_prime/table/id.{
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/spell_failed
+import genesis_prime/data/table/id.{
   PrerequisiteId, Spell4BaseId, Spell4EffectsId, Spell4Id,
 }
+import genesis_prime/platform/step/step.{type TimerId, LogDebug}
+import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{type Spell, Always, Spell}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/ticking.{Schedule, Ticks}
+import genesis_prime/shared/unit/unit_news.{CastFinished}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/persist as cast_persist
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import gleam/dict
 import gleam/int
 import gleam/list

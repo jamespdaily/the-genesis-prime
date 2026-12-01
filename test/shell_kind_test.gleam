@@ -6,8 +6,8 @@
 //// and `gleam build` builds it. Each shell is first given a rule of its own
 //// kind, which builds, so a failure of the other rule is the effect's and not
 //// the scratch project's. Expected values come from these places.
-//// - The shells' carry code (`genesis_prime/connection/shell` `carry_effect`,
-////   `genesis_prime/service/shell` `carry`): the connection shell carries
+//// - The shells' carry code (`genesis_prime/platform/socket/shell` `carry_effect`,
+////   `genesis_prime/platform/service/shell` `carry`): the connection shell carries
 ////   `Write`, the service shell `Reply`, and neither the other's.
 //// - The compiler: a rule whose step returns an effect type other than the
 ////   shell's own is a type mismatch, whose message names both types.
@@ -24,37 +24,37 @@ import simplifile
 /// The project's modules and Erlang files the two shells need, as paths under
 /// `src`.
 const sources = [
-  "genesis_prime/seed.gleam",
-  "genesis_prime/step.gleam",
-  "genesis_prime/step/asking.gleam",
-  "genesis_prime/step/runtime.gleam",
-  "genesis_prime/step/timer.gleam",
-  "genesis_prime/step/watch.gleam",
-  "genesis_prime/world_map/generation.gleam",
-  "genesis_prime/world_map/map_id.gleam",
-  "genesis_prime/world_map/spawn_id.gleam",
-  "genesis_prime/world_map/spawn_source.gleam",
-  "genesis_prime/world_map/unit_address.gleam",
-  "genesis_prime/game/start_place.gleam",
-  "genesis_prime/message/float32.gleam",
-  "genesis_prime/table/id.gleam",
-  "genesis_prime/table/loader/store.gleam",
-  "genesis_prime/table/loader/tbl_file.gleam",
-  "genesis_prime/table/world_location2.gleam",
-  "genesis_prime_tbl_file_ffi.erl",
-  "genesis_prime/wire_recording.gleam",
-  "genesis_prime/wire_recording/recorder.gleam",
-  "genesis_prime/service.gleam",
-  "genesis_prime/genesis_prime_service_ffi.erl",
-  "genesis_prime/group_registry.gleam",
-  "genesis_prime/genesis_prime_group_registry_ffi.erl",
-  "genesis_prime/service/shell.gleam",
-  "genesis_prime/connection/frame.gleam",
-  "genesis_prime/connection/script.gleam",
-  "genesis_prime/connection/shell.gleam",
-  "genesis_prime/connection/genesis_prime_connection_shell_ffi.erl",
-  "genesis_prime/connection/registry.gleam",
-  "genesis_prime_step_runtime_ffi.erl",
+  "genesis_prime/platform/seed.gleam",
+  "genesis_prime/platform/step/step.gleam",
+  "genesis_prime/platform/step/asking.gleam",
+  "genesis_prime/platform/step/runtime.gleam",
+  "genesis_prime/platform/step/timer.gleam",
+  "genesis_prime/platform/step/watch.gleam",
+  "genesis_prime/platform/address/generation.gleam",
+  "genesis_prime/platform/address/map_id.gleam",
+  "genesis_prime/data/world/spawn_id.gleam",
+  "genesis_prime/platform/address/spawn_source.gleam",
+  "genesis_prime/platform/address/unit_address.gleam",
+  "genesis_prime/data/world/start_place.gleam",
+  "genesis_prime/data/message/float32.gleam",
+  "genesis_prime/data/table/id.gleam",
+  "genesis_prime/data/table/loader/store.gleam",
+  "genesis_prime/data/table/loader/tbl_file.gleam",
+  "genesis_prime/data/table/world_location2.gleam",
+  "genesis_prime/data/table/loader/genesis_prime_tbl_file_ffi.erl",
+  "genesis_prime/platform/recording/wire_recording.gleam",
+  "genesis_prime/platform/recording/recorder.gleam",
+  "genesis_prime/platform/service/service.gleam",
+  "genesis_prime/platform/service/genesis_prime_service_ffi.erl",
+  "genesis_prime/platform/group_registry.gleam",
+  "genesis_prime/platform/genesis_prime_group_registry_ffi.erl",
+  "genesis_prime/platform/service/shell.gleam",
+  "genesis_prime/platform/socket/frame.gleam",
+  "genesis_prime/platform/socket/script.gleam",
+  "genesis_prime/platform/socket/shell.gleam",
+  "genesis_prime/platform/socket/genesis_prime_connection_shell_ffi.erl",
+  "genesis_prime/platform/socket/registry.gleam",
+  "genesis_prime/platform/step/genesis_prime_step_runtime_ffi.erl",
 ]
 
 /// The packages the shells import, found in `build/packages`.

@@ -15,9 +15,7 @@
 //// - The kind of a message is the name of its variant, which the probe reads from the
 ////   first element of its tuple (`load_moves_ffi`).
 
-import genesis_prime/group_registry
-import load/load_sample
-import load/load_step
+import genesis_prime/platform/group_registry
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
 import gleam/dict
 import gleam/erlang/process.{type Pid}
@@ -28,6 +26,8 @@ import gleam/option.{None, Some}
 import gleam/order
 import gleam/result
 import gleam/string
+import load/load_sample
+import load/load_step
 
 /// What the probe read of the map in the server's node (`load_moves_ffi`): the longest
 /// queue, the sum of each sample's queue, the samples, how many of them found the map

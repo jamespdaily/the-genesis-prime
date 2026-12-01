@@ -8,49 +8,49 @@ import connection_rule_support as support
 import driven_time
 import event_wait
 import game_connection_support
+import genesis_prime/character/barrier
+import genesis_prime/character/character.{State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{Rules, ToLink, ToUnit}
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/connection/script.{type Players, Script}
-import genesis_prime/game/barrier
-import genesis_prime/game/character.{State}
-import genesis_prime/game/character_ask
-import genesis_prime/game/character_rule.{Rules, ToLink, ToUnit}
-import genesis_prime/game/connection/copy as connection_copy
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/movement
-import genesis_prime/game/player_life
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/chat_line_accepted
+import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
-import genesis_prime/message/chat_line
-import genesis_prime/message/chat_line_accepted
-import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/seed
-import genesis_prime/service
-import genesis_prime/shared/character_address
-import genesis_prime/shared/chat_channel
-import genesis_prime/shared/copy
-import genesis_prime/shared/departures
-import genesis_prime/shared/gear
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_news
-import genesis_prime/shared/unit_report
-import genesis_prime/step.{
+import genesis_prime/platform/recording/wire_recording
+import genesis_prime/platform/seed
+import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/script.{type Players, Script}
+import genesis_prime/platform/step/step.{
   type Address, type Effect, Connection, ConnectionId, Map, OwnEffect, OwnEvent,
   Send, ServiceTimerFired, StartServiceTimer, Started, Stop, Stopping, Told,
   WatchEnded, Woken,
 }
+import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/player/character_address
+import genesis_prime/shared/player/departures
+import genesis_prime/shared/unit/copy
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/exchange
+import genesis_prime/unit/life/player_life
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out
+import genesis_prime/unit/player/copy as connection_copy
 import genesis_prime/unit/process as unit_process
 import genesis_prime/unit/registry as unit_registry
 import genesis_prime/unit/stage
 import genesis_prime/unit/start.{type UnitLaunch, UnitLaunch}
 import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/unit/take
-import genesis_prime/wire_recording
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process.{type Subject}
 import gleam/list
@@ -60,10 +60,10 @@ import gleam/otp/system
 import gleam/result
 import gleam/set
 import mailbox_support
-import tools/open_wait
 import owned_test
 import player_life_support
 import recording_support
+import tools/open_wait
 import unit_take_support
 import world_entry_support
 
@@ -547,7 +547,7 @@ pub fn a_unit_that_ends_is_not_restarted_test() -> Nil {
 
 pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil {
   use <- owned_test.run(20_000)
-  // The unit's host holds mail while it asks (`connection/shell`); here the host is this process,
+  // The unit's host holds mail while it asks (`platform/socket/shell`); here the host is this process,
   // which takes none of what the unit sends. The unit is its own process on its own timers.
   let time = driven_time.new()
   let world =
@@ -570,7 +570,7 @@ pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil 
 pub fn a_unit_timer_is_taken_while_the_character_asks_the_store_test() -> Nil {
   use <- owned_test.run(20_000)
   // Failure table row 5, T6's first half: the unit's host holds mail while it asks the store
-  // (`connection/shell`); here the host is this process, which takes none of what the unit sends.
+  // (`platform/socket/shell`); here the host is this process, which takes none of what the unit sends.
   // The unit is hurt, alive and out of combat, so its regeneration tick falls due on its own
   // timer, and its frames reach the host's address with no answer from the host.
   let time = driven_time.new()

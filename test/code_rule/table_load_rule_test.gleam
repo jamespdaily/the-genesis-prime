@@ -40,12 +40,12 @@ fn in_file(lines: List(Int)) -> List(#(String, Int)) {
 }
 
 const stored_lines = [
-  "import genesis_prime/table/loader/store as table_store",
+  "import genesis_prime/data/table/loader/store as table_store",
   "fn keep(tables) { table_store.store_under(tables:) }",
 ]
 
 const loading_lines = [
-  "import genesis_prime/table/loader/store",
+  "import genesis_prime/data/table/loader/store",
   "import gleam/erlang/reference",
   "fn load(folder, entry) {",
   "  store.load(under: reference.new(), from: folder, entries: [entry])",
@@ -68,7 +68,7 @@ fn owned_key_cases() -> List(Case) {
       OwnedKeys,
       [
         test_module([
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "import gleam/erlang/reference",
           "fn load(folder, entry) {",
           "  store.load(under: reference.new(), from: folder, entries: [entry])",
@@ -82,7 +82,7 @@ fn owned_key_cases() -> List(Case) {
       OwnedKeys,
       [
         test_module([
-          "import genesis_prime/table/loader/store as table_store",
+          "import genesis_prime/data/table/loader/store as table_store",
           "fn put() {",
           "  let key = table_store.new_key()",
           "  table_store.put_content(key:, table: \"T\", id: 1, value: 1)",
@@ -96,8 +96,8 @@ fn owned_key_cases() -> List(Case) {
       OwnedKeys,
       [
         test_module([
-          "import genesis_prime/content",
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/root/content/content",
+          "import genesis_prime/data/table/loader/store",
           "fn load(tables, pool) {",
           "  content.load(tables:, pool:, key: store.new_key())",
           "}",
@@ -110,8 +110,8 @@ fn owned_key_cases() -> List(Case) {
       OwnedKeys,
       [
         test_module([
-          "import genesis_prime/content/spawn as content_spawn",
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/root/content/spawn as content_spawn",
+          "import genesis_prime/data/table/loader/store",
           "fn put(spawns) {",
           "  content_spawn.put_world(key: store.new_key(), world_id: 1, spawns:)",
           "}",
@@ -124,7 +124,7 @@ fn owned_key_cases() -> List(Case) {
       OwnedKeys,
       [
         test_module([
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "fn load(folder, entry) {",
           "  let assert Ok(tables) = store.read(from: folder, entries: [entry], requirements: [], derivations: [])",
           "  store.store_under(tables:)",
@@ -150,7 +150,7 @@ fn owned_key_cases() -> List(Case) {
       OwnedKeys,
       [
         test_module([
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "import owned_key",
           "fn put() {",
           "  store.put_content(key: owned_key.new_key(), table: \"T\", id: 1, value: 1)",
@@ -187,7 +187,7 @@ fn shared_table_cases() -> List(Case) {
       [
         test_module([
           "import client_tables",
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "fn load(entry) {",
           "  store.load(under: key, from: client_tables.folder(), entries: [entry])",
           "}",
@@ -201,9 +201,9 @@ fn shared_table_cases() -> List(Case) {
       [
         test_module([
           "import client_tables as real",
-          "import genesis_prime/table",
-          "import genesis_prime/table/loader/server_table.{read}",
-          "import genesis_prime/table/loader/store as table_store",
+          "import genesis_prime/root/table_loader/table",
+          "import genesis_prime/root/table_loader/server_table.{read}",
+          "import genesis_prime/data/table/loader/store as table_store",
           "fn through_the_registry() { table.load(from: real.folder()) }",
           "fn through_an_unqualified_load() { read(from: real.folder()) }",
           "fn through_an_alias() { table_store.load_for_server(from: real.folder()) }",
@@ -217,7 +217,7 @@ fn shared_table_cases() -> List(Case) {
       [
         test_module([
           "import client_tables.{folder}",
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "fn load() { store.load(from: folder()) }",
         ]),
       ],
@@ -230,7 +230,7 @@ fn shared_table_cases() -> List(Case) {
         planted.file(path: "test/client_tables.gleam", lines: [
           "//// The planted shared load.",
           "import client_tables",
-          "import genesis_prime/table",
+          "import genesis_prime/root/table_loader/table",
           "fn every_table() { table.load(from: client_tables.folder()) }",
         ]),
       ],
@@ -242,7 +242,7 @@ fn shared_table_cases() -> List(Case) {
       [
         test_module([
           "import fixture_tables",
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "fn load(entry) {",
           "  store.load(under: key, from: fixture_tables.folder, entries: [entry])",
           "}",
@@ -257,7 +257,7 @@ fn shared_table_cases() -> List(Case) {
         planted.file(path: "test/fixture_tables.gleam", lines: [
           "//// The planted fixture load.",
           "import fixture_tables",
-          "import genesis_prime/table",
+          "import genesis_prime/root/table_loader/table",
           "fn shared() { table.load(from: fixture_tables.folder) }",
         ]),
       ],
@@ -269,7 +269,7 @@ fn shared_table_cases() -> List(Case) {
       [
         test_module([
           "import client_tables",
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "fn run_the_tool() { table_rows.run(folder: client_tables.folder()) }",
           "fn load_planted(folder) { store.load(from: folder) }",
         ]),
@@ -282,7 +282,7 @@ fn shared_table_cases() -> List(Case) {
       [
         test_module([
           "import client_tables",
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "fn folder_of_the_run() { client_tables.folder() }",
           "fn planted_load(folder) { store.load(from: folder) }",
         ]),
@@ -295,7 +295,7 @@ fn shared_table_cases() -> List(Case) {
       [
         test_module([
           "import client_tables",
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "fn real() { client_tables.folder() }",
           "fn load_real(entry) {",
           "  store.load(from: real(), entries: [entry])",
@@ -310,7 +310,7 @@ fn shared_table_cases() -> List(Case) {
       [
         test_module([
           "import client_tables",
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "fn load_from(folder) {",
           "  store.load(from: folder)",
           "}",
@@ -326,7 +326,7 @@ fn shared_table_cases() -> List(Case) {
       SharedTables,
       [
         test_module([
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "fn load_from(folder) { store.load(from: folder) }",
           "fn planted(folder) { load_from(folder) }",
         ]),
@@ -339,7 +339,7 @@ fn shared_table_cases() -> List(Case) {
       [
         test_module([
           "import client_tables",
-          "import genesis_prime/table/loader/store",
+          "import genesis_prime/data/table/loader/store",
           "fn load_real() { store.load(from: client_tables.folder()) }",
           "fn a_test() { load_real() }",
         ]),
@@ -363,7 +363,7 @@ fn shared_table_cases() -> List(Case) {
       [
         test_module([
           "import client_tables",
-          "import genesis_prime/table/loader/server_table",
+          "import genesis_prime/root/table_loader/server_table",
           "fn more(tables) {",
           "  server_table.load_content_tables(over: tables, from: client_tables.folder())",
           "}",

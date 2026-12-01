@@ -10,15 +10,15 @@
 //// the code that raises the error says whether the server understands the value and does
 //// not build it, or whether the table's structure is at fault.
 
-import genesis_prime/shared/amp_spec
+import genesis_prime/data/table/id.{EldanAugmentationId, Spell4Id}
 import genesis_prime/shared/column_reading.{Question}
-import genesis_prime/shared/forced_move
-import genesis_prime/shared/innate
-import genesis_prime/shared/item_property
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/innate
+import genesis_prime/shared/spell/spell_plan.{
   type Basis, type PlanError, OpenQuestion, Structure, Unbuilt, Unexplained,
 }
-import genesis_prime/table/id.{EldanAugmentationId, Spell4Id}
 
 /// A plan error, whether it leaves the ability out of the plans (`True`) or fails the load
 /// (`False`), and the basis of the refusal.

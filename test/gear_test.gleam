@@ -1,4 +1,4 @@
-//// What a player's worn items give (`genesis_prime/shared/gear`), from the client's
+//// What a player's worn items give (`genesis_prime/shared/item/gear`), from the client's
 //// rows read as the shared tables (`fixture_tables`). Expected values come from
 //// these places.
 //// - The Novice sets and what they wear: `novice_tables` (`Item2.novice_set`,
@@ -26,21 +26,21 @@
 
 import character_support
 import fixture_tables
-import genesis_prime/message/float32
-import genesis_prime/message/item_visual.{ItemVisual}
-import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/shared/creature_columns
-import genesis_prime/shared/gear
-import genesis_prime/shared/item_property.{ItemProperties}
-import genesis_prime/shared/loadout
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/unit_properties
-import genesis_prime/shared/worn_gear.{EquipSpell}
-import genesis_prime/shared/worn_visual
-import genesis_prime/store.{type HeldItem, HeldItem}
-import genesis_prime/table/creature_level
-import genesis_prime/table/id.{ClassId, Item2Id, UnitProperty2Id}
-import genesis_prime/table/unit_property2
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/creature_level
+import genesis_prime/data/table/id.{ClassId, Item2Id, UnitProperty2Id}
+import genesis_prime/data/table/unit_property2
+import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
+import genesis_prime/shared/creature/creature_columns
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/item/item_property.{ItemProperties}
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/item/worn_gear.{EquipSpell}
+import genesis_prime/shared/item/worn_visual
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_properties
 import gleam/dict
 import gleam/float
 import gleam/int

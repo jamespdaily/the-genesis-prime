@@ -6,15 +6,15 @@
 //// client's own first ping, 07 00 00 00 00 00 00.
 
 import bots/frame_reader
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/connection/network_message.{
+import genesis_prime/data/message/bit_stream
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/socket/network_message.{
   Accepted, Answer, Malformed, NotNetwork,
 }
-import tools/coverage/sent_message
-import genesis_prime/message/bit_stream
 import gleam/int
 import gleam/list
 import owned_test
+import tools/coverage/sent_message
 import unitest
 
 pub fn a_ping_is_answered_with_a_bare_pong_that_carries_its_number_test() -> Nil {

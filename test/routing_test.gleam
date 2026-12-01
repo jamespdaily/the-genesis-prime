@@ -1,4 +1,4 @@
-//// The routing table (`genesis_prime/game/routing`). Expected values come
+//// The routing table (`genesis_prime/link/routing`). Expected values come
 //// from these places.
 //// - The ids of the client's messages: the movement messages 0x0637, 0x063A,
 ////   0x00D5, 0x063B, 0x00F2, 0x00FB and 0x00FC and the camp messages 0x00BF
@@ -6,7 +6,7 @@
 ////   the world (opcode.0x38c; the movement and camp modules' doc comments), and
 ////   0x058F, 0x07E0, 0x07DD, 0x025C, 0x0352, 0x0786 and 0x038C the ones it
 ////   sends in its wrapper (the game connection's module doc).
-//// - The reports and window requests (`genesis_prime/game/dropped`): the twelve
+//// - The reports and window requests (`genesis_prime/link/dropped`): the twelve
 ////   the client sends through SendWorldMessage, so inside 0x038C with the player
 ////   in the world (`world_sender` of the coverage measure, fact 0x1403f4900), and
 ////   0x0241, which it sends on its own from character select
@@ -24,13 +24,13 @@
 ////   the log (`an_unhandled_message_id_is_a_warning_the_first_time_on_a_connection_and_a_debug_line_after_test`).
 
 import client_message_test
-import genesis_prime/connection/client_refusal.{Unwritten}
-import genesis_prime/game/intent
-import genesis_prime/game/intent/reader
-import genesis_prime/game/routing.{
+import genesis_prime/connection/intent
+import genesis_prime/link/intent/reader
+import genesis_prime/link/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, Character, CharacterAfterUnit,
   InsideWorldMessage, LifeFact, Link, OnItsOwn, PictureFact, PlaceFact, Unit,
 }
+import genesis_prime/platform/socket/client_refusal.{Unwritten}
 import gleam/int
 import gleam/list
 import owned_test

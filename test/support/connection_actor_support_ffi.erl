@@ -29,7 +29,7 @@ running(Pid) ->
     Running.
 
 %% How many asks an open connection keeps for a late answer or the end of
-%% their target: the Running record's kept asks, `step/asking`'s `Kept`, whose one
+%% their target: the Running record's kept asks, `platform/step/asking`'s `Kept`, whose one
 %% field is the dictionary of the kept asks' monitors.
 kept_asks(Pid) ->
     {running, _Socket, _Script, _State, _Wire, _At, _TakenMs, _Reading,

@@ -11,7 +11,9 @@
 //// Gap: no vector is a client's or a recording's bytes. The live sitting of this step
 //// shows the client taking the 0x361.
 
-import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
+import genesis_prime/data/message/quest_objective_progress.{
+  QuestObjectiveProgress,
+}
 import message_support
 import owned_test
 

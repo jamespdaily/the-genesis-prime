@@ -1,4 +1,4 @@
-//// The bits a move adds to a held item's flags byte (`genesis_prime/game/item_flags`).
+//// The bits a move adds to a held item's flags byte (`genesis_prime/character/item/item_flags`).
 //// Expected values come from these places.
 //// - `0x1403c17d0.equip_confirm`: the client's move sender asks to confirm an equip when the
 ////   destination is a worn slot, the item's row binds on equip and the item is not soulbound
@@ -9,9 +9,9 @@
 ////   changed to the case's.
 
 import fixture_tables
-import genesis_prime/game/item_flags
-import genesis_prime/shared/item_property
-import genesis_prime/store.{ItemPlace}
+import genesis_prime/character/item/item_flags
+import genesis_prime/platform/store/store.{ItemPlace}
+import genesis_prime/shared/item/item_property
 import gleam/list
 import gleam/option.{None}
 import item_flags_support

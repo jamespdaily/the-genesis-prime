@@ -1,5 +1,5 @@
 //// The unit as a process of its own (the Design of #1483, 4 and 5): the rule of a service shell
-//// (genesis_prime/service/shell) that owns one player's unit for one stay, from the map's start
+//// (genesis_prime/platform/service/shell) that owns one player's unit for one stay, from the map's start
 //// to the unit's last message. It decides nothing the unit's taker does not (genesis_prime/unit/take):
 //// it turns what reaches the shell into the taker's `Input`, runs the after leaves, and turns
 //// the taker's `Out`s into the shell's effects, in the order the step made them. It asks
@@ -23,7 +23,7 @@
 ////   `m` is written after f1 and before f2.
 //// - **The first run of writes of a `Begin` is `Entered`**, never a `Wrote`: the link drops a
 ////   `Wrote` until it holds the unit, so the client would get no 0xAD (the link's `Entered` arm,
-////   genesis_prime/game/link). The standing spells that follow in the same step are in the run.
+////   genesis_prime/link/link). The standing spells that follow in the same step are in the run.
 //// - **The held writes follow the burst**: what the unit took and wrote while `Entering` (the
 ////   map's news of the others) is one `Wrote` right after the `Entered`, so the link writes it
 ////   after the character's frames of the entry, whichever of the news and the `Begin` came first.
@@ -46,9 +46,9 @@
 //// - **Gaps**: the `TellMap` of a request that is no tell of the map is an error line, and nothing
 ////   is sent.
 
-import genesis_prime/connection/frame
-import genesis_prime/game/connection/unit_timer
-import genesis_prime/step.{
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/frame
+import genesis_prime/platform/step/step.{
   type ConnectionId, type Effect, type Now, type QuietServiceInput,
   type QuietServiceRule, type QuietServiceStep, Effects, Input, OwnEffect,
   OwnEvent, Send, Stop,
@@ -65,7 +65,7 @@ import genesis_prime/unit/start.{type UnitLaunch}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take
 import genesis_prime/unit/tell as unit_tell
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/unit/unit_timer
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result

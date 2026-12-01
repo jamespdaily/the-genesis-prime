@@ -1,4 +1,4 @@
-//// What a heal comes to (`genesis_prime/game/heal_split`), for every amount, share and
+//// What a heal comes to (`genesis_prime/unit/life/heal_split`), for every amount, share and
 //// room. The expected values are the rule's own, not a client row's.
 //// - A heal gives each vital a part of 0 or more and never more than the heal's amount;
 ////   a vital's part is at most its room, and the parts and the overheal add up to the
@@ -6,8 +6,8 @@
 ////   not take).
 ////   Shares run from 0 to 2, so the property covers a share above 1.
 
-import genesis_prime/game/heal_split.{Scaling}
-import genesis_prime/shared/effect_kind
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/unit/life/heal_split.{Scaling}
 import gleam/list
 import owned_test
 import qcheck

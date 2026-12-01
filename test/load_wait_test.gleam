@@ -16,17 +16,12 @@
 import ask_support
 import exception
 import fixture_tables
-import genesis_prime/group_registry
-import load/load_move_delay.{type Probed, Buy, Probed}
-import load/load_queue.{
-  Finder, Hashes, Mailbox, MailboxSample, Mailboxes, Unread,
-}
-import load/load_wait.{Held, Hold, NotHeld, Run, Unanswered}
-import genesis_prime/message/vendor_item.{type VendorItem, VendorItem}
-import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
-import genesis_prime/step
-import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/item2
+import genesis_prime/data/message/vendor_item.{type VendorItem, VendorItem}
+import genesis_prime/data/message/vendor_price_slot.{VendorPriceSlot}
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/item2
+import genesis_prime/platform/group_registry
+import genesis_prime/platform/step/step
 import genesis_prime/unit/registry as unit_registry
 import gleam/dict
 import gleam/erlang/process.{type Pid}
@@ -36,6 +31,11 @@ import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/result
 import gleam/string
+import load/load_move_delay.{type Probed, Buy, Probed}
+import load/load_queue.{
+  Finder, Hashes, Mailbox, MailboxSample, Mailboxes, Unread,
+}
+import load/load_wait.{Held, Hold, NotHeld, Run, Unanswered}
 import map_support
 import owned_test
 

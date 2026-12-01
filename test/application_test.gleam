@@ -14,8 +14,8 @@ import application_support
 import ask_support
 import driven_time
 import fresh_node
-import genesis_prime/application.{Fatal, Orderly, Tree}
-import genesis_prime/server
+import genesis_prime/root/application.{Fatal, Orderly, Tree}
+import genesis_prime/root/server
 import gleam/dynamic
 import gleam/erlang/process
 import gleam/otp/actor

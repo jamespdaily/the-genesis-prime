@@ -22,12 +22,12 @@ import gleam/list
 import gleam/option.{type Option}
 
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/message/disconnect_reason.{type DisconnectReason}
-import genesis_prime/shared/move_stamp.{type Move}
-import genesis_prime/step.{type LogLevel, type TimerId}
+import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type LogLevel, type TimerId}
+import genesis_prime/shared/unit/move_stamp.{type Move}
 import genesis_prime/unit/exchange.{type Request}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 
 /// One thing the unit does.
 pub type Out {
@@ -36,7 +36,7 @@ pub type Out {
   /// A `Tell…` request for the run of the unit's map.
   TellMap(request: Request)
   /// A chunk of the unit's move for the unit of a viewer, stamped with the generation of the
-  /// sight (genesis_prime/shared/move_stamp).
+  /// sight (genesis_prime/shared/unit/move_stamp).
   TellMove(to: UnitAddress, move: Move)
   StartTimer(timer: TimerId, after_ms: Int)
   CancelTimer(timer: TimerId)

@@ -3,19 +3,19 @@
 //// expected values are in the tests, each from the client's rows.
 
 import game_connection_support as support
-import genesis_prime/connection/exchange.{AskStore, FromGame} as _
-import genesis_prime/game/connection as game_connection
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/experience_gained.{type ExperienceGained}
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed
+import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/map/message.{Left}
-import genesis_prime/message/experience_gained.{type ExperienceGained}
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed
-import genesis_prime/message/unit_stat_level.{UnitStatLevel}
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/step.{type ConnectionStep}
-import genesis_prime/store
-import genesis_prime/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/exchange.{AskStore, FromGame} as _
+import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/unit/exchange.{type Request, FromMap, SentByKill}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/list
 import gleam/option.{type Option}
 

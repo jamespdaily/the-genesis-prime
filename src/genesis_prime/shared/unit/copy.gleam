@@ -1,0 +1,125 @@
+//// What the character copies to the unit and the unit applies (the Design of #1483, 4.3 and
+//// 4.5): the kinds of copy, what each holds and the revision of each kind. Pure vocabulary
+//// that both processes read; the messages that carry it are genesis_prime/unit/message
+//// (`Copy`) and genesis_prime/character/message (`Applied`).
+////
+//// - **A copy is the character's value of something the unit reads**, with a revision of its
+////   own kind that the character counts up. The unit applies a copy only above the revision it
+////   holds (genesis_prime/unit/player/copies).
+//// - **The player's level is no copy of its own:** the unit's stat 10 holds it, and
+////   `LevelKind` only numbers the changes. The player's race and faction never change in a
+////   play and are made into the unit at its start.
+//// - **`QuestsKind` carries the quest view and the spell buttons the client holds** (7a2): what
+////   the unit reads of the log (`state.quests_of`, the departures a use opens) and the spells a
+////   press may cast for an open objective (`cast.shortcut`).
+//// - **`ItemsKind` carries the held items and `GearKind` what the worn items give**: the unit
+////   reads the items to find the item a press names and to check a prerequisite, and the gear
+////   for the weapon, the properties, the look and the standing spells. A level that changes
+////   what the worn items give is a `GearKind` copy after the `LevelKind` copy.
+//// - **An items copy names the last `Spend` the character answered** (`answered`, the `ref` the
+////   unit numbered it by, applied or refused): the unit applies the spends it holds above that
+////   `ref` on top of the copy's items, so a copy that crosses a press never gives the charge
+////   back (genesis_prime/unit/player/copies, the Design of #1483, 4.6).
+
+import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/shared/item/worn_gear.{type Gear}
+import genesis_prime/shared/quest/quest_view.{type QuestView}
+import gleam/set.{type Set}
+
+/// The kinds of copy.
+pub type Kind {
+  BarsKind
+  LevelKind
+  QuestsKind
+  ItemsKind
+  GearKind
+}
+
+/// What one copy holds.
+pub type Change {
+  /// The bars the unit reads, whole.
+  BarsChanged(bars: Bars)
+  /// The quest view and the buttons the unit reads, whole.
+  QuestsChanged(quests: Quests)
+  /// The items the player holds, whole, and the `ref` of the last `Spend` the character has
+  /// answered, whether it saved it or refused it (0 before the first).
+  ItemsChanged(items: List(HeldItem), answered: Int)
+  /// What the worn items give, whole: the unit writes the look and the properties that follow
+  /// it, then the standing spells.
+  GearChanged(gear: Gear)
+  /// The player reached `level`: the unit sets stat 10 and its properties, writes 0x938, then
+  /// `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and the frames the kill that
+  /// rose the level made for its objectives, which must follow 0x938: part 0 row C), tells its
+  /// viewers the news of the level, and then writes the bases of `gear` at the level (0x93a and
+  /// the viewers' news of them). The gear is what the worn items give at the level, held from
+  /// then at `gear_revision`; the unit writes none of its look or standing spells.
+  LevelChanged(
+    level: Int,
+    gear: Gear,
+    gear_revision: Int,
+    after_stat: List(Frame),
+  )
+}
+
+/// The tiers above 1 and the AMPs the player holds in the active set: what a press reads
+/// (`held_plans_of`) and what the standing spells follow (`amp_wanted`). The other sets and
+/// the slots are the character's; no rule of the unit reads them.
+pub type Bars {
+  Bars(
+    held_tiers: List(#(Spell4BaseId, Int)),
+    held_amps: List(EldanAugmentationId),
+  )
+}
+
+/// What the unit reads of the quest log: the view (`quest_log.view`) and the Spell4 ids of the
+/// buttons the client holds for the log's open cast objectives (`objective.buttons`; the unit
+/// reads the spell ids only).
+pub type Quests {
+  Quests(view: QuestView, held_buttons: Set(Int))
+}
+
+/// The last revision of each kind: what the character has sent, or what the unit holds. A
+/// unit is made with the character's, so a copy sent to a unit that left leaves no barrier
+/// waiting on the next one.
+pub type Revisions {
+  Revisions(bars: Int, level: Int, quests: Int, items: Int, gear: Int)
+}
+
+/// The revision held or sent of `kind`.
+pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
+  case kind {
+    BarsKind -> revisions.bars
+    LevelKind -> revisions.level
+    QuestsKind -> revisions.quests
+    ItemsKind -> revisions.items
+    GearKind -> revisions.gear
+  }
+}
+
+/// `revisions` with the revision of `kind` set.
+pub fn with_revision(
+  revisions revisions: Revisions,
+  kind kind: Kind,
+  revision revision: Int,
+) -> Revisions {
+  case kind {
+    BarsKind -> Revisions(..revisions, bars: revision)
+    LevelKind -> Revisions(..revisions, level: revision)
+    QuestsKind -> Revisions(..revisions, quests: revision)
+    ItemsKind -> Revisions(..revisions, items: revision)
+    GearKind -> Revisions(..revisions, gear: revision)
+  }
+}
+
+/// The kind a change is of.
+pub fn kind_of(change change: Change) -> Kind {
+  case change {
+    BarsChanged(..) -> BarsKind
+    LevelChanged(..) -> LevelKind
+    QuestsChanged(..) -> QuestsKind
+    ItemsChanged(..) -> ItemsKind
+    GearChanged(..) -> GearKind
+  }
+}

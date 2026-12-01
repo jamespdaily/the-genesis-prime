@@ -18,7 +18,6 @@
 ////   reads every 2 s, so 6 s of silence is three misses.
 //// - A fact never read stays unread, with the reason of the last attempt.
 
-import tools/dashboard/script
 import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int
@@ -26,6 +25,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import tools/dashboard/script
 
 /// Whether the Podman machine answers.
 pub type Machine {

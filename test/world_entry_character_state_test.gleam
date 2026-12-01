@@ -1,5 +1,5 @@
 //// What world entry sends in 0x025E, the player character's own state
-//// (`genesis_prime/game/world_entry`, `genesis_prime/game/character_state`).
+//// (`genesis_prime/character/world_entry`, `genesis_prime/character/character_state`).
 //// Expected values come from these places.
 //// - `opcode.0x25e.entry_order`: 0x25E goes once, right after 0x19B (before it
 ////   the client's handler fails, "no player") and before the loadout, 0x6BC,
@@ -18,11 +18,13 @@
 import cast_support
 import character_tables
 import client_tables
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/message/player_character_state.{type PlayerCharacterState}
-import genesis_prime/message/reputation_list.{ReputationList}
-import genesis_prime/store.{type Character, HeldCurrency}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/data/message/player_character_state.{
+  type PlayerCharacterState,
+}
+import genesis_prime/data/message/reputation_list.{ReputationList}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{type Character, HeldCurrency}
 import gleam/bit_array
 import gleam/int
 import gleam/list

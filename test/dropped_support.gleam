@@ -6,7 +6,7 @@
 //// - `opcode.0x241`: the client sends 0x0241 with an empty body and waits for
 ////   no answer.
 
-import genesis_prime/message/statistic_event.{type StatisticEvent}
+import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import gleam/int
 import gleam/list
 import gleam/string

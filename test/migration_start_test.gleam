@@ -4,7 +4,7 @@
 ////   server refuse to start, exit non-zero and name it, and the same database
 ////   fully migrated starts. Each other kind of refusal (an applied migration
 ////   edited, a recorded migration with no file, no record, a record that cannot
-////   be read) is decided by `genesis_prime/migration` and tested in
+////   be read) is decided by `genesis_prime/platform/migration` and tested in
 ////   `migration_test`; the reading of the record is tested in
 ////   `account_store_test`. A node here is one way the node ends.
 //// - A database that is down when the server starts is logged as unreachable
@@ -12,8 +12,8 @@
 ////   prints the ready line then, and a missing migration ends the node with
 ////   status 1 naming it (the server's choice).
 //// - A node that ends because `main` stopped ends with status 1
-////   (`genesis_prime/application`, `sigterm_test`), and prints its ready line
-////   only when the server can serve (`genesis_prime/readiness`).
+////   (`genesis_prime/root/application`, `sigterm_test`), and prints its ready line
+////   only when the server can serve (`genesis_prime/platform/readiness`).
 //// - The newest migration is the last file of `priv/migrations` in name order.
 //// Each test starts a node of its own (`serving_node`) on a database of its
 //// own.

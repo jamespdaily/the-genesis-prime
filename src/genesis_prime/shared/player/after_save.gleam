@@ -1,0 +1,17 @@
+//// What a save of the player's place is for, so its answer knows what comes next. Types only:
+//// the character's `Save` message names it, and the unit's rule for a finished camp builds it.
+
+import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
+import gleam/option.{type Option}
+
+/// What a save of the player's place is for, so its answer knows what comes next.
+pub type AfterSave {
+  /// The save the timer asked for: the player goes on playing.
+  Playing
+  /// The connection ends once the save is answered, whatever the answer: `notice` is written
+  /// first when there is one, then the connection stops.
+  Leaving(notice: Option(DisconnectReason))
+  /// The player camps: once the save is answered, whatever the answer, the map's run is asked
+  /// to take the player out.
+  Camped
+}

@@ -1,6 +1,6 @@
 //// What world entry sends a character of each class besides the unit: the
 //// weapon, the abilities, their tiers and the action set, and what the unit's
-//// 0x262 carries of the gear (`genesis_prime/game/world_entry`). Expected values
+//// 0x262 carries of the gear (`genesis_prime/character/world_entry`). Expected values
 //// come from these places.
 //// - The messages and their order: 0x111 with location 0 for each armor piece
 ////   and the shield at the bag index of its slot (`ItemSlot.equippedSlotFlags`:
@@ -33,27 +33,27 @@
 import cast_support
 import character_tables
 import client_tables
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character
-import genesis_prime/game/limited_action_set
-import genesis_prime/game/random_stat
-import genesis_prime/game/world_entry
-import genesis_prime/message/ability_tier.{AbilityTier}
-import genesis_prime/message/ability_tiers
-import genesis_prime/message/action_set
-import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/message/float32
-import genesis_prime/message/item_added
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/message/unit_property.{type UnitProperty}
-import genesis_prime/shared/gear
-import genesis_prime/shared/item_property
-import genesis_prime/shared/item_stat_kind
-import genesis_prime/shared/loadout
-import genesis_prime/shared/unit_fields
-import genesis_prime/store.{type Character, HeldItem}
-import genesis_prime/table/character_creation
-import genesis_prime/table/id.{ClassId, Item2Id, Spell4BaseId}
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/character
+import genesis_prime/character/item/random_stat
+import genesis_prime/character/world_entry
+import genesis_prime/data/message/ability_tier.{AbilityTier}
+import genesis_prime/data/message/ability_tiers
+import genesis_prime/data/message/action_set
+import genesis_prime/data/message/action_shortcut.{ActionShortcut}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_property.{type UnitProperty}
+import genesis_prime/data/table/character_creation
+import genesis_prime/data/table/id.{ClassId, Item2Id, Spell4BaseId}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{type Character, HeldItem}
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/item_stat_kind
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/state as unit_state
 import gleam/float
 import gleam/int

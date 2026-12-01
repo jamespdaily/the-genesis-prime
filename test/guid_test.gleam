@@ -6,7 +6,7 @@
 //// of the text are those integers, so their bytes are reversed on the wire
 //// and the last two groups keep their order.
 
-import genesis_prime/login/guid
+import genesis_prime/platform/login/guid
 import gleam/string
 import message_support
 import owned_test

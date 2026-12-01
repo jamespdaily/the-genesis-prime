@@ -1,0 +1,238 @@
+//// The player's own character, as a stay keeps it: what the store loaded and what
+//// the play has since changed of it, apart from what the unit of the player holds
+//// (its place, life, look and casts, genesis_prime/unit/state `State`).
+////
+//// ```
+//// the store's load ─▶ State ◀─ each feature of the connection that changes the
+//// character (items, currencies, vendor, buyback, experience, quests, bars, chat)
+//// the 60 s timer, a turn-in, a spend ─▶ Saves ─▶ the store's request, numbered
+//// ```
+////
+//// - **The saves** name the login's writes: the epoch is the one the login was told
+////   when it loaded the character (genesis_prime/platform/store/store `SessionEpoch`); the sequence
+////   numbers the saves the login asks, from 1, so a save of one login that reaches
+////   the database after a newer one of its own, as a save cut short by a stop can,
+////   changes nothing.
+//// - **A save asked and never answered** keeps its number, so a late answer is never
+////   taken for a newer save's.
+
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/barrier.{type Barrier}
+import genesis_prime/character/character_ask
+import genesis_prime/character/chat/chat
+import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/vendor/vendor
+import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/store/store.{
+  type AccountId, type ActionSets, type Character, type CharacterId,
+  type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
+}
+import genesis_prime/shared/item/buyback.{type Buyback}
+import genesis_prime/shared/item/gear.{type Gear}
+import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/player/after_save
+import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/unit/copy
+import genesis_prime/shared/unit/unit_facts
+import genesis_prime/shared/unit/unit_report.{type Report}
+import gleam/option.{type Option}
+import gleam/set.{type Set}
+
+/// What a character holds in a stay: the character as the store loaded it (which a join
+/// at the Holocrypt asks the map with again), its id, the items it holds as the store
+/// saved them (each with its own guid, its item2 id, where it is held and how many it
+/// stacks), what it holds of each currency, the vendor window it has open (which a
+/// purchase is made from, and a join of a world has none), what it has sold since it
+/// entered (the list the vendor window offers to buy back), its experience, its quest
+/// log, the bars it saved in the ability builder, the spell buttons its client holds for
+/// the open cast objectives of the log (what the connection last told it with 0x176),
+/// the quests the server completes for it once the connection is back in the world, what
+/// its worn items give, its chat, and the numbering of its saves.
+pub type State {
+  State(
+    loaded: Character,
+    character_id: CharacterId,
+    items: List(store.HeldItem),
+    currencies: Currencies,
+    vendor: Option(vendor.Opened),
+    buyback: Buyback,
+    experience: Int,
+    quests: QuestLog,
+    action_sets: limited_action_set.Saved,
+    buttons: Set(objective.Button),
+    completing: List(Int),
+    gear: Gear,
+    chat: chat.Chat,
+    saves: Saves,
+    /// The unit the character is attached to: the only sender of an `Event` or `Applied` it
+    /// takes (the Design of #1483, 4.2a).
+    unit: UnitAddress,
+    /// The character as the unit knows it: the play the link numbered, which a message to the
+    /// unit names as its sender (the Design of #1483, 4.2a).
+    address: CharacterAddress,
+    /// The loadout of the character's class and faction, which its ability book, class bar and
+    /// bag read: the table data the map's answer to the join carries.
+    loadout: Loadout,
+    /// What orders a client intent against the copies the unit applies
+    /// (genesis_prime/character/barrier).
+    barrier: Barrier,
+    /// The quest view and buttons the unit holds, as the character last sent them: a change
+    /// of what the character would send is a new `Copy(Quests)`.
+    sent_quests: copy.Quests,
+    /// The `ref` of the last `Spend` the character answered, saved or refused (0 before the
+    /// first): every items copy carries it, and a unit numbers its next spend above it
+    /// (genesis_prime/unit/player/copies).
+    spend_answered: Int,
+    /// The newest report the attached unit gave, which a save falls back on when the unit's
+    /// answer is late or the unit ended (the Design of #1483, 4.4); none until the unit
+    /// reports, and none again when a new unit is attached.
+    report: Option(Report),
+    /// The report the character waits for: the request it sent (the number the save will
+    /// carry) and what follows the save. None unless a step is between its `ReportNow` and the
+    /// answer.
+    pulling: Option(Pulling),
+    /// The number of the last pull the character sent (0 before the first): each pull takes the
+    /// next, so a late report or deadline of a pull that was superseded is told by its number
+    /// (the save sequence numbers the saves, not the pulls).
+    pull_counter: Int,
+    /// The number of the last probe the character sent (0 before the first).
+    probe_counter: Int,
+    /// The probes the character sent the unit and has no answer for, each with the trigger it
+    /// stands for: a trigger that fires again while its probe is out sends none.
+    probing: List(Probing),
+    /// Whether the link paused the character (`Pause`) while it claims the account again: a move
+    /// taken meanwhile is bounced to the unit.
+    paused: Bool,
+    /// Whether the attached unit's last message was taken: a later end of that unit is
+    /// dropped. Cleared when a new unit is attached.
+    unit_ended: Bool,
+    /// The ask the character has out. While it is out the character's next message is its
+    /// answer, the shell takes no other input.
+    asking: Option(character_ask.Kind),
+    /// The leave the map has answered (`Left`), while the old unit's end is awaited: only then
+    /// does the camp end or the next join start (the Design of #1483, 4.7, R6). None at every
+    /// other time, and at each stay's start.
+    leaving: Option(Leaving),
+    /// The turn-in the character asked the host to draw entropy for (`Draw`), with the facts it
+    /// was taken against and the client's intent when a 0x035D asked it.
+    rolling: Option(Rolling),
+    /// The reasons a request to talk to a unit or to accept or retry a quest was declined that
+    /// are already logged: the first of a reason is a warning, a repeat a debug line
+    /// (genesis_prime/character/interaction and genesis_prime/character/quest/quest `Declined`).
+    logged: Set(String),
+  )
+}
+
+/// A leave the character has asked the map for: the unit that is leaving, what follows it, and
+/// whether the map has answered (`left`) and the unit has ended (`ended`), which come in either
+/// order. Only when both have does the camp end or the join start. Every message of the
+/// leaving unit but its end is dropped meanwhile.
+pub type Leaving {
+  Leaving(
+    unit: UnitAddress,
+    then: character_ask.AfterLeave,
+    left: Bool,
+    ended: Bool,
+  )
+}
+
+/// A report the character asked the unit for (`ReportNow`): its number, which is the number the
+/// save will carry, and what follows the save.
+pub type Pulling {
+  Pulling(request: Int, then: after_save.AfterSave)
+}
+
+/// A probe the character sent the unit for `trigger`, numbered `probe`.
+pub type Probing {
+  Probing(probe: Int, trigger: character_message.Trigger)
+}
+
+/// What waits for the entropy its rewards need, and how many values of the host's stream it
+/// asked for (`Draw`).
+pub type Rolling {
+  Rolling(count: Int, waiting: Waiting)
+}
+
+/// The decision that waits for entropy: a turn-in, or a purchase whose made stacks roll their
+/// random stats. `seq` is the client's intent that asked it, none for one the server made (a
+/// completed quest, a development command's gift).
+pub type Waiting {
+  WaitingTurnIn(
+    turn_in: quest_turn_in.TurnIn,
+    facts: unit_facts.Facts,
+    seq: Option(Int),
+  )
+  WaitingPurchase(
+    purchase: vendor_purchase.Purchase,
+    facts: unit_facts.Facts,
+    seq: Option(Int),
+  )
+}
+
+/// What the unit reads of the quest log, as a copy: the view and the Spell4 ids of the buttons
+/// the client holds.
+pub fn quests_copy(
+  quests quests: QuestLog,
+  buttons buttons: Set(objective.Button),
+) -> copy.Quests {
+  copy.Quests(
+    view: quest_log.view(log: quests),
+    held_buttons: set.map(buttons, fn(button) { button.spell4_id.value }),
+  )
+}
+
+/// The epoch the login was told, which every store request of this login that
+/// writes the character is fenced by, and the number of the last save it asked: 0
+/// for a login that asked none.
+pub type Saves {
+  Saves(session_epoch: SessionEpoch, save_sequence: Int)
+}
+
+/// The saves after the next one, one above the last this login asked, and that
+/// number: for a request that carries the save's number itself.
+pub fn next_save(saves saves: Saves) -> #(Saves, Int) {
+  let save_sequence = saves.save_sequence + 1
+  #(Saves(..saves, save_sequence:), save_sequence)
+}
+
+/// The save of where the player stands now at `place`, named by the login's epoch and
+/// numbered one above the last save this login asked, and the saves that hold that
+/// number, with the `health` the player keeps (`player_life.saved_health`) and the
+/// `experience` and `level` it has and the `quests` rows of the quest log the player
+/// keeps (`quest_log.rows`) and the `action_sets` slots of the bars it has saved, the
+/// ability tiers and the AMPs it holds (`limited_action_set.rows`); the whole lists
+/// replace the stored rows, so a slot, tier or AMP the lists leave out is deleted.
+pub fn save(
+  saves saves: Saves,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  place place: Place,
+  health health: Option(Int),
+  experience experience: Int,
+  level level: Int,
+  quests quests: List(QuestRow),
+  action_sets action_sets: ActionSets,
+) -> #(Saves, MoveRequest) {
+  let #(saves, save_sequence) = next_save(saves:)
+  #(
+    saves,
+    SavePlace(
+      account_id:,
+      character_id:,
+      session_epoch: saves.session_epoch,
+      save_sequence:,
+      place:,
+      health:,
+      experience:,
+      level:,
+      quests:,
+      action_sets:,
+    ),
+  )
+}

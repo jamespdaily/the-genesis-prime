@@ -7,11 +7,6 @@
 
 import envoy
 import event_wait
-import tools/dashboard
-import tools/dashboard/access.{type Gate, Gate}
-import tools/dashboard/page.{type Page}
-import tools/dashboard/socket.{type Runtimes}
-import tools/dashboard/web
 import gleam/bit_array
 import gleam/erlang/process.{type Pid}
 import gleam/http.{type Method}
@@ -23,9 +18,14 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import gleam/uri
-import tools/open_wait
 import planted_table
 import simplifile
+import tools/dashboard
+import tools/dashboard/access.{type Gate, Gate}
+import tools/dashboard/page.{type Page}
+import tools/dashboard/socket.{type Runtimes}
+import tools/dashboard/web
+import tools/open_wait
 
 /// A connection a test opened and keeps open, for a websocket.
 pub type Connection

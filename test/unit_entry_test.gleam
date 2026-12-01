@@ -3,7 +3,7 @@
 //// (genesis_prime/unit/entry; Design 4.6 "Entry in time", 4.7). Pure: no process, no session.
 //// Expected values come from these places.
 //// - The client's order: 0xAD first, 0x262 before 0x19B, the character's block after 0x19B, then
-////   0x636, 0xF1 and 0x61 (the header of genesis_prime/game/world_entry: 0x1403b5ad0,
+////   0x636, 0xF1 and 0x61 (the header of genesis_prime/character/world_entry: 0x1403b5ad0,
 ////   0x14057a630, 0x1403c74d0); a player saved dead has the ghost's 0x262 and 0x1B3 before its
 ////   0x636 (`opcode.0x1b3.before_player`, `death.enter_dead`).
 //// - Design 4.6: the unit writes its own writes of the entry after the burst, in the order it
@@ -11,15 +11,15 @@
 //// - `world_entry.rejoining` before the split: a join from inside the world keeps the moving
 ////   flag of the stay it leaves, so a "started moving" proc does not fire on the first move.
 
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/connection/leave as connection_leave
-import genesis_prime/game/movement
-import genesis_prime/shared/character_address.{CharacterAddress}
-import genesis_prime/step.{LogDebug, TimerId}
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{LogDebug, TimerId}
+import genesis_prime/shared/player/character_address.{CharacterAddress}
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/leave as connection_leave
 import genesis_prime/unit/stage
 import genesis_prime/unit/start.{ArrivesFromPlay, ArrivesFromWorld, UnitStart}
 import genesis_prime/unit/state as unit_state

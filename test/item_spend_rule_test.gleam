@@ -16,30 +16,30 @@
 //// connection test.
 
 import facts_support
-import genesis_prime/character/message as character_message
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/barrier
-import genesis_prime/game/character.{type State, State}
-import genesis_prime/game/character_ask
-import genesis_prime/game/character_rule.{
+import genesis_prime/character/barrier
+import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Breaks, Ends, Log, ToUnit,
 }
-import genesis_prime/game/copies.{type Copies, Applied, Stale}
-import genesis_prime/message/item_added
-import genesis_prime/message/item_charges_changed
-import genesis_prime/message/item_count_changed
-import genesis_prime/message/item_removed
-import genesis_prime/shared/copy.{ItemsChanged, ItemsKind}
-import genesis_prime/shared/item_charge
-import genesis_prime/shared/item_frame
-import genesis_prime/shared/item_property
-import genesis_prime/step.{LogWarning}
-import genesis_prime/store.{
+import genesis_prime/character/message as character_message
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_charges_changed
+import genesis_prime/data/message/item_count_changed
+import genesis_prime/data/message/item_removed
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/store/store.{
   type HeldItem, DeleteItem, ForItems, ItemsNotSaved, ItemsSaved, SpendItem,
 }
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/shared/item/item_charge
+import genesis_prime/shared/item/item_frame
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/unit/copy.{ItemsChanged, ItemsKind}
 import genesis_prime/unit/message as unit_message
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/unit/player/copies.{type Copies, Applied, Stale}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

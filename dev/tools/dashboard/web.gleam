@@ -22,16 +22,16 @@
 ////   port on `127.0.0.1` must not frame the dashboard).
 //// - No answer sets a cookie: the key rides in the path (`dashboard/access`).
 
-import tools/dashboard/access.{
-  type Gate, Allowed, Document, Refused, Upgrade as UpgradeRequest,
-}
-import tools/dashboard/art
-import tools/dashboard/page.{type Page}
 import gleam/bit_array
 import gleam/http.{type Method, Get}
 import gleam/http/request.{type Request}
 import gleam/http/response.{type Response}
 import gleam/list
+import tools/dashboard/access.{
+  type Gate, Allowed, Document, Refused, Upgrade as UpgradeRequest,
+}
+import tools/dashboard/art
+import tools/dashboard/page.{type Page}
 
 /// What a route answers.
 pub type Serves {

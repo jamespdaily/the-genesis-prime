@@ -1,7 +1,7 @@
-//// The effects a go reaches (`genesis_prime/game/cast` `aimed_at`): one list, each row once
+//// The effects a go reaches (`genesis_prime/unit/cast/cast` `aimed_at`): one list, each row once
 //// for each unit it reaches, in the plan's rank order. Expected values come from these
 //// places, each named at its assertion:
-//// - The plan's rank (`genesis_prime/shared/spell_effect` `ranked`, `spell_plan.kind_rank`):
+//// - The plan's rank (`genesis_prime/shared/spell/spell_effect` `ranked`, `spell_plan.kind_rank`):
 ////   lasting, then property modifiers, then cooldown modifiers, then heals, whatever order
 ////   the rows were given in.
 //// - The cast rule's own cases: a heal's amount is its formula's `amount_on_caster`
@@ -12,18 +12,18 @@
 //// The player 7 is the caster; the creature 77 is the primary target.
 
 import cast_support as support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/control as cast_control
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/shared/cooldown.{AddMs, Base, Modifier}
-import genesis_prime/shared/damage.{Formula, Parameter}
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/lasting
-import genesis_prime/shared/lasts
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan.{type Spell, Spell}
-import genesis_prime/shared/spend
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId}
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
+import genesis_prime/shared/combat/cooldown.{AddMs, Base, Modifier}
+import genesis_prime/shared/combat/damage.{Formula, Parameter}
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{type Spell, Spell}
+import genesis_prime/shared/spell/spend
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/control as cast_control
+import genesis_prime/unit/cast/state as cast_state
 import gleam/dict
 import gleam/list
 import gleam/option.{None}

@@ -3,19 +3,19 @@
 //// the fact file's opcode record gives it. The messages of character select and
 //// entering the world are checked in `character_message_vector_test`.
 
-import genesis_prime/message/character_select_start
-import genesis_prime/message/client_wrapper
-import genesis_prime/message/enter_world
-import genesis_prime/message/game_hello_reply
-import genesis_prime/message/game_server_handoff
-import genesis_prime/message/login_accepted
-import genesis_prime/message/login_request
-import genesis_prime/message/movement_send_interval
-import genesis_prime/message/realm_handoff
-import genesis_prime/message/realm_list
-import genesis_prime/message/realm_select_start
-import genesis_prime/message/server_hello
-import genesis_prime/message/world_message
+import genesis_prime/data/message/character_select_start
+import genesis_prime/data/message/client_wrapper
+import genesis_prime/data/message/enter_world
+import genesis_prime/data/message/game_hello_reply
+import genesis_prime/data/message/game_server_handoff
+import genesis_prime/data/message/login_accepted
+import genesis_prime/data/message/login_request
+import genesis_prime/data/message/movement_send_interval
+import genesis_prime/data/message/realm_handoff
+import genesis_prime/data/message/realm_list
+import genesis_prime/data/message/realm_select_start
+import genesis_prime/data/message/server_hello
+import genesis_prime/data/message/world_message
 import owned_test
 
 pub fn each_message_module_of_the_earlier_steps_holds_the_clients_number_test() -> Nil {

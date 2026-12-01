@@ -1,4 +1,4 @@
-//// The link's intents (`genesis_prime/game/intent/link`): the body of each
+//// The link's intents (`genesis_prime/link/intent/link`): the body of each
 //// message the link takes decodes to its intent, and the same body cut one byte
 //// short is refused under that message's own id. Expected values come from
 //// these places.
@@ -14,20 +14,20 @@
 //// - The reader of the client stops with 0x80070026 when a body ends inside a
 ////   field (`character_message_vector_test`), so a body cut short is refused,
 ////   except where the body is empty (a row says so).
-//// - The routing table (`genesis_prime/game/routing`) is the second source of
+//// - The routing table (`genesis_prime/link/routing`) is the second source of
 ////   the rows: the link's ids in it are exactly the rows here.
 
 import dropped_support
-import genesis_prime/game/dropped
-import genesis_prime/game/intent
-import genesis_prime/game/intent/link
-import genesis_prime/game/routing.{InsideWorldMessage, OnItsOwn}
-import genesis_prime/message/create_character.{CreateCharacter}
-import genesis_prime/message/delete_character.{DeleteCharacter}
-import genesis_prime/message/game_hello_reply.{GameHelloReply}
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/message/rename_character.{RenameCharacter}
-import genesis_prime/message/world_message.{WorldMessage}
+import genesis_prime/connection/intent
+import genesis_prime/data/message/create_character.{CreateCharacter}
+import genesis_prime/data/message/delete_character.{DeleteCharacter}
+import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/rename_character.{RenameCharacter}
+import genesis_prime/data/message/world_message.{WorldMessage}
+import genesis_prime/link/dropped
+import genesis_prime/link/intent/link
+import genesis_prime/link/routing.{InsideWorldMessage, OnItsOwn}
 import gleam/bit_array
 import gleam/int
 import gleam/list

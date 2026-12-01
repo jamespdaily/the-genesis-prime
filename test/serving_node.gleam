@@ -30,25 +30,25 @@ import database_support
 import envoy
 import event_wait
 import genesis_prime
-import genesis_prime/application
-import genesis_prime/connection/listener
-import genesis_prime/connection/script
-import genesis_prime/migration.{Recorded}
-import genesis_prime/readiness
-import genesis_prime/server
-import genesis_prime/service.{type Sent, ToWorker}
-import genesis_prime/service/shell as service_shell
-import genesis_prime/step/runtime
-import genesis_prime/store/worker.{type Probed, Reached}
+import genesis_prime/platform/migration.{Recorded}
+import genesis_prime/platform/readiness
+import genesis_prime/platform/service/service.{type Sent, ToWorker}
+import genesis_prime/platform/service/shell as service_shell
+import genesis_prime/platform/socket/listener
+import genesis_prime/platform/socket/script
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/worker.{type Probed, Reached}
+import genesis_prime/root/application
+import genesis_prime/root/server
 import gleam/erlang/process
 import gleam/io
 import gleam/option.{None, Some}
 import login_settings_support
 import login_support
-import tools/open_wait
 import pog
 import recording_support
 import simplifile
+import tools/open_wait
 
 /// A node the calling process started, as the test sees it. Every function that
 /// takes one is called by that process.

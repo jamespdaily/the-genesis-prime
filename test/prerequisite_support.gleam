@@ -1,19 +1,21 @@
 //// Prerequisite rows for tests that check a prerequisite
-//// (`genesis_prime/shared/prerequisite`), built as the client's table holds them.
+//// (`genesis_prime/shared/quest/prerequisite`), built as the client's table holds them.
 
 import fixture_tables
-import genesis_prime/shared/area.{type Pose, Point, Pose}
-import genesis_prime/shared/lasting
-import genesis_prime/shared/prerequisite.{
+import genesis_prime/data/table/id.{
+  Item2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
+}
+import genesis_prime/data/table/positional_requirement
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
+import genesis_prime/shared/combat/area.{type Pose, Point, Pose}
+import genesis_prime/shared/quest/prerequisite.{
   type Checker, type FirstUnit, type Player, type Prerequisite, type Subject,
   Checker, Player, Subject,
 }
-import genesis_prime/shared/quest_row.{type Quest, type QuestRowError}
-import genesis_prime/shared/quest_view.{type QuestView}
-import genesis_prime/store.{type HeldItem, HeldItem}
-import genesis_prime/table/id.{Item2Id, PrerequisiteId, Spell4BaseId, Spell4Id}
-import genesis_prime/table/positional_requirement
-import genesis_prime/table/prerequisite as prerequisite_table
+import genesis_prime/shared/quest/quest_row.{type Quest, type QuestRowError}
+import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/lasting
 import gleam/dict
 import gleam/int
 import gleam/list

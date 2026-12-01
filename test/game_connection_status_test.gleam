@@ -1,22 +1,22 @@
 //// The connection's status and the player it holds in the world
-//// (`genesis_prime/game/connection/state`): which statuses hold a player, which of them
+//// (`genesis_prime/connection/state`): which statuses hold a player, which of them
 //// a write by `with_entered` reaches and which only a write by `with_entered_in_any_status`
 //// reaches, whose record of what the connection already did an answer's handler reads back.
 
 import game_connection_support as support
-import genesis_prime/game/character
-import genesis_prime/game/character_ask.{ToCharacterSelect}
-import genesis_prime/game/connection/state.{
+import genesis_prime/character/character
+import genesis_prime/character/character_ask.{ToCharacterSelect}
+import genesis_prime/character/world_entry
+import genesis_prime/connection/state.{
   type Status, Asked, Entering, FromCharacterSelect, InWorld, NotPlaying,
   Waiting,
 } as connection_state
-import genesis_prime/game/connection/unit_handle
-import genesis_prime/game/world_entry
-import genesis_prime/hand_off
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/shared/after_save.{Camped, Leaving, Playing}
-import genesis_prime/store.{AccountId}
-import genesis_prime/table/id.{Creature2Id}
+import genesis_prime/connection/unit_handle
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/platform/hand_off
+import genesis_prime/platform/store/store.{AccountId}
+import genesis_prime/shared/player/after_save.{Camped, Leaving, Playing}
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

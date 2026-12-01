@@ -1,4 +1,4 @@
-//// The game connection's spend of an item's charge (`genesis_prime/game/connection/item_spend`):
+//// The game connection's spend of an item's charge (`genesis_prime/unit/spell/item_spend`):
 //// the player's 0x943 of a charged item lowers the unit's own copy of the item, writes the
 //// inventory frame, starts the cast at the press and tells the character, which asks the store
 //// to save what the use spends; the store's answer settles the objectives and, when it differs
@@ -31,25 +31,27 @@ import character_support
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange.{FromStore} as connection_exchange
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/message/cast_result
-import genesis_prime/message/item_added
-import genesis_prime/message/item_charges_changed
-import genesis_prime/message/item_count_changed
-import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
-import genesis_prime/message/item_removed
-import genesis_prime/message/player_health
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/step.{type ConnectionStep, type Outcome, OwnEvent}
-import genesis_prime/store.{
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_charges_changed
+import genesis_prime/data/message/item_count_changed
+import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/message/item_removed
+import genesis_prime/data/message/player_health
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/socket/exchange.{FromStore} as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, type Outcome, OwnEvent,
+}
+import genesis_prime/platform/store/store.{
   type HeldItem, type ItemsRequest, type NewItem, AccountId, DeleteItem,
   ForItems, ItemsSaved, NewItem, SpendItem,
 }
-import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/exchange.{type Answer, type Request}
 import gleam/int
 import gleam/list

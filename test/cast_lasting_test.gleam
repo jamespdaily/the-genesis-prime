@@ -1,4 +1,4 @@
-//// The cast rule (`genesis_prime/game/cast`) for lasting effects: what a go lists, how
+//// The cast rule (`genesis_prime/unit/cast/cast`) for lasting effects: what a go lists, how
 //// a cast lingers and ends its nodes on time, what a type 80 removal and a stack cap
 //// take off, and every failure point of the design. The spells are planted
 //// (`cast_support.child` with a Fluff or SpellForceRemove row), on a clock the test
@@ -17,40 +17,40 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/creature_view
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/cast/state.{type Effect, type State} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/message/cast_result
-import genesis_prime/message/crowd_control_state.{AbilityRestriction}
-import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
-import genesis_prime/message/spell_effect_info.{SpellEffectInfo}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_targets_removed.{
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/crowd_control_state.{AbilityRestriction}
+import genesis_prime/data/message/spell_effect_bit.{SpellEffectBit}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed.{
   type SpellTargetsRemoved, SpellTargetsRemoved,
 }
-import genesis_prime/shared/area
-import genesis_prime/shared/crowd_control
-import genesis_prime/shared/damage.{Formula, Parameter}
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/heal_parts
-import genesis_prime/shared/lasting.{LastingRow, LifeOnly, Listed, Stack}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_effect
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/damage.{Formula, Parameter}
+import genesis_prime/shared/combat/heal_parts
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting.{LastingRow, LifeOnly, Listed, Stack}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_effect
+import genesis_prime/shared/spell/spell_plan.{
   type Plans, type Spell, Always, GatedOnCaster, GatedOnTarget, Lasting,
 }
-import genesis_prime/shared/spend
-import genesis_prime/shared/ticking
-import genesis_prime/shared/unit_casts
-import genesis_prime/shared/unit_news.{
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/ticking
+import genesis_prime/shared/unit/unit_casts
+import genesis_prime/shared/unit/unit_news.{
   type News, CastFinished, CastTargetsRemoved,
 }
-import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/creature_view
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import gleam/dict
 import gleam/int
 import gleam/list

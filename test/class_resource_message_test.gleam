@@ -27,19 +27,19 @@
 
 import class_resource_support
 import game_connection_support
-import genesis_prime/message/bit_stream
-import genesis_prime/message/float32
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/message/unit_float_stat_changed.{UnitFloatStatChanged}
-import genesis_prime/message/unit_stat.{type UnitStat, UnitStat}
-import genesis_prime/message/unit_stat_changed
-import genesis_prime/message/unit_stat_float.{UnitStatFloat}
-import genesis_prime/message/unit_stat_value
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/unit_fields
-import genesis_prime/store
-import genesis_prime/table/id.{ClassId}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_float_stat_changed.{UnitFloatStatChanged}
+import genesis_prime/data/message/unit_stat.{type UnitStat, UnitStat}
+import genesis_prime/data/message/unit_stat_changed
+import genesis_prime/data/message/unit_stat_float.{UnitStatFloat}
+import genesis_prime/data/message/unit_stat_value
+import genesis_prime/data/table/id.{ClassId}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_fields
 import gleam/list
 import gleam/result
 import message_support

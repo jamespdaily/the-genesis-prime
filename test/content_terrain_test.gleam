@@ -1,4 +1,4 @@
-//// The ground at start (`genesis_prime/content/terrain`): the folder of ground files
+//// The ground at start (`genesis_prime/root/content/terrain`): the folder of ground files
 //// read as the extractor wrote it (`<asset>/<rr><cc>.heights`, the area's row and
 //// column as two lower-case hex digits each, 184,864 bytes a file; scripts/data/terrain_extract.py's
 //// header), the load's check that every square a spawn stands in has its file, and
@@ -7,11 +7,11 @@
 import character_tables
 import content_support
 import database_support
-import genesis_prime/content
-import genesis_prime/content/refusal.{Refusal, RowId}
-import genesis_prime/content/terrain as content_terrain
-import genesis_prime/shared/spawn.{type Row}
-import genesis_prime/terrain
+import genesis_prime/data/content/refusal.{Refusal, RowId}
+import genesis_prime/data/world/terrain
+import genesis_prime/root/content/content
+import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/bit_array
 import gleam/dict
 import gleam/int

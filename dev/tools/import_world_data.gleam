@@ -1,4 +1,4 @@
-//// Imports the world database into the content tables (genesis_prime/content):
+//// Imports the world database into the content tables (genesis_prime/root/content/content):
 //// one importer for each file, all sharing one reader and one writer. The spawn
 //// importer reads `spawn.tsv`.
 ////
@@ -35,9 +35,7 @@
 
 import argv
 import envoy
-import tools/dev_database
-import genesis_prime/digest
-import tools/import_world_data/sql
+import genesis_prime/platform/digest
 import gleam/bit_array
 import gleam/bool
 import gleam/dict
@@ -49,6 +47,8 @@ import gleam/result
 import gleam/string
 import pog
 import simplifile
+import tools/dev_database
+import tools/import_world_data/sql
 
 /// The columns of `spawn.tsv`, in order.
 const spawn_columns = [

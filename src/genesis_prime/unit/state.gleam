@@ -1,5 +1,5 @@
 //// What a player's unit holds while it is in the world: the state the unit's rule takes and
-//// returns, beside the character's (genesis_prime/game/character `State`); the connection's
+//// returns, beside the character's (genesis_prime/character/character `State`); the connection's
 //// status holds both (the Design of #1483, 4.1 and 4.5).
 ////
 //// ```
@@ -12,52 +12,52 @@
 ////   of the units its client shows, the casts it holds and starts, the changes other casts
 ////   hold on it, what it tells its map and the counters it numbers its moves and reports by.
 //// - `copies` is what the unit applies of the character's values and holds with the revision
-////   it applied each at (genesis_prime/game/copies): the unit alone writes it, so it is the
+////   it applied each at (genesis_prime/unit/player/copies): the unit alone writes it, so it is the
 ////   unit's field, not the character's.
 //// - `identity` is what the character is, which the unit reads and never changes in a stay.
 ////   The level is the unit's stat 10 and moves with the character's `Level` copy.
 //// - `character` is the character the unit takes messages from (`unit/message.UnitStart`).
 //// - The chat speaker is not kept: the line the unit writes for a speaker it sees
-////   (genesis_prime/game/chat `said`) reads the speaker's own fields, and from the player only
+////   (genesis_prime/character/chat/chat `said`) reads the speaker's own fields, and from the player only
 ////   its map, its incarnation and its faction, which `address` and `identity` hold.
 //// - `random` is the unit's own stream, from the seed of its start; the unit's draws take the
 ////   connection's stream.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/game/camp
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/client_casts
-import genesis_prime/game/copies
-import genesis_prime/game/held_changes
-import genesis_prime/game/movement
-import genesis_prime/game/player_address
-import genesis_prime/game/player_life
-import genesis_prime/game/shown
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/strike
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/random.{type Random}
-import genesis_prime/shared/character_address.{type CharacterAddress}
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/loadout.{type Loadout}
-import genesis_prime/shared/look
-import genesis_prime/shared/move_stamp
-import genesis_prime/shared/quest_view.{type QuestView}
-import genesis_prime/shared/unit_carried
-import genesis_prime/shared/unit_facts
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_properties
-import genesis_prime/shared/unit_report
-import genesis_prime/step.{type Now}
-import genesis_prime/table/id.{type PrerequisiteId}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/table/id.{type PrerequisiteId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/random.{type Random}
+import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/item/look
+import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/unit/move_stamp
+import genesis_prime/shared/unit/unit_carried
+import genesis_prime/shared/unit/unit_facts
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/shared/unit/unit_report
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/life/player_life
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/player/camp
+import genesis_prime/unit/player/copies
 import genesis_prime/unit/readiness.{type Readiness}
+import genesis_prime/unit/sight/held_changes
+import genesis_prime/unit/sight/player_address
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/spell/client_casts
+import genesis_prime/unit/spell/strike
 import genesis_prime/unit/stage.{type Stage, Entering}
 import genesis_prime/unit/start.{
   type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
 }
-import genesis_prime/world_map/map_id.{type MapId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -73,10 +73,10 @@ pub type State {
     /// The sequence number of the last 0x637 the unit's player's connection accepted and told:
     /// it counts for the connection's life, through a camp and the next entry, so a creature
     /// never takes a move of an earlier stay for a newer one
-    /// (genesis_prime/world_map/creature_fight). The next unit starts at the last value.
+    /// (genesis_prime/unit/creature/creature_fight). The next unit starts at the last value.
     move_seq: Int,
     /// The number of the last report the unit gave the character
-    /// (genesis_prime/shared/unit_report), counted through a camp and the next entry so a
+    /// (genesis_prime/shared/unit/unit_report), counted through a camp and the next entry so a
     /// report of an earlier stay is never above a newer one.
     report_seq: Int,
     /// The kinds of movement command already named in a log line as not relayed to other
@@ -85,7 +85,7 @@ pub type State {
     /// The unit's random stream, from the seed of its start.
     random: Random,
     /// What the unit holds of the character's values it reads, each with the revision it was
-    /// applied at (genesis_prime/game/copies).
+    /// applied at (genesis_prime/unit/player/copies).
     copies: copies.Copies,
     entered_at: Place,
     address: UnitAddress,
@@ -98,14 +98,14 @@ pub type State {
     /// The units whose clients see this one, each with its player's unit id as the map named
     /// them: the unit sends everything about its own unit to them.
     viewers: Dict(UnitAddress, player_address.Viewer),
-    /// The units its own client shows (genesis_prime/game/shown).
+    /// The units its own client shows (genesis_prime/unit/sight/shown).
     shown: shown.Picture,
-    /// The casts the client holds that the unit must end (genesis_prime/game/client_casts).
+    /// The casts the client holds that the unit must end (genesis_prime/unit/spell/client_casts).
     client_casts: client_casts.Casts,
     /// The units the map reported gone.
     gone: Set(Int),
     /// What the unit holds of the moves of the units it is sent: the sight of each and the
-    /// chunks held for the map's notice of their generation (genesis_prime/shared/move_stamp).
+    /// chunks held for the map's notice of their generation (genesis_prime/shared/unit/move_stamp).
     viewing: move_stamp.Viewing,
     movement: movement.State,
     readiness: Readiness,
@@ -113,7 +113,7 @@ pub type State {
     properties: unit_properties.Properties,
     look: look.Look,
     /// The changes other players' casts hold on the unit, by caster
-    /// (genesis_prime/game/held_changes).
+    /// (genesis_prime/unit/sight/held_changes).
     held: held_changes.Held,
     resources: class_resource.Resources,
     camp: camp.Camp,
@@ -121,10 +121,10 @@ pub type State {
     strike: strike.State,
     /// The visibility prerequisites of the world that fail for the player, as the join named
     /// them and the unit's end-of-step check last told its map
-    /// (genesis_prime/game/connection/visibility_check).
+    /// (genesis_prime/unit/sight/visibility_check).
     hidden: Set(PrerequisiteId),
     /// The place the player's departures terminal lands it at, from the end of its cast until
-    /// the move begins (genesis_prime/shared/departures); none otherwise.
+    /// the move begins (genesis_prime/shared/player/departures); none otherwise.
     departing: Option(Place),
     /// The move the character bounced while it was paused, which the unit sends again when its
     /// departures timer fires (`DepartureHeld`); none otherwise.
@@ -245,7 +245,7 @@ pub fn stream_label(
 }
 
 /// What the character's rules read of the unit at `now`: its picture, its life and its place
-/// (genesis_prime/shared/unit_facts `Facts`).
+/// (genesis_prime/shared/unit/unit_facts `Facts`).
 pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
   shown.facts(
     picture: entered.shown,
@@ -301,7 +301,7 @@ pub fn carried(entered entered: State) -> unit_carried.Carried {
 }
 
 /// The player's own unit and where it stands, which a creature that faces the player is
-/// turned toward (genesis_prime/game/shown `pose_of`).
+/// turned toward (genesis_prime/unit/sight/shown `pose_of`).
 pub fn viewer(entered entered: State) -> shown.Viewer {
   shown.Viewer(
     unit_id: entered.unit_id,
@@ -310,7 +310,7 @@ pub fn viewer(entered entered: State) -> shown.Viewer {
 }
 
 /// The player's pictured creatures holding the yaw their clients show at monotonic time
-/// `now_ms` (genesis_prime/game/shown `with_resolved`): called before a move or news changes
+/// `now_ms` (genesis_prime/unit/sight/shown `with_resolved`): called before a move or news changes
 /// where a creature or the unit it faces stands.
 pub fn with_creatures_resolved(
   entered entered: State,
@@ -327,7 +327,7 @@ pub fn with_creatures_resolved(
 }
 
 /// The quest view of a player in the world the cast and unit rules read quests through
-/// (genesis_prime/shared/quest_view): the unit's copy of the character's log.
+/// (genesis_prime/shared/quest/quest_view): the unit's copy of the character's log.
 pub fn quests_of(entered entered: State) -> QuestView {
   entered.copies.quests.view
 }

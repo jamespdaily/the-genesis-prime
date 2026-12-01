@@ -3,14 +3,14 @@
 //// `key=value` line for each fact), changes to it, and the reading that text
 //// gives, written out value by value.
 
-import tools/dashboard/host_reading.{
-  type Reading, type Section, Database, Fresh, LiveLockFree, MachineUp, Never,
-  Reading, Server, Stale, UpdateLockFree, Updater,
-}
 import gleam/bit_array
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
+import tools/dashboard/host_reading.{
+  type Reading, type Section, Database, Fresh, LiveLockFree, MachineUp, Never,
+  Reading, Server, Stale, UpdateLockFree, Updater,
+}
 
 /// The last line of the updater's log in a planted report.
 pub const last_line = "2026-11-20 02:41:58 play-service: replacing genesis-play"

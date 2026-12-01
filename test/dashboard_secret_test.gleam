@@ -4,10 +4,10 @@
 //// not mounted into it).
 
 import dashboard_support
-import tools/dashboard/secret
 import gleam/string
 import owned_test
 import simplifile
+import tools/dashboard/secret
 
 fn mode_of(path: String) -> Int {
   let assert Ok(info) = simplifile.file_info(path) as { "no file at " <> path }

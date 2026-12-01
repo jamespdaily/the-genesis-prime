@@ -13,80 +13,84 @@
 //// every message from the server arrives inside 0x3DC under it.
 
 import bots/frame_reader
-import genesis_prime/connection/cipher.{type Cipher}
-import genesis_prime/connection/encrypted_frame.{ClientWrapper}
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/link as game_link
-import genesis_prime/message/ability_hold
-import genesis_prime/message/ability_tiers
-import genesis_prime/message/action_set
-import genesis_prime/message/bit_stream
-import genesis_prime/message/cast_ability
-import genesis_prime/message/cast_result
-import genesis_prime/message/chat_channel_joined
-import genesis_prime/message/chat_line
-import genesis_prime/message/chat_line_accepted.{type ChatLineAccepted}
-import genesis_prime/message/client_control_echoed.{ClientControlEchoed}
-import genesis_prime/message/combat_result
-import genesis_prime/message/float32
-import genesis_prime/message/game_hello_reply.{GameHelloReply}
-import genesis_prime/message/innate_index_set
-import genesis_prime/message/item_added
-import genesis_prime/message/movement_command.{type MovementCommand}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/movement_state_flags.{MovementStateFlags}
-import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/message/player_health
-import genesis_prime/message/player_movement.{PlayerMovement}
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/replay_level_up.{ReplayLevelUp}
-import genesis_prime/message/send_chat_line.{SendChatLine}
-import genesis_prime/message/send_whisper.{SendWhisper}
-import genesis_prime/message/server_hello
-import genesis_prime/message/spell_cast_confirmed
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_effect_info
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_effect_tick
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_missed
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_targets_removed
-import genesis_prime/message/spell_threshold_closed
-import genesis_prime/message/spell_threshold_ended
-import genesis_prime/message/spell_threshold_index
-import genesis_prime/message/spell_threshold_opened
-import genesis_prime/message/start_movement
-import genesis_prime/message/static_unit_type
-import genesis_prime/message/unit_combat_state
-import genesis_prime/message/unit_create_creature.{type UnitCreateCreature}
-import genesis_prime/message/unit_create_door
-import genesis_prime/message/unit_create_mailbox
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/message/unit_create_portal
-import genesis_prime/message/unit_create_static
-import genesis_prime/message/unit_create_tail.{type UnitCreateTail}
-import genesis_prime/message/unit_death_state
-import genesis_prime/message/unit_destroyed
-import genesis_prime/message/unit_health
-import genesis_prime/message/unit_movement
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/unit_property
-import genesis_prime/message/unit_stat_absorption.{UnitStatAbsorption}
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed
-import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
-import genesis_prime/message/unit_stat_level.{UnitStatLevel}
-import genesis_prime/message/unit_stat_shield.{UnitStatShield}
-import genesis_prime/message/unit_target
-import genesis_prime/message/unit_threat
-import genesis_prime/message/world_message.{WorldMessage}
-import genesis_prime/shared/area.{Point}
-import genesis_prime/shared/static_object
-import genesis_prime/table/game_formula
-import genesis_prime/table/id.{GameFormulaId}
-import genesis_prime/table/loader/store as table_store
+import bots/login_client
+import bots/socket_read.{type Limit}
+import genesis_prime/data/message/ability_hold
+import genesis_prime/data/message/ability_tiers
+import genesis_prime/data/message/action_set
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/chat_channel_joined
+import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/chat_line_accepted.{type ChatLineAccepted}
+import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
+import genesis_prime/data/message/innate_index_set
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/movement_command.{type MovementCommand}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
+import genesis_prime/data/message/play_character.{PlayCharacter}
+import genesis_prime/data/message/player_health
+import genesis_prime/data/message/player_movement.{PlayerMovement}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
+import genesis_prime/data/message/send_chat_line.{SendChatLine}
+import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/message/server_hello
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_effect_info
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_effect_tick
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_missed
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/message/spell_threshold_closed
+import genesis_prime/data/message/spell_threshold_ended
+import genesis_prime/data/message/spell_threshold_index
+import genesis_prime/data/message/spell_threshold_opened
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/unit_combat_state
+import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
+import genesis_prime/data/message/unit_create_door
+import genesis_prime/data/message/unit_create_mailbox
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_portal
+import genesis_prime/data/message/unit_create_static
+import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
+import genesis_prime/data/message/unit_death_state
+import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/message/unit_health
+import genesis_prime/data/message/unit_movement
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_property
+import genesis_prime/data/message/unit_stat_absorption.{UnitStatAbsorption}
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed
+import genesis_prime/data/message/unit_stat_interrupt_armor.{
+  UnitStatInterruptArmor,
+}
+import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
+import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
+import genesis_prime/data/message/unit_target
+import genesis_prime/data/message/unit_threat
+import genesis_prime/data/message/world_message.{WorldMessage}
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/link/link as game_link
+import genesis_prime/platform/socket/cipher.{type Cipher}
+import genesis_prime/platform/socket/encrypted_frame.{ClientWrapper}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/combat/area.{Point}
+import genesis_prime/shared/creature/static_object
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -96,10 +100,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import bots/login_client
 import mug
 import tools/open_wait
-import bots/socket_read.{type Limit}
 
 /// A connection that has sent 0x58F: the socket and the cipher the session
 /// key made, and `kept`, a mailbox of the process that made the connection,

@@ -1,4 +1,4 @@
-//// The map's rings (`genesis_prime/world_map/map`): which ready players stand within
+//// The map's rings (`genesis_prime/map/map`): which ready players stand within
 //// a hostile creature's aggro range, told to the creature as `Approached` and
 //// `Withdrew`. Expected values come from these places.
 //// - The design of step F (the Design artifact of issue 367, section 1, option C and
@@ -15,13 +15,13 @@
 ////   (faction 166, `character_support`).
 
 import connection_rule_support as support
-import genesis_prime/game/start_place
+import genesis_prime/data/world/start_place
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/creature_combat.{Hostile}
-import genesis_prime/shared/creature_spawn.{Spawn}
-import genesis_prime/step.{LogError, OwnEvent, Told}
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/unit_address
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/step/step.{LogError, OwnEvent, Told}
+import genesis_prime/shared/creature/creature_combat.{Hostile}
+import genesis_prime/shared/creature/creature_spawn.{Spawn}
 import gleam/list
 import inbound_support
 import map_spawn_support

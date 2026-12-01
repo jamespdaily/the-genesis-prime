@@ -1,4 +1,4 @@
-//// The cast rule (`genesis_prime/game/cast`) for effect rows aimed by a combined flag
+//// The cast rule (`genesis_prime/unit/cast/cast`) for effect rows aimed by a combined flag
 //// (`Spell4Effects.targetFlags` 3, 5 and 7): each unit the flag's bits name takes the row
 //// once. Expected values come from these places:
 //// - `Spell4Effects.targetFlags.combined` (a guess): 3, 5 and 7 hold the union of their
@@ -25,21 +25,21 @@
 
 import cast_support as support
 import class_resource_support
-import tools/coverage/gaps
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/message/spell_started
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/player_change
-import genesis_prime/shared/spell_plan.{type Spell, Spell}
-import genesis_prime/step.{LogDebug}
-import genesis_prime/table/id.{Spell4EffectsId}
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/platform/step/step.{LogDebug}
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_plan.{type Spell, Spell}
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/string
 import owned_test
 import spell_tables
+import tools/coverage/gaps
 import unitest
 
 // The planted base 3 is bag index 11 (`cast_support.abilities`).

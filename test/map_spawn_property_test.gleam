@@ -1,4 +1,4 @@
-//// The map's spawns under random play (`genesis_prime/world_map/map`), the rule
+//// The map's spawns under random play (`genesis_prime/map/map`), the rule
 //// run with the shell's part played by the test: a creature that is told `Retire`
 //// ends cleanly, the sweep and each spawn's restart timer fire when due on a clock
 //// the test owns, and a creature may crash. Expected values come from these places.
@@ -7,22 +7,22 @@
 ////   or no player has seen it for less than 70 s (60 s of idle stop and a sweep
 ////   every 10 s); the players who see a live spawn are exactly the viewers the map
 ////   holds for it; unit ids are distinct and below 2^20.
-//// - Sight (`genesis_prime/shared/sight`): 1024 units, inclusive; the spawns and
+//// - Sight (`genesis_prime/shared/unit/sight`): 1024 units, inclusive; the spawns and
 ////   the players stand on the x axis, so a spawn is seen when its x is within 1024
 ////   of the player's.
 //// The harness has a planted bug to prove it can fail: with the sweep never fired,
 //// a creature no one sees is still live after 70 s, and the check names it.
 
 import connection_rule_support as support
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/map/map.{type State, Live, Retiring}
 import genesis_prime/map/message.{Retire} as map_message
-import genesis_prime/step.{
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/step/step.{
   type WatchId, CancelServiceTimer, Connection, ConnectionId, Creature,
   OwnEffect, OwnEvent, Reply, Send, ServiceTimerFired, StartCreature,
   StartServiceTimer, TimerId, WatchEnded, WatchId,
 }
-import genesis_prime/world_map/map.{type State, Live, Retiring}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/unit_address
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int

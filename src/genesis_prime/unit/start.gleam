@@ -3,17 +3,19 @@
 //// start. Types only (`code_rule/import_rule`, row `MessageModule`): the unit's start, the map's
 //// join and the world entry all name them, so they sit below each of the three.
 
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/shared/character_address.{type CharacterAddress}
-import genesis_prime/shared/copy.{type Bars, type Quests, type Revisions}
-import genesis_prime/shared/gear.{type Gear}
-import genesis_prime/shared/loadout.{type Loadout}
-import genesis_prime/step.{type ConnectionId, type Now}
-import genesis_prime/store.{type HeldItem}
-import genesis_prime/table/id.{type ClassId, type PrerequisiteId, type RaceId}
-import genesis_prime/world_map/map_id.{type MapId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/table/id.{
+  type ClassId, type PrerequisiteId, type RaceId,
+}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{type ConnectionId, type Now}
+import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/shared/item/gear.{type Gear}
+import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/unit/copy.{type Bars, type Quests, type Revisions}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
@@ -77,7 +79,7 @@ pub type UnitStart {
     hidden: Set(PrerequisiteId),
     /// The character's values the unit reads, at the revisions the character holds: a copy the
     /// character sent an earlier unit leaves no barrier waiting. The unit starts with none
-    /// unconfirmed (genesis_prime/game/copies `entering`).
+    /// unconfirmed (genesis_prime/unit/player/copies `entering`).
     bars: Bars,
     quests: Quests,
     items: List(HeldItem),
@@ -97,7 +99,7 @@ pub type UnitStart {
 /// What the unit supervisor starts one unit process from (the Design of #1483, 4.1, D1 and D6):
 /// the character's start, the map's placement, the connection the unit sends its writes and
 /// its messages for the character to, and the accept ordinal of that connection, by which the
-/// unit's shell finds the script of its player (`connection/script` `Players`): its clock, its
+/// unit's shell finds the script of its player (`platform/socket/script` `Players`): its clock, its
 /// timers and the hooks a replay counts its work with. The unit's draws come from
 /// `start.seed` and never from the script's seed (D13).
 pub type UnitLaunch {

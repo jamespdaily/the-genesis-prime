@@ -1,9 +1,9 @@
 //// The unit's core, read as code (the Design of #1483, 4.1 and 4.2): each input the unit takes has
 //// one row where it is taken, and the unit never asks. Expected values: the variants of the
-//// unit's own types (`unit/message`, `game/intent/unit`) and the levels table
-//// (`test/code_rule/levels.txt`) are the second source; the source of the unit's modules is read
-//// as text.
+//// unit's own types (`unit/message`, `unit/intent/unit`) and the unit's folder (the unit
+//// level's modules) are the second source; the source of the unit's modules is read as text.
 
+import code_rule/repository
 import code_rule/source
 import code_rule/syntax
 import gleam/int
@@ -69,16 +69,16 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
       take,
       "intended",
       "intent_unit.",
-      variants("src/genesis_prime/game/intent/unit.gleam", ["Intent"]),
+      variants("src/genesis_prime/unit/intent/unit.gleam", ["Intent"]),
     ),
     #(
-      "src/genesis_prime/game/connection/unit_timer.gleam",
+      "src/genesis_prime/unit/unit_timer.gleam",
       "fired",
       "input.",
       variants(input, ["Timer"]),
     ),
     #(
-      "src/genesis_prime/game/connection/unit_sent.gleam",
+      "src/genesis_prime/unit/sight/unit_sent.gleam",
       "taken",
       "exchange.",
       variants("src/genesis_prime/unit/exchange.gleam", ["StaySent"]),
@@ -89,7 +89,10 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
       "step",
       "step.",
       list.filter(
-        variants("src/genesis_prime/step.gleam", ["Event", "ServiceEvent"]),
+        variants("src/genesis_prime/platform/step/step.gleam", [
+          "Event",
+          "ServiceEvent",
+        ]),
         fn(variant) { variant != "OwnEvent" },
       ),
     ),
@@ -143,7 +146,7 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
 /// for it), or a wait.
 const asks = [
   "exchange.Asking", "step.Ask(", "AskStore", "AskMap",
-  "game/connection/character", "Waiting(holder", "Asked(character",
+  "genesis_prime/connection/character", "Waiting(holder", "Asked(character",
 ]
 
 /// The unit never asks (the Design of #1483, 4.1): its messages and outs have no ask or wait
@@ -183,14 +186,9 @@ pub fn the_unit_never_asks_test() -> Nil {
   assert asking_kinds == []
     as "no variant of the unit's messages or outs asks or waits"
   let unit_modules =
-    string.split(source.read("test/code_rule/levels.txt"), "\n")
-    |> list.filter_map(fn(row) {
-      case string.split(row, " ") {
-        [module, "unit"] -> Ok(module)
-        _ -> Error(Nil)
-      }
-    })
-  assert unit_modules != [] as "the levels table has unit modules"
+    repository.sources(under: ["src/genesis_prime/unit"])
+    |> list.map(fn(file) { syntax.module_name(file.path) })
+  assert unit_modules != [] as "the unit's folder has modules"
   let breaches =
     list.flat_map(unit_modules, fn(module) {
       let text = source.read("src/" <> module <> ".gleam")
@@ -233,7 +231,7 @@ pub fn the_unit_shell_and_rule_read_no_script_seed_test() -> Nil {
   let breaches =
     list.filter(
       [
-        "src/genesis_prime/service/shell.gleam",
+        "src/genesis_prime/platform/service/shell.gleam",
         "src/genesis_prime/unit/process.gleam",
         "src/genesis_prime/unit/supervisor.gleam",
       ],

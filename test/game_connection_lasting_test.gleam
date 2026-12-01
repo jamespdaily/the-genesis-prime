@@ -1,4 +1,4 @@
-//// A viewer's connection (`genesis_prime/game/connection/viewers`) and the lasting
+//// A viewer's connection (`genesis_prime/unit/sight/viewers`) and the lasting
 //// effects of a cast it was told: the 0x811 and 0x813 of a cast of a unit its client
 //// shows, written only for a cast whose start the viewer wrote, as a go is
 //// (`opcode.0x811`: the client drops a message that names a cast it does not hold;
@@ -7,28 +7,30 @@
 import cast_support
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_damage_description.{
+  SpellDamageDescription,
+}
+import genesis_prime/data/message/spell_effect_tick.{SpellEffectTick}
+import genesis_prime/data/message/spell_go.{SpellGo}
+import genesis_prime/data/message/spell_position.{SpellPosition}
+import genesis_prime/data/message/spell_stack_removed.{SpellStackRemoved}
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/map/message as map_message
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type
-import genesis_prime/message/spell_damage_description.{SpellDamageDescription}
-import genesis_prime/message/spell_effect_tick.{SpellEffectTick}
-import genesis_prime/message/spell_go.{SpellGo}
-import genesis_prime/message/spell_position.{SpellPosition}
-import genesis_prime/message/spell_stack_removed.{SpellStackRemoved}
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_targets_removed.{SpellTargetsRemoved}
-import genesis_prime/shared/unit_casts
-import genesis_prime/shared/unit_news.{
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/step/step.{OwnEvent}
+import genesis_prime/shared/unit/unit_casts
+import genesis_prime/shared/unit/unit_news.{
   Appeared, CastFinished, CastStarted, CastWent, Removed,
 }
-import genesis_prime/step.{OwnEvent}
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange
-import genesis_prime/world_map/creature
-import genesis_prime/world_map/generation
 import gleam/list
 import gleam/option.{Some}
 import map_support

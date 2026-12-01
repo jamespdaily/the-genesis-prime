@@ -1,4 +1,4 @@
-//// The game connection's rule (`genesis_prime/game/connection`), run as the
+//// The game connection's rule (`genesis_prime/connection/connection`), run as the
 //// pure function it is: inputs in, new state and effects out, with the
 //// client's messages built by `game_client`. These tests are the entry's
 //// flow, the host's asks of the store and the map, and the frames of the
@@ -13,41 +13,41 @@
 ////   gives (character_tables), the map's join in the rule's doc comment, and
 ////   the failures every ask shares (reason 8).
 
+import bots/game_client
 import character_support
 import connection_rule_support as support
-import bots/game_client
 import game_connection_support
-import genesis_prime/account_session.{Claimed}
-import genesis_prime/connection/exchange.{
-  AskGame, AskStore, FromGame, FromHandOff, FromSessions, FromStore,
-} as connection_exchange
-import genesis_prime/game/limited_action_set
-import genesis_prime/hand_off.{Kept}
-import genesis_prime/map/message.{Join}
-import genesis_prime/message/disconnect_reason.{
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/data/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }
-import genesis_prime/message/item_visual.{ItemVisual}
-import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/start_movement
-import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
-import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/message/unit_stat.{UnitStat}
-import genesis_prime/message/unit_stat_float.{UnitStatFloat}
-import genesis_prime/message/unit_stat_value
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_news
-import genesis_prime/step.{
+import genesis_prime/data/message/item_visual.{ItemVisual}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/message/unit_stat.{UnitStat}
+import genesis_prime/data/message/unit_stat_float.{UnitStatFloat}
+import genesis_prime/data/message/unit_stat_value
+import genesis_prime/map/message.{Join}
+import genesis_prime/platform/account_session.{Claimed}
+import genesis_prime/platform/hand_off.{Kept}
+import genesis_prime/platform/socket/exchange.{
+  AskGame, AskStore, FromGame, FromHandOff, FromSessions, FromStore,
+} as connection_exchange
+import genesis_prime/platform/step/step.{
   CancelTimer, ConnectionId, EndedBeforeAnswer, LogError, LogInfo, LogWarning,
   NoAnswerInTime, NotRunning, OwnEffect, OwnEvent, Sessions, StartTimer,
   StoppedWaiting, TimerFired, TimerId, Unwatch, Watch, WatchEnded, WatchId,
 }
-import genesis_prime/store.{
+import genesis_prime/platform/store/store.{
   AccountId, CharacterLoaded, ForSelect, ForWorld, Listed, LoadCharacter,
   Unavailable, World,
 }
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{AskMap, FromMap}
 import gleam/list
 import gleam/option.{None, Some}

@@ -1,5 +1,5 @@
 //// Prints the rows of one of the client's game tables, read with the server's
-//// own table reader (`genesis_prime/table/loader/tbl_file`), for the decoders
+//// own table reader (`genesis_prime/data/table/loader/tbl_file`), for the decoders
 //// that need to see what a table holds.
 ////
 //// `gleam run -m tools/table_rows -- <Table> [<id>... | <column>=<value> |
@@ -51,10 +51,8 @@
 //// one or more ids, a `column=value` or `--columns`.
 
 import argv
-import tools/dev_exit
-import genesis_prime/message/float32
-import genesis_prime/table/loader/tbl_file.{type Strings, Column, Field}
-import tools/table_folder
+import genesis_prime/data/message/float32
+import genesis_prime/data/table/loader/tbl_file.{type Strings, Column, Field}
 import gleam/bit_array
 import gleam/bool
 import gleam/float
@@ -64,6 +62,8 @@ import gleam/list
 import gleam/result
 import gleam/string
 import simplifile
+import tools/dev_exit
+import tools/table_folder
 
 /// The value of one column of a row, by the column's type. A 32-bit integer is
 /// held as its signed reading; its unsigned reading is its value plus 2^32

@@ -24,20 +24,20 @@
 ////   0x92f and 0x938.
 
 import bots/game_client
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/message/combat_result
-import genesis_prime/message/damage_type.{type DamageType}
-import genesis_prime/message/float32
-import genesis_prime/message/spell_damage_description.{
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type.{type DamageType}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
 }
-import genesis_prime/message/spell_effect_damage.{SpellEffectDamage}
-import genesis_prime/message/spell_effect_info.{type SpellEffectInfo}
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_effect_tick
-import genesis_prime/message/spell_go
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/message/unit_property.{type UnitProperty}
+import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
+import genesis_prime/data/message/spell_effect_info.{type SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_effect_tick
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/message/unit_property.{type UnitProperty}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int

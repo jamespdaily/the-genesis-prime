@@ -12,7 +12,7 @@
 ////   functions the server's shell uses (`tell_route.told_to_the_map`,
 ////   `tell_route.told_to_a_connection`, `server.map_message`).
 //// - A connection that asks the map takes no other input until the answer: the shell waits
-////   for it in a selective receive (`connection/shell` "An ask"), and the answer is no
+////   for it in a selective receive (`platform/socket/shell` "An ask"), and the answer is no
 ////   message of the map's ordinary queue to that connection. An ask is mail of the asking
 ////   connection's queue to the map, its answer mail of the answer's own queue, and the mail
 ////   of an asking connection waits. The store answers an ask at once: a worker's answer is
@@ -36,33 +36,33 @@ import cast_support
 import connection_rule_support as support
 import creature_news_support
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/tell_route
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state.{Settings}
+import genesis_prime/connection/tell_route
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/spell_targets_removed
+import genesis_prime/data/table/id.{ClassId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/map
 import genesis_prime/map/message as map_message
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go
-import genesis_prime/message/spell_started
-import genesis_prime/message/spell_targets_removed
-import genesis_prime/server
-import genesis_prime/shared/move_stamp
-import genesis_prime/shared/unit_news
-import genesis_prime/step.{
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
   type ConnectionEvent, type Event, type ServiceEvent, type TimerId, CallerId,
   ConnectionId, OwnEffect, OwnEvent, TimerFired, Told, Woken,
 }
-import genesis_prime/store.{type Character, Character}
-import genesis_prime/table/id.{ClassId}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/platform/store/store.{type Character, Character}
+import genesis_prime/root/server
+import genesis_prime/shared/unit/move_stamp
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Answer, type Message}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
-import genesis_prime/world_map/map
-import genesis_prime/world_map/unit_address
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

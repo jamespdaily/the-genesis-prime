@@ -1,5 +1,5 @@
-//// The Interrupt Armor rows of the plan (`genesis_prime/shared/spell_plan`
-//// `PropertyModifier.armor`, `genesis_prime/shared/effect_kind`). Expected values come
+//// The Interrupt Armor rows of the plan (`genesis_prime/shared/spell/spell_plan`
+//// `PropertyModifier.armor`, `genesis_prime/shared/spell/effect_kind`). Expected values come
 //// from these places.
 //// - `Spell4Effects.effectType.52`: a ModifyInterruptArmor row adds dataBits00 points to
 ////   the unit it lands on for durationTime; dataBits01 1 or 0 says whether the points
@@ -25,17 +25,18 @@
 
 import cast_support
 import client_tables
-import tools/coverage/effect_row
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects.{
+  type Spell4Effects, Spell4Effects,
+}
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{
   AimsAtCaster, AimsAtPrimaryTarget, Always, GatedOnCaster, InterruptArmor,
 }
-import genesis_prime/shared/spend
-import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/table/spell4
-import genesis_prime/table/spell4_effects.{type Spell4Effects, Spell4Effects}
+import genesis_prime/shared/spell/spend
 import gleam/dict
 import gleam/list
 import gleam/option.{Some}
@@ -45,6 +46,7 @@ import gleam/string
 import owned_test
 import planted_table.{type Cell, Integer}
 import spell_tables
+import tools/coverage/effect_row
 import unitest
 
 /// Telekinetic Strike's Spell4, whose tree the planted rows hold (`spell_tables`).

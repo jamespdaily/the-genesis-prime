@@ -28,14 +28,15 @@
 ////   holds two scenes of equal states and different units at once makes each inside `alone`.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/connection/unit_timer
-import genesis_prime/game/link as game_link
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/link/link as game_link
 import genesis_prime/map/message as map_message
-import genesis_prime/step.{
+import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
   type Ask, type ConnectionEffect, type ConnectionEvent, type ConnectionStep,
   type Effect, type Event, type Input, type Now, Effects, EffectsThenAsk, Input,
   OwnEffect, OwnEvent, Watch, Woken,
@@ -53,8 +54,7 @@ import genesis_prime/unit/stage
 import genesis_prime/unit/start.{type UnitStart, Placement}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take
-import genesis_prime/world_map/map_id.{type MapId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/unit/unit_timer
 import gleam/bool
 import gleam/dynamic.{type Dynamic}
 import gleam/list

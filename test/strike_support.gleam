@@ -2,24 +2,24 @@
 //// begin a round with.
 
 import attacker_support
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/player_address
-import genesis_prime/game/shown.{ShownCreature}
-import genesis_prime/game/strike.{type Attacker, Attacker}
-import genesis_prime/shared/area.{type Pose, Point, Pose}
-import genesis_prime/shared/creature_combat.{type Attackable, Hostile}
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/damage
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/player_faction.{Exile}
-import genesis_prime/shared/spell_area.{DamageEffect}
-import genesis_prime/shared/spell_plan.{AimsAtArea}
-import genesis_prime/shared/spend
-import genesis_prime/shared/strike_tell
-import genesis_prime/step.{type LogLevel, type TimerId}
-import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{type LogLevel, type TimerId}
+import genesis_prime/shared/combat/area.{type Pose, Point, Pose}
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_combat.{type Attackable, Hostile}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_area.{DamageEffect}
+import genesis_prime/shared/spell/spell_plan.{AimsAtArea}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/unit/player_faction.{Exile}
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/sight/player_address
+import genesis_prime/unit/sight/shown.{ShownCreature}
+import genesis_prime/unit/spell/strike.{type Attacker, Attacker}
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option}

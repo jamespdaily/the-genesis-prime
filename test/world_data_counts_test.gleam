@@ -79,32 +79,31 @@ import content_support
 import database_support
 import envoy
 import genesis_prime
-import genesis_prime/content
-import genesis_prime/content/creature_faction as content_creature_faction
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/game/click_objective
-import genesis_prime/game/kill_objective
-import genesis_prime/game/place_objective
-import genesis_prime/game/quest as quest_rules
-import genesis_prime/game/quest_log
-import genesis_prime/game/target_group
-import tools/import_world_data
-import genesis_prime/readiness
-import genesis_prime/shared/activate
-import genesis_prime/shared/creature_faction
-import genesis_prime/shared/creature_unit_type
-import genesis_prime/shared/faction_level
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/rating
-import genesis_prime/shared/spawn
-import genesis_prime/shared/static_object.{type StaticObject}
-import genesis_prime/step/runtime
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{Creature2Id, Quest2Id, QuestObjectiveId}
-import genesis_prime/table/quest2
-import genesis_prime/table/quest_objective
-import genesis_prime/table/world
-import genesis_prime/world_map/objective_spawn
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/place_objective
+import genesis_prime/character/quest/quest as quest_rules
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Quest2Id, QuestObjectiveId}
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world
+import genesis_prime/data/world/target_group
+import genesis_prime/map/objective_spawn
+import genesis_prime/platform/readiness
+import genesis_prime/platform/step/runtime
+import genesis_prime/root/content/content
+import genesis_prime/root/content/creature_faction as content_creature_faction
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/combat/rating
+import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/creature/static_object.{type StaticObject}
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/unit/faction_level
 import gleam/dict
 import gleam/erlang/process
 import gleam/int
@@ -116,6 +115,7 @@ import owned_key
 import owned_test
 import spawn_support
 import terrain_support
+import tools/import_world_data
 import unitest
 
 /// How the load asks: the database is up, so one attempt answers, and none ends by

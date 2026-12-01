@@ -1,5 +1,5 @@
 //// A player's properties on the game connection
-//// (`genesis_prime/game/connection/properties`): a property modifier of the player's
+//// (`genesis_prime/unit/sight/properties`): a property modifier of the player's
 //// own spell starts at its go and ends after its duration, the player's client and
 //// each viewer are told the property's base and value, a viewer that arrives while it
 //// lasts is created with the value, and the life follows the maxima. Expected values
@@ -25,18 +25,20 @@ import cast_support
 import connection_rule_support
 import fixture_tables
 import game_connection_support as support
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/player_health
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
+import genesis_prime/data/table/loader/store as store_tables
 import genesis_prime/map/message.{SeenBy}
-import genesis_prime/message/float32
-import genesis_prime/message/player_health
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
-import genesis_prime/shared/unit_news.{
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, OwnEvent, TimerFired, TimerId,
+}
+import genesis_prime/shared/unit/unit_news.{
   type News, Appeared, PeerNews, PropertiesChanged,
 }
-import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired, TimerId}
-import genesis_prime/table/loader/store as store_tables
 import genesis_prime/unit/exchange.{type Request}
 import gleam/float
 import gleam/int

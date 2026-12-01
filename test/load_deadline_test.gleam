@@ -4,20 +4,20 @@
 //// - The recorder stamps a deadline's firing when its timer reaches the recorder, which is
 ////   before the creature's shell takes the `Elapsed`. A creature busy at the due time can
 ////   hold an answer ahead of that `Elapsed`; it takes the answer and cancels the deadline.
-//// - The shell forgets a timer once it takes the firing (`step/timer.fired`), so a cancel
+//// - The shell forgets a timer once it takes the firing (`platform/step/timer.fired`), so a cancel
 ////   that reaches the recorder after the firing is one the shell made before it took the
 ////   firing: the answer closed the round, and the deadline did not.
 
-import load/load_deadline.{type Closure, Cancelled, Fired, Open}
-import load/load_round.{type Rounds, Answer, Closed, Rounds}
-import genesis_prime/step.{TimerId}
-import genesis_prime/world_map/creature
+import genesis_prime/platform/step/step.{TimerId}
+import genesis_prime/unit/creature/creature
 import gleam/dict
 import gleam/erlang/process
 import gleam/erlang/reference
 import gleam/list
-import tools/open_wait
+import load/load_deadline.{type Closure, Cancelled, Fired, Open}
+import load/load_round.{type Rounds, Answer, Closed, Rounds}
 import owned_test
+import tools/open_wait
 
 /// The timer a creature's shell arms for its strike deadline of generation 1.
 const strike_deadline = TimerId(9)

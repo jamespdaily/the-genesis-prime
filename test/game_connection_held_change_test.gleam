@@ -1,5 +1,5 @@
 //// What the game connection does with a change another player's connection tells it
-//// (`genesis_prime/game/connection/landing`, `viewers`, `life`), as the connection's rule
+//// (`genesis_prime/unit/life/landing`, `viewers`, `life`), as the connection's rule
 //// takes it with no socket: it applies the change as the player's own cast's change of
 //// that kind is applied, holds it per caster, and ends it by the caster's end tell, the
 //// map's notices of the caster and its own death. Expected values come from these places.
@@ -27,55 +27,57 @@ import cast_support
 import connection_rule_support as rule_support
 import fixture_tables
 import game_connection_support as support
-import genesis_prime/connection/exchange.{AskGame} as connection_exchange
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/landing as connection_landing
-import genesis_prime/game/held_changes
-import genesis_prime/map/message as map_message
-import genesis_prime/message/float32
-import genesis_prime/message/spell_finished
-import genesis_prime/message/spell_go.{type SpellGo}
-import genesis_prime/message/spell_started.{type SpellStarted}
-import genesis_prime/message/unit_create_cast.{
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/spell_finished
+import genesis_prime/data/message/spell_go.{type SpellGo}
+import genesis_prime/data/message/spell_started.{type SpellStarted}
+import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
-import genesis_prime/message/unit_create_player.{
+import genesis_prime/data/message/unit_create_player.{
   type UnitCreatePlayer, UnitCreatePlayer,
 }
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
-import genesis_prime/message/unit_stat_absorption.{UnitStatAbsorption}
-import genesis_prime/message/unit_stat_change
-import genesis_prime/message/unit_stat_changed
-import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
-import genesis_prime/server
-import genesis_prime/shared/hit
-import genesis_prime/shared/player_change.{
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
+import genesis_prime/data/message/unit_stat_absorption.{UnitStatAbsorption}
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed
+import genesis_prime/data/message/unit_stat_interrupt_armor.{
+  UnitStatInterruptArmor,
+}
+import genesis_prime/data/table/id.{
+  type Spell4Id, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/socket/exchange.{AskGame} as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
+  type ConnectionEvent, type ConnectionStep, type Event, OwnEffect,
+}
+import genesis_prime/root/server
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/player_change.{
   type PlayerChange, type Sight, type Told, EndsWhenUnseen, KeptWhenUnseen,
   PlayerCastWent, PlayerChangeEnds, PlayerChangeStarts,
 }
-import genesis_prime/shared/proc_event
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_casts.{type HeldEffect, EndsAt, HeldEffect}
-import genesis_prime/shared/unit_news.{
+import genesis_prime/shared/combat/proc_event
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_casts.{type HeldEffect, EndsAt, HeldEffect}
+import genesis_prime/shared/unit/unit_news.{
   type News, Absorption, Appeared, CastFinished, CastStarted, HeldCastEnded,
   HeldCastStarted, InterruptArmor, PropertiesChanged, Removed,
 }
-import genesis_prime/shared/unit_properties.{type Source, Change, Source}
-import genesis_prime/step.{
-  type ConnectionEvent, type ConnectionStep, type Event, OwnEffect,
-}
-import genesis_prime/table/id.{
-  type Spell4Id, Spell4BaseId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
-}
+import genesis_prime/shared/unit/unit_properties.{type Source, Change, Source}
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, TellBroadcast,
 }
+import genesis_prime/unit/life/landing as connection_landing
+import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/generation
-import genesis_prime/world_map/unit_address
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

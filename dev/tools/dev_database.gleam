@@ -4,11 +4,11 @@
 //// PGDATABASE (`genesis_prime.pool`), and one query run on it.
 
 import genesis_prime
-import tools/dev_exit
-import genesis_prime/store/ready_pool
+import genesis_prime/platform/store/ready_pool
 import gleam/io
 import gleam/result
 import pog
+import tools/dev_exit
 
 /// Why a query on the developer's database gave no rows.
 pub type Failure {

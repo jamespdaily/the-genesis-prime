@@ -1,4 +1,4 @@
-//// Where a new character starts (`genesis_prime/game/start_place`). Expected
+//// Where a new character starts (`genesis_prime/data/world/start_place`). Expected
 //// values come from these places.
 //// - The client's tutorial text names where each start lands: records
 ////   Quest2.10528.links (Exile Veteran: 42074 for Human and Granok, 41641 for
@@ -19,21 +19,21 @@
 //// - The faction ids 166 (Dominion) and 167 (Exile) and the race ids of
 ////   CharacterCreation (Human or Cassian 1, Granok 3, Aurin 4, Draken 5,
 ////   Mechari 12, Chua 13, Mordesh 16).
-//// - The load's requirement (`genesis_prime/table/loader/store`): a row missing
+//// - The load's requirement (`genesis_prime/data/table/loader/store`): a row missing
 ////   from WorldLocation2 fails the table load.
 
 import character_support
 import character_tables
 import client_tables
 import fixture_tables
-import genesis_prime/game/start_place.{
+import genesis_prime/data/message/float32
+import genesis_prime/data/table/character_creation as creation_table
+import genesis_prime/data/table/id.{RaceId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/start_place.{
   type Start, Level50, Novice, OtherStart, Veteran,
 }
-import genesis_prime/message/float32
-import genesis_prime/table/character_creation as creation_table
-import genesis_prime/table/id.{RaceId}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/table/world_location2
 import gleam/float
 import gleam/int
 import gleam/list

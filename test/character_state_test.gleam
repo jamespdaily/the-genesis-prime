@@ -1,4 +1,4 @@
-//// The rows message 0x025E reads (`genesis_prime/game/character_state`). Expected
+//// The rows message 0x025E reads (`genesis_prime/character/character_state`). Expected
 //// values come from these places.
 //// - `opcode.0x25e.safe_body`: the experience is the XpPerLevel row's
 ////   minXpForLevel for the character's level and the item proficiencies are the
@@ -17,10 +17,10 @@
 import character_tables
 import client_tables
 import fixture_tables
-import genesis_prime/game/character_state
-import genesis_prime/game/world_entry
-import genesis_prime/table/class
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/character/character_state
+import genesis_prime/character/world_entry
+import genesis_prime/data/table/class
+import genesis_prime/data/table/loader/store as table_store
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

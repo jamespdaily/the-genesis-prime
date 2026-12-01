@@ -15,17 +15,19 @@
 //// widths of `0x14009f8f0`: the interrupting Spell4 id 18, the cast result 9, then the
 //// cast data.
 
-import genesis_prime/message/cast_result
-import genesis_prime/message/combat_log.{CombatLog}
-import genesis_prime/message/combat_log_cc_state.{CombatLogCcState}
-import genesis_prime/message/combat_log_cc_state_break.{CombatLogCcStateBreak}
-import genesis_prime/message/combat_log_entry
-import genesis_prime/message/combat_log_interrupted.{CombatLogInterrupted}
-import genesis_prime/message/combat_result
-import genesis_prime/message/crowd_control_result
-import genesis_prime/message/crowd_control_state.{Knockdown, Stun}
-import genesis_prime/message/unit_cc_state_applied.{UnitCcStateApplied}
-import genesis_prime/message/unit_cc_state_ended.{UnitCcStateEnded}
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/combat_log.{CombatLog}
+import genesis_prime/data/message/combat_log_cc_state.{CombatLogCcState}
+import genesis_prime/data/message/combat_log_cc_state_break.{
+  CombatLogCcStateBreak,
+}
+import genesis_prime/data/message/combat_log_entry
+import genesis_prime/data/message/combat_log_interrupted.{CombatLogInterrupted}
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_result
+import genesis_prime/data/message/crowd_control_state.{Knockdown, Stun}
+import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
+import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
 import message_support
 import owned_test
 

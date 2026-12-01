@@ -7,10 +7,10 @@
 //// shown whole.
 
 import dashboard_otp_log_support as support
-import tools/dashboard/redaction
 import gleam/list
 import gleam/string
 import owned_test
+import tools/dashboard/redaction
 
 /// The value of the capture of a long password (the planted one).
 const planted =

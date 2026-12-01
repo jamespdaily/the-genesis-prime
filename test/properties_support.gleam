@@ -4,14 +4,14 @@
 
 import character_support
 import fixture_tables
-import genesis_prime/message/float32
-import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/shared/gear.{type Gear}
-import genesis_prime/shared/item_property.{Shield}
-import genesis_prime/shared/loadout.{type Loadout}
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/unit_properties.{type Properties}
-import genesis_prime/table/id.{type UnitProperty2Id}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/unit_property.{UnitProperty}
+import genesis_prime/data/table/id.{type UnitProperty2Id}
+import genesis_prime/shared/item/gear.{type Gear}
+import genesis_prime/shared/item/item_property.{Shield}
+import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_properties.{type Properties}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

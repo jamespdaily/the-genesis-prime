@@ -1,4 +1,4 @@
-//// The game connection's rule (`genesis_prime/game/connection`), run as the
+//// The game connection's rule (`genesis_prime/connection/connection`), run as the
 //// pure function it is: inputs in, new state and effects out. These tests cover
 //// the health a player leaves with: each save carries it, a save while dead
 //// carries 0, and the next entry is at it (a dead entry is the death test's).
@@ -19,19 +19,19 @@
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/connection/exchange.{FromStore} as _
-import genesis_prime/game/connection as game_connection
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/player_health.{PlayerHealth}
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/map/message.{SeenBy}
-import genesis_prime/message/float32
-import genesis_prime/message/player_health.{PlayerHealth}
-import genesis_prime/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_news.{Appeared, PeerNews}
-import genesis_prime/step.{
+import genesis_prime/platform/socket/exchange.{FromStore} as _
+import genesis_prime/platform/step/step.{
   type ConnectionStep, LogError, OwnEvent, PeerClosed, TimerFired, TimerId,
 }
-import genesis_prime/store.{ForMove, HealthRefused}
+import genesis_prime/platform/store/store.{ForMove, HealthRefused}
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news.{Appeared, PeerNews}
 import genesis_prime/unit/exchange
 import gleam/int
 import gleam/list

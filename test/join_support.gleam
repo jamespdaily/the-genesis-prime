@@ -2,7 +2,7 @@
 //// Spellslinger of level 1 on the committed rows, which the map starts a unit from.
 
 import database_support
-import genesis_prime/step.{type Now, Now}
+import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/unit/start.{type UnitStart}
 import world_entry_support
 

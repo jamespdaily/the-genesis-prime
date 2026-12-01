@@ -5,7 +5,7 @@
 ////   database made before the record has its first four migrations marked
 ////   applied once, and then starts.
 //// - The hash is the SHA-256 of the file's bytes as lower-case hex, computed
-////   here by `genesis_prime/migration`, not by the script.
+////   here by `genesis_prime/platform/migration`, not by the script.
 //// - A file and its record are one transaction (the script's own header): a
 ////   file that fails leaves neither.
 //// - The four migrations that ran before the record existed are
@@ -14,8 +14,8 @@
 
 import database_support.{type Shared}
 import genesis_prime
-import genesis_prime/digest
-import genesis_prime/migration.{type Migration, Migration, Recorded}
+import genesis_prime/platform/digest
+import genesis_prime/platform/migration.{type Migration, Migration, Recorded}
 import gleam/list
 import gleam/result
 import gleam/string

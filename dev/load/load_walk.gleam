@@ -14,7 +14,7 @@
 ////
 //// The server's whole tree runs in this node, loaded as `gleam run` loads it. The
 //// players are processes of this node that are connections in the server's registry
-//// (genesis_prime/connection/registry): each joins the map of world 51 and sends the
+//// (genesis_prime/platform/socket/registry): each joins the map of world 51 and sends the
 //// map a `Moved` every 125 ms, the rate of the client's own movement, at 7 units a
 //// second; the creatures send each its 0x262s and 0x355s as messages, which it counts.
 //// So the run measures the map and the creatures and not the sockets, the cipher or
@@ -38,30 +38,26 @@
 ////   creatures started in any second; and the time the creatures took to end.
 
 import argv
-import genesis_prime/connection/registry
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/game/start_place
-import genesis_prime/group_registry
-import load/load_join
-import load/load_moves
-import load/load_queue
-import load/load_run
+import genesis_prime/data/table/id.{ClassId, RaceId}
+import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
-import genesis_prime/server
-import genesis_prime/service
-import genesis_prime/shared/creature_spawn.{type Spawn}
-import genesis_prime/shared/spawn_cell
-import genesis_prime/shared/unit_news.{CreatureAppeared, PeerNews}
-import genesis_prime/step.{ConnectionId}
-import genesis_prime/step/runtime
-import genesis_prime/store.{Character, NameStands}
-import genesis_prime/table/id.{ClassId, RaceId}
+import genesis_prime/map/registry as world_map_registry
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/group_registry
+import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/registry
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/store/store.{Character, NameStands}
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/server
+import genesis_prime/shared/creature/creature_spawn.{type Spawn}
+import genesis_prime/shared/creature/spawn_cell
+import genesis_prime/shared/unit/unit_news.{CreatureAppeared, PeerNews}
 import genesis_prime/unit/exchange.{SentByPeer}
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry as unit_registry
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/registry as world_map_registry
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/bool
 import gleam/dict
 import gleam/erlang/process.{type Name, type Subject}
@@ -73,6 +69,10 @@ import gleam/option.{None}
 import gleam/result
 import gleam/set
 import gleam_community/maths
+import load/load_join
+import load/load_moves
+import load/load_queue
+import load/load_run
 
 /// The world walked in: Eastern, with 12,788 spawns that start.
 const world_id = 51

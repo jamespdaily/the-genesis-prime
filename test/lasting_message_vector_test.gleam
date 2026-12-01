@@ -4,8 +4,8 @@
 //// (`opcode.0x811`, `0x14007a550`); the reader of 0x813 is `ReadTwoUint32Body`, the
 //// cast id then the unit id (`opcode.0x813`, `0x14007a040`).
 
-import genesis_prime/message/spell_stack_removed.{SpellStackRemoved}
-import genesis_prime/message/spell_targets_removed.{SpellTargetsRemoved}
+import genesis_prime/data/message/spell_stack_removed.{SpellStackRemoved}
+import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
 import message_support
 import owned_test
 

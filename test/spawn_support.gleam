@@ -8,42 +8,44 @@
 import character_tables
 import class_resource_support
 import database_support
-import genesis_prime/content/class_resource as content_class_resource
-import genesis_prime/content/creature_kind as content_creature_kind
-import genesis_prime/content/game_number as content_game_number
-import genesis_prime/content/objective_set
-import genesis_prime/content/projector_landing as content_projector_landing
-import genesis_prime/content/server_proxy as content_server_proxy
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/content/terrain as content_terrain
-import genesis_prime/content/tutorial_quest as content_tutorial_quest
-import genesis_prime/content/vendor as content_vendor
-import genesis_prime/content/zone_welcome as content_zone_welcome
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/vendor
-import genesis_prime/shared/area
-import genesis_prime/shared/creature_combat.{
+import genesis_prime/character/vendor/vendor
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{type UnitProperty2Id, Creature2Id, Spell4Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/game_number.{type GameNumbers, GameNumbers}
+import genesis_prime/data/world/spawn_id.{type SpawnId, LoadedSpawns, SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/terrain
+import genesis_prime/platform/address/spawn_source.{Summoned}
+import genesis_prime/root/content/class_resource as content_class_resource
+import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/projector_landing as content_projector_landing
+import genesis_prime/root/content/server_proxy as content_server_proxy
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
+import genesis_prime/root/content/vendor as content_vendor
+import genesis_prime/root/content/zone_welcome as content_zone_welcome
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/hit.{Blow, Defence, Offence, Worked}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_combat.{
   type Attack, Attack, Attackable, Combat, Hostile, Instant,
 }
-import genesis_prime/shared/creature_faction
-import genesis_prime/shared/creature_guard_spells
-import genesis_prime/shared/creature_kind.{type Kinds, Kind, Kinds}
-import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
-import genesis_prime/shared/creature_special
-import genesis_prime/shared/creature_unit_type.{NonPlayer}
-import genesis_prime/shared/hit.{Blow, Defence, Offence, Worked}
-import genesis_prime/shared/spawn.{type Row, Row}
-import genesis_prime/shared/static_object.{type StaticObject, StaticObject}
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/telegraph_entries
-import genesis_prime/shared/unit_fields
-import genesis_prime/table/creature2
-import genesis_prime/table/id.{type UnitProperty2Id, Creature2Id, Spell4Id}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/terrain
-import genesis_prime/world_map/game_number.{type GameNumbers, GameNumbers}
-import genesis_prime/world_map/spawn_id.{type SpawnId, LoadedSpawns, SpawnId}
-import genesis_prime/world_map/spawn_source.{Summoned}
+import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_guard_spells
+import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
+import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/creature/creature_special
+import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
+import genesis_prime/shared/creature/spawn.{type Row, Row}
+import genesis_prime/shared/creature/static_object.{
+  type StaticObject, StaticObject,
+}
+import genesis_prime/shared/spell/telegraph_entries
+import genesis_prime/shared/unit/unit_fields
 import gleam/dict
 import gleam/int
 import gleam/list

@@ -7,7 +7,9 @@
 
 import connection_rule_support as support
 import genesis_prime/map/message.{Joined} as map_message
-import genesis_prime/step.{type QuietServiceStep, OwnEvent, WatchEnded}
+import genesis_prime/platform/step/step.{
+  type QuietServiceStep, OwnEvent, WatchEnded,
+}
 import gleam/list
 import gleam/set
 import join_support

@@ -1,21 +1,21 @@
-//// The text of the generated `genesis_prime/table` module: one entry per
+//// The text of the generated `genesis_prime/root/table_loader/table` module: one entry per
 //// generated table module, in file-name order, and the read of all of them
 //// (the coverage tool's and the tests'; the server loads its own list).
 
-import tools/table_generator/difference
 import gleam/list
 import gleam/string
+import tools/table_generator/difference
 
-/// The module `genesis_prime/table` for the table modules named, each by its
+/// The module `genesis_prime/root/table_loader/table` for the table modules named, each by its
 /// module name (`creature2`), in the order given.
 pub fn render(modules modules: List(String)) -> String {
   let imports =
     modules
-    |> list.map(fn(module) { "import genesis_prime/table/" <> module })
+    |> list.map(fn(module) { "import genesis_prime/data/table/" <> module })
     |> list.append([
-      "import genesis_prime/table/loader/derivation",
-      "import genesis_prime/table/loader/requirement",
-      "import genesis_prime/table/loader/store",
+      "import genesis_prime/root/table_loader/derivation",
+      "import genesis_prime/root/table_loader/requirement",
+      "import genesis_prime/data/table/loader/store",
     ])
     |> list.sort(string.compare)
   let entries =
@@ -39,7 +39,7 @@ pub fn render(modules modules: List(String)) -> String {
       "/// files on the caller's heap, checking each against its generated schema and",
       "/// the rows the server requires, and builds the values the server derives from",
       "/// them. The server itself loads only the tables its rules read",
-      "/// (`genesis_prime/table/loader/server_table`).",
+      "/// (`genesis_prime/root/table_loader/server_table`).",
       "pub fn read(",
       "  from folder: String,",
       ") -> Result(store.Tables, store.LoadError) {",

@@ -1,5 +1,5 @@
 //// What a map shows a player whose visibility prerequisites fail
-//// (`genesis_prime/world_map/map`, `Join.hidden` and `VisibilityChanged`), run as the
+//// (`genesis_prime/map/map`, `Join.hidden` and `VisibilityChanged`), run as the
 //// pure rule it is: inputs in, new state and effects out. Expected values come from
 //// these places.
 //// - The client's Creature2 rows (`table_rows -- Creature2 73707 73619 72051`):
@@ -11,26 +11,28 @@
 ////   player's sight, and, when the set changes, shows and hides the units in the
 ////   player's sight with the unit ids they keep. A creature of a hidden spawn takes
 ////   no player into its ring.
-//// - Sight (`genesis_prime/shared/sight`): 1024 units, 3D, inclusive; the ring of
+//// - Sight (`genesis_prime/shared/unit/sight`): 1024 units, 3D, inclusive; the ring of
 ////   a hostile creature is the map's aggro range, 10 units.
 //// - A Dagun is hostile to the Dominion player the map's tests join as
 ////   (`map_ring_test`).
 
 import connection_rule_support as support
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/map/message as map_message
-import genesis_prime/message/unit_create_static.{type UnitCreateStatic}
-import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
-import genesis_prime/shared/static_object.{
-  type StaticObject, CreatedWithChecklist, StaticObject,
+import genesis_prime/data/message/unit_create_static.{type UnitCreateStatic}
+import genesis_prime/data/table/id.{
+  type PrerequisiteId, Creature2Id, PrerequisiteId,
 }
-import genesis_prime/step.{
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/map.{type State}
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEffect, OwnEvent, Reply, Started,
 }
-import genesis_prime/table/id.{type PrerequisiteId, Creature2Id, PrerequisiteId}
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/spawn_source
+import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/creature/static_object.{
+  type StaticObject, CreatedWithChecklist, StaticObject,
+}
 import gleam/list
 import gleam/option.{Some}
 import gleam/set

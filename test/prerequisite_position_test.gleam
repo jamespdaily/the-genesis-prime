@@ -1,5 +1,5 @@
 //// Prerequisite type 108, where the check's second unit stands around the first unit's facing
-//// (`genesis_prime/shared/prerequisite`). Expected values come from these places:
+//// (`genesis_prime/shared/quest/prerequisite`). Expected values come from these places:
 //// - `PrerequisitePositional` 0x14049d940 (`Prerequisite.prerequisiteTypeId.108`, saved C
 ////   6ba38d868f75acff), whose arithmetic is in 32-bit floats in the client's order. The
 ////   numbers below were worked out outside the code under test, by a script that repeats
@@ -24,14 +24,14 @@
 ////   like any unit.
 
 import client_tables
-import genesis_prime/shared/area.{type Pose}
-import genesis_prime/shared/prerequisite.{
+import genesis_prime/data/table/id.{PrerequisiteId}
+import genesis_prime/data/table/positional_requirement
+import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/shared/combat/area.{type Pose}
+import genesis_prime/shared/quest/prerequisite.{
   type Subject, type Verdict, Fails, NoSecondUnit, NotPlaced, NotRead, Passes,
   PlaceOnly, Placed, Subject,
 }
-import genesis_prime/table/id.{PrerequisiteId}
-import genesis_prime/table/positional_requirement
-import genesis_prime/table/prerequisite as prerequisite_table
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set

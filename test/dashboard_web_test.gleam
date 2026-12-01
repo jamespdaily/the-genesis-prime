@@ -4,8 +4,6 @@
 //// cached, leaves a referrer or can be framed.
 
 import dashboard_support
-import tools/dashboard/access
-import tools/dashboard/web
 import gleam/bit_array
 import gleam/http
 import gleam/http/request.{type Request}
@@ -14,6 +12,8 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/string
 import owned_test
+import tools/dashboard/access
+import tools/dashboard/web
 
 const own_host = "127.0.0.1:7700"
 

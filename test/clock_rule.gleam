@@ -3,7 +3,7 @@
 //// happened), and carries out the commands it is asked: the timers, a creature
 //// start and a watch, which start the inputs the shell reads the clock for.
 
-import genesis_prime/step.{
+import genesis_prime/platform/step/step.{
   type Address, type CreatureStart, type Effect, type QuietServiceInput,
   type QuietServiceStep, type ServiceEffect, Asked, CancelServiceTimer,
   CreatureNotStarted, Effects, Input, OwnEffect, OwnEvent, Reply, Send,

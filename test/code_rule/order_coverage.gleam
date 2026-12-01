@@ -490,7 +490,7 @@ fn words(text: String) -> List(String) {
   string.split(text, " ") |> list.filter(fn(word) { word != "" })
 }
 
-/// The timers the connection rule tells apart, read from its source (`game/connection`): the
+/// The timers the connection rule tells apart, read from its source (`connection/connection`): the
 /// `_timer` names `timer_due` compares the fired timer with, and the function each arm of
 /// `other_timer_fired` calls, written `module.function` when it is called through a module. The
 /// arms are the families because the case over the unit's timers has no catch-all: a timer

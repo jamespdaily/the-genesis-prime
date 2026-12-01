@@ -1,16 +1,16 @@
-//// The host's delivery of what the rest sent the link (`genesis_prime/game/connection/link_host`),
+//// The host's delivery of what the rest sent the link (`genesis_prime/connection/link_host`),
 //// run as the pure function it is: a session and its `to_link` in, the session and the effects out.
 
 import game_connection_support as support
-import genesis_prime/connection/encrypted_frame.{GameWrapper}
-import genesis_prime/connection/exchange.{Continue}
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/character_select
-import genesis_prime/game/connection/link_host
-import genesis_prime/game/connection/state.{NotPlaying, Session}
-import genesis_prime/game/link.{InCharacterSelect}
+import genesis_prime/connection/link_host
+import genesis_prime/connection/state.{NotPlaying, Session}
+import genesis_prime/link/character_select
+import genesis_prime/link/link.{InCharacterSelect}
 import genesis_prime/link/message as link_message
-import genesis_prime/step.{ConnectionId, Now, OwnEffect, Write}
+import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
+import genesis_prime/platform/socket/exchange.{Continue}
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/step/step.{ConnectionId, Now, OwnEffect, Write}
 import owned_test
 
 /// The link writes each `Frames` message of the character as it takes it, so the writes

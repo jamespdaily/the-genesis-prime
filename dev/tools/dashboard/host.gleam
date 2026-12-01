@@ -21,15 +21,15 @@
 //// - The poller keeps no state a restart cannot rebuild: pages subscribe again
 ////   when their runtimes are rebuilt (the supervisor restarts both together).
 
-import tools/dashboard/host_reading.{type Reading, Ran, Waiting}
-import tools/dashboard/read_poll.{type Poll}
-import tools/dashboard/script
-import tools/dashboard/subscribers
 import gleam/erlang/process.{type Name, type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/supervision
+import tools/dashboard/host_reading.{type Reading, Ran, Waiting}
+import tools/dashboard/read_poll.{type Poll}
+import tools/dashboard/script
+import tools/dashboard/subscribers
 
 /// How often the poller reads while a page is subscribed: 2 s, a guess (a read
 /// takes 0.6 to 1.6 s, so the page is never more than a read and an interval

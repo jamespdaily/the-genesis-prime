@@ -1,5 +1,5 @@
 //// The game connection's quest deadline timer while the connection waits to claim again
-//// (`genesis_prime/game/connection`): the host cancels the character's deadline timer in the
+//// (`genesis_prime/connection/connection`): the host cancels the character's deadline timer in the
 //// wait, which no timer may fire in, and starts it again when the claim is made. The deadline
 //// rules themselves are rows of `character_rows_c4_test`. Expected values come from these places.
 //// - `Quest2.maxTimeAllowedMS` (milliseconds; the client's table has 14 timed quests and the
@@ -14,10 +14,10 @@
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/account_session.{Claimed}
-import genesis_prime/connection/exchange.{FromSessions} as _
-import genesis_prime/game/connection as game_connection
-import genesis_prime/step.{
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/platform/account_session.{Claimed}
+import genesis_prime/platform/socket/exchange.{FromSessions} as _
+import genesis_prime/platform/step/step.{
   type ConnectionStep, CancelTimer, OwnEffect, OwnEvent, StartTimer, TimerFired,
   TimerId, WatchEnded, WatchId,
 }

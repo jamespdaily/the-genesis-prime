@@ -52,7 +52,7 @@ owned_by(Owner) ->
     end.
 
 %% The persistent terms stored under the load keys of these references: each
-%% {{load_key, Reference}, Name} the store wrote (genesis_prime/table/loader/store).
+%% {{load_key, Reference}, Name} the store wrote (genesis_prime/data/table/loader/store).
 stored_under([]) ->
     [];
 stored_under(References) ->

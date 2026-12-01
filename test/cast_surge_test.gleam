@@ -1,4 +1,4 @@
-//// A press under Spell Surge casts the ability's alternate spell (`genesis_prime/game/cast`).
+//// A press under Spell Surge casts the ability's alternate spell (`genesis_prime/unit/cast/cast`).
 //// Expected values come from these places, each named at its assertion:
 //// - CastAbilityBagSpell `0x14039a040`: before the threshold step the client swaps the
 ////   ability for its alternate through SpellslingerSurgedSpell `0x1405e7e50`, which does so
@@ -15,10 +15,10 @@
 //// 3 Gate. A Surge cast is a press of Spell Surge 47273 (base 31213) at Spell Power 100.
 
 import cast_support as support
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/shared/class_resource.{Payment}
-import genesis_prime/shared/unit_news.{CastStarted}
-import genesis_prime/table/id.{type Spell4BaseId, Spell4BaseId}
+import genesis_prime/data/table/id.{type Spell4BaseId, Spell4BaseId}
+import genesis_prime/shared/spell/class_resource.{Payment}
+import genesis_prime/shared/unit/unit_news.{CastStarted}
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/list
 import owned_test
 

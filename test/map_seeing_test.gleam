@@ -1,4 +1,4 @@
-//// Who sees whom in a map (`genesis_prime/world_map/map`, `sight`), run as the
+//// Who sees whom in a map (`genesis_prime/map/map`, `sight`), run as the
 //// pure rule it is: inputs in, new state and effects out. Expected values come
 //// from these places.
 //// - The sight range: 1024 units, 3D, at most (the decision on issue 272, from
@@ -19,16 +19,16 @@
 ////   `Joined` carries the origin.
 
 import connection_rule_support as support
-import genesis_prime/game/start_place.{type Place}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message.{Join, Joined, Leave, Moved, SeenBy, UnseenBy} as map_message
-import genesis_prime/shared/server_clock
-import genesis_prime/shared/sight
-import genesis_prime/step.{
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/step/step.{
   type QuietServiceStep, Asked, CallerId, ConnectionId, LogError, OwnEvent,
   Started, Told, WatchEnded, WatchId,
 }
-import genesis_prime/world_map/generation
-import genesis_prime/world_map/map.{type State}
+import genesis_prime/shared/server_clock
+import genesis_prime/shared/unit/sight
 import gleam/int
 import gleam/list
 import gleam/set

@@ -14,9 +14,9 @@
 //// ```
 ////
 //// - **Contract:** a script's clock gives each connection input its `Now` and its
-////   scheduler starts each timer (genesis_prime/connection/script); a service time's
+////   scheduler starts each timer (genesis_prime/platform/socket/script); a service time's
 ////   clock and scheduler do the same for a service shell's inputs and timers
-////   (genesis_prime/service/shell).
+////   (genesis_prime/platform/service/shell).
 //// - **Time** starts an hour after the node's own reading when the clock is made, then
 ////   moves only by `advance`. The hour keeps it ahead of a map the server starts
 ////   later, which counts its clock from the node's own time: a connection's time
@@ -50,14 +50,14 @@
 ////   they are answered, and the test's deadline warns of one that never is, naming
 ////   it, and the wait goes on (`open_wait`, `owned_test.run`).
 
-import genesis_prime/connection/script.{
+import genesis_prime/platform/seed.{type Seed}
+import genesis_prime/platform/service/shell.{type ServiceTime}
+import genesis_prime/platform/socket/script.{
   type Elapsed, type Players, type Script, type Scripts, Elapsed, Issued, Script,
 }
-import genesis_prime/seed.{type Seed}
-import genesis_prime/service/shell.{type ServiceTime}
-import genesis_prime/step.{type Now, type TimerId, Now}
-import genesis_prime/step/runtime
-import genesis_prime/step/timer
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{type Now, type TimerId, Now}
+import genesis_prime/platform/step/timer
 import gleam/bool
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/erlang/reference.{type Reference}

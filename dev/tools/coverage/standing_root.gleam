@@ -16,11 +16,11 @@
 //// - An AMP that a type 227 Prerequisite condition names unlocks a class ability: it is left out
 ////   with "unlocks a class ability, not built" and counts among the AMP line's left-out spells.
 
-import genesis_prime/game/effect_row_read
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_plan
-import genesis_prime/table/loader/store
-import genesis_prime/table/spell4_effects
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4_effects
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/unit/spell/effect_row_read
 import gleam/dict
 import gleam/int
 import gleam/list

@@ -23,11 +23,11 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/move_stamp.{type Move}
-import genesis_prime/step.{type Now}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/shared/unit/move_stamp.{type Move}
 import genesis_prime/unit/exchange.{type LinkMail, type StaySent}
 import genesis_prime/unit/message.{type HostTold}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 
 /// What another process sends the unit process; the unit's rule takes each as the `Input` of its
 /// kind (genesis_prime/unit/process `input_of`).

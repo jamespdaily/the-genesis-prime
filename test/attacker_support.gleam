@@ -1,7 +1,7 @@
 //// The level-1 Novice the formula tests read: the one place its numbers are written.
 
-import genesis_prime/message/float32
-import genesis_prime/shared/damage.{
+import genesis_prime/data/message/float32
+import genesis_prime/shared/combat/damage.{
   type Attacker, type OnCaster, type Vitals, Attacker, OnCaster, Vitals,
 }
 import properties_support

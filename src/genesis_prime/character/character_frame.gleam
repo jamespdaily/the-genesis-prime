@@ -1,0 +1,141 @@
+//// The frames the character's rule writes: the experience gained (0x1ac), the client's leave
+//// of the world (0x594), a refusal's error code (0x106), and the vendor dialog: the dialog
+//// of a unit opened (0x357), the vendor's stock or its refusal (0x90b) and the buyback list
+//// (0xbc), built from the character's vendor facts (genesis_prime/character/vendor/vendor,
+//// genesis_prime/character/vendor/vendor_sale).
+
+import genesis_prime/character/vendor/vendor.{type Vendor}
+import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/buyback_list.{BuybackList}
+import genesis_prime/data/message/experience_gained.{ExperienceGained}
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/generic_error.{GenericError}
+import genesis_prime/data/message/leave_world.{LeaveWorld}
+import genesis_prime/data/message/unit_dialog_open.{UnitDialogOpen}
+import genesis_prime/data/message/vendor_item.{VendorItem}
+import genesis_prime/data/message/vendor_items.{type VendorItems, VendorItems}
+import genesis_prime/data/message/vendor_price_slot.{VendorPriceSlot}
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/item/buyback
+import gleam/list
+
+/// 0x357, which opens the dialog of a unit (`opcode.0x357`): the unit's id and the
+/// bit the client's reader needs after it, clear.
+pub fn dialog_open_frame(unit_id unit_id: Int) -> Frame {
+  let body =
+    bit_stream.must(
+      UnitDialogOpen(unit_id:, unread_2: 0),
+      unit_dialog_open.encode,
+    )
+  Frame(message_id: unit_dialog_open.message_id, body:)
+}
+
+/// 0x90b that opens a vendor's window with its stock (`opcode.0x90b`): one item for each
+/// row in position order, named by its position, with price slots of kind 0 so the client
+/// computes each price from its own tables, and no tabs, which the client shows as General.
+pub fn vendor_items_frame(
+  unit_id unit_id: Int,
+  vendor vendor: Vendor,
+) -> Frame {
+  let items =
+    list.map(vendor.items, fn(stocked) {
+      let Item2Id(entry_id) = stocked.item_id
+      VendorItem(
+        unique_id: stocked.position,
+        kind: 0,
+        entry_id:,
+        currency_type_id: 0,
+        stock_count: 0,
+        prerequisite_id: 0,
+        amount: 0,
+        tab_id: 0,
+        flags: 0,
+        field_10: 0,
+        field_11: 0,
+        price_slot_1: VendorPriceSlot(kind: 0, amount: 0, currency_id: 0),
+        price_slot_2: VendorPriceSlot(kind: 0, amount: 0, currency_id: 0),
+      )
+    })
+  vendor_items_message(VendorItems(
+    unit_id:,
+    tabs: [],
+    items:,
+    buy_multiplier: float32.to_bits(vendor.buy_multiplier),
+    sell_multiplier: float32.to_bits(vendor.sell_multiplier),
+    open: 1,
+    full_list: 1,
+    refuse: 0,
+  ))
+}
+
+/// 0x90b that refuses a vendor request: the client ends the interaction and returns
+/// before it stores the two multipliers (`opcode.0x90b`), so any value is read by no
+/// one; 1.0 is the neutral one. There is no stock.
+pub fn vendor_refused_frame(unit_id unit_id: Int) -> Frame {
+  vendor_items_message(VendorItems(
+    unit_id:,
+    tabs: [],
+    items: [],
+    buy_multiplier: float32.to_bits(1.0),
+    sell_multiplier: float32.to_bits(1.0),
+    open: 1,
+    full_list: 0,
+    refuse: 1,
+  ))
+}
+
+fn vendor_items_message(message: VendorItems) -> Frame {
+  let body = bit_stream.must(message, vendor_items.encode)
+  Frame(message_id: vendor_items.message_id, body:)
+}
+
+/// 0xbc with the player's whole buyback list, oldest first, which the client's vendor window
+/// reads after the stock and which replaces the list the client holds (`opcode.0xbc`).
+pub fn buyback_list_frame(
+  entries entries: List(buyback.BuybackEntry),
+) -> Frame {
+  let body =
+    bit_stream.must(
+      BuybackList(entries: list.map(entries, vendor_sale.buyback_entry_message)),
+      buyback_list.encode,
+    )
+  Frame(message_id: buyback_list.message_id, body:)
+}
+
+/// 0x1ac of the source `kind` (2 a kill, 3 a quest): the client adds `gain` to its
+/// experience, with no rest experience used and nothing of the third amount, and names the
+/// unit that gave it (`opcode.0x1ac`, `opcode.0x1ac.fields`, `opcode.0x1ac.kinds`).
+pub fn experience_gained_frame(
+  gain gain: Int,
+  kind kind: Int,
+  unit_id unit_id: Int,
+) -> Frame {
+  let body =
+    bit_stream.must(
+      ExperienceGained(
+        experience: gain,
+        rest_experience_used: 0,
+        bonus_experience: 0,
+        source_kind: kind,
+        source_unit_id: unit_id,
+      ),
+      experience_gained.encode,
+    )
+  Frame(message_id: experience_gained.message_id, body:)
+}
+
+/// 0x0594 with the bit set and reason 0: the client leaves the world and
+/// starts character select on the same connection (opcode.0x594).
+pub fn leave_world_frame() -> Frame {
+  let body =
+    bit_stream.must(LeaveWorld(returning: 1, reason: 0), leave_world.encode)
+  Frame(message_id: leave_world.message_id, body:)
+}
+
+/// 0x106 with the client's code for why an action is refused (`opcode.0x106`).
+pub fn generic_error_frame(code code: Int) -> Frame {
+  let body = bit_stream.must(GenericError(code:), generic_error.encode)
+  Frame(message_id: generic_error.message_id, body:)
+}

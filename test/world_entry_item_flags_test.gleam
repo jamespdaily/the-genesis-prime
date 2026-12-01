@@ -1,4 +1,4 @@
-//// The flags byte of the items a character holds at world entry (`genesis_prime/game/world_entry`).
+//// The flags byte of the items a character holds at world entry (`genesis_prime/character/world_entry`).
 //// Expected values come from these places.
 //// - `opcode.0x111.shared_item_unnamed`: the client keeps the flags byte of each held item
 ////   (bit 0 soulbound) from the 0x111 that adds it, and nothing else sends it at entry, so
@@ -10,7 +10,7 @@
 ////   the items the cases add.
 
 import fixture_tables
-import genesis_prime/store.{HeldItem}
+import genesis_prime/platform/store/store.{HeldItem}
 import gleam/int
 import gleam/list
 import item_charge_support

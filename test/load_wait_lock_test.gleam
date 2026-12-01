@@ -2,7 +2,7 @@
 //// against the real store on a database of the test's own. Expected values come from these
 //// places.
 //// - Every item statement of the store runs after the character's row lock in one transaction
-////   (`store/worker.gleam` `locked`, `lock_character_for_save.sql`, `buy_from_vendor.sql`), so a
+////   (`platform/store/worker.gleam` `locked`, `lock_character_for_save.sql`, `buy_from_vendor.sql`), so a
 ////   statement of a character whose row another transaction holds waits until it ends.
 //// - A statement that waits for a lock shows in `pg_stat_activity` with wait_event_type `Lock`
 ////   (`ask_test.gleam`'s `waiting_for_a_lock`).
@@ -15,20 +15,20 @@ import content_support
 import database_support
 import event_wait
 import exception
-import load/load_wait_lock
-import genesis_prime/store.{
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/platform/store/sql
+import genesis_prime/platform/store/store.{
   type AccountId, AccountId, CharacterCreated, ForItems, ItemWords, Items,
 }
-import genesis_prime/store/sql
-import genesis_prime/store/worker
-import genesis_prime/table/id.{Item2Id}
+import genesis_prime/platform/store/worker
 import gleam/erlang/process
 import gleam/option.{None}
 import gleam/result
 import gleam/string
-import tools/open_wait
+import load/load_wait_lock
 import owned_test
 import pog
+import tools/open_wait
 
 /// A store on a database of its own, and a pool of two connections on the same database for
 /// the holder, which is none of the store's.

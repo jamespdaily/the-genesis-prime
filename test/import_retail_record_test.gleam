@@ -17,11 +17,9 @@
 import ask_support
 import content_support
 import database_support
-import genesis_prime/content/creature_kind as content_creature_kind
-import tools/dev_database
-import tools/import_retail_record/sql
-import genesis_prime/shared/creature_kind
-import genesis_prime/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/shared/creature/creature_kind
 import gleam/dynamic/decode
 import gleam/int
 import gleam/list
@@ -29,6 +27,8 @@ import gleam/result
 import gleam/string
 import owned_test
 import pog
+import tools/dev_database
+import tools/import_retail_record/sql
 
 /// Which table of creature spells a case runs on. A special holds a cooldown; an
 /// auto-attack holds none.

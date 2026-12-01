@@ -7,35 +7,35 @@
 ////   (`login_support.servers_auth_rate`), the burst a client may send at once.
 //// - The ping and its pong, opcode.0x0 and opcode.0x1
 ////   (`connection_rule_support.pings`, `connection_rule_support.pong`).
-//// - The bucket's refill: it counts the script's time (`genesis_prime/connection/script`),
+//// - The bucket's refill: it counts the script's time (`genesis_prime/platform/socket/script`),
 ////   which these tests hold still, so a flood is charged at one instant.
 //// - The size limit: no frame is over 131,070 bytes (MessageSizeLimit
 ////   0x140335ec0, `frame.size_limit`), so a length one over it is a frame the
 ////   client's own reader refuses.
 //// - What the rules log: the rate's refusal is a warning and a protocol
-////   break an error (`genesis_prime/client_connection`), and both end the
+////   break an error (`genesis_prime/platform/client_connection`), and both end the
 ////   connection with nothing written to the client.
 
 import ask_support
+import bots/login_client
+import bots/socket_read
 import connection_rule_support as support
 import driven_time
-import genesis_prime/client_connection
-import genesis_prime/connection/frame
-import genesis_prime/login/auth_connection
-import tools/wire_replay.{type Failure, type Logged}
+import genesis_prime/platform/client_connection
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/platform/socket/frame
 import gleam/bit_array
 import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/string
-import tools/log_capture
-import bots/login_client
 import login_settings_support
 import login_support
 import mailbox_support
 import owned_test
 import recording_support
-import bots/socket_read
+import tools/log_capture
+import tools/wire_replay.{type Failure, type Logged}
 import wire_replay_support
 
 /// What a flooded connection left behind: the bytes it wrote to the client

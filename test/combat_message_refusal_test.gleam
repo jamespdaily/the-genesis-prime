@@ -15,18 +15,18 @@
 ////   client sends, cut anywhere, fail as the client's reader fails
 ////   (0x80070026), which the client message module reports as malformed.
 
-import genesis_prime/message/action_set.{ActionSet}
-import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/message/bit_stream
-import genesis_prime/message/cancel_cast
-import genesis_prime/message/cast_ability
-import genesis_prime/message/cast_result
-import genesis_prime/message/choose_resurrection
-import genesis_prime/message/client_message
-import genesis_prime/message/movement_path
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_create_ghost.{UnitCreateGhost}
-import genesis_prime/message/unit_movement.{UnitMovement}
+import genesis_prime/data/message/action_set.{ActionSet}
+import genesis_prime/data/message/action_shortcut.{ActionShortcut}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/cancel_cast
+import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/choose_resurrection
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/movement_path
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_create_ghost.{UnitCreateGhost}
+import genesis_prime/data/message/unit_movement.{UnitMovement}
 import gleam/bit_array
 import gleam/int
 import gleam/list

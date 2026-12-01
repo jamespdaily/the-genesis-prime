@@ -1,5 +1,5 @@
-//// The player's use of a consumable on the game connection (`genesis_prime/game/cast`
-//// `use_item`, `genesis_prime/game/connection/item_spend`): the item's spell is cast on the
+//// The player's use of a consumable on the game connection (`genesis_prime/unit/cast/cast`
+//// `use_item`, `genesis_prime/unit/spell/item_spend`): the item's spell is cast on the
 //// player, the store is asked to spend one of the stack, and what the client sees is the
 //// spell's own heal or buff. Expected values come from these places.
 //// - Item2 14838 (Basic Medishot: Instant Healing) -> Spell4 34985, whose Heal row 69917 is
@@ -20,19 +20,19 @@
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/message/cast_result
-import genesis_prime/message/item_count_changed
-import genesis_prime/message/item_place.{ItemPlace}
-import genesis_prime/message/item_use.{ItemUse}
-import genesis_prime/message/spell_cast_refused
-import genesis_prime/message/spell_effect_result
-import genesis_prime/message/spell_go
-import genesis_prime/message/unit_properties_changed
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news.{CastStarted}
-import genesis_prime/step.{type ConnectionStep, OwnEvent}
-import genesis_prime/store.{AccountId, SpendItem}
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/item_count_changed
+import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_use.{ItemUse}
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
+import genesis_prime/platform/store/store.{AccountId, SpendItem}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/int
 import gleam/list

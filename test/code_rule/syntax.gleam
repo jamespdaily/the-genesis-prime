@@ -48,8 +48,8 @@ pub fn import_offsets(file: SourceFile) -> List(#(Int, String)) {
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
 }
 
-/// The module's name from its path: `src/genesis_prime/server.gleam` is
-/// `genesis_prime/server`, and `test/owned_test.gleam` is `owned_test`.
+/// The module's name from its path: `src/genesis_prime/root/server.gleam` is
+/// `genesis_prime/root/server`, and `test/owned_test.gleam` is `owned_test`.
 pub fn module_name(path: String) -> String {
   path
   |> string.remove_prefix("src/")
@@ -534,11 +534,11 @@ pub fn is_step_effect(call call: Call, name name: String) -> Bool {
   }
 }
 
-/// The creature's modules: every file of the world map's folder whose name starts with
+/// The creature's modules: every file of the unit's creature folder whose name starts with
 /// `creature`, and every file of the shared folder, which the map's creatures share with
 /// the connections.
 pub fn creature_modules() -> List(SourceFile) {
-  let directory = "src/genesis_prime/world_map"
+  let directory = "src/genesis_prime/unit/creature"
   list.append(
     list.filter(source.files(under: directory), fn(file) {
       string.starts_with(file.path, directory <> "/creature")

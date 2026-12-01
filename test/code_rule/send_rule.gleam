@@ -6,7 +6,7 @@
 //// ```
 ////
 //// A map relays what creatures and players tell each other, so a viewer has one sender for
-//// what concerns another unit: the map (genesis_prime/world_map/map `PlayerBroadcast`,
+//// what concerns another unit: the map (genesis_prime/map/map `PlayerBroadcast`,
 //// `Snapshot`, `Broadcast`, `Relay`, `TellCreature`). Each row of `Rule` is one place a
 //// file may not do something; `real_files` says which files a row reads and `allowed` the
 //// places of them that may.
@@ -32,7 +32,7 @@
 import code_rule/repository
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import code_rule/syntax
-import genesis_prime/gap
+import genesis_prime/data/gap
 import glance
 import gleam/bool
 import gleam/int
@@ -140,27 +140,38 @@ pub fn text(rule rule: Rule, detail detail: String) -> String {
   }
 }
 
-const game_directory = "src/genesis_prime/game"
+const game_directories = [
+  "src/genesis_prime/character",
+  "src/genesis_prime/connection",
+  "src/genesis_prime/data/kind",
+  "src/genesis_prime/data/world",
+  "src/genesis_prime/link",
+  "src/genesis_prime/unit",
+]
+
+const creature_directory = "src/genesis_prime/unit/creature"
 
 const shared_directory = "src/genesis_prime/shared"
 
-const unit_directory = "src/genesis_prime/unit"
+const world_map_directories = [
+  "src/genesis_prime/data/kind",
+  "src/genesis_prime/data/world",
+  "src/genesis_prime/map",
+  "src/genesis_prime/platform/address",
+  creature_directory,
+]
 
-const world_map_directory = "src/genesis_prime/world_map"
-
-const map_message_directory = "src/genesis_prime/map"
-
-const relay_path = "src/genesis_prime/world_map/relay.gleam"
+const relay_path = "src/genesis_prime/map/relay.gleam"
 
 const message_path = "src/genesis_prime/map/message.gleam"
 
-const unit_news = "src/genesis_prime/shared/unit_news.gleam"
+const unit_news = "src/genesis_prime/shared/unit/unit_news.gleam"
 
-const viewers_module = "src/genesis_prime/game/connection/viewers.gleam"
+const viewers_module = "src/genesis_prime/unit/sight/viewers.gleam"
 
-const server_path = "src/genesis_prime/server.gleam"
+const server_path = "src/genesis_prime/root/server.gleam"
 
-const creature_path = "src/genesis_prime/world_map/creature.gleam"
+const creature_path = "src/genesis_prime/unit/creature/creature.gleam"
 
 /// The files a row reads in the repository.
 pub fn real_files(rule rule: Rule) -> List(SourceFile) {
@@ -169,28 +180,19 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
       SourceFile(path: relay_path, text: source.read(relay_path)),
     ]
     Audience -> repository.sources(under: ["src"])
-    ConnectionTells | CreatureTold ->
-      repository.sources(under: [game_directory, shared_directory])
-    OwnerCopy ->
-      repository.sources(under: [
-        game_directory,
-        shared_directory,
-        unit_directory,
-      ])
-    ConnectionMoves ->
-      repository.sources(under: [game_directory, shared_directory])
+    ConnectionTells | CreatureTold | OwnerCopy | ConnectionMoves ->
+      list.filter(
+        repository.sources(under: [shared_directory, ..game_directories]),
+        fn(file) { !string.starts_with(file.path, creature_directory <> "/") },
+      )
     CreatureSends | CreatureWatch -> syntax.creature_modules()
     RegistryTold | MoveTold | GenerationMade ->
       repository.sources(under: ["src", "dev"])
-    StandsAgain -> repository.sources(under: [world_map_directory])
+    StandsAgain -> repository.sources(under: world_map_directories)
     LifeStamp -> repository.sources(under: ["src", "dev"])
     MoveImport ->
       list.filter(
-        repository.sources(under: [
-          world_map_directory,
-          map_message_directory,
-          shared_directory,
-        ]),
+        repository.sources(under: [shared_directory, ..world_map_directories]),
         fn(file) { file.path != move_stamp_path },
       )
     NewsMove ->
@@ -200,7 +202,7 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
     UnitRemoval -> [
       SourceFile(path: viewers_module, text: source.read(viewers_module)),
     ]
-    MapRandom -> repository.sources(under: [world_map_directory])
+    MapRandom -> repository.sources(under: world_map_directories)
     SharedRandom -> repository.sources(under: [shared_directory])
   }
 }
@@ -212,8 +214,8 @@ pub fn allowed(rule rule: Rule) -> List(#(String, Option(String))) {
     RegistryTold -> [#(server_path, Some("map_reach"))]
     CreatureWatch -> [#(creature_path, None)]
     GenerationMade -> [
-      #("src/genesis_prime/world_map/map.gleam", None),
-      #("src/genesis_prime/world_map/generation.gleam", None),
+      #("src/genesis_prime/map/map.gleam", None),
+      #("src/genesis_prime/platform/address/generation.gleam", None),
     ]
     RelayTable(..)
     | MoveTold
@@ -286,12 +288,12 @@ pub fn breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
     MapRandom -> draws(file:)
     SharedRandom ->
       list.filter(draws(file:), fn(draw) {
-        !string.ends_with(draw.1, "imports genesis_prime/random")
+        !string.ends_with(draw.1, "imports genesis_prime/platform/random")
       })
     GenerationMade ->
       references_in_functions(
         file:,
-        from: "genesis_prime/world_map/generation",
+        from: "genesis_prime/platform/address/generation",
         named: ["first", "after"],
       )
     OwnerCopy -> owner_copy_breaches(file:)
@@ -395,7 +397,7 @@ fn follows_as_a_name(before before: String, parts parts: List(String)) -> Bool {
 
 // ── References, with the function they lie in ───────────────────────────────
 
-const registry_module = "genesis_prime/world_map/creature_registry"
+const registry_module = "genesis_prime/unit/creature/creature_registry"
 
 /// Each reference to one of the names of the module, however it is imported, at its
 /// line, with the function it lies in as the detail.
@@ -607,10 +609,11 @@ fn creature_told(file file: SourceFile) -> List(#(Int, String)) {
 
 // ── Moves ───────────────────────────────────────────────────────────────────
 
-const move_stamp_path = "src/genesis_prime/shared/move_stamp.gleam"
+const move_stamp_path = "src/genesis_prime/shared/unit/move_stamp.gleam"
 
 const move_modules = [
-  "genesis_prime/shared/move_stamp", "genesis_prime/message/relayed_movement",
+  "genesis_prime/shared/unit/move_stamp",
+  "genesis_prime/data/message/relayed_movement",
 ]
 
 fn imports_a_move(file file: SourceFile) -> List(String) {
@@ -701,7 +704,7 @@ const drawing_calls = [
   #("gleam/list", "shuffle"),
 ]
 
-/// What the file draws: an import of `genesis_prime/random` and a call or reference of
+/// What the file draws: an import of `genesis_prime/platform/random` and a call or reference of
 /// `int.random`, `float.random` or `list.shuffle` however the module is imported (aliased,
 /// or the function imported unqualified, under another name too), each with its line and
 /// the module's own name.
@@ -709,11 +712,11 @@ fn draws(file file: SourceFile) -> List(#(Int, String)) {
   let module = syntax.parse(file)
   let imports =
     list.filter_map(module.imports, fn(definition) {
-      case definition.definition.module == "genesis_prime/random" {
+      case definition.definition.module == "genesis_prime/platform/random" {
         True ->
           Ok(#(
             definition.definition.location.start,
-            "imports genesis_prime/random",
+            "imports genesis_prime/platform/random",
           ))
         False -> Error(Nil)
       }
@@ -893,10 +896,10 @@ pub const copy_readers = [
   #(viewers_module, "unit_departed"),
   #(viewers_module, "viewers_changed"),
   #("src/genesis_prime/unit/state.gleam", "sorted_viewers"),
-  #("src/genesis_prime/game/connection/casting.gleam", "caster_of"),
-  #("src/genesis_prime/game/connection/casting.gleam", "attacker_of"),
-  #("src/genesis_prime/game/connection/landing.gleam", "changed"),
-  #("src/genesis_prime/game/connection/landing.gleam", "events_told"),
+  #("src/genesis_prime/unit/spell/casting.gleam", "caster_of"),
+  #("src/genesis_prime/unit/spell/casting.gleam", "attacker_of"),
+  #("src/genesis_prime/unit/life/landing.gleam", "changed"),
+  #("src/genesis_prime/unit/life/landing.gleam", "events_told"),
 ]
 
 /// What a file does with the copy at a place: it writes it, reads it or calls the writer.

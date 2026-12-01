@@ -11,13 +11,13 @@
 //// - Creature2DisplayInfo 25703's hitRadius is 0x3f800000, 1.0; Race 3's is 1.2.
 
 import game_connection_support as connection_support
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/shown
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/map/message.{ObjectsSeen}
-import genesis_prime/shared/creature_combat.{type Hostile}
-import genesis_prime/shared/static_object.{type Created, StaticObject}
-import genesis_prime/table/id.{Creature2Id}
-import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
+import genesis_prime/shared/creature/creature_combat.{type Hostile}
+import genesis_prime/shared/creature/static_object.{type Created, StaticObject}
+import genesis_prime/unit/sight/shown
 import gleam/dict
 import spawn_support
 import vendor_support

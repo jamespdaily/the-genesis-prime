@@ -1,5 +1,5 @@
 //// What the character builds at the map's answer to its join, and what it keeps through it
-//// (genesis_prime/game/world_entry `joined`; Design 4.2, 4.6 "Entry in time"). Expected values
+//// (genesis_prime/character/world_entry `joined`; Design 4.2, 4.6 "Entry in time"). Expected values
 //// come from these places.
 //// - Design 4.6: the block's frames carry the time of the input that builds them (`items_sent
 ////   now_unix_ms`), so the block is built at the map's answer and not before the join.
@@ -12,14 +12,14 @@
 
 import character_tables
 import connection_rule_support as support
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/barrier.{Barrier}
-import genesis_prime/game/character
-import genesis_prime/game/character_rule.{ToLink}
-import genesis_prime/game/world_entry
+import genesis_prime/character/barrier.{Barrier}
+import genesis_prime/character/character
+import genesis_prime/character/character_rule.{ToLink}
+import genesis_prime/character/world_entry
 import genesis_prime/link/message as link_message
-import genesis_prime/shared/copy
-import genesis_prime/step.{Now}
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/step/step.{Now}
+import genesis_prime/shared/unit/copy
 import gleam/list
 import gleam/option.{None, Some}
 import item_expiry_support

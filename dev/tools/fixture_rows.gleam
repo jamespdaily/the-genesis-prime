@@ -22,16 +22,11 @@
 ////   it reads back exactly; a string is its text with `\`, tab, newline and
 ////   carriage return escaped (`\\`, `\t`, `\n`, `\r`).
 
-import tools/dev_exit
-import genesis_prime/message/float32
-import genesis_prime/table
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store
-import genesis_prime/table/loader/tbl_file
-import tools/table_folder
-import tools/table_generator/naming
-import tools/table_generator/reference
-import tools/table_rows.{type Cell, type TableRows}
+import genesis_prime/data/message/float32
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/loader/tbl_file
+import genesis_prime/root/table_loader/server_table
+import genesis_prime/root/table_loader/table
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -43,6 +38,11 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import simplifile
+import tools/dev_exit
+import tools/table_folder
+import tools/table_generator/naming
+import tools/table_generator/reference
+import tools/table_rows.{type Cell, type TableRows}
 
 /// The folder the files are kept in.
 pub const fixture_folder = "test/fixture/client_tables"

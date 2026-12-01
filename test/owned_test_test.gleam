@@ -5,17 +5,17 @@
 import ask_support
 import driven_time
 import fixed_seed
-import genesis_prime/connection/script
+import genesis_prime/platform/socket/script
 import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
 import mailbox_support
-import tools/open_wait
 import owned_test
 import recording_support
 import simplifile
+import tools/open_wait
 
 pub fn a_body_past_its_deadline_returns_its_value_test() -> Nil {
   use <- owned_test.run(10_000)

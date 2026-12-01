@@ -3,14 +3,14 @@
 //// server's own image, or by this repository's own `pgo`), and the helpers
 //// that feed lines to a log and cut bytes into reads.
 
-import tools/dashboard/log_lines.{
-  type Entry, type Level, type Lines, type Source, Line, Marker,
-}
 import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/string
 import simplifile
+import tools/dashboard/log_lines.{
+  type Entry, type Level, type Lines, type Source, Line, Marker,
+}
 
 /// The lines of a capture in `test/fixture/otp_log`, as the dashboard's
 /// reader gives them: without podman's `--timestamps` prefix, which every

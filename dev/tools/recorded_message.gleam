@@ -1,4 +1,4 @@
-//// Reads a wire recording (genesis_prime/wire_recording) back as the messages
+//// Reads a wire recording (genesis_prime/platform/recording/wire_recording) back as the messages
 //// each side sent, with the server's own frame reader, cipher and decoders:
 //// the bytes of each read and each write, in the order of the recording's
 //// lines, cut into frames, opened and decoded as the connection's rule takes
@@ -34,21 +34,25 @@
 //// it as unhandled and the connection goes on.
 
 import bots/frame_reader
-import genesis_prime/connection/cipher.{type Cipher}
-import genesis_prime/connection/encrypted_frame.{type WrapError}
-import genesis_prime/connection/frame.{type Frame, type FrameError}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/link as game_link
-import genesis_prime/login/auth_connection
-import genesis_prime/login/sts_connection
-import genesis_prime/login/sts_message.{type Incoming, type MessageError}
-import genesis_prime/login/sts_wire.{type WireError}
-import genesis_prime/message/bit_stream.{type DecodeError}
-import genesis_prime/message/client_message.{
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/bit_stream.{type DecodeError}
+import genesis_prime/data/message/client_message.{
   type ClientMessage, type ClientMessageError,
 }
-import genesis_prime/message/server_message.{type ServerMessage}
-import genesis_prime/wire_recording.{type Recording, Took, Wrote}
+import genesis_prime/data/message/server_message.{type ServerMessage}
+import genesis_prime/link/link as game_link
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/login/sts_message.{
+  type Incoming, type MessageError,
+}
+import genesis_prime/platform/login/sts_wire.{type WireError}
+import genesis_prime/platform/recording/wire_recording.{
+  type Recording, Took, Wrote,
+}
+import genesis_prime/platform/socket/cipher.{type Cipher}
+import genesis_prime/platform/socket/encrypted_frame.{type WrapError}
+import genesis_prime/platform/socket/frame.{type Frame, type FrameError}
 import gleam/bit_array
 import gleam/bool
 import gleam/list

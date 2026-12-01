@@ -11,9 +11,9 @@
 //// character ─ Leave ─▶ unit (its viewers, casts and timers end), then Leave(unit) ─▶ map
 //// ```
 ////
-//// - **A copy is the character's value of something the unit reads** (genesis_prime/shared/copy).
+//// - **A copy is the character's value of something the unit reads** (genesis_prime/shared/unit/copy).
 ////   The unit applies it only above the revision it holds, writes `before` first and then its
-////   own frames of the change, and answers `Applied` (genesis_prime/game/copies).
+////   own frames of the change, and answers `Applied` (genesis_prime/unit/player/copies).
 //// - **The character's frames of the change ride in `before`** where the order is the unit's
 ////   burst after them (the answer of the ability builder before the spells its AMPs start; the
 ////   gain 0x1ac before 0x938); any frame the character writes after the unit's burst rides in
@@ -25,19 +25,19 @@
 ////   the character's; `Input` (genesis_prime/unit/input) is everything the unit's rule takes.
 ////   The character's outputs hold a `CharacterMessage`, so it cannot build a map notice.
 
+import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/intent/character as intent_character
-import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/shared/character_address.{type CharacterAddress}
-import genesis_prime/shared/chat_tell.{type Said}
-import genesis_prime/shared/copy.{type Change, type Quests}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/shared/chat/chat_tell.{type Said}
+import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/unit/copy.{type Change, type Quests}
+import genesis_prime/unit/intent/unit as intent_unit
 
 /// What the link sends the unit.
 pub type LinkMessage {
   /// A client intent the character decides after the unit has read the facts it needs
-  /// (`CharacterAfterUnit` in genesis_prime/game/routing): the link numbered it `seq` and
+  /// (`CharacterAfterUnit` in genesis_prime/link/routing): the link numbered it `seq` and
   /// holds the client's next frame until the character settles that number. The unit reads
   /// the facts at the moment it takes it and forwards it (`Forwarded`).
   Client(seq: Int, intent: intent_character.Intent)
@@ -66,7 +66,7 @@ pub type CharacterMessage {
   /// here: 0x0594 is the link's (`link_message.ToSelect`).
   Leave(from: CharacterAddress)
   /// A line of local chat the character accepted: the unit tells its map, which relays it to
-  /// each player that sees the unit (genesis_prime/shared/chat_tell `Said`).
+  /// each player that sees the unit (genesis_prime/shared/chat/chat_tell `Said`).
   Say(from: CharacterAddress, said: Said)
   /// A trigger of the character's that reads the unit's facts fired (`Fired`): the unit answers
   /// `Faced` with the facts at the moment it takes this, numbered `probe`.

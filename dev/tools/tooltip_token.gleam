@@ -26,9 +26,9 @@
 ////   row the reader cannot take, or a row written twice (the tool writes each token of
 ////   a text once), is a stale or damaged file, never skipped.
 
-import genesis_prime/table/id.{Spell4Id}
-import genesis_prime/table/loader/store
-import genesis_prime/table/spell4.{type Spell4}
+import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4.{type Spell4}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
