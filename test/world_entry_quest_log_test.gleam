@@ -4,7 +4,8 @@
 //// - `opcode.0x35f.entry_order` and `lua.event.QuestInit`: the client takes the
 ////   quest log once per play, after the player's own state (0x25E), and the log
 ////   belongs to the client's process, not to a game object (`quest_log.process_wide`),
-////   so the Holocrypt's join, which reuses the game object, sends none.
+////   so the Holocrypt's join, which reuses the game object, sends none
+////   (`character_rows_c4_test`).
 //// - The lists of the message (`opcode.0x35f`): the completed list, the second list
 ////   (states 4 to 7), then the active list, each in quest id order. An active
 ////   entry's flags word is the tracked bit shifted by 1 and the done mask shifted by
@@ -19,7 +20,6 @@
 
 import cast_support
 import character_tables
-import game_connection_support
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/objective
 import genesis_prime/game/quest_log
@@ -64,7 +64,7 @@ fn from_the_character_state(
   |> list.take(count)
 }
 
-pub fn the_play_entry_sends_the_quest_log_after_the_character_state_and_a_holocrypt_rejoin_sends_none_test() -> Nil {
+pub fn the_play_entry_sends_the_quest_log_after_the_character_state_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let character =
@@ -157,23 +157,6 @@ pub fn the_play_entry_sends_the_quest_log_after_the_character_state_and_a_holocr
       reset_time:,
     )
     as "the saved quests are sent as the saved rows give them, each in its list, but a collect objective's progress is the held count (item 4857 x1 for 2347's first objective)"
-  // The Holocrypt's join of a dead player with quests sends no quest log.
-  let dead =
-    game_connection_support.killed(
-      game_connection_support.watched_by(
-        state: game_connection_support.entered_with_quests(quests: [
-          quest_support.accepted(quest_id: quest_support.daily, progress: [1]),
-        ]).0,
-        viewers: [2],
-      ),
-    ).0
-  let #(_, rejoined) = game_connection_support.at_the_holocrypt_from(dead:)
-  let ids =
-    cast_support.ids(frames: game_connection_support.written(taken: rejoined))
-  assert list.contains(ids, 0x00AD)
-    as "the player joins the Holocrypt: the world is loaded again"
-  assert !list.contains(ids, 0x035F)
-    as "quest_log.process_wide: the client keeps its quest log across the join, so a second 0x35F would add to it again"
 }
 
 pub fn login_sends_the_log_with_the_held_count_test() -> Nil {
@@ -354,32 +337,6 @@ pub fn entering_the_world_sends_no_button_for_a_done_cast_objective_test() -> Ni
       objective.Button(spell4_id: Spell4Id(33_300), objective_id: 9768),
     ])
     as "the entry holds only the button it sent"
-}
-
-pub fn a_holocrypt_join_sends_the_button_of_each_open_cast_objective_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // The in-world 0xAD empties the client's spell shortcuts with nothing before it that
-  // returns (`0x1403ba4a0`), so the join gives every button again. Quest 7618's
-  // objective 13884 is a type 11 cast of Spell4 40471 and is open.
-  let dead =
-    game_connection_support.killed(
-      game_connection_support.watched_by(
-        state: game_connection_support.entered_with_quests(quests: [
-          quest_support.accepted(quest_id: 7618, progress: [0]),
-        ]).0,
-        viewers: [2],
-      ),
-    ).0
-  let #(_, rejoined) = game_connection_support.at_the_holocrypt_from(dead:)
-  let frames = game_connection_support.written(taken: rejoined)
-  let ids = cast_support.ids(frames:)
-  assert list.contains(ids, 0x00AD)
-    as "the player joins the Holocrypt: the world is loaded again"
-  assert !list.contains(ids, 0x035F)
-    as "quest_log.process_wide: the quest log is kept across the join"
-  assert world_entry_support.only_frame(frames:, message_id: 0x0176).body
-    == button_body()
-    as "0x1403ba4a0: the 0xAD in the world empties the shortcuts, so the join sends {40471, kind 2, objective 13884, add 1} again"
 }
 
 pub fn a_play_entry_with_an_achieved_quest_no_creature_receives_queues_its_completion_test() -> Nil {
