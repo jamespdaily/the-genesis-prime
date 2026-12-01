@@ -23,6 +23,7 @@ import genesis_prime/shared/unit_report
 import genesis_prime/step.{
   Input, Now, OwnEffect, OwnEvent, Watch, WatchEnded, Woken,
 }
+import genesis_prime/store
 import genesis_prime/unit/exchange.{FromMap, SentToCharacter, SentToLink}
 import genesis_prime/unit/mail
 import genesis_prime/unit/message as unit_message
@@ -611,6 +612,56 @@ pub fn a_unit_that_ends_without_a_leave_ends_the_connection_with_reason_8_after_
   })
 }
 
+pub fn a_unit_lost_at_each_step_of_the_players_life_gives_reason_8_once_after_the_save_and_stops_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Rows 4 and 5 of the failure table: the end of the host's watch with no last message, in play
+  // before the client did anything, after a move and in the camp's countdown. The loss writes
+  // nothing, the last report is saved, then the client is told reason 8 once and the connection
+  // ends with nothing after the notice.
+  let rows = [
+    #("in play", game_connection_support.in_world()),
+    #(
+      "after a move",
+      game_connection_support.moved_to(
+        state: game_connection_support.in_world(),
+        x: 1.0,
+        y: 2.0,
+        z: 3.0,
+      ),
+    ),
+    #("in the camp's countdown", game_connection_support.camping()),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, state) = row
+    let #(lost, taken) =
+      game_connection_support.feed(
+        state:,
+        event: WatchEnded(connection_state.unit_watch),
+      )
+    assert game_connection_support.written_ids(taken) == []
+      as { name <> ": the loss writes nothing until the report is saved" }
+    let assert Some(save) = support.asked(taken)
+      as { name <> ": the last report is saved first" }
+    let assert connection_exchange.AskStore(_) = save.request
+      as { name <> ": the save is a store ask" }
+    let #(_, ended) =
+      game_connection_support.answer(
+        state: lost,
+        taken:,
+        outcome: game_connection_support.place_saved(),
+      )
+    assert game_connection_support.written_ids(ended) == [0x036A]
+      as { name <> ": reason 8 is written once and nothing after it" }
+    assert game_connection_support.disconnect(
+        ended,
+        game_connection_support.keyed(),
+      )
+      == LostUserServer
+      as { name <> ": the notice is reason 8" }
+    assert support.stops(ended) as { name <> ": the connection ends" }
+  })
+}
+
 pub fn a_unit_whose_start_failed_ends_the_connection_with_reason_8_test() -> Nil {
   use <- owned_test.run(20_000)
   // Row 1 of the failure table: the map answers the join with `UnitFailedToStart`; no unit exists
@@ -867,6 +918,117 @@ pub fn a_unit_that_ends_before_the_hosts_watch_opens_ends_the_connection_with_th
     as "the last frame is a 0x036A"
   assert notice.message_id == 0x036A && reason == LostUserServer
     as "the last thing the client is told is reason 8, once the entry's place is saved"
+}
+
+pub fn the_report_the_host_saves_for_a_unit_lost_before_it_entered_equals_the_report_of_the_same_unit_begun_and_ended_by_its_map_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Row 3 (D11): a unit that ended in the entry window sends no last message, and the host saves
+  // the report the join made. The same unit, begun with nothing in between and then ended by its
+  // map, gives a last report with the same place and health, so the save is what the unit's would
+  // have been. Both are made from the one join the host asked of the map.
+  let #(state, joining) = game_connection_support.joining()
+  let answer = game_connection_support.map_answer(joining)
+  let assert Some(ask) = support.asked(joining) as "the step asks the map"
+  let assert connection_exchange.AskGame(exchange.AskMap(
+    map:,
+    message: map_message.Join(joiner:, start:, ordinal:, stamp:, ..),
+  )) = ask.request
+    as "the ask is the join of the player's unit"
+  let assert map_message.Joined(
+    unit:,
+    loadout:,
+    address:,
+    incarnation:,
+    clock_origin_ms:,
+  ) = answer
+    as "the map took the player"
+  let #(waiting, _) =
+    game_connection.step(
+      state,
+      Input(
+        now: now(),
+        event: OwnEvent(step.Answered(
+          ask: ask.ask,
+          outcome: step.Answer(connection_exchange.FromGame(FromMap(answer))),
+        )),
+      ),
+    )
+  let #(_, lost) =
+    game_connection.step(
+      waiting,
+      Input(now: now(), event: WatchEnded(connection_state.unit_watch)),
+    )
+  let assert Some(save) = support.asked(lost)
+    as "the host saves the report it holds"
+  let assert connection_exchange.AskStore(store.Move(store.SavePlace(
+    place: saved_place,
+    health: saved_health,
+    ..,
+  ))) = save.request
+    as "the save is the place's save"
+  let assert Ok(settings) =
+    unit_process.settings(
+      launch: UnitLaunch(
+        start:,
+        placement: Placement(
+          map:,
+          address:,
+          incarnation:,
+          unit:,
+          loadout:,
+          clock_origin_ms:,
+        ),
+        link: joiner,
+        ordinal:,
+        stamp:,
+      ),
+      rules: unit_take_support.the_rules(),
+      entry_deadline_ms: 10_000,
+    )
+    as "the tables hold the unit's rows"
+  let taken = fn(state, event) {
+    let #(state, taken) =
+      unit_process.step(
+        state:,
+        input: Input(now: world_entry_support.now(), event:),
+      )
+    #(state, support.effects_of(taken))
+  }
+  let #(started, _) = taken(unit_process.new(settings), OwnEvent(step.Started))
+  let #(begun, _) =
+    taken(
+      started,
+      OwnEvent(
+        step.Told(
+          mail.FromHost(
+            unit_message.FromCharacterTold(unit_message.Begin(
+              from: start.character,
+              block: [],
+              quests: start.quests,
+            )),
+          ),
+        ),
+      ),
+    )
+  let #(_, ended) = taken(begun, WatchEnded(unit_process.map_watch))
+  let assert [last] =
+    list.filter_map(ended, fn(effect) {
+      case effect {
+        OwnEffect(step.Send(
+          message: mail.ToCharacter(
+            message: character_message.MapEnded(report:, ..),
+            ..,
+          ),
+          ..,
+        )) -> Ok(report)
+        _ -> Error(Nil)
+      }
+    })
+    as "the unit's map ending gives one last report"
+  assert last.place == saved_place
+    as "the saved place is the place of the unit's last report"
+  assert last.health == saved_health
+    as "the saved health is the health of the unit's last report"
 }
 
 pub fn a_unit_killed_before_its_left_leaves_the_leave_answered_and_the_camp_finished_test() -> Nil {

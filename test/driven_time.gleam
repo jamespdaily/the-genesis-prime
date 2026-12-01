@@ -491,30 +491,6 @@ pub fn advance_while_a_participant_waits(
   fire_until(time:, limit_ms: from_ms + ms, after_each: fn() { Nil })
 }
 
-/// Moves the clock on by `ms` for a server in which one participant, the connection `held`, is held
-/// in an ask: it takes no system message until the ask's outcome, so a barrier over it would wait
-/// for an outcome the test gives only after the timers have fired. The barrier runs over every
-/// other participant before the clock moves and after each timer fires, so a timer of the unit or
-/// the map has been taken by the time the call returns, and what it sent `held` waits in its
-/// mailbox. The timers `held` itself started are sent to it as they fall due and wait there too.
-pub fn advance_while_one_participant_waits(
-  time time: Time,
-  held held: Pid,
-  ms ms: Int,
-) -> Nil {
-  let others_settled = fn() {
-    list.each(participants(time:), fn(pid) {
-      case pid == held {
-        True -> Nil
-        False -> settled(pid)
-      }
-    })
-  }
-  others_settled()
-  let Now(monotonic_ms: from_ms, ..) = asked(time:, make: Peek)
-  fire_until(time:, limit_ms: from_ms + ms, after_each: others_settled)
-}
-
 /// Returns after two passes in a row that saw no change. A pass reads the counter,
 /// waits until each participant that is still running has taken everything in its
 /// mailbox (`settled`), and reads the counter again; a changed counter means some

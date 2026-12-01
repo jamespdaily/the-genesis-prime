@@ -53,13 +53,8 @@ import gleam/string
 /// of the unit as a process start a listener for what they prove: the connection shell's
 /// hooks (a connection shell exists only under a listener; the ordinal its first input
 /// carries is checked in it), and the replay harness's wait while the link is between its
-/// clock call and its dispatch. 193 since five tests of the unit as a process start a server
-/// for what only a real client, store and clock show: the unit killed at each step of its life
-/// (the client's reason 8 once, the save, nothing after), a unit that dies before its host's
-/// watch opens, the entry order of the unit's burst and the character's frames with the unit
-/// held, a Sessions restart under a unit, and the unit's regeneration tick taken while the
-/// connection asks the held store.
-pub const ceiling = 193
+/// clock call and its dispatch.
+pub const ceiling = 188
 
 /// A function that starts the server's listener or application.
 pub type Starter {

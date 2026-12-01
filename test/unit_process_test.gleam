@@ -162,6 +162,9 @@ fn the_last_message(
 
 pub fn a_started_unit_watches_its_map_and_its_connection_and_starts_the_entry_deadline_test() -> Nil {
   use <- owned_test.run(20_000)
+  // Row 13 (R11): these are all the unit watches. Sessions is not one of them, so a restart of
+  // Sessions reaches the host's rule alone and the unit, a process of its own, goes on with its
+  // timers and its address.
   let launch = launch()
   let #(_, effects) = taken(state: state(), event: Started)
   assert support.watches(step.Effects(effects))
@@ -552,6 +555,38 @@ pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil 
     |> process.selector_receive_forever
   assert process.receive(world.sink, within: 0) == Error(Nil)
     as "a unit that was never begun sends its host nothing as it stops on its deadline"
+}
+
+pub fn a_hurt_unit_takes_its_regeneration_tick_and_writes_it_while_its_host_takes_nothing_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Failure table row 5, T6's first half: the unit's host holds mail while it asks the store
+  // (`connection/shell`); here the host is this process, which takes none of what the unit sends.
+  // The unit is hurt, alive and out of combat, so its regeneration tick falls due on its own
+  // timer, and its frames reach the host's address with no answer from the host.
+  let time = driven_time.new()
+  let world =
+    started_world_on(
+      players: driven_time.players(time),
+      entry_deadline_ms: 60_000,
+    )
+  let launch = launch()
+  let launch =
+    UnitLaunch(
+      ..launch,
+      start: start.UnitStart(..launch.start, saved_health: Some(10)),
+    )
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+  let #(_, sent) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = sent
+    as "the burst reaches the host first"
+  driven_time.advance(time:, ms: 10_000)
+  let #(_, sent) = process.receive_forever(world.sink)
+  let assert mail.ToLink(mail: exchange.Wrote(frames:, ..), ..) = sent
+    as "the unit's regeneration tick is written to the host with no answer from it"
+  assert frames != []
 }
 
 pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_and_stops_test() -> Nil {
