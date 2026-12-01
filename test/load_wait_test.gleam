@@ -454,8 +454,10 @@ pub fn a_sampler_whose_finder_fails_fails_the_stop_with_the_finders_cause_and_do
     Finder(kind: "connection", find: fn() {
       panic as "the finder named no listener"
     })
-  load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
-  let stopped = exception.rescue(fn() { load_queue.stop_mailboxes(finder:) })
+  let sampler =
+    load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
+  let stopped =
+    exception.rescue(fn() { load_queue.stop_mailboxes(finder:, sampler:) })
   let assert Error(exception.Errored(raised)) = stopped
     as "the failed sampler fails the stop"
   assert string.contains(
@@ -463,6 +465,30 @@ pub fn a_sampler_whose_finder_fails_fails_the_stop_with_the_finders_cause_and_do
     "the finder named no listener",
   )
     as "and the failure carries the finder's cause"
+}
+
+pub fn a_sampler_stops_with_its_own_samples_whatever_other_samplers_run_in_the_node_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Tests of one node start samplers at the same time: the stop of the first must not take the
+  // second's place, nor wait for a sampler that another stop has already ended.
+  let failing =
+    Finder(kind: "failing", find: fn() { panic as "the first finder failed" })
+  let other = Finder(kind: "other", find: fn() { [] })
+  let failing_sampler = load_queue.start_mailboxes(finder: failing, read_cap: 0)
+  let other_sampler = load_queue.start_mailboxes(finder: other, read_cap: 0)
+  let sampled = load_queue.stop_mailboxes(finder: other, sampler: other_sampler)
+  assert sampled.kind == "other" as "the second sampler stops with its samples"
+  let stopped =
+    exception.rescue(fn() {
+      load_queue.stop_mailboxes(finder: failing, sampler: failing_sampler)
+    })
+  let assert Error(exception.Errored(raised)) = stopped
+    as "the first sampler's stop fails with its finder's failure"
+  assert string.contains(
+    ask_support.panic_message(raised),
+    "the first finder failed",
+  )
+    as "carrying its cause"
 }
 
 pub fn the_connection_finder_reads_the_game_listeners_connections_and_a_sample_names_the_kind_it_read_test() -> Nil {
@@ -474,8 +500,9 @@ pub fn the_connection_finder_reads_the_game_listeners_connections_and_a_sample_n
   let _one = raw_send(holder, "first")
   let _two = raw_send(holder, "second")
   let finder = Finder(kind: "connection", find: fn() { [holder, quiet] })
-  load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
-  let sampled = load_queue.stop_mailboxes(finder:)
+  let sampler =
+    load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
+  let sampled = load_queue.stop_mailboxes(finder:, sampler:)
   process.send(done, Nil)
   process.send(done, Nil)
   assert sampled.kind == "connection" as "the sample names the kind it read"
@@ -615,8 +642,8 @@ pub fn a_read_cap_of_zero_lists_a_queue_by_its_length_and_reads_none_of_its_mess
   let holder = process.spawn_unlinked(fn() { process.receive_forever(done) })
   let _one = raw_send(holder, "first")
   let finder = Finder(kind: "connection", find: fn() { [holder] })
-  load_queue.start_mailboxes(finder:, read_cap: 0)
-  let sampled = load_queue.stop_mailboxes(finder:)
+  let sampler = load_queue.start_mailboxes(finder:, read_cap: 0)
+  let sampled = load_queue.stop_mailboxes(finder:, sampler:)
   process.send(done, Nil)
   let assert [
     MailboxSample(mailboxes: [Mailbox(queued: 1, read: Unread, ..)], ..),

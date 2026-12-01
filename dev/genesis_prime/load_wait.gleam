@@ -528,7 +528,10 @@ pub fn main() -> Nil {
     True -> load_queue.read_cap
     False -> 0
   }
-  load_run.in_peer(peer, fn() { load_queue.start_mailboxes(finder:, read_cap:) })
+  let sampler =
+    load_run.in_peer(peer, fn() {
+      load_queue.start_mailboxes(finder:, read_cap:)
+    })
   let moved = process.new_subject()
   let bought = process.new_subject()
   let #(mover_accounts, buyer_accounts) = list.split(probe_accounts, movers)
@@ -583,7 +586,7 @@ pub fn main() -> Nil {
       },
     )
   let sampled =
-    load_run.in_peer(peer, fn() { load_queue.stop_mailboxes(finder:) })
+    load_run.in_peer(peer, fn() { load_queue.stop_mailboxes(finder:, sampler:) })
   load_run.stop_peer(peer)
   // The holder's report comes first: a holder that failed is the cause of a buyer's crash (a
   // buy held past the ask deadline), and the buyers' reports would stop the run on the effect.

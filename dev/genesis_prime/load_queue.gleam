@@ -471,24 +471,37 @@ pub fn mailbox_lines(mailboxes mailboxes: Mailboxes) -> List(String) {
   ]
 }
 
+/// A running sampler of one `start_mailboxes`, the process that takes the samples.
+pub type Sampler
+
 /// How often the sampler reads the mailboxes, in milliseconds.
 const sample_every_ms = 10
 
 /// Starts sampling the processes `finder` finds, copying out the messages of a queue up to
 /// `read_cap`. The sampler is a process of the node it is started in, which must be the node of
 /// the processes, and takes its first sample at once.
-pub fn start_mailboxes(finder finder: Finder, read_cap read_cap: Int) -> Nil {
+pub fn start_mailboxes(
+  finder finder: Finder,
+  read_cap read_cap: Int,
+) -> Sampler {
   start_sampler(finder.find, sample_every_ms, read_cap)
 }
 
 /// Stops the sampler and gives its samples, named for the kind of process `finder` found. A
-/// sampler whose finder failed raises that failure here.
-pub fn stop_mailboxes(finder finder: Finder) -> Mailboxes {
-  Mailboxes(kind: finder.kind, samples: stop_sampler())
+/// sampler whose finder failed raises that failure here, and one that is gone raises at once.
+pub fn stop_mailboxes(
+  finder finder: Finder,
+  sampler sampler: Sampler,
+) -> Mailboxes {
+  Mailboxes(kind: finder.kind, samples: stop_sampler(sampler))
 }
 
 @external(erlang, "load_wait_ffi", "start_mailboxes")
-fn start_sampler(find: fn() -> List(Pid), every_ms: Int, read_cap: Int) -> Nil
+fn start_sampler(
+  find: fn() -> List(Pid),
+  every_ms: Int,
+  read_cap: Int,
+) -> Sampler
 
 @external(erlang, "load_wait_ffi", "stop_mailboxes")
-fn stop_sampler() -> List(MailboxSample)
+fn stop_sampler(sampler: Sampler) -> List(MailboxSample)
