@@ -41,12 +41,12 @@ pub fn a_test_module_loose_under_test_is_a_breach_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let rows = [
-    #("a loose test", "test/cast_test.gleam", True),
-    #("a loose support module", "test/cast_support.gleam", True),
+    #("a loose test", "test/planted_flat_test.gleam", True),
+    #("a loose support module", "test/planted_flat_support.gleam", True),
     #("the runner", "test/genesis_prime_test.gleam", False),
     #(
-      "a module named like the runner in a folder",
-      "test/unit/genesis_prime_test.gleam",
+      "the runner's name in a folder that names no code",
+      "test/spells/genesis_prime_test.gleam",
       True,
     ),
   ]
@@ -116,7 +116,7 @@ pub fn a_rule_list_naming_a_gone_test_file_is_a_breach_test() -> Nil {
   let rule =
     planted.file("test/code_rule/planted_rule.gleam", [
       "const kept = \"test/unit/cast_test.gleam\"",
-      "const gone = \"test/cast_test.gleam\"",
+      "const gone = \"test/planted_flat_test.gleam\"",
       "const helper = \"test/support/cast_ffi.erl\"",
       "const not_a_test_path = \"data/cast_test.gleam\"",
     ])
@@ -124,7 +124,7 @@ pub fn a_rule_list_naming_a_gone_test_file_is_a_breach_test() -> Nil {
   assert planted.lines(test_tree.gone(files: [rule], existing:)) == [2, 3]
   assert test_tree.gone(files: [rule], existing: [
       "test/unit/cast_test.gleam",
-      "test/cast_test.gleam",
+      "test/planted_flat_test.gleam",
       "test/support/cast_ffi.erl",
     ])
     == []
