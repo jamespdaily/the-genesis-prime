@@ -36,7 +36,6 @@ import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/message/cast_result
-import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/item_added
 import genesis_prime/message/item_charges_changed
 import genesis_prime/message/item_count_changed
@@ -44,13 +43,10 @@ import genesis_prime/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/message/item_removed
 import genesis_prime/message/player_health
 import genesis_prime/message/spell_cast_refused
-import genesis_prime/step.{
-  type ConnectionStep, type Outcome, EndedBeforeAnswer, LogError, LogWarning,
-  NoAnswerInTime, NotRunning, OwnEvent,
-}
+import genesis_prime/step.{type ConnectionStep, type Outcome, OwnEvent}
 import genesis_prime/store.{
   type HeldItem, type ItemsRequest, type NewItem, AccountId, DeleteItem,
-  ForItems, ItemsNotSaved, ItemsSaved, NewItem, SaveRefused, SpendItem,
+  ForItems, ItemsSaved, NewItem, SpendItem,
 }
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/loader/store as table_store
@@ -59,7 +55,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import item_charge_support as support_items
-import item_expiry_support
 import owned_test
 
 /// Item2 1039, a stackable item (it holds 20) of the client's tables, given the grenade's
@@ -193,6 +188,7 @@ type Spending {
   )
 }
 
+/// Kept: the press's inventory frame, the cast's frames and the press id's record are the unit's, and no unit rule test of an item press pins them yet; the ask for each item is a row of character_rows_c3_test.
 pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_when_the_store_agrees_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- support_items.with_charged_rows
@@ -265,238 +261,7 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
   )
 }
 
-pub fn a_press_resent_while_its_save_is_pending_is_dropped_after_the_answer_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use tables <- support_items.with_charged_rows
-  let state =
-    support_items.seeing_a_shack(tables:, items: [
-      support_items.single(charges: 3),
-    ])
-  let #(state, taken) =
-    pressed(state:, client_cast_id: 9, place: single_place, at: 0)
-  let #(state, held) =
-    pressed(state:, client_cast_id: 9, place: single_place, at: 1)
-  assert ids(taken: held) == [] && support.asked(held) == None
-    as "step.EffectsThenAsk: the resent 0x943 waits behind the ask"
-  assert list.length(list.filter(ids(taken:), fn(id) { id == 0x00CA })) == 1
-    as "the press wrote the one inventory frame"
-  let #(state, answered) = answered_at(state:, taken:, outcome: saved(), at: 2)
-  assert list.filter(ids(taken: answered), fn(id) { id == 0x00CA }) == []
-    && support.asked(answered) == None
-    as "the answer is followed by the held press, which writes nothing and asks nothing: one spend in all"
-  let #(_, next) =
-    pressed(state:, client_cast_id: 10, place: single_place, at: 5000)
-  assert support_items.spend_asked(next)
-    == SpendItem(
-      account_id: AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      item: support_items.single(charges: 2),
-      stack_count: 1,
-      charges: 1,
-    )
-    as "the item was lowered once: the next press asks with 2 charges held"
-}
-
-/// The answers that cancel the cast.
-fn refusing_answers() -> List(#(Outcome(Answer), step.LogLevel)) {
-  [
-    #(step.Answer(FromStore(ForItems(ItemsNotSaved))), LogWarning),
-    #(
-      step.Answer(FromStore(ForItems(SaveRefused(constraint: "a_check")))),
-      LogError,
-    ),
-  ]
-}
-
-/// The item held, running out `due_in_ms` after the system time 0 these tests step at.
-fn timed(item item: HeldItem, due_in_ms due_in_ms: Int) -> HeldItem {
-  store.HeldItem(
-    ..item,
-    words: store.ItemWords(
-      ..item.words,
-      expires_at_unix_ms: Some(
-        support.unix_ms_of_filetime(filetime: 0) + due_in_ms,
-      ),
-    ),
-  )
-}
-
-pub fn a_spend_moves_the_expiry_timer_only_when_it_removes_a_timed_item_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use tables <- support_items.with_charged_rows
-  // #(the items held, the place pressed, the moves of the expiry timer once the spend is saved, why)
-  let cases = [
-    #(
-      [timed(item: support_items.single(charges: 1), due_in_ms: 30_000)],
-      single_place,
-      [#("cancel", 0)],
-      "the last charge removes the only timed item, so no moment is left and the timer is cancelled",
-    ),
-    #(
-      [timed(item: support_items.single(charges: 3), due_in_ms: 30_000)],
-      single_place,
-      [],
-      "a charge lowered leaves the item and its moment: the timer stays",
-    ),
-    #(
-      [timed(item: support_items.stack(count: 5), due_in_ms: 30_000)],
-      stack_place,
-      [],
-      "a stack lowered by one leaves the item and its moment: the timer stays",
-    ),
-  ]
-  list.each(cases, fn(row) {
-    let #(items, place, timers, why) = row
-    let state = support_items.seeing_a_shack(tables:, items:)
-    let #(state, taken) = pressed(state:, client_cast_id: 9, place:, at: 0)
-    let #(_, answered) = answered_at(state:, taken:, outcome: saved(), at: 0)
-    assert item_expiry_support.timers(taken: answered) == timers as why
-  })
-}
-
-pub fn an_expiry_firing_during_a_spend_is_taken_after_the_answer_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use tables <- support_items.with_charged_rows
-  // These tests' system time stays 0 whatever the monotonic time is, so the stack of 5 is
-  // due from the start; the timer fires while the grenade's spend is out.
-  let state =
-    support_items.seeing_a_shack(tables:, items: [
-      support_items.single(charges: 3),
-      timed(item: support_items.stack(count: 5), due_in_ms: 0),
-    ])
-  let #(state, taken) =
-    pressed(state:, client_cast_id: 9, place: single_place, at: 29_000)
-  let #(_, answered) =
-    connection_support.taken_after(
-      answered: answered_at(state:, taken:, outcome: saved(), at: 30_500),
-      arrived: [
-        fn(state) {
-          connection_support.fired_at(
-            state:,
-            timer: item_expiry_support.timer,
-            ms: 30_500,
-          )
-        },
-      ],
-    )
-  assert item_expiry_support.deleted_by(taken: answered).item_guid == 4_000_002
-    as "the firing that arrived while the spend was out is taken after its answer and asks for the delete"
-}
-
-pub fn a_refused_spend_leaves_the_cast_and_the_unit_writes_the_items_true_frame_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use tables <- support_items.with_charged_rows
-  // The last row is the delete of the last charge: it is fenced on the held charges too,
-  // so a store that finds other charges changes nothing and answers ItemsNotSaved.
-  list.each(
-    [
-      #(
-        support_items.single(charges: 3),
-        [0x017F, 0x00CA],
-        "the true frame of an item both hold: its count and its charges, absolute",
-      ),
-      #(
-        support_items.single(charges: 1),
-        [0x0111],
-        "the unit removed the item at the press, so the true frame adds it again",
-      ),
-    ],
-    fn(item) {
-      let #(item, true_frames, frames_why) = item
-      list.each(refusing_answers(), fn(answer) {
-        let #(outcome, level) = answer
-        let state = support_items.seeing_a_shack(tables:, items: [item])
-        let #(state, taken) =
-          pressed(state:, client_cast_id: 9, place: single_place, at: 0)
-        assert list.take(ids(taken:), 4) |> list.drop(1)
-          == [0x07FD, 0x07F4, 0x07FE]
-          as "the cast was started at the press and stands"
-        let #(state, answered) = answered_at(state:, taken:, outcome:, at: 0)
-        assert ids(taken: answered) == true_frames as frames_why
-        assert !list.contains(ids(taken: answered), 0x07FC)
-          as "no 0x7fc: the cast is not cancelled (the approval of 2026-11-29 on #1483: one use may go uncharged)"
-        assert list.length(support.logs_of(step: answered, level:)) == 1
-          as "the refusal is logged once, as an error when the store refused by a constraint"
-        let #(_, again) =
-          pressed(state:, client_cast_id: 10, place: single_place, at: 5000)
-        assert support_items.spend_asked(again)
-          == support_items.spend_asked(taken)
-          as "the item is as the store holds it: the next press asks the same"
-      })
-    },
-  )
-}
-
-pub fn a_store_that_cannot_answer_a_spend_ends_the_connection_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use tables <- support_items.with_charged_rows
-  list.each(
-    [
-      step.Answer(FromStore(store.Unavailable)),
-      NotRunning,
-      NoAnswerInTime,
-      EndedBeforeAnswer,
-    ],
-    fn(outcome) {
-      let state =
-        support_items.seeing_a_shack(tables:, items: [
-          support_items.single(charges: 3),
-        ])
-      let #(state, taken) =
-        pressed(state:, client_cast_id: 9, place: single_place, at: 0)
-      let #(state, answered) = answered_at(state:, taken:, outcome:, at: 0)
-      assert list.length(support.logs_of(step: answered, level: LogError)) == 1
-        as "a spend whose outcome is unknown is an error line"
-      assert ids(taken: answered) == []
-        as "nothing is written at the failure: the cast and the frame were shown at the press, and nothing says whether the charge was spent"
-      let #(_, saved) =
-        answered_at(
-          state:,
-          taken: answered,
-          outcome: connection_support.place_saved(),
-          at: 0,
-        )
-      assert connection_support.disconnect(saved, connection_support.keyed())
-        == LostUserServer
-        as "the player's place is saved, then 0x036A reason 8"
-    },
-  )
-}
-
-pub fn a_use_sent_while_the_spend_is_out_is_taken_after_its_answer_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use tables <- support_items.with_charged_rows
-  let state =
-    support_items.seeing_a_shack(tables:, items: [
-      support_items.single(charges: 1),
-      support_items.stack(count: 5),
-    ])
-  let #(state, taken) =
-    pressed(state:, client_cast_id: 9, place: single_place, at: 0)
-  let #(state, held) =
-    pressed(state:, client_cast_id: 10, place: stack_place, at: 1)
-  assert ids(taken: held) == [] && support.asked(held) == None
-    as "a second 0x943 of another id waits behind the ask"
-  let #(state, answered) = answered_at(state:, taken:, outcome: saved(), at: 2)
-  assert support_items.spend_asked(answered)
-    == SpendItem(
-      account_id: AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      item: support_items.stack(count: 5),
-      stack_count: 4,
-      charges: 1,
-    )
-    as "the held press is taken after the answer and asks to spend the stack"
-  let #(state, _) =
-    answered_at(state:, taken: answered, outcome: saved(), at: 3)
-  let #(_, gone) =
-    pressed(state:, client_cast_id: 11, place: single_place, at: 5000)
-  assert ids(taken: gone) == [0x07FC] && refusal_of(taken: gone) == #(11, 0, 22)
-    as "opcode.0x7fc: the single item was removed by the first answer, so its place holds nothing: ItemBad (22)"
-}
-
+/// Kept: the order of two senders' messages that wait during an ask is the host's mailbox (host, until 11b).
 pub fn a_map_message_and_a_timer_during_the_spend_are_taken_in_order_after_its_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- support_items.with_charged_rows
@@ -542,6 +307,7 @@ pub fn a_map_message_and_a_timer_during_the_spend_are_taken_in_order_after_its_a
   Nil
 }
 
+/// Kept: the cast's times are the press's: the cast rule's press has no rule test of the cooldown from the press yet (cast_item_use_test pins the cast made at the answer).
 pub fn a_cast_started_at_the_press_keeps_its_cooldown_from_the_press_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- charged_rows(cast_time_ms: None, cooldown_ms: 2000, body: _)
@@ -585,6 +351,7 @@ fn assert_cooldown_ends_at(
   )
 }
 
+/// Kept: the cast decided at the press is the unit's, and no unit rule test pins that the answer judges nothing.
 pub fn a_cast_decided_and_started_at_the_press_is_not_judged_again_when_its_target_leaves_range_before_the_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- charged_rows(cast_time_ms: None, cooldown_ms: 2000, body: _)
@@ -613,6 +380,7 @@ pub fn a_cast_decided_and_started_at_the_press_is_not_judged_again_when_its_targ
   )
 }
 
+/// Kept: the cast's go timer starts at the press: the unit's, and no unit rule test pins it yet.
 pub fn a_cast_with_a_cast_time_starts_its_timers_at_the_press_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- charged_rows(cast_time_ms: Some(1000), cooldown_ms: 0)
@@ -668,6 +436,7 @@ fn fired_in_order(
   }
 }
 
+/// Kept: the lasting and periodic effects run from the press: the unit's, and no unit rule test pins it yet.
 pub fn the_lasting_and_periodic_effects_of_a_cast_count_from_the_press_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- with_a_heal_over_time
