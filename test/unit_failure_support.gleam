@@ -33,6 +33,9 @@ pub type Entered {
     have: BitArray,
     character: Int,
     unit: Pid,
+    /// The character's row before it played: the place it was saved at and the save's sequence
+    /// that a save after the play must exceed.
+    before: character_support.PlaceRow,
   )
 }
 
@@ -44,7 +47,7 @@ pub fn playing(
   level level: Int,
   maps_reach maps_reach: fn(unit_registry.UnitRegistry) ->
     fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing),
-) -> #(login_support.Started, game_client.Game, Int) {
+) -> #(login_support.Started, game_client.Game, Int, character_support.PlaceRow) {
   let started =
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
@@ -63,8 +66,13 @@ pub fn playing(
       class_id: 4,
       level:,
     )
+  let before =
+    character_support.place_row(
+      pool: pog.named_connection(started.settings.pool.pool_name),
+      character_id: character,
+    )
   game_wire_support.send_play(game:, character_id: character)
-  #(started, game, character)
+  #(started, game, character, before)
 }
 
 /// `playing` with the entry read: the player is in the world.
@@ -73,9 +81,10 @@ pub fn entered_on(
   maps_reach maps_reach: fn(unit_registry.UnitRegistry) ->
     fn(Reach(map_message.Outgoing)) -> Reach(map_message.Outgoing),
 ) -> Entered {
-  let #(started, game, character) = playing(time:, level: 9, maps_reach:)
+  let #(started, game, character, before) =
+    playing(time:, level: 9, maps_reach:)
   let #(_entry, have) = game_client.read_entry_kept(game:, have: <<>>)
-  Entered(started:, game:, have:, character:, unit: the_unit(started:))
+  Entered(started:, game:, have:, character:, unit: the_unit(started:), before:)
 }
 
 /// `entered_on` with the server's own reach.
@@ -167,14 +176,11 @@ pub fn saved(entered entered: Entered) -> character_support.PlaceRow {
   )
 }
 
-/// Waits until the character's row holds a save the unit's end made (a sequence above `before`)
-/// and gives the row.
-pub fn saved_after(
-  entered entered: Entered,
-  before before: Int,
-) -> character_support.PlaceRow {
+/// Waits until the character's row holds a save made after the play (a sequence above the row's
+/// before it) and gives the row.
+pub fn saved_after(entered entered: Entered) -> character_support.PlaceRow {
   event_wait.until("the character to be saved after its unit ended", fn() {
-    saved(entered:).save_sequence > before
+    saved(entered:).save_sequence > entered.before.save_sequence
   })
   saved(entered:)
 }

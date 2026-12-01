@@ -60,14 +60,13 @@ fn camping(entered entered: Entered, time _time: driven_time.Time) -> Nil {
 /// what the store keeps: reason 8 once, the connection closed with nothing after it, and the
 /// place saved as it was (the last report the host holds is the entry's).
 fn ends_cleanly(entered entered: Entered, why why: String) -> Nil {
-  let before = unit_failure_support.saved(entered:)
+  let before = entered.before
   let ended = unit_failure_support.ended(game: entered.game, have: <<>>)
   assert ended.reason == LostUserServer
     as { why <> ": the client is told reason 8" }
   assert unit_failure_support.notices_in(frames: ended.frames) == 1
     as { why <> ": the notice is written once" }
-  let saved =
-    unit_failure_support.saved_after(entered:, before: before.save_sequence)
+  let saved = unit_failure_support.saved_after(entered:)
   assert saved.world_id == before.world_id
     && saved.world_zone_id == before.world_zone_id
     && saved.position == before.position
@@ -102,7 +101,7 @@ fn the_unit_dead_at_its_start() -> #(
   character_support.PlaceRow,
   character_support.PlaceRow,
 ) {
-  let #(started, game, character) =
+  let #(started, game, character, before) =
     unit_failure_support.playing(
       time: driven_time.new(),
       level: 9,
@@ -111,14 +110,16 @@ fn the_unit_dead_at_its_start() -> #(
       ),
     )
   let early =
-    Entered(started:, game:, have: <<>>, character:, unit: process.self())
-  let before = unit_failure_support.saved(entered: early)
-  let ended = unit_failure_support.ended(game:, have: <<>>)
-  let saved =
-    unit_failure_support.saved_after(
-      entered: early,
-      before: before.save_sequence,
+    Entered(
+      started:,
+      game:,
+      have: <<>>,
+      character:,
+      unit: process.self(),
+      before:,
     )
+  let ended = unit_failure_support.ended(game:, have: <<>>)
+  let saved = unit_failure_support.saved_after(entered: early)
   login_support.stop(started)
   #(ended, before, saved)
 }
@@ -141,8 +142,7 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
     as "one run of one map is running"
   unit_failure_support.kill(pid: run)
   let _ended = unit_failure_support.ended(game: entered.game, have: <<>>)
-  let final_report =
-    unit_failure_support.saved_after(entered:, before: before.save_sequence)
+  let final_report = unit_failure_support.saved_after(entered:)
   assert entry_report.world_id == final_report.world_id
     && entry_report.world_zone_id == final_report.world_zone_id
     && entry_report.position == final_report.position
@@ -157,7 +157,7 @@ pub fn a_character_frame_before_the_first_entered_is_written_after_it_in_a_whole
   // T21: the unit is held until the host has told it to begin, so the character's frames of the
   // entry (the zone channel's 0x1DA and 0x1BC) are ready before the unit's `Entered`. The client
   // reads the order a unit that was quick gives: the burst, then the zone channel.
-  let #(started, game, _) =
+  let #(started, game, _, _) =
     unit_failure_support.playing(
       time: driven_time.new(),
       level: 1,
