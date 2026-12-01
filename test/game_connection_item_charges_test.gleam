@@ -261,7 +261,7 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
   )
 }
 
-/// Kept: the order of two senders' messages that wait during an ask is the host's mailbox (host, until 11b).
+/// Kept: the order of two senders' messages that wait during an ask is the host's mailbox.
 pub fn a_map_message_and_a_timer_during_the_spend_are_taken_in_order_after_its_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   use tables <- support_items.with_charged_rows

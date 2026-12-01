@@ -216,7 +216,7 @@ pub fn a_saved_entry_the_client_would_refuse_fails_the_load_test() -> Nil {
   Nil
 }
 
-/// Kept: the end of the connection for a refused log is the host's decision (host, until 11b);
+/// Kept: the end of the connection for a refused log is the host's decision;
 /// the rule's part is `a_saved_entry_the_client_would_refuse_fails_the_load_test`.
 pub fn a_refused_saved_log_ends_the_connection_with_one_error_line_test() -> Nil {
   use <- owned_test.run(10_000)

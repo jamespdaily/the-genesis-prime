@@ -75,7 +75,7 @@ fn reset_timers(
   list.filter(started(taken:), fn(start) { start.0 == timer })
 }
 
-/// Host, until 11b: the host cancels the character's reset timer while the connection waits to
+/// Kept: the host cancels the character's reset timer while the connection waits to
 /// claim again and carries out the reset the character decides once it is claimed; the
 /// reset decisions are rows of `character_rows_c4_test`.
 pub fn the_reset_timer_is_cancelled_while_the_connection_waits_to_claim_and_a_reset_that_passed_is_sent_when_claimed_test() -> Nil {

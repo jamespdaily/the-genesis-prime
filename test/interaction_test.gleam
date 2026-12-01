@@ -339,7 +339,7 @@ pub fn opening_a_vendor_sends_the_buyback_list_oldest_first_test() -> Nil {
     as "a second opening sends the same list: the list belongs to the player, not the window"
 }
 
-/// Kept: the join after a death and the new play entry are the host's world entry (host, until 11b); the sales' list itself is the rows of character_rows_c3_test.
+/// Kept: the join after a death and the new play entry are the host's world entry; the sales' list itself is the rows of character_rows_c3_test.
 pub fn the_buyback_list_survives_a_world_change_and_is_empty_after_entering_the_world_again_test() -> Nil {
   use <- owned_test.run(60_000)
   // The player sells 2 of its 5 (entry 1), is struck dead and chooses the Holocrypt: the
@@ -504,7 +504,7 @@ pub fn selling_a_worn_item_sends_0x148_then_0x933_and_0x93a_and_tells_each_viewe
   Nil
 }
 
-/// Kept: the draws advance the connection's own random stream, which the host keeps (host, until 11b).
+/// Kept: the draws advance the connection's own random stream, which the host keeps.
 /// Dorian Walker sells Item2 48169, a bracer with three kind-2 random stat entries in the
 /// first position. Two buys on one connection draw their entropy one after the other from
 /// the connection's seed, so the two stacks are made with different words: the connection

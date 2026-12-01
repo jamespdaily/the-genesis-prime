@@ -106,7 +106,7 @@ pub fn a_move_answer_comes_before_the_frames_after_it_test() -> Nil {
 
 pub fn a_connection_that_ends_while_a_move_waits_saves_its_place_test() -> Nil {
   use <- owned_test.run(10_000)
-  // Kept: the end of the connection while an ask is out is the host's decision (host, until 11b); the character's rule
+  // Kept: the end of the connection while an ask is out is the host's decision; the character's rule
   // panics on the link's Stop.
   let #(state, _) =
     game_connection_support.read(

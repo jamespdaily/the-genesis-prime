@@ -171,7 +171,7 @@ pub type Out {
   /// A log line; the host says whom it is about.
   Log(level: LogLevel, text: String)
   /// The host draws `count` values of the connection's random stream and answers `Drawn`: the
-  /// turn-in's rewards need them (the stream stays the host's until part 11a).
+  /// turn-in's rewards need them.
   Draw(count: Int)
   /// The character's ask: the host waits for its answer and the character's next message is
   /// `Answered`. It ends the step: nothing follows it.

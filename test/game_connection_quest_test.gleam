@@ -105,7 +105,7 @@ fn accept_message(quest_id quest_id: Int) -> BitArray {
   game_connection_support.world_message(message_id: 0x035B, body:)
 }
 
-// Kept: a store round trip, the save and then the login of the quest row (host, until 11b).
+// Kept: a store round trip, the save and then the login of the quest row.
 pub fn accepting_learning_to_shop_leaves_its_store_purchase_open_across_the_save_and_the_login_test() -> Nil {
   use <- owned_test.run(30_000)
   // Quest2 10510 (flags 0x0C, level 3, either faction) names Prerequisite 43306: title 400

@@ -61,7 +61,7 @@ fn countdown_body(countdown_ms: Int) -> BitArray {
   <<countdown_ms:size(32)-little, 0:size(2248)>>
 }
 
-// Kept (host, until 11b): the host copies the game settings' camp countdown
+// Kept: the host copies the game settings' camp countdown
 // into the unit's rules (`connection_state`), which no rule test sees; the
 // frame the countdown makes is pinned by link_rows_l1_test.
 pub fn the_countdown_in_0x92_is_the_one_in_the_game_settings_test() -> Nil {
@@ -93,7 +93,7 @@ pub fn the_countdown_in_0x92_is_the_one_in_the_game_settings_test() -> Nil {
   })
 }
 
-// Kept (host, until 11b): the timers cancelled, the ask's deadline and the
+// Kept: the timers cancelled, the ask's deadline and the
 // watch dropped around the camp's save, leave and 0x594 are the host's effects;
 // the save, the leave and the 0x594 are pinned by character_rule_test
 // the_leave_and_join_rows and link_rows_l1_test.
@@ -151,7 +151,7 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
   assert support.logs(taken) == []
 }
 
-// Kept (host, until 11b): the watch and the save timer a play starts again, and
+// Kept: the watch and the save timer a play starts again, and
 // the entry the host builds, are the host's; the map's new unit id is the
 // map's.
 pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the_map_watched_and_the_save_timer_started_again_test() -> Nil {
@@ -262,7 +262,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
     as "the new life has no camp: a 0xC0 at once is refused"
 }
 
-// Kept (host, until 11b): the watch on the map dropped when the leave finds no
+// Kept: the watch on the map dropped when the leave finds no
 // run is the host's effect; the leave's own outcomes are rows of
 // character_rule_test the_leave_and_join_rows.
 pub fn a_leave_answered_not_running_or_ended_before_its_answer_still_writes_0x594_and_returns_to_character_select_test() -> Nil {
@@ -287,7 +287,7 @@ pub fn a_leave_answered_not_running_or_ended_before_its_answer_still_writes_0x59
   })
 }
 
-// Kept (host, until 11b): the order of the host's effects
+// Kept: the order of the host's effects
 // (`effects.world_left`) ahead of the save's ask.
 /// A camp of a player whose casts hold a modifier and a view on the Beast 40 (life 3): the
 /// connection tells the creature each end through the map, in the step that starts the save

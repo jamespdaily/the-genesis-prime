@@ -82,7 +82,7 @@ fn claimed_at(
   )
 }
 
-/// Host, until 11b: the connection waits to claim again by its own status, which the host runs
+/// Kept: the connection waits to claim again by its own status, which the host runs
 /// (the cancel and the restart of the character's timer); the deadline rules are rows of
 /// `character_rows_c4_test`.
 pub fn the_deadline_timer_is_cancelled_while_the_connection_waits_to_claim_and_started_again_when_claimed_test() -> Nil {

@@ -173,7 +173,9 @@ pub fn ordinal(link link: Link) -> Int {
 /// input that takes it, against the connection's rate: the session with the
 /// link that has paid for it (`relinked`), or the end of the connection when
 /// the bucket holds less than one, with a warning and nothing written to a
-/// client that sends faster than any client does.
+/// client that sends faster than any client does. The end saves no place, where a
+/// broken frame's end saves first: a client past the rate is no client, and the
+/// last 60 s save stands, which is all a crash of the connection's process leaves.
 pub fn charge(
   session session: session,
   link link: Link,
@@ -228,7 +230,8 @@ fn held_limit() -> Int {
 
 /// The bytes a rule holds after a read of `bytes` is added to the `held` it
 /// had, or the end of the connection when that is more than `held_limit`,
-/// with an error and nothing written to a client that is no client.
+/// with an error and nothing written to a client that is no client. Like the rate's
+/// end (`charge`), it saves no place.
 pub fn hold(
   session session: session,
   held held: BitArray,

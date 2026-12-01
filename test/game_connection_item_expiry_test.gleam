@@ -86,7 +86,7 @@ fn three_items() -> List(HeldItem) {
   ]
 }
 
-/// Kept: the entry's start of the timer is the host's (host, until 11b); the timer's moves with
+/// Kept: the entry's start of the timer is the host's; the timer's moves with
 /// each change of the items are the rows of `character_rows_c3_test`.
 pub fn the_entry_starts_the_timer_for_the_earliest_moment_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -97,7 +97,7 @@ pub fn the_entry_starts_the_timer_for_the_earliest_moment_test() -> Nil {
     as "the entry starts the timer for the earliest moment, g102's, 30,000 ms away"
 }
 
-/// Kept: cancelling the item expiry timer with the other stay timers is the host's carrying out of the character's CancelsStayTimers (host, until 11b).
+/// Kept: cancelling the item expiry timer with the other stay timers is the host's carrying out of the character's CancelsStayTimers.
 pub fn leaving_cancels_the_timer_and_saves_no_item_time_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- with_timed_rows
@@ -146,7 +146,7 @@ pub fn leaving_cancels_the_timer_and_saves_no_item_time_test() -> Nil {
     as "leaving the world cancels the item expiry timer with the others"
 }
 
-/// Kept: the wait to claim and the claim are the host's moves of the timer (host, until 11b).
+/// Kept: the wait to claim and the claim are the host's moves of the timer.
 pub fn the_timer_is_cancelled_while_the_connection_waits_to_claim_and_started_again_when_claimed_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- with_timed_rows

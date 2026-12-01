@@ -47,7 +47,7 @@ pub fn on_connect_the_hello_is_the_first_thing_written_in_0x3dc_under_the_base_k
     as "CheckAuthServerVersion 0x140037b70: build 16042 and checksum 0x097998A0; the realm's id from the settings; every field the client never reads is 0 (opcode.0x3)"
 }
 
-// Kept (host, until 11b): the host maps a closed socket to the end that needs no notice and
+// Kept: the host maps a closed socket to the end that needs no notice and
 // any other failure to a warning (`connected` in genesis_prime/game/connection); the shared
 // inputs are `login_rows_4_test`'s.
 pub fn the_client_closing_a_socket_failure_and_a_late_answer_are_handled_as_in_the_login_test() -> Nil {

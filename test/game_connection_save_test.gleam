@@ -36,7 +36,7 @@ import owned_test
 
 // ---- every 60 s ----
 
-// Kept (host, until 11b): the timer's id and its 60 s period are the host's
+// Kept: the timer's id and its 60 s period are the host's
 // effect of world entry.
 pub fn the_save_timer_starts_when_the_player_enters_the_world_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -47,7 +47,7 @@ pub fn the_save_timer_starts_when_the_player_enters_the_world_test() -> Nil {
     as "a save every 60 s from the moment the player is in the world"
 }
 
-// Kept (host, until 11b): the timer's restart, the report deadline's start and
+// Kept: the timer's restart, the report deadline's start and
 // the ask's deadline are the host's effects around the character's pull and
 // save.
 pub fn every_60_seconds_the_last_known_position_is_saved_also_when_no_move_came_since_test() -> Nil {
@@ -109,7 +109,7 @@ pub fn every_60_seconds_the_last_known_position_is_saved_also_when_no_move_came_
     as "a move since the last save is in the next"
 }
 
-// Kept (host, until 11b): the host takes no frame while its ask is out; the
+// Kept: the host takes no frame while its ask is out; the
 // link's own holds are rows of link_rule_test.
 pub fn a_frame_that_arrives_while_the_save_is_out_waits_and_is_taken_after_the_answer_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -130,7 +130,7 @@ pub fn a_frame_that_arrives_while_the_save_is_out_waits_and_is_taken_after_the_a
     as "taken once the answer comes, in the order it arrived"
 }
 
-// Kept (host, until 11b): the host's end saves the place once more, numbered
+// Kept: the host's end saves the place once more, numbered
 // after the timer's save (`state.end_with`); the numbering is pinned by
 // player_movement_test.
 pub fn a_drop_taken_after_a_60_s_save_saves_again_with_the_next_number_test() -> Nil {
@@ -168,7 +168,7 @@ fn socket_ends() -> List(#(Event(ConnectionEvent(Message, Answer)), Int)) {
   ]
 }
 
-// Kept (host, until 11b): the host's end (`state.end_with`) saves the place,
+// Kept: the host's end (`state.end_with`) saves the place,
 // then writes the notice; the link's causes are rows of link_rule_test
 // the_end_with_a_player_rows.
 pub fn a_client_close_or_a_failed_read_or_write_saves_the_last_place_then_ends_with_nothing_written_test() -> Nil {
@@ -204,7 +204,7 @@ pub fn a_client_close_or_a_failed_read_or_write_saves_the_last_place_then_ends_w
   })
 }
 
-// Kept (host, until 11b): the host maps a socket that failed as closed to the
+// Kept: the host maps a socket that failed as closed to the
 // peer's close, and its end saves the place (`state.end_with`).
 pub fn a_socket_that_fails_as_closed_ends_as_a_peer_close_saves_and_logs_no_warning_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -247,7 +247,7 @@ pub fn a_socket_that_fails_as_closed_ends_as_a_peer_close_saves_and_logs_no_warn
   })
 }
 
-// Kept (host, until 11b): the host's end saves the place before the notice
+// Kept: the host's end saves the place before the notice
 // (`state.end_with`); the takeover's reason 19 is a row of link_rule_test
 // the_sessions_rows_while_playing.
 pub fn a_takeover_in_the_world_saves_the_place_then_writes_0x036a_reason_19_and_ends_the_connection_test() -> Nil {
@@ -286,7 +286,7 @@ pub fn a_takeover_in_the_world_saves_the_place_then_writes_0x036a_reason_19_and_
   assert support.logs(taken) == []
 }
 
-// Kept (host, until 11b): the host ends a connection past its limits with no
+// Kept: the host ends a connection past its limits with no
 // save, which the link's cause rows do not say.
 pub fn the_rate_and_the_held_bytes_limits_end_the_connection_in_the_world_without_a_save_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -328,7 +328,7 @@ fn bad_wrapper() -> BitArray {
   bytes
 }
 
-// Kept (host, until 11b): the host maps each protocol break to its end and
+// Kept: the host maps each protocol break to its end and
 // saves first (`state.end_with`).
 pub fn every_other_end_with_the_player_in_the_world_saves_first_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -411,7 +411,7 @@ pub fn every_other_end_with_the_player_in_the_world_saves_first_test() -> Nil {
 
 // ---- the stop ----
 
-// Kept (host, until 11b): the host's end bounds its save's deadline by the
+// Kept: the host's end bounds its save's deadline by the
 // stop's (`state.end_with`); the budget is a row of link_rule_test
 // the_stop_budget_rows.
 pub fn the_server_stopping_in_the_world_saves_within_the_stops_deadline_then_tells_the_client_and_ends_test() -> Nil {
@@ -453,7 +453,7 @@ pub fn the_server_stopping_in_the_world_saves_within_the_stops_deadline_then_tel
     as "a stop that leaves less than the ask's deadline bounds the save: it must be done by the stop's own deadline"
 }
 
-// Kept (host, until 11b): the host skips the save and warns when no time is
+// Kept: the host skips the save and warns when no time is
 // left (`state.end_with`); the budget is a row of link_rule_test
 // the_stop_budget_rows.
 pub fn a_stop_whose_deadline_has_passed_skips_the_save_tells_the_client_and_ends_with_a_warning_test() -> Nil {
@@ -478,7 +478,7 @@ pub fn a_stop_whose_deadline_has_passed_skips_the_save_tells_the_client_and_ends
 
 // ---- the save timer and the claim ----
 
-// Kept (host, until 11b): the four timers cancelled and started around a claim
+// Kept: the four timers cancelled and started around a claim
 // made again are the host's effects; the pause and resume are rows of
 // link_rule_test the_sessions_rows_while_playing.
 pub fn the_save_timer_is_cancelled_while_the_connection_claims_again_and_started_on_the_claim_test() -> Nil {
@@ -518,7 +518,7 @@ pub fn the_save_timer_is_cancelled_while_the_connection_claims_again_and_started
     as "the claim kept where the player stands"
 }
 
-// Kept (host, until 11b): the host takes a save timer that fires during a claim
+// Kept: the host takes a save timer that fires during a claim
 // as a bug and saves the place first.
 pub fn a_save_timer_that_fires_while_the_connection_claims_again_is_a_bug_that_saves_and_ends_test() -> Nil {
   use <- owned_test.run(10_000)
