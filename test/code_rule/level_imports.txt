@@ -1,1 +1,5 @@
-genesis_prime/game/link genesis_prime/game/intent
+genesis_prime/game/connection/state genesis_prime/game/projector the connection's state holds the projector landings the content load made, a table type read only by the unit's cast; it is no message
+genesis_prime/game/connection/state genesis_prime/unit/rules the connection makes the unit's rules from its settings (unit_rules) and hands them to the unit's start; the value is no message
+genesis_prime/game/intent genesis_prime/game/dash the dash kind a client frame asks is part of the unit's intent, and the one list of who takes each message builds that intent
+genesis_prime/game/intent genesis_prime/game/intent/unit the one list of who takes each message reads every owner's intent, the unit's included, so it imports the unit's intent type, which is no message module
+genesis_prime/game/link genesis_prime/game/intent the one list of who takes each message sits at the connection level because it reads the unit's and the character's intents; the link reads its own intent through it (for_link), which the matrix cannot say

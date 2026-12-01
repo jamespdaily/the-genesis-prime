@@ -28,10 +28,10 @@
 //// level character imports data platform shared character messages of unit map link
 //// level unit      imports data platform shared unit messages of character map link
 //// level map       imports data platform shared map messages of unit
-//// level host      imports data platform shared link character unit map host messages of
-//// level root      imports data platform shared link character unit map host root messages of
+//// level connection imports data platform shared link character connection messages of unit map
+//// level root      imports data platform shared link character unit map connection root messages of
 ////
-//// Enforced levels: data platform shared link character unit map
+//// Enforced levels: data platform shared link character unit map connection
 ////
 //// - data: client tables, content tables and readers of world data, and the
 ////   vocabulary a table row decodes into.
@@ -46,7 +46,9 @@
 //// - map: the relations between units, spawns, respawn and unit ids. It imports
 ////   only data, platform, shared and its own modules, and the message modules of
 ////   the levels it talks to.
-//// - host: the level of the rule that composes the levels. No module has it.
+//// - connection: the process of one player's link and character, which runs their code
+////   and carries out their effects. It imports the message modules of the unit and the map and
+////   no other module of them; no other level imports it, except the root.
 //// - root: the modules that start the server and its tables and import every
 ////   level. No module of another level imports a root module, enforced or
 ////   not (`root_breaches`).
@@ -84,7 +86,6 @@ pub type Level {
   Character
   Unit
   Map
-  Host
   Connection
   Root
 }
@@ -108,6 +109,7 @@ pub const enforced: List(Level) = [
   Character,
   Unit,
   Map,
+  Connection,
 ]
 
 /// What one level may import: the levels whose modules it may import, and the
@@ -118,7 +120,7 @@ type Imports {
 
 /// Every level.
 pub fn all_levels() -> List(Level) {
-  [Data, Platform, Shared, Link, Character, Unit, Map, Host, Root]
+  [Data, Platform, Shared, Link, Character, Unit, Map, Connection, Root]
 }
 
 /// The level's word in the table and in the diagram.
@@ -131,7 +133,6 @@ pub fn name(level: Level) -> String {
     Character -> "character"
     Unit -> "unit"
     Map -> "map"
-    Host -> "host"
     Connection -> "connection"
     Root -> "root"
   }
@@ -147,8 +148,8 @@ fn imports(level: Level) -> Imports {
     Character -> Imports(list.append(above, [Character]), [Unit, Map, Link])
     Unit -> Imports(list.append(above, [Unit]), [Character, Map, Link])
     Map -> Imports(list.append(above, [Map]), [Unit])
-    Host -> Imports(list.filter(all_levels(), fn(each) { each != Root }), [])
-    Connection -> Imports([Data], [])
+    Connection ->
+      Imports(list.append(above, [Connection, Link, Character]), [Unit, Map])
     Root -> Imports(all_levels(), [])
   }
 }
@@ -177,7 +178,7 @@ pub fn contract(level: Level) -> List(String) {
       "genesis_prime/unit/start",
     ]
     Map -> ["genesis_prime/map/message"]
-    Data | Platform | Shared | Host | Connection | Root -> []
+    Data | Platform | Shared | Connection | Root -> []
   }
 }
 
@@ -211,21 +212,28 @@ pub fn imports_of(file file: SourceFile) -> List(#(Int, String)) {
 }
 
 /// A forbidden import that stays: the importing module, the module it
-/// imports, and the line of the list's row (from 1).
+/// imports, the line of the list's row (from 1) and why the matrix cannot say it.
 pub type Allowed {
-  Allowed(importer: String, imported: String, line: Int)
+  Allowed(importer: String, imported: String, line: Int, reason: String)
 }
 
 /// The forbidden imports the list allows.
 pub const allowed_path = "test/code_rule/level_imports.txt"
 
-/// The rows of the list of allowed imports as its file writes them:
-/// `importer imported` on each line.
+/// The rows of the list of allowed imports as its file writes them: `importer imported
+/// reason` on each line, the reason being the rest of the line. A row with no reason panics.
 pub fn parse_allowed(text text: String) -> List(Allowed) {
-  list_file.pairs(text:, what: "is not an importer and an import")
+  list_file.rows(text:)
   |> list.map(fn(entry) {
-    let #(importer, imported, line) = entry
-    Allowed(importer:, imported:, line:)
+    let #(row, line) = entry
+    let assert [importer, imported, ..reason_words] = string.split(row, " ")
+      as list_file.bad_row(
+        line:,
+        what: "is not an importer, an import and a reason",
+      )
+    let assert [_, ..] = reason_words
+      as list_file.bad_row(line:, what: "has no reason")
+    Allowed(importer:, imported:, line:, reason: string.join(reason_words, " "))
   })
 }
 
