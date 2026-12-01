@@ -365,3 +365,41 @@ pub fn an_image_is_started_by_the_launcher_of_its_own_commit_not_the_installed_s
       }
   })
 }
+
+pub fn the_server_container_gets_the_record_accounts_list_only_when_env_sh_sets_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each row: what env.sh adds, then the variable lines the container's
+  // environment must hold (an empty value would refuse the sitting's start, so
+  // an unset list is passed as nothing).
+  let rows = [
+    #("", [], "env.sh does not set the list"),
+    #(
+      "GENESIS_RECORD_ACCOUNTS=sitting-bot\n",
+      ["GENESIS_RECORD_ACCOUNTS=sitting-bot"],
+      "env.sh sets the list",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(line, expected, name) = row
+    use scene <- support.with_scene
+    update.prepare(scene:, installed_edits: [], server: update.ComesUp)
+    let assert Ok(env) = simplifile.read(scene.home <> "/env.sh")
+      as "env.sh was planted"
+    support.plant_home_file(scene:, name: "env.sh", text: env <> line)
+    update.push_commit(
+      scene:,
+      files: update.commit_files(folder: scripts, edits: []),
+    )
+    let ran = update.run_update(scene)
+    let story = update.story(scene, ran)
+    assert ran.status == 0 as { name <> ": " <> story }
+    let assert Ok(started) = simplifile.read(scene.fakes <> "/server.env")
+      as { name <> ": a server container was started: " <> story }
+    let held =
+      list.filter(string.split(started, "\n"), string.starts_with(
+        _,
+        "GENESIS_RECORD_ACCOUNTS",
+      ))
+    assert held == expected as { name <> ": " <> started }
+  })
+}

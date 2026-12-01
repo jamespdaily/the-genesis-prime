@@ -60,8 +60,12 @@ import gleam/string
 /// same writer, and a server that records nothing starts none (three, under the server's
 /// tree), and the replay gives each shell of a player the lines recorded for it (one, under
 /// the replay's listener). 195 with the one that shows a shell's writer is held before the outcome
-/// of its ask is written, which only a listener's connection can show.
-pub const ceiling = 195
+/// of its ask is written, which only a listener's connection can show. 196 with the sitting's
+/// second account, which saves through one connection and logs in again, here and not as a
+/// replay row: a recording a bot made is not client evidence and its bytes would drift with every
+/// change to login or the character list, and a row replays only, while this test also proves
+/// that a live sitting writes the fixture of two accounts that its own replay accepts.
+pub const ceiling = 196
 
 /// A function that starts the server's listener or application.
 pub type Starter {

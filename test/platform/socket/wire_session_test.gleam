@@ -26,9 +26,16 @@
 //// - The game tables: the replay reads the client's, so a test is skipped where
 ////   `GENESIS_NO_CLIENT=1`.
 
+import bots/game_client
+import bots/login_client
+import bots/socket_read
 import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/character_list
+import genesis_prime/data/message/create_result
+import genesis_prime/data/message/game_server_handoff
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
+import genesis_prime/platform/client_archive
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/recorder
@@ -40,13 +47,26 @@ import genesis_prime/platform/socket/cipher
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{Now}
+import genesis_prime/root/server
+import genesis_prime/root/sitting
+import gleam/erlang/process
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
+import gleam/result
 import gleam/string
+import mug
+import pog
 import simplifile
 import support/client_tables
+import support/database_support
+import support/driven_time
+import support/event_wait
+import support/game_wire_support
+import support/login_support
 import support/recording_support
+import tools/add_account
+import tools/open_wait
 import tools/owned_test
 import tools/wire_replay.{Differs}
 import tools/wire_replay_support as support
@@ -330,4 +350,160 @@ pub fn a_client_message_nothing_handles_is_reported_by_its_id_test() -> Nil {
       as { recorded <> ": reported by its id" }
   })
   Nil
+}
+
+/// A sitting whose list holds the play account and a second account, in which
+/// the second account creates a character through one connection and logs in
+/// again: the live server's own recording of it, replayed.
+pub fn an_account_that_saves_and_logs_in_again_replays_from_the_one_fixture_test() -> Nil {
+  use <- owned_test.run(240_000)
+  use <- unitest.guard(client_tables.present())
+  use folder <- recording_support.in_folder
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let pool_name = process.new_name("sitting_pool")
+  let assert Ok(_) =
+    pog.start(database_support.config(
+      for: shared.settings,
+      database:,
+      pool_name:,
+      pool_size: 2,
+    ))
+    as "the pool started"
+  let pool = pog.named_connection(pool_name)
+  // The play account, which no connection uses, and the second account, which
+  // logs in twice.
+  let #(_game_account_id, play) =
+    add_account.new_account(login_name: "genesis", password: "genesis")
+  let assert Ok(_) = play(pool) as "the play account was inserted"
+  let #(_game_account_id, second) =
+    add_account.new_account(login_name: "second", password: "second")
+  let assert Ok(_) = second(pool) as "the second account was inserted"
+  let sitting_folder = folder <> "/sitting"
+  let assert Ok(Nil) =
+    sitting.begin(
+      folder: sitting_folder,
+      database: database_support.config(
+        for: shared.settings,
+        database:,
+        pool_name: process.new_name("sitting_begin_pool"),
+        pool_size: 2,
+      ),
+      read: list.key_find(
+        [
+          #("GENESIS_PLAY_ACCOUNT", "genesis"),
+          #("GENESIS_RECORD_ACCOUNTS", "genesis,second"),
+        ],
+        _,
+      ),
+    )
+    as "the sitting saves both accounts before it serves"
+  let time = driven_time.new()
+  let started =
+    login_support.start_on(time:, shared:, database:, change: fn(settings) {
+      let recorded =
+        sitting.recorded(
+          settings:,
+          folder: sitting_folder,
+          client_build: client_archive.target_build,
+          tables_digest: table_store.digest(client_tables.shared()),
+        )
+      // The live server reads the tables the replay reads, so the character
+      // list carries the same visuals in both.
+      server.Settings(
+        ..recorded,
+        game: server.Served(
+          ..recorded.game,
+          settings: support.on_the_clients_tables(recorded.game.settings),
+        ),
+      )
+    })
+  let ports = login_support.ports(started)
+  let log_in = fn() {
+    // The STS socket belongs to the process that logs in, which ends when it
+    // has the login, as the real client's STS connection ends: a connection
+    // the test kept open would end by the tree's stop, as a shutdown.
+    let logins = process.new_subject()
+    let _login_process =
+      process.spawn(fn() {
+        process.send(
+          logins,
+          login_client.sts_login(
+            ports:,
+            name: "second",
+            password: "second",
+            seed: 7,
+            limit: socket_read.Open,
+          ),
+        )
+      })
+    let login = open_wait.received(from: logins, what: "the STS login")
+    let auth =
+      login_client.auth_login(
+        ports:,
+        login:,
+        build: client_archive.target_build,
+        limit: socket_read.Open,
+      )
+    let assert [_accepted, handoff] =
+      login_client.read_frames(
+        client: auth,
+        have: <<>>,
+        count: 2,
+        limit: socket_read.Open,
+      )
+      as "the auth server answers a login with 0x0591 and 0x03DB"
+    let assert Ok(handed) =
+      game_server_handoff.decode(login_client.in_the_auth_wrapper(handoff).body)
+      as "0x03DB decodes"
+    let game =
+      game_client.connect(
+        port: ports.game_port,
+        account_id: handed.account_id,
+        session_key: handed.session_key,
+        account_name: "second",
+        limit: socket_read.Open,
+      )
+    game_client.send(game:, message_id: 0x07E0, body: <<>>)
+    let assert [_, _, _, listed] = game_client.read(game:, count: 4)
+      as "0x07E0 is answered by four messages, the last the character list"
+    let _closed = mug.shutdown(auth)
+    #(game, listed)
+  }
+  let #(first, _empty) = log_in()
+  game_client.send_create(
+    game: first,
+    body: game_wire_support.create_request("Second Saved"),
+  )
+  assert game_wire_support.created_result(first).result
+    == create_result.CreateOk
+    as "the first connection saves a new character"
+  game_client.close(game: first)
+  login_support.await_no_game_connection(started)
+  let #(second, listed) = log_in()
+  let assert Ok(list) = character_list.decode(listed.body) as "0x0117 decodes"
+  assert list.map(list.characters, fn(entry) { entry.name }) == ["Second Saved"]
+    as "the second connection reads what the first saved"
+  game_client.close(game: second)
+  // Each connection ends by the client's close and so holds the closing line a
+  // replay needs; a tree's stop would end them as a shutdown, which a replay
+  // refuses.
+  event_wait.until("every connection's recording is closed", fn() {
+    let assert Ok(names) = simplifile.read_directory(sitting_folder)
+      as "the sitting's folder reads"
+    list.all(
+      list.filter(names, string.ends_with(_, recorder.file_suffix)),
+      fn(name) {
+        let assert Ok(text) = simplifile.read(sitting_folder <> "/" <> name)
+          as "a recording reads"
+        wire_recording.read(text)
+        |> result.map(fn(recording) { recording.closing != None })
+        |> result.unwrap(False)
+      },
+    )
+  })
+  login_support.stop(started)
+  let #(result, _logged) = support.replay_tree(folder: sitting_folder)
+  assert result == Ok(Nil)
+    as "replayed from the one fixture, the later login reads the character the earlier connection saved"
 }

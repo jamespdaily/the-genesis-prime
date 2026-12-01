@@ -3,7 +3,7 @@
 //// character appear in the same map, move, talk and leave.
 ////
 //// ```
-//// gleam run -m bots/sitting_bot -- --near "<character name>" [--minutes N] [--walk follow|circle] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]]
+//// gleam run -m bots/sitting_bot -- --near "<character name>" [--minutes N] [--walk follow|circle] [--as "<bot character name>"] [--press "<ability name or Spell4Base id>" --at "<character name>" [--press-every SECONDS]] [--prepare | --prepared]
 //// ```
 ////
 //// ```
@@ -83,6 +83,13 @@
 ////   the server answers prints as the cast lines above (a refusal 0x07FC with its
 ////   result number). Gap: the bot sends no facing, so a Targeted spell with an arc
 ////   of less than 360 degrees is refused 101 when it stands on its target's point.
+//// - `--prepare` makes the bot ready and connects nothing: it creates, seats and
+////   equips the character as above, so a sitting that records can save its rows
+////   (genesis_prime/root/sitting, `GENESIS_RECORD_ACCOUNTS`) before the bot
+////   logs in. `--prepared` is the run after it: it makes, seats and equips
+////   nothing, so no row of the bot's character changes before login, and the bot
+////   logs in at the place it was prepared at, whatever place the `--near`
+////   character has since; a bot nothing prepared is refused.
 //// - It ends after `--minutes` (30 when not given), on SIGTERM, or when the
 ////   server closes its connection. It prints the node's process id when it starts
 ////   (`stop with: kill <pid>`): SIGTERM must go to that pid, since `gleam run`
@@ -141,12 +148,22 @@ type Options {
     walk: Walk,
     bot_name: String,
     press: Option(PressOptions),
+    stage: Stage,
   )
+}
+
+/// How much of a run the tool does: all of it, only the preparation of the
+/// bot's character (`--prepare`), or the sitting of a bot that a preparation
+/// made (`--prepared`).
+pub type Stage {
+  PrepareAndSit
+  PrepareOnly
+  SitPrepared
 }
 
 /// `--press` and `--at`: the ability's name or Spell4Base id, the player it is
 /// pressed at, and the seconds between presses.
-type PressOptions {
+pub type PressOptions {
   PressOptions(ability: String, at: String, every_s: Int)
 }
 
@@ -167,7 +184,7 @@ const client_follow = Follow(delay_ms: 2000)
 pub const client_circle = Circle(move_every_ms: 125)
 
 /// Why the arguments are not a run.
-type Usage {
+pub type Usage {
   MissingNear
   NotMinutes(text: String)
   NotAWalk(text: String)
@@ -176,6 +193,7 @@ type Usage {
   PressNeedsAt
   AtNeedsPress
   AtIsTheBot(name: String)
+  PrepareAndPrepared
   UnknownArgument(text: String)
 }
 
@@ -195,6 +213,7 @@ type Raw {
     ability: Option(String),
     at: Option(String),
     press_every_s: Int,
+    stage: Option(Stage),
   )
 }
 
@@ -214,6 +233,7 @@ fn parse_arguments(arguments: List(String)) -> Result(Options, Usage) {
       ability: None,
       at: None,
       press_every_s: default_press_every_s,
+      stage: None,
     ),
   )
 }
@@ -256,7 +276,22 @@ fn parse(
         Ok(_) | Error(Nil) -> Error(NotSeconds(text:))
       }
     ["--press-every"] -> Error(NotSeconds(text: ""))
+    ["--prepare", ..rest] -> staged(rest:, raw:, stage: PrepareOnly)
+    ["--prepared", ..rest] -> staged(rest:, raw:, stage: SitPrepared)
     [other, ..] -> Error(UnknownArgument(text: other))
+  }
+}
+
+/// Reads on after `--prepare` or `--prepared`, which are refused together.
+fn staged(
+  rest rest: List(String),
+  raw raw: Raw,
+  stage stage: Stage,
+) -> Result(Options, Usage) {
+  case raw.stage {
+    Some(other) if other != stage -> Error(PrepareAndPrepared)
+    Some(_) | None ->
+      parse(arguments: rest, raw: Raw(..raw, stage: Some(stage)))
   }
 }
 
@@ -280,12 +315,13 @@ fn finished(raw raw: Raw) -> Result(Options, Usage) {
     walk: raw.walk,
     bot_name: raw.bot_name,
     press:,
+    stage: option.unwrap(raw.stage, PrepareAndSit),
   )
 }
 
 fn describe_usage(usage: Usage) -> String {
   let how =
-    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" [--minutes N] [--walk follow|circle] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]]"
+    "usage: gleam run -m bots/sitting_bot -- --near \"<character name>\" [--minutes N] [--walk follow|circle] [--as \"<bot character name>\"] [--press \"<ability name or Spell4Base id>\" --at \"<character name>\" [--press-every SECONDS]] [--prepare | --prepared]"
   case usage {
     MissingNear -> "no character to sit near is named\n" <> how
     NotMinutes(text:) ->
@@ -306,6 +342,8 @@ fn describe_usage(usage: Usage) -> String {
     AtNeedsPress -> "--at takes --press, the ability pressed at it\n" <> how
     AtIsTheBot(name:) ->
       "--at names the bot's own character, " <> name <> "\n" <> how
+    PrepareAndPrepared ->
+      "--prepare and --prepared are two runs, not one\n" <> how
     UnknownArgument(text:) ->
       "not an argument of the tool: " <> text <> "\n" <> how
   }
@@ -1256,7 +1294,7 @@ fn os_pid() -> String
 // ---- the tool ----
 
 /// Why the tool did not run to its end.
-type Failure {
+pub type Failure {
   BadArguments(usage: Usage)
   NotSeated(failure: SeatFailure)
   /// The tables or the language file the ability is found in could not be read.
@@ -1287,13 +1325,27 @@ fn run() -> Result(String, Failure) {
     |> result.map_error(fn(failure) { NotSeated(Database(failure:)) }),
   )
   use equipment <- result.try(equipment_of(pool:, options:))
-  use seat <- result.try(
-    seat_as(pool:, near: options.near, character_name: options.bot_name)
-    |> result.map_error(NotSeated),
-  )
-  use press <- result.try(equip(pool:, seat:, equipment:))
+  use #(seat, press) <- result.try(case options.stage {
+    SitPrepared ->
+      prepared_seat(pool:, character_name: options.bot_name)
+      |> result.map(fn(seat) { #(seat, press_of(equipment:)) })
+      |> result.map_error(NotSeated)
+    PrepareAndSit | PrepareOnly ->
+      prepare(
+        pool:,
+        near: options.near,
+        character_name: options.bot_name,
+        equipment:,
+      )
+      |> result.map(fn(prepared) { #(prepared.seat, prepared.press) })
+  })
+  let verb = case options.stage {
+    SitPrepared -> "sitting the prepared "
+    PrepareOnly -> "prepared "
+    PrepareAndSit -> "seated "
+  }
   print(
-    "seated "
+    verb
     <> options.bot_name
     <> " in world "
     <> int.to_string(seat.place.world_id)
@@ -1308,6 +1360,24 @@ fn run() -> Result(String, Failure) {
     <> ", near "
     <> options.near,
   )
+  case options.stage {
+    PrepareOnly ->
+      Ok(
+        "prepared: list "
+        <> seat.account.login_name
+        <> " in GENESIS_RECORD_ACCOUNTS, start the sitting, then run the bot with --prepared",
+      )
+    PrepareAndSit | SitPrepared -> sit_run(options:, seat:, press:)
+  }
+}
+
+/// The sitting itself, once the bot's character is seated: logs in, walks and
+/// talks until the minutes are up or a SIGTERM comes, and gives the tally.
+fn sit_run(
+  options options: Options,
+  seat seat: Seat,
+  press press: Option(Press),
+) -> Result(String, Failure) {
   stop_on_sigterm(process.self())
   print("stop with: kill " <> os_pid())
   let tally =
@@ -1324,7 +1394,7 @@ fn run() -> Result(String, Failure) {
 
 /// What a press needs the bot to hold: the tables, the ability and the faction
 /// of the player pressed at.
-type Equipment {
+pub type Equipment {
   NoEquipment
   Equipment(
     known: ability.Known,
@@ -1373,7 +1443,7 @@ fn equip(
   case equipment {
     NoEquipment -> Ok(None)
     Equipment(known:, choice:, faction_id:, options:) -> {
-      use Nil <- result.map(
+      use Nil <- result.try(
         ability.equip(
           pool:,
           known:,
@@ -1401,12 +1471,63 @@ fn equip(
         <> int.to_string(options.every_s)
         <> " s",
       )
+      Ok(press_of(equipment:))
+    }
+  }
+}
+
+/// The press the bot makes, when the equipment holds one.
+fn press_of(equipment equipment: Equipment) -> Option(Press) {
+  case equipment {
+    NoEquipment -> None
+    Equipment(choice:, options:, ..) ->
       Some(Press(
         spell4_base_id: choice.spell4_base_id,
         at: options.at,
         every_ms: options.every_s * 1000,
       ))
-    }
+  }
+}
+
+/// The bot's character as `prepare` leaves it, and the press it makes.
+pub type Prepared {
+  Prepared(seat: Seat, press: Option(Press))
+}
+
+/// Makes the bot's character ready for a sitting without connecting to
+/// anything: creates it, seats it at the place of the character `near` and
+/// equips it for the press, so a sitting can save its rows before the bot logs
+/// in. The refusals are those of `seat` and of the equip, and each leaves what
+/// it refused unchanged.
+pub fn prepare(
+  pool pool: pog.Connection,
+  near near: String,
+  character_name character_name: String,
+  equipment equipment: Equipment,
+) -> Result(Prepared, Failure) {
+  use seat <- result.try(
+    seat_as(pool:, near:, character_name:) |> result.map_error(NotSeated),
+  )
+  use press <- result.map(equip(pool:, seat:, equipment:))
+  Prepared(seat:, press:)
+}
+
+/// The seat of the bot whose character has this name, which `prepare` made,
+/// read as it stands: its character and the place that character is saved at.
+/// No row is written, so a bot that nothing prepared is refused and not made.
+pub fn prepared_seat(
+  pool pool: pog.Connection,
+  character_name character_name: String,
+) -> Result(Seat, SeatFailure) {
+  let bot = account_of(character_name:)
+  use place <- result.try(place_of(pool:, name: character_name))
+  use rows <- result.try(
+    sql.account_character(pool, bot.login_name, character_name)
+    |> result.map_error(database),
+  )
+  case rows.rows {
+    [row, ..] -> Ok(Seat(character_id: row.character_id, account: bot, place:))
+    [] -> Error(NoSuchCharacter(name: character_name))
   }
 }
 

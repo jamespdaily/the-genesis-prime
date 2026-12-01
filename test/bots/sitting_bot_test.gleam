@@ -641,3 +641,117 @@ pub fn a_sigterm_to_the_node_ends_the_sitting_bot_which_leaves_and_gives_its_tal
   game_client.close(game: zed)
   login_support.stop(started)
 }
+
+// ---- a prepared bot ----
+
+/// The equipment of a press of Charged Shot (Spell4Base 20684, class 4, level
+/// 20) at faction 166, as the ability test above builds it.
+fn charged_shot() -> sitting_bot.Equipment {
+  sitting_bot.Equipment(
+    known: ability.Known(
+      tables: fixture_tables.shared(),
+      language: empty_language(),
+    ),
+    choice: ability.Choice(
+      class_id: 4,
+      level: 20,
+      spell4_base_id: 20_684,
+      name: "Charged Shot",
+    ),
+    faction_id: 166,
+    options: sitting_bot.PressOptions(
+      ability: "Charged Shot",
+      at: "Zed Qu",
+      every_s: 20,
+    ),
+  )
+}
+
+/// Every saved row of the bot's character and the account that holds it, as
+/// text, so that any column or row changed shows.
+fn bot_rows(pool: pog.Connection) -> List(String) {
+  saved_rows(
+    pool:,
+    query: "select to_jsonb(c)::text from character c where name = 'Sitting Bot' union all select to_jsonb(i)::text from character_item i join character c using (character_id) where c.name = 'Sitting Bot' union all select to_jsonb(a)::text from account a where login_name = 'sitting-bot' order by 1",
+    row: decode.at([0], decode.string),
+  )
+}
+
+/// The class, faction and level of the bot's character.
+fn bot_class(pool: pog.Connection) -> List(#(Int, Int, Int)) {
+  saved_rows(
+    pool:,
+    query: "select class_id, faction_id, level from character where name = 'Sitting Bot'",
+    row: {
+      use class <- decode.field(0, decode.int)
+      use faction <- decode.field(1, decode.int)
+      use level <- decode.field(2, decode.int)
+      decode.success(#(class, faction, level))
+    },
+  )
+}
+
+pub fn the_bots_prepare_run_creates_seats_and_equips_its_character_and_connects_nothing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let pool = pool()
+  insert_named(pool, "Zed Qu")
+  assert bot_rows(pool) == [] as "no bot exists before the prepare run"
+  // `prepare` is given no ports, so no connection can be made by it.
+  let assert Ok(sitting_bot.Prepared(seat:, press:)) =
+    sitting_bot.prepare(
+      pool:,
+      near: "Zed Qu",
+      character_name: "Sitting Bot",
+      equipment: charged_shot(),
+    )
+    as "the prepare run succeeds on a database with no bot"
+  assert bot_row(pool) == #("Sitting Bot", 1387, 1100, 1.5, 2.5, 3.5)
+    as "the bot's character is created and seated at the named character's place"
+  assert seat.account.login_name == "sitting-bot"
+    as "it is a character of the account sitting-bot"
+  assert count(pool, "account where login_name = 'sitting-bot'") == 1
+    as "the bot's account is made"
+  assert bot_class(pool) == [#(4, 166, 20)]
+    as "equipped: class 4, faction 166, the level that gives Charged Shot (the choice's)"
+  assert press
+    == option.Some(sitting_bot.Press(
+      spell4_base_id: 20_684,
+      at: "Zed Qu",
+      every_ms: 20_000,
+    ))
+    as "the press the later run makes is given back"
+}
+
+pub fn a_bot_run_after_a_prepare_run_changes_no_row_of_the_prepared_character_before_login_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let pool = pool()
+  insert_named(pool, "Zed Qu")
+  let assert Ok(sitting_bot.Prepared(seat: prepared, ..)) =
+    sitting_bot.prepare(
+      pool:,
+      near: "Zed Qu",
+      character_name: "Sitting Bot",
+      equipment: charged_shot(),
+    )
+    as "the prepare run succeeds"
+  let before = bot_rows(pool)
+  assert before != [] as "the prepared bot has rows to compare"
+  let assert Ok(_) =
+    pog.query(
+      "update character set world_zone_id = 1200, position_x = 90 where name = 'Zed Qu'",
+    )
+    |> pog.execute(pool)
+    as "the target's saved place was changed between the two runs"
+  let assert Ok(seat) =
+    sitting_bot.prepared_seat(pool:, character_name: "Sitting Bot")
+    as "the run after a prepare run finds the prepared bot"
+  assert bot_rows(pool) == before
+    as "no row of the bot's character, its items or its account changes before login"
+  assert seat == prepared
+    as "the bot logs in as the character the prepare run made, from the place it was prepared at, not the target's new place"
+  assert sitting_bot.prepared_seat(pool:, character_name: "Nobody Here")
+    == Error(sitting_bot.NoSuchCharacter(name: "Nobody Here"))
+    as "a bot nothing prepared is refused, not made"
+  assert count(pool, "character where name = 'Nobody Here'") == 0
+    as "and nothing is made for it"
+}
