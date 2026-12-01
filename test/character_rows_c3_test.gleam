@@ -17,7 +17,9 @@
 ////   145 makes 50 the highest level, and a gain stops at its minimum.
 
 import cast_support
+import character_intent_support
 import character_rule_driver_support as driver
+import character_support
 import character_tables
 import facts_support
 import genesis_prime/character/message as character_message
@@ -31,14 +33,18 @@ import genesis_prime/game/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
 import genesis_prime/game/intent
+import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/quest_log
 import genesis_prime/link/message as link_message
 import genesis_prime/message/generic_error.{GenericError}
 import genesis_prime/message/item_added
+import genesis_prime/message/item_removed
+import genesis_prime/message/item_split
 import genesis_prime/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
 import genesis_prime/shared/copy
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/kill_credit.{Credit}
+import genesis_prime/shared/place_save
 import genesis_prime/shared/unit_facts
 import genesis_prime/step.{LogError, LogWarning}
 import genesis_prime/store.{
@@ -245,6 +251,25 @@ fn a_player_at_dorian(
   faction faction: Int,
   quests quests: List(QuestRow),
 ) -> #(State, Rules, unit_facts.Facts, unit_address.UnitAddress) {
+  a_player_at_dorian_holding(
+    tables:,
+    class:,
+    race:,
+    faction:,
+    quests:,
+    items: [],
+  )
+}
+
+/// The same player holding these items beside the Novice set.
+fn a_player_at_dorian_holding(
+  tables tables: table_store.Tables,
+  class class: Int,
+  race race: Int,
+  faction faction: Int,
+  quests quests: List(QuestRow),
+  items items: List(HeldItem),
+) -> #(State, Rules, unit_facts.Facts, unit_address.UnitAddress) {
   let character =
     store.Character(
       ..world_entry_support.character(class:, faction:, level: 4),
@@ -254,7 +279,7 @@ fn a_player_at_dorian(
     world_entry_support.entry_at_played(
       tables:,
       character:,
-      items: world_entry_support.novice_items(character:),
+      items: list.append(world_entry_support.novice_items(character:), items),
       quests:,
       now: world_entry_support.now(),
     )
@@ -930,4 +955,333 @@ pub fn a_full_bag_refuses_the_server_completion_with_0x106_code_27_test() -> Nil
   assert refused.asking == None
     && quest_log.stored_state(log: refused.quests, quest_id: 5859) == 2
     as "the quest is Achieved still, to be completed on a later login"
+}
+
+// ---- item_expiry_rows_1: the character's rule on the item expiry timer ----
+
+/// The clock `after_ms` after the entry: the monotonic time and the system time advance together.
+fn clock(after_ms after_ms: Int) -> step.Now {
+  let entered = world_entry_support.now()
+  step.Now(
+    monotonic_ms: entered.monotonic_ms + after_ms,
+    filetime: entered.filetime + after_ms * 10_000,
+  )
+}
+
+/// The Unix milliseconds `after_ms` after the entry.
+fn unix_at(after_ms after_ms: Int) -> Int {
+  step.unix_milliseconds(now: clock(after_ms:))
+}
+
+/// One step of the character's rule `after_ms` after the entry.
+fn at(
+  state state: State,
+  rules rules: Rules,
+  after_ms after_ms: Int,
+  message message: character_message.Message,
+) -> #(State, List(Out)) {
+  character_rule.step(state:, rules:, now: clock(after_ms:), message:)
+}
+
+fn expiry_moves(outs outs: List(Out)) -> List(deadline_timer.DeadlineTimer) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.MovesItemExpiry(move:) -> Ok(move)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The guid and reason of each 0x148 the copies of the outs carry first.
+fn removed_in(outs outs: List(Out)) -> List(#(Int, Int)) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(before:, ..)) ->
+        list.filter_map(before, fn(frame) {
+          case frame.message_id == item_removed.message_id {
+            True -> {
+              let assert Ok(removed) = item_removed.decode(frame.body)
+                as "the 0x148 decodes"
+              Ok(#(removed.item_guid, removed.reason))
+            }
+            False -> Error(Nil)
+          }
+        })
+      _ -> []
+    }
+  })
+}
+
+/// The timed items g101 (out at 60,000 ms), g102 and g104 (together at 30,000 ms) and the
+/// lasting g103, in inventory slots 10 to 13.
+fn timed_items() -> List(HeldItem) {
+  [
+    item_expiry_support.single_in_slot(
+      guid: 101,
+      bag_index: 10,
+      expires_at_unix_ms: unix_at(after_ms: 60_000),
+    ),
+    item_expiry_support.single_in_slot(
+      guid: 102,
+      bag_index: 11,
+      expires_at_unix_ms: unix_at(after_ms: 30_000),
+    ),
+    item_expiry_support.lasting(guid: 103, bag_index: 12),
+    item_expiry_support.single_in_slot(
+      guid: 104,
+      bag_index: 13,
+      expires_at_unix_ms: unix_at(after_ms: 30_000),
+    ),
+  ]
+}
+
+/// The timer for the moment a held item runs out (`opcode.0x148.expired`: the removal is 0x148
+/// with the reason 26, Expired, which the client shows nothing for). One timer is set for the
+/// earliest moment of the items held; on its firing the earliest item that is due, the lower
+/// guid of two, is deleted as the player's own delete is; a firing with nothing due starts the
+/// timer again for what is left; a refused removal keeps the item and tries again after the
+/// save period (a guess of the server's, so a refusal cannot spin); a store that cannot answer
+/// ends the connection.
+pub fn item_expiry_rows_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- item_expiry_support.tables_with(lifetimes: [
+    #(item_expiry_support.single, 60),
+  ])
+  let #(entered, rules, unit) =
+    a_player_holding(tables:, quests: [], items: timed_items())
+  let firing = character_message.Expiring(facts: facts_support.none())
+  let early = at(state: entered, rules:, after_ms: 10_000, message: firing)
+  assert !list.any(early.1, is_ask) as "an early firing asks nothing"
+  assert expiry_moves(early.1)
+    == [
+      deadline_timer.CancelDeadlineTimer,
+      deadline_timer.StartDeadlineTimer(after_ms: 20_000),
+    ]
+    as "a firing before the earliest moment starts the timer again for the 20,000 ms left"
+  let #(asking, outs) =
+    at(state: entered, rules:, after_ms: 30_000, message: firing)
+  let assert [Ask(request: store.Items(store.DeleteItem(item:, ..)), ..)] = outs
+    as "the earliest due item is asked of the store as a delete"
+  assert item.item_guid == 102
+    as "the lower guid of the two items due together goes first"
+  let answered = fn(state, answer, after_ms) {
+    at(
+      state:,
+      rules:,
+      after_ms:,
+      message: character_message.Answered(
+        outcome: character_ask.Answered(answer: ForItems(answer:)),
+      ),
+    )
+  }
+  let applied = fn(state, revision) {
+    driver.steps(state:, rules:, messages: [
+      character_message.Applied(from: unit, kind: copy.ItemsKind, revision:),
+      character_message.Applied(from: unit, kind: copy.GearKind, revision:),
+    ]).0
+  }
+  let #(removed, outs) = answered(asking, store.ItemsSaved, 30_000)
+  assert removed_in(outs:) == [#(102, 26)]
+    as "opcode.0x148.expired: 0x148 for the item with the reason 26"
+  assert expiry_moves(outs)
+    == [
+      deadline_timer.CancelDeadlineTimer,
+      deadline_timer.StartDeadlineTimer(after_ms: 0),
+    ]
+    as "the second item that runs out at the same moment is due at once: the timer starts in 0 ms"
+  let #(asking, outs) =
+    at(state: applied(removed, 1), rules:, after_ms: 30_000, message: firing)
+  let assert [Ask(request: store.Items(store.DeleteItem(item:, ..)), ..)] = outs
+    as "the second is asked"
+  assert item.item_guid == 104
+  let #(removed, outs) = answered(asking, store.ItemsSaved, 30_000)
+  assert removed_in(outs:) == [#(104, 26)]
+  assert expiry_moves(outs)
+    == [
+      deadline_timer.CancelDeadlineTimer,
+      deadline_timer.StartDeadlineTimer(after_ms: 30_000),
+    ]
+    as "the timer goes on to g101, 60,000 - 30,000 ms away"
+  let settled = applied(removed, 2)
+  let stale = at(state: settled, rules:, after_ms: 31_000, message: firing)
+  assert !list.any(stale.1, is_ask)
+    as "a firing that finds nothing due, as the second of two firings does after the first removed the item, asks nothing"
+  assert expiry_moves(stale.1)
+    == [
+      deadline_timer.CancelDeadlineTimer,
+      deadline_timer.StartDeadlineTimer(after_ms: 29_000),
+    ]
+    as "and starts the timer again for g101"
+  let asking_for_101 =
+    at(state: settled, rules:, after_ms: 60_000, message: firing).0
+  // A removal the store refused keeps the item, tells the client nothing and tries again later.
+  list.each(
+    [
+      #("the store did not save it", store.ItemsNotSaved),
+      #(
+        "the store refused the change",
+        store.SaveRefused(constraint: "character_item_one_per_slot"),
+      ),
+    ],
+    fn(row) {
+      let #(why, answer) = row
+      let #(refused, outs) = answered(asking_for_101, answer, 60_000)
+      assert removed_in(outs:) == [] && written(outs:) == []
+        as {
+          why
+          <> ": the item is held and the client is told nothing, not even a 0x56A"
+        }
+      assert list.any(outs, fn(out) {
+        case out {
+          character_rule.Log(text:, ..) ->
+            string.contains(text, "the item was not deleted")
+          _ -> False
+        }
+      })
+        as { why <> ": the refusal is logged" }
+      assert expiry_moves(outs)
+        == [
+          deadline_timer.StartDeadlineTimer(after_ms: place_save.save_period_ms),
+        ]
+        as {
+          why
+          <> ": the timer starts again after the save period, so a refusal cannot spin"
+        }
+      let #(_, again) =
+        at(
+          state: refused,
+          rules:,
+          after_ms: 60_000 + place_save.save_period_ms,
+          message: firing,
+        )
+      let assert [Ask(request: store.Items(store.DeleteItem(item:, ..)), ..)] =
+        again
+        as { why <> ": the item is asked for again" }
+      assert item.item_guid == 101
+    },
+  )
+  // A store that cannot say what it did ends the connection and writes nothing.
+  list.each(
+    [
+      #(
+        character_ask.Answered(answer: store.Unavailable),
+        "the store is unavailable",
+      ),
+      #(character_ask.NotRunning, "the store was not running"),
+      #(character_ask.NoAnswerInTime, "the store gave no answer in time"),
+      #(character_ask.EndedBeforeAnswer, "the store ended before it answered"),
+    ],
+    fn(row) {
+      let #(outcome, why) = row
+      let #(_, outs) =
+        at(
+          state: asking_for_101,
+          rules:,
+          after_ms: 60_000,
+          message: character_message.Answered(outcome:),
+        )
+      assert outs
+        == [
+          character_rule.Ends(
+            level: LogError,
+            text: "the item was not deleted: " <> why,
+          ),
+        ]
+        as "an error line and the end, no 0x148: nothing says the store deleted the item"
+    },
+  )
+}
+
+/// The shell takes no message during an ask, so an expiry firing that came while a turn-in or an
+/// item split was out is taken after its answer, and asks for the delete of the item that ran
+/// out.
+pub fn an_expiry_firing_during_an_ask_is_taken_after_its_answer_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 5859 gives Item2 81917 and 29661; g104, a stack of 10 in slot 13, runs out at 30,000 ms.
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    quest_turn_in_support.receiving(5859),
+    #("Item2", item_expiry_support.stackable, [
+      #("expirationTimeMinutes", Integer(1)),
+    ]),
+  ])
+  let stack =
+    item_expiry_support.held(
+      guid: 104,
+      item2: item_expiry_support.stackable,
+      location: 1,
+      bag_index: 13,
+      count: 10,
+      expires_at_unix_ms: Some(unix_at(after_ms: 30_000)),
+    )
+  let #(player, rules, _) =
+    a_player_holding(
+      tables:,
+      quests: [quest_turn_in_support.achieved(quest_id: 5859)],
+      items: [stack],
+    )
+  let firing = character_message.Expiring(facts: facts_support.none())
+  let deleting = fn(state, rules) {
+    let #(_, outs) = at(state:, rules:, after_ms: 30_500, message: firing)
+    let assert [Ask(request: store.Items(store.DeleteItem(item:, ..)), ..)] =
+      outs
+      as "the firing taken after the answer asks for the delete"
+    item.item_guid
+  }
+  let split =
+    character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.Inventory(
+        asked: character_intent_support.inventory(
+          message_id: item_split.message_id,
+          body: character_support.split_body(guid: 104, to: #(1, 5), count: 3),
+        ),
+      ),
+      facts: facts_support.none(),
+    )
+  let #(splitting, asked) =
+    at(state: player, rules:, after_ms: 29_000, message: split)
+  let assert [Ask(kind: character_ask.MovingItem(..), ..)] = asked
+    as "the split asks the store"
+  let #(after_the_split, _) =
+    at(
+      state: splitting,
+      rules:,
+      after_ms: 30_500,
+      message: character_message.Answered(
+        outcome: character_ask.Answered(
+          answer: ForItems(answer: store.ItemMade(item_guid: 204)),
+        ),
+      ),
+    )
+  assert deleting(after_the_split, rules) == 104
+    as "MovingItem: the firing that arrived during the split is taken after its answer"
+  let #(dorian, dorian_rules, facts, dorian_unit) =
+    a_player_at_dorian_holding(
+      tables:,
+      class: 5,
+      race: 3,
+      faction: 167,
+      quests: [quest_turn_in_support.achieved(quest_id: 5859)],
+      items: [stack],
+    )
+  let #(turning, asked) =
+    the_turn_in_ask(
+      state: dorian,
+      rules: dorian_rules,
+      message: turn_in_message(
+        quest_id: 5859,
+        reward_id: 0,
+        by_communicator: 0,
+        facts:,
+      ),
+    )
+  let #(after_the_turn_in, _) =
+    answered_turn_in_state(
+      state: turning,
+      rules: dorian_rules,
+      unit: dorian_unit,
+      asked:,
+    )
+  assert deleting(after_the_turn_in, dorian_rules) == 104
+    as "TurningIn: the firing that arrived during the turn-in is taken after its answer"
 }
