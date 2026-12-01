@@ -38,6 +38,7 @@ import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/quest_log
 import genesis_prime/game/shown
 import genesis_prime/link/message as link_message
+import genesis_prime/message/buyback_list.{BuybackList}
 import genesis_prime/message/generic_error.{GenericError}
 import genesis_prime/message/interaction_request.{InteractionRequest} as interaction_request_message
 import genesis_prime/message/item_added
@@ -47,7 +48,11 @@ import genesis_prime/message/item_removed
 import genesis_prime/message/item_split
 import genesis_prime/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
 import genesis_prime/message/unit_dialog_open.{UnitDialogOpen}
+import genesis_prime/message/vendor_item.{type VendorItem, VendorItem}
+import genesis_prime/message/vendor_items.{VendorItems}
+import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
 import genesis_prime/shared/copy
+import genesis_prime/shared/creature_combat.{Hostile}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/place_save
@@ -74,7 +79,9 @@ import player_state_support
 import quest_support
 import quest_turn_in_support
 import quest_walker_support
+import simple_unit_support
 import spawn_support
+import vendor_support
 import world_entry_support
 
 /// The credit of a kill of this Creature2 row and level, told to a player at `level` holding
@@ -1603,4 +1610,242 @@ pub fn interaction_rows_1_test() -> Nil {
     ])
   assert written_ids(outs: ended) == [] && warnings(outs: ended) == []
     as "an end and a dialog reply are accepted with nothing written and no warning"
+}
+
+// ---- interaction_rows_2: the character's rule on a request to open a vendor's window ----
+
+/// 1.0 as the client's reader holds a float (0x3f800000).
+const one = 0x3F800000
+
+/// The item the client's reader gets for a stocked row (`0x140097ae0`): named by its position,
+/// kind 0, the Item2 row, and every other column 0 with price slots of kind 0.
+fn stocked_item(unique_id unique_id: Int, item_id item_id: Int) -> VendorItem {
+  let no_price = VendorPriceSlot(kind: 0, amount: 0, currency_id: 0)
+  VendorItem(
+    unique_id:,
+    kind: 0,
+    entry_id: item_id,
+    currency_type_id: 0,
+    stock_count: 0,
+    prerequisite_id: 0,
+    amount: 0,
+    tab_id: 0,
+    flags: 0,
+    field_10: 0,
+    field_11: 0,
+    price_slot_1: no_price,
+    price_slot_2: no_price,
+  )
+}
+
+/// A player holding these quests, whose server's vendors are those of `creature_ids`.
+fn a_player_among_vendors(
+  creature_ids creature_ids: List(Int),
+  quests quests: List(QuestRow),
+) -> #(State, Rules) {
+  let #(state, rules, _) =
+    a_player_holding(tables: character_tables.shared(), quests:, items: [])
+  #(
+    state,
+    character_rule.Rules(
+      ..rules,
+      quests: character_rule.QuestRules(
+        ..rules.quests,
+        vendors: vendor_support.stocking(creature_ids:),
+      ),
+    ),
+  )
+}
+
+/// A request to open a vendor's window (kind 0x31, `opcode.0x7ea`) is answered with 0x90b, the
+/// stock in position order with the multipliers 1.0, open and full list, then 0xbc, the player's
+/// buyback list. A request the client's own check (CheckInteractionTarget, `0x1403add00`) would
+/// refuse is answered with 0x106 and the refusing 0x90b, and one warning naming why: a unit not
+/// shown 59; not a creature, no stock or dead 16; a gap over 9.0 17; Hostile 62, in that order.
+pub fn interaction_rows_2_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let reach = 9.0
+  let opening = fn(state, rules, picture, unit_id) {
+    let message =
+      interaction_request(unit_id:, kind: 0x31, facts: facts_of(picture:))
+    driver.steps(state:, rules:, messages: [message])
+  }
+  let #(state, rules) =
+    a_player_among_vendors(creature_ids: [74_812], quests: [])
+  let #(state, outs) =
+    opening(
+      state,
+      rules,
+      walker_picture(gap: reach -. 0.1, alive: True, hostile: False),
+      40,
+    )
+  let assert [items, buyback] = written(outs:)
+    as "a vendor within 6.0 + 3.0 is answered with 0x90b, then 0xbc, and nothing else"
+  assert items.message_id == 0x090B && buyback.message_id == 0x00BC
+  assert vendor_items.decode(items.body)
+    == Ok(VendorItems(
+      unit_id: 40,
+      tabs: [],
+      items: [
+        stocked_item(unique_id: 1, item_id: 12_078),
+        stocked_item(unique_id: 2, item_id: 14_838),
+        stocked_item(unique_id: 3, item_id: 20_791),
+      ],
+      buy_multiplier: one,
+      sell_multiplier: one,
+      open: 1,
+      full_list: 1,
+      refuse: 0,
+    ))
+    as "opcode.0x90b: the stock in position order, no tabs, multipliers 1.0, open and full list, no refusal"
+  assert buyback_list.decode(buyback.body) == Ok(BuybackList(entries: []))
+    as "opcode.0xbc: nothing has been sold to the vendor"
+  assert warnings(outs:) == []
+  let #(_, again) =
+    opening(
+      state,
+      rules,
+      walker_picture(gap: reach -. 0.1, alive: True, hostile: False),
+      40,
+    )
+  assert written_ids(outs: again) == [0x090B, 0x00BC]
+    as "a repeated request is answered again: the connection keeps no interaction"
+  // each refusal: what it is, the vendors' creatures, the picture, the unit, the client's code
+  // and the words of its one warning
+  let refusals = [
+    #(
+      "an unseen unit",
+      [74_812],
+      walker_picture(gap: 1.0, alive: True, hostile: False),
+      99,
+      59,
+      "not shown",
+    ),
+    #(
+      "another player's unit",
+      [74_812],
+      vendor_support.picture_with_walker(gap: 1.0),
+      9,
+      16,
+      "not a creature",
+    ),
+    #(
+      "a creature with no stock",
+      [73_464],
+      walker_picture(gap: 1.0, alive: True, hostile: False),
+      40,
+      16,
+      "no stock",
+    ),
+    #(
+      "a dead vendor",
+      [74_812],
+      walker_picture(gap: 1.0, alive: False, hostile: False),
+      40,
+      16,
+      "dead",
+    ),
+    #(
+      "a vendor beyond the reach",
+      [74_812],
+      walker_picture(gap: reach +. 0.1, alive: True, hostile: False),
+      40,
+      17,
+      "too far",
+    ),
+    #(
+      "a vendor that is Hostile to the player",
+      [74_812],
+      walker_picture(gap: 1.0, alive: True, hostile: True),
+      40,
+      62,
+      "Hostile",
+    ),
+    #(
+      "a vendor that is both beyond the reach and Hostile: the range is checked first",
+      [74_812],
+      walker_picture(gap: reach +. 0.1, alive: True, hostile: True),
+      40,
+      17,
+      "too far",
+    ),
+    #(
+      "a Simple unit with stock: a window is opened only for a creature",
+      [12_545],
+      simple_unit_support.picture(
+        creature_id: 12_545,
+        faction_id: 219,
+        checklist_index: 0,
+        gap: 1.0,
+        hostile_to: Hostile(exile: False, dominion: False),
+      ),
+      40,
+      16,
+      "not a creature",
+    ),
+  ]
+  list.each(refusals, fn(row) {
+    let #(what, creature_ids, picture, unit_id, code, words) = row
+    let #(state, rules) = a_player_among_vendors(creature_ids:, quests: [])
+    let #(next, first) = opening(state, rules, picture, unit_id)
+    let assert [error, refusal] = written(outs: first)
+      as { what <> " is answered with 0x106, then the refusing 0x90b" }
+    assert error.message_id == 0x0106 && refusal.message_id == 0x090B
+    assert generic_error.decode(error.body) == Ok(GenericError(code:))
+      as { what <> " is refused with the client's code" }
+    assert vendor_items.decode(refusal.body)
+      == Ok(VendorItems(
+        unit_id:,
+        tabs: [],
+        items: [],
+        buy_multiplier: one,
+        sell_multiplier: one,
+        open: 1,
+        full_list: 0,
+        refuse: 1,
+      ))
+      as { what <> " closes the window with no stock (opcode.0x90b)" }
+    let assert [line] = warnings(outs: first)
+      as { what <> " is logged once as a warning" }
+    assert string.contains(line, words) as { what <> " says why: " <> words }
+    let #(_, second) = opening(next, rules, picture, unit_id)
+    assert written_ids(outs: second) == [0x0106, 0x090B]
+      as { what <> " is refused again" }
+    assert warnings(outs: second) == []
+      as { what <> " is a debug line the second time" }
+  })
+  // A Simple unit that gives and receives quest 3689 (Creature2 12545), which the player holds,
+  // is answered with 0x357 alone: the client checks no unit type (`0x14047a060`), and one whose
+  // row gives and receives none is refused as a creature with no quest is.
+  let #(holding, rules, _) =
+    a_player_holding(
+      tables: character_tables.shared(),
+      quests: [quest_support.accepted(3689, progress: [])],
+      items: [],
+    )
+  let simple = fn(creature_id) {
+    interaction_request(
+      unit_id: 40,
+      kind: 37,
+      facts: facts_of(picture: simple_unit_support.picture(
+        creature_id:,
+        faction_id: 219,
+        checklist_index: 0,
+        gap: 8.9,
+        hostile_to: Hostile(exile: False, dominion: False),
+      )),
+    )
+  }
+  let #(_, giving) =
+    driver.steps(state: holding, rules:, messages: [simple(12_545)])
+  assert written_ids(outs: giving) == [0x0357] && warnings(outs: giving) == []
+    as "a TalkTo of a Simple giver within 6.0 + 3.0 is answered with 0x357 alone"
+  let #(_, none) =
+    driver.steps(state: holding, rules:, messages: [simple(73_606)])
+  assert written_ids(outs: none) == []
+    as "a Simple unit with no quest is answered with nothing"
+  let assert [line] = warnings(outs: none) as "and logged once as a warning"
+  assert string.contains(line, "no quest")
+    && !string.contains(line, "not a creature")
+    as "the line says the row has no quest: a Simple unit is a unit the client's check reads"
 }
