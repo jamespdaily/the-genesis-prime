@@ -1474,6 +1474,8 @@ pub fn a_unit_write_that_fails_ends_the_recording_and_its_connection_test() -> N
         as { reason <> ": the connection is told the recording failed" }
       assert error.path == path as reason
       assert process.is_alive(pid) as { reason <> ": the unit goes on" }
+      let assert Ok(Nil) = simplifile.create_directory_all(folder)
+        as "the folder is there for the test's end"
     },
   )
 }

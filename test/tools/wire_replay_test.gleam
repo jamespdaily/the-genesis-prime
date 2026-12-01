@@ -2154,7 +2154,9 @@ pub fn a_recorded_session_with_a_unit_timer_and_map_news_replays_test() -> Nil {
         stand_in_shell.send(work)
         work.wait()
         process.send(times, #("link's message", work.link.clock(Woken)))
+        work.link.finished()
         let _time = work.script().caused(work.stamp)
+        work.script().finished()
         process.send(times, #("map news", work.script().clock(Woken)))
         let _cancel =
           work.script().schedule(

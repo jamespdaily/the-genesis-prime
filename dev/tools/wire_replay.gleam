@@ -1098,14 +1098,11 @@ fn act(
     }
     Fire(connection:, line:, timer:) -> {
       use Nil <- result.try(quiet(replay:, connection:, line:))
-      case
-        replay_table.await_timer(
-          table:,
-          connection:,
-          timer:,
-          within_ms: replay.wait_ms,
-        )
-      {
+      let await = case recorded_shell(session:, connection:, line:) {
+        Some(_) -> replay_table.await_unit_timer
+        None -> replay_table.await_timer
+      }
+      case await(table, connection, timer, replay.wait_ms) {
         Ok(replay_table.Started(subject:, reference:)) -> {
           process.send(
             subject,
@@ -1152,6 +1149,25 @@ fn act(
       }
     AwaitEnd(connection:, line:, by:) ->
       await_end(session:, replay:, client:, connection:, line:, by:)
+  }
+}
+
+/// The shell the recording names for the input line `line` of the connection, when it does:
+/// the name of the unit's shell.
+fn recorded_shell(
+  session session: Session,
+  connection connection: String,
+  line line: Int,
+) -> Option(String) {
+  let lines =
+    list.find(session.connections, fn(candidate) {
+      candidate.name == connection
+    })
+    |> result.map(fn(candidate) { candidate.recording.lines })
+    |> result.unwrap([])
+  case list.first(list.drop(lines, line - 1)) {
+    Ok(TookBy(shell:, ..)) -> Some(shell)
+    Ok(Took(..)) | Ok(Wrote(..)) | Error(Nil) -> None
   }
 }
 

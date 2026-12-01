@@ -3,9 +3,9 @@
 //// `WireRecorder` is made only by genesis_prime/root/sitting, when GENESIS_RECORD_DIR
 //// names a folder; a connection with none writes nothing.
 ////
-//// The shell takes each line's sequence number from `runtime.unique_id` as
-//// the line's event happens (a write's before the socket is given the bytes)
-//// and hands it in, since the runtime module calls this one.
+//// The connection's writer (genesis_prime/platform/recording/writer) takes each line's sequence
+//// number from `runtime.unique_id` as the line's event happens (a write's before the socket is
+//// given the bytes) and hands it in, since the runtime module calls this one.
 
 import genesis_prime/platform/recording/wire_recording.{
   type Input, type Realm, type Side, Closing, Header, Took, TookBy, Wrote,
@@ -114,30 +114,21 @@ pub fn open_if(
   }
 }
 
-/// Appends the line of an input the shell is taking, with the `Now` its clock
-/// gave it. With no recording open it writes nothing.
+/// Appends the line of an input a shell is taking, with the `Now` its clock gave it. `shell` is
+/// the name of a shell of the player other than the connection's own (the unit's), and `None`
+/// for the connection's. With no recording open it writes nothing.
 pub fn taken(
   writer writer: Option(WireWriter),
   sequence sequence: Int,
+  shell shell: Option(String),
   at at: Now,
   input input: Input,
 ) -> Result(Nil, WriteError) {
   append(writer, fn() {
-    wire_recording.encode_line(Took(sequence:, at:, input:))
-  })
-}
-
-/// Appends the line of an input a shell other than the connection's own is taking, named by
-/// `shell`, with the `Now` its clock gave it. With no recording open it writes nothing.
-pub fn taken_by(
-  writer writer: Option(WireWriter),
-  sequence sequence: Int,
-  shell shell: String,
-  at at: Now,
-  input input: Input,
-) -> Result(Nil, WriteError) {
-  append(writer, fn() {
-    wire_recording.encode_line(TookBy(sequence:, at:, input:, shell:))
+    wire_recording.encode_line(case shell {
+      None -> Took(sequence:, at:, input:)
+      Some(shell) -> TookBy(sequence:, at:, input:, shell:)
+    })
   })
 }
 

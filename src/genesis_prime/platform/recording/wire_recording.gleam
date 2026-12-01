@@ -16,6 +16,9 @@
 ////          {"sequence":47,"monotonic_ms":..,"filetime":..,"in":"timer_fired","timer":2}
 ////          "in" is one of accepted, read, answered, timer_fired, peer_closed,
 ////          read_failed, write_failed, woken, watch_ended, stopping
+////          {"sequence":48,"monotonic_ms":..,"filetime":..,"in":"woken","shell":"genesis_prime/unit/process"}
+////          "shell" is on the line of an input another shell of the player took (the unit's),
+////          named by its rule; the connection's own lines have none
 //// a write  {"sequence":42,"out":"<hex>"}
 //// the end  {"sequence":52,"closed":"client"}     or "server"
 //// ```
@@ -228,8 +231,18 @@ pub fn encode_line(line line: Line) -> String {
         ],
         input_entries(input),
       ))
-    TookBy(sequence:, at:, input:, shell: _) ->
-      encode_line(Took(sequence:, at:, input:))
+    TookBy(sequence:, at:, input:, shell:) ->
+      line_of(
+        list.append(
+          [
+            #("sequence", json.int(sequence)),
+            #("monotonic_ms", json.int(at.monotonic_ms)),
+            #("filetime", json.int(at.filetime)),
+            ..input_entries(input)
+          ],
+          [#("shell", json.string(shell))],
+        ),
+      )
     Wrote(sequence:, bytes:) ->
       line_of([
         #("sequence", json.int(sequence)),
@@ -427,6 +440,7 @@ type Raw {
     bytes: Option(BitArray),
     outcome: Option(String),
     timer: Option(Int),
+    shell: Option(String),
   )
 }
 
@@ -460,6 +474,11 @@ fn raw_decoder() -> decode.Decoder(Raw) {
     decode.optional(decode.string),
   )
   use timer <- decode.optional_field("timer", None, decode.optional(decode.int))
+  use shell <- decode.optional_field(
+    "shell",
+    None,
+    decode.optional(decode.string),
+  )
   decode.success(Raw(
     sequence:,
     kind:,
@@ -470,6 +489,7 @@ fn raw_decoder() -> decode.Decoder(Raw) {
     bytes:,
     outcome:,
     timer:,
+    shell:,
   ))
 }
 
@@ -539,6 +559,7 @@ type Problem {
   NoOutcome
   NoSuchOutcome(name: String)
   NoTimer
+  ShellOnNoInput
 }
 
 fn describe_problem(problem: Problem) -> String {
@@ -551,6 +572,7 @@ fn describe_problem(problem: Problem) -> String {
     NoOutcome -> "an answered line holds no outcome"
     NoSuchOutcome(name:) -> "no ask ends as \"" <> name <> "\""
     NoTimer -> "a timer line holds no timer"
+    ShellOnNoInput -> "only an input line names a shell"
   }
 }
 
@@ -567,17 +589,25 @@ fn line_of_raw(
 }
 
 fn line_of_keys(raw: Raw) -> Result(Result(Line, Closing), Problem) {
+  case raw.shell, raw.kind {
+    Some(_), None -> Error(ShellOnNoInput)
+    Some(_), Some(_) | None, _ -> line_of_kind(raw)
+  }
+}
+
+fn line_of_kind(raw: Raw) -> Result(Result(Line, Closing), Problem) {
   case raw.kind, raw.out, raw.closed {
     Some(kind), None, None ->
       case raw.monotonic_ms, raw.filetime {
         Some(monotonic_ms), Some(filetime) ->
           input_of(kind:, raw:)
           |> result.map(fn(input) {
-            Ok(Took(
-              sequence: raw.sequence,
-              at: Now(monotonic_ms:, filetime:),
-              input:,
-            ))
+            let at = Now(monotonic_ms:, filetime:)
+            case raw.shell {
+              None -> Ok(Took(sequence: raw.sequence, at:, input:))
+              Some(shell) ->
+                Ok(TookBy(sequence: raw.sequence, at:, input:, shell:))
+            }
           })
         _, _ -> Error(NoTime)
       }

@@ -10,10 +10,10 @@
 //// a shell that holds a Writer:  taken(at, input) | sent(bytes) | closed(by)  ─ call ─▶ writer ─▶ appended, its sequence
 //// ```
 ////
-//// Gap: no shell starts a writer. Only the writer supervisor of the server's tree uses this
-//// module, so a connection's shell records its own lines through `recorder`, and the unit's
-//// inputs are not recorded. `Recorders`, which would give a unit's shell its connection's writer,
-//// has no caller either.
+//// The connection's shell starts the writer when its connection is recorded and keeps it; every
+//// join it sends carries it (`map/message.Join`, copied into `unit/start.UnitLaunch`), and the
+//// unit's shell writes the unstamped inputs it takes through it, named by its rule, before the
+//// rule's step.
 ////
 //// - **For a recorded connection only**: a connection with no recorder has no writer and
 ////   no shell pays for one.
@@ -24,14 +24,22 @@
 ////   connection leaves no writer behind. A file whose connection crashed has no closing line
 ////   (`wire_recording.read` calls it `Cut`; the live view reads it as far as it goes).
 //// - **Unit writes outstanding when the owner dies**: a call the unit's shell made before the
-////   owner's DOWN reached the writer is written; one made after finds no writer (the call fails)
-////   and the shell treats it as a failed recorder: one error line, no more lines, and the unit
-////   goes on (it ends by its own watch on the connection).
+////   owner's DOWN reached the writer is written; one made after finds no writer, a failed
+////   recording whose connection is gone: it logs nothing, and the unit goes on (it ends by its
+////   own watch on the connection).
 //// - **Each call returns the line's sequence**, allocated in the writer's handler, so a shell
 ////   takes the sequence before it gives the bytes to its socket.
-//// - **A writer that fails ends the recording and no shell**: the first line it cannot write
-////   is logged once, and every later call answers `Error(WriteError)` and writes nothing; no
-////   shell is linked to the writer, so its end never ends one.
+//// - **Closed and failed are told apart** (`Unwritten`). After `closed` the writer stays until
+////   its owner ends and answers `Closed` to every later call: a unit's input after a clean close
+////   is dropped and is no fault. A failed recording (a line the file refused, a writer that
+////   ended or gave no answer in time) never gets a closing line.
+//// - **A failure ends the recording and its connection**: the first line the file refuses is
+////   logged once, and every later call answers `Failed` and writes nothing. A call that fails
+////   tells the owner's shell at once (`start`'s `failed`), which ends its connection as for its
+////   own failed write; no shell is linked to the writer, so its end never ends one.
+//// - **A late answer is never delivered**: a call waits on an alias that it gives up when its
+////   wait ends, so an answer that comes after `answer_ms` is dropped by the runtime and no shell
+////   takes it for a stray message. The writer still writes that line.
 
 import genesis_prime/platform/recording/recorder.{
   type WireRecorder, type WireWriter, type WriteError, WriteError,
@@ -45,7 +53,6 @@ import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/factory_supervisor
 import gleam/otp/supervision.{type ChildSpecification}
-import gleam/result
 
 /// The open recording of one connection: the address of the actor that owns its file, the
 /// file's path for the errors it answers, and how long a call waits for the actor's answer. Only
@@ -86,17 +93,11 @@ pub opaque type Command {
     shell: Option(String),
     at: Now,
     input: Input,
-    reply: Subject(Result(Int, WriteError)),
+    reply: Subject(Result(Int, Unwritten)),
   )
-  Send(bytes: BitArray, reply: Subject(Result(Int, WriteError)))
-  Close(by: Side, reply: Subject(Result(Int, WriteError)))
+  Send(bytes: BitArray, reply: Subject(Result(Int, Unwritten)))
+  Close(by: Side, reply: Subject(Result(Int, Unwritten)))
 }
-
-/// Where a unit's shell finds the writer of its player's file, by the accept ordinal of the
-/// connection: `None` when the connection is not recorded. A replay and a server without a
-/// recorder give `None`.
-pub type Recorders =
-  fn(Int) -> Option(Writer)
 
 /// What the writer supervisor starts a writer with: the open recording the recorder made and
 /// the process that owns it, whose end ends the writer.
@@ -125,10 +126,17 @@ type Message {
   OwnerEnded
 }
 
-/// What the writer holds: the open recording, and the first failure to write, after which it
-/// writes nothing.
+/// What the writer holds: the open recording, and how far it is.
 type State {
-  State(wire: WireWriter, failed: Option(WriteError))
+  State(wire: WireWriter, recording: Recording)
+}
+
+/// How far a recording is: open, closed by its connection, or failed with its first failure,
+/// after which it writes nothing.
+type Recording {
+  Open
+  ClosedByConnection
+  Broken(error: WriteError)
 }
 
 /// The actor of one writer: it monitors `owner` and appends the lines it is asked to, each with
@@ -144,7 +152,7 @@ fn start_actor(
       |> process.select_map(commands, Commanded)
       |> process.select_specific_monitor(owner, fn(_down) { OwnerEnded })
     Ok(
-      actor.initialised(State(wire: start.wire, failed: None))
+      actor.initialised(State(wire: start.wire, recording: Open))
       |> actor.selecting(selector)
       |> actor.returning(commands),
     )
@@ -159,18 +167,13 @@ fn handle(state: State, message: Message) -> actor.Next(State, Message) {
     Commanded(Take(shell:, at:, input:, reply:)) ->
       actor.continue(
         appended(state:, reply:, write: fn(sequence) {
-          case shell {
-            None ->
-              recorder.taken(writer: Some(state.wire), sequence:, at:, input:)
-            Some(shell) ->
-              recorder.taken_by(
-                writer: Some(state.wire),
-                sequence:,
-                shell:,
-                at:,
-                input:,
-              )
-          }
+          recorder.taken(
+            writer: Some(state.wire),
+            sequence:,
+            shell:,
+            at:,
+            input:,
+          )
         }),
       )
     Commanded(Send(bytes:, reply:)) ->
@@ -179,30 +182,47 @@ fn handle(state: State, message: Message) -> actor.Next(State, Message) {
           recorder.sent(writer: Some(state.wire), sequence:, bytes:)
         }),
       )
-    Commanded(Close(by:, reply:)) -> {
-      let _closed =
+    Commanded(Close(by:, reply:)) ->
+      actor.continue(
         appended(state:, reply:, write: fn(sequence) {
           recorder.close_if(writer: Some(state.wire), sequence:, by:)
         })
-      actor.stop()
-    }
+        |> closed_if_open(was: state),
+      )
+  }
+}
+
+/// The state after a close: closed when the recording was open and its closing line was
+/// written, else as `appended` left it.
+fn closed_if_open(after after: State, was before: State) -> State {
+  case before.recording, after.recording {
+    Open, Open -> State(..after, recording: ClosedByConnection)
+    Open, ClosedByConnection
+    | Open, Broken(..)
+    | ClosedByConnection, _
+    | Broken(..), _
+    -> after
   }
 }
 
 /// Answers `reply` with the sequence of the line `write` appended, taken here so the order the
-/// writer takes lines is the file's order. The first failure is logged once and kept: every
-/// later line answers it and writes nothing.
+/// writer takes lines is the file's order. A closed recording answers `Closed`. The first failure
+/// is logged once and kept: every later line answers it and writes nothing.
 fn appended(
   state state: State,
-  reply reply: Subject(Result(Int, WriteError)),
+  reply reply: Subject(Result(Int, Unwritten)),
   write write: fn(Int) -> Result(Nil, WriteError),
 ) -> State {
-  case state.failed {
-    Some(error) -> {
-      process.send(reply, Error(error))
+  case state.recording {
+    ClosedByConnection -> {
+      process.send(reply, Error(Closed))
       state
     }
-    None -> {
+    Broken(error:) -> {
+      process.send(reply, Error(Failed(error)))
+      state
+    }
+    Open -> {
       let sequence = runtime.unique_id()
       case write(sequence) {
         Ok(Nil) -> {
@@ -211,8 +231,8 @@ fn appended(
         }
         Error(error) -> {
           runtime.log_wire_recording_failure(error)
-          process.send(reply, Error(error))
-          State(..state, failed: Some(error))
+          process.send(reply, Error(Failed(error)))
+          State(..state, recording: Broken(error))
         }
       }
     }
@@ -281,8 +301,8 @@ pub fn sent(
   asked(writer:, command: fn(reply) { Send(bytes:, reply:) })
 }
 
-/// Appends the closing line, naming the side that ended the connection, and stops the writer;
-/// the line's sequence.
+/// Appends the closing line, naming the side that ended the connection; the line's sequence. The
+/// writer then answers `Closed` to every call until its owner ends.
 pub fn closed(writer writer: Writer, by by: Side) -> Result(Int, Unwritten) {
   asked(writer:, command: fn(reply) { Close(by:, reply:) })
 }
@@ -293,42 +313,61 @@ pub fn process(writer writer: Writer) -> Result(Pid, Nil) {
 }
 
 /// Sends the writer the command and waits `answer_ms` for its answer, or for the writer's end:
-/// a writer that has ended (its owner ended before this call reached it) answers `Error`, and so
-/// does one that is alive and gives no answer in time (stuck on a disk write), so a shell that
-/// calls it is never taken down with it and never waits on it for ever.
-///
-/// Gap: an answer that comes after `answer_ms` stays in the caller's mailbox, which nothing
-/// selects, while the writer still writes that line.
+/// a writer that has ended (its owner ended, or it was killed) answers `Failed`, and so does one
+/// that is alive and gives no answer in time (stuck on a disk write), so a shell that calls it is
+/// never taken down with it and never waits on it for ever. A failure tells the owner's shell
+/// (`failed`) before it is returned.
 fn asked(
   writer writer: Writer,
-  command command: fn(Subject(Result(Int, WriteError))) -> Command,
+  command command: fn(Subject(Result(Int, Unwritten))) -> Command,
 ) -> Result(Int, Unwritten) {
-  let ended =
-    Error(Failed(WriteError(path: writer.path, reason: "the writer has ended")))
-  let unanswered =
-    Error(
-      Failed(WriteError(
-        path: writer.path,
-        reason: "the writer gave no answer in time",
-      )),
-    )
-  case process.subject_owner(writer.commands) {
-    Error(Nil) -> ended
+  let answer = case process.subject_owner(writer.commands) {
+    Error(Nil) -> Error(ended(writer:))
     Ok(pid) -> {
       let monitor = process.monitor(pid)
-      let reply = process.new_subject()
+      let #(reply, alias) = aliased_reply()
       process.send(writer.commands, command(reply))
-      let answer =
+      let heard =
         process.new_selector()
         |> process.select_map(reply, Ok)
-        |> process.select_specific_monitor(monitor, fn(_down) { Error(ended) })
+        |> process.select_specific_monitor(monitor, fn(_down) {
+          Error(ended(writer:))
+        })
         |> process.selector_receive(within: writer.answer_ms)
       process.demonitor_process(monitor)
-      case answer {
-        Ok(Ok(answered)) -> result.map_error(answered, Failed)
-        Ok(Error(ended)) -> ended
-        Error(Nil) -> unanswered
+      give_up(alias:)
+      case heard {
+        Ok(Ok(answered)) -> answered
+        Ok(Error(unwritten)) -> Error(unwritten)
+        Error(Nil) -> Error(unanswered(writer:))
       }
     }
   }
+  case answer {
+    Error(Failed(error:)) -> writer.failed(error)
+    Ok(_) | Error(Closed) -> Nil
+  }
+  answer
 }
+
+fn ended(writer writer: Writer) -> Unwritten {
+  Failed(WriteError(path: writer.path, reason: "the writer has ended"))
+}
+
+fn unanswered(writer writer: Writer) -> Unwritten {
+  Failed(WriteError(
+    path: writer.path,
+    reason: "the writer gave no answer in time",
+  ))
+}
+
+/// What a call's answer is sent to: the runtime delivers it to the caller until it is given up.
+type Alias
+
+/// A subject whose messages reach the calling process through an alias, and the alias.
+@external(erlang, "genesis_prime_writer_ffi", "aliased_reply")
+fn aliased_reply() -> #(Subject(reply), Alias)
+
+/// Ends the alias: a message sent to it after is dropped by the runtime.
+@external(erlang, "genesis_prime_writer_ffi", "give_up")
+fn give_up(alias alias: Alias) -> Nil

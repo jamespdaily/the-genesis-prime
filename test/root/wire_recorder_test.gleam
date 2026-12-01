@@ -68,6 +68,7 @@ pub fn with_no_recorder_nothing_is_opened_or_written_test() -> Nil {
   assert recorder.taken(
       writer: None,
       sequence: 1,
+      shell: None,
       at: Now(monotonic_ms: 0, filetime: 0),
       input: Accepted,
     )
@@ -119,6 +120,7 @@ pub fn a_recorder_opens_one_file_for_each_connection_and_never_overwrites_it_tes
   assert recorder.taken(
       writer: Some(writer),
       sequence: 10,
+      shell: None,
       at:,
       input: Accepted,
     )
@@ -616,4 +618,7 @@ pub fn a_failure_a_unit_reports_through_the_connections_writer_ends_the_connecti
   let _settled = mailbox_support.settled(connection)
   assert !process.is_alive(connection)
     as "the connection was told of the failure and ended, though it took no input and wrote nothing"
+  let assert Ok(Nil) = simplifile.create_directory_all(folder)
+    as "the folder is there for the test's end"
+  Nil
 }
