@@ -12,12 +12,24 @@
 ////   Tuesday 2025-04-29 is 1745920800, Wednesday 2025-04-30 is 1746007200, Thursday 2025-05-01 is
 ////   1746093600, Wednesday 2025-12-31 is 1767175200 and Thursday 2026-01-01 is 1767261600. The
 ////   tests' entry is Thursday 2025-04-24 20:26:40 UTC, so its next reset is 48,800,000 ms away.
+//// - `opcode.0x111.ability_level_up` and `opcode.0x1a0`: a rise adds each ability its level grants
+////   by a 0x0111 of location 4 whose bag index is the slot a press names (the slot after the bag
+////   the old level held), with one 0x01A0 book entry of the bases and the alternates they name;
+////   `XpPerLevel.minXpForLevel` puts level 4 at 2860, level 5 at 4320 and level 6 at 6280.
+////   `SpellLevel.spell4Id.no_prerequisite` gives the rows and bases of `ability_book_test`: the
+////   Spellslinger's Runic Healing (1155, Spell4Base 23012, Spell4 38507) has no plan
+////   (`spell_plan.unplanned`), the others named here do, Fissure (614, Spell4Base 26038) among
+////   them.
+//// - `opcode.0x7fc`: a press of a bag slot whose base has no plan is refused with result 4, the
+////   unknown spell (`0x14039a040`); `0x1403bb040`: the client's own availability check reads the
+////   unit's level.
 //// - `opcode.0x169`: the points to spend, then the total; `XpPerLevel.abilityPointsPerLevel` is
 ////   0 for IDs 1 to 9 and 1 for IDs 10 to 50, so the total is 0 up to level 9, 1 at 10, 2 at 11
 ////   and 41 at 50. A rise that leaves the total as it was sends nothing, and a gain over several
 ////   levels sends one frame, of the last level; the points to spend are the total less the
 ////   points the held tiers cost.
 
+import ability_book_support as book_support
 import ability_points_support
 import cast_support
 import character_rule_driver_support as driver
@@ -28,12 +40,15 @@ import game_connection_support
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/game/cast/state as cast_state
 import genesis_prime/game/character.{type State}
 import genesis_prime/game/character_ask
 import genesis_prime/game/character_rule.{
   type Out, type Rules, StartsQuestResetTimer, ToLink, ToUnit,
 }
+import genesis_prime/game/connection/casting
 import genesis_prime/game/connection/copy as connection_copy
+import genesis_prime/game/connection/prerequisite_player
 import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
 import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
@@ -50,10 +65,11 @@ import genesis_prime/shared/unit_news
 import genesis_prime/shared/unit_report
 import genesis_prime/step.{Now}
 import genesis_prime/store
-import genesis_prime/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/table/id.{Creature2Id, Faction2Id, Item2Id, Spell4BaseId}
 import genesis_prime/unit/exchange
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/rules as unit_rules
 import genesis_prime/world_map/unit_address
 import gleam/list
 import gleam/option.{None, Some}
@@ -62,6 +78,7 @@ import map_support
 import message_support
 import owned_test
 import quest_support
+import unitest
 import world_entry_support
 
 /// The frames a step's outs write to the client: those for the link, and those a copy for the
@@ -674,4 +691,164 @@ pub fn level_rows_1_test() -> Nil {
       ],
     ]
     as "0x93a: Base Health, the budget property, the Assault Rating and the Armor of the level-scaled chest at level 4, and nothing else"
+}
+
+// ---- the ability book on a level rise ----
+
+/// The abilities a rise of a character of the class from `from` to `to` grants, as the frames
+/// the level copy carries after the level.
+fn granted_by_a_rise(
+  class_id class_id: Int,
+  from from: Int,
+  to to: Int,
+) -> List(Frame) {
+  let #(entered, rules) = driver.a_character_of(class_id:, level: from)
+  let #(_, outs) =
+    stepped(state: entered.character, rules:, messages: [
+      #(0, credited_to(level: to, rose: True)),
+    ])
+  written(outs)
+}
+
+/// The press of the bag slot by the player the entry builds at the class and level, on the
+/// committed rows: the results the cast rule refuses it with and the ids of the frames it writes.
+fn pressed_at_entry(
+  class_id class_id: Int,
+  level level: Int,
+  bag_index bag_index: Int,
+) -> #(List(Int), List(Int)) {
+  let #(_, _, entered) = world_entry_support.entering_played(class_id:, level:)
+  let caster = casting.caster_of(tables: character_tables.shared(), entered:)
+  let #(_, effects) =
+    cast_support.pressed_in(
+      plans: unit_rules.held_plans(
+        rules: world_entry_support.unit_rules(),
+        entered:,
+      ),
+      state: cast_state.new(),
+      caster:,
+      bag_index:,
+      target: 0,
+      at: 1000,
+    )
+  #(
+    cast_support.refusal_results(effects:),
+    cast_support.ids(frames: cast_support.writes(effects:)),
+  )
+}
+
+pub fn experience_book_rows_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The Medic's second rise, 4 to 5, grants only the level it crosses: SpellLevel 1087 is the
+  // level 5 row and goes in slot 5, the slot after the first rise's (SpellLevel 614, slot 4),
+  // and nothing the first rise sent is sent again.
+  let #(entered, rules) = driver.a_character_of(class_id: 4, level: 3)
+  let #(first, outs) =
+    stepped(state: entered.character, rules:, messages: [
+      #(0, credited_to(level: 4, rose: True)),
+    ])
+  assert list.map(book_support.added_in(frames: written(outs)), fn(added) {
+      #(added.bag_index, added.base)
+    })
+    == [#(4, 26_038)]
+    as "the first rise grants SpellLevel 614's base at slot 4"
+  let #(first, _) =
+    stepped(state: first, rules:, messages: [
+      #(
+        0,
+        character_message.Applied(
+          from: entered.unit.address,
+          kind: LevelKind,
+          revision: 1,
+        ),
+      ),
+    ])
+  let #(_, outs) =
+    stepped(state: first, rules:, messages: [
+      #(0, credited_to(level: 5, rose: True)),
+    ])
+  let frames = written(outs)
+  assert cast_support.ids(frames:) == [0x01AC, 0x0111, 0x01A0]
+    as "one ability and one book entry for the one level crossed"
+  assert list.map(book_support.added_in(frames:), fn(added) {
+      #(added.bag_index, added.base)
+    })
+    == [#(5, 25_692)]
+    as "SpellLevel 1087 is the level 5 row and goes in slot 5"
+  assert book_support.tiers_in(frames:)
+    == book_support.tiers_of(bases: [25_692])
+    as "nothing the first rise sent is sent again"
+  // The Medic's 5 to 6 gives 25530 at slot 6 (SpellLevel 1191, Mending Probes), 25579 at
+  // slot 7 (1194, Crisis Wave) and 38210 at slot 8 (1221, Emission), each with a plan. The
+  // Spellslinger's 5 to 6 gives 23012 (SpellLevel 1155, Runic Healing, Spell4 38507), which
+  // has none: its Spell4 row 70180 holds a VitalModifier of vital 9, which the plan does not
+  // read. The table says the player holds it, so it is granted, and its press is refused
+  // unknown (opcode.0x7fc, result 4).
+  let frames = granted_by_a_rise(class_id: 4, from: 5, to: 6)
+  assert list.map(book_support.added_in(frames:), fn(added) { added.bag_index })
+    == [6, 7, 8]
+    as "all three are granted"
+  assert book_support.tiers_in(frames:)
+    == book_support.tiers_of(bases: [25_530, 25_579, 38_210])
+    as "and their book entry is sent"
+  list.each([6, 7, 8], fn(bag_index) {
+    let #(refused, started) =
+      pressed_at_entry(class_id: 4, level: 6, bag_index:)
+    assert refused == []
+      as "opcode.0x7fc: the press of a granted ability that has a plan is not refused unknown"
+    assert list.contains(started, 0x07FD)
+      as "opcode.0x7fd: the press starts its cast"
+  })
+  let runic_healing =
+    list.find(
+      book_support.added_in(frames: granted_by_a_rise(
+        class_id: 7,
+        from: 5,
+        to: 6,
+      )),
+      fn(added) { added.base == 23_012 },
+    )
+  let assert Ok(runic_healing) = runic_healing
+    as "the 5 to 6 rise grants Runic Healing, Spell4Base 23012"
+  assert pressed_at_entry(
+      class_id: 7,
+      level: 6,
+      bag_index: runic_healing.bag_index,
+    ).0
+    == [4]
+    as "opcode.0x7fc: Runic Healing is granted, since the table says the player holds it, and its press has no plan, so it is refused unknown (result 4)"
+  // The new ability is in the caster's bag and the ability-known prerequisite's book in the
+  // same session: the Spellslinger's slot 4 holds nothing at level 3 and SpellLevel 1012's base
+  // after the rise to 4, with the alternate Spell4 34756 names, base 54909, in the book.
+  let tables = character_tables.shared()
+  let held = fn(level) {
+    let #(_, entered) =
+      world_entry_support.entry(
+        tables:,
+        character: world_entry_support.character(class: 7, faction: 166, level:),
+      )
+    #(
+      casting.caster_of(tables:, entered:),
+      prerequisite_player.checker_of(entered:),
+    )
+  }
+  let #(before, before_checker) = held(3)
+  let #(after, after_checker) = held(4)
+  assert list.drop(before.abilities, 4) == []
+    as "before the rise the bag holds the three abilities and the innate"
+  assert list.drop(after.abilities, 4) == [Spell4BaseId(20_718)]
+    as "after it, the level 4 ability is at bag index 4 (SpellLevel 1012)"
+  assert !list.contains(before.book, Spell4BaseId(20_718))
+    && !list.contains(before_checker.book, Spell4BaseId(20_718))
+    as "the book held neither the base nor its alternate before"
+  assert list.contains(after.book, Spell4BaseId(20_718))
+    && list.contains(after.book, Spell4BaseId(54_909))
+    && list.contains(after_checker.book, Spell4BaseId(20_718))
+    as "the cast rule's book holds the base and its alternate, and the ability-known prerequisite's holds the base"
+  assert pressed_at_entry(class_id: 7, level: 3, bag_index: 4).0 == [4]
+    as "opcode.0x7fc: slot 4 holds nothing at level 3, so the press is refused unknown"
+  let #(refused, started) =
+    pressed_at_entry(class_id: 7, level: 4, bag_index: 4)
+  assert refused == [] && list.contains(started, 0x07FD)
+    as "opcode.0x7fd: after the rise the press at slot 4 starts the plan-built cast"
 }
