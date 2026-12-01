@@ -86,7 +86,7 @@ import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/state.{
   type Session, InWorld, NotPlaying, Waiting,
 } as connection_state
-import genesis_prime/game/connection/unit_port
+import genesis_prime/game/connection/unit_handle
 import genesis_prime/game/connection/world as connection_world
 import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{type Progress, Already, Lowering, Progress}
@@ -107,13 +107,14 @@ import gleam/string
 pub fn chat_message(
   session session: Session,
   now now: Now,
-  facts facts: Facts,
   asked asked: chat.Asked,
 ) -> exchange.Handled(Session) {
   case connection_character.chatted(session:, now:, asked:) {
     connection_chat.Taken(handled:) -> handled
     connection_chat.Command(session:, written:, command:) ->
-      run(session:, now:, facts:, written:, command:)
+      run(session:, now:, written:, command:)
+    connection_chat.Went(..) ->
+      panic as "a chat line is taken by the character, which has no facts to send the player anywhere with"
     connection_chat.Rejoin(..) ->
       panic as "a chat line is taken by the character, which joins no map for it"
   }
@@ -124,7 +125,6 @@ pub fn chat_message(
 fn run(
   session session: Session,
   now now: Now,
-  facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   command command: dev_command.Command,
 ) -> exchange.Handled(Session) {
@@ -156,7 +156,7 @@ fn run(
     dev_command.CompleteQuest(quest2_id:) ->
       completed(session:, now:, written:, quest_id: quest2_id.value)
     dev_command.Go(destination:) ->
-      went(session:, now:, facts:, written:, destination:)
+      probed(session:, now:, written:, destination:)
   }
 }
 
@@ -256,12 +256,40 @@ fn completed(
   }
 }
 
-/// A `!go`: the player placed at the destination when it is in their world, taken to
-/// the map of its world when it is in another (`crossed`), or one system line and
-/// nothing changed when the player is dead or the tables lack what the place needs. A
-/// status other than `InWorld` cannot have taken the line, so it is a bug that ends
-/// the connection.
-fn went(
+/// A `!go`: the unit is asked for its facts (`Probe`), and the command goes on when the character
+/// has them (`went`). A status other than `InWorld` cannot have taken the line, so it is a bug
+/// that ends the connection.
+fn probed(
+  session session: Session,
+  now now: Now,
+  written written: List(Effect(ConnectionEffect(Request))),
+  destination destination: dev_command.Destination,
+) -> exchange.Handled(Session) {
+  case session.status {
+    InWorld(..) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Fired(trigger: character_message.Went(
+          destination:,
+        )),
+      )
+      |> client_connection.prepended(effects: written)
+    Waiting(..) | NotPlaying ->
+      connection_state.end_for(
+        session:,
+        now:,
+        text: "!go was run while the player was not in the world",
+      )
+  }
+}
+
+/// A `!go` with the facts the unit read: the player placed at the destination when it is in
+/// their world, taken to the map of its world when it is in another (`crossed`), or one system
+/// line and nothing changed when the player is dead or the tables lack what the place needs. A
+/// status other than `InWorld` cannot have taken the line, so it is a bug that ends the
+/// connection.
+pub fn went(
   session session: Session,
   now now: Now,
   facts facts: Facts,
@@ -376,7 +404,7 @@ fn trimmed_fraction(fraction fraction: String) -> String {
 fn crossed(
   session session: Session,
   now now: Now,
-  entered entered: unit_port.Unit,
+  entered entered: unit_handle.Unit,
   facts facts: Facts,
   written written: List(Effect(ConnectionEffect(Request))),
   place place: start_place.Place,
@@ -390,7 +418,7 @@ fn crossed(
   connection_world.leaving_to(
     session:,
     now:,
-    entered: unit_port.without_landing(entered:),
+    entered:,
     place:,
     health: Some(facts.life.saved_health),
     told: Some("moved to " <> described(place:)),
@@ -398,9 +426,9 @@ fn crossed(
   )
 }
 
-/// The player placed at `place`, in their world: the current cast stopped as the
-/// client's 0x83c stops it, the placement's frames, one system line and then the
-/// objectives settled at the new place.
+/// The player placed at `place`, in their world: the unit stops the current cast as the client's
+/// 0x83c stops it and writes the placement's frames, then, once the unit has answered the probe
+/// that follows, one system line and the objectives settled at the new place (`Placed`).
 fn placed(
   session session: Session,
   now now: Now,
@@ -413,51 +441,31 @@ fn placed(
       level: step.LogInfo,
       text: "dev command !go: placed at " <> described(place:),
     )
-  let #(session, moved) = case connection_state.entered_of(session.status) {
-    Some(unit) ->
-      connection_character.written(handled: connection_character.unit_input(
-        session:,
-        now:,
-        input: unit_message.FromCharacter(message: unit_message.Place(
+  let moved = case connection_state.entered_of(session.status) {
+    Some(unit) -> [
+      unit_handle.tells(
+        unit:,
+        told: unit_message.FromCharacterTold(message: unit_message.Place(
           from: unit.character,
           place:,
         )),
-      ))
-    None -> #(session, [])
+        now:,
+      ),
+    ]
+    None -> []
   }
   let before = list.flatten([written, [logged], moved])
-  case settled(session:, now:) {
-    Error(ended) -> client_connection.prepended(handled: ended, effects: before)
-    Ok(#(session, settled)) ->
-      Continue(
-        session,
-        list.flatten([
-          before,
-          [line(session:, text: "moved to " <> described(place:))],
-          settled,
-        ]),
-      )
-  }
-}
-
-/// The session and what is written after what the player holds changed or a quest was taken:
-/// the character counts what that opens. `Error` is the connection's end when that changed the
-/// gear to one the unit cannot work out.
-fn settled(
-  session session: Session,
-  now now: Now,
-) -> Result(
-  #(Session, List(Effect(ConnectionEffect(Request)))),
-  exchange.Handled(Session),
-) {
   case connection_state.entered_of(session.status) {
-    None -> Ok(#(session, []))
+    None -> Continue(session, before)
     Some(_) ->
-      connection_character.written_or_ended(handled: connection_character.taken(
+      connection_character.taken(
         session:,
         now:,
-        message: character_message.Fired(trigger: character_message.HeldChange),
-      ))
+        message: character_message.Fired(trigger: character_message.Placed(
+          text: "moved to " <> described(place:),
+        )),
+      )
+      |> client_connection.prepended(effects: before)
   }
 }
 

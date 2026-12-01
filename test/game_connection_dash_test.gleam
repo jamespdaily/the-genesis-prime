@@ -229,8 +229,10 @@ pub fn two_dash_presses_empty_the_energy_and_a_third_is_dropped_with_the_true_va
 
 pub fn a_dash_press_by_a_dead_player_writes_the_true_energy_again_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(dead, _) = connection_support.killed(in_world().0)
+  // The unit id is read from a player of its own before the death: the unit that stands beside a
+  // state is the one the last step changed (`unit_driver`).
   let unit_id = in_world().1
+  let #(dead, _) = connection_support.killed(in_world().0)
   let #(_, taken) =
     connection_support.read(
       state: dead,

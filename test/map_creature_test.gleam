@@ -130,22 +130,20 @@ pub fn a_join_starts_exactly_the_spawns_within_1024_with_the_player_as_first_vie
     list.map(support.effects_of(taken), fn(effect) {
       case effect {
         step.Watch(..) -> "watch"
-        OwnEffect(step.Register(..)) -> "register"
         OwnEffect(Reply(..)) -> "reply"
         OwnEffect(StartCreature(..)) -> "start"
         OwnEffect(Send(..)) -> "send"
         OwnEffect(StartServiceTimer(..)) | OwnEffect(CancelServiceTimer(..)) ->
           "timer"
         OwnEffect(step.StartUnit(..))
-        | OwnEffect(step.Unregister(..))
         | step.Unwatch(..)
         | step.Log(..)
         | step.Stop -> "other"
       }
     })
-  assert list.take(labels, 3) == ["register", "watch", "reply"]
-    as "the Join registers the joiner, watches it, then answers"
-  assert list.drop(labels, 3) == ["start", "start", "start"]
+  assert list.take(labels, 2) == ["watch", "reply"]
+    as "the join watches the unit, then answers"
+  assert list.drop(labels, 2) == ["start", "start", "start"]
     as "then the starts"
   assert dormant(state:, spawn: 4) && dormant(state:, spawn: 5)
     as "a spawn beyond sight has no process and no state"

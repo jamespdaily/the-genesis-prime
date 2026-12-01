@@ -21,6 +21,7 @@ import character_support
 import driven_time
 import fixed_seed
 import game_client
+import game_wire_support
 import genesis_prime
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/connection/listener
@@ -140,6 +141,9 @@ fn play(
         recharge_ms: paralytic_surge_recharge_ms,
         settled: fn(unit_id) {
           character_support.marker_creature_settled(settings:, unit_id:)
+        },
+        reading: fn(game, have) {
+          game_wire_support.read_settled(time:, game:, have:)
         },
       ),
     )

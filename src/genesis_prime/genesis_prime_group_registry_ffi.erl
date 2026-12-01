@@ -6,7 +6,7 @@
 %% the Gleam shape its caller declares.
 -module(genesis_prime_group_registry_ffi).
 
--export([start_scope/1, join_once/3, leave/3, members/2, send_woken/2, woken_message/1]).
+-export([start_scope/1, join_once/3, leave/3, members/2, all_members/1, send_woken/2, woken_message/1]).
 
 %% Starts the scope as the calling supervisor's child, registered under the
 %% atom the Gleam side made for it; pg links the scope to the supervisor.
@@ -36,6 +36,10 @@ leave(Scope, Group, Pid) ->
 %% The members of the group on this node.
 members(Scope, Group) ->
     pg:get_local_members(Scope, Group).
+
+%% The processes that are a member of any group of the scope on this node, each once.
+all_members(Scope) ->
+    lists:usort([Pid || Group <- pg:which_groups(Scope), Pid <- pg:get_local_members(Scope, Group)]).
 
 %% The message as a shell's selector takes it, which turns it into a delivered
 %% input (genesis_prime/group_registry select_delivered).

@@ -40,7 +40,7 @@ import genesis_prime/step.{OwnEvent}
 import genesis_prime/store.{Character}
 import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/table/loader/store as store_tables
-import genesis_prime/unit/exchange.{type Message, ForUnit, SentByPeer}
+import genesis_prime/unit/exchange.{SentByPeer}
 import genesis_prime/world_map/registry.{type MapProcess}
 import gleam/erlang/process.{type Subject}
 import gleam/list
@@ -50,7 +50,7 @@ import place_support
 import planted_table.{Integer}
 import quest_support
 import spell_tables
-import world_support
+import world_support.{type Message, ForUnit, Marker}
 import world_watch_support.{type Watched}
 
 /// The aimed shortcut spell the presses name, a button of quest 9373, and the quest.
@@ -195,8 +195,7 @@ fn state_news(unit_id unit_id: Int) -> fn(Message) -> Result(StateNews, Nil) {
       )
         if from == unit_id
       -> Ok(Ended(number:))
-      ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-        Error(Nil)
+      ForUnit(..) | Marker -> Error(Nil)
     }
   }
 }

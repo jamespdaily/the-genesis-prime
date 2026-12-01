@@ -243,6 +243,31 @@ pub fn an_unstamped_input_of_a_recorded_kind_is_matched_in_order_from_any_shell_
   Nil
 }
 
+pub fn a_second_shells_watch_end_after_the_last_recorded_input_takes_the_time_of_that_input_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // The connection's end ends the watch its unit's shell holds on it, after
+  // the recording's last input: no line holds that input, and the time the
+  // connection had is the last it recorded. The connection's own shell has no
+  // such input.
+  let #(replay, _link) =
+    handed_out(folder:, steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), PeerClosed),
+      support.Closed(0, Client),
+    ])
+  assert took(replay:, shell: 0, input: Accepted) == Ok(support.now_at(1))
+  assert took(replay:, shell: 0, input: PeerClosed) == Ok(support.now_at(2))
+  assert took(replay:, shell: 1, input: wire_recording.WatchEnded)
+    == Ok(support.now_at(2))
+    as "the second shell's watch end has the time of the connection's last input"
+  assert took(replay:, shell: 0, input: wire_recording.WatchEnded)
+    == Error(replay_table.Unrecorded(line: 3))
+    as "the connection's own shell has no input after its last"
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
 pub fn a_payload_less_recorded_input_taken_by_a_second_shell_fails_as_ambiguous_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder

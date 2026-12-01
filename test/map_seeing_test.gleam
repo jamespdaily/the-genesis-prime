@@ -33,6 +33,7 @@ import gleam/int
 import gleam/list
 import gleam/set
 import gleam/string
+import join_support
 import map_player_support as player_support
 import map_spawn_support
 import map_support
@@ -69,7 +70,7 @@ fn join(
   place place: Place,
   elapsed_ms elapsed_ms: Int,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  map_spawn_support.feed(
+  map_spawn_support.step_with_start(
     state: state,
     at_ms: started_at_ms + elapsed_ms,
     event: OwnEvent(Asked(
@@ -80,6 +81,9 @@ fn join(
         place:,
         alive: True,
         hidden: set.new(),
+        start: join_support.start(),
+        ordinal: 1,
+        stamp: step.Now(monotonic_ms: 0, filetime: 0),
       ),
     )),
   )
@@ -348,8 +352,9 @@ pub fn a_leave_tells_each_player_who_saw_the_leaver_unwatched_and_none_gone_and_
   let #(state, _) =
     join(state: state, connection: 3, place: at(90_000.0), elapsed_ms: 30)
   let #(_, left) = leave(state: state, connection: 2, elapsed_ms: 40)
-  assert shape(left) == [#(1, "Player unseen 2"), #(1, "Unwatched by 2")]
-    as "the player who saw it is told its viewer 2 is gone and that unit 2 is unseen; the leaver and the player out of sight are sent nothing, and no Gone"
+  assert shape(left)
+    == [#(2, "Left"), #(1, "Player unseen 2"), #(1, "Unwatched by 2")]
+    as "the leaver's unit is told it was taken out; the player who saw it is told its viewer 2 is gone and that unit 2 is unseen; the player out of sight is sent nothing, and no Gone"
 }
 
 pub fn a_connection_ending_tells_each_player_who_saw_it_unwatched_and_gone_once_test() -> Nil {

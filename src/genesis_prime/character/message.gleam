@@ -24,6 +24,7 @@
 
 import genesis_prime/game/character_ask.{type Outcome}
 import genesis_prime/game/chat
+import genesis_prime/game/dev_command
 import genesis_prime/game/experience.{type Credited}
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/start_place.{type Place}
@@ -235,4 +236,11 @@ pub type Trigger {
   QuestFinished(quest_id: Int)
   /// What the player holds changed in a way a development command decides (`HeldChanged`).
   HeldChange
+  /// A development command's `!go` to `destination`: the character gives the host the facts the
+  /// unit read (`Goes`), which the command's checks read (genesis_prime/game/dev_command).
+  Went(destination: dev_command.Destination)
+  /// A development command's `!go` placed the player in its world: after the unit's placement
+  /// frames the character writes the one system line `text`, then counts what the new place
+  /// opens (`HeldChanged`).
+  Placed(text: String)
 }

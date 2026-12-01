@@ -148,6 +148,11 @@ pub type ResetDue {
   Reset(log: QuestLog, frame: Frame, after_ms: Int)
 }
 
+/// The log of a character that has no quest: no entry, and no reset told.
+pub fn empty() -> QuestLog {
+  QuestLog(entries: dict.new(), told_reset: 0)
+}
+
 /// The log of the saved rows, or the first quest the client would refuse. An active row's
 /// used objects (`store.ActiveQuest.used`) are the set `used` keeps.
 pub fn from_rows(

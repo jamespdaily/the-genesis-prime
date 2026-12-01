@@ -755,16 +755,21 @@ fn in_order_of_the_answers(frames frames: List(Frame)) -> List(Int) {
 }
 
 /// Messages and timers that arrive while the connection waits on an ask are taken after its
-/// answer, in the order they arrived, and the frames the asking frame's own read left are taken
-/// before them. The shell's selective receive gives this order (`step/asking` header), which is
-/// why the game connection holds nothing itself. Over the whole server, with the store's answer
-/// to a buy held by a lock on the character's credits row:
-/// - **The frames already read** (a second request for the vendor's window, read in one write
-///   with the buy) are answered right after the buy's own frames, before any kill.
-/// - **The messages** (two kills of the creature quest 1857 names, told by the map during the
-///   wait) are taken after the buy's answer in the order the map told them: the first achieves
-///   the quest, whose completion the connection asks the store for, so the second waits for
-///   that answer and is counted after it, into the experience the completion saves.
+/// answer, in the order they arrived. Over the whole server, with the store's answer to a buy
+/// held by a lock on the character's credits row, two kills of the creature quest 1857 names,
+/// told to the player's unit during the wait:
+/// - **The kills' own sequence holds**: the first kill achieves the quest, whose completion the
+///   connection asks the store for; the saved row holds the experience of all three gains, so the
+///   completion's save does not lose the second kill. The objective's progress (0x361) comes
+///   before the quest's states (0x35C): Achieved, then Completed.
+/// - **The buy's 0x111 comes before the second request's vendor window**: both are the
+///   connection's own answers to frames read in one write.
+/// - **No order between the buy's frames and the kills' frames is asserted**: the unit takes the
+///   kills while the connection waits on the store, so its frames can come before the buy's.
+///   The client needs none (part 0 of #1483, rows D and E: 0x1AC and the objective frames read
+///   no unit, and no row orders a vendor buy's 0x111 or the window against a kill's frames). Row C,
+///   the one order the client's result depends on, is a level rise's 0x938 before the
+///   objective frames; no 0x938 is written here, as the player stays at level 1.
 ///
 /// The timers' rows are at the shell, with the signalling rule, which fires a timer during an
 /// ask on the driven clock and cancels or restarts it at the answer
@@ -906,22 +911,19 @@ pub fn messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_
         list.count(frames, fn(frame) { frame.message_id == 0x01AC }) == 3
       },
     )
-  assert in_order_of_the_answers(frames: taken)
-    == [
-      // the buy's answer: the bought item is added (opcode.0x111)
-      0x0111,
-      // the second request, read with the buy, answered before any kill is taken
-      vendor_items.message_id,
-      // the first kill's experience, the objective and its Achieved
-      0x01AC,
-      0x0361,
-      0x035C,
-      // the completion's experience and Completed
-      0x01AC,
-      0x035C,
-      // the second kill's experience, after the completion's answer
-      0x01AC,
-    ]
+  let answers = in_order_of_the_answers(frames: taken)
+  let only = fn(ids: List(Int)) {
+    list.filter(answers, fn(id) { list.contains(ids, id) })
+  }
+  assert only([0x0111, vendor_items.message_id])
+    == [0x0111, vendor_items.message_id]
+    as "the buy's item is added once and the second request's window follows it: the connection's two answers to one read (no part 0 row orders them against a kill's frame)"
+  assert only([0x0361, 0x035C]) == [0x0361, 0x035C, 0x035C]
+    as "the objective's progress, then the quest's Achieved and its Completed: the character's own sequence (part 0 row E: the objective frames read no unit, so their place among the unit's frames is free)"
+  assert only([0x01AC]) == [0x01AC, 0x01AC, 0x01AC]
+    as "the three experience frames are each written once (part 0 row D: 0x1AC reads no unit)"
+  assert list.all(taken, fn(frame) { frame.message_id != 0x0938 })
+    as "no level rise: part 0 row C, the one order the client's result needs, does not apply"
   let gains =
     list.filter_map(taken, fn(frame) {
       case frame.message_id == 0x01AC {
@@ -930,8 +932,12 @@ pub fn messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_
         False -> Error(Nil)
       }
     })
-  assert list.map(gains, fn(gain) { gain.source_unit_id }) == [7, 0, 8]
-    as "the experience is the first kill's (unit 7), the quest's own (no unit) and the second kill's (unit 8), in that order"
+  assert list.sort(
+      list.map(gains, fn(gain) { gain.source_unit_id }),
+      int.compare,
+    )
+    == [0, 7, 8]
+    as "the experience is the quest's own (no unit), the first kill's (unit 7) and the second kill's (unit 8), each once; their order is free (part 0 row D)"
   let #(_, _) = game_client.camp_and_play(game:, have:, character_id: character)
   let assert Ok(saved) =
     pog.query(
@@ -947,7 +953,7 @@ pub fn messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_
     as "the saved character was read"
   assert saved.rows
     == [#(int.sum(list.map(gains, fn(gain) { gain.experience })), 3)]
-    as "the saved experience holds all three gains and the quest is saved Completed: the completion's save did not lose the second kill, which was counted after it"
+    as "the saved experience holds all three gains and the quest is saved Completed: the completion's save did not lose the second kill"
   game_client.close(game:)
   login_support.stop(started)
 }

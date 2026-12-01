@@ -15,7 +15,7 @@
 //// creature                 map                                        player's connection
 //// Relay(unit, life, to, payload) ─▶ spawn of (unit, life) runs?  no: dropped
 ////                                         `to` is a unit of this run?  no: dropped
-////                                         Relayed(Tell(payload)) to Unit(to) ─▶ ForUnit(to, ..)
+////                                         Relayed(Tell(payload)) to Unit(to) ─▶ the unit of `to`
 ////
 //// player's connection P    map                                        creature
 //// TellCreature(a, unit, life, inbound) ─▶ spawn of (unit, life) runs?  no: dropped

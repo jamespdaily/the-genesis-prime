@@ -20,5 +20,6 @@ pub fn settings() {
     registry: None,
     locate: fn(_address) { Error(Nil) },
     deliver: fn(_address, _request) { Error(Nil) },
+    stamped: fn(_message) { None },
   )
 }

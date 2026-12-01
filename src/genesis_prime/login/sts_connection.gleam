@@ -204,13 +204,14 @@ pub fn step(
           []
         })
       {
-        Connect(connection:, peer:, seed:) -> #(
+        Connect(connection:, peer:, seed:, ordinal:) -> #(
           Connected(Session(
             settings:,
             link: client_connection.link(
               connection:,
               peer:,
               seed:,
+              ordinal:,
               bucket: settings.rate,
               now: input.now,
             ),

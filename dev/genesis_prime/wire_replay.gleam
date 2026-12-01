@@ -37,7 +37,13 @@
 ////
 //// What is compared is the byte stream the server writes, not how the socket
 //// cut it into writes, so a replay gives the same result when the server cuts
-//// its writes differently. The client's bytes are sent as the recording holds
+//// its writes differently. A write line that holds whole frames is compared as
+//// two sequences, each in order: the bare network frames (ping, pong, close
+//// notice) and the other frames. The client reads a bare frame before it
+//// passes any message on and the cipher advances only on the enveloped frames,
+//// so where a pong stands among the game frames is not compared; a missing,
+//// extra or wrong bare frame, and any change in the order of the other frames,
+//// fail. The client's bytes are sent as the recording holds
 //// them, one send for each read line, each only after the shell has taken the
 //// input before it. Each recorded read reaches the rule as one input: the
 //// script gives the shell the byte count of the next recorded read, and the
@@ -61,6 +67,7 @@
 //// stops answering (genesis_prime/wire_replay/table) fails as `TableLost`.
 
 import genesis_prime/connection/frame
+import genesis_prime/connection/network_message
 import genesis_prime/connection/script.{
   type Clock, type Elapsed, type Players, type Scheduler, type Script,
   type Scripts, Issued, Script,
@@ -242,7 +249,9 @@ pub type Action {
   Fire(connection: String, line: Int, timer: Int)
   /// Closes the replay client's socket, as the recorded client did.
   CloseClientSocket(connection: String, line: Int)
-  /// Waits for the server to write the bytes of a write line and compares them.
+  /// Waits for the server to write the bytes of a write line and compares them:
+  /// as a stream, or, when the bytes are whole frames, as the bare frames in
+  /// order and the other frames in order.
   Expect(connection: String, line: Int, bytes: BitArray)
   /// Waits for the end of the connection, which the closing line says `by`
   /// ended: a client's close has been sent, so only the shell's own end is
@@ -932,15 +941,31 @@ pub fn play(
 
 /// What the replay client holds while it plays: a socket for each connection it
 /// has made, the bytes the server wrote that no `Expect` has taken yet (which a
-/// later `Expect` takes, wherever the socket cut them), and how many bytes of
-/// each stream the `Expect`s have taken.
+/// later `Expect` takes, wherever the socket cut them), how many bytes of
+/// each stream the `Expect`s have taken or cut into frames, and the frames cut
+/// that no `Expect` has matched yet.
 type Client {
   Client(
     sockets: Dict(String, mug.Socket),
     buffers: Dict(String, BitArray),
     written: Dict(String, Int),
+    unmatched: Dict(String, Unmatched),
   )
 }
+
+/// A frame the server wrote, with the offset of its first byte in the stream.
+type Written {
+  Written(offset: Int, bytes: BitArray)
+}
+
+/// The frames of a connection that no `Expect` has matched, in the order they
+/// were written: the bare network frames (ping, pong, close notice) and all
+/// the others.
+type Unmatched {
+  Unmatched(bare: List(Written), other: List(Written))
+}
+
+const nothing_unmatched = Unmatched(bare: [], other: [])
 
 /// The replay client as `play` runs it, given the steps to take: the plan, or
 /// the plan a test has changed. Every socket it made is closed when it ends.
@@ -951,7 +976,12 @@ pub fn play_actions(
   actions actions: List(Action),
 ) -> Result(Nil, Failure) {
   let client =
-    Client(sockets: dict.new(), buffers: dict.new(), written: dict.new())
+    Client(
+      sockets: dict.new(),
+      buffers: dict.new(),
+      written: dict.new(),
+      unmatched: dict.new(),
+    )
   let #(result, client) =
     run_actions(session:, replay:, ports:, actions:, client:)
   dict.each(client.sockets, fn(_name, socket) {
@@ -1092,14 +1122,26 @@ fn act(
       Ok(client)
     }
     Expect(connection:, line:, bytes:) ->
-      expect(
-        replay:,
-        client:,
-        connection:,
-        line:,
-        expected: bytes,
-        deadline_ms: runtime.monotonic_ms() + replay.wait_ms,
-      )
+      case frames_of(bytes:, offset: 0) {
+        Ok(frames) ->
+          expect_frames(
+            replay:,
+            client:,
+            connection:,
+            line:,
+            wanted: bytes_of(frames),
+            deadline_ms: runtime.monotonic_ms() + replay.wait_ms,
+          )
+        Error(Nil) ->
+          expect(
+            replay:,
+            client:,
+            connection:,
+            line:,
+            expected: bytes,
+            deadline_ms: runtime.monotonic_ms() + replay.wait_ms,
+          )
+      }
     AwaitEnd(connection:, line:, by:) ->
       await_end(session:, replay:, client:, connection:, line:, by:)
   }
@@ -1180,6 +1222,11 @@ fn connect(
                 sockets: dict.insert(client.sockets, connection, socket),
                 buffers: dict.insert(client.buffers, connection, <<>>),
                 written: dict.insert(client.written, connection, 0),
+                unmatched: dict.insert(
+                  client.unmatched,
+                  connection,
+                  nothing_unmatched,
+                ),
               ))
             Error(replay_table.NotInTime) ->
               Error(NotConnected(
@@ -1281,6 +1328,287 @@ fn expect(
   }
 }
 
+/// The first whole frame of `bytes` and the bytes after it, `None` when its end
+/// has not arrived, or the error of a header the client's reader refuses.
+fn split_frame(
+  bytes: BitArray,
+) -> Result(Option(#(BitArray, BitArray)), frame.FrameError) {
+  use taken <- result.try(frame.take(bytes))
+  case taken, bytes {
+    Some(_), <<length:32-little, _:bits>> ->
+      case bytes {
+        <<whole:bytes-size(length), rest:bytes>> -> Ok(Some(#(whole, rest)))
+        _ -> Ok(None)
+      }
+    Some(_), _ | None, _ -> Ok(None)
+  }
+}
+
+/// The frames of `bytes`, each with the offset of its first byte, or `Error(Nil)`
+/// when the bytes are not whole frames and nothing else.
+fn frames_of(
+  bytes bytes: BitArray,
+  offset offset: Int,
+) -> Result(List(Written), Nil) {
+  case split_frame(bytes) {
+    Ok(Some(#(whole, rest))) ->
+      result.map(
+        frames_of(bytes: rest, offset: offset + bit_array.byte_size(whole)),
+        fn(others) { [Written(offset:, bytes: whole), ..others] },
+      )
+    Ok(None) if bytes == <<>> -> Ok([])
+    Ok(None) | Error(_) -> Error(Nil)
+  }
+}
+
+/// Whether a frame is one of the network layer's own (ping, pong, close
+/// notice), which travels bare.
+fn is_bare(bytes: BitArray) -> Bool {
+  case bytes {
+    <<_:32, message_id:16-little, _:bits>> ->
+      list.contains(network_message.taken_message_ids(), message_id)
+    _ -> False
+  }
+}
+
+/// Waits for the server to write the frames of a write line, and compares them
+/// with what it wrote as two sequences, each in order: the bare network frames
+/// and all the others. A bare frame stands among the other frames at no place
+/// the client reads (its network layer answers it before it passes a message
+/// on, and the cipher advances only on the enveloped frames), so a pong
+/// written before or after a game frame is the recorded stream. A frame that
+/// differs from the next wanted of its sequence ends the wait at once, and
+/// frames of the next write line that arrive with these stay for it.
+fn expect_frames(
+  replay replay: Replay,
+  client client: Client,
+  connection connection: String,
+  line line: Int,
+  wanted wanted: List(BitArray),
+  deadline_ms deadline_ms: Int,
+) -> Result(Client, Failure) {
+  let #(want_bare, want_other) = list.partition(wanted, is_bare)
+  settle_frames(
+    replay:,
+    client:,
+    connection:,
+    line:,
+    want_bare:,
+    want_other:,
+    deadline_ms:,
+  )
+}
+
+fn settle_frames(
+  replay replay: Replay,
+  client client: Client,
+  connection connection: String,
+  line line: Int,
+  want_bare want_bare: List(BitArray),
+  want_other want_other: List(BitArray),
+  deadline_ms deadline_ms: Int,
+) -> Result(Client, Failure) {
+  let first_wanted = list.first(list.append(want_other, want_bare))
+  use client <- result.try(cut_frames(
+    client:,
+    connection:,
+    line:,
+    first_wanted:,
+  ))
+  let unmatched =
+    result.unwrap(dict.get(client.unmatched, connection), nothing_unmatched)
+  use #(want_bare, bare) <- result.try(
+    match_sequence(wanted: want_bare, written: unmatched.bare)
+    |> result.map_error(Differs(connection:, line:, difference: _)),
+  )
+  use #(want_other, other) <- result.try(
+    match_sequence(wanted: want_other, written: unmatched.other)
+    |> result.map_error(Differs(connection:, line:, difference: _)),
+  )
+  let client =
+    Client(
+      ..client,
+      unmatched: dict.insert(
+        client.unmatched,
+        connection,
+        Unmatched(bare:, other:),
+      ),
+    )
+  case want_bare, want_other {
+    [], [] -> Ok(client)
+    _, _ ->
+      case
+        mug.receive(
+          socket_of(client, connection),
+          timeout_milliseconds: int.max(deadline_ms - runtime.monotonic_ms(), 0),
+        )
+      {
+        Ok(more) -> {
+          let buffer = result.unwrap(dict.get(client.buffers, connection), <<>>)
+          settle_frames(
+            replay:,
+            client: Client(
+              ..client,
+              buffers: dict.insert(client.buffers, connection, <<
+                buffer:bits,
+                more:bits,
+              >>),
+            ),
+            connection:,
+            line:,
+            want_bare:,
+            want_other:,
+            deadline_ms:,
+          )
+        }
+        Error(mug.Timeout) ->
+          Error(ended_or(
+            replay:,
+            client:,
+            connection:,
+            line:,
+            otherwise: Silent(
+              connection:,
+              line:,
+              expected: decode(bytes: result.unwrap(first_wanted, <<>>)),
+            ),
+          ))
+        Error(error) ->
+          Error(ended(
+            replay:,
+            connection:,
+            line:,
+            reason: mug.describe_error(error),
+          ))
+      }
+  }
+}
+
+/// Compares the bytes recorded with the bytes written as `Expect` does when both
+/// are whole frames: the bare network frames as one sequence and the other
+/// frames as another, each in order, so where a bare frame stands among the
+/// others is not compared. It says where the streams first differ: a frame
+/// that differs, a frame the written bytes lack (the written side is
+/// `Undecoded(<<>>)` at the offset where the written bytes end) and a frame the
+/// recorded bytes lack. Bytes that are not whole frames are compared as
+/// streams (`compare`).
+pub fn compare_frames(
+  recorded recorded: BitArray,
+  written written: BitArray,
+) -> Result(Nil, Difference) {
+  case
+    frames_of(bytes: recorded, offset: 0),
+    frames_of(bytes: written, offset: 0)
+  {
+    Ok(recorded_frames), Ok(written_frames) -> {
+      let #(recorded_bare, recorded_other) =
+        list.partition(recorded_frames, fn(found) { is_bare(found.bytes) })
+      let #(written_bare, written_other) =
+        list.partition(written_frames, fn(found) { is_bare(found.bytes) })
+      use #(wanted_other, held_other) <- result.try(match_sequence(
+        wanted: bytes_of(recorded_other),
+        written: written_other,
+      ))
+      use #(wanted_bare, held_bare) <- result.try(match_sequence(
+        wanted: bytes_of(recorded_bare),
+        written: written_bare,
+      ))
+      case
+        list.append(wanted_other, wanted_bare),
+        list.append(held_other, held_bare)
+      {
+        [], [] -> Ok(Nil)
+        [missing, ..], _ ->
+          Error(Difference(
+            offset: bit_array.byte_size(written),
+            recorded: decode(bytes: missing),
+            written: Undecoded(<<>>),
+          ))
+        [], [extra, ..] ->
+          Error(Difference(
+            offset: extra.offset,
+            recorded: Undecoded(<<>>),
+            written: decode(bytes: extra.bytes),
+          ))
+      }
+    }
+    Error(Nil), _ | _, Error(Nil) -> compare(recorded:, written:)
+  }
+}
+
+fn bytes_of(frames: List(Written)) -> List(BitArray) {
+  list.map(frames, fn(found) { found.bytes })
+}
+
+/// Matches the frames wanted of one sequence against the frames written of it,
+/// in order, and returns what is still wanted and what is still unmatched; the
+/// first frame that differs fails, with the offset in the written stream.
+fn match_sequence(
+  wanted wanted: List(BitArray),
+  written written: List(Written),
+) -> Result(#(List(BitArray), List(Written)), Difference) {
+  case wanted, written {
+    [next, ..wanted], [have, ..written] ->
+      case compare(recorded: next, written: have.bytes) {
+        Ok(Nil) -> match_sequence(wanted:, written:)
+        Error(difference) ->
+          Error(
+            Difference(..difference, offset: have.offset + difference.offset),
+          )
+      }
+    _, _ -> Ok(#(wanted, written))
+  }
+}
+
+/// Moves the whole frames the connection's buffer holds into its unmatched
+/// frames, each by its kind; a frame whose end has not arrived stays in the
+/// buffer. Bytes the client's frame reader would refuse fail as a difference
+/// from the next frame wanted.
+fn cut_frames(
+  client client: Client,
+  connection connection: String,
+  line line: Int,
+  first_wanted first_wanted: Result(BitArray, Nil),
+) -> Result(Client, Failure) {
+  let buffer = result.unwrap(dict.get(client.buffers, connection), <<>>)
+  case split_frame(buffer) {
+    Ok(None) -> Ok(client)
+    Ok(Some(#(bytes, rest))) -> {
+      let size = bit_array.byte_size(bytes)
+      let offset = result.unwrap(dict.get(client.written, connection), 0)
+      let unmatched =
+        result.unwrap(dict.get(client.unmatched, connection), nothing_unmatched)
+      let cut = Written(offset:, bytes:)
+      let unmatched = case is_bare(bytes) {
+        True -> Unmatched(..unmatched, bare: list.append(unmatched.bare, [cut]))
+        False ->
+          Unmatched(..unmatched, other: list.append(unmatched.other, [cut]))
+      }
+      cut_frames(
+        client: Client(
+          ..client,
+          buffers: dict.insert(client.buffers, connection, rest),
+          written: dict.insert(client.written, connection, offset + size),
+          unmatched: dict.insert(client.unmatched, connection, unmatched),
+        ),
+        connection:,
+        line:,
+        first_wanted:,
+      )
+    }
+    Error(_) ->
+      Error(Differs(
+        connection:,
+        line:,
+        difference: Difference(
+          offset: result.unwrap(dict.get(client.written, connection), 0),
+          recorded: decode(bytes: result.unwrap(first_wanted, <<>>)),
+          written: Undecoded(buffer),
+        ),
+      ))
+  }
+}
+
 /// Waits for the end of the connection: a close of the client's is awaited in
 /// the shell, which must have taken every input, the close among them, and then
 /// ended; a close of the server's is awaited on the socket, and no byte may come
@@ -1299,7 +1627,17 @@ fn await_end(
       candidate.name == connection
     })
     as "the plan names a connection of the session"
-  let leftover = result.unwrap(dict.get(client.buffers, connection), <<>>)
+  let unmatched =
+    result.unwrap(dict.get(client.unmatched, connection), nothing_unmatched)
+  let leftover =
+    list.sort(list.append(unmatched.other, unmatched.bare), fn(a, b) {
+      int.compare(a.offset, b.offset)
+    })
+    |> list.first
+    |> result.map(fn(first) { first.bytes })
+    |> result.lazy_unwrap(fn() {
+      result.unwrap(dict.get(client.buffers, connection), <<>>)
+    })
   use Nil <- result.try(case leftover {
     <<>> -> Ok(Nil)
     _ -> Error(Unexpected(connection:, line:, written: decode(bytes: leftover)))

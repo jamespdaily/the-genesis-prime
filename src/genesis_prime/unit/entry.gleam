@@ -9,13 +9,16 @@
 //// character ─ UnitStart ─▶ start ─▶ unit in Entering (state whole, nothing written)
 //// character ─ Begin(from, block) ─▶ begin ─▶ Write 0xAD, 0x262, 0x19B, the block,
 ////                                           0x636 (or the ghost's frames), the life's outs,
-////                                           0xF1, 0x61, then the writes held while Entering
+////                                           0xF1, 0x61; the writes held while Entering are
+////                                           `held`, which the shell sends after the burst
 //// ```
 ////
 //// - **The order** is the client's (0x1403b5ad0, 0x14057a630, 0x1403c74d0; the header of
 ////   genesis_prime/game/world_entry): 0xAD first, 0x262 before 0x19B, the block after 0x19B,
-////   0x636, 0xF1 and 0x61 after the block. The held writes follow 0x61: the client has a player
-////   only after the burst. The standing spells (the innate's passive and the worn items' equip
+////   0x636, 0xF1 and 0x61 after the block. The held writes follow the burst and the character's
+////   frames of the entry (the chat burst), as they did when the map's news reached a player
+////   inline: the client has a player only after the burst, and whether the map's notice or `Begin`
+////   came first at the unit changes no order. The standing spells (the innate's passive and the worn items' equip
 ////   spells, which the client never casts) start right after `begin`, in the same step, by the
 ////   cast rule's `standing_changed`, and before any frame of the character's.
 //// - **A `Begin` is taken once, from the attached character, while `Entering`**; one that
@@ -23,9 +26,8 @@
 ////   `Begin`, is dropped with a debug log and writes nothing. A unit that is left before `Begin`
 ////   writes no burst.
 //// - **While `Entering` the unit holds its writes** (`holding`): an input changes its state as
-////   when entered, and what it writes goes after the burst. While the unit is part of the
-////   connection's process its start and `Begin` are one step and nothing arrives between them;
-////   the unit's own process will take inputs in that window.
+////   when entered, and what it writes goes after the burst. The unit's process takes inputs
+////   between its start and `Begin`.
 //// - **The character's other frames of the entry** (the chat burst, the system line, a
 ////   released barrier's frames) are the character's: the link writes them after the unit's
 ////   first frames.
@@ -186,7 +188,7 @@ pub fn start(
 
 /// The burst, written by the unit that is `Entering` for `from`, its attached character:
 /// 0xAD and the place, 0x262 and 0x19B, `block` as it is, the player's control, the life's
-/// outs, 0xF1 and 0x61, then the held writes. The unit is
+/// outs, 0xF1 and 0x61, and not the held writes (`held`). The unit is
 /// `Entered` after it. Any other stage, or a `from` that is not the attached character, is a
 /// debug log and no change.
 pub fn begin(
@@ -197,7 +199,7 @@ pub fn begin(
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   case state.stage {
-    Entering(held:, life: life_effects) if from == state.character -> {
+    Entering(life: life_effects, ..) if from == state.character -> {
       let entered = unit_state.State(..state, stage: Entered)
       let burst =
         list.flatten([
@@ -222,13 +224,22 @@ pub fn begin(
             out.Write(movement_interval_frame()),
             out.Write(entered_world_frame()),
           ],
-          list.map(held, fn(frame) { out.Write(frame) }),
         ])
       #(entered, burst)
     }
     Entering(..) | Entered | Ended | Stopped -> #(state, [
       out.Log(level: LogDebug, text: dropped(state:, from:)),
     ])
+  }
+}
+
+/// The writes the unit holds while it is `Entering`, oldest first: the frames the shell sends
+/// after the burst (and the character's frames of the entry) once `begin` has been taken. A unit
+/// in any other stage holds none.
+pub fn held(state state: unit_state.State) -> List(Frame) {
+  case state.stage {
+    Entering(held:, ..) -> held
+    Entered | Ended | Stopped -> []
   }
 }
 

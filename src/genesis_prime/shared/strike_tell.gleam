@@ -18,7 +18,7 @@
 ////   hit rule on the player's health and shield, rolls from the player's seed
 ////   Tell(Map(..), TellCreature(a, unit, life, StrikeAnswered(Answered(key, outcome)))) ─▶ the creature's round
 ////   SentByFoe(Released(unit))              ◀─ the creature took the player off its threat list
-////   (each SentByFoe is sent to the player's Unit and taken as ForUnit(a, SentByFoe(..)))
+////   (each SentByFoe is sent to the player's Unit(a) and taken by that unit)
 ////
 //// caster's connection C                                     healed player's connection T
 ////   Tell(map, TellLanding(C, T, HealStrike(PlayerStrike(key, C, outgoing, heals))))

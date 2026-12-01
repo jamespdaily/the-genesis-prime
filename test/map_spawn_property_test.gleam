@@ -29,6 +29,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import join_support
 import map_spawn_support
 import map_support
 import owned_test
@@ -149,9 +150,7 @@ fn settle(
           ),
           retired,
         )
-        OwnEffect(step.Register(..))
-        | OwnEffect(step.StartUnit(..))
-        | OwnEffect(step.Unregister(..))
+        OwnEffect(step.StartUnit(..))
         | OwnEffect(StartCreature(..))
         | OwnEffect(Send(..))
         | OwnEffect(Reply(..))
@@ -180,7 +179,11 @@ fn feed(
   fire_sweeps fire_sweeps: Bool,
 ) -> Play {
   let #(state, taken) =
-    map.step(play.state, support.input_at_ms(ms: play.now_ms, event:))
+    map_spawn_support.step_with_start(
+      state: play.state,
+      at_ms: play.now_ms,
+      event:,
+    )
   settle(play: Play(..play, state:), taken:, connection:, fire_sweeps:)
 }
 
@@ -241,6 +244,9 @@ fn apply(play play: Play, op op: Op, fire_sweeps fire_sweeps: Bool) -> Play {
                 place: map_spawn_support.at(x_of(stop)),
                 alive: True,
                 hidden: set.new(),
+                start: join_support.start(),
+                ordinal: 1,
+                stamp: step.Now(monotonic_ms: 0, filetime: 0),
               ),
             )),
             connection:,

@@ -14,9 +14,8 @@ import genesis_prime/step.{
   type ConnectionStep, type Effect, type Event, type Input, type LogLevel,
   type LogLine, type QuietServiceStep, type Step, type WatchId,
   CancelServiceTimer, CancelTimer, Connection, ConnectionId, Effects,
-  EffectsThenAsk, Input, Log, Now, OwnEffect, Peer, Register, Reply, Send,
-  StartCreature, StartServiceTimer, StartTimer, Stop, Unit, Unregister, Unwatch,
-  Watch, Write,
+  EffectsThenAsk, Input, Log, Now, OwnEffect, Peer, Reply, Send, StartCreature,
+  StartServiceTimer, StartTimer, Stop, Unit, Unwatch, Watch, Write,
 }
 import genesis_prime/store.{type Account, Account, AccountId}
 import genesis_prime/world_map/unit_address
@@ -159,6 +158,17 @@ pub fn effects_of(step: Step(request, own)) -> List(Effect(own)) {
   }
 }
 
+/// The effects of a step that are not log lines: what the step writes, asks, tells, watches or
+/// ends. A step that only logs has none.
+pub fn effects_but_logs(step: Step(request, own)) -> List(Effect(own)) {
+  list.filter(effects_of(step), fn(effect) {
+    case effect {
+      Log(..) -> False
+      OwnEffect(..) | Watch(..) | Unwatch(..) | Stop -> True
+    }
+  })
+}
+
 /// The timers the step starts, in order.
 pub fn timers_started(step: ConnectionStep(request)) -> List(step.TimerId) {
   list.filter_map(effects_of(step), fn(effect) {
@@ -208,8 +218,6 @@ pub fn service_timers(
         Ok(#(timer, Some(after_ms)))
       OwnEffect(CancelServiceTimer(timer:)) -> Ok(#(timer, None))
       OwnEffect(Send(..))
-      | OwnEffect(Register(..))
-      | OwnEffect(Unregister(..))
       | OwnEffect(Reply(..))
       | OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))
@@ -270,8 +278,6 @@ pub fn replies(
     case effect {
       OwnEffect(Reply(caller:, answer:)) -> Ok(#(caller, answer))
       OwnEffect(Send(..))
-      | OwnEffect(Register(..))
-      | OwnEffect(Unregister(..))
       | OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))
       | OwnEffect(StartServiceTimer(..))
@@ -294,8 +300,6 @@ pub fn sends(step: QuietServiceStep(outgoing)) -> List(#(Int, outgoing)) {
       OwnEffect(Send(to: Unit(address:), message:)) ->
         Ok(#(unit_address.rank(address:), message))
       OwnEffect(Send(..))
-      | OwnEffect(Register(..))
-      | OwnEffect(Unregister(..))
       | OwnEffect(Reply(..))
       | OwnEffect(StartCreature(..))
       | OwnEffect(step.StartUnit(..))

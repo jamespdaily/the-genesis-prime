@@ -39,9 +39,10 @@ import genesis_prime/shared/creature_unit
 import genesis_prime/shared/strike_tell
 import genesis_prime/step.{
   type ConnectionEvent, type Event, type ServiceEvent, Connection, ConnectionId,
-  Creature, OwnEffect, OwnEvent, Send, Told, Woken,
+  Creature, OwnEffect, OwnEvent, Send, Told,
 }
 import genesis_prime/unit/exchange.{type Answer, type Message}
+import genesis_prime/unit/state as unit_state
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/map
 import genesis_prime/world_map/spawn_id.{SpawnId}
@@ -56,6 +57,7 @@ import map_spawn_support
 import map_support
 import order_explorer
 import spawn_support
+import unit_driver
 
 /// The processes of the scene, each a receiver of mail.
 pub type Receiver {
@@ -98,7 +100,9 @@ pub type Taken =
 /// creature and the creature the map started after it (`next_creature`, with its life), what is in flight, the monotonic time the
 /// next delivery is taken at, the deliveries so far in order, the frames the viewer wrote
 /// in order and the first news the map relayed to the viewer that its relation did not
-/// allow (`early`).
+/// allow (`early`). The viewer's unit is beside its connection state (`unit_driver`), which
+/// keeps it under the state's value: two scenes that reach one connection state with different
+/// units must keep their own, so the scene holds the unit and plants it before each step.
 pub type Scene {
   Scene(
     map: map.State,
@@ -107,6 +111,7 @@ pub type Scene {
     next_creature: Option(creature.State),
     next_life: Option(Int),
     viewer: game_connection.State,
+    viewer_unit: Option(unit_state.State),
     mail: List(Mail),
     clocks: order_explorer.Clocks(Receiver),
     taken: List(Taken),
@@ -155,6 +160,7 @@ pub fn scene(
       next_creature: None,
       next_life: None,
       viewer:,
+      viewer_unit: unit_driver.unit_of(state: viewer),
       mail: [],
       clocks: order_explorer.clocks(start_ms: 10_000),
       taken: [],
@@ -323,7 +329,11 @@ pub fn deliver(scene scene: Scene, mail mail: Mail) -> Scene {
   case mail.input {
     ToMap(event:) -> {
       let #(state, taken) =
-        map.step(scene.map, support.input_at_ms(ms: now_ms, event:))
+        map_spawn_support.step_with_start(
+          state: scene.map,
+          at_ms: now_ms,
+          event:,
+        )
       let scene =
         Scene(..scene, map: state, early: case scene.early {
           Some(_) -> scene.early
@@ -420,11 +430,16 @@ pub fn deliver(scene scene: Scene, mail mail: Mail) -> Scene {
         None -> panic as "no creature was started to take mail"
       }
     ToViewer(event:) -> {
-      let #(state, taken) =
-        game_connection_support.feed(state: scene.viewer, event:)
+      let planted = case scene.viewer_unit {
+        Some(unit) ->
+          unit_driver.with_unit(state: scene.viewer, change: fn(_) { unit })
+        None -> scene.viewer
+      }
+      let #(state, taken) = game_connection_support.feed(state: planted, event:)
       Scene(
         ..scene,
         viewer: state,
+        viewer_unit: unit_driver.unit_of(state:),
         frames: list.append(
           scene.frames,
           game_connection_support.heard(taken, game_connection_support.keyed()),
@@ -517,12 +532,15 @@ pub fn mail_of_the_map_for(
         // The viewer is connection 1: its unit is the one ranked 1.
         case unit_address.rank(address:) == 1 {
           True ->
-            case server.map_message(to: step.Unit(address), outgoing: message) {
+            case server.stay_sent(outgoing: message) {
               Ok(sent) ->
                 Ok(order_explorer.Mail(
                   to: ViewerProcess,
                   from: FromMap,
-                  input: ToViewer(OwnEvent(Woken(sent))),
+                  input: ToViewer(game_connection_support.for_unit(
+                    address:,
+                    sent:,
+                  )),
                   name: "map " <> map_outgoing_name(message),
                 ))
               Error(Nil) -> Error(Nil)
@@ -690,6 +708,8 @@ fn map_outgoing_name(message: map_message.Outgoing) -> String {
     | map_message.Summoned(..)
     | map_message.NotSummoned(..)
     | map_message.Left
+    | map_message.StartsUnit(..)
+    | map_message.UnitFailedToStart(..)
     | map_message.Seen(..)
     | map_message.Unseen(..)
     | map_message.Retire

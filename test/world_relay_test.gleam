@@ -19,10 +19,8 @@ import genesis_prime/map/message as map_message
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell.{type Answered, Landed, Refused}
 import genesis_prime/shared/unit_news.{PeerNews}
-import genesis_prime/step.{Woken}
-import genesis_prime/unit/exchange.{
-  type Message, ForUnit, SentByKill, SentByPeer, SentByTarget,
-}
+import genesis_prime/step
+import genesis_prime/unit/exchange.{SentByKill, SentByPeer, SentByTarget}
 import genesis_prime/world_map/creature
 import gleam/list
 import gleam/result
@@ -30,7 +28,7 @@ import legal_order_support
 import owned_test
 import send_gate
 import spawn_support
-import world_support.{type World}
+import world_support.{type Message, type World, ForUnit, Marker}
 import world_watch_support
 
 /// A world of one Battle Beast at x 0 on a driven clock, its maps' sends to connections
@@ -74,8 +72,7 @@ fn heard_kind(message: Message) -> Result(String, Nil) {
       Ok("health")
     ForUnit(sent: SentByPeer(PeerNews(news: unit_news.Died, ..)), ..) ->
       Ok("death")
-    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-      Error(Nil)
+    ForUnit(..) | Marker -> Error(Nil)
   }
 }
 
@@ -83,8 +80,7 @@ fn heard_kind(message: Message) -> Result(String, Nil) {
 fn answered_of(message: Message) -> Result(Answered, Nil) {
   case message {
     ForUnit(sent: SentByTarget(answered:), ..) -> Ok(answered)
-    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-      Error(Nil)
+    ForUnit(..) | Marker -> Error(Nil)
   }
 }
 
@@ -140,7 +136,7 @@ pub fn a_viewer_writes_the_creatures_snapshot_and_then_its_news_in_the_order_the
         let #(state, taken) =
           game_connection_support.feed(
             state:,
-            event: step.OwnEvent(Woken(message)),
+            event: game_connection_support.event_of_the_stand_in(message:),
           )
         #(
           state,

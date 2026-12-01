@@ -21,13 +21,11 @@ import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_static.{type UnitCreateStatic}
 import genesis_prime/shared/static_object.{CreatedWithChecklist}
 import genesis_prime/step.{
-  type QuietServiceStep, Asked, CallerId, ConnectionId, OwnEffect, OwnEvent,
-  Reply, Send, Started,
+  type QuietServiceStep, OwnEffect, OwnEvent, Reply, Send, Started,
 }
 import genesis_prime/world_map/map.{type State}
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/list
-import gleam/set
 import map_spawn_support as spawns
 import map_support
 import owned_test
@@ -97,6 +95,8 @@ fn object_notices(
       | map_message.Joined(..)
       | map_message.NotJoined(..)
       | map_message.Left
+      | map_message.StartsUnit(..)
+      | map_message.UnitFailedToStart(..)
       | map_message.Summoned(..)
       | map_message.NotSummoned(..)
       | map_message.Seen(..)
@@ -126,12 +126,10 @@ fn kinds_of(taken: QuietServiceStep(map_message.Outgoing)) -> List(String) {
         message: map_message.Noticed(notice: map_message.ObjectsSeen(..)),
         ..,
       )) -> "ObjectsSeen"
-      OwnEffect(step.Register(..)) -> "Register"
       OwnEffect(step.StartCreature(..)) -> "StartCreature"
       step.Watch(..) -> "Watch"
       OwnEffect(Reply(..))
       | OwnEffect(step.StartUnit(..))
-      | OwnEffect(step.Unregister(..))
       | OwnEffect(Send(..))
       | OwnEffect(step.StartServiceTimer(..))
       | OwnEffect(step.CancelServiceTimer(..))
@@ -147,9 +145,8 @@ pub fn a_join_in_sight_of_objects_answers_joined_then_tells_each_object_in_spawn
   // Objects 101 and 102 at 0 and 1024 are in sight of x 0; 103 at 1024.5 is not.
   let state = started(creatures: [500.0], objects: [1024.0, 0.0, 1024.5])
   let #(_, taken) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
-  assert kinds_of(taken)
-    == ["Register", "Watch", "Joined", "ObjectsSeen", "StartCreature"]
-    as "Joined after the registration and the watch, then one notice of the objects, then the creature's start"
+  assert kinds_of(taken) == ["Watch", "Joined", "ObjectsSeen", "StartCreature"]
+    as "Joined after the unit's watch, then one notice of the objects, then the creature's start"
   let assert [Seen(connection: 1, units:)] = object_notices(taken)
     as "one notice of objects, to the joiner"
   assert list.map(units, fn(unit) { unit.creature_id }) == [73_416, 73_416]
@@ -218,6 +215,8 @@ pub fn objects_creatures_and_players_share_one_id_space_test() -> Nil {
           | map_message.Summoned(..)
           | map_message.NotSummoned(..)
           | map_message.Left
+          | map_message.StartsUnit(..)
+          | map_message.UnitFailedToStart(..)
           | map_message.Noticed(..)
           | map_message.Seen(..)
           | map_message.Unseen(..)
@@ -279,21 +278,7 @@ pub fn a_leave_sends_nothing_about_objects_and_a_join_again_sees_them_under_the_
   let #(state, left) = spawns.leave(state:, at_ms: 7000, connection: 1)
   assert object_notices(left) == []
     as "the client leaves the world, and with it every unit: nothing is sent"
-  let #(_, again) =
-    spawns.feed(
-      state:,
-      at_ms: 8000,
-      event: OwnEvent(Asked(
-        caller: CallerId(1),
-        message: map_message.Join(
-          joiner: ConnectionId(1),
-          character: map_support.character(101),
-          place: spawns.at(0.0),
-          alive: True,
-          hidden: set.new(),
-        ),
-      )),
-    )
+  let #(_, again) = spawns.join(state:, at_ms: 8000, connection: 1, x: 0.0)
   let assert [Seen(1, units_again)] = object_notices(again)
     as "the join again sees the objects"
   assert ids(units_again) == ids(units)

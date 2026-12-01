@@ -143,9 +143,9 @@ fn joined_among_watchers(
   let assert AskGame(AskMap(message:, ..)) = support.ask_request(joining)
     as "the player's first join is asked of the map"
   let #(map_state, joined) =
-    map.step(
-      support.map_with_four_players(),
-      rule_support.input(
+    support.map_started(
+      state: support.map_with_four_players(),
+      input: rule_support.input(
         OwnEvent(step.Asked(caller: step.CallerId(1), message:)),
       ),
     )

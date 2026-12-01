@@ -16,7 +16,6 @@
 import character_support
 import connection_rule_support as support
 import game_client
-import game_connection_dev_command_support as dev_support
 import game_connection_support
 import genesis_prime/account_session.{Claimed}
 import genesis_prime/connection/exchange.{
@@ -50,7 +49,7 @@ import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{
   CancelTimer, ConnectionId, EndedBeforeAnswer, LogError, LogInfo, LogWarning,
-  Map, NoAnswerInTime, NotRunning, OwnEffect, OwnEvent, Sessions, StartTimer,
+  NoAnswerInTime, NotRunning, OwnEffect, OwnEvent, Sessions, StartTimer,
   StoppedWaiting, TimerFired, TimerId, Unwatch, Watch, WatchEnded, WatchId,
 }
 import genesis_prime/store.{
@@ -59,10 +58,11 @@ import genesis_prime/store.{
   LoadCharacter, NotTheAccounts, Select, Unavailable, UnsetItem, World,
 }
 import genesis_prime/table/id.{Item2Id}
-import genesis_prime/unit/exchange.{type Request, AskMap, FromMap}
+import genesis_prime/unit/exchange.{AskMap, FromMap}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import join_support
 import owned_test
 import world_entry_support
 
@@ -109,7 +109,9 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
         ),
       ),
     )
-  assert game_connection_support.ask_request(taken)
+  assert game_connection_support.without_start(
+      game_connection_support.ask_request(taken),
+    )
     == AskGame(AskMap(
       game_connection_support.camp_map(),
       Join(
@@ -118,6 +120,9 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
         game_connection_support.entry_place(),
         True,
         set.new(),
+        join_support.start(),
+        1,
+        join_support.stamp(),
       ),
     ))
     as "the saved world of the character, its one open instance, the connection's id, the character and the place the client is told"
@@ -155,82 +160,15 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     })
   assert after_the_burst
     == [
-      Watch(
-        WatchId(2),
-        Map(
-          game_connection_support.camp_map(),
-          game_connection_support.incarnation,
-        ),
-      ),
+      Watch(WatchId(2), step.Unit(game_connection_support.own_address())),
       OwnEffect(step.JoinGroup(step.CharacterNamed("ab cd"))),
       OwnEffect(step.JoinGroup(game_connection_support.zone_group(4961))),
       OwnEffect(StartTimer(TimerId(2), 60_000)),
       OwnEffect(StartTimer(TimerId(10), 48_800_000)),
     ]
-    as "the connection watches the run of the map that holds its player before the unit's start tells the map anything, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry"
+    as "the connection watches the unit of its player before it tells the unit to begin, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry"
   assert support.asked(taken) == None
   assert !support.stops(taken)
-}
-
-/// The entry kinds that put a player with a standing spell into a map: the play entry, a map
-/// change (a `!go` into World 870) and the Holocrypt's rejoin. Each is the step that took the
-/// map's answer to the join.
-fn entry_steps() -> List(#(String, step.ConnectionStep(Request))) {
-  let #(state, leaving) =
-    dev_support.said(
-      state: dev_support.in_world_22(saved_health: Some(1)),
-      text: "!go 870 1227 -7700 -941 -659",
-    )
-  let #(state, joining) = dev_support.left_the_map(state:, leaving:)
-  [
-    #("play entry", game_connection_support.entered().1),
-    #("map change", dev_support.joined_world_870(state:, joining:).1),
-    #("Holocrypt rejoin", game_connection_support.at_the_holocrypt().1),
-  ]
-}
-
-pub fn the_standing_spells_news_at_entry_reaches_an_open_watch_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each(entry_steps(), fn(entry) {
-    let #(kind, taken) = entry
-    let effects = support.effects_of(taken)
-    let tells =
-      list.filter(
-        list.index_map(effects, fn(effect, at) { #(at, effect) }),
-        fn(indexed) {
-          case indexed.1 {
-            OwnEffect(step.Tell(
-              request: connection_exchange.AskGame(exchange.TellBroadcast(
-                news: unit_news.PeerNews(news:, ..),
-                ..,
-              )),
-              ..,
-            )) -> is_a_cast_news(news:)
-            _ -> False
-          }
-        },
-      )
-    let watches =
-      list.filter(
-        list.index_map(effects, fn(effect, at) { #(at, effect) }),
-        fn(indexed) {
-          case indexed.1 {
-            Watch(_, step.Map(..)) -> True
-            _ -> False
-          }
-        },
-      )
-    assert tells != []
-      as { kind <> ": the entry's standing spell tells the map a cast's news" }
-    let assert [#(watched_at, _)] = watches
-      as { kind <> ": the entry opens one map watch" }
-    let assert [#(first_tell_at, _), ..] = tells
-    assert watched_at < first_tell_at
-      as {
-        kind
-        <> ": the map watch opens before the first tell to the map, or the shell drops the tell (no open watch holds a process at its address)"
-      }
-  })
 }
 
 /// Whether the news is one of a cast's life: its start, go, misses, ticks, stack, targets
@@ -317,7 +255,9 @@ pub fn a_load_with_an_unset_item_asks_the_store_to_fill_it_before_the_map_is_ask
         FromStore(ForWorld(ChargesFilled(answer: ItemsSaved))),
       ),
     )
-  assert game_connection_support.ask_request(taken)
+  assert game_connection_support.without_start(
+      game_connection_support.ask_request(taken),
+    )
     == AskGame(AskMap(
       game_connection_support.camp_map(),
       Join(
@@ -326,6 +266,9 @@ pub fn a_load_with_an_unset_item_asks_the_store_to_fill_it_before_the_map_is_ask
         game_connection_support.entry_place(),
         True,
         set.new(),
+        join_support.start(),
+        1,
+        join_support.stamp(),
       ),
     ))
     as "the stored fills take the play to the map's join, with the same character and place"

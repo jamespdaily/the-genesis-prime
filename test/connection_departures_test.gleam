@@ -36,12 +36,12 @@ pub fn a_departure_due_after_the_stay_ended_moves_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let camped = connection_support.camp_from(after_the_yes())
   let #(_, fired) = departures_support.timer_fires(state: camped)
-  assert support.effects_of(fired) == []
-    as "a connection back in character select has no stay to leave: the due timer does nothing"
+  assert support.effects_but_logs(fired) == []
+    as "a connection back in character select has no stay to leave: the due timer does nothing (the unit of the stay it left, which has ended, drops the timer with a debug line: genesis_prime/unit/take, the ended unit's rule)"
   assert support.asked(fired) == None as "and asks no map"
   let #(dead, _) = connection_support.killed(after_the_yes())
   let #(_, fired_dead) = departures_support.timer_fires(state: dead)
-  assert support.effects_of(fired_dead) == []
+  assert support.effects_but_logs(fired_dead) == []
     as "a dead player is not moved: the due timer does nothing"
   assert support.asked(fired_dead) == None as "and asks no map"
   let #(_, fired_unbidden) =

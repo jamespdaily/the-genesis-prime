@@ -20,7 +20,6 @@ import genesis_prime/character/message as character_message
 import genesis_prime/game/connection/casting as connection_casting
 import genesis_prime/game/connection/leave as connection_leave
 import genesis_prime/game/connection/projector as connection_projector
-import genesis_prime/game/connection/unit_port
 import genesis_prime/game/copies
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
@@ -44,6 +43,7 @@ import genesis_prime/store
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/stage
@@ -65,8 +65,8 @@ import world_entry_support
 
 fn from_character(
   message message: unit_message.CharacterMessage,
-) -> unit_message.Input {
-  unit_message.FromCharacter(message:)
+) -> unit_input.Input {
+  unit_input.FromCharacter(message:)
 }
 
 /// A unit holding a creature in its picture.
@@ -231,7 +231,7 @@ pub fn a_kill_credit_while_entering_reads_the_loaded_quest_view_and_the_login_do
     let #(_, outs) =
       unit_take_support.take(
         state: unit,
-        input: unit_message.Sent(
+        input: unit_input.Sent(
           address: unit.address,
           sent: exchange.SentByKill(credit:),
         ),
@@ -375,7 +375,7 @@ pub fn a_departure_held_by_the_character_is_kept_whole_and_resent_unchanged_afte
   let fired = fn(state) {
     unit_take_support.take(
       state:,
-      input: unit_message.TimerFired(timer: unit_message.DeparturesTimer),
+      input: unit_input.TimerFired(timer: unit_input.DeparturesTimer),
     )
   }
   let sends = fn(state: unit_state.State, move) {
@@ -432,8 +432,7 @@ pub fn a_departure_held_by_the_character_is_kept_whole_and_resent_unchanged_afte
   let #(_, outs) = fired(kept)
   assert outs == [sends(alive, command)] as "the second is the one sent"
   // A unit that ended keeps nothing and starts no timer.
-  let #(ended, _) =
-    unit_take_support.take(state: alive, input: unit_message.Left)
+  let #(ended, _) = unit_take_support.take(state: alive, input: unit_input.Left)
   let #(after, outs) = held(ended, landing)
   assert after.held_move == None as "an ended unit drops the move"
   assert list.all(outs, fn(each) {
@@ -495,7 +494,7 @@ pub fn a_leave_after_a_left_or_a_left_after_a_leave_runs_the_cleanup_once_test()
     as "the hurt unit has a timer to cancel, so the cleanup is seen"
   let leave =
     from_character(unit_message.Leave(from: unit_take_support.the_character()))
-  let left = unit_message.Left
+  let left = unit_input.Left
   let report_now =
     from_character(unit_message.ReportNow(
       from: unit_take_support.the_character(),
@@ -590,9 +589,9 @@ fn is_report(out out: Out) -> Bool {
 pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_it_has_begun_test() -> Nil {
   use <- owned_test.run(20_000)
   let ends = [
-    #("Left", unit_message.Left),
-    #("MapEnded", unit_message.MapEnded),
-    #("CharacterEnded", unit_message.CharacterEnded),
+    #("Left", unit_input.Left),
+    #("MapEnded", unit_input.MapEnded),
+    #("CharacterEnded", unit_input.CharacterEnded),
   ]
   list.each(ends, fn(row) {
     let #(name, input) = row
@@ -697,7 +696,7 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
     assert list.count(outs, is_terminal) == 1 as name
     assert stopped.stage == stage.Stopped as name
     let #(_, later) =
-      unit_take_support.take(state: stopped, input: unit_message.Left)
+      unit_take_support.take(state: stopped, input: unit_input.Left)
     assert list.count(later, is_terminal) == 0 as name
     // Before it has begun the unit sends no terminal message: its failure is logged.
     let #(_, silent) =
@@ -706,53 +705,10 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
   })
 }
 
-pub fn a_unit_that_stops_with_no_last_message_is_lost_to_the_host_test() -> Nil {
-  use <- owned_test.run(20_000)
-  // The host's port takes the end of a unit that sent no last message (an unbegun unit that
-  // fails) as the unit's loss, as it will take the end of the unit's watch.
-  let failing =
-    unit_message.Intended(
-      intent: intent_unit.Camping(camp: intent_unit.CampOver(
-        finished: CampFinished,
-      )),
-    )
-  let take = fn(unit) {
-    unit_port.take(
-      state: unit,
-      rules: unit_take_support.the_rules(),
-      now: world_entry_support.now(),
-      input: failing,
-    )
-  }
-  let unit = unit_take_support.entering()
-  let #(stopped, outs) = take(unit)
-  assert list.last(outs)
-    == Ok(out.ToCharacter(character_message.UnitLost(from: unit.address)))
-    as "an unbegun unit that fails is lost to the host"
-  assert stopped.stage == stage.Stopped
-  let #(_, outs) = take(unit_take_support.entered())
-  assert list.count(outs, fn(each) {
-      case each {
-        out.ToCharacter(character_message.UnitLost(..)) -> True
-        out.ToCharacter(..)
-        | out.Write(..)
-        | out.TellMap(..)
-        | out.TellMove(..)
-        | out.StartTimer(..)
-        | out.CancelTimer(..)
-        | out.Log(..)
-        | out.End(..) -> False
-      }
-    })
-    == 0
-    as "a begun unit that fails sends its failure and is not lost"
-  Nil
-}
-
 fn from_character_intent(
   intent intent: intent_unit.Intent,
-) -> unit_message.Input {
-  unit_message.Intended(intent:)
+) -> unit_input.Input {
+  unit_input.Intended(intent:)
 }
 
 pub fn the_units_terminal_message_gives_the_counters_the_next_stay_goes_on_from_test() -> Nil {
@@ -782,7 +738,7 @@ pub fn the_units_terminal_message_gives_the_counters_the_next_stay_goes_on_from_
         ),
       )
     let #(_, outs) =
-      unit_take_support.take(state: left_behind, input: unit_message.Left)
+      unit_take_support.take(state: left_behind, input: unit_input.Left)
     let assert Ok(out.ToCharacter(character_message.UnitEnded(carried:, ..))) =
       list.last(outs)
       as reason
@@ -904,8 +860,7 @@ pub fn a_placement_the_character_asks_stops_the_cast_and_places_the_unit_test() 
       | out.End(..) -> False
     }
   })
-  let #(ended, _) =
-    unit_take_support.take(state: unit, input: unit_message.Left)
+  let #(ended, _) = unit_take_support.take(state: unit, input: unit_input.Left)
   let #(after, outs) =
     unit_take_support.take(
       state: ended,
@@ -1012,6 +967,8 @@ fn joining_with(
       report_seq: 0,
       unrelayed_logged: set.new(),
       seed: <<1, 2, 3>>,
+      ordinal: 1,
+      stamp: world_entry_support.now(),
     ),
   )
 }

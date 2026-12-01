@@ -7,43 +7,69 @@ import genesis_prime/connection/exchange.{
   AskGame, AskHandOff, AskSessions, AskStore,
 } as _
 import genesis_prime/map/message as map_message
-import genesis_prime/step.{type Address}
+import genesis_prime/step.{type Address, type Now}
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun, Change,
-  Event, ForUnit, SentByChat, SentByMove, Strike, TellBroadcast, TellChat,
-  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
-  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellVisibilityChanged,
+  Event, SentByChat, Strike, TellBroadcast, TellChat, TellCreature, TellLanding,
+  TellLifeChanged, TellMove, TellMoved, TellReady, TellReleased, TellSay,
+  TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
 }
+import genesis_prime/unit/mail.{type Mail}
 
 /// The message a connection takes a `Tell` effect's request as, told to the address `to`,
-/// or `Error(Nil)` for a request that is no tell to a connection: an ask, a tell to a map,
-/// or a move told to anything but the viewer's `Unit`.
+/// or `Error(Nil)` for a request that is no tell to a connection: an ask, a tell to a map, a
+/// tell to the player's own unit (`told_to_a_unit`), or a move, which a unit tells a viewer's unit
+/// itself.
 pub fn told_to_a_connection(
-  to to: Address,
+  to _to: Address,
   request request: Request,
 ) -> Result(Message, Nil) {
-  case request, to {
-    AskGame(TellMove(move:)), step.Unit(address:) ->
-      Ok(ForUnit(address:, sent: SentByMove(move:)))
-    AskGame(TellMove(..)), _ -> Error(Nil)
-    AskGame(TellChat(tell:)), _ -> Ok(SentByChat(tell:))
-    AskGame(TellMoved(..)), _
-    | AskGame(TellReady(..)), _
-    | AskGame(TellStealthChanged(..)), _
-    | AskGame(TellLifeChanged(..)), _
-    | AskGame(TellVisibilityChanged(..)), _
-    | AskGame(TellReleased(..)), _
-    | AskGame(TellCreature(..)), _
-    | AskGame(TellBroadcast(..)), _
-    | AskGame(TellSnapshot(..)), _
-    | AskGame(TellLanding(..)), _
-    | AskGame(TellSay(..)), _
-    | AskStore(..), _
-    | AskHandOff(..), _
-    | AskSessions(..), _
-    | AskGame(AskMap(..)), _
-    | AskGame(AskMapRun(..)), _
-    -> Error(Nil)
+  case request {
+    AskGame(TellChat(tell:)) -> Ok(SentByChat(tell:))
+    AskGame(TellMove(..))
+    | AskGame(TellMoved(..))
+    | AskGame(TellReady(..))
+    | AskGame(TellStealthChanged(..))
+    | AskGame(TellLifeChanged(..))
+    | AskGame(TellVisibilityChanged(..))
+    | AskGame(TellReleased(..))
+    | AskGame(TellCreature(..))
+    | AskGame(TellBroadcast(..))
+    | AskGame(TellSnapshot(..))
+    | AskGame(TellLanding(..))
+    | AskGame(TellSay(..))
+    | AskGame(TellUnit(..))
+    | AskStore(..)
+    | AskHandOff(..)
+    | AskSessions(..)
+    | AskGame(AskMap(..))
+    | AskGame(AskMapRun(..)) -> Error(Nil)
+  }
+}
+
+/// The mail a connection's `Tell` of the request to its own player's unit is, with the time of
+/// the input that made it, or `Error(Nil)` for any other request.
+pub fn told_to_a_unit(request request: Request) -> Result(#(Mail, Now), Nil) {
+  case request {
+    AskGame(TellUnit(told:, stamp:, ..)) -> Ok(#(mail.FromHost(told:), stamp))
+    AskGame(TellChat(..))
+    | AskGame(TellMove(..))
+    | AskGame(TellMoved(..))
+    | AskGame(TellReady(..))
+    | AskGame(TellStealthChanged(..))
+    | AskGame(TellLifeChanged(..))
+    | AskGame(TellVisibilityChanged(..))
+    | AskGame(TellReleased(..))
+    | AskGame(TellCreature(..))
+    | AskGame(TellBroadcast(..))
+    | AskGame(TellSnapshot(..))
+    | AskGame(TellLanding(..))
+    | AskGame(TellSay(..))
+    | AskStore(..)
+    | AskHandOff(..)
+    | AskSessions(..)
+    | AskGame(AskMap(..))
+    | AskGame(AskMapRun(..)) -> Error(Nil)
   }
 }
 

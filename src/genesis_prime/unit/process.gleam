@@ -20,14 +20,17 @@
 ////
 //// - **Order**: a step's outs go in the order the step made them, so `[Write f1, ToCharacter m,
 ////   Write f2]` is `Wrote([f1])`, `ToCharacter(m)`, `Wrote([f2])` and the character's reply to
-////   `m` is written after f1 and before f2 (`unit_host.carried` is the nested form).
+////   `m` is written after f1 and before f2.
 //// - **The first run of writes of a `Begin` is `Entered`**, never a `Wrote`: the link drops a
 ////   `Wrote` until it holds the unit, so the client would get no 0xAD (the link's `Entered` arm,
 ////   genesis_prime/game/link). The standing spells that follow in the same step are in the run.
+//// - **The held writes follow the burst**: what the unit took and wrote while `Entering` (the
+////   map's news of the others) is one `Wrote` right after the `Entered`, so the link writes it
+////   after the character's frames of the entry, whichever of the news and the `Begin` came first.
 //// - **The after leaves** run after each input of a unit that has not stopped, whatever its
 ////   stage: the casts whose persistence stopped holding end, each creature is told what the
 ////   casts hold on it, the sight is rechecked (`take` `settled`), in that order. A unit still
-////   `Entering` holds the writes they make for its burst.
+////   `Entering` holds the writes they make for after its burst.
 //// - **A unit's last message is the last thing it sends**: the taker's terminal message
 ////   (`UnitEnded`, `MapEnded`, `UnitFailed`) is followed by `Stop`, once, and only by a unit that
 ////   has begun. A unit that has not begun stops silent, and its host takes the end of its watch
@@ -51,6 +54,8 @@ import genesis_prime/step.{
   OwnEvent, Send, Stop,
 }
 import genesis_prime/unit/entry
+import genesis_prime/unit/exchange
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
@@ -143,13 +148,13 @@ pub fn step(
       timer_fired(state:, now:, timer:)
     step.WatchEnded(watch:) ->
       case watch == map_watch, watch == character_watch {
-        True, _ -> taking(state:, now:, input: unit_message.MapEnded)
-        False, True -> taking(state:, now:, input: unit_message.CharacterEnded)
+        True, _ -> taking(state:, now:, input: unit_input.MapEnded)
+        False, True -> taking(state:, now:, input: unit_input.CharacterEnded)
         False, False ->
           panic as "a unit watches only its map and its character: a watch that ended is neither"
       }
     step.Stopping(..) -> {
-      let #(next, effects) = taking(state:, now:, input: unit_message.MapEnded)
+      let #(next, effects) = taking(state:, now:, input: unit_input.MapEnded)
       #(next, stopped(effects:))
     }
     OwnEvent(step.Asked(..))
@@ -198,7 +203,7 @@ fn timer_fired(
     False, _ ->
       case unit_timer.of(timer:) {
         Ok(family) ->
-          taking(state:, now:, input: unit_message.TimerFired(timer: family))
+          taking(state:, now:, input: unit_input.TimerFired(timer: family))
         Error(Nil) ->
           failing(
             state:,
@@ -216,7 +221,7 @@ fn failing(
 ) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
   let #(unit, outs) =
     take.failed(after: state.unit, outs: [out.End(text:, notice: None)])
-  carried(state:, now:, unit:, outs:)
+  carried(state:, now:, unit:, held: [], outs:)
 }
 
 /// One input through the taker, then the after leaves of a unit that has not stopped (a unit
@@ -224,9 +229,10 @@ fn failing(
 fn taking(
   state state: State,
   now now: Now,
-  input input: unit_message.Input,
+  input input: unit_input.Input,
 ) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
   let rules = state.settings.rules
+  let held = entry.held(state: state.unit)
   let #(unit, outs) = take.take(state: state.unit, rules:, now:, input:)
   let #(unit, settled) = case unit.stage {
     Entering(..) | Entered | stage.Ended -> {
@@ -235,16 +241,18 @@ fn taking(
     }
     stage.Stopped -> #(unit, [])
   }
-  carried(state:, now:, unit:, outs: list.append(outs, settled))
+  carried(state:, now:, unit:, held:, outs: list.append(outs, settled))
 }
 
 /// The state with the unit after a step, and the step's outs as effects: the step that left
 /// `Entering` sends its first run as `Entered` and cancels the entry deadline, and a unit that
-/// stopped ends the process after its last message.
+/// stopped ends the process after its last message. `held` is what the unit held before the
+/// step: the step that left `Entering` sends it after the burst.
 fn carried(
   state state: State,
   now now: Now,
   unit unit: unit_state.State,
+  held held: List(frame.Frame),
   outs outs: List(Out),
 ) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
   let burst = case state.unit.stage, unit.stage {
@@ -258,7 +266,14 @@ fn carried(
     -> False
   }
   let effects =
-    effects_of(unit:, link: state.settings.link, stamp: now, burst:, outs:)
+    effects_of(
+      unit:,
+      link: state.settings.link,
+      stamp: now,
+      burst:,
+      held:,
+      outs:,
+    )
   let effects = case burst {
     True -> [
       OwnEffect(step.CancelServiceTimer(timer: entry_deadline_timer)),
@@ -287,21 +302,67 @@ fn stopped(
 pub fn input_of(
   mail mail: Mail,
   address address: UnitAddress,
-) -> unit_message.Input {
+) -> unit_input.Input {
   case mail {
-    mail.LinkSent(message:) -> unit_message.FromLink(message:)
-    mail.ClientIntended(intent:) -> unit_message.Intended(intent:)
-    mail.CharacterSent(message:) -> unit_message.FromCharacter(message:)
-    mail.StaySent(sent:) -> unit_message.Sent(address:, sent:)
-    mail.TakenOut -> unit_message.Left
+    mail.FromHost(told: unit_message.FromLinkTold(message:)) ->
+      unit_input.FromLink(message:)
+    mail.FromHost(told: unit_message.IntentTold(intent:)) ->
+      unit_input.Intended(intent:)
+    mail.FromHost(told: unit_message.FromCharacterTold(message:)) ->
+      unit_input.FromCharacter(message:)
+    mail.StaySent(sent:) -> unit_input.Sent(address:, sent:)
+    mail.TakenOut -> unit_input.Left
   }
 }
 
 /// The effects of the outs of one step of the unit, in order: a run of writes is one message to
 /// the link, `Entered` when `burst` (the step is the one that left `Entering`) and it is the
-/// step's first run, `Wrote` otherwise; `stamp` is the step's `Now`. A `TellMap` that is no tell
-/// of the map is an error line and nothing is sent.
+/// step's first run, `Wrote` otherwise; `stamp` is the step's `Now`. The `held` frames of a
+/// burst step are one `Wrote` right after the burst's run, so the link writes them after the
+/// character's frames of the entry. A `TellMap` that is no tell of the map is an error line and
+/// nothing is sent.
 pub fn effects_of(
+  unit unit: unit_state.State,
+  link link: ConnectionId,
+  stamp stamp: Now,
+  burst burst: Bool,
+  held held: List(frame.Frame),
+  outs outs: List(Out),
+) -> List(Effect(step.ServiceEffect(Outgoing))) {
+  case burst {
+    True -> {
+      // The burst is one message: every frame the step writes, ahead of the step's other
+      // effects, so the link writes what the character held right after the whole burst.
+      let #(writes, others) =
+        list.partition(outs, fn(each) {
+          case each {
+            out.Write(..) -> True
+            out.ToCharacter(..)
+            | out.TellMap(..)
+            | out.TellMove(..)
+            | out.StartTimer(..)
+            | out.CancelTimer(..)
+            | out.Log(..)
+            | out.End(..) -> False
+          }
+        })
+      list.flatten([
+        in_runs(unit:, link:, stamp:, burst:, outs: writes),
+        in_runs(
+          unit:,
+          link:,
+          stamp:,
+          burst: False,
+          outs: list.map(held, fn(frame) { out.Write(frame:) }),
+        ),
+        in_runs(unit:, link:, stamp:, burst: False, outs: others),
+      ])
+    }
+    False -> in_runs(unit:, link:, stamp:, burst:, outs:)
+  }
+}
+
+fn in_runs(
   unit unit: unit_state.State,
   link link: ConnectionId,
   stamp stamp: Now,
@@ -353,8 +414,8 @@ fn flushed(
     [_, ..] -> {
       let frames = list.reverse(pending.run)
       let mail = case pending.burst {
-        True -> mail.Entered(from: unit.address, frames:)
-        False -> mail.Wrote(from: unit.address, frames:)
+        True -> exchange.Entered(from: unit.address, frames:)
+        False -> exchange.Wrote(from: unit.address, frames:)
       }
       #(Pending(burst: False, run: []), [
         OwnEffect(Send(
@@ -378,7 +439,7 @@ fn effect_of(
     out.ToCharacter(message:) -> [
       OwnEffect(Send(
         to: step.Connection(connection: link),
-        message: mail.ToCharacter(stamp:, message:),
+        message: mail.ToCharacter(stamp:, from: unit.address, message:),
       )),
     ]
     out.TellMap(request:) ->

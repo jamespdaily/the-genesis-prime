@@ -64,7 +64,7 @@ fn fire(
   timer timer: step.TimerId,
   at ms: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  game_connection.step(
+  game_connection_support.step(
     state,
     support.input_at_ms(ms:, event: OwnEvent(TimerFired(timer))),
   )
@@ -76,7 +76,7 @@ fn read(
   body body: BitArray,
   at ms: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  game_connection.step(
+  game_connection_support.step(
     state,
     support.input_at_ms(
       ms:,
@@ -336,7 +336,7 @@ fn claimed_at(
   at ms: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let assert Some(ask) = support.asked(taken) as "the step ends in the claim"
-  game_connection.step(
+  game_connection_support.step(
     state,
     support.input_at_ms(
       ms:,
@@ -359,7 +359,7 @@ pub fn the_deadline_timer_is_cancelled_while_the_connection_waits_to_claim_and_s
   // again is its own status, in which a deadline firing is a bug, so the timer is
   // cancelled and the shell drops a firing already waiting (`step.CancelTimer`).
   let #(waiting, taken) =
-    game_connection.step(
+    game_connection_support.step(
       entered,
       support.input_at_ms(ms: 5000, event: WatchEnded(WatchId(1))),
     )

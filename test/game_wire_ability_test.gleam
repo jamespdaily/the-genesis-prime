@@ -10,8 +10,8 @@ import game_client
 import game_wire_support.{
   a_medic_of_a_level_at_the_marker_ring, destroyed_units,
   kills_the_target_at_slot_0, location_4_items, new_player_at_level,
-  on_rows_without_paralytic_surges_recharge, refusals, ring_slot, send_play,
-  targets_in, the_target_at_slot_0, world_with_the_markers_creatures,
+  on_rows_without_paralytic_surges_recharge, read_settled, refusals, ring_slot,
+  send_play, targets_in, the_target_at_slot_0, world_with_the_markers_creatures,
 }
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/message/ability_tier.{AbilityTier}
@@ -120,7 +120,7 @@ pub fn a_medic_that_levels_from_3_to_4_holds_fissure_castable_and_a_relog_at_4_h
       creature_at.2,
     ))
   game_client.face(game:, yaw: facing_the_creature, clock: 210)
-  let #(_, have) = game_client.read_until_pong(game:, have:, number: 8)
+  let #(_, have) = read_settled(time:, game:, have:)
   // The last Paralytic Surge lingers 2700 ms (`fight_bot.paralytic_surge_lingers_ms`) and holds
   // the press of any other ability inside the 500 ms queue window (`cast_press.verdict`), so the
   // clock moves past that lingering first.
@@ -131,10 +131,11 @@ pub fn a_medic_that_levels_from_3_to_4_holds_fissure_castable_and_a_relog_at_4_h
     bag_index: 4,
     target: other.unit_id,
   )
-  // The connection writes the confirm and the child's start before its pong, so a press that is
-  // held or refused ends this wait at the assertions below; the first go comes from the cast's
-  // timer, which a confirmed press has armed.
-  let #(first_go, have) = game_client.read_until_pong(game:, have:, number: 10)
+  // The unit writes the confirm and the child's start through the link, which the connection's
+  // pong does not wait for, so the settled read holds them; a press that is held or refused
+  // ends this wait at the assertions below; the first go comes from the cast's timer, which a
+  // confirmed press has armed.
+  let #(first_go, have) = read_settled(time:, game:, have:)
   assert refusals(frames: first_go) == []
     as "opcode.0x7fc: Fissure is planned, so the press is not refused"
   let assert Ok(confirmed_frame) =

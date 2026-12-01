@@ -49,6 +49,7 @@ import genesis_prime/message/spell_go
 import genesis_prime/message/spell_started
 import genesis_prime/message/spell_targets_removed
 import genesis_prime/server
+import genesis_prime/shared/move_stamp
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{
   type ConnectionEvent, type Event, type ServiceEvent, type TimerId, CallerId,
@@ -58,6 +59,7 @@ import genesis_prime/store.{type Character, Character}
 import genesis_prime/table/id.{ClassId}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/exchange.{type Answer, type Message}
+import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/world_map/map
 import genesis_prime/world_map/unit_address
@@ -71,6 +73,7 @@ import legal_order_support
 import map_spawn_support
 import map_support
 import order_explorer
+import unit_driver
 
 /// The processes of the scene, each a receiver of mail.
 pub type Receiver {
@@ -109,12 +112,16 @@ pub type Taken =
 /// monotonic clock of each process, the deliveries so far in order, the
 /// frames each connection wrote in order, the cast timers each connection started that
 /// are still to fire, each with the connection, the monotonic time it is due and the timer,
-/// and the ask of the map each connection waits for the answer to.
+/// and the ask of the map each connection waits for the answer to. A connection's unit stands
+/// beside its state in `unit_driver`, which keeps it under the state's value, so two scenes that
+/// reach one state with different units would share one: the scene holds each unit (`units`) and
+/// plants it before each step of its connection.
 pub type Scene {
   Scene(
     tables: table_store.Tables,
     map: map.State,
     connections: Dict(Int, game_connection.State),
+    units: Dict(Int, unit_state.State),
     mail: List(Mail),
     clocks: order_explorer.Clocks(Receiver),
     taken: List(Taken),
@@ -133,6 +140,7 @@ pub fn new(tables tables: table_store.Tables) -> Scene {
       run: connection_support.incarnation,
     ),
     connections: dict.new(),
+    units: dict.new(),
     mail: [],
     clocks: order_explorer.clocks(start_ms: 10_000),
     taken: [],
@@ -176,8 +184,13 @@ pub fn enter(
   place place: Place,
 ) -> Scene {
   let in_select = case dict.get(scene.connections, connection) {
-    Ok(held) -> connection_support.camp_from(held)
+    Ok(_) -> connection_support.camp_from(connection_state(scene:, connection:))
     Error(Nil) -> {
+      // The scene's units are made from the scene's tables, as its connections are accepted
+      // with them (`connection_support.accepted` does this for the tests' own).
+      unit_driver.use_rules(
+        rules: state.unit_rules_of(settings: settings(scene:)),
+      )
       let accepted =
         connection_support.feed(
           state: game_connection.new(settings(scene:)),
@@ -203,12 +216,10 @@ pub fn enter(
     _ -> panic as "the connection's step ends in an ask of the map"
   }
   let #(map_state, joined) =
-    map.step(
-      scene.map,
-      support.input_at_ms(
-        ms: order_explorer.now_ms(clocks: scene.clocks, receiver: MapProcess),
-        event: OwnEvent(step.Asked(caller: CallerId(connection), message:)),
-      ),
+    map_spawn_support.step_with_start(
+      state: scene.map,
+      at_ms: order_explorer.now_ms(clocks: scene.clocks, receiver: MapProcess),
+      event: OwnEvent(step.Asked(caller: CallerId(connection), message:)),
     )
   let assert [#(_, outgoing)] = support.replies(joined)
     as "the map answers the join once, to its caller"
@@ -230,6 +241,7 @@ pub fn enter(
     ..scene,
     map: map_state,
     connections: dict.insert(scene.connections, connection, state),
+    units: units_after(scene:, connection:, state:),
     mail: list.flatten([
       scene.mail,
       mail_of_the_map(taken: joined),
@@ -422,14 +434,29 @@ fn int_name(number: Int) -> String {
   int.to_string(number)
 }
 
-/// The state of a connection of the scene.
+/// The state of a connection of the scene, with the scene's unit of it beside it.
 pub fn connection_state(
   scene scene: Scene,
   connection connection: Int,
 ) -> game_connection.State {
   let assert Ok(state) = dict.get(scene.connections, connection)
     as "the player entered the scene"
-  state
+  case dict.get(scene.units, connection) {
+    Ok(unit) -> unit_driver.with_unit(state:, change: fn(_) { unit })
+    Error(Nil) -> state
+  }
+}
+
+/// The scene's units after `connection` stepped to `state`: the unit beside that state.
+fn units_after(
+  scene scene: Scene,
+  connection connection: Int,
+  state state: game_connection.State,
+) -> Dict(Int, unit_state.State) {
+  case unit_driver.unit_of(state:) {
+    Some(unit) -> dict.insert(scene.units, connection, unit)
+    None -> dict.delete(scene.units, connection)
+  }
 }
 
 /// The frames the connection wrote, in order, from the first.
@@ -459,13 +486,13 @@ pub fn mail_of_the_map(
 ) -> List(Mail) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Send(to: step.Unit(address) as to, message:)) ->
-        case server.map_message(to:, outgoing: message) {
+      OwnEffect(step.Send(to: step.Unit(address), message:)) ->
+        case server.stay_sent(outgoing: message) {
           Ok(sent) ->
             Ok(order_explorer.Mail(
               to: ConnectionProcess(unit_address.rank(address:)),
               from: FromMap,
-              input: ToConnection(OwnEvent(Woken(sent))),
+              input: ToConnection(connection_support.for_unit(address:, sent:)),
               name: "map "
                 <> outgoing_name(message:)
                 <> " to "
@@ -584,6 +611,25 @@ fn ask_name(message message: map_message.Message) -> String {
   }
 }
 
+/// The mail of the connection `from`'s move, told to the unit at `address`: a send to the
+/// connection that holds that unit, in the queue of `from`'s tells to it.
+pub fn move_mail(
+  from from: Int,
+  address address: unit_address.UnitAddress,
+  move move: move_stamp.Move,
+) -> Mail {
+  let to = unit_address.rank(address:)
+  order_explorer.Mail(
+    to: ConnectionProcess(to),
+    from: FromConnection(from),
+    input: ToConnection(connection_support.for_unit(
+      address:,
+      sent: exchange.SentByMove(move:),
+    )),
+    name: "tell of " <> int_name(from) <> " to " <> int_name(to) <> ": TellMove",
+  )
+}
+
 fn tells_of_the_connection(
   connection connection: Int,
   taken taken: step.ConnectionStep(exchange.Request),
@@ -621,21 +667,10 @@ fn tells_of_the_connection(
               <> request_name(request:),
           )
         })
-      OwnEffect(step.Tell(to: step.Unit(address) as to, request:)) ->
-        tell_route.told_to_a_connection(to:, request:)
-        |> result.map(fn(message) {
-          order_explorer.Mail(
-            to: ConnectionProcess(unit_address.rank(address:)),
-            from: FromConnection(connection),
-            input: ToConnection(OwnEvent(Woken(message))),
-            name: "tell of "
-              <> int_name(connection)
-              <> " to "
-              <> int_name(unit_address.rank(address:))
-              <> ": "
-              <> request_name(request:),
-          )
-        })
+      OwnEffect(step.Tell(
+        to: step.Unit(address),
+        request: connection_exchange.AskGame(exchange.TellMove(move:)),
+      )) -> Ok(move_mail(from: connection, address:, move:))
       OwnEffect(_)
       | step.Watch(..)
       | step.Unwatch(..)
@@ -665,6 +700,7 @@ pub fn request_name(request request: exchange.Request) -> String {
       "TellVisibilityChanged"
     connection_exchange.AskGame(exchange.TellReleased(..)) -> "TellReleased"
     connection_exchange.AskGame(exchange.TellCreature(..)) -> "TellCreature"
+    connection_exchange.AskGame(exchange.TellUnit(..)) -> "TellUnit"
     connection_exchange.AskStore(..)
     | connection_exchange.AskHandOff(..)
     | connection_exchange.AskSessions(..)
@@ -834,7 +870,11 @@ pub fn deliver(scene scene: Scene, mail mail: Mail) -> Scene {
   case mail.input, mail.to {
     ToMap(event:), _ -> {
       let #(state, taken) =
-        map.step(scene.map, support.input_at_ms(ms: now_ms, event:))
+        map_spawn_support.step_with_start(
+          state: scene.map,
+          at_ms: now_ms,
+          event:,
+        )
       Scene(
         ..scene,
         map: state,
@@ -889,6 +929,7 @@ fn connection_stepped(
     Scene(
       ..scene,
       connections: dict.insert(scene.connections, connection, state),
+      units: units_after(scene:, connection:, state:),
       asking: case support.asked(list.last(steps) |> result.unwrap(taken)) {
         Some(ask) -> dict.insert(scene.asking, connection, ask)
         None -> dict.delete(scene.asking, connection)

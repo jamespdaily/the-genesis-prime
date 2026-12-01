@@ -30,10 +30,9 @@ import genesis_prime/map/message.{Join, Joined, Leave, Left} as map_message
 import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
 import genesis_prime/shared/player_unit
 import genesis_prime/step.{
-  type Event, type QuietServiceStep, type ServiceEvent, Asked, CallerId,
-  Connection, ConnectionId, Effects, LogError, OwnEffect, OwnEvent, Reply,
-  StartServiceTimer, Started, Stop, Stopping, Unwatch, Watch, WatchEnded,
-  WatchId,
+  type Event, type QuietServiceStep, type ServiceEvent, Asked, CallerId, Effects,
+  LogError, OwnEffect, OwnEvent, Reply, StartServiceTimer, Started, Stop,
+  Stopping, Unwatch, Watch, WatchEnded, WatchId,
 }
 import genesis_prime/store.{type Character, Character}
 import genesis_prime/table/id.{ClassId, RaceId}
@@ -47,6 +46,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/set
+import join_support
+import map_spawn_support as spawns
 import map_support
 import novice_tables
 import owned_test
@@ -108,6 +109,17 @@ fn join_as(
   caller caller: Int,
   character character: Character,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(state, first) = join_unstarted(state:, connection:, caller:, character:)
+  spawns.with_unit_started(state:, first:, take: feed)
+}
+
+/// A join as `join_as`, with no outcome of the unit's start.
+fn join_unstarted(
+  state state: State,
+  connection connection: Int,
+  caller caller: Int,
+  character character: Character,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state,
     OwnEvent(Asked(
@@ -118,6 +130,9 @@ fn join_as(
         place: place_support.live_character_place(),
         alive: True,
         hidden: set.new(),
+        start: join_support.start(),
+        ordinal: 1,
+        stamp: step.Now(monotonic_ms: 0, filetime: 0),
       ),
     )),
   )
@@ -147,8 +162,6 @@ fn without_sends(
     case effect {
       OwnEffect(step.Send(..)) -> False
       OwnEffect(Reply(..))
-      | OwnEffect(step.Register(..))
-      | OwnEffect(step.Unregister(..))
       | OwnEffect(step.StartCreature(..))
       | OwnEffect(step.StartUnit(..))
       | OwnEffect(step.StartServiceTimer(..))
@@ -172,16 +185,12 @@ fn unit_of(taken: QuietServiceStep(map_message.Outgoing), caller: Int) -> Int {
   unit.unit_id
 }
 
-pub fn the_first_join_is_unit_1_registered_and_watched_by_its_address_with_the_maps_incarnation_test() -> Nil {
+pub fn the_first_join_is_unit_1_answered_with_its_address_and_the_maps_incarnation_test() -> Nil {
   use <- owned_test.run(5000)
   let #(_, taken) = join(state: started(), connection: 7, caller: 1)
   let first_address = map_support.address_for(incarnation:, number: 1, rank: 7)
   assert support.effects_of(taken)
     == [
-      OwnEffect(step.Register(
-        group: step.Unit(first_address),
-        member: Connection(ConnectionId(7)),
-      )),
       Watch(WatchId(1), step.Unit(first_address)),
       OwnEffect(Reply(
         CallerId(1),
@@ -193,7 +202,7 @@ pub fn the_first_join_is_unit_1_registered_and_watched_by_its_address_with_the_m
         ),
       )),
     ]
-    as "the player's connection is registered for its unit's address, the unit is watched, then the join is answered with the unit of the Join's character at the Join's place, in the map's realm, with the body of its look: unit ids start at 1"
+    as "the unit is watched, then the join is answered with the unit of the Join's character at the Join's place, in the map's realm, with the body of its look: unit ids start at 1"
 }
 
 pub fn started_starts_the_sweep_timer_and_stopping_stops_the_rule_test() -> Nil {
@@ -220,10 +229,6 @@ pub fn each_join_gets_the_next_unit_id_and_its_own_watch_test() -> Nil {
   let second_address = map_support.address_for(incarnation:, number: 2, rank: 8)
   assert without_sends(support.effects_of(second))
     == [
-      OwnEffect(step.Register(
-        group: step.Unit(second_address),
-        member: Connection(ConnectionId(8)),
-      )),
       Watch(WatchId(2), step.Unit(second_address)),
       OwnEffect(Reply(
         CallerId(2),
@@ -315,19 +320,8 @@ pub fn a_players_connection_ending_removes_the_player_so_its_next_join_is_a_new_
   use <- owned_test.run(5000)
   let #(state, first) = join(state: started(), connection: 7, caller: 1)
   let #(state, ended) = feed(state, WatchEnded(WatchId(1)))
-  assert ended
-    == Effects([
-      OwnEffect(
-        step.Unregister(
-          group: step.Unit(map_support.address_for(
-            incarnation:,
-            number: 1,
-            rank: 7,
-          )),
-        ),
-      ),
-    ])
-    as "the player is removed and its address's group emptied; nothing is sent"
+  assert ended == Effects([])
+    as "the unit's end removes the player, as a connection's end did; nothing is sent to the unit that ended and no other player saw it"
   let #(_, again) = join(state:, connection: 7, caller: 2)
   assert unit_of(first, 1) == 1
   assert unit_of(again, 2) == 2
@@ -424,7 +418,7 @@ pub fn a_leave_removes_the_player_and_its_unit_drops_its_watch_and_is_answered_l
   let #(state, left) = leave(state:, connection: 7, caller: 3)
   assert support.effects_of(left)
     == [
-      OwnEffect(step.Unregister(group: step.Unit(first_address))),
+      OwnEffect(step.Send(step.Unit(first_address), map_message.Left)),
       Unwatch(WatchId(1)),
       OwnEffect(step.Send(
         step.Unit(second_address),

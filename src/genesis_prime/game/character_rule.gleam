@@ -213,6 +213,10 @@ pub type Out {
   /// A development command line the tables allow, to be run by the host after what came
   /// before it; always the last out of its step.
   RunCommand(command: dev_command.Command)
+  /// A `!go` to `destination`, with the facts the unit read when it answered the probe the
+  /// command made: the host runs the command's checks against them. Always the last out of its
+  /// step.
+  Goes(destination: dev_command.Destination, facts: unit_facts.Facts)
   /// Start or cancel the item expiry timer, for the earliest moment a held item runs out.
   MovesItemExpiry(move: DeadlineTimer)
   /// Start the deadline of the pull numbered `request`: when it passes the host sends
@@ -221,8 +225,8 @@ pub type Out {
   /// The pull numbered `request` was answered or superseded: its deadline is cancelled.
   CancelsReportDeadline(request: Int)
   /// The unit failed (`UnitFailed`): the connection ends as `end_for` does when `notice` is none
-  /// and, with a notice, tells the client it first, with the character's step undone as a copy
-  /// the unit cannot take is. It ends the step.
+  /// and, with a notice, tells the client it first. The character keeps the state it had; the
+  /// place and health saved are the unit's last report. It ends the step.
   Fails(text: String, notice: Option(DisconnectReason))
   /// The connection ends with this error line and nothing written to the client: a message its
   /// own code never sends, or the server's own state broken. The player's place is saved as in
@@ -730,6 +734,8 @@ fn read_map(
         map_message.Joined(..)
         | map_message.NotJoined(..)
         | map_message.Left
+        | map_message.StartsUnit(..)
+        | map_message.UnitFailedToStart(..)
         | map_message.Seen(..)
         | map_message.Unseen(..)
         | map_message.Relayed(..)
@@ -3340,8 +3346,10 @@ fn answered_by_a_probe_out(
     | character_message.QuestCompletion
     | character_message.HeldChange ->
       list.any(probing, fn(out) { out.trigger == trigger })
-    character_message.ItemGiven(..) | character_message.QuestFinished(..) ->
-      False
+    character_message.ItemGiven(..)
+    | character_message.QuestFinished(..)
+    | character_message.Went(..)
+    | character_message.Placed(..) -> False
   }
 }
 
@@ -3359,6 +3367,31 @@ fn faced(
     from == state.unit,
     list.find(state.probing, fn(out) { out.probe == probe })
   {
+    True,
+      Ok(character.Probing(trigger: character_message.Went(destination:), ..))
+    -> #(
+      State(
+        ..state,
+        probing: list.filter(state.probing, fn(out) { out.probe != probe }),
+      ),
+      [Goes(destination:, facts:)],
+    )
+    True, Ok(character.Probing(trigger: character_message.Placed(text:), ..)) -> {
+      let #(state, outs) =
+        taken(
+          state: State(
+            ..state,
+            probing: list.filter(state.probing, fn(out) { out.probe != probe }),
+          ),
+          rules:,
+          now:,
+          message: character_message.HeldChanged(facts:),
+        )
+      #(state, [
+        ToLink(link_message.Frames(frames: [chat.system_line_frame(text:)])),
+        ..outs
+      ])
+    }
     True, Ok(character.Probing(trigger:, ..)) ->
       taken(
         state: State(
@@ -3390,6 +3423,10 @@ fn input_of(
     character_message.QuestFinished(quest_id:) ->
       character_message.QuestDone(facts:, quest_id:)
     character_message.HeldChange -> character_message.HeldChanged(facts:)
+    character_message.Went(..) ->
+      panic as "a `!go` is not an input of the character: `faced` gives the host its facts"
+    character_message.Placed(..) ->
+      panic as "a placement is not an input of the character: `faced` writes its line and settles"
   }
 }
 

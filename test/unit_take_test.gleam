@@ -72,6 +72,7 @@ import genesis_prime/step.{LogDebug, TimerId}
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{UnitRules}
@@ -107,8 +108,8 @@ const stages = ["entering", "entered", "ended"]
 
 fn from_character(
   message message: unit_message.CharacterMessage,
-) -> unit_message.Input {
-  unit_message.FromCharacter(message:)
+) -> unit_input.Input {
+  unit_input.FromCharacter(message:)
 }
 
 fn marked(message_id message_id: Int, mark mark: Int) -> Frame {
@@ -402,14 +403,14 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     )
     as "an index of 9 is never held"
   let timers = [
-    #("a cast's", unit_message.CastTimer(timer: TimerId(1000))),
-    #("a strike's", unit_message.StrikeTimer),
+    #("a cast's", unit_input.CastTimer(timer: TimerId(1000))),
+    #("a strike's", unit_input.StrikeTimer),
     #(
       "the class resource's",
-      unit_message.ResourceTimer(timer: class_resource.regen_timer),
+      unit_input.ResourceTimer(timer: class_resource.regen_timer),
     ),
-    #("the life's", unit_message.RegenerationTimer(timer: TimerId(8))),
-    #("a departure's", unit_message.DeparturesTimer),
+    #("the life's", unit_input.RegenerationTimer(timer: TimerId(8))),
+    #("a departure's", unit_input.DeparturesTimer),
   ]
   let #(starting, _) = #(unit_take_support.entering(), Nil)
   let rows = [
@@ -417,7 +418,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "the link's Client",
       unit,
-      unit_message.FromLink(message: unit_message.Client(
+      unit_input.FromLink(message: unit_message.Client(
         seq: 4,
         intent: a_character_intent(),
       )),
@@ -431,27 +432,25 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "Moving: the move, then the procs it raised",
       unit,
-      unit_message.Intended(
-        intent: intent_unit.Moving(movement: a_zone_change()),
-      ),
+      unit_input.Intended(intent: intent_unit.Moving(movement: a_zone_change())),
       #(procs.0, list.append(moved.1, procs.1)),
     ),
     #(
       "Camping: the countdown of the rules",
       unit,
-      unit_message.Intended(intent: intent_unit.Camping(camp: camp_asked)),
+      unit_input.Intended(intent: intent_unit.Camping(camp: camp_asked)),
       #(unit_state.State(..unit, camp: running), [out.Write(frame: countdown)]),
     ),
     #(
       "Casting",
       unit,
-      unit_message.Intended(intent: intent_unit.Casting(cast:)),
+      unit_input.Intended(intent: intent_unit.Casting(cast:)),
       connection_casting.cast_message(entered: unit, rules:, now:, asked: cast),
     ),
     #(
       "Activating",
       unit,
-      unit_message.Intended(intent: intent_unit.Activating(press: activate)),
+      unit_input.Intended(intent: intent_unit.Activating(press: activate)),
       connection_casting.activate_message(
         entered: unit,
         rules:,
@@ -462,7 +461,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "ShortcutPressed",
       unit,
-      unit_message.Intended(intent: intent_unit.ShortcutPressed(press: shortcut)),
+      unit_input.Intended(intent: intent_unit.ShortcutPressed(press: shortcut)),
       connection_casting.shortcut_message(
         entered: unit,
         rules:,
@@ -473,7 +472,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "UnitActivated",
       unit,
-      unit_message.Intended(intent: intent_unit.UnitActivated(activation:)),
+      unit_input.Intended(intent: intent_unit.UnitActivated(activation:)),
       connection_casting.activate_unit_message(
         entered: unit,
         rules:,
@@ -485,7 +484,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "ItemUsed",
       unit,
-      unit_message.Intended(intent: intent_unit.ItemUsed(request: item)),
+      unit_input.Intended(intent: intent_unit.ItemUsed(request: item)),
       connection_casting.item_use_message(
         entered: unit,
         rules:,
@@ -496,15 +495,13 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "ResurrectionChosen",
       unit,
-      unit_message.Intended(intent: intent_unit.ResurrectionChosen(
-        choice: chosen,
-      )),
+      unit_input.Intended(intent: intent_unit.ResurrectionChosen(choice: chosen)),
       connection_life.life_message(entered: unit, rules:, now:, chosen:),
     ),
     #(
       "LevelReplayed",
       unit,
-      unit_message.Intended(
+      unit_input.Intended(
         intent: intent_unit.LevelReplayed(asked: ReplayLevelUp(level: 1)),
       ),
       connection_level_up.take_message(
@@ -517,7 +514,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "InnateChosen",
       unit,
-      unit_message.Intended(
+      unit_input.Intended(
         intent: intent_unit.InnateChosen(chosen: InnateIndexChosen(
           innate_index: 9,
         )),
@@ -533,7 +530,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "Dashing",
       unit,
-      unit_message.Intended(intent: intent_unit.Dashing(
+      unit_input.Intended(intent: intent_unit.Dashing(
         kind: dash.Press,
         direction: 1,
       )),
@@ -620,10 +617,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     #(
       "Sent",
       unit,
-      unit_message.Sent(
-        address: unit.address,
-        sent: exchange.SentByKill(credit:),
-      ),
+      unit_input.Sent(address: unit.address, sent: exchange.SentByKill(credit:)),
       unit_sent.taken(
         entered: unit,
         rules:,
@@ -637,7 +631,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       #(
         family <> " timer",
         unit,
-        unit_message.TimerFired(timer:),
+        unit_input.TimerFired(timer:),
         unit_timer.fired(entered: unit, rules:, now:, timer:),
       )
     })
@@ -665,14 +659,14 @@ pub fn a_camp_message_takes_its_countdown_from_the_rules_and_a_finished_camp_tel
   use <- owned_test.run(20_000)
   let unit = unit_take_support.entered()
   let asked = fn(start) {
-    unit_message.Intended(
+    unit_input.Intended(
       intent: intent_unit.Camping(
         camp: intent_unit.CampAsked(request: CampRequest(start:)),
       ),
     )
   }
   let over =
-    unit_message.Intended(
+    unit_input.Intended(
       intent: intent_unit.Camping(camp: intent_unit.CampOver(
         finished: CampFinished,
       )),
@@ -741,7 +735,7 @@ pub fn an_innate_choice_the_unit_refuses_ends_and_one_it_takes_is_logged_test() 
   let none_held =
     unit_state.State(..unit, loadout: Loadout(..unit.loadout, innate: None))
   let chose = fn(index) {
-    unit_message.Intended(
+    unit_input.Intended(
       intent: intent_unit.InnateChosen(chosen: InnateIndexChosen(
         innate_index: index,
       )),
@@ -777,7 +771,7 @@ pub fn a_leave_then_left_ends_the_unit_with_its_last_frames_and_tells_the_charac
     let #(running, _) =
       unit_take_support.take(
         state: unit,
-        input: unit_message.Intended(
+        input: unit_input.Intended(
           intent: intent_unit.Camping(
             camp: intent_unit.CampAsked(request: CampRequest(start: 1)),
           ),
@@ -821,7 +815,7 @@ pub fn a_leave_then_left_ends_the_unit_with_its_last_frames_and_tells_the_charac
       }
       as reason
     let #(after_left, left_outs) =
-      unit_take_support.take(state: after_leave, input: unit_message.Left)
+      unit_take_support.take(state: after_leave, input: unit_input.Left)
     let cleanup = case leaves {
       True -> []
       False -> left_by(state: unit).1
@@ -847,9 +841,9 @@ pub fn a_unit_ended_before_its_begin_writes_no_burst_and_drops_a_later_begin_tes
   use <- owned_test.run(20_000)
   let held = marked(message_id: 0x0262, mark: 9)
   let ends = [
-    #("the map's Left", unit_message.Left),
-    #("the end of its map", unit_message.MapEnded),
-    #("the end of its character", unit_message.CharacterEnded),
+    #("the map's Left", unit_input.Left),
+    #("the end of its map", unit_input.MapEnded),
+    #("the end of its character", unit_input.CharacterEnded),
   ]
   list.each(ends, fn(row) {
     let #(reason, input) = row
@@ -905,7 +899,7 @@ pub fn a_map_end_gives_the_last_report_and_ends_the_unit_test() -> Nil {
   use <- owned_test.run(20_000)
   let unit = unit_take_support.entered()
   let #(after, outs) =
-    unit_take_support.take(state: unit, input: unit_message.MapEnded)
+    unit_take_support.take(state: unit, input: unit_input.MapEnded)
   let #(cleaned, cleanup) = left_by(state: unit)
   assert outs
     == list.append(cleanup, [
@@ -919,7 +913,7 @@ pub fn a_map_end_gives_the_last_report_and_ends_the_unit_test() -> Nil {
   let #(after, outs) =
     unit_take_support.take(
       state: unit_take_support.entering(),
-      input: unit_message.MapEnded,
+      input: unit_input.MapEnded,
     )
   assert outs == [] as "an entering unit's map end is silent"
   assert after.stage == stage.Stopped
@@ -942,7 +936,7 @@ type Stages {
 fn the_matrix() -> List(
   #(
     String,
-    unit_message.Input,
+    unit_input.Input,
     Stages,
     fn(unit_state.State) -> #(unit_state.State, List(Out)),
   ),
@@ -963,7 +957,7 @@ fn the_matrix() -> List(
   [
     #(
       "the link's Client",
-      unit_message.FromLink(message: unit_message.Client(
+      unit_input.FromLink(message: unit_message.Client(
         seq: 4,
         intent: a_character_intent(),
       )),
@@ -979,7 +973,7 @@ fn the_matrix() -> List(
     ),
     #(
       "a camp request, which writes the countdown",
-      unit_message.Intended(intent: intent_unit.Camping(camp: camp_asked)),
+      unit_input.Intended(intent: intent_unit.Camping(camp: camp_asked)),
       Alive,
       fn(unit: unit_state.State) {
         let assert Ok(#(running, effects)) =
@@ -1001,7 +995,7 @@ fn the_matrix() -> List(
     ),
     #(
       "a send",
-      unit_message.Sent(
+      unit_input.Sent(
         address: unit_take_support.entered().address,
         sent: exchange.SentByKill(credit:),
       ),
@@ -1018,14 +1012,14 @@ fn the_matrix() -> List(
     ),
     #(
       "a timer",
-      unit_message.TimerFired(timer: unit_message.StrikeTimer),
+      unit_input.TimerFired(timer: unit_input.StrikeTimer),
       Alive,
       fn(unit: unit_state.State) {
         unit_timer.fired(
           entered: unit,
           rules:,
           now:,
-          timer: unit_message.StrikeTimer,
+          timer: unit_input.StrikeTimer,
         )
       },
     ),
@@ -1179,7 +1173,7 @@ pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_
   let #(waiting, at_once) =
     unit_take_support.take(
       state: unit_take_support.entering(),
-      input: unit_message.Intended(
+      input: unit_input.Intended(
         intent: intent_unit.Camping(
           camp: intent_unit.CampAsked(request: CampRequest(start: 1)),
         ),
@@ -1198,8 +1192,10 @@ pub fn an_input_held_while_entering_writes_after_the_burst_and_is_dropped_after_
         quests: unit_take_support.loaded_quests(),
       )),
     )
-  assert list.last(ids(outs: burst)) == Ok(0x0092)
-    as "the held 0x92 follows the burst"
+  assert !list.contains(ids(outs: burst), 0x0092)
+    as "the held 0x92 is not in the burst: the shell sends it after the burst and the character's frames of the entry"
+  assert unit_entry.held(state: waiting) == [countdown]
+    as "the unit's held frames are the 0x92, oldest first, for the shell to send after the burst"
 }
 
 // ---- the sender ----
@@ -1254,7 +1250,7 @@ pub fn a_report_is_answered_in_every_stage_with_the_place_and_health_at_the_answ
       ),
     ).0
   let after_left =
-    unit_take_support.take(state: after_leave, input: unit_message.Left).0
+    unit_take_support.take(state: after_leave, input: unit_input.Left).0
   let rows = [
     #("entering", unit_take_support.entering()),
     #("entered", unit_take_support.entered()),

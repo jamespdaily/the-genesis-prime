@@ -2415,6 +2415,8 @@ pub fn told_by_map(
     | map_message.Summoned(..)
     | map_message.NotSummoned(..)
     | map_message.Left
+    | map_message.StartsUnit(..)
+    | map_message.UnitFailedToStart(..)
     | map_message.Relayed(..)
     | map_message.Noticed(..) -> Error(Nil)
   }

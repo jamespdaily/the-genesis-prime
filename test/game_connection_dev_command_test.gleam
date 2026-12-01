@@ -732,7 +732,12 @@ pub fn a_go_in_the_same_world_places_the_player_at_once_and_tells_the_map_test()
 /// A refused `!go`, `!level`, `!item`, `!quest` or `!currency` line and the one line
 /// that answers it, with the player it is said by.
 type Refused {
-  Refused(state: game_connection.State, text: String, line: String, why: String)
+  Refused(
+    state: fn() -> game_connection.State,
+    text: String,
+    line: String,
+    why: String,
+  )
 }
 
 pub fn a_refused_command_writes_only_its_line_and_asks_tells_logs_and_changes_nothing_test() -> Nil {
@@ -740,51 +745,53 @@ pub fn a_refused_command_writes_only_its_line_and_asks_tells_logs_and_changes_no
   list.each(
     [
       Refused(
-        state: camp_player(),
+        state: camp_player,
         text: "!go 99999 1189 0 0 0",
         line: "!go: World 99999 is not in the client's tables",
         why: "a world with no row: the client's load fails on it (opcode.0xad)",
       ),
       Refused(
-        state: camp_player(),
+        state: camp_player,
         text: "!go 3460 6009 99999 0 0",
         line: "!go: x 99999 is outside -32768 to 32768",
         why: "a position outside the box the client clamps to",
       ),
       Refused(
-        state: support.killed(camp_player()).0,
+        state: fn() { support.killed(camp_player()).0 },
         text: "!go 3460 5967 100 -50 200",
         line: "!go is refused while the player is dead",
         why: "a dead player's go in the player's world: the departures' move refuses it the same way",
       ),
       Refused(
-        state: support.killed(camp_player()).0,
+        state: fn() { support.killed(camp_player()).0 },
         text: "!go 870 1227 -7700 -941 -659",
         line: "!go is refused while the player is dead",
         why: "a dead player's go into another world asks no leave",
       ),
       Refused(
-        state: camp_player(),
+        state: camp_player,
         text: "!level 51",
         line: "!level 51 is outside the levels 1 to 50",
         why: "a level above GameFormula 145's highest",
       ),
       Refused(
-        state: holding(credits: 0),
+        state: fn() { holding(credits: 0) },
         text: "!item 29213",
         line: "!item does not give a proxy item (29213): the client reads its stack limit and its deletable flag from another item, and the server reads the item's own row",
         why: "Item2 29213 has the proxy flag 0x4000",
       ),
       Refused(
-        state: camp_player(),
+        state: camp_player,
         text: "!quest 999999 done",
         line: "!quest 999999 names no Quest2 row",
         why: "the client refuses a quest it has no row for",
       ),
       Refused(
-        state: dev_support.in_world_holding_quests(level: 1, quests: [
-          quest_support.completed(quest_support.one_time, at: now_seconds),
-        ]),
+        state: fn() {
+          dev_support.in_world_holding_quests(level: 1, quests: [
+            quest_support.completed(quest_support.one_time, at: now_seconds),
+          ])
+        },
         text: "!quest " <> int.to_string(quest_support.one_time) <> " done",
         line: "quest "
           <> int.to_string(quest_support.one_time)
@@ -792,16 +799,17 @@ pub fn a_refused_command_writes_only_its_line_and_asks_tells_logs_and_changes_no
         why: "a quest with no period that was completed is not completed again",
       ),
       Refused(
-        state: camp_player(),
+        state: camp_player,
         text: "!currency 8 1",
         line: "!currency 8 is no currency type the client keeps (1 to 7 and 9 to 14)",
         why: "CurrencyType has no row 8",
       ),
     ],
     fn(row) {
-      let place_before = dev_support.saved_place(state: row.state)
-      let quests_before = dev_support.saved_quests(state: row.state)
-      let #(state, taken) = dev_support.said(state: row.state, text: row.text)
+      let start = row.state()
+      let place_before = dev_support.saved_place(state: start)
+      let quests_before = dev_support.saved_quests(state: start)
+      let #(state, taken) = dev_support.said(state: start, text: row.text)
       assert support.written_ids(taken) == [0x01C2, 0x01C8] as row.why
       assert support.system_lines(taken) == [row.line] as row.why
       assert rule_support.asked(taken) == None as "nothing is asked"

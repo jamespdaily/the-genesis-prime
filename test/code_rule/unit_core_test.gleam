@@ -52,16 +52,13 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
     found
   }
   let message = "src/genesis_prime/unit/message.gleam"
+  let input = "src/genesis_prime/unit/input.gleam"
   let take = "src/genesis_prime/unit/take.gleam"
   let rows = [
     // #(file, function, prefix, the variants it takes); `take` hands an input to `decided` and
     // turns what a leaf ends into the unit's last message
-    #(
-      take,
-      "decided",
-      "unit_message.",
-      variants(message, ["Input", "LinkMessage"]),
-    ),
+    #(take, "decided", "unit_input.", variants(input, ["Input"])),
+    #(take, "decided", "unit_message.", variants(message, ["LinkMessage"])),
     #(
       take,
       "from_character",
@@ -77,8 +74,8 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
     #(
       "src/genesis_prime/game/connection/unit_timer.gleam",
       "fired",
-      "message.",
-      variants(message, ["Timer"]),
+      "input.",
+      variants(input, ["Timer"]),
     ),
     #(
       "src/genesis_prime/game/connection/unit_sent.gleam",
@@ -96,11 +93,21 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
         fn(variant) { variant != "OwnEvent" },
       ),
     ),
+    // a mail from the host is taken by the kind of what it carries (`HostTold`)
     #(
       "src/genesis_prime/unit/process.gleam",
       "input_of",
       "mail.",
-      variants("src/genesis_prime/unit/mail.gleam", ["Mail"]),
+      list.filter(
+        variants("src/genesis_prime/unit/mail.gleam", ["Mail"]),
+        fn(variant) { variant != "FromHost" },
+      ),
+    ),
+    #(
+      "src/genesis_prime/unit/process.gleam",
+      "input_of",
+      "unit_message.",
+      variants(message, ["HostTold"]),
     ),
   ]
   let breaches =
@@ -145,7 +152,7 @@ const asks = [
 pub fn the_unit_never_asks_test() -> Nil {
   use <- owned_test.run(20_000)
   let kinds =
-    list.append(
+    list.flatten([
       syntax.variants_of(
         file: source.SourceFile(
           path: "src/genesis_prime/unit/out.gleam",
@@ -158,9 +165,16 @@ pub fn the_unit_never_asks_test() -> Nil {
           path: "src/genesis_prime/unit/message.gleam",
           text: source.read("src/genesis_prime/unit/message.gleam"),
         ),
-        type_names: ["LinkMessage", "CharacterMessage", "Input", "Timer"],
+        type_names: ["LinkMessage", "CharacterMessage"],
       ),
-    )
+      syntax.variants_of(
+        file: source.SourceFile(
+          path: "src/genesis_prime/unit/input.gleam",
+          text: source.read("src/genesis_prime/unit/input.gleam"),
+        ),
+        type_names: ["Input", "Timer"],
+      ),
+    ])
   assert kinds != [] as "the unit's types have variants"
   let asking_kinds =
     list.filter(kinds, fn(kind) {

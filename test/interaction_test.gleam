@@ -243,59 +243,68 @@ pub fn talk_to_refused_sends_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
   // Each case: what it is, the connection, the request's unit, and the words of its
   // one warning.
+  // A case makes its state when it runs: the unit stands beside the connection state the step
+  // returned (`unit_driver`), and states built together that are equal as values share one unit.
   let cases = [
-    #("an unseen unit", connection_support.in_world(), 99, "not shown"),
+    #("an unseen unit", fn() { connection_support.in_world() }, 99, "not shown"),
     #(
       "a dead creature",
-      connection_support.feed(
-        state: connection_support.in_world(),
-        event: walker_appears(
-          unit_id: walker_unit,
-          gap: 1.0,
-          health: 0,
-          hostile_to: friendly,
-        ),
-      ).0,
+      fn() {
+        connection_support.feed(
+          state: connection_support.in_world(),
+          event: walker_appears(
+            unit_id: walker_unit,
+            gap: 1.0,
+            health: 0,
+            hostile_to: friendly,
+          ),
+        ).0
+      },
       walker_unit,
       "dead",
     ),
     #(
       "a creature whose row has no quest",
-      connection_support.feed(
-        state: connection_support.in_world(),
-        event: connection_support.beast_appears(unit_id: 41),
-      ).0,
+      fn() {
+        connection_support.feed(
+          state: connection_support.in_world(),
+          event: connection_support.beast_appears(unit_id: 41),
+        ).0
+      },
       41,
       "no quest",
     ),
     #(
       "a creature that is Hostile to the player",
-      connection_support.feed(
-        state: connection_support.in_world(),
-        event: walker_appears(
-          unit_id: walker_unit,
-          gap: 1.0,
-          health: 52,
-          hostile_to: hostile,
-        ),
-      ).0,
+      fn() {
+        connection_support.feed(
+          state: connection_support.in_world(),
+          event: walker_appears(
+            unit_id: walker_unit,
+            gap: 1.0,
+            health: 52,
+            hostile_to: hostile,
+          ),
+        ).0
+      },
       walker_unit,
       "Hostile",
     ),
     #(
       "a giver beyond the reach",
-      with_walker(gap: reach +. 0.1),
+      fn() { with_walker(gap: reach +. 0.1) },
       walker_unit,
       "too far",
     ),
     #(
       "another player's unit",
-      connection_support.viewer_showing_unit_9(),
+      fn() { connection_support.viewer_showing_unit_9() },
       9,
       "not a creature",
     ),
   ]
   use #(what, state, unit_id, words) <- list.each(cases)
+  let state = state()
   let #(state, first) =
     connection_support.interaction_requested(state:, unit_id:, kind: 37)
   assert connection_support.written_ids(first) == []
@@ -421,88 +430,103 @@ pub fn a_vendor_open_the_client_would_refuse_is_refused_with_its_code_test() -> 
   use <- owned_test.run(10_000)
   // Each case: what it is, the connection, the request's unit, the client's code
   // (opcode.0x7ea, CheckInteractionTarget 0x1403add00) and the words of its one warning.
+  // A case makes its state when it runs: the unit stands beside the connection state the step
+  // returned (`unit_driver`), and states built together that are equal as values share one unit.
   let cases = [
     #(
       "an unseen unit",
-      walker_among_vendors(
-        creature_ids: [74_812],
-        gap: 1.0,
-        health: 52,
-        hostile_to: friendly,
-      ),
+      fn() {
+        walker_among_vendors(
+          creature_ids: [74_812],
+          gap: 1.0,
+          health: 52,
+          hostile_to: friendly,
+        )
+      },
       99,
       59,
       "not shown",
     ),
     #(
       "another player's unit",
-      connection_support.viewer_showing_unit_9(),
+      fn() { connection_support.viewer_showing_unit_9() },
       9,
       16,
       "not a creature",
     ),
     #(
       "a creature with no stock",
-      walker_among_vendors(
-        creature_ids: [73_464],
-        gap: 1.0,
-        health: 52,
-        hostile_to: friendly,
-      ),
+      fn() {
+        walker_among_vendors(
+          creature_ids: [73_464],
+          gap: 1.0,
+          health: 52,
+          hostile_to: friendly,
+        )
+      },
       walker_unit,
       16,
       "no stock",
     ),
     #(
       "a dead vendor",
-      walker_among_vendors(
-        creature_ids: [74_812],
-        gap: 1.0,
-        health: 0,
-        hostile_to: friendly,
-      ),
+      fn() {
+        walker_among_vendors(
+          creature_ids: [74_812],
+          gap: 1.0,
+          health: 0,
+          hostile_to: friendly,
+        )
+      },
       walker_unit,
       16,
       "dead",
     ),
     #(
       "a vendor beyond the reach",
-      walker_among_vendors(
-        creature_ids: [74_812],
-        gap: reach +. 0.1,
-        health: 52,
-        hostile_to: friendly,
-      ),
+      fn() {
+        walker_among_vendors(
+          creature_ids: [74_812],
+          gap: reach +. 0.1,
+          health: 52,
+          hostile_to: friendly,
+        )
+      },
       walker_unit,
       17,
       "too far",
     ),
     #(
       "a vendor that is Hostile to the player",
-      walker_among_vendors(
-        creature_ids: [74_812],
-        gap: 1.0,
-        health: 52,
-        hostile_to: hostile,
-      ),
+      fn() {
+        walker_among_vendors(
+          creature_ids: [74_812],
+          gap: 1.0,
+          health: 52,
+          hostile_to: hostile,
+        )
+      },
       walker_unit,
       62,
       "Hostile",
     ),
     #(
       "a vendor that is both beyond the reach and Hostile: the range is checked first",
-      walker_among_vendors(
-        creature_ids: [74_812],
-        gap: reach +. 0.1,
-        health: 52,
-        hostile_to: hostile,
-      ),
+      fn() {
+        walker_among_vendors(
+          creature_ids: [74_812],
+          gap: reach +. 0.1,
+          health: 52,
+          hostile_to: hostile,
+        )
+      },
       walker_unit,
       17,
       "too far",
     ),
   ]
   use #(what, state, unit_id, code, words) <- list.each(cases)
+  let state = state()
   let #(state, first) =
     connection_support.interaction_requested(state:, unit_id:, kind: 0x31)
   let assert [

@@ -42,7 +42,7 @@ import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news.{PeerNews}
 import genesis_prime/step
 import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
-import genesis_prime/unit/exchange.{type Message, ForUnit, SentByMap, SentByPeer}
+import genesis_prime/unit/exchange.{SentByMap, SentByPeer}
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry
 import genesis_prime/world_map/registry.{type MapProcess}
@@ -58,7 +58,7 @@ import place_support
 import planted_table.{Integer}
 import spawn_support
 import spell_tables
-import world_support.{type World}
+import world_support.{type Message, type World, ForUnit, Marker}
 import world_watch_support
 
 /// A world of one Battle Beast at x 0 whose creatures stop on the short times.
@@ -406,8 +406,7 @@ pub fn a_summoned_creature_that_crashes_under_its_supervisor_is_gone_to_the_play
         case message {
           ForUnit(sent: SentByMap(map_message.Gone(unit_id:)), ..) ->
             Ok(unit_id)
-          ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-            Error(Nil)
+          ForUnit(..) | Marker -> Error(Nil)
         }
       },
     )
@@ -738,8 +737,7 @@ fn next_cast_started(
           sent: SentByPeer(PeerNews(news: unit_news.CastStarted(start:), ..)),
           ..,
         ) -> Ok(start)
-        ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-          Error(Nil)
+        ForUnit(..) | Marker -> Error(Nil)
       }
     },
   )
@@ -750,8 +748,7 @@ fn cast_went(message: Message) -> Result(spell_go.SpellGo, Nil) {
   case message {
     ForUnit(sent: SentByPeer(PeerNews(news: unit_news.CastWent(go:), ..)), ..) ->
       Ok(go)
-    ForUnit(..) | exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-      Error(Nil)
+    ForUnit(..) | Marker -> Error(Nil)
   }
 }
 

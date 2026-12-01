@@ -9,7 +9,7 @@ import genesis_prime/shared/copy
 import genesis_prime/shared/unit_casts.{ViewTarget}
 import genesis_prime/table/id.{PrerequisiteId}
 import genesis_prime/unit/entry as unit_entry
-import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/start.{ArrivesFromPlay, UnitStart}
@@ -65,7 +65,7 @@ pub fn entered() -> unit_state.State {
 
 pub fn take(
   state state: unit_state.State,
-  input input: unit_message.Input,
+  input input: unit_input.Input,
 ) -> #(unit_state.State, List(Out)) {
   unit_take.take(
     state:,

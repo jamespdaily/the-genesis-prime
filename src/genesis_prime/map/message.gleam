@@ -28,9 +28,10 @@ import genesis_prime/shared/unit_casts
 import genesis_prime/shared/unit_news.{type PeerNews}
 import genesis_prime/shared/unit_properties
 import genesis_prime/shared/unit_state
-import genesis_prime/step.{type ConnectionId, type RingMember}
+import genesis_prime/step.{type ConnectionId, type Now, type RingMember}
 import genesis_prime/store.{type Character}
 import genesis_prime/table/id.{type Creature2Id, type PrerequisiteId}
+import genesis_prime/unit/start.{type UnitLaunch, type UnitStart}
 import genesis_prime/world_map/generation.{type Generation}
 import genesis_prime/world_map/spawn_id.{type SpawnId}
 import genesis_prime/world_map/unit_address.{type UnitAddress}
@@ -134,6 +135,14 @@ pub type Message {
     place: Place,
     alive: Bool,
     hidden: Set(PrerequisiteId),
+    /// What the unit the map starts for the join is made from beside the map's own placement
+    /// (genesis_prime/unit/start), and the accept ordinal of the joiner's connection, by which the
+    /// unit finds its player's script. The unit's link is `joiner`.
+    start: UnitStart,
+    ordinal: Int,
+    /// The time of the input of the connection's shell that asked, which the unit's start
+    /// takes for its own (genesis_prime/unit/start `UnitLaunch`).
+    stamp: Now,
   )
   /// Take the player of the unit `unit` out of the map, with its unit, the watch on its
   /// connection and the registration of its address. An ask, answered `Left` whether the
@@ -317,9 +326,22 @@ pub type Outgoing {
   /// No creature was started and nothing in the map changed: an answer to a
   /// `Summon`, never a send.
   NotSummoned(reason: NotSummoned)
-  /// The unit is not in the map any more, whether it was there or not, and nothing is
-  /// registered under its address.
+  /// The unit is not in the map any more, whether it was there or not. An answer to a
+  /// leave, and a send to `Unit(address)` of the player taken out, which its unit takes as the
+  /// map's notice that it was taken out (genesis_prime/unit/mail `TakenOut`): it runs its leave's
+  /// cleanup if it has not run and sends its last message.
   Left
+  /// The unit of the join could not be started (`step.UnitNotStarted`): `reason` is the unit
+  /// supervisor's. An answer to a join, never a send. The map kept nothing of the join and told
+  /// no viewer anything, because the join's sends are those of the step that takes the unit's
+  /// start. It is the server's failure, not the player's: the connection ends as for a unit it
+  /// lost, never as for a character the map refuses (`NotJoined`).
+  UnitFailedToStart(reason: String)
+  /// The unit of this join, to be started: the last effect of the join's step
+  /// (`step.StartUnit`), carried by the reach as the unit supervisor's start. The join's answer
+  /// and sends are the step of the unit's outcome, so a failed start publishes none. Never
+  /// answered or sent to a process.
+  StartsUnit(launch: UnitLaunch)
   /// A send to `Unit(address)` of a player, never an answer: the notice.
   Noticed(notice: Notice)
   /// A send to a creature: the player of the unit `by` sees it from the sight

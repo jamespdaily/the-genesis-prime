@@ -94,8 +94,7 @@ genesis_prime/game/connection/properties unit
 genesis_prime/game/connection/report unit
 genesis_prime/game/connection/resource unit
 genesis_prime/game/connection/state host
-genesis_prime/game/connection/unit_host host
-genesis_prime/game/connection/unit_port host
+genesis_prime/game/connection/unit_handle host
 genesis_prime/game/connection/unit_sent unit
 genesis_prime/game/connection/unit_timer unit
 genesis_prime/game/connection/viewers unit
@@ -318,6 +317,7 @@ genesis_prime/table/loader/tbl_file data
 genesis_prime/terrain data
 genesis_prime/unit/entry unit
 genesis_prime/unit/exchange unit
+genesis_prime/unit/input unit
 genesis_prime/unit/mail unit
 genesis_prime/unit/message unit
 genesis_prime/unit/out unit

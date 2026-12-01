@@ -90,7 +90,7 @@ pub fn a_departure_rejoin_keeps_the_players_health_test() -> Nil {
       z: -5165.10009765625,
     )
   let rejoin = fn(health) {
-    let #(state, effects) =
+    let assert Ok(#(state, effects)) =
       world_entry.rejoining(
         character: played,
         moving: movement.is_moving(state: entered.movement),
@@ -100,7 +100,9 @@ pub fn a_departure_rejoin_keeps_the_players_health_test() -> Nil {
         connection: ConnectionId(1),
         tables:,
         visibility: dict.new(),
+        origin: world_entry_support.origin(),
       )
+      as "the character entered this world once, so the tables hold the rows its unit starts from"
     let world_entry_support.Played(unit: rejoined, ..) =
       world_entry_support.played_in(world_entry_support.joined_state(
         state:,
@@ -193,7 +195,7 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
       y: -941.0,
       z: -659.0,
     )
-  let #(state, effects) =
+  let assert Ok(#(state, effects)) =
     world_entry.rejoining(
       character: played,
       moving: movement.is_moving(state: entered.movement),
@@ -203,7 +205,9 @@ pub fn a_rejoin_keeps_what_the_player_holds_test() -> Nil {
       connection: ConnectionId(1),
       tables:,
       visibility: dict.new(),
+      origin: world_entry_support.origin(),
     )
+    as "the character entered this world once, so the tables hold the rows its unit starts from"
   let world_entry_support.Played(character: rejoined, ..) =
     world_entry_support.played_in(world_entry_support.joined_state(
       state:,
@@ -243,7 +247,7 @@ pub fn a_rejoin_starts_in_world_loading_test() -> Nil {
       y: -665.9780883789062,
       z: -5165.10009765625,
     )
-  let #(state, _) =
+  let assert Ok(#(state, _)) =
     world_entry.rejoining(
       character: played_character,
       moving: movement.is_moving(state: played.movement),
@@ -253,7 +257,9 @@ pub fn a_rejoin_starts_in_world_loading_test() -> Nil {
       connection: ConnectionId(1),
       tables:,
       visibility: dict.new(),
+      origin: world_entry_support.origin(),
     )
+    as "the character entered this world once, so the tables hold the rows its unit starts from"
   let world_entry_support.Played(unit: rejoined, ..) =
     world_entry_support.played_in(world_entry_support.joined_state(
       state:,

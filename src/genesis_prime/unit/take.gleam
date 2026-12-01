@@ -24,7 +24,8 @@
 //// - **`Left`, `MapEnded` and `CharacterEnded` end the unit**: `Left` tells the character
 ////   `UnitEnded`, `MapEnded` gives the last report, `CharacterEnded` gives nothing.
 //// - **A copy the unit cannot take** ends the connection with the client told reason 8
-////   (`Out.End` with a notice); the host undoes the character's step as it ends.
+////   (`Out.End` with a notice); the character keeps the state the copy's step made, and the
+////   place and health saved are the unit's last report.
 //// - **A copy of the attached character that is not above the held revision** is a panic, as
 ////   the senders never make one (`connection/copy` `applied`); another character's is dropped
 ////   before its revision is read.
@@ -59,6 +60,7 @@ import genesis_prime/shared/gear
 import genesis_prime/step.{type Now, LogDebug}
 import genesis_prime/unit/entry
 import genesis_prime/unit/exchange
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/rules.{type UnitRules}
@@ -75,7 +77,7 @@ pub fn take(
   state state: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
-  input input: unit_message.Input,
+  input input: unit_input.Input,
 ) -> #(unit_state.State, List(Out)) {
   let #(next, outs) = decided(state:, rules:, now:, input:)
   failed(after: next, outs:)
@@ -109,29 +111,29 @@ fn decided(
   state state: unit_state.State,
   rules rules: UnitRules,
   now now: Now,
-  input input: unit_message.Input,
+  input input: unit_input.Input,
 ) -> #(unit_state.State, List(Out)) {
   case input {
-    unit_message.FromLink(message: unit_message.Client(seq:, intent:)) ->
+    unit_input.FromLink(message: unit_message.Client(seq:, intent:)) ->
       while_alive(state:, then: fn() {
         forward.forwarded(entered: state, now:, seq:, intent:)
       })
-    unit_message.Intended(intent:) ->
+    unit_input.Intended(intent:) ->
       while_alive(state:, then: fn() { intended(state:, rules:, now:, intent:) })
-    unit_message.FromCharacter(message:) ->
+    unit_input.FromCharacter(message:) ->
       from_character(state:, rules:, now:, message:)
-    unit_message.Sent(address:, sent:) ->
+    unit_input.Sent(address:, sent:) ->
       while_alive(state:, then: fn() {
         unit_sent.taken(entered: state, rules:, now:, address:, sent:)
       })
-    unit_message.TimerFired(timer:) ->
+    unit_input.TimerFired(timer:) ->
       while_alive(state:, then: fn() {
         unit_timer.fired(entered: state, rules:, now:, timer:)
       })
-    unit_message.MapEnded -> finishing(state:, rules:, now:, end: MapEnd)
-    unit_message.CharacterEnded ->
+    unit_input.MapEnded -> finishing(state:, rules:, now:, end: MapEnd)
+    unit_input.CharacterEnded ->
       finishing(state:, rules:, now:, end: CharacterEnd)
-    unit_message.Left -> finishing(state:, rules:, now:, end: LeftByMap)
+    unit_input.Left -> finishing(state:, rules:, now:, end: LeftByMap)
   }
 }
 
@@ -159,7 +161,8 @@ fn finishing(
   case state.stage {
     Stopped -> dropped(state:)
     Entering(..) -> #(entry.stopped(state:), [])
-    Ended -> last_message(state:, before: [], end:)
+    // A unit that has left only reports: its end after the leave is its end whatever ended it.
+    Ended -> last_message(state:, before: [], end: LeftByMap)
     Entered -> {
       let #(left, cleanup) = connection_leave.left(entered: state, rules:, now:)
       last_message(state: left, before: cleanup, end:)
@@ -384,11 +387,9 @@ fn intended(
 ) -> #(unit_state.State, List(Out)) {
   case intent {
     intent_unit.Moving(movement:) -> {
-      // The procs follow the movement's outs, and the host panics on an out after an ask
-      // (`unit_host.carried`). No character step on a movement's `Moved`, `ZoneChanged` or
-      // `TerrainReady` asks: none makes a `RunCommand` (only `chat.take` does) and no objective
-      // rule asks on them; the one path to an ask, a quests copy's `Applied` that releases a
-      // held command, panicked in the host before the procs followed too.
+      // The procs follow the movement's outs. A movement's `Moved`, `ZoneChanged` or
+      // `TerrainReady` makes no character step that asks: none makes a `RunCommand` (only
+      // `chat.take` does) and no objective rule asks on them.
       let #(moved, outs) =
         connection_movement.take(entered: state, rules:, now:, movement:)
       let #(raised, procs) =

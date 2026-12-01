@@ -10,8 +10,8 @@ import game_client
 import game_connection_support as connection_support
 import game_wire_support.{
   TwoEntered, dagun_attack_interval_ms, dagun_z, health_in,
-  read_after_the_map_and_the_creature_took_it, refusals, two_players_enter_after,
-  unit_of, walk_to, world_with_a_dagun_on,
+  read_after_the_map_and_the_creature_took_it, read_settled, refusals,
+  two_players_enter_after, unit_of, walk_to, world_with_a_dagun_on,
 }
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/message/spell_started
@@ -134,13 +134,15 @@ pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a
       started:,
       first_class: 7,
       level: 10,
-      first_acts: fn(game, have) {
-        game_client.read_until(game:, have:, found: fn(frames) {
-          game_client.creatures_created_in(frames:) != []
-        })
-      },
+      // The Dagun's 0x262 is in the burst when the map's notice reached the unit before its
+      // entry (genesis_prime/unit/entry), and after it otherwise.
+      first_acts: fn(game, have) { read_settled(time:, game:, have:) },
     )
-  let assert [dagun] = game_client.creatures_created_in(frames: first_acted)
+  let assert [dagun] =
+    game_client.creatures_created_in(frames: list.append(
+      first_burst,
+      first_acted,
+    ))
   let caster_unit =
     game_client.unit_create_player_in(frames: first_burst).unit_id
   let ally_unit = unit_of(seen_second)
@@ -176,7 +178,7 @@ pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a
     target: 0,
   )
   let #(pressed, first_have) =
-    game_client.read_until_pong(game: caster, have: first_have, number: 1)
+    read_settled(time:, game: caster, have: first_have)
   assert refusals(frames: pressed) == []
     as "opcode.0x7fc: Healing Salve is planned, so the press is not refused"
   driven_time.advance(time:, ms: 1000)

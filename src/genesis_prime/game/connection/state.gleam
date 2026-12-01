@@ -6,12 +6,12 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/client_connection.{type Bucket, type Link}
 import genesis_prime/connection/encrypted_frame.{GameWrapper}
-import genesis_prime/connection/exchange.{AskStore, Asking, Done} as connection_exchange
+import genesis_prime/connection/exchange.{AskStore, Asking, Continue, Done} as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character
 import genesis_prime/game/character_ask
 import genesis_prime/game/character_rule
-import genesis_prime/game/connection/unit_port
+import genesis_prime/game/connection/unit_handle
 import genesis_prime/game/link as game_link
 import genesis_prime/game/objective
 import genesis_prime/game/projector
@@ -21,7 +21,7 @@ import genesis_prime/game/world_entry
 import genesis_prime/game_settings.{type GameSettings}
 import genesis_prime/hand_off.{type Holder}
 import genesis_prime/link/message as link_message
-import genesis_prime/map/message.{type Inbound} as map_message
+import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
@@ -31,7 +31,6 @@ import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/prerequisite.{type Prerequisite}
 import genesis_prime/shared/server_proxy.{type ServerProxies}
 import genesis_prime/shared/unit_carried
-import genesis_prime/shared/unit_news
 import genesis_prime/shared/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/step.{
   type About, type ConnectionEffect, type Effect, type Now, type TimerId, About,
@@ -41,13 +40,11 @@ import genesis_prime/store
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
-import genesis_prime/unit/out
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
-import genesis_prime/unit/tell as unit_tell
 import genesis_prime/world_map/game_number.{type GameNumbers}
 import genesis_prime/world_map/spawn_id.{type LoadedSpawns}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
@@ -222,6 +219,10 @@ pub type Session {
     /// with the player in the world: the stay's timers are cancelled until `Resume`. Only a
     /// player in the world is paused.
     paused: Bool,
+    /// The node time by which the end in progress must have saved the player's place, when the
+    /// end was given less time than an ask gets (the server's stop leaves what its deadline
+    /// does): the save asked after the unit's report is bounded by it (`ask_deadline_ms`).
+    ending_by_ms: Option(Int),
     status: Status,
   )
 }
@@ -230,9 +231,9 @@ pub type Session {
 pub type Status {
   /// No player: the link holds the connection (`game_link.stage`).
   NotPlaying
-  /// The player is in the world, in `unit`'s map, which the connection
-  /// watches (`map_watch`): the character and the unit it is attached to.
-  InWorld(holder: Holder, character: character.State, unit: unit_port.Unit)
+  /// The player is in the world, in `unit`'s map: the character and the unit it is
+  /// attached to, which the connection watches (`unit_watch`).
+  InWorld(holder: Holder, character: character.State, unit: unit_handle.Unit)
   /// An ask is out, and the shell takes no input but its answer, so what other processes send
   /// and the connection's own timers wait in the mailbox, in arrival order, until it is
   /// answered (`genesis_prime/step/asking`).
@@ -255,7 +256,7 @@ pub type Status {
 /// ```
 pub type Waiting {
   /// The character's ask is out (`character.asking`).
-  Asked(character: character.State, unit: unit_port.Unit)
+  Asked(character: character.State, unit: unit_handle.Unit)
   /// World entry's ask is out: a play's load, fill and join, or a map change's join.
   Entering(entry: world_entry.State, from: EntryFrom)
 }
@@ -269,8 +270,8 @@ pub type EntryFrom {
   FromInWorld
 }
 
-/// The watch on the player's map, open while the player is in the world.
-pub const map_watch = WatchId(2)
+/// The watch on the player's unit, open from the map's answer to the unit's last message.
+pub const unit_watch = WatchId(2)
 
 /// The timer that saves the player's place every `place_save.save_period_ms`
 /// while the player is in the world.
@@ -320,7 +321,7 @@ const stay_timers = [
 /// status: the one place the statuses are listed to pick out `InWorld`.
 pub fn in_the_world(
   status status: Status,
-) -> Option(#(Holder, character.State, unit_port.Unit)) {
+) -> Option(#(Holder, character.State, unit_handle.Unit)) {
   case status {
     InWorld(holder:, character:, unit:) -> Some(#(holder, character, unit))
     NotPlaying | Waiting(..) -> None
@@ -365,11 +366,11 @@ pub type Standing {
   /// The link holds the connection: no player is in the world.
   NoPlayer
   /// The player is in the world.
-  Present(holder: Holder, character: character.State, entered: unit_port.Unit)
+  Present(holder: Holder, character: character.State, entered: unit_handle.Unit)
   /// The player is in the world and Sessions ended: the link waits on the claim timer with the
   /// character paused (`Session.paused`). A frame ends the connection; a departures timer starts
   /// again and the server's quest completion waits, so neither asks while the claim is out.
-  Paused(holder: Holder, character: character.State, entered: unit_port.Unit)
+  Paused(holder: Holder, character: character.State, entered: unit_handle.Unit)
 }
 
 /// Where the connection stands for a message of the client's, a timer or the end of an input.
@@ -396,6 +397,16 @@ pub fn misrouted(
   inner inner: Frame,
 ) -> exchange.Handled(Session) {
   end_for(session:, now:, text: game_link.misrouted_text(inner:))
+}
+
+/// The time a character's ask gets from the time of the input: the settings' deadline, or what
+/// is left of the time the end in progress was given when that is less.
+pub fn ask_deadline_ms(session session: Session, now now: Now) -> Int {
+  case session.ending_by_ms {
+    Some(by_ms) ->
+      int.min(session.settings.ask_deadline_ms, by_ms - now.monotonic_ms)
+    None -> session.settings.ask_deadline_ms
+  }
 }
 
 /// Makes the connection's next ask, after the effects `before`, with the
@@ -435,7 +446,7 @@ fn ask_within(
 /// the world. A claim with its ask out, a save and a leave take no send.
 pub fn held_in_the_world(
   session: Session,
-) -> Option(#(Holder, unit_port.Unit)) {
+) -> Option(#(Holder, unit_handle.Unit)) {
   case session.status {
     InWorld(holder:, unit:, ..) ->
       case game_link.claim_asked(session.linking) {
@@ -472,65 +483,13 @@ pub fn stay_timer_fired_paused(
   session.paused && list.contains(stay_timers, timer)
 }
 
-/// The tell of `news` about the player's own unit to the run of its map, which relays it
-/// to each player whose relation with this one relays, in the map's order
-/// (genesis_prime/world_map/map `PlayerBroadcast`): the owner tells no viewer itself.
-pub fn broadcast(
-  entered entered: unit_port.Unit,
-  news news: unit_news.News,
-) -> Effect(ConnectionEffect(Request)) {
-  tells_the_map(entered:, request: unit_tell.broadcast(entered:, news:))
-}
-
-/// The tell of `landing` to the run of the player's map, for the unit `to`: what the
-/// player's cast lands on that player, or its answer to one. The map admits it by the kind's checks and relays it to `to`
-/// (genesis_prime/world_map/map `TellLanding`), in the order this connection told it
-/// beside its broadcasts; the player tells no other player itself.
-pub fn tells_the_landing(
-  entered entered: unit_port.Unit,
-  to to: UnitAddress,
-  landing landing: map_message.Landing,
-) -> Effect(ConnectionEffect(Request)) {
-  tells_the_map(entered:, request: unit_tell.landing(entered:, to:, landing:))
-}
-
-/// The tell of `request` to the run of the player's map, which no answer follows
-/// (`step.Tell`): the player's move, its readiness or its stealth, each of which the
-/// map takes in the order this connection sent it.
-pub fn tells_the_map(
-  entered entered: unit_port.Unit,
-  request request: Request,
-) -> Effect(ConnectionEffect(Request)) {
-  OwnEffect(step.Tell(
-    to: step.Map(map: entered.map, incarnation: entered.incarnation),
-    request:,
-  ))
-}
-
-/// The tell of `payload` to the creature `unit_id` of life `life`, which no answer
-/// follows (`step.Tell`): sent to the run of the player's map with the unit address the
-/// player entered as, for the map to admit and pass on to the creature
-/// (genesis_prime/world_map/map `TellCreature`). A connection tells a creature only
-/// through its map, so a creature hears about a player from one sender in one order.
-pub fn tells_the_creature(
-  entered entered: unit_port.Unit,
-  unit_id unit_id: Int,
-  life life: Int,
-  payload payload: Inbound,
-) -> Effect(ConnectionEffect(Request)) {
-  tells_the_map(
-    entered:,
-    request: unit_tell.creature(entered:, unit_id:, life:, payload:),
-  )
-}
-
 /// The session with the player it holds in the world changed by `change`: the
 /// player in the world, where a send is taken. A status that takes no send, since the
 /// shell takes none while an ask is out, or that holds no player in the world, is as it
 /// was.
 pub fn with_entered(
   session session: Session,
-  change change: fn(unit_port.Unit) -> unit_port.Unit,
+  change change: fn(unit_handle.Unit) -> unit_handle.Unit,
 ) -> Session {
   case session.status {
     InWorld(..) -> with_entered_in_any_status(session:, change:)
@@ -561,7 +520,7 @@ pub fn with_character(
 /// no player is as it was.
 pub fn with_entered_in_any_status(
   session session: Session,
-  change change: fn(unit_port.Unit) -> unit_port.Unit,
+  change change: fn(unit_handle.Unit) -> unit_handle.Unit,
 ) -> Session {
   with_held(session:, change: fn(character, unit) { #(character, change(unit)) })
 }
@@ -571,8 +530,8 @@ pub fn with_entered_in_any_status(
 /// player is as it was.
 fn with_held(
   session session: Session,
-  change change: fn(character.State, unit_port.Unit) ->
-    #(character.State, unit_port.Unit),
+  change change: fn(character.State, unit_handle.Unit) ->
+    #(character.State, unit_handle.Unit),
 ) -> Session {
   let status = case session.status {
     InWorld(holder:, character:, unit:) -> {
@@ -620,7 +579,7 @@ pub fn asking_character(
   now now: Now,
   holder holder: Holder,
   character character: character.State,
-  entered entered: unit_port.Unit,
+  entered entered: unit_handle.Unit,
   request request: store.Request,
   before before: List(Effect(ConnectionEffect(Request))),
   within_ms within_ms: Int,
@@ -644,7 +603,7 @@ pub fn asking_map(
   now now: Now,
   holder holder: Holder,
   character character: character.State,
-  entered entered: unit_port.Unit,
+  entered entered: unit_handle.Unit,
   message message: map_message.Message,
   before before: List(Effect(ConnectionEffect(Request))),
 ) -> exchange.Handled(Session) {
@@ -663,16 +622,19 @@ pub fn asking_map(
   )
 }
 
-/// Asks the store to save where the player stands, after the effects `before`, with
-/// `within_ms` to be answered: the character pulls the unit's report, numbers the save and asks,
-/// and the connection waits in `Waiting(Asked)` for the answer. The unit is part of this process, so
-/// its report is taken before the next input.
+/// Saves where the player stands, after the effects `before`, with `within_ms` to be answered:
+/// the character pulls the unit's report and numbers the save. With a report held the connection
+/// asks the store and waits in `Waiting(Asked)`; with a pull out the unit is told `ReportNow`
+/// and the report deadline starts, the connection goes on taking what the unit sends, and the
+/// save is asked when the unit's report or the deadline comes (`character_rule` `reported`,
+/// `ReportLate`). A unit that has sent its last message answers nothing: the character saves the
+/// report that message carried.
 pub fn saving(
   session session: Session,
   now now: Now,
   holder holder: Holder,
   character character: character.State,
-  entered entered: unit_port.Unit,
+  entered entered: unit_handle.Unit,
   then then: AfterSave,
   before before: List(Effect(ConnectionEffect(Request))),
   within_ms within_ms: Int,
@@ -685,9 +647,6 @@ pub fn saving(
       now:,
       message: character_message.Save(then:),
     )
-  // A unit that has sent its last message answers nothing: the character answers its own pull
-  // with the report that message carried, and the save is its ask. Otherwise the unit is part of
-  // this process, so it answers the pull at once and the pull's deadline is never started.
   case pulled {
     [character_rule.Ask(request: asked, ..)] ->
       asking_character(
@@ -701,36 +660,26 @@ pub fn saving(
         within_ms:,
       )
     [
-      character_rule.StartsReportDeadline(..),
+      character_rule.StartsReportDeadline(request:),
       character_rule.ToUnit(message: unit_message.ReportNow(..) as pull),
-    ] -> {
-      let #(entered, answered) =
-        unit_port.take(
-          state: entered,
-          rules: unit_rules(session:),
-          now:,
-          input: unit_message.FromCharacter(message: pull),
-        )
-      let assert [out.ToCharacter(message: reported)] = answered
-        as "a unit answers a pull with its report and nothing else"
-      let #(state, saved) =
-        character_rule.step(state:, rules:, now:, message: reported)
-      let assert [
-        character_rule.CancelsReportDeadline(..),
-        character_rule.Ask(request: asked, ..),
-      ] = saved
-        as "the report that answers the pull is saved"
-      asking_character(
-        session:,
-        now:,
-        holder:,
-        character: state,
-        entered:,
-        request: asked,
-        before:,
-        within_ms:,
+    ] ->
+      Continue(
+        Session(
+          ..session,
+          status: InWorld(holder:, character: state, unit: entered),
+        ),
+        list.append(before, [
+          OwnEffect(StartTimer(
+            timer: report_deadline_timer(request:),
+            after_ms: within_ms,
+          )),
+          unit_handle.tells(
+            unit: entered,
+            told: unit_message.FromCharacterTold(message: pull),
+            now:,
+          ),
+        ]),
       )
-    }
     _ ->
       panic as "a save asks the unit for its report or saves the one its last message carried"
   }
@@ -787,7 +736,10 @@ pub fn end_with(
       )
     Some(#(holder, character, entered)) ->
       saving(
-        session:,
+        session: Session(
+          ..session,
+          ending_by_ms: Some(now.monotonic_ms + within_ms),
+        ),
         now:,
         holder:,
         character:,
@@ -808,7 +760,7 @@ pub fn end_with(
 /// (`character_ask.end_saves`).
 pub fn holds_a_player(
   status: Status,
-) -> Option(#(Holder, character.State, unit_port.Unit)) {
+) -> Option(#(Holder, character.State, unit_handle.Unit)) {
   case status {
     InWorld(holder:, character:, unit:) -> Some(#(holder, character, unit))
     Waiting(holder:, on: Asked(character:, unit:)) ->
@@ -906,7 +858,7 @@ pub fn about_of(session: Session) -> About {
 /// player in the world (an ask's included).
 fn held_by(
   status: Status,
-) -> Option(#(Holder, character.State, unit_port.Unit)) {
+) -> Option(#(Holder, character.State, unit_handle.Unit)) {
   case status {
     InWorld(holder:, character:, unit:)
     | Waiting(holder:, on: Asked(character:, unit:)) ->
@@ -929,7 +881,7 @@ pub fn holder_of(status: Status) -> Option(Holder) {
 }
 
 /// The player in the world, while the connection holds one.
-pub fn entered_of(status: Status) -> Option(unit_port.Unit) {
+pub fn entered_of(status: Status) -> Option(unit_handle.Unit) {
   option.map(held_by(status), fn(held) { held.2 })
 }
 

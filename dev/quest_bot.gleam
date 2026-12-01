@@ -1,9 +1,9 @@
 //// The quest actions of a scripted client: each encodes its message with the codec,
 //// sends it as a world message, reads what the server wrote in answer and gives that
-//// decoded. The answer to a talk, an accept and an activate is all the server wrote up
-//// to its pong, which is all it wrote before it took the ping
-//// (`game_client.read_until_pong`); the go of an activate and a turn-in are answered
-//// after the server's own steps, so they wait on the frame that ends them.
+//// decoded. The answer to a talk, an accept and an activate is all the server wrote once
+//// the caller's `Reading` returns (its processes have taken all they were sent); the go of
+//// an activate and a turn-in are answered after the server's own steps, so they wait on the
+//// frame that ends them.
 
 import bot_frames
 import game_client.{type Game}
@@ -30,6 +30,12 @@ import genesis_prime/message/spell_cast_confirmed.{type SpellCastConfirmed}
 import genesis_prime/message/unit_dialog_open.{type UnitDialogOpen}
 import gleam/list
 import gleam/result
+
+/// How a bot reads the server's answer to what it sent: every frame the server has written
+/// once the processes that answer have taken all they were sent, and the bytes read beyond
+/// (a unit writes through its connection, so the connection's own pong does not wait for it).
+pub type Reading =
+  fn(Game, BitArray) -> #(List(Frame), BitArray)
 
 /// The interaction kind of a right-click on a unit that gives or takes a quest
 /// (opcode.0x7ea).
@@ -94,6 +100,7 @@ fn answer_in(frames frames: List(Frame)) -> Answer {
 pub fn talk(
   game game: Game,
   have have: BitArray,
+  read read: Reading,
   unit_id unit_id: Int,
 ) -> #(Answer, BitArray) {
   let assert Ok(body) =
@@ -102,7 +109,7 @@ pub fn talk(
       kind: quest_talk_kind,
     ))
     as "0x7EA encodes"
-  acted(game:, have:, message_id: interaction_request.message_id, body:)
+  acted(game:, have:, read:, message_id: interaction_request.message_id, body:)
 }
 
 /// Mentions the quest, which the client sends for a quest it holds no state of
@@ -110,12 +117,13 @@ pub fn talk(
 pub fn mention(
   game game: Game,
   have have: BitArray,
+  read read: Reading,
   quest_id quest_id: Int,
 ) -> #(Answer, BitArray) {
   let assert Ok(body) =
     quest_mention.encode(QuestMention(quest_id:, mentioned: 1))
     as "0x360 encodes"
-  acted(game:, have:, message_id: quest_mention.message_id, body:)
+  acted(game:, have:, read:, message_id: quest_mention.message_id, body:)
 }
 
 /// Accepts the quest at the dialog, which the client sends with no item
@@ -123,6 +131,7 @@ pub fn mention(
 pub fn accept(
   game game: Game,
   have have: BitArray,
+  read read: Reading,
   quest_id quest_id: Int,
 ) -> #(Answer, BitArray) {
   let assert Ok(body) =
@@ -131,7 +140,7 @@ pub fn accept(
       quest_id:,
     ))
     as "0x35B encodes"
-  acted(game:, have:, message_id: quest_accept.message_id, body:)
+  acted(game:, have:, read:, message_id: quest_accept.message_id, body:)
 }
 
 /// Right-clicks the unit to use it, which presses its activate spell: the answer
@@ -140,45 +149,38 @@ pub fn accept(
 pub fn activate(
   game game: Game,
   have have: BitArray,
+  read read: Reading,
   client_cast_id client_cast_id: Int,
   unit_id unit_id: Int,
 ) -> #(Answer, BitArray) {
   let assert Ok(body) =
     cast_activate.encode(CastActivate(client_cast_id:, target_unit_id: unit_id))
     as "0x97 encodes"
-  acted(game:, have:, message_id: cast_activate.message_id, body:)
+  acted(game:, have:, read:, message_id: cast_activate.message_id, body:)
 }
 
 /// Uses the unit by the client's own use of a unit whose creature has no activate
-/// spell (0xb3): the answer is all the server wrote up to its pong. The ping goes
-/// in the same write as the use, so the pong comes before anything the use sets
-/// going in another process (a used-up quest giver's removal), and the bot must
-/// wait for what it needs of the unit.
+/// spell (0xb3): the answer is all the server wrote once the `Reading` returns.
 pub fn use_unit(
   game game: Game,
   have have: BitArray,
+  read read: Reading,
   unit_id unit_id: Int,
 ) -> #(Answer, BitArray) {
   let assert Ok(body) =
     client_activate_unit.encode(ClientActivateUnit(unit_id:))
     as "0xB3 encodes"
-  game_client.send_world_then_ping(
-    game:,
-    message_id: client_activate_unit.message_id,
-    body:,
-    number: 1,
-  )
-  let #(frames, have) = game_client.read_through_pong(game:, have:, number: 1)
-  #(answer_in(frames:), have)
+  acted(game:, have:, read:, message_id: client_activate_unit.message_id, body:)
 }
 
 /// Answers the server's cast of `cast_id`, whose interaction window the client shows
 /// and closes with `result` (opcode.0x805): `spell4_base_id` is the base the window was
-/// opened for, which the message holds plus one. The answer is all the server wrote up
-/// to its pong.
+/// opened for, which the message holds plus one. The answer is all the server wrote once
+/// the `Reading` returns.
 pub fn answer_window(
   game game: Game,
   have have: BitArray,
+  read read: Reading,
   cast_id cast_id: Int,
   spell4_base_id spell4_base_id: Int,
   result result: InteractionResult,
@@ -193,21 +195,27 @@ pub fn answer_window(
   acted(
     game:,
     have:,
+    read:,
     message_id: client_side_interaction_result.message_id,
     body:,
   )
 }
 
 /// Reads what the server writes when the cast of an `activate` goes: up to the
-/// objective's new progress and then up to the pong, which follows all the go wrote.
-pub fn went(game game: Game, have have: BitArray) -> #(Answer, BitArray) {
+/// objective's new progress and then what the `Reading` returns, which follows all the go
+/// wrote.
+pub fn went(
+  game game: Game,
+  have have: BitArray,
+  read read: Reading,
+) -> #(Answer, BitArray) {
   let #(first, have) =
     game_client.read_until(game:, have:, found: fn(frames) {
       list.any(frames, fn(frame) {
         frame.message_id == quest_objective_progress.message_id
       })
     })
-  let #(rest, have) = game_client.read_until_pong(game:, have:, number: 1)
+  let #(rest, have) = read(game, have)
   #(answer_in(frames: list.append(first, rest)), have)
 }
 
@@ -235,10 +243,11 @@ pub fn turn_in(
 fn acted(
   game game: Game,
   have have: BitArray,
+  read read: Reading,
   message_id message_id: Int,
   body body: BitArray,
 ) -> #(Answer, BitArray) {
   game_client.send_world(game:, message_id:, body:)
-  let #(frames, have) = game_client.read_until_pong(game:, have:, number: 1)
+  let #(frames, have) = read(game, have)
   #(answer_in(frames:), have)
 }

@@ -21,7 +21,7 @@ import genesis_prime/step.{
 }
 import genesis_prime/store
 import genesis_prime/unit/exchange.{type Request, AskMap}
-import genesis_prime/world_map/map_id.{type MapId}
+import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -34,8 +34,9 @@ pub type Decided {
   Warning(text: String)
   /// Make the connection's next ask, which ends the step.
   Asks(request: Request)
-  /// Watch the run of the map that holds the player (`map_watch`).
-  WatchesMap(map: MapId, incarnation: Int)
+  /// Watch the unit of the player (`unit_watch`): its end with no last message is the unit's
+  /// loss.
+  WatchesUnit(address: UnitAddress)
   /// Start the timer that saves the player's place (`save_timer`).
   StartsSaveTimer
   /// Start or cancel a deadline timer: `quest_deadline_timer` fires when the earliest
@@ -85,12 +86,9 @@ pub fn carry_out(
         connection_state.log(session:, level: LogWarning, text:),
         ..written
       ])
-    [WatchesMap(map:, incarnation:), ..rest] ->
+    [WatchesUnit(address:), ..rest] ->
       carry_out(session:, now:, effects: rest, written: [
-        Watch(
-          watch: connection_state.map_watch,
-          target: step.Map(map:, incarnation:),
-        ),
+        Watch(watch: connection_state.unit_watch, target: step.Unit(address:)),
         ..written
       ])
     [Chats(effects: chat_decided), ..rest] -> {

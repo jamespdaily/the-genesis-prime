@@ -10,8 +10,8 @@ import driven_time
 import event_wait
 import game_client
 import game_wire_support.{
-  created_result, in_select, on_rows_with_turrets_that_never_deflect, send_play,
-  world_on,
+  created_result, in_select, on_rows_with_turrets_that_never_deflect,
+  read_settled, send_play, world_on,
 }
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/message/create_character_result
@@ -130,6 +130,7 @@ pub fn a_bot_creates_an_exile_and_plays_the_tutorial_to_the_northern_wilds_landi
             unit_id:,
           )
         },
+        reading: fn(game, have) { read_settled(time:, game:, have:) },
       ),
     )
     as "the bot plays every step of the tutorial's path"

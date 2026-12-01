@@ -71,15 +71,14 @@ import genesis_prime/game/chat
 import genesis_prime/game/connection/character as connection_character
 import genesis_prime/game/connection/chat as connection_chat
 import genesis_prime/game/connection/effects.{
-  type Decided, Chats, StartsSaveTimer, ToClient, Warning, WatchesMap,
+  type Decided, Chats, StartsSaveTimer, Warning, WatchesUnit,
 } as connection_effects
 import genesis_prime/game/connection/entry as connection_entry
 import genesis_prime/game/connection/state.{
   type EntryFrom, type Session, type Status, Asked, Entering,
   FromCharacterSelect, FromInWorld, InWorld, NotPlaying, Session, Waiting,
 } as connection_state
-import genesis_prime/game/connection/unit_port
-import genesis_prime/game/movement
+import genesis_prime/game/connection/unit_handle
 import genesis_prime/game/quest_log
 import genesis_prime/game/start_place.{type Place}
 import genesis_prime/game/world_entry
@@ -93,14 +92,13 @@ import genesis_prime/shared/top_zone
 import genesis_prime/shared/unit_carried
 import genesis_prime/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome, type WatchId,
-  LogWarning, Unwatch,
+  LogWarning,
 }
 import genesis_prime/store
-import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange.{type Answer, type Request, FromMap}
 import genesis_prime/unit/message as unit_message
-import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/start as unit_start
+import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/list
 import gleam/option.{type Option}
 
@@ -327,23 +325,21 @@ pub fn paused(
   }
 }
 
-/// The end of the map's watch: the player is gone from the world, so the client is told
-/// the server failed (0x036A reason 8) after the save, and the connection ends. A watch
-/// the rule did not open, or one that ends where the connection holds no player in the
-/// world, is a bug.
-pub fn map_watch_ended(
+/// The end of the watch on the player's unit: the unit stopped with no last message (a unit that
+/// sent one is unwatched as the host takes it), so the character saves the last report it holds
+/// and the client is told the server failed (0x036A reason 8). A watch the rule did not open, or
+/// one that ends where the connection holds no player in the world, is a bug.
+pub fn unit_watch_ended(
   session session: Session,
   now now: Now,
   watch watch: WatchId,
 ) -> exchange.Handled(Session) {
   case session.status, watch {
-    // While the claim's ask is out the unit is not held, so the end is taken as nothing; the
-    // shell holds a watch end until the answer, so none arrives then.
-    InWorld(..), id if id == connection_state.map_watch ->
-      connection_character.unit_input(
+    InWorld(unit:, ..), id if id == connection_state.unit_watch ->
+      connection_character.taken(
         session:,
         now:,
-        input: unit_message.MapEnded,
+        message: character_message.UnitLost(from: unit.address),
       )
     InWorld(..), _ | NotPlaying, _ | Waiting(..), _ ->
       connection_state.end_for(
@@ -351,6 +347,115 @@ pub fn map_watch_ended(
         now:,
         text: "a watch the rule did not open ended",
       )
+  }
+}
+
+/// What the player's unit sent the link: the burst that attaches it, the frames it writes, or a
+/// word that it is gone. The link takes only what the unit it named sends; a message from a unit
+/// the connection does not hold is dropped, and a first `Entered` attaches the handle.
+pub fn unit_linked(
+  session session: Session,
+  now now: Now,
+  mail mail: exchange.LinkMail,
+) -> exchange.Handled(Session) {
+  let from = case mail {
+    exchange.Entered(from:, ..)
+    | exchange.Wrote(from:, ..)
+    | exchange.Gone(from:) -> from
+  }
+  case connection_state.entered_of(session.status) {
+    option.Some(unit) ->
+      case unit_handle.attached(unit:, from:), mail {
+        Ok(attached), exchange.Entered(..) ->
+          connection_character.linked(
+            session: connection_state.with_entered(session:, change: fn(_) {
+              attached
+            }),
+            now:,
+            mail:,
+          )
+        Ok(_), exchange.Wrote(..) | Ok(_), exchange.Gone(..) ->
+          connection_character.linked(session:, now:, mail:)
+        Error(Nil), _ ->
+          unit_dropped(
+            session:,
+            text: "a message of a unit other than the connection's",
+          )
+      }
+    option.None ->
+      unit_dropped(
+        session:,
+        text: "a message of a unit with no player in the world",
+      )
+  }
+}
+
+fn unit_dropped(
+  session session: Session,
+  text text: String,
+) -> exchange.Handled(Session) {
+  Continue(session, [
+    connection_state.log(session:, level: step.LogDebug, text:),
+  ])
+}
+
+/// What the player's unit sent the character, taken as the message it is: only from the unit the
+/// connection holds, in the order the unit made it. The unit's last message carries the counters
+/// the next stay goes on from, and the end of a leaving unit goes on to the join (`rejoin`).
+/// A `!go` whose facts the unit read goes to the development commands' module
+/// (`connection_chat.Went`).
+pub fn unit_told(
+  session session: Session,
+  now now: Now,
+  from from: UnitAddress,
+  message message: character_message.Message,
+) -> connection_chat.Taken {
+  case connection_state.entered_of(session.status) {
+    option.Some(unit) ->
+      case unit_handle.from_the_unit(unit:, from:) {
+        True -> told_by_the_unit(session:, now:, message:)
+        False ->
+          connection_chat.Taken(unit_dropped(
+            session:,
+            text: "a message for the character of a unit other than the connection's",
+          ))
+      }
+    option.None ->
+      connection_chat.Taken(unit_dropped(
+        session:,
+        text: "a message for the character of a unit with no player in the world",
+      ))
+  }
+}
+
+fn told_by_the_unit(
+  session session: Session,
+  now now: Now,
+  message message: character_message.Message,
+) -> connection_chat.Taken {
+  case connection_character.step_message(session:, now:, message:) {
+    connection_chat.Rejoin(session:, written:, place:, health:, told:) ->
+      case
+        connection_state.holder_of(session.status),
+        connection_state.character_of(session.status)
+      {
+        option.Some(holder), option.Some(character) ->
+          connection_chat.Taken(rejoin(
+            session:,
+            now:,
+            holder:,
+            character:,
+            carried: session.carried,
+            place:,
+            health:,
+            told:,
+            written:,
+          ))
+        _, _ -> panic as "a unit's end that joins holds the player"
+      }
+    connection_chat.Taken(..) as other
+    | connection_chat.Command(..) as other
+    | connection_chat.Went(..) as other -> other
   }
 }
 
@@ -444,14 +549,14 @@ fn in_world_status(session session: Session, holder holder: Holder) -> Status {
 pub fn leaving_to(
   session session: Session,
   now now: Now,
-  entered entered: unit_port.Unit,
+  entered entered: unit_handle.Unit,
   place place: Place,
   health health: Option(Int),
   told told: Option(String),
   before before: List(Effect(ConnectionEffect(Request))),
 ) -> exchange.Handled(Session) {
   connection_character.taken(
-    session: connection_state.with_entered(session:, change: fn(_) { entered }),
+    session:,
     now:,
     message: character_message.MapChange(
       from: entered.address,
@@ -468,9 +573,9 @@ pub fn leaving_to(
 
 /// The answer to an ask of the character (a store ask, a summon, the map's leave): the character
 /// takes it by its ask table (genesis_prime/game/character_ask), and the player is in the world
-/// again with what the answer left. A leave the map has answered goes on once the old unit's end
-/// is taken, which in this process is the end of the step: the camp ends in a new character
-/// select, a map change joins the map of its place (`rejoin`).
+/// again with what the answer left. A leave the map has answered goes on once the old unit's last
+/// message is taken (`unit_told`): the camp ends in a new character select, a map change joins
+/// the map of its place (`rejoin`).
 pub fn ask_answered(
   session session: Session,
   now now: Now,
@@ -482,84 +587,14 @@ pub fn ask_answered(
       asked
     connection_chat.Taken(handled: Done(..) as ended) -> ended
     connection_chat.Taken(handled: Continue(session, effects)) ->
-      case in_world_status(session:, holder:) {
-        InWorld(character:, unit:, ..) as status ->
-          unit_ended(
-            session: Session(..session, status:),
-            now:,
-            holder:,
-            character:,
-            entered: unit,
-            before: effects,
-          )
-        NotPlaying | Waiting(..) ->
-          panic as "the player is in the world while its ask is answered"
-      }
-    connection_chat.Rejoin(..) | connection_chat.Command(..) ->
+      Continue(
+        Session(..session, status: in_world_status(session:, holder:)),
+        effects,
+      )
+    connection_chat.Rejoin(..)
+    | connection_chat.Command(..)
+    | connection_chat.Went(..) ->
       panic as "an answer is neither a join nor a command"
-  }
-}
-
-/// The unit that was leaving has ended, when the map has answered its leave: the character
-/// takes its end, and goes on to a new character select or to the join. A character with no
-/// leave answered has nothing to take.
-fn unit_ended(
-  session session: Session,
-  now now: Now,
-  holder holder: Holder,
-  character character: character.State,
-  entered entered: unit_port.Unit,
-  before before: List(Effect(ConnectionEffect(Request))),
-) -> exchange.Handled(Session) {
-  case character.leaving {
-    option.Some(character.Leaving(left: True, ended: False, ..)) -> {
-      // The player is in no map now: the watch on it is dropped with the leave's answer.
-      let before =
-        list.append(before, [Unwatch(watch: connection_state.map_watch)])
-      let #(ended, outs) =
-        unit_port.take(
-          state: entered,
-          rules: connection_state.unit_rules(session:),
-          now:,
-          input: unit_message.Left,
-        )
-      let #(message, carried) = case outs {
-        [
-          unit_out.ToCharacter(
-            message: character_message.UnitEnded(carried:, ..) as message,
-          ),
-        ] -> #(message, carried)
-        [] | [_, ..] ->
-          panic as "the unit that ended tells the character it ended with its last message, which carries what the next stay goes on from, and nothing else"
-      }
-      case
-        connection_character.step_message(
-          session: connection_state.with_entered(session:, change: fn(_) {
-            ended
-          }),
-          now:,
-          message:,
-        )
-      {
-        connection_chat.Taken(handled:) ->
-          client_connection.prepended(handled:, effects: before)
-        connection_chat.Rejoin(session:, written:, place:, health:, told:) ->
-          rejoin(
-            session:,
-            now:,
-            holder:,
-            character:,
-            carried:,
-            place:,
-            health:,
-            told:,
-            written: list.append(before, written),
-          )
-        connection_chat.Command(..) ->
-          panic as "the end of a unit is no development command"
-      }
-    }
-    option.Some(_) | option.None -> Continue(session, before)
   }
 }
 
@@ -578,7 +613,7 @@ fn rejoin(
   told told: Option(String),
   written written: List(Effect(ConnectionEffect(Request))),
 ) -> exchange.Handled(Session) {
-  let #(entry, effects) =
+  case
     world_entry.rejoining(
       character:,
       moving: carried.moving,
@@ -588,16 +623,31 @@ fn rejoin(
       connection: client_connection.connection(session.link),
       tables: session.settings.tables,
       visibility: session.settings.visibility,
+      origin: origin_of(
+        session: connection_state.carrying(session:, carried:),
+        now:,
+      ),
     )
-  connection_entry.entering_world(
-    session: connection_state.carrying(session:, carried:),
-    now:,
-    holder:,
-    entry:,
-    from: FromInWorld,
-    effects:,
-    written:,
-  )
+  {
+    Error(fault) ->
+      connection_state.told(
+        session:,
+        now:,
+        reason: LostUserServer,
+        level: step.LogError,
+        text: world_entry.describe_fault(fault:, what: "a move"),
+      )
+    Ok(#(entry, effects)) ->
+      connection_entry.entering_world(
+        session: connection_state.carrying(session:, carried:),
+        now:,
+        holder:,
+        entry:,
+        from: FromInWorld,
+        effects:,
+        written:,
+      )
+  }
 }
 
 /// The answer to world entry's ask, which is the store's or the map's: the
@@ -622,6 +672,7 @@ pub fn entry_answered(
           tables: session.settings.tables,
           visibility: session.settings.visibility,
           spawns: session.settings.loaded_spawns,
+          origin: origin_of(session:, now:),
         )
       {
         Ok(world_entry.Join(state:, effects:))
@@ -661,7 +712,7 @@ pub fn entry_answered(
           scripts: session.settings.script_rows,
           held_objectives: session.settings.held_objectives,
           tables: session.settings.tables,
-          origin: origin_of(session:),
+          origin: origin_of(session:, now:),
           now:,
         )
       {
@@ -685,7 +736,8 @@ pub fn entry_answered(
             told:,
           )
         Ok(world_entry.GearFault(text:))
-        | Ok(world_entry.ActionSlotFault(text:)) ->
+        | Ok(world_entry.ActionSlotFault(text:))
+        | Ok(world_entry.UnitNotStarted(text:)) ->
           connection_state.told(
             session:,
             now:,
@@ -721,13 +773,15 @@ pub fn entry_answered(
 /// What the unit of a join starts from beside the character: the connection's play, the counters
 /// its last unit left, and the connection's seed, from which the unit derives its stream for
 /// its address (genesis_prime/unit/state `stream_label`).
-fn origin_of(session session: Session) -> world_entry.Origin {
+fn origin_of(session session: Session, now now: Now) -> world_entry.Origin {
   world_entry.Origin(
     play: session.plays,
     move_seq: session.carried.move_seq,
     report_seq: session.carried.report_seq,
     unrelayed_logged: session.carried.unrelayed_logged,
     seed: client_connection.seed(session.link),
+    ordinal: client_connection.ordinal(session.link),
+    stamp: now,
   )
 }
 
@@ -828,9 +882,10 @@ fn refused(
   )
 }
 
-/// The player is in the world: the messages that put it there are written, then
-/// the chat burst and the system line `told`, its map is watched and its place is
-/// saved every `place_save.save_period_ms`.
+/// The player is in the world: its unit is the map's answer and the character begins it, the
+/// chat burst and the system line `told` are the character's frames, which the link holds until
+/// the unit's burst has been written, the unit is watched and the player's place is saved every
+/// `place_save.save_period_ms`.
 fn in_the_world(
   session session: Session,
   now now: Now,
@@ -842,71 +897,78 @@ fn in_the_world(
   warnings warnings: List(String),
   told told: Option(String),
 ) -> exchange.Handled(Session) {
-  case
-    unit_entry.start(
-      start:,
-      placement:,
-      rules: connection_state.unit_rules(session:),
+  let unit = unit_handle.started(placement:, character: character.address)
+  let #(updated, burst) =
+    chat.entered_world(
+      chat: character.chat,
+      world_zone_id: start_place.world_zone_id(
+        start_place.within_the_worlds_box(start.place),
+      ),
+      top_zones: top_zone.top_zones(session.settings.tables),
     )
-  {
-    Error(unit_entry.NoBaseHealth(text:)) ->
-      connection_state.told(
-        session:,
-        now:,
-        reason: LostUserServer,
-        level: step.LogError,
-        text:,
-      )
-    Ok(unit) -> {
-      let #(updated, burst) =
-        chat.entered_world(
-          chat: character.chat,
-          world_zone_id: start_place.world_zone_id(movement.place(unit.movement)),
-          top_zones: top_zone.top_zones(session.settings.tables),
-        )
-      let character = character.State(..character, chat: updated)
-      let #(character, attached) = character_rule.attached(state: character)
-      // The map is watched first, so the news the unit's start tells the map (its standing
-      // spells' casts) reaches an open watch. The unit is started and the character begins it:
-      // the unit's burst, then what the barrier held for the unit that left, then the
-      // character's own frames (the chat burst, the system line). A play entry has just told the client the latest reset, so nothing is
-      // due; a rejoin after the Holocrypt holds the log it left with, and a reset that passed
-      // during the transfer is sent now (the reset timer was cancelled on the way out).
-      connection_effects.carry_out(
-        session: Session(..session, status: InWorld(holder:, character:, unit:)),
-        now:,
-        effects: [
-          WatchesMap(map: placement.map, incarnation: placement.incarnation),
-        ],
-        written: [],
-      )
-      |> then_character(now:, outs: [
-        character_rule.ToLink(link_message.UnitNamed(unit: placement.address)),
-        character_rule.ToUnit(unit_message.Begin(
-          from: character.address,
-          block:,
-          quests: character.sent_quests,
-        )),
-        ..attached
-      ])
-      |> then_carried(
-        now:,
-        decided: list.flatten([
-          list.map(warnings, fn(text) { Warning(text:) }),
-          [Chats(effects: burst)],
-          case told {
-            option.Some(text) -> [
-              ToClient(frame: chat.system_line_frame(text:)),
-            ]
-            option.None -> []
-          },
-          [StartsSaveTimer],
-        ]),
-      )
-      |> reset_decided(now:)
-      |> then_carried(now:, decided: stay_timers_started(character:, now:))
-    }
+  let character = character.State(..character, chat: updated)
+  let #(character, attached) = character_rule.attached(state: character)
+  let #(burst_frames, burst_effects) = chat_frames(burst)
+  let frames = case told {
+    option.Some(text) ->
+      list.append(burst_frames, [chat.system_line_frame(text:)])
+    option.None -> burst_frames
   }
+  // The unit is watched before it is told to begin, so its end is seen whenever it comes. The
+  // unit begins: its burst, then what the barrier held for the unit that left, then the
+  // character's own frames (the chat burst, the system line), which the link holds until the
+  // unit's `Entered`. A play entry has just told the client the latest reset, so nothing is
+  // due; a rejoin after the Holocrypt holds the log it left with, and a reset that passed
+  // during the transfer is sent now (the reset timer was cancelled on the way out).
+  connection_effects.carry_out(
+    session: Session(..session, status: InWorld(holder:, character:, unit:)),
+    now:,
+    effects: [WatchesUnit(address: placement.address)],
+    written: [],
+  )
+  |> then_character(now:, outs: [
+    character_rule.ToLink(link_message.UnitNamed(unit: placement.address)),
+    character_rule.ToUnit(unit_message.Begin(
+      from: character.address,
+      block:,
+      quests: character.sent_quests,
+    )),
+    ..list.append(attached, case frames {
+      [] -> []
+      [_, ..] -> [character_rule.ToLink(link_message.Frames(frames:))]
+    })
+  ])
+  |> then_carried(
+    now:,
+    decided: list.flatten([
+      list.map(warnings, fn(text) { Warning(text:) }),
+      [Chats(effects: burst_effects)],
+      [StartsSaveTimer],
+    ]),
+  )
+  |> reset_decided(now:)
+  |> then_carried(now:, decided: stay_timers_started(character:, now:))
+}
+
+/// The frames among the chat's effects of the entry burst, in order, and the effects that are
+/// none, in order.
+fn chat_frames(burst: List(chat.Effect)) -> #(List(Frame), List(chat.Effect)) {
+  list.fold_right(burst, #([], []), fn(so_far, effect) {
+    let #(frames, others) = so_far
+    case effect {
+      chat.Send(frame:) -> #([frame, ..frames], others)
+      chat.Tell(..)
+      | chat.TellSay(..)
+      | chat.TellWatched(..)
+      | chat.UnknownZone(..)
+      | chat.Watch(..)
+      | chat.Unwatch(..)
+      | chat.JoinGroup(..)
+      | chat.LeaveGroup(..)
+      | chat.Unhandled(..)
+      | chat.RunCommand(..) -> #(frames, [effect, ..others])
+    }
+  })
 }
 
 /// What the character decided as it entered (`outs`: the unit's `Begin` and what its barrier

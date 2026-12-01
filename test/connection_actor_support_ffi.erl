@@ -33,7 +33,7 @@ running(Pid) ->
 %% field is the dictionary of the kept asks' monitors.
 kept_asks(Pid) ->
     {running, _Socket, _Script, _State, _Wire, _At, _TakenMs, _Reading,
-     {kept, Monitors}, _Watches, _Timers, _Stopping, _ClosedBy}
+     {kept, Monitors}, _Watches, _Timers, _Stopping, _ClosedBy, _SocketClosed}
         = running(Pid),
     maps:size(Monitors).
 
@@ -41,7 +41,7 @@ kept_asks(Pid) ->
 %% read of it holds: the Running record's socket.
 socket_buffer(Pid) ->
     {running, Socket, _Script, _State, _Wire, _At, _TakenMs, _Reading, _Kept,
-     _Watches, _Timers, _Stopping, _ClosedBy}
+     _Watches, _Timers, _Stopping, _ClosedBy, _SocketClosed}
         = running(Pid),
     {ok, [{buffer, Buffer}]} = inet:getopts(Socket, [buffer]),
     Buffer.
@@ -50,7 +50,7 @@ socket_buffer(Pid) ->
 %% that arrive reach the process as a message: {active, once}.
 socket_armed(Pid) ->
     {running, Socket, _Script, _State, _Wire, _At, _TakenMs, _Reading, _Kept,
-     _Watches, _Timers, _Stopping, _ClosedBy}
+     _Watches, _Timers, _Stopping, _ClosedBy, _SocketClosed}
         = running(Pid),
     {ok, [{active, Active}]} = inet:getopts(Socket, [active]),
     Active =:= once.

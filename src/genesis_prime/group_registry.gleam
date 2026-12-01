@@ -94,6 +94,12 @@ pub fn leave(
   pg_leave(scope.name, group, pid)
 }
 
+/// Every process that is a member of any group of the scope on this node, each once: what a
+/// load run's sampler reads the queues of (genesis_prime/load_queue).
+pub fn all_members(scope scope: Scope(message)) -> List(Pid) {
+  pg_all_members(scope.name)
+}
+
 /// The members of the group on this node, the latest to join first.
 pub fn members(scope scope: Scope(message), group group: Address) -> List(Pid) {
   pg_members(scope.name, group)
@@ -181,6 +187,9 @@ fn pg_leave(scope: Name(Nil), group: Address, pid: Pid) -> Nil
 
 @external(erlang, "genesis_prime_group_registry_ffi", "members")
 fn pg_members(scope: Name(Nil), group: Address) -> List(Pid)
+
+@external(erlang, "genesis_prime_group_registry_ffi", "all_members")
+fn pg_all_members(scope: Name(Nil)) -> List(Pid)
 
 @external(erlang, "genesis_prime_group_registry_ffi", "send_woken")
 fn send_woken(pid: Pid, message: message) -> Nil

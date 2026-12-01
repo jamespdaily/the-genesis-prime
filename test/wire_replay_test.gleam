@@ -41,6 +41,7 @@ import genesis_prime/wire_replay.{
   TookUnrecordedInput, Undecoded, Unexpected,
 }
 import genesis_prime/wire_replay/table as replay_table
+import gleam/bit_array
 import gleam/bool
 import gleam/dict
 import gleam/erlang/process
@@ -122,6 +123,22 @@ pub fn a_session_whose_bytes_the_server_writes_again_replays_to_its_end_test() -
   use folder <- recording_support.in_folder
   assert replayed(folder:, connections: one(), steps: echo_session()) == Ok(Nil)
     as "the replay client sent the echo and the server wrote its record"
+  // The server writes a pong, then an envelope; the recording holds the
+  // envelope, then the pong: the same two sequences.
+  let read = <<
+    command(letter: replay_rule.frame_command, n: 16, milliseconds: pong_id):bits,
+    command(letter: replay_rule.frame_command, n: 1, milliseconds: envelope_id):bits,
+  >>
+  assert replayed(folder: folder <> "/pong", connections: one(), steps: [
+      support.In(0, support.now_at(1), Accepted),
+      support.In(0, support.now_at(2), Read(read)),
+      support.Out(0, envelope(1)),
+      support.Out(0, pong(16)),
+      support.In(0, support.now_at(3), PeerClosed),
+      support.Closed(0, Client),
+    ])
+    == Ok(Nil)
+    as "a pong written elsewhere among the game frames replays to its end"
 }
 
 pub fn a_changed_byte_the_server_writes_fails_naming_the_connection_the_line_and_the_first_differing_byte_test() -> Nil {
@@ -622,6 +639,103 @@ pub fn a_replays_clock_gives_the_recorded_time_of_each_kind_of_input_and_counts_
   assert wire_replay.taken(progress) == 5
   let _lines = wire_replay.finish(replay)
   Nil
+}
+
+// ---- the frames the server writes: bare network frames and game frames ----
+//
+// The client's network layer takes a ping, a pong and a close notice before it
+// passes any message on, and the cipher advances only on the enveloped frames
+// (opcode.0x1, HandleNetworkPong 0x140333790; the root-cause comment on the
+// part 10c issue, section (a)). So the replay compares the bare frames as one
+// sequence and the other frames as another, each in order.
+
+/// The id of a pong, a bare network frame, and of an envelope.
+const pong_id = 0x0001
+
+const envelope_id = 0x03DC
+
+fn pong(n: Int) -> BitArray {
+  replay_rule.framed(id: pong_id, n:)
+}
+
+fn envelope(n: Int) -> BitArray {
+  replay_rule.framed(id: envelope_id, n:)
+}
+
+pub fn the_two_sequences_of_frames_are_compared_each_in_order_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let pong_size = bit_array.byte_size(pong(16))
+  // (recorded, written, the first difference, why)
+  let rows = [
+    #(
+      bit_array.concat([envelope(1), pong(16)]),
+      bit_array.concat([pong(16), envelope(1)]),
+      Ok(Nil),
+      "a pong elsewhere among the game frames passes",
+    ),
+    #(
+      bit_array.concat([pong(16), envelope(1), envelope(2)]),
+      bit_array.concat([envelope(1), pong(16), envelope(2)]),
+      Ok(Nil),
+      "a pong between two game frames where the recording holds it first passes",
+    ),
+    #(
+      bit_array.concat([envelope(1), pong(16)]),
+      envelope(1),
+      Error(Difference(
+        offset: pong_size,
+        recorded: wire_replay.decode(pong(16)),
+        written: Undecoded(<<>>),
+      )),
+      "a pong the recording holds and the server does not write fails, at the end of what was written",
+    ),
+    #(
+      envelope(1),
+      bit_array.concat([pong(16), envelope(1)]),
+      Error(Difference(
+        offset: 0,
+        recorded: Undecoded(<<>>),
+        written: wire_replay.decode(pong(16)),
+      )),
+      "a pong the server writes and the recording does not hold fails, at its offset",
+    ),
+    #(
+      bit_array.concat([envelope(1), pong(17)]),
+      bit_array.concat([pong(16), envelope(1)]),
+      Error(Difference(
+        offset: 13,
+        recorded: wire_replay.decode(pong(17)),
+        written: wire_replay.decode(pong(16)),
+      )),
+      "a pong with another number fails at its last byte",
+    ),
+    #(
+      bit_array.concat([envelope(1), envelope(2)]),
+      bit_array.concat([envelope(2), envelope(1)]),
+      Error(Difference(
+        offset: 13,
+        recorded: wire_replay.decode(envelope(1)),
+        written: wire_replay.decode(envelope(2)),
+      )),
+      "two game frames in the other order fail",
+    ),
+    #(
+      bit_array.concat([envelope(1), pong(16), envelope(2)]),
+      bit_array.concat([envelope(1), envelope(2)]),
+      Error(Difference(
+        offset: bit_array.byte_size(
+          bit_array.concat([envelope(1), envelope(2)]),
+        ),
+        recorded: wire_replay.decode(pong(16)),
+        written: Undecoded(<<>>),
+      )),
+      "a missing pong fails though every game frame is as recorded",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(recorded, written, expected, reason) = row
+    assert wire_replay.compare_frames(recorded:, written:) == expected as reason
+  })
 }
 
 // ---- the plan ----

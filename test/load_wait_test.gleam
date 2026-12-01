@@ -16,6 +16,7 @@
 import ask_support
 import exception
 import fixture_tables
+import genesis_prime/group_registry
 import genesis_prime/load_move_delay.{type Probed, Buy, Probed}
 import genesis_prime/load_queue.{
   Finder, Hashes, Mailbox, MailboxSample, Mailboxes, Unread,
@@ -23,15 +24,19 @@ import genesis_prime/load_queue.{
 import genesis_prime/load_wait.{Held, Hold, NotHeld, Run, Unanswered}
 import genesis_prime/message/vendor_item.{type VendorItem, VendorItem}
 import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
+import genesis_prime/step
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/item2
+import genesis_prime/unit/registry as unit_registry
 import gleam/dict
 import gleam/erlang/process.{type Pid}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/otp/static_supervisor as supervisor
 import gleam/result
 import gleam/string
+import map_support
 import owned_test
 
 // ---- the hold and the buys ----
@@ -509,6 +514,127 @@ pub fn the_connection_finder_reads_the_game_listeners_connections_and_a_sample_n
   assert pid == holder as "and it is the one that holds them"
   assert list.unique(hashes) |> list.length == 2
     as "the two different messages have two different hashes"
+}
+
+pub fn the_unit_finder_reads_every_member_of_the_unit_registry_and_a_sample_names_the_kind_unit_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Two units are members of two groups of the registry, each by its address; a process that is
+  // in no group is no unit. The finder lists the two, each once.
+  let units = unit_registry.new()
+  let assert Ok(started) =
+    supervisor.new(supervisor.OneForOne)
+    |> supervisor.add(unit_registry.supervised(units))
+    |> supervisor.start
+    as "the unit registry started"
+  process.unlink(started.pid)
+  ask_support.guard(started.pid)
+  let done = process.new_subject()
+  let first = process.spawn_unlinked(fn() { process.receive_forever(done) })
+  let second = process.spawn_unlinked(fn() { process.receive_forever(done) })
+  let outsider = process.spawn_unlinked(fn() { process.receive_forever(done) })
+  let scope = unit_registry.scope(units)
+  group_registry.join(
+    scope,
+    step.Unit(address: map_support.address(number: 1)),
+    first,
+  )
+  group_registry.join(
+    scope,
+    step.Unit(address: map_support.address(number: 2)),
+    second,
+  )
+  let finder = load_queue.units(units)
+  assert finder.kind == "unit" as "a sample of this finder names the kind unit"
+  let found = finder.find()
+  assert list.length(found) == 2
+    && list.contains(found, first)
+    && list.contains(found, second)
+    && !list.contains(found, outsider)
+    as "the finder lists the members of every group and not the process that is in none"
+  process.send(done, Nil)
+  process.send(done, Nil)
+  process.send(done, Nil)
+}
+
+pub fn the_unit_queue_sampler_reads_each_units_queue_length_and_message_age_and_prints_the_p99_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Two units of the registry hold three messages and one that nothing takes: the sampler
+  // reads each unit's queue length and its messages, a unit with none listed.
+  let units = unit_registry.new()
+  let assert Ok(started) =
+    supervisor.new(supervisor.OneForOne)
+    |> supervisor.add(unit_registry.supervised(units))
+    |> supervisor.start
+    as "the unit registry started"
+  process.unlink(started.pid)
+  ask_support.guard(started.pid)
+  let done = process.new_subject()
+  let busy = process.spawn_unlinked(fn() { process.receive_forever(done) })
+  let light = process.spawn_unlinked(fn() { process.receive_forever(done) })
+  let idle = process.spawn_unlinked(fn() { process.receive_forever(done) })
+  let scope = unit_registry.scope(units)
+  list.each([#(1, busy), #(2, light), #(3, idle)], fn(unit) {
+    group_registry.join(
+      scope,
+      step.Unit(address: map_support.address(number: unit.0)),
+      unit.1,
+    )
+  })
+  list.each(["a", "b", "c"], fn(message) {
+    let _sent = raw_send(busy, message)
+    Nil
+  })
+  let _sent = raw_send(light, "d")
+  let finder = load_queue.units(units)
+  let sampler =
+    load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
+  let sampled = load_queue.stop_mailboxes(finder:, sampler:)
+  list.each([busy, light, idle], fn(_) { process.send(done, Nil) })
+  let assert [MailboxSample(found: 3, mailboxes:, ..), ..] = sampled.samples
+    as "the sampler takes a sample at once and finds the three units"
+  assert list.sort(
+      list.map(mailboxes, fn(mailbox) { mailbox.queued }),
+      int.compare,
+    )
+    == [1, 3]
+    as "each unit with a queue is listed with its queue length, and the idle unit is not"
+  // The ages, from planted samples of the kind the finder names: the head of a mailbox is as
+  // old as the sample it was first seen in (`load_queue.ages`). Unit A holds [10, 11, 12] to the
+  // second sample and loses the front by the third (head 11, first seen at 0); unit B's head is
+  // replaced at the second sample and stays to the third.
+  let #(a, b) = pids()
+  let ages =
+    load_queue.ages(
+      mailboxes: Mailboxes(kind: finder.kind, samples: [
+        sample(at_ms: 0, mailboxes: [
+          waiting(pid: a, hashes: [10, 11, 12]),
+          waiting(pid: b, hashes: [20]),
+        ]),
+        sample(at_ms: 500, mailboxes: [
+          waiting(pid: a, hashes: [10, 11, 12]),
+          waiting(pid: b, hashes: [21]),
+        ]),
+        sample(at_ms: 1000, mailboxes: [
+          waiting(pid: a, hashes: [11, 12, 13]),
+          waiting(pid: b, hashes: [21]),
+        ]),
+      ]),
+    )
+  assert list.sort(ages.ages_ms, int.compare) == [0, 0, 0, 500, 500, 1000]
+    as "the age of each mailbox's head at each sample: A 0, 500, 1000 and B 0, 0, 500"
+  assert load_queue.age_p99_ms(ages:) == Ok(1000)
+    as "the p99 by the nearest rank over six ages is the largest"
+  assert load_queue.mailbox_lines(
+      mailboxes: Mailboxes(kind: finder.kind, samples: [
+        sample(at_ms: 0, mailboxes: [waiting(pid: a, hashes: [10, 11, 12])]),
+        sample(at_ms: 1000, mailboxes: [waiting(pid: a, hashes: [10, 11, 12])]),
+      ]),
+    )
+    == [
+      "the units' message queue: longest 3, mean 3.0 over 2 samples",
+      "the units' message age: p99 1000 ms, longest 1000 ms over 2 samples with a queue; 0 samples over 5,000 queued, not read",
+    ]
+    as "the run prints the units' queue and the p99 of the age of their heads"
 }
 
 pub fn a_read_cap_of_zero_lists_a_queue_by_its_length_and_reads_none_of_its_messages_test() -> Nil {

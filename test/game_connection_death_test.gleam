@@ -51,9 +51,11 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import join_support
 import map_support
 import owned_test
 import planted_table
+import unit_driver
 
 // ------------------------------------------- a player's death and coming back
 //
@@ -500,48 +502,19 @@ pub fn a_ghosts_0x637_the_clients_code_never_sends_ends_the_connection_after_sav
 
 pub fn a_0x15a_the_rule_refuses_writes_nothing_and_logs_a_warning_and_one_the_clients_reader_refuses_ends_the_connection_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(dead, _) = game_connection_support.dead_in_world()
-  list.each(
-    [
+  // The living player's state equals the dead one's (the host holds no death: the unit does), so
+  // each case makes its own state and reads it alone, in whatever order the cases stand.
+  let dead_choice = fn(unit_id: Int, choice: Int, value: Int) {
+    fn() {
       #(
-        dead,
-        game_connection_support.choice_message(unit_id: 9, choice: 1, value: 0),
-      ),
-      #(
-        dead,
-        game_connection_support.choice_message(
-          unit_id: ghost_unit_id,
-          choice: 1,
-          value: 0,
-        ),
-      ),
-      #(
-        dead,
-        game_connection_support.choice_message(
-          unit_id: game_connection_support.own_unit_id,
-          choice: 4,
-          value: 0,
-        ),
-      ),
-      #(
-        dead,
-        game_connection_support.choice_message(
-          unit_id: game_connection_support.own_unit_id,
-          choice: 32,
-          value: 0,
-        ),
-      ),
-      #(
-        dead,
-        game_connection_support.choice_message(
-          unit_id: game_connection_support.own_unit_id,
-          choice: 1,
-          value: 5,
-        ),
-      ),
-      #(game_connection_support.in_world(), game_connection_support.wake_here()),
-    ],
-    fn(case_) {
+        game_connection_support.dead_in_world().0,
+        game_connection_support.choice_message(unit_id:, choice:, value:),
+      )
+    }
+  }
+  let refused = fn(make: fn() -> #(game_connection.State, BitArray)) {
+    unit_driver.alone(fn() {
+      let case_ = make()
       let #(_, taken) = game_connection_support.read(case_.0, case_.1)
       assert support.effects_of(taken)
         |> list.filter(fn(effect) {
@@ -554,23 +527,42 @@ pub fn a_0x15a_the_rule_refuses_writes_nothing_and_logs_a_warning_and_one_the_cl
         as "another unit, the ghost, a choice not offered, a nonzero value, the living: nothing changes"
       assert list.length(support.logs_of(step: taken, level: LogWarning)) == 1
         as "a warning names the refusal"
-    },
+    })
+  }
+  list.each(
+    [
+      dead_choice(9, 1, 0),
+      dead_choice(ghost_unit_id, 1, 0),
+      dead_choice(game_connection_support.own_unit_id, 4, 0),
+      dead_choice(game_connection_support.own_unit_id, 32, 0),
+      dead_choice(game_connection_support.own_unit_id, 1, 5),
+      fn() {
+        #(
+          game_connection_support.in_world(),
+          game_connection_support.wake_here(),
+        )
+      },
+    ],
+    refused,
   )
-  let #(_, malformed) =
-    game_connection_support.read(
-      dead,
-      game_connection_support.world_message(0x015A, <<>>),
-    )
-  let assert [line] = support.logs_of(step: malformed, level: LogError)
-    as "a body the client's reader would refuse ends the connection"
-  assert support.says(line:, words: "does not decode")
-    && game_connection_support.ask_request(malformed)
-    == game_connection_support.save_asked_keeping(
-      sequence: 1,
-      place: game_connection_support.entry_place(),
-      health: Some(0),
-    )
-    as "a dead player's save keeps 0 (death.enter_dead); after the save of the place, as any end in the world"
+  unit_driver.alone(fn() {
+    let #(dead, _) = game_connection_support.dead_in_world()
+    let #(_, malformed) =
+      game_connection_support.read(
+        dead,
+        game_connection_support.world_message(0x015A, <<>>),
+      )
+    let assert [line] = support.logs_of(step: malformed, level: LogError)
+      as "a body the client's reader would refuse ends the connection"
+    assert support.says(line:, words: "does not decode")
+      && game_connection_support.ask_request(malformed)
+      == game_connection_support.save_asked_keeping(
+        sequence: 1,
+        place: game_connection_support.entry_place(),
+        health: Some(0),
+      )
+      as "a dead player's save keeps 0 (death.enter_dead); after the save of the place, as any end in the world"
+  })
 }
 
 pub fn wake_here_writes_the_coming_back_in_the_clients_order_where_the_body_lies_and_a_later_strike_lands_test() -> Nil {
@@ -707,7 +699,9 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
   assert list.contains(support.effects_of(joining), Unwatch(watch: WatchId(2)))
     as "the old map's watch is dropped"
   let start = character_tables.novice_start_place()
-  assert game_connection_support.ask_request(joining)
+  assert game_connection_support.without_start(
+      game_connection_support.ask_request(joining),
+    )
     == AskGame(AskMap(
       map: MapId(world_id: 3460, instance: 0),
       message: Join(
@@ -716,6 +710,9 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
         place: start,
         alive: True,
         hidden: set.new(),
+        start: join_support.start(),
+        ordinal: 1,
+        stamp: step.Now(monotonic_ms: 0, filetime: 0),
       ),
     ))
     as "a Dominion Cassian in World 3460: the Novice start's row 51596 is that world's start of its race and faction"
@@ -742,13 +739,14 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
     == [
       #(
         WatchId(2),
-        Map(
-          game_connection_support.camp_map(),
-          game_connection_support.incarnation,
-        ),
+        step.Unit(map_support.address_for(
+          incarnation: game_connection_support.incarnation,
+          number: 6,
+          rank: 1,
+        )),
       ),
     ]
-    as "the map that took it is watched"
+    as "the unit the map started for the join is watched (the unit watches its map)"
   let #(_, watched) =
     game_connection_support.feed(
       state,
@@ -768,25 +766,120 @@ pub fn the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_th
     as "a viewer at the start place is sent the player's 0x262 there"
 }
 
+/// The rest of a read belongs to the stay it was sent in (the Design of #1483, 4.2): the client
+/// is a ghost until the join's 0xAD and sends its move and a second choice in the read that holds
+/// the first, and the host tells the old stay's unit all three. A real unit takes them before its
+/// `Leave` (the unit's message to the character is taken after the read's step): the first choice
+/// brings the body back, so the second is refused `NotDead` with a warning in the old unit's step.
+/// A unit that answered each tell at once would have ended before the rest arrived, and its
+/// address then finds no process: the host's tell is dropped with the unit's debug line.
 pub fn what_the_dead_client_sends_during_the_holocrypts_leave_and_join_is_taken_as_from_the_dead_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The client is in the world as a ghost until the join's 0xAD: it moves its
-  // ghost and may choose again. Those frames wait in the bytes read while the
-  // leave and the join are asked, and are taken after the join's answer. The
-  // ghost has run far from the body and from the Holocrypt.
-  let #(state, _) = game_connection_support.dead_in_world()
+  // The client is in the world as a ghost until the join's 0xAD: it moves its ghost and may
+  // choose again. The ghost has run far from the body and from the Holocrypt.
   let ghost_move =
     game_connection_support.moves_message([
       game_client.position_command(x: 500.0, y: 2.5, z: 500.0),
     ])
+  let debug_lines = fn(taken) {
+    support.logs_of(step: taken, level: step.LogDebug)
+  }
+  list.each(
+    [
+      #(
+        "the unit takes the rest of the read before its Leave",
+        True,
+        fn(chosen) {
+          assert list.length(support.logs_of(step: chosen, level: LogWarning))
+            == 1
+            as "the second choice is refused NotDead with a warning: the first brought the body back"
+          assert game_connection_support.moves_told(chosen) == [1]
+            as "the ghost's move reaches the unit while it is alive: it moves the body, the map is told, and the Leave follows"
+        },
+      ),
+      #(
+        "the unit has ended when the rest of the read reaches it",
+        False,
+        fn(chosen) {
+          assert list.length(debug_lines(chosen)) == 2
+            && support.logs_of(step: chosen, level: LogWarning) == []
+            as "the move and the second choice are told to the ended unit's address, which no process holds: a debug line each"
+          assert game_connection_support.moves_told(chosen) == []
+            as "nothing of the ghost's reaches the map"
+        },
+      ),
+    ],
+    fn(row) {
+      let #(order, after_the_tells, in_the_read) = row
+      let #(state, _) = game_connection_support.dead_in_world()
+      let read = fn() {
+        game_connection_support.read(state, <<
+          game_connection_support.holocrypt():bits,
+          ghost_move:bits,
+          game_connection_support.holocrypt():bits,
+        >>)
+      }
+      let #(state, chosen) = case after_the_tells {
+        True -> unit_driver.replying_after_the_tells(read)
+        False -> read()
+      }
+      in_the_read(chosen)
+      assert game_connection_support.ask_request(chosen)
+        == game_connection_support.leave_asked()
+        as order
+      let #(state, joining) =
+        game_connection_support.answer(
+          state:,
+          taken: chosen,
+          outcome: step.Answer(FromGame(FromMap(Left))),
+        )
+      let #(_, joined) =
+        game_connection_support.mapped(
+          map_state: game_connection_support.map_after_a_stay(),
+          taken: joining,
+        )
+      let #(_, burst) =
+        game_connection_support.answer(
+          state:,
+          taken: joining,
+          outcome: step.Answer(FromGame(FromMap(joined))),
+        )
+      assert !support.stops(burst)
+        && support.asked(burst) == None
+        && support.logs_of(step: burst, level: LogError) == []
+        as {
+          order
+          <> ": nothing the client may send while dead ends the connection"
+        }
+      assert game_client.without_passive_cast(
+          ids: game_connection_support.written_ids(burst),
+        )
+        == game_client.holocrypt_entry_ids()
+        && game_connection_support.moves_told(burst) == []
+        as {
+          order
+          <> ": the join's frames are the Holocrypt's, and the new stay is told no move of the ghost"
+        }
+      assert support.logs_of(step: burst, level: LogWarning) == []
+        as { order <> ": the new stay's unit took nothing of the old read" }
+      Nil
+    },
+  )
+}
+
+/// The client moved its ghost until the join's 0xAD reached it: a ghost's 0x637 that reaches the
+/// server after the join's burst is dropped as the ghost's until the stay's first 0xF2 (the
+/// stay's readiness `InWorldLoading`, `opcode.0x637`), and the body's next move after it is
+/// taken.
+pub fn a_ghosts_move_after_the_holocrypts_burst_is_dropped_until_the_first_0xf2_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let ghost_move =
+    game_connection_support.moves_message([
+      game_client.position_command(x: 500.0, y: 2.5, z: 500.0),
+    ])
+  let #(state, _) = game_connection_support.dead_in_world()
   let #(state, chosen) =
-    game_connection_support.read(state, <<
-      game_connection_support.holocrypt():bits,
-      ghost_move:bits,
-      game_connection_support.holocrypt():bits,
-    >>)
-  assert game_connection_support.ask_request(chosen)
-    == game_connection_support.leave_asked()
+    game_connection_support.read(state, game_connection_support.holocrypt())
   let #(state, joining) =
     game_connection_support.answer(
       state:,
@@ -798,24 +891,12 @@ pub fn what_the_dead_client_sends_during_the_holocrypts_leave_and_join_is_taken_
       map_state: game_connection_support.map_after_a_stay(),
       taken: joining,
     )
-  let #(state, burst) =
+  let #(state, _) =
     game_connection_support.answer(
       state:,
       taken: joining,
       outcome: step.Answer(FromGame(FromMap(joined))),
     )
-  assert !support.stops(burst)
-    && support.asked(burst) == None
-    && support.logs_of(step: burst, level: LogError) == []
-    as "nothing the client may send while dead ends the connection"
-  assert game_client.without_passive_cast(
-      ids: game_connection_support.written_ids(burst),
-    )
-    == game_client.holocrypt_entry_ids()
-    && game_connection_support.moves_told(burst) == []
-    as "the ghost's move is dropped, as every 0x637 while dead: the body stands at the Holocrypt"
-  assert list.length(support.logs_of(step: burst, level: LogWarning)) == 1
-    as "the second choice is refused unchanged, with a warning"
   let #(state, late) = game_connection_support.read(state, ghost_move)
   assert game_connection_support.moves_told(late) == []
     && support.logs(late) == []
@@ -866,7 +947,9 @@ pub fn the_holocrypt_of_a_world_with_no_start_of_the_race_and_faction_is_the_pla
       taken: chosen,
       outcome: step.Answer(FromGame(FromMap(Left))),
     )
-  assert game_connection_support.ask_request(joining)
+  assert game_connection_support.without_start(
+      game_connection_support.ask_request(joining),
+    )
     == AskGame(AskMap(
       map: game_connection_support.camp_map(),
       message: Join(
@@ -875,6 +958,9 @@ pub fn the_holocrypt_of_a_world_with_no_start_of_the_race_and_faction_is_the_pla
         place: game_connection_support.entry_place(),
         alive: True,
         hidden: set.new(),
+        start: join_support.start(),
+        ordinal: 1,
+        stamp: step.Now(monotonic_ms: 0, filetime: 0),
       ),
     ))
 }
@@ -1293,6 +1379,20 @@ pub fn a_player_that_entered_dead_wakes_here_as_after_a_death_in_the_world_test(
       ),
     ]
     as "and the maximum shield, from the 0 it entered with"
+  // The save is taken before the strike: the unit that stands beside the state is the one the
+  // strike changes, so the save of the state before it must come first (`unit_driver`).
+  let #(_, saved) =
+    game_connection_support.feed(
+      state,
+      step.OwnEvent(step.TimerFired(step.TimerId(2))),
+    )
+  assert game_connection_support.ask_request(saved)
+    == game_connection_support.save_asked_keeping(
+      sequence: 1,
+      place: game_connection_support.entry_place(),
+      health: Some(game_connection_support.full_health),
+    )
+    as "and the next save keeps the full health, not 0"
   let #(_, struck) =
     game_connection_support.feed(
       state,
@@ -1313,18 +1413,6 @@ pub fn a_player_that_entered_dead_wakes_here_as_after_a_death_in_the_world_test(
       ),
     ]
     as "alive again: a strike lands, the Beast's 12 mitigated to 3, 1 of it to health"
-  let #(_, saved) =
-    game_connection_support.feed(
-      state,
-      step.OwnEvent(step.TimerFired(step.TimerId(2))),
-    )
-  assert game_connection_support.ask_request(saved)
-    == game_connection_support.save_asked_keeping(
-      sequence: 1,
-      place: game_connection_support.entry_place(),
-      health: Some(game_connection_support.full_health),
-    )
-    as "and the next save keeps the full health, not 0"
 }
 
 pub fn a_player_that_entered_dead_chooses_the_holocrypt_and_joins_there_alive_and_full_test() -> Nil {

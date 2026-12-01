@@ -7,15 +7,19 @@
 //// (a play's number, or what the earlier stay left: `Joining.previous`).
 
 import character_tables
+import genesis_prime/game/limited_action_set
 import genesis_prime/game/world_entry
 import genesis_prime/shared/character_address.{CharacterAddress}
 import genesis_prime/shared/copy
 import genesis_prime/shared/gear
 import genesis_prime/step.{ConnectionId}
+import genesis_prime/store
 import genesis_prime/unit/start.{ArrivesFromPlay, ArrivesFromWorld, Identity}
 import gleam/dict
 import gleam/option.{None, Some}
 import gleam/set
+import gleam/string
+import limited_action_set_support
 import owned_test
 import place_support
 import quest_support
@@ -28,6 +32,8 @@ fn origin() -> world_entry.Origin {
     report_seq: 3,
     unrelayed_logged: set.from_list([4]),
     seed: <<1, 2, 3>>,
+    ordinal: 1,
+    stamp: world_entry_support.now(),
   )
 }
 
@@ -97,7 +103,7 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
       y: -665.0,
       z: -5165.0,
     )
-  let #(rejoining, _) =
+  let assert Ok(#(rejoining, _)) =
     world_entry.rejoining(
       character: played,
       moving: True,
@@ -107,7 +113,9 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
       connection: ConnectionId(1),
       tables:,
       visibility: dict.new(),
+      origin: origin(),
     )
+    as "the character entered this world once, so the tables hold the rows its unit starts from"
   let assert Ok(start) =
     world_entry.start_at_join(state: rejoining, tables:, origin: origin())
   assert start.character == played.address
@@ -120,5 +128,119 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
     as "the revisions the character last sent, so a copy sent to the earlier unit is stale"
   assert start.items == played.items
   assert start.identity.class_id == played.loaded.class_id
+  Nil
+}
+
+/// A Spellslinger of level 15 (6 ability points) that saved Quick Draw at tier 2 in set 0
+/// (the tiers `world_entry_loadout_test` holds valid for that level).
+fn saved_bars() -> world_entry.Loaded {
+  let tables = character_tables.shared()
+  let character =
+    world_entry_support.character(class: 7, faction: 166, level: 15)
+  world_entry_support.loaded_with_action_sets(
+    tables:,
+    character:,
+    action_sets: limited_action_set_support.with_rows(
+      slots: [],
+      tiers: [#(0, 27_638, 2)],
+      amps: [],
+    ),
+    unset: [],
+  ).1
+}
+
+pub fn the_entry_builds_the_start_at_the_join_for_a_character_with_saved_bars_as_the_character_side_judges_them_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let tables = character_tables.shared()
+  let character =
+    world_entry_support.character(class: 7, faction: 166, level: 15)
+  let assert world_entry.Join(state: joining, ..) = saved_bars()
+    as "the store's rows for the character pass the table's checks"
+  let assert Ok(start) =
+    world_entry.start_at_join(state: joining, tables:, origin: origin())
+  let assert world_entry.InTheWorld(character: held, start: joined_start, ..) =
+    world_entry_support.joined_state(
+      state: joining,
+      tables:,
+      character:,
+      place: world_entry_support.join_place(),
+      now: world_entry_support.now(),
+    )
+    as "the map's answer puts the character in the world"
+  assert start.bars.held_tiers != []
+    as "the saved tier above 1 is a bar the unit starts with"
+  assert start.bars == limited_action_set.held_bars(saved: held.action_sets)
+    as "the start at the join holds the bars the character side judged and kept at the answer"
+  assert start.bars == joined_start.bars
+    as "the start the answer carries is the start at the join"
+  // A saved row outside the table's checks (set 4) is judged by the same function before the
+  // join is asked, so no start of it is built: the load's fault names the row.
+  let assert world_entry.Fault(text:) =
+    world_entry_support.loaded_with_action_sets(
+      tables:,
+      character:,
+      action_sets: limited_action_set_support.with_rows(
+        slots: [
+          store.ActionSlotRow(
+            action_set: 4,
+            slot: 0,
+            spell4_base_id: Some(27_638),
+          ),
+        ],
+        tiers: [],
+        amps: [],
+      ),
+      unset: [],
+    ).1
+    as "a saved row outside the table's checks ends the entry at the load"
+  assert string.contains(text, "set 4") && string.contains(text, "slot 0")
+    as "the fault names the row"
+}
+
+pub fn the_entry_builds_the_start_at_the_join_and_the_block_at_the_answer_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let tables = character_tables.shared()
+  let character =
+    world_entry_support.character(class: 4, faction: 166, level: 1)
+  let items = world_entry_support.novice_items(character:)
+  let #(_, loaded) =
+    world_entry_support.loaded_holding(
+      tables:,
+      character:,
+      items:,
+      saved_experience: None,
+      quests: [quest_support.accepted(quest_id: 1823, progress: [0])],
+    )
+  let assert world_entry.Join(state: joining, ..) = loaded
+    as "the store holds the character, its place and its level's row"
+  let assert Ok(start) =
+    world_entry.start_at_join(
+      state: joining,
+      tables:,
+      origin: world_entry_support.origin(),
+    )
+  // Two answers of the map, a later time and another address each: the start is the one built
+  // at the join, with no field of it taken from the answer or the time of the answer, and
+  // the block is the answer's, written for the unit the map gave.
+  let answered = fn(address, filetime_after) {
+    let now = world_entry_support.now()
+    let assert world_entry.InTheWorld(start: carried, block:, ..) =
+      world_entry_support.joined_state_at(
+        state: joining,
+        tables:,
+        character:,
+        place: world_entry_support.join_place(),
+        now: step.Now(..now, filetime: now.filetime + filetime_after),
+        address:,
+      )
+      as "the map's answer puts the character in the world"
+    #(carried, block)
+  }
+  let #(first_start, first_block) = answered(1, 0)
+  let #(second_start, second_block) = answered(2, 600_000_000_000)
+  assert first_start == start && second_start == start
+    as "the start the answer carries is the start at the join, whatever the answer's address and time"
+  assert first_block != [] && second_block != []
+    as "the character's block is built at the answer, whose frames the unit writes between its 0x19B and its 0x636"
   Nil
 }

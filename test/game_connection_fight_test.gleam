@@ -62,15 +62,16 @@ import genesis_prime/shared/unit_news.{
 import genesis_prime/shared/unit_state
 import genesis_prime/step.{
   type ConnectionEvent, type ConnectionStep, type Event, ConnectionId, Map,
-  OwnEffect, OwnEvent, TimerId, Woken,
+  OwnEffect, OwnEvent, TimerId,
 }
 import genesis_prime/store.{Character}
 import genesis_prime/table/id.{ClassId, Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/spell4_effects
 import genesis_prime/unit/exchange.{
-  type Answer, type Message, type Request, ForUnit, FromMap, SentBySessions,
+  type Answer, type Message, type Request, FromMap,
 }
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/generation
 import genesis_prime/world_map/spawn_id
@@ -85,6 +86,7 @@ import planted_table
 import spawn_support
 import spell_tables
 import world_entry_support
+import world_support
 
 fn spell_go_of(cast_id cast_id: Int) -> spell_go.SpellGo {
   spell_go.SpellGo(
@@ -1365,13 +1367,13 @@ fn a_beast_of(
 /// takes it (`server.relayed_message`).
 fn to_the_medic(
   taken: step.QuietServiceStep(creature.Outgoing),
-) -> List(Message) {
+) -> List(world_support.Message) {
   list.map(
     creature_news_support.relayed_to(taken:, connection: ConnectionId(1)),
     fn(delivered) {
-      server.relayed_message(
-        delivered:,
+      world_support.ForUnit(
         address: game_connection_support.own_address(),
+        sent: server.relayed_sent(delivered:),
       )
     },
   )
@@ -1396,12 +1398,15 @@ fn to_the_beast(taken: ConnectionStep(Request)) -> List(creature.Message) {
 /// it made, in order.
 fn medic_takes(
   state: game_connection.State,
-  messages: List(Message),
+  messages: List(world_support.Message),
 ) -> #(game_connection.State, List(Frame), List(creature.Message)) {
   list.fold(messages, #(state, [], []), fn(held, message) {
     let #(state, frames, tells) = held
     let #(state, taken) =
-      game_connection_support.feed(state, OwnEvent(Woken(message)))
+      game_connection_support.feed(
+        state,
+        game_connection_support.event_of_the_stand_in(message:),
+      )
     #(
       state,
       list.append(
@@ -1887,8 +1892,8 @@ pub fn a_medic_and_a_beast_striking_each_other_at_one_instant_both_get_their_ans
   let #(started, held_attack) =
     list.partition(to_the_medic(ticked), fn(message) {
       case message {
-        ForUnit(sent: exchange.SentByFoe(..), ..) -> False
-        ForUnit(..) | SentBySessions(..) | exchange.SentByChat(..) -> True
+        world_support.ForUnit(sent: exchange.SentByFoe(..), ..) -> False
+        world_support.ForUnit(..) | world_support.Marker -> True
       }
     })
   let #(medic, _, _) = medic_takes(medic, started)
@@ -2044,7 +2049,7 @@ fn answering_the_beast(
           game_connection_support.at(
             state: player,
             ms:,
-            event: OwnEvent(Woken(message)),
+            event: game_connection_support.event_of_the_stand_in(message:),
           )
         #(player, list.append(answered, [step]))
       },
@@ -2237,7 +2242,7 @@ fn answered_by_the_beast(
               game_connection_support.at(
                 state: player,
                 ms:,
-                event: OwnEvent(Woken(message)),
+                event: game_connection_support.event_of_the_stand_in(message:),
               )
             let #(beast, player, more) =
               answered_by_the_beast(beast:, player:, ms:, taken: answer)
@@ -2728,15 +2733,12 @@ pub fn the_creature_tell_names_the_map_run_of_the_players_stay_with_its_sender_a
   // the map, never the creature.
   let entered = world_entry_support.entered_after(clock_origin_ms: 600)
   let payload = map_message.Despawn(delay_ms: 0, went_at_ms: 6000)
-  assert state.tells_the_creature(entered:, unit_id: 7, life: 3, payload:)
-    == OwnEffect(step.Tell(
-      to: Map(map: entered.map, incarnation: entered.incarnation),
-      request: connection_exchange.AskGame(exchange.TellCreature(
-        from: entered.address,
-        unit_id: 7,
-        life: 3,
-        payload:,
-      )),
+  assert unit_tell.creature(entered:, unit_id: 7, life: 3, payload:)
+    == connection_exchange.AskGame(exchange.TellCreature(
+      from: entered.address,
+      unit_id: 7,
+      life: 3,
+      payload:,
     ))
     as "a tell to the run of the player's map, for its stay, naming the creature's unit and life and its sender"
 }

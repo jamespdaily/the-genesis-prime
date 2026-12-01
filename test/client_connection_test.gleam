@@ -144,6 +144,7 @@ fn first_refused(
       connection: step.ConnectionId(1),
       peer: step.Peer(address: "127.0.0.1", port: 1),
       seed: <<0>>,
+      ordinal: 1,
       bucket: rate,
       now: step.Now(monotonic_ms: 0, filetime: 0),
     )

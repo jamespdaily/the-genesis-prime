@@ -27,6 +27,7 @@ import genesis_prime/step.{
   Send, ServiceTimerFired, StartServiceTimer, Started, Stop, Stopping, Told,
   WatchEnded,
 }
+import genesis_prime/unit/exchange
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out
@@ -36,6 +37,7 @@ import genesis_prime/unit/stage
 import genesis_prime/unit/start.{type UnitLaunch, UnitLaunch}
 import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/unit/take
+import genesis_prime/wire_recording
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process.{type Subject}
 import gleam/list
@@ -46,6 +48,7 @@ import gleam/result
 import gleam/set
 import open_wait
 import owned_test
+import recording_support
 import unit_take_support
 import world_entry_support
 
@@ -54,7 +57,13 @@ const link = ConnectionId(7)
 fn launch() -> UnitLaunch {
   let #(start, placement) =
     world_entry_support.start_inputs(class_id: 4, level: 1)
-  UnitLaunch(start:, placement:, link:, ordinal: 1)
+  UnitLaunch(
+    start:,
+    placement:,
+    link:,
+    ordinal: 1,
+    stamp: step.Now(monotonic_ms: 0, filetime: 0),
+  )
 }
 
 fn state() -> unit_process.State {
@@ -100,11 +109,13 @@ fn begun() -> unit_process.State {
 
 fn begin() -> step.ServiceEvent(Mail, step.NoAnswer) {
   Told(
-    mail.CharacterSent(unit_message.Begin(
-      from: unit_take_support.the_character(),
-      block: [],
-      quests: unit_take_support.loaded_quests(),
-    )),
+    mail.FromHost(
+      unit_message.FromCharacterTold(unit_message.Begin(
+        from: unit_take_support.the_character(),
+        block: [],
+        quests: unit_take_support.loaded_quests(),
+      )),
+    ),
   )
 }
 
@@ -158,11 +169,18 @@ pub fn a_unit_writes_in_the_order_its_step_made_them_around_a_message_to_the_cha
   let now = world_entry_support.now()
   let message = character_message.UnitLost(from: unit.address)
   let sent =
-    unit_process.effects_of(unit:, link:, stamp: now, burst: False, outs: [
-      out.Write(marked(1, 1)),
-      out.ToCharacter(message),
-      out.Write(marked(2, 2)),
-    ])
+    unit_process.effects_of(
+      unit:,
+      link:,
+      stamp: now,
+      burst: False,
+      held: [],
+      outs: [
+        out.Write(marked(1, 1)),
+        out.ToCharacter(message),
+        out.Write(marked(2, 2)),
+      ],
+    )
     |> sends
   assert sent
     == [
@@ -170,15 +188,18 @@ pub fn a_unit_writes_in_the_order_its_step_made_them_around_a_message_to_the_cha
         Connection(link),
         mail.ToLink(
           stamp: now,
-          mail: mail.Wrote(from: unit.address, frames: [marked(1, 1)]),
+          mail: exchange.Wrote(from: unit.address, frames: [marked(1, 1)]),
         ),
       ),
-      #(Connection(link), mail.ToCharacter(stamp: now, message:)),
+      #(
+        Connection(link),
+        mail.ToCharacter(stamp: now, from: unit.address, message:),
+      ),
       #(
         Connection(link),
         mail.ToLink(
           stamp: now,
-          mail: mail.Wrote(from: unit.address, frames: [marked(2, 2)]),
+          mail: exchange.Wrote(from: unit.address, frames: [marked(2, 2)]),
         ),
       ),
     ]
@@ -190,7 +211,7 @@ pub fn the_begin_step_sends_its_first_run_of_writes_as_entered_with_no_wrote_bef
   let #(_, effects) = taken(state:, event: begin())
   let assert [#(_, mail.ToLink(mail: first, ..)), ..] = sends(effects:)
     as "the burst is the step's first send"
-  let assert mail.Entered(from:, frames:) = first
+  let assert exchange.Entered(from:, frames:) = first
     as "the first run of a Begin is Entered, never a Wrote"
   assert from == launch().placement.address
   assert frames != []
@@ -283,8 +304,12 @@ pub fn a_mail_from_a_character_that_is_not_attached_is_dropped_test() -> Nil {
     taken(
       state: begun(),
       event: Told(
-        mail.CharacterSent(
-          unit_message.Leave(from: character_address.CharacterAddress(play: 999)),
+        mail.FromHost(
+          unit_message.FromCharacterTold(
+            unit_message.Leave(from: character_address.CharacterAddress(
+              play: 999,
+            )),
+          ),
         ),
       ),
     )
@@ -304,17 +329,19 @@ pub fn a_unit_started_under_the_supervisor_joins_its_address_and_takes_a_message
   let assert Ok(Nil) =
     unit_registry.tell(world.registry, launch.placement.address, begin_mail())
   let #(_, sent) = process.receive_forever(world.sink)
-  let assert mail.ToLink(mail: mail.Entered(..), ..) = sent
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = sent
     as "the burst reaches the host first"
   Nil
 }
 
 fn begin_mail() -> Mail {
-  mail.CharacterSent(unit_message.Begin(
-    from: unit_take_support.the_character(),
-    block: [],
-    quests: unit_take_support.loaded_quests(),
-  ))
+  mail.FromHost(
+    unit_message.FromCharacterTold(unit_message.Begin(
+      from: unit_take_support.the_character(),
+      block: [],
+      quests: unit_take_support.loaded_quests(),
+    )),
+  )
 }
 
 pub fn a_message_to_an_address_no_unit_holds_reaches_no_process_test() -> Nil {
@@ -484,12 +511,14 @@ pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_
     taken(
       state: begun(),
       event: Told(
-        mail.CharacterSent(
-          unit_message.Copy(
-            from: unit_take_support.the_character(),
-            revision:,
-            change:,
-            before: [],
+        mail.FromHost(
+          unit_message.FromCharacterTold(
+            unit_message.Copy(
+              from: unit_take_support.the_character(),
+              revision:,
+              change:,
+              before: [],
+            ),
           ),
         ),
       ),
@@ -510,6 +539,7 @@ pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_
         Connection(link),
         mail.ToCharacter(
           stamp: now,
+          from: unit.address,
           message: character_message.UnitFailed(
             from: unit.address,
             text: gear.describe(error:),
@@ -538,10 +568,11 @@ pub fn an_end_out_of_the_unit_sends_its_writes_then_unit_failed_with_the_notice_
       link:,
       stamp: now,
       burst: False,
+      held: [],
       outs:,
     ))
   let assert [
-    #(_, mail.ToLink(mail: mail.Wrote(frames: [written], ..), ..)),
+    #(_, mail.ToLink(mail: exchange.Wrote(frames: [written], ..), ..)),
     #(_, mail.ToCharacter(message: character_message.UnitFailed(..), ..)),
   ] = sent
     as "the write, then the failure"
@@ -633,10 +664,12 @@ pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_
     taken(
       state: started,
       event: Told(
-        mail.CharacterSent(unit_message.Release(
-          from: unit_take_support.the_character(),
-          unit_id: 3,
-        )),
+        mail.FromHost(
+          unit_message.FromCharacterTold(unit_message.Release(
+            from: unit_take_support.the_character(),
+            unit_id: 3,
+          )),
+        ),
       ),
     )
   let address = launch().placement.address
@@ -684,4 +717,56 @@ pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_
   assert list.map(held, fn(frame) { frame.message_id })
     == [0x07F9, 0x07FE, 0x08F5]
     as "the frames that ending the cast made wait for the burst (0x7f9, 0x7fe, 0x8f5)"
+}
+
+/// What a script given to a unit's shell was asked, in order.
+type Asked {
+  Dispatched
+  Caused(stamp: step.Now)
+  Clocked(input: wire_recording.Input)
+}
+
+pub fn a_units_start_takes_the_time_the_host_stamped_on_the_join_and_no_clock_reading_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The unit's start is an input its player's shell caused (the host's ask of the map): a replay
+  // of the player's recording holds no line for it, so the shell calls `dispatched`, then takes
+  // the stamp through `caused`, and reads the clock only for the inputs that follow.
+  let asked = process.new_subject()
+  let stamp = step.Now(monotonic_ms: 12_345, filetime: 678)
+  let assert Ok(counting) =
+    seed.from_bytes(recording_support.counting_seed_bytes())
+    as "32 bytes are a seed"
+  let script =
+    Script(
+      seed: counting,
+      clock: fn(input) {
+        process.send(asked, Clocked(input:))
+        world_entry_support.now()
+      },
+      node_monotonic_ms: fn(now) { now.monotonic_ms },
+      schedule: fn(_subject, _timer, _reference, _after_ms) { fn() { Nil } },
+      next_read: fn() { None },
+      caused: fn(stamped) {
+        process.send(asked, Caused(stamp: stamped))
+        stamped
+      },
+      dispatched: fn() { process.send(asked, Dispatched) },
+      finished: fn() { Nil },
+    )
+  let world =
+    started_world_on(
+      players: fn(_ordinal) { Ok(script) },
+      entry_deadline_ms: 60_000,
+    )
+  let launch = UnitLaunch(..launch(), stamp:)
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+  let first = process.receive_forever(asked)
+  let second = process.receive_forever(asked)
+  let third = process.receive_forever(asked)
+  assert [first, second, third]
+    == [Dispatched, Caused(stamp:), Clocked(input: wire_recording.Woken)]
+    as "the start is dispatched and takes the stamp, and the first clock reading is for the Begin that follows"
 }

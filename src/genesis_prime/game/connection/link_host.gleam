@@ -19,6 +19,7 @@ import genesis_prime/game/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/step.{type ConnectionEffect, type Effect, type Now, Stop}
 import genesis_prime/unit/exchange.{type Request}
+import genesis_prime/unit/message as unit_message
 import gleam/list
 
 /// One input to the link rule, with what it decided carried out.
@@ -73,12 +74,16 @@ pub fn carried_out(
     [game_link.ToUnit(message:), ..rest] ->
       case rest {
         [] ->
-          // The unit takes the intent, the character decides it, the unit applies each copy it
-          // changed and the link takes the character's `Settled`, all before the step ends: the
-          // next frame is released within this step, unless the character asks the store (a
-          // turn-in), when the intent stays unsettled until the answer. The step ends as any
-          // other does, so an intent left unsettled with no ask out is a crash.
-          case connection_character.client(session:, now:, message:) {
+          // The unit takes the intent and forwards it to the character with the facts it read,
+          // the character decides it and the unit applies each copy it changed; the link takes
+          // the character's `Settled` then, and the client's next frame waits for it.
+          case
+            connection_character.to_the_unit(
+              session:,
+              now:,
+              told: unit_message.FromLinkTold(message:),
+            )
+          {
             Continue(session, effects) ->
               finished(
                 session:,
@@ -173,8 +178,6 @@ fn finished(
   written written: List(Effect(ConnectionEffect(Request))),
 ) -> exchange.Handled(Session) {
   let effects = list.reverse(written)
-  assert !game_link.unsettled(session.linking)
-    as "a step ended with a client intent unsettled: the unit never applied a copy it was sent, and the link would hold the client's frames for good"
   case list.contains(effects, Stop) || game_link.asking(session.linking) {
     True -> Done(session, effects)
     False -> Continue(session, effects)

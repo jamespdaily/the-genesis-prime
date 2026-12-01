@@ -22,7 +22,7 @@ import genesis_prime/shared/unit_state
 import genesis_prime/step.{RingMember}
 import genesis_prime/table/id.{Spell4Id}
 import genesis_prime/unit/exchange.{
-  type Message, ForUnit, SentByFoe, SentByMap, SentByPeer, SentByTarget,
+  SentByFoe, SentByMap, SentByPeer, SentByTarget,
 }
 import genesis_prime/world_map/creature
 import genesis_prime/world_map/creature_registry
@@ -34,7 +34,7 @@ import gleam/string
 import owned_test
 import place_support
 import spawn_support
-import world_support.{type World}
+import world_support.{type Message, type World, ForUnit, Marker}
 import world_watch_support
 
 const respawn_ms = 1000
@@ -235,8 +235,7 @@ fn described(message: Message) -> String {
     ForUnit(sent: SentByTarget(..), ..) -> "answer to a strike"
     ForUnit(sent: SentByMap(notice), ..) -> named(value: notice)
     ForUnit(..) -> "another message to a stay"
-    exchange.SentBySessions(..) | exchange.SentByChat(..) ->
-      "a message not for a stay"
+    Marker -> "a message not for a stay"
   }
 }
 

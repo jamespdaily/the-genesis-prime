@@ -52,16 +52,14 @@
 //// - **Chat lines.** A Say, Yell or Emote line another player says is told to the map, which
 ////   relays it as `SentByLine` to the viewer's unit, and is taken by the chat
 ////   feature (genesis_prime/game/chat) only in the unit's own turn: a line queued across a
-////   re-entry of the same run is dropped by the address fence, and one that arrives while an ask
+////   re-entry of the same run finds no unit at the earlier address and is dropped, and one that arrives while an ask
 ////   is out waits for its answer.
 //// - **Addresses.** Every message another process sends to the player's unit in the
 ////   world (the map's notices, a peer's or a creature's news, a creature's threat,
-////   release and strike) comes in one envelope, `ForUnit(address, ..)`, which names
-////   the address it was sent to (genesis_prime/world_map/unit_address), and is taken at one
-////   entry point (`unit_sent`) only when that address is the player's: one sent to an
-////   earlier unit, before a camp or the Holocrypt, reaches a client that holds
-////   none of its units, or a run of the map that gives the same unit ids again,
-////   and is dropped. The map issues the address in `Joined`, and each viewer's
+////   release and strike) comes in one envelope, `StaySent`, and is taken at one
+////   entry point (`unit_sent`): the unit registry delivers it only to the unit of the address
+////   it was sent to (genesis_prime/world_map/unit_address), so one sent to an earlier unit,
+////   before a camp or the Holocrypt, finds no process and is dropped. The map issues the address in `Joined`, and each viewer's
 ////   address, as the map's `SeenBy` gave it, is where the player sends it each move.
 //// - **Static objects** are the map's own units (genesis_prime/shared/static_object):
 ////   the map tells the connection the objects its player comes to see,

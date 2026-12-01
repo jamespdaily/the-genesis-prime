@@ -15,8 +15,10 @@
 //// - The kind of a message is the name of its variant, which the probe reads from the
 ////   first element of its tuple (`load_moves_ffi`).
 
+import genesis_prime/group_registry
 import genesis_prime/load_sample
 import genesis_prime/load_step
+import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
 import gleam/dict
 import gleam/erlang/process.{type Pid}
 import gleam/float
@@ -270,6 +272,13 @@ pub type Ages {
 pub fn connections(listener listener: process.Name(Nil)) -> Finder {
   Finder(kind: "connection", find: fn() {
     load_sample.connection_processes(listener:)
+  })
+}
+
+/// The finder of the units' processes: every member of the unit registry, each sample.
+pub fn units(registry registry: UnitRegistry) -> Finder {
+  Finder(kind: "unit", find: fn() {
+    group_registry.all_members(unit_registry.scope(registry))
   })
 }
 
