@@ -50,7 +50,7 @@
 ////   (`without_lost_spawns`) and the caller reports it; the spawns the server placed are among
 ////   the loaded ones, since their ids are fixed by the client's tables. A
 ////   run-only spawn (a negative id,
-////   `world_map/spawn_source`) counts each use and is never remembered: its id restarts
+////   `platform/address/spawn_source`) counts each use and is never remembered: its id restarts
 ////   in each map run, so it names no object of a later run (a server guess).
 //// - **The reset time** is the Unix seconds of the latest reset instant. The client
 ////   seeds its offer picks with it and compares it only for change

@@ -582,7 +582,7 @@ pub fn a_merged_rule_refuses_every_breach_its_old_rules_refused_test() -> Nil {
 }
 
 /// `AskGame` wraps each of the game's asks by position or by its label
-/// (`connection/exchange.gleam`); both forms are read.
+/// (`platform/socket/exchange.gleam`); both forms are read.
 pub fn a_labelled_ask_game_is_read_like_an_unlabelled_one_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")

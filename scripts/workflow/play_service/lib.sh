@@ -231,7 +231,7 @@ image_inputs() {
 }
 
 # A server's recordings are the folders $home/sittings/<date>-play-<commit>; each game
-# connection of it is a genesis_prime.game.connection-*.jsonl whose last line says closed
+# connection of it is a genesis_prime.connection.connection-*.jsonl whose last line says closed
 # once the connection ended. The newest folder of the commit is the running server's: an
 # older one of the same commit belongs to a container that crashed or was replaced. A
 # recording is a connection only while its file is being written: a live connection writes
@@ -244,7 +244,7 @@ game_connection_open() {
   local folder recording
   folder=$(find "$home/sittings" -maxdepth 1 -type d -name "*-play-$1" 2>/dev/null | sort | tail -n 1)
   [ -n "$folder" ] || return 1
-  for recording in "$folder"/genesis_prime.game.connection-*.jsonl; do
+  for recording in "$folder"/genesis_prime.connection.connection-*.jsonl; do
     [ -e "$recording" ] || continue
     [ -n "$(find "$recording" -maxdepth 0 -mmin "-$connection_silent_minutes" 2>/dev/null)" ] || continue
     tail -n 1 "$recording" | grep -q '"closed"' || return 0

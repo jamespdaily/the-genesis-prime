@@ -21,7 +21,7 @@
 ////   the load refuses a kind below), and with `mutual` each blow is 100 (above a Dagun's 50
 ////   health), so every blow that lands kills and the Daguns die over and over, their next
 ////   lives starting in the run. The kinds are put over the load's own before the tree
-////   starts (`content/creature_kind.put`, which replaces the term); the database is
+////   starts (`root/content/creature_kind.put`, which replaces the term); the database is
 ////   untouched. Each walker counts the respawn gap: the time from the removal of a unit it
 ////   was sent to the next creation of the same unit, from the creature's own news or the
 ////   map's notices (`load/load_respawn`);

@@ -2,7 +2,7 @@
 //// `genesis_prime/platform/address/unit_address`), run as the pure rule it is. Expected values come
 //// from these places.
 //// - Design 6.4 of issue 1483: an address names one join of one run of a map, so it is never
-////   issued twice on a node: the run's incarnation is unique (`world_map/registry`) and the
+////   issued twice on a node: the run's incarnation is unique (`map/registry`) and the
 ////   map's number only grows.
 //// - The review of part 3 (M3): the connection counts its stays and fences by that count, so
 ////   the map keeps the stay the Join named beside the address and sends every player-bound

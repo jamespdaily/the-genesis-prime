@@ -2,7 +2,7 @@
 //// against the real store on a database of the test's own. Expected values come from these
 //// places.
 //// - Every item statement of the store runs after the character's row lock in one transaction
-////   (`store/worker.gleam` `locked`, `lock_character_for_save.sql`, `buy_from_vendor.sql`), so a
+////   (`platform/store/worker.gleam` `locked`, `lock_character_for_save.sql`, `buy_from_vendor.sql`), so a
 ////   statement of a character whose row another transaction holds waits until it ends.
 //// - A statement that waits for a lock shows in `pg_stat_activity` with wait_event_type `Lock`
 ////   (`ask_test.gleam`'s `waiting_for_a_lock`).

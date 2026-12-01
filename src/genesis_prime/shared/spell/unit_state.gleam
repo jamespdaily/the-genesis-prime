@@ -3,7 +3,7 @@
 ////
 //// ```
 //// cast.went ─▶ cast/control `unit_states_told`: one `Row` per row of the go
-//// creature (world_map/creature_unit_state) holds each `Row` until its end
+//// creature (unit/creature/creature_unit_state) holds each `Row` until its end
 //// press (0x9d) at the creature ─▶ `cast_refusal` over the states the picture shows ─▶ 0x7fc
 //// ```
 ////

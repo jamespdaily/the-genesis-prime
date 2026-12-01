@@ -12,7 +12,7 @@
 ////   functions the server's shell uses (`tell_route.told_to_the_map`,
 ////   `tell_route.told_to_a_connection`, `server.map_message`).
 //// - A connection that asks the map takes no other input until the answer: the shell waits
-////   for it in a selective receive (`connection/shell` "An ask"), and the answer is no
+////   for it in a selective receive (`platform/socket/shell` "An ask"), and the answer is no
 ////   message of the map's ordinary queue to that connection. An ask is mail of the asking
 ////   connection's queue to the map, its answer mail of the answer's own queue, and the mail
 ////   of an asking connection waits. The store answers an ask at once: a worker's answer is

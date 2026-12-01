@@ -27,7 +27,7 @@ const closed_line = "{\"sequence\":3,\"closed\":\"client\"}"
 fn recording_name() -> String {
   "sittings/2026-11-28-100000-play-"
   <> deployed
-  <> "/genesis_prime.game.connection-1.jsonl"
+  <> "/genesis_prime.connection.connection-1.jsonl"
 }
 
 /// A recording of the deployed commit's server: `last` is its last line.

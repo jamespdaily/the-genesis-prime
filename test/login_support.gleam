@@ -175,8 +175,8 @@ pub fn settings_over(
 /// passes while a test runs, and the test's deadline warns of a wait that is never
 /// answered: a write's, a call to Maps, each connection's ask and the connections'
 /// stop. A stop leaves a connection's save the shutdown time less the send
-/// deadline (`connection/shell` `stop_deadline`), and a save with no time left is
-/// given up with a warning (`game/connection/state` `end_with`), so the shutdown
+/// deadline (`platform/socket/shell` `stop_deadline`), and a save with no time left is
+/// given up with a warning (`connection/state` `end_with`), so the shutdown
 /// time is twice that distance and a stop's save is bounded by the ask deadline
 /// only.
 pub fn with_deadlines_beyond_the_tests(

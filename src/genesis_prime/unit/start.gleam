@@ -97,7 +97,7 @@ pub type UnitStart {
 /// What the unit supervisor starts one unit process from (the Design of #1483, 4.1, D1 and D6):
 /// the character's start, the map's placement, the connection the unit sends its writes and
 /// its messages for the character to, and the accept ordinal of that connection, by which the
-/// unit's shell finds the script of its player (`connection/script` `Players`): its clock, its
+/// unit's shell finds the script of its player (`platform/socket/script` `Players`): its clock, its
 /// timers and the hooks a replay counts its work with. The unit's draws come from
 /// `start.seed` and never from the script's seed (D13).
 pub type UnitLaunch {

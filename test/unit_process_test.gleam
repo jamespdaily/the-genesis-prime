@@ -547,7 +547,7 @@ pub fn a_unit_that_ends_is_not_restarted_test() -> Nil {
 
 pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil {
   use <- owned_test.run(20_000)
-  // The unit's host holds mail while it asks (`connection/shell`); here the host is this process,
+  // The unit's host holds mail while it asks (`platform/socket/shell`); here the host is this process,
   // which takes none of what the unit sends. The unit is its own process on its own timers.
   let time = driven_time.new()
   let world =
@@ -570,7 +570,7 @@ pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil 
 pub fn a_unit_timer_is_taken_while_the_character_asks_the_store_test() -> Nil {
   use <- owned_test.run(20_000)
   // Failure table row 5, T6's first half: the unit's host holds mail while it asks the store
-  // (`connection/shell`); here the host is this process, which takes none of what the unit sends.
+  // (`platform/socket/shell`); here the host is this process, which takes none of what the unit sends.
   // The unit is hurt, alive and out of combat, so its regeneration tick falls due on its own
   // timer, and its frames reach the host's address with no answer from the host.
   let time = driven_time.new()

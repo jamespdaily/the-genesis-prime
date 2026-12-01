@@ -4,7 +4,7 @@
 //// - The recorder stamps a deadline's firing when its timer reaches the recorder, which is
 ////   before the creature's shell takes the `Elapsed`. A creature busy at the due time can
 ////   hold an answer ahead of that `Elapsed`; it takes the answer and cancels the deadline.
-//// - The shell forgets a timer once it takes the firing (`step/timer.fired`), so a cancel
+//// - The shell forgets a timer once it takes the firing (`platform/step/timer.fired`), so a cancel
 ////   that reaches the recorder after the firing is one the shell made before it took the
 ////   firing: the answer closed the round, and the deadline did not.
 

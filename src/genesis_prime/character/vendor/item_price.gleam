@@ -15,7 +15,7 @@
 //// - **A vendor's sale** is priced as `paid(sell_price, the vendor's sell multiplier)`: a
 ////   credit price is scaled by the multiplier, a price in any other currency is paid as the
 ////   row gives it (`0x14041bcc0.formula`).
-//// - **Every product is a 32-bit float** (`message/float32`), as the client's code rounds
+//// - **Every product is a 32-bit float** (`data/message/float32`), as the client's code rounds
 ////   each step, so the price is the client's to the credit.
 //// - **A proxy item** (Item2.flags 0x4000) takes its quality from the Item2 its row
 ////   names (GameFormula 1214) and keeps its own power level.

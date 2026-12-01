@@ -864,7 +864,7 @@ pub fn a_pull_with_no_answer_fires_its_deadline_as_report_late_and_not_as_a_cast
 pub fn a_unit_that_ends_before_the_hosts_watch_opens_ends_the_connection_with_the_entry_report_test() -> Nil {
   use <- owned_test.run(20_000)
   // The unit has ended when the host takes the map's answer: the host's watch finds no process and
-  // the shell gives the end of the watch before anything in the mailbox (`step/watch`), so the
+  // the shell gives the end of the watch before anything in the mailbox (`platform/step/watch`), so the
   // first thing the host takes after the answer is `WatchEnded` for the unit, with no `Entered` and
   // no last message (an entering unit sends none). The place it saves is the entry's, the report
   // the character's join made, and the client is told reason 8.

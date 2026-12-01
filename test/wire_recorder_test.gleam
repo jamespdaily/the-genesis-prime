@@ -76,7 +76,7 @@ pub fn a_connections_file_is_named_after_its_rule_with_dots_and_its_number_test(
       rule_name: "genesis_prime/platform/login/sts_connection",
       connection: 3,
     )
-    == "genesis_prime.login.sts_connection-3.jsonl"
+    == "genesis_prime.platform.login.sts_connection-3.jsonl"
     as "the rule's module with a dot for each slash, a dash, the connection's number and the JSON-lines suffix"
   assert recorder.file_name(rule_name: "script_rule", connection: 12)
     == "script_rule-12" <> recorder.file_suffix
@@ -95,7 +95,7 @@ pub fn a_recorder_opens_one_file_for_each_connection_and_never_overwrites_it_tes
       seed: seed_value(),
     )
     as "the recording opens"
-  let path = folder <> "/genesis_prime.login.sts_connection-3.jsonl"
+  let path = folder <> "/genesis_prime.platform.login.sts_connection-3.jsonl"
   assert simplifile.read(path)
     == Ok(
       wire_recording.encode_header(Header(

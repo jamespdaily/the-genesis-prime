@@ -1,7 +1,7 @@
 //// The character's side of the barrier (the Design of #1483, 4.3 and part 0 decision 1): what
 //// keeps a client intent unsettled until the unit has applied each copy it changed, and what
 //// holds the character's own frames while a level is not yet applied. A pure rule over
-//// `Barrier`, which `game/character`'s `State` holds.
+//// `Barrier`, which `character/character`'s `State` holds.
 ////
 //// ```
 //// Forwarded(seq, intent) ─▶ intent_decided(seq, waits, frames)

@@ -162,7 +162,7 @@
 ////   nothing, so there is never a second round. The strikes of two gos may be open at once, each
 ////   with its own deadline timer, and their 0x7f4 are written in go order: the client keeps the
 ////   phase it was last told (`opcode.0x7f4.phase`), and the player's own cast closes its rounds
-////   in the order they began (`game/strike.gleam` `close_ready`).
+////   in the order they began (`unit/spell/strike.gleam` `close_ready`).
 //// - **The charge's area** is the attack spell's damage telegraph, in the order of its area
 ////   row: nearest or furthest first, or Random by the round's cast id as the seed
 ////   (genesis_prime/shared/spell/spell_area `area_of_spell`, genesis_prime/shared/combat/area `select_ordered`),
@@ -2219,8 +2219,8 @@ fn due_in(
 
 /// A go of the open charge is due (`CastEnds` of the round's generation, C alive and Fighting).
 /// The go joins the round's entries in go order (`GoRound`). A go that strikes selects the
-/// fighters on the threat list inside the shapes of its own strike (`shared/spell_area`,
-/// `shared/area` select) and tells each to take the blows that name the go (`strikes_sent`); a go
+/// fighters on the threat list inside the shapes of its own strike (`shared/spell/spell_area`,
+/// `shared/combat/area` select) and tells each to take the blows that name the go (`strikes_sent`); a go
 /// with no strike, or whose strike finds no one inside, or no centre (`centre_of`: a row on a
 /// target that is no longer a viewer), is an empty entry, complete at once. The `CastEnds` of
 /// the next go is armed, of a new generation, for what is left of its due time; after the last

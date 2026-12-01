@@ -1497,7 +1497,7 @@ pub fn a_player_dead_at_camp_enters_again_dead_at_the_body_and_a_character_never
 // ------------------------------------------- the map is told the life (issue 496)
 //
 // What the connection tells its map when its player dies or wakes: a tell to the run of
-// the player's map, for the player's connection (`world_map/map` `LifeChanged`), so the map
+// the player's map, for the player's connection (`map/map` `LifeChanged`), so the map
 // keeps a dead player out of every creature's ring. A server choice (the Design of issue
 // 496, section 2): the client holds no creature rule. The order is one sender's: the death's
 // tell goes before the `StealthChanged(False)` that a death ends a stealthed player's casts

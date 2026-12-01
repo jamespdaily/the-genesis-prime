@@ -1,6 +1,6 @@
 //// The unit's core, read as code (the Design of #1483, 4.1 and 4.2): each input the unit takes has
 //// one row where it is taken, and the unit never asks. Expected values: the variants of the
-//// unit's own types (`unit/message`, `game/intent/unit`) and the levels table
+//// unit's own types (`unit/message`, `unit/intent/unit`) and the levels table
 //// (`test/code_rule/levels.txt`) are the second source; the source of the unit's modules is read
 //// as text.
 

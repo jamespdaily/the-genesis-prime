@@ -2489,7 +2489,7 @@ pub fn a_spawn_counts_once_for_an_objective_and_each_use_counts_where_the_object
 pub fn a_summoned_spawn_counts_each_use_and_is_never_remembered_test() -> Nil {
   use <- owned_test.run(10_000)
   // A summoned spawn has a negative id that restarts at -1 in each map run
-  // (`world_map/spawn_source`), so it names no object of a later run: each use counts and
+  // (`platform/address/spawn_source`), so it names no object of a later run: each use counts and
   // none is remembered. A server guess, marked in `quest_log`.
   use tables <- quest_support.with_objectives(edits: [])
   let quest = quest_of(id: 6723, tables:)
