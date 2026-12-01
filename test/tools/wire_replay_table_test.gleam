@@ -23,6 +23,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import root/ask_support
+import simplifile
 import support/event_wait
 import support/recording_support
 import support/replay_rule
@@ -666,4 +667,105 @@ pub fn a_stamped_take_answers_a_waiting_quiet_client_test() -> Nil {
     as "the step that took the stamped message ended with nothing in flight"
   let _lines = wire_replay.finish(replay)
   Nil
+}
+
+pub fn a_unit_line_names_its_shell_and_replay_gives_it_to_that_shell_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let unit = "genesis_prime/unit/process"
+  let steps = [
+    support.In(0, support.now_at(1), Accepted),
+    support.InBy(0, unit, support.now_at(2), Woken),
+    support.In(0, support.now_at(3), PeerClosed),
+    support.Closed(0, Client),
+  ]
+  support.write(
+    folder: folder <> "/read",
+    connections: one_connection(),
+    steps:,
+  )
+  let assert Ok(recording) =
+    wire_recording.read(read_recording(folder <> "/read"))
+    as "the recording is whole"
+  assert list.contains(
+    recording.lines,
+    wire_recording.TookBy(
+      sequence: 2,
+      at: support.now_at(2),
+      input: Woken,
+      shell: unit,
+    ),
+  )
+    as "the line of the unit's input names the unit's rule, and the file reads it back with the name"
+  // Rows: the shell that takes the line recorded for the unit's shell, and what the table says.
+  // A second unit of the player (the next stay's) takes it as the first does; the connection's
+  // own shell is refused it.
+  let rows = [
+    #(1, Ok(support.now_at(2))),
+    #(2, Ok(support.now_at(2))),
+    #(0, Error(replay_table.OtherShell(line: 2, taken: Woken))),
+  ]
+  list.each(
+    list.index_map(rows, fn(row, index) { #(index, row) }),
+    fn(numbered) {
+      let #(index, #(shell, expected)) = numbered
+      let #(replay, _link) =
+        handed_out(folder: folder <> "/" <> int.to_string(index), steps:)
+      assert took(replay:, shell: 0, input: Accepted) == Ok(support.now_at(1))
+      assert took(replay:, shell:, input: Woken) == expected
+        as { "row " <> int.to_string(index) }
+      let _lines = wire_replay.finish(replay)
+      Nil
+    },
+  )
+}
+
+pub fn a_recording_without_shell_names_replays_as_before_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // A recording made before the unit wrote lines names no shell: its lines are the connection's,
+  // read as `Took`, and the first shell to take a message owns the kind, whichever it is.
+  let steps = [
+    support.In(0, support.now_at(1), Accepted),
+    support.In(0, support.now_at(2), Woken),
+    support.In(0, support.now_at(3), Woken),
+    support.Closed(0, Client),
+  ]
+  support.write(
+    folder: folder <> "/read",
+    connections: one_connection(),
+    steps:,
+  )
+  let assert Ok(recording) =
+    wire_recording.read(read_recording(folder <> "/read"))
+    as "the recording is whole"
+  assert recording.lines
+    == [
+      wire_recording.Took(sequence: 1, at: support.now_at(1), input: Accepted),
+      wire_recording.Took(sequence: 2, at: support.now_at(2), input: Woken),
+      wire_recording.Took(sequence: 3, at: support.now_at(3), input: Woken),
+    ]
+    as "a line with no shell is the connection's"
+  let #(replay, _link) = handed_out(folder: folder <> "/replay", steps:)
+  assert took(replay:, shell: 0, input: Accepted) == Ok(support.now_at(1))
+  assert took(replay:, shell: 1, input: Woken) == Ok(support.now_at(2))
+    as "a unit's take of a message is given the next line of the kind, as before"
+  assert took(replay:, shell: 0, input: Woken)
+    == Error(replay_table.Ambiguous(line: 3, taken: Woken))
+    as "and the other shell's take of the kind is ambiguous, as before"
+  let _lines = wire_replay.finish(replay)
+  Nil
+}
+
+/// The one connection of the sessions above, as `handed_out` plants it.
+fn one_connection() -> List(support.Planted) {
+  [support.Planted(rule: "replay_rule", seed: support.seed(1), ordinal: 1)]
+}
+
+/// The text of the recording `support.write` made in `folder`.
+fn read_recording(folder: String) -> String {
+  let assert Ok(text) =
+    simplifile.read(folder <> "/" <> support.rule_recording_file())
+    as "the recording reads"
+  text
 }

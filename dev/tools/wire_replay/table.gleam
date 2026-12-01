@@ -111,6 +111,9 @@ pub type Mismatch {
   /// Two shells of the player have each started the timer the recording's line
   /// fires, and the line does not say which.
   TimerShared(timer: Int)
+  /// The connection's own shell took an input whose recorded line names another shell of the
+  /// player (the unit's): `line` is the recorded line, and `taken` the input.
+  OtherShell(line: Int, taken: Input)
 }
 
 /// A sentence that says why an input matches no recorded one, for the log of the
@@ -131,6 +134,10 @@ pub fn describe(mismatch mismatch: Mismatch) -> String {
       "two shells started timer "
       <> int.to_string(timer)
       <> " and the recorded line does not say which fires"
+    OtherShell(line:, ..) ->
+      "the connection's own shell took an input, and line "
+      <> int.to_string(line)
+      <> " is recorded for another shell of the player"
   }
 }
 

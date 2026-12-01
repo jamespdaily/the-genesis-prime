@@ -211,6 +211,9 @@ pub type Failure {
   /// Two shells of the player have each started timer `timer`, and the line
   /// that fires it does not say which.
   TimerIdShared(connection: String, timer: Int)
+  /// The connection's own shell took an input of the kind of `line`, which is recorded for
+  /// another shell of the player (the unit's).
+  TookAnotherShellsLine(connection: String, line: Int, taken: Input)
   /// The shells of the player still had work in flight at `line` after
   /// `wait_ms`: a message sent between them not taken, or a step not finished.
   WorkNeverEnded(connection: String, line: Int)
@@ -1757,6 +1760,8 @@ fn mismatch_failure(
     replay_table.Ambiguous(line:, taken:) ->
       TookAmbiguousInput(connection:, line:, taken:)
     replay_table.TimerShared(timer:) -> TimerIdShared(connection:, timer:)
+    replay_table.OtherShell(line:, taken:) ->
+      TookAnotherShellsLine(connection:, line:, taken:)
   }
 }
 

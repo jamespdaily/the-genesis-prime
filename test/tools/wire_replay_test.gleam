@@ -1408,6 +1408,7 @@ pub fn a_listener_killed_under_replay_ends_its_connections_and_the_replay_fails_
     | Error(StillOpen(..))
     | Error(wire_replay.TookAmbiguousInput(..))
     | Error(wire_replay.TimerIdShared(..))
+    | Error(wire_replay.TookAnotherShellsLine(..))
     | Error(wire_replay.WorkNeverEnded(..))
     | Error(TableLost) ->
       panic as "the replay failed some other way than by the connection ending"
