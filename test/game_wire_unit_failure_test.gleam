@@ -15,18 +15,26 @@ import driven_time
 import event_wait
 import game_client
 import game_wire_support.{TwoEntered}
+import genesis_prime/game/connection/state as connection_state
 import genesis_prime/game/link as game_link
+import genesis_prime/load_wait_lock
 import genesis_prime/message/disconnect_reason.{LostUserServer}
+import genesis_prime/server
 import genesis_prime/unit/registry as unit_registry
 import gleam/erlang/process
 import gleam/list
+import gleam/string
+import item_bot
 import late_sends_support
 import login_support
 import mailbox_support
 import open_wait
 import owned_test
+import pog
+import spawn_support
 import supervisor_children
 import unit_failure_support.{type Entered, Entered}
+import vendor_support
 
 fn after_a_move(entered entered: Entered) -> Nil {
   game_wire_support.walk_to(game: entered.game, z: 5.0, clock: 1)
@@ -303,6 +311,128 @@ pub fn a_sessions_restart_leaves_the_units_timers_running_and_holds_a_departure_
   assert process.is_alive(unit)
     && unit_failure_support.the_unit(started:) == unit
     as "the unit is the same process and runs on"
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+/// The 0x7EA's vendor of the starting zone, Supplier Ingavak (Creature2 28739), and the stimpack
+/// he sells (Item2 14838), as `game_wire_item_test` buys them.
+const ingavak_creature = 28_739
+
+/// The Exile faction (167), to whom Ingavak's faction 171 is friendly (Faction2Relationship 771).
+const exile_faction = 167
+
+pub fn a_unit_timer_is_taken_while_the_character_asks_the_store_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge()
+  // T6, first half: the character's buy is asked of the store, which is held on the character's
+  // row, so the connection takes no input. The unit, its own process, takes its regeneration tick
+  // meanwhile (the player is below its health, alive and out of combat) and its frame is in the
+  // connection's mailbox before the answer: the client's frames wait there as `connection/shell`
+  // holds mail during an ask, and are written when the buy is answered.
+  let time = driven_time.new()
+  let vendors =
+    vendor_support.stocking_items(
+      creature_ids: [ingavak_creature],
+      items: vendor_support.ingavaks_items,
+    )
+  let started =
+    login_support.start_with(time:, change: fn(settings) {
+      server.Settings(
+        ..settings,
+        game: server.Served(
+          ..settings.game,
+          settings: connection_state.Settings(
+            ..settings.game.settings,
+            tables:,
+            vendors:,
+          ),
+        ),
+        world: server.World(
+          ..settings.world,
+          spawns: spawn_support.key_in(
+            world_id: 1387,
+            spawns: [
+              game_wire_support.supplier_ingavak(vendors:, ahead: False),
+            ],
+            respawn_ms: 1000,
+          ),
+        ),
+      )
+    })
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 1,
+    )
+  let assert Ok(_) =
+    pog.query(
+      "update character set faction_id = $2, health = 10 where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.parameter(pog.int(exile_faction))
+    |> pog.execute(pool)
+    as "the character is of the faction Ingavak is friendly to, hurt"
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, 1000)",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character holds credits"
+  game_wire_support.send_play(game:, character_id: character)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      && list.length(game_client.creatures_created_in(frames:)) >= 1
+    })
+  let assert Ok(vendor) =
+    list.find(game_client.creatures_created_in(frames: entry), fn(unit) {
+      unit.creature_id == ingavak_creature
+    })
+    as "Supplier Ingavak is in sight"
+  let #(window, have) =
+    item_bot.open_vendor(game:, have:, unit_id: vendor.unit_id)
+  let assert [row, ..] = window.items as "the window shows what he sells"
+  let assert [connection] =
+    ask_support.connections_of(started.settings.game.listener)
+    as "one connection is open"
+  // The hold and the count of waiting statements run on a pool of the test's own, so the
+  // server's pool keeps its connections for the buy.
+  let assert Ok(holders) =
+    pog.start(
+      pog.Config(
+        ..started.settings.pool,
+        pool_name: process.new_name("holders"),
+        pool_size: 2,
+      ),
+    )
+    as "a pool of its own started"
+  process.unlink(holders.pid)
+  let holder = holders.data
+  let release = load_wait_lock.hold(pool: holder, character_ids: [character])
+  item_bot.send_buy(game:, unique_id: row.unique_id, quantity: 1)
+  event_wait.until("the buy's statement to wait for the row lock", fn() {
+    load_wait_lock.waiting(pool: holder) >= 1
+  })
+  driven_time.advance_while_one_participant_waits(
+    time:,
+    held: connection,
+    ms: 10_000,
+  )
+  assert string.contains(mailbox_support.waiting(connection), "wrote")
+    as "the unit took its regeneration tick while the store was held and its frame waits in the connection's mailbox"
+  release()
+  let #(answered, _) =
+    game_client.read_until(game:, have:, found: fn(frames) {
+      list.any(frames, fn(frame) { frame.message_id == 0x0919 })
+    })
+  assert item_bot.answer_in(frames: answered).refused == []
+    as "the buy is answered once the store is released"
   game_client.close(game:)
   login_support.stop(started)
 }
