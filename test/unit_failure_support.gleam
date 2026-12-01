@@ -21,6 +21,7 @@ import gleam/list
 import gleam/otp/system
 import gleam/result
 import login_support
+import mailbox_support
 import pog
 
 /// A server with one player in the world: the tree, the client's connection and the bytes it has
@@ -103,8 +104,10 @@ pub fn kill_at_once(pid pid: Pid) -> Nil {
   process.kill(pid)
 }
 
-/// Holds the unit: it takes nothing from its mailbox until `resume`.
+/// Holds the unit once it has taken what it was sent so far (its own start's input): it takes
+/// nothing from its mailbox until `resume`, so what waits there afterwards was sent after.
 pub fn suspend(pid pid: Pid) -> Nil {
+  let _settled = mailbox_support.settled(pid)
   system.suspend(pid)
 }
 
