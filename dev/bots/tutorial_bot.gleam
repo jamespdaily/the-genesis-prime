@@ -389,6 +389,9 @@ pub opaque type Bot {
     own: Int,
     /// What the fights press, chosen from the entry's loadout by `preflight`.
     plan: Option(fight_plan.Plan),
+    /// How long the last activation press holds the next press back (its own spell's global
+    /// cooldown), until a fight waits it out.
+    held_ms: Int,
     /// What the server told of the quests: every frame read since the entry, in reads.
     log: quest_plan.Log,
   )
@@ -673,6 +676,7 @@ fn at_the_entry(
       cast_id: 1,
       own: own.unit_id,
       plan: None,
+      held_ms: 0,
       log: quest_plan.hear(log: quest_plan.new(), frames: entry),
     ),
     frames: entry,
@@ -1104,10 +1108,11 @@ fn press(
 fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Halt) {
   use #(bot, unit_id, at) <- result.try(find(bot, [creature], StoredSpawn))
   let bot = approach(bot:, at:)
-  bot.env.advance(
+  let cooldown_ms =
     quest_plan.activation_cooldown_ms(tables: bot.env.sources.tables, creature:)
-    |> result.unwrap(or: 0),
-  )
+    |> result.unwrap(or: 0)
+  bot.env.advance(cooldown_ms)
+  let bot = Bot(..bot, held_ms: cooldown_ms)
   let client_cast_id = bot.cast_id
   let #(answer, have) =
     quest_bot.activate(
@@ -1262,8 +1267,10 @@ fn slay_since(
   face(bot:, from: stands, target: at)
   let bot = Bot(..bot, clock: bot.clock + 100)
   // A press within the last press's cooldown is held, and answers nothing until it ends: the
-  // wait of the plan's killer holds the global cooldown of its own spell.
-  bot.env.advance(killer.wait_ms)
+  // wait of the plan's killer holds the cooldown of its own spell, and an activation press
+  // before it holds the next press by its own spell's.
+  bot.env.advance(int.max(killer.wait_ms, bot.held_ms))
+  let bot = Bot(..bot, held_ms: 0)
   let bot = settle(bot)
   let aim = facing_the_unit(bot:, unit_id:, from: stands)
   aim([])
