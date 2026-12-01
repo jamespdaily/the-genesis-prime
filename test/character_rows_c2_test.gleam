@@ -43,6 +43,7 @@ import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
 import genesis_prime/game/movement
 import genesis_prime/game/objective
+import genesis_prime/game/quest_log
 import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/game/target_group
@@ -51,6 +52,7 @@ import genesis_prime/game/vendor_sale
 import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
+import genesis_prime/message/interaction_request.{InteractionRequest}
 import genesis_prime/message/item_action_failed.{ItemActionFailed}
 import genesis_prime/message/item_delete
 import genesis_prime/message/item_move
@@ -59,6 +61,7 @@ import genesis_prime/message/item_split.{ItemSplit}
 import genesis_prime/message/player_health
 import genesis_prime/message/player_movement.{PlayerMovement}
 import genesis_prime/message/quest_accept.{QuestAccept}
+import genesis_prime/message/quest_log as quest_message
 import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
 import genesis_prime/message/quest_state.{QuestState}
 import genesis_prime/message/unit_item_visuals_changed
@@ -73,6 +76,7 @@ import genesis_prime/shared/departures
 import genesis_prime/shared/gear
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/objective_event
+import genesis_prime/shared/player_unit
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{ConnectionId, LogError, TimerId}
 import genesis_prime/store.{
@@ -99,14 +103,18 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import item_flags_support
+import map_support
 import owned_test
 import place_support
 import planted_table
+import player_life_support
 import quest_support
 import quest_turn_in_support
 import spawn_support
 import tutorial_support
+import unit_support
 import unit_take_support
+import vendor_support
 import world_entry_support
 import worn_item_support
 
@@ -1577,7 +1585,10 @@ fn ids_and_quest_frames(
   outs outs: List(Out),
 ) -> #(List(Int), List(#(Int, BitArray))) {
   #(
-    list.append(copy_before_ids(outs:), driver.written_ids(outs:)),
+    list.append(
+      copy_before_ids(outs:),
+      list.map(link_frames(outs), fn(frame) { frame.message_id }),
+    ),
     list.filter_map(link_frames(outs), fn(frame) {
       case frame.message_id == 0x0361 || frame.message_id == 0x035C {
         True -> Ok(#(frame.message_id, frame.body))
@@ -1767,6 +1778,359 @@ pub fn objective_rows_4_test() -> Nil {
     as "the new stack's 0x111, then 0x361 and 0x35c"
 }
 
+// ---- objective_rows_5: what the character tells when the player moves into a marker ----
+
+/// The player of `rows` as the saved log gives it, on these tables, with these arrival
+/// objectives, and the rules for it.
+fn arriving(
+  tables tables: table_store.Tables,
+  rows rows: List(store.QuestRow),
+  arrival arrival: List(Int),
+) -> #(character.State, Rules, unit_address.UnitAddress) {
+  let #(entered, rules) = driver.a_player_in(tables:, level: 3, quests: rows)
+  let assert Ok(log) = quest_log.from_rows(rows:, tables:)
+    as "the saved rows are quests of the tables"
+  let held =
+    character.State(
+      ..entered.character,
+      quests: log,
+      sent_quests: character.quests_copy(
+        quests: log,
+        buttons: entered.character.buttons,
+      ),
+    )
+  #(
+    held,
+    character_rule.Rules(
+      ..rules,
+      quests: character_rule.QuestRules(
+        ..rules.quests,
+        arrival_objectives: set.from_list(arrival),
+      ),
+    ),
+    entered.unit.address,
+  )
+}
+
+/// The ids of the 0x361 and 0x35c frames the player's move to `x` tells the character, which
+/// settles the log at the place.
+fn moved_to_x(
+  state state: character.State,
+  rules rules: Rules,
+  from from: unit_address.UnitAddress,
+  x x: Float,
+) -> #(character.State, List(#(Int, BitArray))) {
+  let #(after, outs) =
+    driver.steps(state:, rules:, messages: [
+      character_message.Event(
+        from:,
+        facts: shown.facts(
+          picture: dict.new(),
+          life: player_life_support.alive(),
+          place: place_support.at(
+            world_id: 3460,
+            world_zone_id: 6009,
+            x:,
+            y: -853.8716,
+            z: -560.188,
+          ),
+          now_ms: 0,
+        ),
+        event: character_message.Moved,
+      ),
+    ])
+  #(
+    after,
+    list.filter_map(link_frames(outs), fn(frame) {
+      case frame.message_id == 0x0361 || frame.message_id == 0x035C {
+        True -> Ok(#(frame.message_id, frame.body))
+        False -> Error(Nil)
+      }
+    }),
+  )
+}
+
+/// A move into the marker of an arrival objective (a type 5 place script, `QuestObjective.type.5`:
+/// nothing the client sends completes it) tells its 0x361 at the objective's count and, when it
+/// was the last open objective, the quest's Achieved state; a second move inside tells nothing,
+/// the objective being done; a position outside the marker tells nothing. A place objective is
+/// reached within the row's radius (`0x140485fa0`). The scenes are quest 3667 "The Tower"
+/// (objective 4770, marker WorldLocation2 7778, radius 5) and quest 5362 "Missing in Action"
+/// (objective 8074, marker 17073, radius 1 m, then the type 12 objective 8075), each with its marker
+/// moved into World 3460, zone 6009 and centred at x 60.
+pub fn objective_rows_5_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let marker = fn(location) {
+    #("WorldLocation2", location, [
+      #("worldId", planted_table.Integer(3460)),
+      #("worldZoneId", planted_table.Integer(6009)),
+      #("position0", planted_table.Float(60.0)),
+      #("position1", planted_table.Float(-853.8716)),
+      #("position2", planted_table.Float(-560.188)),
+    ])
+  }
+  let tower = {
+    use tables <- quest_turn_in_support.with_changes(changes: [marker(7778)])
+    let #(state, rules, from) =
+      arriving(
+        tables:,
+        rows: [quest_support.accepted(quest_id: 3667, progress: [0])],
+        arrival: [4770],
+      )
+    let #(state, outside) = moved_to_x(state:, rules:, from:, x: 29.0)
+    let #(state, inside) = moved_to_x(state:, rules:, from:, x: 62.0)
+    let #(_, again) = moved_to_x(state:, rules:, from:, x: 63.0)
+    [outside, inside, again]
+  }
+  assert tower
+    == [
+      [],
+      [
+        progress_of(quest: 3667, index: 0, count: 1),
+        state_of(quest: 3667, state: 2),
+      ],
+      [],
+    ]
+    as "outside the marker nothing; inside it the objective's count and the Achieved state; inside again nothing"
+  let missing = {
+    use tables <- quest_turn_in_support.with_changes(changes: [marker(17_073)])
+    let #(state, rules, from) =
+      arriving(
+        tables:,
+        rows: [quest_support.accepted(quest_id: 5362, progress: [0, 0])],
+        arrival: [8074],
+      )
+    let #(_, open) = moved_to_x(state:, rules:, from:, x: 60.5)
+    let #(state, rules, from) =
+      arriving(
+        tables:,
+        rows: [
+          quest_support.active(
+            quest_id: 5362,
+            state: 1,
+            placeholder: 0,
+            tracked: False,
+            done_mask: 2,
+            progress: [0, 1],
+          ),
+        ],
+        arrival: [8074],
+      )
+    let #(_, last) = moved_to_x(state:, rules:, from:, x: 60.5)
+    [open, last]
+  }
+  assert missing
+    == [
+      [progress_of(quest: 5362, index: 0, count: 1)],
+      [
+        progress_of(quest: 5362, index: 0, count: 1),
+        state_of(quest: 5362, state: 2),
+      ],
+    ]
+    as "the marker reached counts objective 8074 and the quest stays Accepted while the one after it is open; with that one done the place finishes the quest"
+}
+
+// ---- objective_rows_6: the entry settle at a marker ----
+
+/// A saved quest Accepted with nothing done, entered by a player standing in the marker of its
+/// arrival objective (the tests' join place lies inside the Tower's marker, moved to World 3460,
+/// zone 6009), is Achieved in the log the client is sent (`opcode.0x35f`): the entry settle
+/// completes the place objective (`QuestObjective.type.5`, `place_objective`). The scene is quest
+/// 3667 "The Tower", objective 4770 with marker WorldLocation2 7778 centred at the join place.
+pub fn objective_rows_6_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    #("WorldLocation2", 7778, [
+      #("worldId", planted_table.Integer(3460)),
+      #("worldZoneId", planted_table.Integer(6009)),
+      #("position0", planted_table.Float(29.128599166870117)),
+      #("position1", planted_table.Float(-853.87158203125)),
+      #("position2", planted_table.Float(-560.18798828125)),
+    ]),
+  ])
+  let character =
+    world_entry_support.character(class: engineer, faction: 166, level: 3)
+  let #(_, loaded) =
+    world_entry_support.loaded_holding(
+      tables:,
+      character:,
+      items: world_entry_support.novice_items(character:),
+      saved_experience: None,
+      quests: [quest_support.accepted(quest_id: 3667, progress: [0])],
+    )
+  let assert world_entry.Join(state:, ..) = loaded
+    as "the character is taken into the world"
+  let unit =
+    unit_support.novice_unit(
+      tables:,
+      character:,
+      place: world_entry_support.join_place(),
+      unit_id: 1,
+      body: [],
+    )
+  let assert Ok(world_entry.InTheWorld(block:, ..)) =
+    world_entry.joined(
+      state:,
+      answer: map_message.Joined(
+        unit: player_unit.create(unit:, realm_id: 1),
+        loadout: player_unit.loadout(unit:),
+        address: map_support.address(number: 1),
+        incarnation: 1,
+        clock_origin_ms: 0,
+      ),
+      realm_id: 1,
+      next_whisper: 1,
+      numbers: spawn_support.numbers,
+      chain: tutorial_support.none(),
+      arrival_objectives: set.from_list([4770]),
+      scripts: objective.no_rows(),
+      held_objectives: set.new(),
+      tables:,
+      origin: world_entry_support.origin(),
+      now: world_entry_support.now(),
+    )
+    as "the map's answer puts the player in the world"
+  let log_frame =
+    world_entry_support.only_frame(
+      frames: block,
+      message_id: quest_message.message_id,
+    )
+  let assert Ok(message) = quest_message.decode(log_frame.body)
+    as "the quest log frame decodes"
+  assert list.map(message.active, fn(active) {
+      #(active.quest_id, active.state, active.progress)
+    })
+    == [#(3667, 2, [1])]
+    as "the entry log holds quest 3667 Achieved with objective 4770 at its count 1"
+}
+
+// ---- objective_rows_7: what the character tells of a use made by an item ----
+
+/// A use made by an item, told with the cast's advances, counts for each objective that names
+/// the unit: the grenade thrown at a slaver shack (Creature2 17397) counts QuestObjective 6553
+/// (type 14, TargetGroup 2187 holding the shack, 1 of 3) and 7616 (type 12, data 17397, count 1)
+/// of quest 4743, which has four objectives, so the quest stays Accepted: two 0x361 in objective
+/// order and no 0x35c.
+pub fn objective_rows_7_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) =
+    driver.a_player_with(quests: [
+      quest_support.accepted(quest_id: 4743, progress: [0, 0, 0, 0]),
+    ])
+  let #(_, outs) =
+    driver.steps(state: entered.character, rules:, messages: [
+      character_message.Event(
+        from: entered.unit.address,
+        facts: facts_support.none(),
+        event: character_message.Counted(event: objective_event.Used(
+          target: target_group.Unit(
+            creature_id: Creature2Id(17_397),
+            faction_id: id.Faction2Id(0),
+            unit_race_id: id.UnitRaceId(0),
+          ),
+          checklist_index: 0,
+          unit: quest_support.unit_ref(unit_id: 40),
+          by_item: True,
+        )),
+      ),
+    ])
+  assert ids_and_quest_frames(outs)
+    == #([0x0361, 0x0361], [
+      progress_of(quest: 4743, index: 0, count: 1),
+      progress_of(quest: 4743, index: 1, count: 1),
+    ])
+    as "opcode.0x361: objective 0 of quest 4743 is at 1 of 3, and objective 1 at 1 of 1"
+}
+
+// ---- objective_rows_8: what the character tells of a talk to a quest target ----
+
+/// The creature `creature_id` shown as unit 40, standing 1.0 from the player's edge straight
+/// ahead of the player, alive and hostile to nobody.
+fn a_creature_ahead(creature_id creature_id: Int) -> shown.Shown {
+  a_creature_shown(
+    creature_id:,
+    at: vendor_support.ahead_of_the_player(hit_radius: 1.2, gap: 1.0),
+    hit_radius: 1.2,
+    alive: True,
+  )
+}
+
+/// The ids and quest frames the player's talk (0x07EA, kind 37) to the creature shown as unit 40
+/// has the character write.
+fn talked_to(
+  state state: State,
+  rules rules: Rules,
+  unit unit: unit_address.UnitAddress,
+  creature_id creature_id: Int,
+) -> #(State, #(List(Int), List(#(Int, BitArray)))) {
+  let assert Ok(body) =
+    interaction_request.encode(InteractionRequest(unit_id: 40, kind: 37))
+  let #(after, outs) =
+    driver.steps(state:, rules:, messages: [
+      character_message.Forwarded(
+        seq: 1,
+        intent: intent_character.Interaction(
+          asked: character_intent_support.interaction(message_id: 0x07EA, body:),
+        ),
+        facts: facts_support.at(
+          picture: dict.from_list([#(40, a_creature_ahead(creature_id:))]),
+          now_ms: 0,
+        ),
+      ),
+      applied(unit:, kind: QuestsKind),
+    ])
+  #(after, ids_and_quest_frames(outs))
+}
+
+/// A talk to a creature an objective names opens its dialog (0x357) first and then tells the
+/// objective's 0x361 and, when it was the quest's last open objective, 0x35c state 2; a second
+/// talk to the same creature opens no dialog: the creature holds no open objective and no quest of
+/// its own. The scenes are quest 6961 (objective 12889, type 3, Creature2 57050) and quest 3668
+/// (objective 4744, type 3, Creature2 12484, whose objectives 1 and 2 stay open).
+pub fn objective_rows_8_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) =
+    driver.a_player_with(quests: [
+      quest_support.accepted(quest_id: 6961, progress: [0]),
+    ])
+  let #(talked, first) =
+    talked_to(
+      state: entered.character,
+      rules:,
+      unit: entered.unit.address,
+      creature_id: 57_050,
+    )
+  assert first
+    == #([0x0357, 0x0361, 0x035C], [
+      progress_of(quest: 6961, index: 0, count: 1),
+      state_of(quest: 6961, state: 2),
+    ])
+    as "the dialog, then the progress, then the Achieved state of a quest whose last open objective the talk finished"
+  let #(_, again) =
+    talked_to(
+      state: talked,
+      rules:,
+      unit: entered.unit.address,
+      creature_id: 57_050,
+    )
+  assert again == #([], [])
+    as "a second talk opens no dialog and counts nothing"
+  let #(entered, rules) =
+    driver.a_player_with(quests: [
+      quest_support.accepted(quest_id: 3668, progress: [0, 0, 0]),
+    ])
+  let #(_, partial) =
+    talked_to(
+      state: entered.character,
+      rules:,
+      unit: entered.unit.address,
+      creature_id: 12_484,
+    )
+  assert partial
+    == #([0x0357, 0x0361], [progress_of(quest: 3668, index: 0, count: 1)])
+    as "a talk that leaves the quest open writes the dialog and the progress and no state"
+}
+
 // ---- departures_rows_3: the use that starts a terminal's move ----
 
 /// A use of a departures terminal whose landing the player's log still opens keeps the landing
@@ -1946,21 +2310,36 @@ pub fn departures_rows_4_test() -> Nil {
 
 /// The creature of quest 3480's objective 4470 (type 12, Creature2 11070), shown as unit 40.
 fn the_survivor(alive alive: Bool) -> shown.Shown {
-  shown.ShownCreature(
-    spawn_id: SpawnId(1),
-    creature_id: Creature2Id(11_070),
-    faction_id: 0,
-    checklist_index: 0,
-    path: creature_path.Standing(at: place_support.at(
+  a_creature_shown(
+    creature_id: 11_070,
+    at: place_support.at(
       world_id: 3460,
       world_zone_id: 6009,
       x: 5.0,
       y: 0.0,
       z: 0.0,
-    )),
+    ),
+    hit_radius: 3.0,
+    alive:,
+  )
+}
+
+/// A creature shown as it stands at `at`, hostile to nobody, attackable by both factions.
+fn a_creature_shown(
+  creature_id creature_id: Int,
+  at at: start_place.Place,
+  hit_radius hit_radius: Float,
+  alive alive: Bool,
+) -> shown.Shown {
+  shown.ShownCreature(
+    spawn_id: SpawnId(1),
+    creature_id: Creature2Id(creature_id),
+    faction_id: 0,
+    checklist_index: 0,
+    path: creature_path.Standing(at:),
     life: 4,
     alive:,
-    hit_radius: 3.0,
+    hit_radius:,
     attackable: Attackable(exile: True, dominion: True),
     hostile_to: Hostile(exile: False, dominion: False),
     in_combat: False,
