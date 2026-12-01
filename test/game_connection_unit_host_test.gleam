@@ -714,3 +714,97 @@ pub fn a_message_from_an_address_that_is_not_the_attached_unit_is_dropped_at_the
       as { name <> ": at most a debug line says so" }
   })
 }
+
+pub fn a_unit_end_message_for_each_cause_keeps_its_notice_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Row 15: the unit's `End(text, notice)` is kept whole in `UnitFailed`, and the host ends as it
+  // ended before the unit was a process: a refused innate choice and an invalid camp give no
+  // notice (`unit/take.gleam` `innate_choice.describe`, `camp.describe`), a failed copy gives
+  // reason 8 (`gear.describe`).
+  let report = the_last_report()
+  let causes = [
+    #("a refused innate choice", None),
+    #("an invalid camp", None),
+    #("a failed copy", Some(LostUserServer)),
+  ]
+  list.each(causes, fn(cause) {
+    let #(name, notice) = cause
+    let #(state, address) = in_the_world()
+    let failed =
+      SentToCharacter(
+        stamp: now(),
+        from: address,
+        message: character_message.UnitFailed(
+          from: address,
+          text: name,
+          notice:,
+          report:,
+        ),
+      )
+    let #(state, taken) = told(state:, message: failed)
+    let assert Some(ask) = support.asked(taken)
+      as { name <> ": the place is saved first" }
+    let assert connection_exchange.AskStore(_) = ask.request
+      as { name <> ": the save is a store ask" }
+    let #(_, ended) =
+      game_connection_support.answer(
+        state:,
+        taken:,
+        outcome: game_connection_support.place_saved(),
+      )
+    case notice {
+      Some(reason) -> {
+        assert game_connection_support.disconnect(
+            ended,
+            game_connection_support.keyed(),
+          )
+          == reason
+          as { name <> ": the notice the unit kept is the client's" }
+      }
+      None -> {
+        assert game_connection_support.heard(
+            taken: ended,
+            cipher: game_connection_support.keyed(),
+          )
+          == []
+          as { name <> ": no notice is written" }
+        assert support.stops(ended) as { name <> ": the connection ends" }
+      }
+    }
+  })
+}
+
+pub fn a_pull_with_no_answer_fires_its_deadline_as_report_late_and_not_as_a_cast_timer_and_the_save_goes_out_with_the_last_report_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The periodic save pulls the unit's report (request 1) and starts the report deadline
+  // (`report_deadline_timer(1)`, a number from 2,000,000,000, which lies inside the cast timers'
+  // range). The unit does not answer; the deadline fires and the host takes it as `ReportLate`,
+  // saves the last report it holds and says so with a warning.
+  let #(state, address) = in_the_world()
+  let #(waiting, pulled) =
+    game_connection.step(
+      state,
+      Input(now: now(), event: OwnEvent(step.TimerFired(step.TimerId(2)))),
+    )
+  assert the_pull_in(support.effects_of(pulled), address) == [1]
+    as "the pull is request 1"
+  assert support.asked(pulled) == None
+    as "the store waits for the unit's answer"
+  let #(_, late) =
+    game_connection.step(
+      waiting,
+      Input(
+        now: now(),
+        event: OwnEvent(
+          step.TimerFired(connection_state.report_deadline_timer(request: 1)),
+        ),
+      ),
+    )
+  let assert Some(save) = support.asked(late)
+    as "the deadline's step asks the store to save"
+  let assert connection_exchange.AskStore(_) = save.request
+    as "the save is a store ask"
+  let assert [line] = support.logs_of(step: late, level: step.LogWarning)
+    as "one warning says the report was late"
+  assert support.says(line, "the unit's report was late")
+}

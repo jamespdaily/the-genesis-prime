@@ -2,12 +2,14 @@
 //// makes of the unit's taker and what the outs become, and the process tests of the unit
 //// supervisor, the registry and the shell (the Design of #1483, 4 and 5, D7 to D13).
 
+import character_rule_driver_support as driver
 import connection_rule_support as support
 import driven_time
 import event_wait
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/connection/script.{type Players, Script}
+import genesis_prime/game/character_rule.{ToUnit}
 import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/movement
 import genesis_prime/game/player_life
@@ -18,6 +20,7 @@ import genesis_prime/seed
 import genesis_prime/service
 import genesis_prime/shared/character_address
 import genesis_prime/shared/copy
+import genesis_prime/shared/departures
 import genesis_prime/shared/gear
 import genesis_prime/shared/unit_fields
 import genesis_prime/shared/unit_news
@@ -48,6 +51,7 @@ import gleam/result
 import gleam/set
 import open_wait
 import owned_test
+import player_life_support
 import recording_support
 import unit_take_support
 import world_entry_support
@@ -769,4 +773,98 @@ pub fn a_units_start_takes_the_time_the_host_stamped_on_the_join_and_no_clock_re
   assert [first, second, third]
     == [Dispatched, Caused(stamp:), Clocked(input: wire_recording.Woken)]
     as "the start is dispatched and takes the stamp, and the first clock reading is for the Begin that follows"
+}
+
+/// The map change the unit's departure timer sends, as the unit's step on its timer makes it.
+fn the_departure_of(
+  effects effects: List(Effect(step.ServiceEffect(Outgoing))),
+) -> Result(character_message.Move, Nil) {
+  list.find_map(the_last_message(effects:), fn(message) {
+    case message {
+      character_message.MapChange(move:, ..) -> Ok(move)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_departure_that_fires_before_the_pause_is_taken_does_not_change_maps_until_the_resume_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // D3: the unit has no pause. The character, which knows it, bounces a departure it takes while
+  // paused back to the unit whole (`DepartureHeld`), and the unit sends it again after 100 ms
+  // (`connection_departures.retry_ms`), as long as the pause lasts: no map change until the
+  // `Resume`. Whichever of the pause and the departure the character takes first, it changes
+  // maps once the pause is over (`character_rule` `MapChange`, `unit/take` `DepartureHeld`).
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let move =
+    character_message.Move(
+      place: player_life_support.place(),
+      health: Some(736),
+      told: None,
+      kind: character_message.Landing,
+    )
+  let from_unit = entered.unit.address
+  let host = fn(character, messages) {
+    driver.steps(state: character, rules:, messages:)
+  }
+  let departure = fn(move) {
+    character_message.MapChange(from: from_unit, move:)
+  }
+  // What the unit does with a bounced departure: it holds it and starts its timer again, and the
+  // timer's firing sends the departure it held, whole.
+  let unit_resends = fn(unit, bounced) {
+    let #(unit, started) =
+      taken(
+        state: unit,
+        event: Told(
+          mail.FromHost(
+            unit_message.FromCharacterTold(unit_message.DepartureHeld(
+              from: unit_take_support.the_character(),
+              move: bounced,
+            )),
+          ),
+        ),
+      )
+    assert list.any(started, fn(effect) {
+      effect
+      == OwnEffect(step.StartServiceTimer(
+        timer: departures.timer,
+        after_ms: 100,
+      ))
+    })
+      as "the unit starts its departure timer again after 100 ms"
+    let #(unit, fired) =
+      taken(state: unit, event: ServiceTimerFired(departures.timer))
+    let assert Ok(resent) = the_departure_of(effects: fired)
+      as "the timer's firing sends the departure again"
+    #(unit, resent)
+  }
+  // The pause first: the departure is bounced, resent, bounced again while paused.
+  let #(paused, bounced) =
+    host(entered.character, [character_message.Pause, departure(move)])
+  let assert [ToUnit(unit_message.DepartureHeld(move: bounced_move, ..))] =
+    bounced
+    as "a departure taken while paused is bounced and nothing else is done"
+  assert bounced_move == move && paused.leaving == None
+    as "it is bounced whole and starts no leave"
+  let #(unit, resent) = unit_resends(begun(), bounced_move)
+  assert resent == move as "the unit sends the departure it held, unchanged"
+  let #(paused, bounced_again) = host(paused, [departure(resent)])
+  assert bounced_again
+    == [
+      ToUnit(unit_message.DepartureHeld(from: entered.character.address, move:)),
+    ]
+    as "a second firing during the pause is bounced again"
+  let #(_, resent) = unit_resends(unit, move)
+  let #(_, carried) =
+    host(paused, [character_message.Resume, departure(resent)])
+  let #(expected, expected_outs) = host(entered.character, [departure(move)])
+  assert carried == expected_outs && expected_outs != []
+    as "after the resume the departure is carried out as it is with no pause ever taken"
+  assert expected.leaving != None as "and a leave begins"
+  // The departure first, the pause after: the leave began and the pause changes nothing of it.
+  let #(leaving, outs) =
+    host(entered.character, [departure(move), character_message.Pause])
+  assert outs == [] as "a pause after the departure sends nothing"
+  assert leaving.leaving == expected.leaving
+    as "the leave the departure began stands"
 }
