@@ -24,7 +24,7 @@
 
 import character_support
 import character_tables
-import client_connection_test.{a_line, an_ask, byte_flow}
+import client_connection_test
 import connection_rule_support as support
 import frame_reader
 import game_client
@@ -64,7 +64,7 @@ import genesis_prime/store.{
 import gleam/list
 import gleam/option.{None}
 import gleam/string
-import link_rule_test.{in_select_waiting}
+import link_rule_test
 import owned_test
 import world_entry_support
 
@@ -175,7 +175,7 @@ fn written(outs: List(Out)) -> List(Frame) {
 fn list_written(characters: List(store.Character)) -> List(Frame) {
   let #(_, outs) =
     game_link.step(
-      at(in_select_waiting()),
+      at(link_rule_test.in_select_waiting()),
       now(),
       AskAnswered(
         step.Answer(
@@ -293,7 +293,7 @@ pub fn login_rows_3_test() -> Nil {
   // The list was sent, so character select is at rest again.
   let #(sent, _) =
     game_link.step(
-      at(in_select_waiting()),
+      at(link_rule_test.in_select_waiting()),
       now(),
       AskAnswered(step.Answer(FromStore(ForSelect(Listed(characters: []))))),
     )
@@ -403,29 +403,29 @@ pub fn login_rows_5_test() -> Nil {
   // after two lines, a 2 asks after one, a 3 ends the connection.
   let #(_, taken) =
     client_connection.settle(
-      handled: Continue(<<1, 2, 1>>, [a_line("answer")]),
-      flow: byte_flow(),
+      handled: Continue(<<1, 2, 1>>, [client_connection_test.a_line("answer")]),
+      flow: client_connection_test.byte_flow(),
       carried: [],
     )
   assert taken
     == EffectsThenAsk(
       [
-        a_line("answer"),
-        a_line("first"),
-        a_line("second"),
-        a_line("own"),
+        client_connection_test.a_line("answer"),
+        client_connection_test.a_line("first"),
+        client_connection_test.a_line("second"),
+        client_connection_test.a_line("own"),
       ],
-      an_ask(),
+      client_connection_test.an_ask(),
     )
     as "settle: the answer's effects, the waiting frames in order, the ask last; the frame after the ask is not taken"
   // An answer that ends the connection takes no frame after it.
   let #(_, taken) =
     client_connection.settle(
-      handled: Done(<<1, 1>>, [a_line("answer"), Stop]),
-      flow: byte_flow(),
+      handled: Done(<<1, 1>>, [client_connection_test.a_line("answer"), Stop]),
+      flow: client_connection_test.byte_flow(),
       carried: [],
     )
-  assert taken == Effects([a_line("answer"), Stop])
+  assert taken == Effects([client_connection_test.a_line("answer"), Stop])
     as "settle: an end takes no waiting frame"
 }
 
