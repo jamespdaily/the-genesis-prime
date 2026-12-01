@@ -804,7 +804,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
@@ -3653,7 +3653,7 @@ fn joined_new(
   start start: UnitStart,
   ordinal ordinal: Int,
   stamp stamp: Now,
-  writer writer: Option(Writer),
+  writer _writer: Option(Writer),
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let tables = state.settings.tables
   case loadout_of(tables:, character:) {
@@ -3704,7 +3704,7 @@ fn joined_new(
           link: joiner,
           ordinal:,
           stamp:,
-          writer:,
+          writer: None,
         )
       #(
         State(
