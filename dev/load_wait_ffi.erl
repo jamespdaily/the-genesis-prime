@@ -9,27 +9,31 @@
 %% the instrument may, so such a queue is listed as unread. Nothing is traced, so the sampler
 %% adds only its own process_info calls to the processes it reads.
 -module(load_wait_ffi).
--export([start_mailboxes/3, stop_mailboxes/0]).
+-export([start_mailboxes/3, stop_mailboxes/1]).
 
 -define(ANSWER_MS, 30000).
 
-%% Runs in the node of the processes: starts sampling the processes the fun Find lists.
+%% Runs in the node of the processes: starts sampling the processes the fun Find lists, and gives
+%% the sampler, which its stop takes (samplers started together are told apart by it).
 start_mailboxes(Find, EveryMs, ReadCap) ->
     Started = erlang:monotonic_time(millisecond),
-    Sampler = spawn(fun() -> sampling(Find, EveryMs, ReadCap, Started, []) end),
-    persistent_term:put(load_wait_sampler, Sampler),
-    nil.
+    spawn(fun() -> sampling(Find, EveryMs, ReadCap, Started, []) end).
 
 %% Stops the sampler and gives its samples, the first first, as
 %% {mailbox_sample, ms since the start, processes found, [{mailbox, Pid, Queued, {hashes, Hashes} | unread}]}.
-%% A sampler whose finder failed gives no samples: stopping it raises the finder's failure.
-stop_mailboxes() ->
-    Sampler = persistent_term:get(load_wait_sampler),
+%% A sampler whose finder failed gives no samples: stopping it raises the finder's failure. A
+%% sampler that is gone, whenever it went, ends the stop at once.
+stop_mailboxes(Sampler) ->
+    Monitor = erlang:monitor(process, Sampler),
     Sampler ! {stop, self()},
     receive
-        {sampled, Samples} -> Samples;
+        {sampled, Samples} -> erlang:demonitor(Monitor, [flush]), Samples;
         {sample_failed, Failure} ->
+            erlang:demonitor(Monitor, [flush]),
             Text = iolist_to_binary(io_lib:format("the mailbox sampler failed: ~0p", [Failure])),
+            erlang:error(#{message => Text});
+        {'DOWN', Monitor, process, Sampler, Reason} ->
+            Text = iolist_to_binary(io_lib:format("the mailbox sampler ended before it answered: ~0p", [Reason])),
             erlang:error(#{message => Text})
     after ?ANSWER_MS -> error(the_sampler_did_not_answer)
     end.
