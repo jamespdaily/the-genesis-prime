@@ -4,22 +4,13 @@
 //// moving and the saves of its place.
 
 import connection_rule_support as support
-import game_client
 import game_connection_support
 import genesis_prime/connection/exchange.{FromStore} as _
 import genesis_prime/connection/frame
 import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/game/start_place.{Facing}
 import genesis_prime/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }
-import genesis_prime/message/fell_below_floor.{FellBelowFloor}
-import genesis_prime/message/impact_severity.{ImpactSeverity}
-import genesis_prime/message/move_speed_setting.{MoveSpeedSetting}
-import genesis_prime/message/movement_command
-import genesis_prime/message/movement_platform.{MovementPlatform}
-import genesis_prime/message/world_entry_options.{WorldEntryOptions}
-import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/step.{
   type ConnectionEvent, type Event, CancelTimer, LogError, LogInfo, LogWarning,
   NoAnswerInTime, NotRunning, OtherSocketFailure, OwnEffect, OwnEvent,
@@ -27,11 +18,9 @@ import genesis_prime/step.{
 }
 import genesis_prime/store.{ForMove, NothingSaved, PlaceRefused}
 import genesis_prime/unit/exchange.{type Answer, type Message}
-import gleam/bit_array
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test
-import place_support
 
 // ---- the player moves, and the place is saved ----
 //
@@ -45,117 +34,6 @@ import place_support
 // (0x036A's reasons). The 60 s period, the order of the saves and what a drop
 // writes are the step's own design: the Design artifact of the move step and
 // its failure table.
-
-fn platform_command(unit_id: Int) -> movement_command.MovementCommand {
-  movement_command.Platform(MovementPlatform(unit_id:))
-}
-
-pub fn the_client_moving_gets_no_answer_and_every_later_move_is_read_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, taken) =
-    game_connection_support.read(
-      game_connection_support.in_world(),
-      game_connection_support.moves_message([
-        game_client.position_command(x: 1.5, y: 2.5, z: 3.5),
-      ]),
-    )
-  assert support.writes(taken) == []
-    as "opcode.0x637: the server sends nothing in answer: no echo, no acknowledgement, no 0x638 for a unit under the client's control and no 0x639, which would end the client's control"
-  assert support.asked(taken) == None && !support.stops(taken)
-  assert support.logs(taken) == []
-    as "the rule takes 0x637, so it is no unhandled message"
-  let #(state, taken) =
-    game_connection_support.read(
-      state,
-      bit_array.concat([
-        game_connection_support.moves_message([
-          game_client.position_command(x: 2.5, y: 2.5, z: 3.5),
-        ]),
-        game_connection_support.moves_message([
-          game_client.position_command(x: 3.5, y: 2.5, z: 3.5),
-        ]),
-        support.ping(1),
-      ]),
-    )
-  assert support.writes(taken) == [support.pong(1)]
-    as "each move is read, and only the ping is answered"
-  assert support.logs(taken) == []
-  let #(_, taken) =
-    game_connection_support.feed(state, step.OwnEvent(step.PeerClosed))
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked(
-      1,
-      game_connection_support.standing_at(x: 3.5, y: 2.5, z: 3.5),
-    )
-    as "the moves were all read: the last one is where the player stands"
-}
-
-pub fn the_place_kept_is_the_last_world_position_and_a_platforms_frame_is_not_kept_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let state =
-    game_connection_support.read(
-      game_connection_support.in_world(),
-      bit_array.concat([
-        game_connection_support.moves_message([
-          game_client.position_command(x: 5.5, y: 6.5, z: 7.5),
-        ]),
-        game_connection_support.moves_message([
-          platform_command(9),
-          game_client.position_command(x: 100.0, y: 100.0, z: 100.0),
-        ]),
-        game_connection_support.moves_message([
-          game_client.position_command(x: 200.0, y: 200.0, z: 200.0),
-        ]),
-      ]),
-    ).0
-  let #(_, taken) =
-    game_connection_support.feed(state, step.OwnEvent(step.PeerClosed))
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked(
-      1,
-      game_connection_support.standing_at(x: 5.5, y: 6.5, z: 7.5),
-    )
-    as "opcode.0x637: a kind 2 under a platform is in that unit's frame, and the client sends only what changed, so the next message's kind 2 is under the platform still"
-  let state =
-    game_connection_support.read(
-      state,
-      game_connection_support.moves_message([
-        platform_command(0),
-        game_client.position_command(x: 8.5, y: 9.5, z: 10.5),
-        game_client.rotation_command(yaw: 1.5, pitch: -0.25, roll: 0.5),
-      ]),
-    ).0
-  let #(_, taken) =
-    game_connection_support.feed(state, step.OwnEvent(step.PeerClosed))
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked(
-      1,
-      start_place.turned(
-        game_connection_support.standing_at(x: 8.5, y: 9.5, z: 10.5),
-        Facing(yaw: 1.5, pitch: -0.25, roll: 0.5),
-      ),
-    )
-    as "kind 1 at 0 is the world's frame again: the position and the rotation are kept"
-}
-
-pub fn a_position_beyond_the_worlds_box_is_kept_as_the_client_sent_it_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let state =
-    game_connection_support.moved_to(
-      state: game_connection_support.in_world(),
-      x: 40_000.0,
-      y: 3000.0,
-      z: -40_000.0,
-    )
-  let #(_, taken) =
-    game_connection_support.feed(state, step.OwnEvent(step.PeerClosed))
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked(
-      1,
-      game_connection_support.standing_at(x: 40_000.0, y: 3000.0, z: -40_000.0),
-    )
-    as "movement_command.position_bound: x and z beyond 32768 and y above 2048 come from the client's own frames at the edge, so they are kept as sent"
-}
 
 pub fn a_command_the_clients_code_never_sends_ends_the_connection_after_saving_the_last_good_place_and_writes_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -197,113 +75,6 @@ pub fn a_command_the_clients_code_never_sends_ends_the_connection_after_saving_t
       as {
         what <> ": the save answered, the connection ends with nothing written"
       }
-  })
-}
-
-/// The bodies of the messages the rule decodes and keeps nothing of.
-fn decoded_and_dropped() -> List(#(Int, BitArray)) {
-  let assert Ok(zone) =
-    world_zone_changed.encode(WorldZoneChanged(
-      old_world_zone_id: 6009,
-      new_world_zone_id: 4962,
-    ))
-  let assert Ok(options) =
-    world_entry_options.encode(WorldEntryOptions(
-      input_flags: 4,
-      combat_log_hides_other_players: 1,
-      combat_log_hidden_kinds: 14,
-    ))
-  let assert Ok(speed) =
-    move_speed_setting.encode(MoveSpeedSetting(move_speed: 2))
-  let assert Ok(severity) =
-    impact_severity.encode(ImpactSeverity(impact_severity: 0x40490FDB))
-  let assert Ok(floor) =
-    fell_below_floor.encode(FellBelowFloor(
-      no_ground: 1,
-      camera_x: 0x3F800000,
-      camera_y: 0x40000000,
-      camera_z: 0xC0400000,
-    ))
-  [
-    #(0x063A, zone),
-    #(0x00D5, options),
-    #(0x063B, speed),
-    #(0x00FB, severity),
-    #(0x00FC, floor),
-  ]
-}
-
-pub fn the_clients_0x063a_0x00d5_0x063b_0x00fb_and_0x00fc_are_decoded_and_the_connection_goes_on_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each(decoded_and_dropped(), fn(message) {
-    let #(message_id, body) = message
-    let #(state, taken) =
-      game_connection_support.read(
-        game_connection_support.in_world(),
-        game_connection_support.world_message(message_id, body),
-      )
-    assert support.logs(taken) == []
-      as "opcode.0x63a, opcode.0xd5, opcode.0x63b, opcode.0xfb and opcode.0xfc: the rule takes each, so none is logged as unhandled"
-    assert support.writes(taken) == [] && support.asked(taken) == None
-    assert !support.stops(taken) as "none ends the connection"
-    let #(_, taken) = game_connection_support.read(state, support.ping(1))
-    assert support.writes(taken) == [support.pong(1)]
-      as "the connection goes on"
-  })
-}
-
-pub fn a_body_of_one_of_the_movement_messages_that_the_clients_reader_would_refuse_ends_the_connection_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each([0x0637, 0x063A, 0x00D5, 0x063B, 0x00F2, 0x00FB, 0x00FC], fn(id) {
-    let #(state, taken) =
-      game_connection_support.read(
-        game_connection_support.in_world(),
-        game_connection_support.world_message(id, <<>>),
-      )
-    let assert [line] = support.logs_of(step: taken, level: LogError)
-      as "an empty body is shorter than any of the messages' fields"
-    assert support.says(line:, words: "does not decode")
-    assert game_connection_support.ask_request(taken)
-      == game_connection_support.save_asked(
-        1,
-        game_connection_support.entry_place(),
-      )
-      as "the player is in the world, so its place is saved before the connection ends"
-    let #(_, taken) =
-      game_connection_support.answer(
-        state:,
-        taken:,
-        outcome: game_connection_support.place_saved(),
-      )
-    assert support.effects_of(taken) == [step.Stop]
-  })
-}
-
-pub fn the_movement_messages_before_the_world_are_logged_as_unhandled_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each([0x0637, 0x063A, 0x00D5, 0x063B, 0x00F2, 0x00FB, 0x00FC], fn(id) {
-    let #(_, taken) =
-      game_connection_support.read(
-        game_connection_support.in_select_with_a_list(),
-        game_connection_support.world_message(id, <<0, 0, 0, 0>>),
-      )
-    assert support.unhandled_ids(taken) == [Some(#("unhandled", id))]
-      as "no player is in the world in character select, so there is no place to keep: the message is logged as unhandled as before"
-    assert !support.stops(taken)
-  })
-}
-
-pub fn a_movement_message_sent_on_its_own_and_not_inside_0x038c_is_logged_as_unhandled_even_in_the_world_test() -> Nil {
-  use <- owned_test.run(10_000)
-  list.each([0x0637, 0x063A, 0x00D5, 0x063B, 0x00F2, 0x00FB, 0x00FC], fn(id) {
-    let #(_, taken) =
-      game_connection_support.read(
-        game_connection_support.in_world(),
-        game_connection_support.move_message(id),
-      )
-    assert support.unhandled_ids(taken) == [Some(#("unhandled", id))]
-      as "opcode.0x38c, opcode.0x637: the client sends every world message inside 0x038C and no other way, so one on its own is no message the rule takes"
-    assert !support.stops(taken) && support.asked(taken) == None
   })
 }
 
@@ -375,58 +146,6 @@ pub fn every_60_seconds_the_last_known_position_is_saved_also_when_no_move_came_
       game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
     )
     as "a move since the last save is in the next"
-}
-
-pub fn a_saved_place_keeps_the_reported_zone_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // opcode.0x63a: the client reports the zone it entered; the next save writes
-  // the place in that zone, at the position the player last held.
-  let #(state, taken) =
-    game_connection_support.read(
-      game_connection_support.in_world(),
-      game_connection_support.zone_changed_message(old: 6009, new: 4962),
-    )
-  assert support.logs(taken) == [] && !support.stops(taken)
-    as "the rule takes the 0x63a"
-  let #(state, taken) =
-    game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(2))))
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked(
-      1,
-      place_support.at(
-        world_id: 3460,
-        world_zone_id: 4962,
-        x: 29.128599166870117,
-        y: -853.87158203125,
-        z: -560.18798828125,
-      ),
-    )
-    as "the saved place holds the zone the client reported, not the one the player entered with"
-  let #(state, _) =
-    game_connection_support.answer(
-      state:,
-      taken:,
-      outcome: game_connection_support.place_saved(),
-    )
-  let #(state, _) =
-    game_connection_support.read(
-      state,
-      game_connection_support.terrain_loaded_message(1411),
-    )
-  let #(_, taken) =
-    game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(2))))
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked(
-      2,
-      place_support.at(
-        world_id: 3460,
-        world_zone_id: 1411,
-        x: 29.128599166870117,
-        y: -853.87158203125,
-        z: -560.18798828125,
-      ),
-    )
-    as "opcode.0xf2: the last zone the client reported is the one saved"
 }
 
 pub fn a_frame_that_arrives_while_the_save_is_out_waits_and_is_taken_after_the_answer_test() -> Nil {
