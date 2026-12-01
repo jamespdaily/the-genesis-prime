@@ -586,8 +586,9 @@ pub fn the_unit_queue_sampler_reads_each_units_queue_length_and_message_age_and_
   })
   let _sent = raw_send(light, "d")
   let finder = load_queue.units(units)
-  load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
-  let sampled = load_queue.stop_mailboxes(finder:)
+  let sampler =
+    load_queue.start_mailboxes(finder:, read_cap: load_queue.read_cap)
+  let sampled = load_queue.stop_mailboxes(finder:, sampler:)
   list.each([busy, light, idle], fn(_) { process.send(done, Nil) })
   let assert [MailboxSample(found: 3, mailboxes:, ..), ..] = sampled.samples
     as "the sampler takes a sample at once and finds the three units"
