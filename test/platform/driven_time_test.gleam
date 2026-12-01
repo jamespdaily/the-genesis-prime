@@ -26,6 +26,7 @@ import gleam/otp/actor
 import gleam/result
 import gleam/string
 import root/ask_support
+import support/already_there
 import support/driven_time
 import support/event_wait
 import support/mailbox_support
@@ -324,7 +325,10 @@ pub fn a_timer_an_input_already_taken_starts_is_started_before_the_clock_moves_t
   let _reason =
     ask_support.ended(watched: advanced, what: "the advance to return")
   driven_time.advance(time:, ms: 500)
-  assert process.receive(fired, 0)
+  assert already_there.look(
+      fired,
+      because: "advance sends Elapsed itself, in this process, before it returns",
+    )
     == Ok(Elapsed(timer: TimerId(1), reference: timer_reference))
     as "the timer fell due 1000 ms after the starter's input, 500 ms after the first advance"
 }
@@ -342,9 +346,11 @@ pub fn a_timer_cancelled_before_its_time_never_fires_on_the_driven_clock_test() 
       cancel()
     })
   driven_time.advance(time:, ms: 20)
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(fired, 0) == Error(Nil)
+  assert already_there.look(
+      fired,
+      because: "only advance sends Elapsed, in this process, and the timer was cancelled",
+    )
+    == Error(Nil)
 }
 
 /// A second shell's script on the driven clock reads that clock for an input a
@@ -415,7 +421,11 @@ pub fn scripts_over_other_scripts_keep_their_seed_and_take_the_driven_clock_test
     )
   assert driven_time.pending_of(time:, owner: process.self()) == [TimerId(4)]
     as "the timer is started on the driven clock"
-  assert process.receive(scheduled_by_the_wrapped, 0) == Error(Nil)
+  assert already_there.look(
+      scheduled_by_the_wrapped,
+      because: "the script's schedule ran in this process, and a wrapped scheduler would have run in it too",
+    )
+    == Error(Nil)
     as "the wrapped script's scheduler started nothing"
 }
 
@@ -482,7 +492,11 @@ pub fn a_wait_whose_condition_still_fails_once_the_participants_are_quiet_fails_
     as "the panic says why the wait cannot end: the participants are quiet"
   assert driven_time.now(time:) == before
     as "a wait never moves the clock, which only an advance moves"
-  assert process.receive(fires, 0) == Error(Nil)
+  assert already_there.look(
+      fires,
+      because: "no advance ran, and only an advance sends Elapsed",
+    )
+    == Error(Nil)
     as "the participant's timer, due 10 ms after the clock, is not fired by the wait"
 }
 
@@ -501,11 +515,21 @@ pub fn a_wait_whose_condition_a_participants_pending_input_makes_true_returns_wi
   driven_time.wait_for(
     time:,
     what: "the participant to take its input",
-    condition: fn() { mailbox_support.drain(taken) == [Nil] },
+    condition: fn() {
+      already_there.drained(
+        taken,
+        because: "wait_for settles each running participant before it tests the condition, so a Read taken is answered already",
+      )
+      == [Nil]
+    },
   )
   assert driven_time.now(time:) == before
     as "the input was taken with the clock where it was"
-  assert process.receive(fires, 0) == Error(Nil)
+  assert already_there.look(
+      fires,
+      because: "no advance ran, and only an advance sends Elapsed",
+    )
+    == Error(Nil)
     as "the participant's timer is not fired by the wait"
 }
 
@@ -532,7 +556,10 @@ pub fn an_advance_with_no_barrier_fires_the_timers_of_the_one_participant_that_i
     held: owner_of(held),
     ms: 10,
   )
-  assert result.is_ok(process.receive(fires, 0))
+  assert result.is_ok(already_there.look(
+    fires,
+    because: "advance_while_a_participant_waits sends Elapsed from this process",
+  ))
     as "the held participant's timer, due within the advance, was fired"
 }
 
@@ -561,7 +588,12 @@ pub fn an_advance_with_no_barrier_fails_naming_a_second_participant_test() -> Ni
   assert string.contains(message, "only participant")
     as "the panic says why: the barriers are dropped only for a clock with one participant"
   assert driven_time.now(time:) == before as "a refused advance moves nothing"
-  assert process.receive(fires, 0) == Error(Nil) as "and fires no timer"
+  assert already_there.look(
+      fires,
+      because: "the refused advance panicked before it sent any Elapsed",
+    )
+    == Error(Nil)
+    as "and fires no timer"
 }
 
 fn owner_of(participant: Subject(Order)) -> Pid {

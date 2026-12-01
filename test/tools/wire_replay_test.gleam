@@ -42,6 +42,7 @@ import gleam/result
 import gleam/string
 import root/ask_support
 import simplifile
+import support/already_there
 import support/asking_rule
 import support/driven_time
 import support/event_wait
@@ -1209,10 +1210,10 @@ pub fn a_service_that_crashes_is_restarted_as_live_and_the_replay_fails_only_if_
     )
   assert result == Ok(Nil)
     as "the crash is the outcome the recording holds, and the second ask is answered as it was"
-  let assert Ok(service.ToService(first)) = process.receive(reached, 0)
-    as "the first ask reached the gate"
-  let assert Ok(service.ToService(second)) = process.receive(reached, 0)
-    as "the second ask reached a gate"
+  let assert service.ToService(first) =
+    open_wait.received(from: reached, what: "the first ask to reach the gate")
+  let assert service.ToService(second) =
+    open_wait.received(from: reached, what: "the second ask to reach a gate")
   assert first != second
     as "a process other than the one that crashed answered the second ask"
 }
@@ -1472,7 +1473,11 @@ pub fn a_listener_killed_under_replay_ends_its_connections_and_the_replay_fails_
     | Error(TableLost) ->
       panic as "the replay failed some other way than by the connection ending"
   }
-  let assert Ok(replay) = process.receive(replays, 0) as "the replay"
+  let replay =
+    already_there.message(
+      replays,
+      because: "after_start sends it in the test process, before the replay plays",
+    )
   assert replay.scripts() == Error(Nil)
     as "the restarted listener is handed no script again: each recorded connection had its one"
 }

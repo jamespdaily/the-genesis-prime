@@ -29,6 +29,7 @@ import gleam/string
 import mug
 import platform/socket/hello_rule
 import root/ask_support
+import support/already_there
 import support/driven_time
 import support/event_wait
 import support/mailbox_support
@@ -113,7 +114,12 @@ pub fn a_clients_close_ends_the_process_normally_test() -> Nil {
   let _hello = ask_support.read_bytes(client, 53)
   assert ask_support.connections(server) == [connection]
     as "Ranch lists the one connection process"
-  assert mailbox_support.drain(taken) == []
+  let _taken = mailbox_support.settled(connection)
+  assert already_there.drained(
+      taken,
+      because: "settled shows the shell took its mailbox, and its taken hook sends in the rule's step before the effects",
+    )
+    == []
     as "nothing but Accepted reached the rule before the client closed"
   assert mug.shutdown(client) == Ok(Nil) as "the client closed"
   assert ask_support.ended(
@@ -122,7 +128,11 @@ pub fn a_clients_close_ends_the_process_normally_test() -> Nil {
     )
     == process.Normal
     as "a normal end"
-  assert events(mailbox_support.drain(taken)) == [OwnEvent(PeerClosed)]
+  assert events(already_there.drained(
+      taken,
+      because: "the shell sent every taken before it ended, and its own DOWN was taken",
+    ))
+    == [OwnEvent(PeerClosed)]
     as "the client's close was the one input after Accepted"
 }
 
@@ -149,7 +159,10 @@ pub fn a_failed_write_reaches_the_rule_and_the_steps_later_effects_are_not_carri
     == process.Normal
     as "the rule stopped after the failed write"
   let _still_open = client
-  assert events(mailbox_support.drain(taken))
+  assert events(already_there.drained(
+      taken,
+      because: "the shell sent every taken before it ended, and its own DOWN was taken",
+    ))
     == [OwnEvent(WriteFailed(step.SendTimedOut))]
     as "the failed write came back as the next input after Accepted, before anything else"
 }
@@ -565,12 +578,21 @@ pub fn a_timer_the_shell_cancelled_never_reaches_the_rule_test() -> Nil {
   assert mug.send(client, <<7, 0, 0, 0, 0, 0, 9>>) == Ok(Nil) as "a ping sent"
   assert ask_support.read_bytes(client, 7) == <<7, 0, 0, 0, 1, 0, 9>>
     as "the pong: the shell took the firing and the ping, in the order they came"
-  assert list.any(events(mailbox_support.drain(taken)), fn(event) {
-      case event {
-        OwnEvent(TimerFired(..)) -> True
-        OwnEvent(..) | Stopping(..) | step.WatchEnded(..) -> False
-      }
-    })
+  let assert [connection] = ask_support.connections(server)
+    as "Ranch lists the one connection process"
+  let _taken = mailbox_support.settled(connection)
+  assert list.any(
+      events(already_there.drained(
+        taken,
+        because: "settled shows the shell took its mailbox, and its taken hook sends in the rule's step before the effects",
+      )),
+      fn(event) {
+        case event {
+          OwnEvent(TimerFired(..)) -> True
+          OwnEvent(..) | Stopping(..) | step.WatchEnded(..) -> False
+        }
+      },
+    )
     == False
     as "a timer cancelled in the step it started in is forgotten, so its firing is dropped and no TimerFired reaches the rule"
 }

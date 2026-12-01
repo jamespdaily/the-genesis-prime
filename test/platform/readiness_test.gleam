@@ -29,6 +29,7 @@ import platform/readiness_support
 import pog
 import root/application_support
 import root/ask_support
+import support/already_there
 import support/database_support
 import support/driven_time
 import support/login_support
@@ -47,8 +48,9 @@ fn short() -> readiness.Settings {
   readiness.Settings(within_ms: 250, attempt_ms: 100, pause_ms: 20)
 }
 
-pub fn the_ask_gives_ready_only_after_the_probe_is_answered_test() -> Nil {
+pub fn the_ask_ends_only_after_the_probe_is_answered_test() -> Nil {
   use <- owned_test.run(30_000)
+  let second = Migration(name: "0001_second", sha256: string.repeat("b", 64))
   let held = process.new_subject()
   let outcomes = process.new_subject()
   let tree = process.spawn_unlinked(process.sleep_forever)
@@ -60,22 +62,21 @@ pub fn the_ask_gives_ready_only_after_the_probe_is_answered_test() -> Nil {
           probe: fn(reply) { Ok(held_probe(held:, reply:)) },
           tree: option.Some(process.monitor(tree)),
           settings: patient(),
-          files: [],
+          files: [second],
         ),
       )
     })
   let release = open_wait.received(from: held, what: "the ask's probe")
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(outcomes, 0) == Error(Nil)
-    as "an unanswered probe gives no outcome"
   process.send(release, Release)
+  // The worker's answer lacks the second file's migration, so the refusal is
+  // an outcome only the answer can give: an outcome from before the release
+  // would be another one, and is the first message read.
   assert open_wait.received(
       from: outcomes,
       what: "the outcome of the ask after its probe was answered",
     )
-    == readiness.Ready
-    as "the answer Reached gives Ready"
+    == readiness.MigrationsRefused(NotApplied("0001_second"))
+    as "the answer Reached, without the second migration, gives the refusal"
 }
 
 pub fn a_probe_that_reached_a_database_missing_a_migration_ends_the_ask_with_a_refusal_test() -> Nil {
@@ -99,7 +100,11 @@ pub fn a_probe_that_reached_a_database_missing_a_migration_ends_the_ask_with_a_r
     )
     == readiness.MigrationsRefused(NotApplied("0001_second"))
     as "the database answered but lacks the second file's migration: the ask ends with the refusal"
-  assert list.length(mailbox_support.drain(asked)) == 1
+  assert list.length(already_there.drained(
+      asked,
+      because: "the probe closure ran in this process and await has returned",
+    ))
+    == 1
     as "and does not ask again"
 }
 
@@ -254,7 +259,12 @@ pub fn an_ask_waits_a_whole_pause_after_each_attempt_that_failed_before_it_asks_
         readiness.await(
           probe: fn(reply) {
             process.send(asked, runtime.now().monotonic_ms)
-            let probed = case process.receive(answers, within: 0) {
+            let probed = case
+              already_there.look(
+                answers,
+                because: "this asker queued every answer before the ask, and the probe runs in it",
+              )
+            {
               Ok(failed) -> failed
               Error(Nil) -> Reached(recorded: Recorded([]))
             }
@@ -272,7 +282,11 @@ pub fn an_ask_waits_a_whole_pause_after_each_attempt_that_failed_before_it_asks_
     )
     == readiness.Ready
     as "the third attempt reached the database"
-  let times = mailbox_support.drain(asked)
+  let times =
+    already_there.drained(
+      asked,
+      because: "the asker sent its outcome after every probe, and the outcome was read",
+    )
   assert list.length(times) >= 3
     as "at least one attempt for each failed answer"
   assert list.all(list.window_by_2(times), fn(pair) {
@@ -405,10 +419,10 @@ pub fn a_database_that_does_not_answer_gets_a_warning_no_ready_line_and_a_login_
       what: "the server's warning that the ask's time ran out",
     )
   assert string.contains(line, "the database is unreachable")
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(serving.said, 0) == Error(Nil)
-    as "no ready line was said: the ask gave up, and the line is said only on Ready"
+  already_there.nothing(
+    serving.said,
+    because: "the ask gave up and no ready line was said: the serving process logged the warning and says the line, in that order, and it is one sender",
+  )
   let #(_sent, answer) =
     ask_support.ask_and_wait(send: fn(reply) {
       worker.ask(

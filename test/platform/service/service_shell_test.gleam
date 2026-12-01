@@ -46,6 +46,7 @@ import gleam/string
 import platform/service/clock_rule
 import platform/service/service_shell_creature_test
 import root/ask_support
+import support/already_there
 import support/asking_rule
 import support/connection_rule_support
 import support/driven_time
@@ -131,7 +132,11 @@ pub fn an_ask_reaches_the_rule_as_asked_and_its_reply_reaches_the_asker_test() -
       Effects([OwnEffect(Reply(CallerId(2), Taken(..)))]),
     ),
     ..
-  ] = mailbox_support.drain(observed)
+  ] =
+    already_there.drained(
+      observed,
+      because: "the observe hook sends inside the rule's step before its effects, and the reply to the second ask was taken",
+    )
     as "the callers are numbered from 1 in the order the asks arrived"
   Nil
 }
@@ -197,7 +202,10 @@ pub fn the_trees_stop_arrives_as_stopping_with_the_childs_shutdown_time_from_its
   let _reason =
     ask_support.ended(watched: stopped, what: "the stopped tree to end")
   let assert [#(OwnEvent(Started), _), #(Stopping(deadline_ms:), stop)] =
-    mailbox_support.drain(observed)
+    already_there.drained(
+      observed,
+      because: "the shell sent every observe before it ended, and its own DOWN was taken",
+    )
     as "Stopping came as the second input and the rule stopped"
   assert stop == Effects([Stop])
   assert deadline_ms == driven_time.now(time:).monotonic_ms + shutdown_ms
@@ -324,9 +332,11 @@ pub fn a_watched_process_that_ends_comes_back_once_as_watch_ended_with_the_watch
     == gate_rule.Echoed(1)
     as "the address is found with reach's locate, which names the target"
   assert ask_support.call_gate(gate, gate_rule.Echo(0)) == gate_rule.Echoed(0)
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(replies, within: 0) == Error(Nil)
+  assert already_there.look(
+      replies,
+      because: "the shell answered Echo(0) after it took the wait, so a reply to the wait would have been sent before it, by the one sender",
+    )
+    == Error(Nil)
     as "the target runs, so the watch has not ended"
   let ended = process.monitor(target)
   process.kill(target)
@@ -484,7 +494,12 @@ fn inputs_when_queued(
   let _answer =
     open_wait.received(from: replies, what: "the answer to the second message")
   let _reason = ask_support.stop_tree(tree)
-  list.filter(mailbox_support.drain(observed), fn(event) {
+  let seen =
+    already_there.drained(
+      observed,
+      because: "the observe hook sends before the step's effects, and the reply to the second message was taken",
+    )
+  list.filter(seen, fn(event) {
     case event {
       Stopping(..) -> False
       OwnEvent(..) | WatchEnded(..) -> True
@@ -881,11 +896,18 @@ pub fn a_service_timer_fires_only_when_its_time_has_come_test() -> Nil {
   let Input(now: started_at, ..) =
     asked(service, command: clock_rule.StartTimer(timer: 1, after_ms: 1000))
   driven_time.advance(time:, ms: 999)
-  assert mailbox_support.drain(sink) == []
+  assert already_there.drained(
+      sink,
+      because: "the advance(999) barrier settled the shell, which sent every input to the sink before its reply",
+    )
+    == []
     as "a timer started for 1000 ms has not fired at 999 ms"
   driven_time.advance(time:, ms: 1)
   let assert [Input(now:, event: OwnEvent(ServiceTimerFired(TimerId(1))))] =
-    mailbox_support.drain(sink)
+    already_there.drained(
+      sink,
+      because: "the advance(1) barrier settled the shell, which sent every input to the sink before its reply",
+    )
     as "the timer fired once at 1000 ms"
   assert now.monotonic_ms == started_at.monotonic_ms + 1000
     as "the firing's Now is the time the timer was due"
@@ -905,7 +927,10 @@ pub fn a_cancelled_service_timer_never_fires_test() -> Nil {
   let _answer = asked(service, command: clock_rule.CancelTimer(timer: 1))
   driven_time.advance(time:, ms: 2000)
   let assert [Input(event: OwnEvent(ServiceTimerFired(TimerId(2))), ..)] =
-    mailbox_support.drain(sink)
+    already_there.drained(
+      sink,
+      because: "the advance(2000) barrier settled the shell, which sent every input to the sink before its reply",
+    )
     as "only the timer that was not cancelled fired, once"
   Nil
 }
@@ -996,7 +1021,10 @@ pub fn the_clock_of_a_service_is_told_the_kind_of_each_input_test() -> Nil {
   let _ended = took(sink, what: "the end of a watch of no process")
   process.send_abnormal_exit(pid, runtime.Shutdown)
   let _stopped = took(sink, what: "the stop")
-  assert mailbox_support.drain(kinds)
+  assert already_there.drained(
+      kinds,
+      because: "the shell's clock hook sends kinds before the input reaches the sink, and the stop input was taken from the sink",
+    )
     == [
       wire_recording.Accepted,
       wire_recording.Woken,

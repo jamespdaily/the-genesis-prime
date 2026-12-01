@@ -12,6 +12,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import simplifile
+import support/already_there
 import tools/dashboard/dashboard_timer_support as timers
 import tools/dashboard/follow.{type Followed, NotThere, Unreadable}
 import tools/dashboard/log_lines.{
@@ -54,7 +55,11 @@ fn handled(follower: Subject(follow.Message)) -> Nil {
 }
 
 fn nothing_sent(subscriber: Subject(Followed)) -> Bool {
-  process.receive(subscriber, 0) == Error(Nil)
+  already_there.look(
+    subscriber,
+    because: "handled() is a call to the follower, whose reply follows its earlier sends to the subscriber",
+  )
+  == Error(Nil)
 }
 
 /// Each entry as a line's text or the word of a mark, in order.
