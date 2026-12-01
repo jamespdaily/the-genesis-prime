@@ -7,19 +7,25 @@ import genesis_prime/character/barrier
 import genesis_prime/character/character.{State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{Rules, ToLink, ToUnit}
+import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/quest
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/camp_request.{CampRequest}
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/generation
 import genesis_prime/platform/recording/recorder.{type WriteError}
 import genesis_prime/platform/recording/wire_recording
 import genesis_prime/platform/recording/writer
 import genesis_prime/platform/seed
 import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/socket/script.{type Players, Script}
 import genesis_prime/platform/step/step.{
@@ -27,6 +33,7 @@ import genesis_prime/platform/step/step.{
   Send, ServiceTimerFired, StartServiceTimer, Started, Stop, Stopping, Told,
   WatchEnded, Woken,
 }
+import genesis_prime/root/server
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/character_address
@@ -36,6 +43,7 @@ import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/exchange
+import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/message as unit_message
@@ -1573,4 +1581,158 @@ pub fn a_unit_that_dies_leaves_the_lines_it_wrote_and_the_recording_goes_on_test
       #("connection", wire_recording.PeerClosed),
     ]
     as "the line the unit wrote stays, and the recording goes on with the connection's"
+}
+
+pub fn the_units_shell_name_is_a_fixed_string_declared_beside_its_rule_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // On main this test does not build: `rule_name` is not declared there, and the literal inside
+  // `rule` already equals the string below, so only the constant is missing.
+  assert unit_process.rule_name == "genesis_prime/unit/process"
+    as "the name the recordings in ~/.genesis-prime/sittings and the committed ones hold in a unit's line (wire_recording.gleam's layout)"
+  assert unit_process.rule(unit_process_settings()).name
+    == unit_process.rule_name
+    as "the rule is named by the constant"
+  let #(world, writer, path) =
+    recorded_world(
+      folder:,
+      answer_ms: recording_support.answer_ms,
+      failed: fn(_error) { Nil },
+    )
+  let #(launch, pid) = unit_started(world:, writer:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, a_notice())
+  unit_has_taken_what_was_sent(pid:)
+  assert list.any(recording_support.lines_so_far(path:), fn(line) {
+    case line {
+      wire_recording.TookBy(shell:, ..) -> shell == unit_process.rule_name
+      wire_recording.Took(..) | wire_recording.Wrote(..) -> False
+    }
+  })
+    as "the unit's line in its connection's file names the shell by the constant"
+}
+
+fn unit_process_settings() -> unit_process.Settings {
+  let assert Ok(settings) =
+    unit_process.settings(
+      launch: launch(),
+      rules: unit_take_support.the_rules(),
+      entry_deadline_ms: 10_000,
+    )
+    as "the tables hold the level's rows"
+  settings
+}
+
+pub fn every_kind_of_mail_a_map_sends_a_unit_unstamped_writes_one_line_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A guard that passes on main. Rows: the mail a map or a peer sends a unit with no stamp
+  // (Design 9a section 3: a peer's unstamped input writes a line; call sites
+  // root/server.gleam `unit_told_by_map` and the move of a viewer's unit), each through
+  // `unit_registry.tell`.
+  list.each(
+    [
+      #("the map's notice", a_notice()),
+      #(
+        "a creature's news",
+        mail.StaySent(
+          sent: exchange.SentByPeer(unit_news.PeerNews(
+            unit_id: 5,
+            news: unit_news.Removed,
+          )),
+        ),
+      ),
+      #(
+        "a viewer's unit's move",
+        mail.StaySent(
+          sent: exchange.SentByMove(
+            game_connection_support.moving(
+              unit_id: 5,
+              generation: generation.first(),
+              server_time_ms: 0,
+              commands: [],
+            ),
+          ),
+        ),
+      ),
+      #("the map's taking the unit out", mail.TakenOut),
+    ],
+    fn(row) {
+      let #(why, sent) = row
+      use folder <- recording_support.in_folder
+      let #(world, writer, path) =
+        recorded_world(
+          folder:,
+          answer_ms: recording_support.answer_ms,
+          failed: fn(_error) { Nil },
+        )
+      let #(launch, pid) = unit_started(world:, writer:)
+      let assert Ok(Nil) =
+        unit_registry.tell(world.registry, launch.placement.address, sent)
+      unit_has_taken_what_was_sent(pid:)
+      assert unit_inputs(path:) == [wire_recording.Woken]
+        as { why <> " is one line, named by the unit's shell" }
+    },
+  )
+}
+
+pub fn a_tell_of_the_connection_to_its_own_unit_is_stamped_and_writes_no_line_for_every_host_tell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A guard that passes on main. Rows: one `HostTold` of each variant (unit/message.gleam),
+  // through `server.tell_own_unit`, which sends it stamped (`unit_registry.tell_stamped`).
+  // A notice after it, which writes its line, shows the writer takes the unit's lines.
+  let stamp = step.Now(monotonic_ms: 5, filetime: 50)
+  list.each(
+    [
+      #(
+        "the link's",
+        unit_message.FromLinkTold(message: unit_message.Client(
+          seq: 1,
+          intent: intent_character.Quest(
+            asked: quest.AbandonAsked(request: QuestAbandon(quest_id: 5)),
+          ),
+        )),
+      ),
+      #(
+        "the host's decoding",
+        unit_message.IntentTold(
+          intent: intent_unit.Camping(
+            camp: intent_unit.CampAsked(request: CampRequest(start: 1)),
+          ),
+        ),
+      ),
+      #(
+        "the character's",
+        unit_message.FromCharacterTold(unit_message.ReportNow(
+          from: unit_take_support.the_character(),
+          request: 1,
+        )),
+      ),
+    ],
+    fn(row) {
+      let #(why, told) = row
+      use folder <- recording_support.in_folder
+      let #(world, writer, path) =
+        recorded_world(
+          folder:,
+          answer_ms: recording_support.answer_ms,
+          failed: fn(_error) { Nil },
+        )
+      let #(launch, pid) = unit_started(world:, writer:)
+      let assert Ok(Nil) =
+        server.tell_own_unit(
+          units: world.registry,
+          address: launch.placement.address,
+          request: connection_exchange.AskGame(exchange.TellUnit(
+            unit: launch.placement.address,
+            told:,
+            stamp:,
+          )),
+        )
+      let assert Ok(Nil) =
+        unit_registry.tell(world.registry, launch.placement.address, a_notice())
+      unit_has_taken_what_was_sent(pid:)
+      assert unit_inputs(path:) == [wire_recording.Woken]
+        as { why <> " tell wrote no line: only the notice after it did" }
+    },
+  )
 }

@@ -112,6 +112,9 @@ pub fn settings(
   Settings(rules:, unit:, link: launch.link, entry_deadline_ms:)
 }
 
+/// The rule's name; the stub that the next commit fills.
+pub const rule_name = ""
+
 /// The rule of a unit's service shell, named by this module.
 pub fn rule(
   settings settings: Settings,

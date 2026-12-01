@@ -105,6 +105,7 @@ pub fn write(
         seed: planted.seed,
         accept_ordinal: planted.ordinal,
         realm: None,
+        character_slots: 2,
       ))
     let lines =
       list.index_map(steps, fn(step, sequence) {

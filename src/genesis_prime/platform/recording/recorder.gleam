@@ -29,6 +29,7 @@ pub opaque type WireRecorder {
     client_build: Int,
     tables_digest: Option(String),
     realm: Option(Realm),
+    character_slots: Int,
   )
 }
 
@@ -54,8 +55,9 @@ pub fn new(
   client_build client_build: Int,
   tables_digest tables_digest: Option(String),
   realm realm: Option(Realm),
+  character_slots character_slots: Int,
 ) -> WireRecorder {
-  WireRecorder(folder:, client_build:, tables_digest:, realm:)
+  WireRecorder(folder:, client_build:, tables_digest:, realm:, character_slots:)
 }
 
 /// The suffix of the file of a connection's recording: JSON lines.
@@ -97,6 +99,7 @@ pub fn open_if(
           seed:,
           accept_ordinal:,
           realm: recorder.realm,
+          character_slots: recorder.character_slots,
         )
       use Nil <- result.try(
         simplifile.create_directory_all(recorder.folder)

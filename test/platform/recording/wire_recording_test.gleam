@@ -26,6 +26,7 @@ import genesis_prime/platform/recording/wire_recording.{
 import genesis_prime/platform/seed
 import genesis_prime/platform/step/step.{Now}
 import gleam/bit_array
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -51,6 +52,7 @@ fn header() -> wire_recording.Header {
     seed:,
     accept_ordinal: 3,
     realm: None,
+    character_slots: 2,
   )
 }
 
@@ -381,4 +383,38 @@ pub fn the_bytes_of_a_line_are_lower_case_hex_of_every_byte_value_test() -> Nil 
     <> wire_recording.encode_closing(Closing(2, Server))
   assert wire_recording.read(recording)
     == Ok(Recording(header(), [Wrote(1, every_byte)], Some(Closing(2, Server))))
+}
+
+pub fn a_game_recording_header_holds_the_character_slots_the_server_ran_with_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Rows: the client's slots are 2 to 14 (`game_settings.gleam`); a header of the committed
+  // sessions has no such key and reads as the default 2.
+  let closing = Closing(sequence: 2, by: Client)
+  let with_slots = Header(..header(), character_slots: 14)
+  let text = wire_recording.encode_header(with_slots)
+  assert string.contains(text, "\"character_slots\":14")
+    as "the header holds the setting by its key"
+  assert wire_recording.read(text <> wire_recording.encode_closing(closing))
+    == Ok(Recording(with_slots, [], Some(closing)))
+    as "the setting reads back as written"
+  let old_header =
+    "{\"format\":1,\"rule\":\"x\",\"client_build\":16042,\"tables_digest\":null,\"seed\":\""
+    <> seed_hex()
+    <> "\",\"accept_ordinal\":1,\"realm\":null}\n"
+  let assert Ok(Recording(header: read, ..)) =
+    wire_recording.read(old_header <> wire_recording.encode_closing(closing))
+    as "a header without the key is a header"
+  assert read.character_slots == 2
+    as "and its slots are the default, the client's base of 2"
+  list.each([1, 15, 0, -3], fn(slots) {
+    let refused =
+      wire_recording.read(
+        wire_recording.encode_header(Header(..header(), character_slots: slots))
+        <> wire_recording.encode_closing(closing),
+      )
+    let assert Error(NotALine(line: 0, reason:)) = refused
+      as { "a header of " <> int.to_string(slots) <> " slots is refused" }
+    assert string.contains(reason, "2 to 14")
+      as "the reason names the client's range"
+  })
 }

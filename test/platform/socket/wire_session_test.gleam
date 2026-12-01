@@ -507,3 +507,40 @@ pub fn an_account_that_saves_and_logs_in_again_replays_from_the_one_fixture_test
   assert result == Ok(Nil)
     as "replayed from the one fixture, the later login reads the character the earlier connection saved"
 }
+
+/// The recording at `path` with the character slots of its header replaced by `character_slots`.
+fn with_character_slots(path: String, character_slots: Int) -> Nil {
+  let assert Ok(text) = simplifile.read(path) as "the recording reads"
+  let assert Ok(Recording(header:, lines:, closing: Some(closing))) =
+    wire_recording.read(text)
+    as "the recording is whole"
+  let rewritten =
+    wire_recording.encode_header(Header(..header, character_slots:))
+    <> string.concat(list.map(lines, wire_recording.encode_line))
+    <> wire_recording.encode_closing(closing)
+  let assert Ok(Nil) = simplifile.write(path, rewritten)
+    as "the recording was written"
+  Nil
+}
+
+pub fn a_recorded_header_with_other_character_slots_changes_the_0x0968_bytes_the_replay_writes_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.guard(client_tables.present())
+  use folder <- recording_support.in_folder
+  let copy = folder <> "/session"
+  let game =
+    copy_of_the_session(
+      session: support.committed_session,
+      folder: copy,
+      rule: game_connection.rule_name,
+    )
+  // The session was recorded with the default 2 slots, so its account entitlements (0x0968)
+  // carry a count of 0 (slots less the client's base of 2). With 14 in the header the replay's
+  // server writes 12 there: opcode 0x0968, `link/character_select.gleam`.
+  with_character_slots(game, 14)
+  let #(result, _logged) = support.replay_tree(folder: copy)
+  let assert Error(Differs(connection:, ..)) = result
+    as "the replay reads the slots from the header, so the entitlement count differs"
+  assert string.contains(connection, "game.connection")
+    as "on the game connection, where 0x0968 is written"
+}

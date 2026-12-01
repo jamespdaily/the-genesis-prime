@@ -81,6 +81,8 @@ pub type Header {
     /// The realm the auth server handed the client to, when the rule writes
     /// it.
     realm: Option(Realm),
+    /// The character slots the server ran with.
+    character_slots: Int,
   )
 }
 
@@ -395,6 +397,7 @@ fn header_decoder() -> decode.Decoder(Header) {
   use seed <- decode.field("seed", seed_decoder())
   use accept_ordinal <- decode.field("accept_ordinal", decode.int)
   use realm <- decode.field("realm", decode.optional(realm_decoder()))
+  let character_slots = 2
   decode.success(Header(
     format:,
     rule:,
@@ -403,6 +406,7 @@ fn header_decoder() -> decode.Decoder(Header) {
     seed:,
     accept_ordinal:,
     realm:,
+    character_slots:,
   ))
 }
 
