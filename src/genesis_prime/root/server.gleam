@@ -533,26 +533,12 @@ fn connection_locate(
 /// request is no tell to a connection by name: a rule that tells one has a bug,
 /// logged as an error, and nothing is sent.
 fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
-  case request {
-    AskGame(TellChat(tell:)) -> registry.deliver_to(pid, SentByChat(tell:))
-    AskGame(TellMoved(..))
-    | AskGame(TellReady(..))
-    | AskGame(TellStealthChanged(..))
-    | AskGame(TellLifeChanged(..))
-    | AskGame(TellVisibilityChanged(..))
-    | AskGame(TellReleased(..))
-    | AskGame(TellMove(..))
-    | AskGame(TellCreature(..))
-    | AskGame(TellBroadcast(..))
-    | AskGame(TellSnapshot(..))
-    | AskGame(TellLanding(..))
-    | AskGame(TellSay(..))
-    | AskGame(TellUnit(..))
-    | AskStore(..)
-    | AskHandOff(..)
-    | AskSessions(..)
-    | AskGame(AskMap(..))
-    | AskGame(AskMapRun(..)) ->
+  case tell_route.kind_of(request:) {
+    tell_route.ChatTellKind(tell:) ->
+      registry.deliver_to(pid, SentByChat(tell:))
+    tell_route.UnitTellKind(..)
+    | tell_route.MapJoinKind(..)
+    | tell_route.OtherKind ->
       runtime.log(
         LogError,
         "a rule told a connection by name something other than a chat tell",
@@ -1278,54 +1264,16 @@ fn not_recorded(request: request, _writer: Writer) -> request {
 /// The join a game connection asks of a map, with the connection's writer put in, so the unit the
 /// map starts for the join writes its inputs through it; any other request as it is.
 fn recorded_join(request request: Request, writer writer: Writer) -> Request {
-  case request {
-    AskGame(AskMap(
-      map:,
-      message: map_message.Join(
-        joiner:,
-        character:,
-        place:,
-        alive:,
-        hidden:,
-        start:,
-        ordinal:,
-        stamp:,
-        writer: _,
-      ),
-    )) ->
+  case tell_route.kind_of(request:) {
+    tell_route.MapJoinKind(map:, join: map_message.Join(..) as join) ->
       AskGame(AskMap(
         map:,
-        message: map_message.Join(
-          joiner:,
-          character:,
-          place:,
-          alive:,
-          hidden:,
-          start:,
-          ordinal:,
-          stamp:,
-          writer: Some(writer),
-        ),
+        message: map_message.Join(..join, writer: Some(writer)),
       ))
-    AskStore(..)
-    | AskHandOff(..)
-    | AskSessions(..)
-    | AskGame(AskMap(..))
-    | AskGame(AskMapRun(..))
-    | AskGame(TellMoved(..))
-    | AskGame(TellReady(..))
-    | AskGame(TellStealthChanged(..))
-    | AskGame(TellLifeChanged(..))
-    | AskGame(TellVisibilityChanged(..))
-    | AskGame(TellReleased(..))
-    | AskGame(TellMove(..))
-    | AskGame(TellChat(..))
-    | AskGame(TellCreature(..))
-    | AskGame(TellBroadcast(..))
-    | AskGame(TellSnapshot(..))
-    | AskGame(TellLanding(..))
-    | AskGame(TellSay(..))
-    | AskGame(TellUnit(..)) -> request
+    tell_route.MapJoinKind(..)
+    | tell_route.ChatTellKind(..)
+    | tell_route.UnitTellKind(..)
+    | tell_route.OtherKind -> request
   }
 }
 

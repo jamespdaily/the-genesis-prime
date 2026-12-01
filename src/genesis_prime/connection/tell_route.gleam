@@ -4,10 +4,12 @@
 //// connection host sends its map tells the same way).
 
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/socket/exchange.{
   AskGame, AskHandOff, AskSessions, AskStore,
 } as _
 import genesis_prime/platform/step/step.{type Address, type Now}
+import genesis_prime/shared/chat/chat_tell.{type Tell as ChatTell}
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun, Change,
   Event, SentByChat, Strike, TellBroadcast, TellChat, TellCreature, TellLanding,
@@ -15,44 +17,27 @@ import genesis_prime/unit/exchange.{
   TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
 }
 import genesis_prime/unit/mail.{type Mail}
+import genesis_prime/unit/message.{type HostTold}
 
-/// The message a connection takes a `Tell` effect's request as, told to the address `to`,
-/// or `Error(Nil)` for a request that is no tell to a connection: an ask, a tell to a map, a
-/// tell to the player's own unit (`told_to_a_unit`), or a move, which a unit tells a viewer's unit
-/// itself.
-pub fn told_to_a_connection(
-  to _to: Address,
-  request request: Request,
-) -> Result(Message, Nil) {
-  case request {
-    AskGame(TellChat(tell:)) -> Ok(SentByChat(tell:))
-    AskGame(TellMove(..))
-    | AskGame(TellMoved(..))
-    | AskGame(TellReady(..))
-    | AskGame(TellStealthChanged(..))
-    | AskGame(TellLifeChanged(..))
-    | AskGame(TellVisibilityChanged(..))
-    | AskGame(TellReleased(..))
-    | AskGame(TellCreature(..))
-    | AskGame(TellBroadcast(..))
-    | AskGame(TellSnapshot(..))
-    | AskGame(TellLanding(..))
-    | AskGame(TellSay(..))
-    | AskGame(TellUnit(..))
-    | AskStore(..)
-    | AskHandOff(..)
-    | AskSessions(..)
-    | AskGame(AskMap(..))
-    | AskGame(AskMapRun(..)) -> Error(Nil)
-  }
+/// What a request is to the routes that carry a `Tell` effect: a chat tell, the tell of a
+/// connection to its own player's unit, a join asked of a map, or any other request. The one
+/// place that lists every `Request` variant by hand, so a new variant is placed once.
+pub type RequestKind {
+  ChatTellKind(tell: ChatTell)
+  UnitTellKind(told: HostTold, stamp: Now)
+  MapJoinKind(map: MapId, join: map_message.Message)
+  OtherKind
 }
 
-/// The mail a connection's `Tell` of the request to its own player's unit is, with the time of
-/// the input that made it, or `Error(Nil)` for any other request.
-pub fn told_to_a_unit(request request: Request) -> Result(#(Mail, Now), Nil) {
+/// The kind of a request.
+pub fn kind_of(request request: Request) -> RequestKind {
   case request {
-    AskGame(TellUnit(told:, stamp:, ..)) -> Ok(#(mail.FromHost(told:), stamp))
-    AskGame(TellChat(..))
+    AskGame(TellChat(tell:)) -> ChatTellKind(tell:)
+    AskGame(TellUnit(told:, stamp:, ..)) -> UnitTellKind(told:, stamp:)
+    AskGame(AskMap(map:, message: map_message.Join(..) as join)) ->
+      MapJoinKind(map:, join:)
+    AskGame(AskMap(..))
+    | AskGame(AskMapRun(..))
     | AskGame(TellMove(..))
     | AskGame(TellMoved(..))
     | AskGame(TellReady(..))
@@ -67,9 +52,30 @@ pub fn told_to_a_unit(request request: Request) -> Result(#(Mail, Now), Nil) {
     | AskGame(TellSay(..))
     | AskStore(..)
     | AskHandOff(..)
-    | AskSessions(..)
-    | AskGame(AskMap(..))
-    | AskGame(AskMapRun(..)) -> Error(Nil)
+    | AskSessions(..) -> OtherKind
+  }
+}
+
+/// The message a connection takes a `Tell` effect's request as, told to the address `to`,
+/// or `Error(Nil)` for a request that is no tell to a connection: an ask, a tell to a map, a
+/// tell to the player's own unit (`told_to_a_unit`), or a move, which a unit tells a viewer's unit
+/// itself.
+pub fn told_to_a_connection(
+  to _to: Address,
+  request request: Request,
+) -> Result(Message, Nil) {
+  case kind_of(request:) {
+    ChatTellKind(tell:) -> Ok(SentByChat(tell:))
+    UnitTellKind(..) | MapJoinKind(..) | OtherKind -> Error(Nil)
+  }
+}
+
+/// The mail a connection's `Tell` of the request to its own player's unit is, with the time of
+/// the input that made it, or `Error(Nil)` for any other request.
+pub fn told_to_a_unit(request request: Request) -> Result(#(Mail, Now), Nil) {
+  case kind_of(request:) {
+    UnitTellKind(told:, stamp:) -> Ok(#(mail.FromHost(told:), stamp))
+    ChatTellKind(..) | MapJoinKind(..) | OtherKind -> Error(Nil)
   }
 }
 
