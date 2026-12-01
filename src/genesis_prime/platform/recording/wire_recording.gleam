@@ -10,7 +10,8 @@
 //// header   {"format":1,"rule":"genesis_prime/platform/login/auth_connection",
 ////           "client_build":16042,"tables_digest":null,"seed":"<hex>",
 ////           "accept_ordinal":3,
-////           "realm":{"id":1,"name":"Genesis","address":..,"port":..}}
+////           "realm":{"id":1,"name":"Genesis","address":..,"port":..},
+////           "character_slots":14}
 //// an input {"sequence":41,"monotonic_ms":..,"filetime":..,"in":"read","bytes":"<hex>"}
 ////          {"sequence":43,"monotonic_ms":..,"filetime":..,"in":"answered","outcome":"answer"}
 ////          {"sequence":47,"monotonic_ms":..,"filetime":..,"in":"timer_fired","timer":2}
@@ -32,7 +33,9 @@
 ////   server writes is recorded in the header, so a replay builds the server
 ////   from the recording and no machine's value lives in the repository: the
 ////   realm the auth server hands the client to (`realm`, `null` for a rule
-////   that writes none).
+////   that writes none) and the character slots the game server ran with
+////   (`character_slots`, 2 to 14, which shows in the game connection's
+////   account entitlements, 0x0968; a header without the key is the default 2).
 //// - **Time.** An input line holds the whole `Now` the shell's clock gave the
 ////   input: the monotonic clock and the FILETIME. A write line holds none: the
 ////   bytes depend on the time of the input whose step wrote them, and a replay
@@ -49,6 +52,7 @@
 ////   line holds only the kind of input and, for an answer, how the ask ended.
 ////   A replay gets the same messages and answers by running the real services.
 
+import genesis_prime/platform/game_settings
 import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/step/step.{type Now, Now}
 import gleam/bit_array
@@ -81,6 +85,9 @@ pub type Header {
     /// The realm the auth server handed the client to, when the rule writes
     /// it.
     realm: Option(Realm),
+    /// The character slots the server ran with (genesis_prime/platform/game_settings):
+    /// the count the game connection writes in the account entitlements.
+    character_slots: Int,
   )
 }
 
@@ -217,6 +224,7 @@ pub fn encode_header(header header: Header) -> String {
     #("seed", json.string(hex(bytes: seed.bytes(header.seed)))),
     #("accept_ordinal", json.int(header.accept_ordinal)),
     #("realm", json.nullable(header.realm, realm_json)),
+    #("character_slots", json.int(header.character_slots)),
   ])
 }
 
@@ -395,6 +403,11 @@ fn header_decoder() -> decode.Decoder(Header) {
   use seed <- decode.field("seed", seed_decoder())
   use accept_ordinal <- decode.field("accept_ordinal", decode.int)
   use realm <- decode.field("realm", decode.optional(realm_decoder()))
+  use character_slots <- decode.optional_field(
+    "character_slots",
+    game_settings.client_base_character_slots,
+    character_slots_decoder(),
+  )
   decode.success(Header(
     format:,
     rule:,
@@ -403,7 +416,26 @@ fn header_decoder() -> decode.Decoder(Header) {
     seed:,
     accept_ordinal:,
     realm:,
+    character_slots:,
   ))
+}
+
+/// The character slots a header holds: a whole number the client allows, 2 to 14
+/// (genesis_prime/platform/game_settings).
+fn character_slots_decoder() -> decode.Decoder(Int) {
+  decode.then(decode.int, fn(slots) {
+    case game_settings.allowed_character_slots(slots) {
+      True -> decode.success(slots)
+      False ->
+        decode.failure(
+          game_settings.client_base_character_slots,
+          "character slots from "
+            <> int.to_string(game_settings.client_base_character_slots)
+            <> " to "
+            <> int.to_string(game_settings.client_most_character_slots),
+        )
+    }
+  })
 }
 
 fn realm_decoder() -> decode.Decoder(Realm) {

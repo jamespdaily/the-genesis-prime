@@ -7,6 +7,7 @@
 //// number from `runtime.unique_id` as the line's event happens (a write's before the socket is
 //// given the bytes) and hands it in, since the runtime module calls this one.
 
+import genesis_prime/platform/game_settings
 import genesis_prime/platform/recording/wire_recording.{
   type Input, type Realm, type Side, Closing, Header, Took, TookBy, Wrote,
 }
@@ -29,6 +30,7 @@ pub opaque type WireRecorder {
     client_build: Int,
     tables_digest: Option(String),
     realm: Option(Realm),
+    character_slots: Int,
   )
 }
 
@@ -54,8 +56,9 @@ pub fn new(
   client_build client_build: Int,
   tables_digest tables_digest: Option(String),
   realm realm: Option(Realm),
+  character_slots character_slots: Int,
 ) -> WireRecorder {
-  WireRecorder(folder:, client_build:, tables_digest:, realm:)
+  WireRecorder(folder:, client_build:, tables_digest:, realm:, character_slots:)
 }
 
 /// The suffix of the file of a connection's recording: JSON lines.
@@ -88,6 +91,18 @@ pub fn open_if(
     None -> Ok(None)
     Some(recorder) -> {
       let path = recorder.folder <> "/" <> file_name(rule_name:, connection:)
+      use Nil <- result.try(
+        case game_settings.allowed_character_slots(recorder.character_slots) {
+          True -> Ok(Nil)
+          False ->
+            Error(WriteError(
+              path:,
+              reason: "character slots "
+                <> int.to_string(recorder.character_slots)
+                <> " are outside the client's range",
+            ))
+        },
+      )
       let header =
         Header(
           format: wire_recording.format,
@@ -97,6 +112,7 @@ pub fn open_if(
           seed:,
           accept_ordinal:,
           realm: recorder.realm,
+          character_slots: recorder.character_slots,
         )
       use Nil <- result.try(
         simplifile.create_directory_all(recorder.folder)

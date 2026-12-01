@@ -36,6 +36,7 @@ import genesis_prime/data/message/game_server_handoff
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
 import genesis_prime/platform/client_archive
+import genesis_prime/platform/game_settings
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/platform/recording/recorder
@@ -151,19 +152,27 @@ fn changed(path: String, change: fn(List(Line)) -> List(Line)) -> Nil {
   Nil
 }
 
-/// The recording at `path` with the seed of its header replaced by `seed`.
-fn reseeded(path: String, seed: Seed) -> Nil {
+/// The recording at `path` with its header changed by `change`.
+fn with_header(
+  path: String,
+  change: fn(wire_recording.Header) -> wire_recording.Header,
+) -> Nil {
   let assert Ok(text) = simplifile.read(path) as "the recording reads"
   let assert Ok(Recording(header:, lines:, closing: Some(closing))) =
     wire_recording.read(text)
     as "the recording is whole"
   let rewritten =
-    wire_recording.encode_header(Header(..header, seed:))
+    wire_recording.encode_header(change(header))
     <> string.concat(list.map(lines, wire_recording.encode_line))
     <> wire_recording.encode_closing(closing)
   let assert Ok(Nil) = simplifile.write(path, rewritten)
-    as "the reseeded recording was written"
+    as "the changed recording was written"
   Nil
+}
+
+/// The recording at `path` with the seed of its header replaced by `seed`.
+fn reseeded(path: String, seed: Seed) -> Nil {
+  with_header(path, fn(header) { Header(..header, seed:) })
 }
 
 /// The game connection's seed is the root of every draw its rule makes. The
@@ -506,4 +515,29 @@ pub fn an_account_that_saves_and_logs_in_again_replays_from_the_one_fixture_test
   let #(result, _logged) = support.replay_tree(folder: sitting_folder)
   assert result == Ok(Nil)
     as "replayed from the one fixture, the later login reads the character the earlier connection saved"
+}
+
+pub fn a_session_whose_game_header_holds_14_slots_is_replayed_with_14_slots_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let copy = folder <> "/session"
+  let game =
+    copy_of_the_session(
+      session: support.committed_session,
+      folder: copy,
+      rule: game_connection.rule_name,
+    )
+  let servers = game_settings.defaults()
+  // The committed session was recorded with the default 2 slots, and a header without the key
+  // reads as 2, so its replay runs with the client's base.
+  assert support.recorded_game_settings(
+      session: support.load(support.committed_session),
+      servers:,
+    )
+    == servers
+    as "a session recorded with the default slots replays with the server's own settings"
+  with_header(game, fn(header) { Header(..header, character_slots: 14) })
+  assert support.recorded_game_settings(session: support.load(copy), servers:)
+    == game_settings.GameSettings(..servers, character_slots: 14)
+    as "the replay's game settings hold the 14 slots the game header records, and no other setting changes"
 }

@@ -127,7 +127,13 @@ pub fn recorded(
 ) -> server.Settings {
   let login = settings.login
   let recorder_of = fn(tables_digest, realm) {
-    Some(recorder.new(folder:, client_build:, tables_digest:, realm:))
+    Some(recorder.new(
+      folder:,
+      client_build:,
+      tables_digest:,
+      realm:,
+      character_slots: settings.game.settings.game.character_slots,
+    ))
   }
   server.Settings(
     ..settings,

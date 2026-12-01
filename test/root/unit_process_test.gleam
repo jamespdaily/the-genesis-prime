@@ -7,19 +7,25 @@ import genesis_prime/character/barrier
 import genesis_prime/character/character.{State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{Rules, ToLink, ToUnit}
+import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/quest
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/camp_request.{CampRequest}
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/generation
 import genesis_prime/platform/recording/recorder.{type WriteError}
 import genesis_prime/platform/recording/wire_recording
 import genesis_prime/platform/recording/writer
 import genesis_prime/platform/seed
 import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/socket/script.{type Players, Script}
 import genesis_prime/platform/step/step.{
@@ -27,6 +33,7 @@ import genesis_prime/platform/step/step.{
   Send, ServiceTimerFired, StartServiceTimer, Started, Stop, Stopping, Told,
   WatchEnded, Woken,
 }
+import genesis_prime/root/server
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/character_address
@@ -36,6 +43,7 @@ import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/exchange
+import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/message as unit_message
@@ -87,7 +95,7 @@ fn launch() -> UnitLaunch {
   )
 }
 
-fn state() -> unit_process.State {
+fn unit_process_settings() -> unit_process.Settings {
   let assert Ok(settings) =
     unit_process.settings(
       launch: launch(),
@@ -95,7 +103,11 @@ fn state() -> unit_process.State {
       entry_deadline_ms: 10_000,
     )
     as "the tables hold the level's rows"
-  unit_process.new(settings)
+  settings
+}
+
+fn state() -> unit_process.State {
+  unit_process.new(unit_process_settings())
 }
 
 fn taken(
@@ -1290,6 +1302,36 @@ fn unit_started(
   #(launch, pid)
 }
 
+/// A unit started on a world with a recording writer into `folder`, the writer, and the path of
+/// the connection's file.
+type RecordedUnit {
+  RecordedUnit(
+    world: World,
+    writer: writer.Writer,
+    launch: UnitLaunch,
+    pid: process.Pid,
+    path: String,
+  )
+}
+
+fn recorded_unit(folder folder: String) -> RecordedUnit {
+  recorded_unit_with(
+    folder:,
+    answer_ms: recording_support.answer_ms,
+    failed: fn(_error) { Nil },
+  )
+}
+
+fn recorded_unit_with(
+  folder folder: String,
+  answer_ms answer_ms: Int,
+  failed failed: fn(WriteError) -> Nil,
+) -> RecordedUnit {
+  let #(world, writer, path) = recorded_world(folder:, answer_ms:, failed:)
+  let #(launch, pid) = unit_started(world:, writer:)
+  RecordedUnit(world:, writer:, launch:, pid:, path:)
+}
+
 /// What a map sends a unit that is no step of the unit's own: an unstamped input to it.
 fn a_notice() -> Mail {
   mail.StaySent(sent: exchange.SentByMap(map_message.ObjectsSeen(units: [])))
@@ -1359,63 +1401,16 @@ pub fn a_units_timer_input_is_written_through_its_connections_writer_test() -> N
     as "the timer's firing is a line the unit's shell took, named by its rule"
 }
 
-pub fn a_units_peer_news_input_is_written_through_its_connections_writer_test() -> Nil {
-  use <- owned_test.run(30_000)
-  use folder <- recording_support.in_folder
-  let #(world, writer, path) =
-    recorded_world(
-      folder:,
-      answer_ms: recording_support.answer_ms,
-      failed: fn(_error) { Nil },
-    )
-  let #(launch, pid) = unit_started(world:, writer:)
-  let assert Ok(Nil) =
-    unit_registry.tell(world.registry, launch.placement.address, a_notice())
-  unit_has_taken_what_was_sent(pid:)
-  assert unit_inputs(path:) == [wire_recording.Woken]
-    as "the map's notice is one line, named by the unit's rule, and the unit's start none"
-}
-
-pub fn a_stamped_tell_and_the_units_start_write_no_line_test() -> Nil {
-  use <- owned_test.run(30_000)
-  use folder <- recording_support.in_folder
-  let #(world, writer, path) =
-    recorded_world(
-      folder:,
-      answer_ms: recording_support.answer_ms,
-      failed: fn(_error) { Nil },
-    )
-  let #(launch, pid) = unit_started(world:, writer:)
-  let assert Ok(Nil) =
-    unit_registry.tell_stamped(
-      world.registry,
-      launch.placement.address,
-      begin_mail(),
-      step.Now(monotonic_ms: 5, filetime: 50),
-    )
-  let #(_, entered) = process.receive_forever(world.sink)
-  let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
-    as "the host's stamped Begin was taken"
-  // A line the unit does write, after the two it does not, shows the writer takes the unit's
-  // lines at all.
-  let assert Ok(Nil) =
-    unit_registry.tell(world.registry, launch.placement.address, a_notice())
-  unit_has_taken_what_was_sent(pid:)
-  assert unit_inputs(path:) == [wire_recording.Woken]
-    as "the start and the stamped tell wrote no line: only the unstamped notice did"
-}
-
 pub fn a_unit_input_taken_after_the_connection_closed_its_file_writes_nothing_and_logs_nothing_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
   let failures = process.new_subject()
-  let #(world, writer, path) =
-    recorded_world(
+  let RecordedUnit(world:, writer:, launch:, pid:, path:) =
+    recorded_unit_with(
       folder:,
       answer_ms: recording_support.answer_ms,
       failed: fn(error) { process.send(failures, error) },
     )
-  let #(launch, pid) = unit_started(world:, writer:)
   let lines = process.new_subject()
   let capture = log_capture.start(from: pid, into: lines)
   let assert Ok(Nil) =
@@ -1472,13 +1467,12 @@ pub fn a_unit_write_that_fails_ends_the_recording_and_its_connection_test() -> N
       let #(reason, break) = row
       use folder <- recording_support.in_folder
       let failures = process.new_subject()
-      let #(world, writer, path) =
-        recorded_world(
+      let RecordedUnit(world:, writer:, launch:, pid:, path:) =
+        recorded_unit_with(
           folder:,
           answer_ms: recording_support.answer_ms,
           failed: fn(error) { process.send(failures, error) },
         )
-      let #(launch, pid) = unit_started(world:, writer:)
       break(folder, writer)
       let assert Ok(Nil) =
         unit_registry.tell(world.registry, launch.placement.address, a_notice())
@@ -1503,11 +1497,10 @@ pub fn a_unit_write_with_no_answer_in_time_ends_the_recording_and_its_late_answe
   let failures = process.new_subject()
   // The writer is held, as on a stuck disk write: a wait of 0 ms is over when no answer is in
   // the mailbox, which the held writer guarantees.
-  let #(world, writer, _path) =
-    recorded_world(folder:, answer_ms: 0, failed: fn(error) {
+  let RecordedUnit(world:, writer:, launch:, pid:, ..) =
+    recorded_unit_with(folder:, answer_ms: 0, failed: fn(error) {
       process.send(failures, error)
     })
-  let #(launch, pid) = unit_started(world:, writer:)
   let assert Ok(writer_pid) = writer.process(writer:) as "the writer runs"
   let lines = process.new_subject()
   let capture = log_capture.start(from: pid, into: lines)
@@ -1538,13 +1531,8 @@ pub fn a_unit_write_with_no_answer_in_time_ends_the_recording_and_its_late_answe
 pub fn a_unit_that_dies_leaves_the_lines_it_wrote_and_the_recording_goes_on_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let #(world, writer, path) =
-    recorded_world(
-      folder:,
-      answer_ms: recording_support.answer_ms,
-      failed: fn(_error) { Nil },
-    )
-  let #(launch, pid) = unit_started(world:, writer:)
+  let RecordedUnit(world:, writer:, launch:, pid:, path:) =
+    recorded_unit(folder:)
   let assert Ok(Nil) =
     unit_registry.tell(world.registry, launch.placement.address, a_notice())
   unit_has_taken_what_was_sent(pid:)
@@ -1573,4 +1561,168 @@ pub fn a_unit_that_dies_leaves_the_lines_it_wrote_and_the_recording_goes_on_test
       #("connection", wire_recording.PeerClosed),
     ]
     as "the line the unit wrote stays, and the recording goes on with the connection's"
+}
+
+pub fn the_units_shell_name_is_a_fixed_string_declared_beside_its_rule_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // On main this test does not build: `rule_name` is not declared there, and the literal inside
+  // `rule` already equals the string below, so only the constant is missing.
+  assert unit_process.rule_name == "genesis_prime/unit/process"
+    as "the name the recordings in ~/.genesis-prime/sittings and the committed ones hold in a unit's line (wire_recording.gleam's layout)"
+  assert unit_process.rule(unit_process_settings()).name
+    == unit_process.rule_name
+    as "the rule is named by the constant"
+  let RecordedUnit(world:, launch:, pid:, path:, ..) = recorded_unit(folder:)
+  let assert Ok(Nil) =
+    unit_registry.tell(world.registry, launch.placement.address, a_notice())
+  unit_has_taken_what_was_sent(pid:)
+  assert list.any(recording_support.lines_so_far(path:), fn(line) {
+    case line {
+      wire_recording.TookBy(shell:, ..) -> shell == unit_process.rule_name
+      wire_recording.Took(..) | wire_recording.Wrote(..) -> False
+    }
+  })
+    as "the unit's line in its connection's file names the shell by the constant"
+}
+
+pub fn every_kind_of_mail_a_map_sends_a_unit_unstamped_writes_one_line_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Rows: what a map or a peer sends a unit with no stamp (Design 9a section 3: a peer's unstamped
+  // input writes a line), each through the server's own route to the unit: `server.unit_told_by_map`
+  // for a map's outgoing and `server.unit_told_by_move` for the move a viewer's unit takes from the
+  // unit's reach. The unit's start writes no line, so the one line is the send's.
+  list.each(
+    [
+      #("the map's notice", fn(units, address) {
+        server.unit_told_by_map(
+          units:,
+          address:,
+          outgoing: map_message.Noticed(
+            notice: map_message.ObjectsSeen(units: []),
+          ),
+        )
+      }),
+      #("a creature's news", fn(units, address) {
+        server.unit_told_by_map(
+          units:,
+          address:,
+          outgoing: map_message.Relayed(
+            delivered: map_message.News(news: unit_news.PeerNews(
+              unit_id: 5,
+              news: unit_news.Removed,
+            )),
+          ),
+        )
+      }),
+      #("a viewer's unit's move", fn(units, address) {
+        server.unit_told_by_move(
+          units:,
+          address:,
+          move: game_connection_support.moving(
+            unit_id: 5,
+            generation: generation.first(),
+            server_time_ms: 0,
+            commands: [],
+          ),
+        )
+      }),
+      #("the map's taking the unit out", fn(units, address) {
+        server.unit_told_by_map(units:, address:, outgoing: map_message.Left)
+      }),
+    ],
+    fn(row) {
+      let #(why, send) = row
+      use folder <- recording_support.in_folder
+      let RecordedUnit(world:, launch:, pid:, path:, ..) =
+        recorded_unit(folder:)
+      let assert Ok(Nil) = send(world.registry, launch.placement.address)
+        as { why <> " reaches the unit" }
+      unit_has_taken_what_was_sent(pid:)
+      assert unit_inputs(path:) == [wire_recording.Woken]
+        as {
+          why
+          <> " is one line, named by the unit's shell, and the unit's start wrote none"
+        }
+    },
+  )
+}
+
+pub fn a_tell_of_the_connection_to_its_own_unit_is_stamped_and_writes_no_line_for_every_host_tell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Rows: one `HostTold` of each variant (unit/message.gleam), through `server.tell_own_unit`,
+  // which sends it stamped (`unit_registry.tell_stamped`), and the host's Begin, which the unit
+  // answers to its host as its start. A notice after it, which writes its line, shows the writer
+  // takes the unit's lines.
+  let stamp = step.Now(monotonic_ms: 5, filetime: 50)
+  list.each(
+    [
+      #(
+        "the link's",
+        unit_message.FromLinkTold(message: unit_message.Client(
+          seq: 1,
+          intent: intent_character.Quest(
+            asked: quest.AbandonAsked(request: QuestAbandon(quest_id: 5)),
+          ),
+        )),
+        False,
+      ),
+      #(
+        "the host's decoding",
+        unit_message.IntentTold(
+          intent: intent_unit.Camping(
+            camp: intent_unit.CampAsked(request: CampRequest(start: 1)),
+          ),
+        ),
+        False,
+      ),
+      #(
+        "the character's",
+        unit_message.FromCharacterTold(unit_message.ReportNow(
+          from: unit_take_support.the_character(),
+          request: 1,
+        )),
+        False,
+      ),
+      #(
+        "the host's Begin, the unit's start,",
+        unit_message.FromCharacterTold(unit_message.Begin(
+          from: unit_take_support.the_character(),
+          block: [],
+          quests: unit_take_support.loaded_quests(),
+        )),
+        True,
+      ),
+    ],
+    fn(row) {
+      let #(why, told, answers_entered) = row
+      use folder <- recording_support.in_folder
+      let RecordedUnit(world:, launch:, pid:, path:, ..) =
+        recorded_unit(folder:)
+      let assert Ok(Nil) =
+        server.tell_own_unit(
+          units: world.registry,
+          address: launch.placement.address,
+          request: connection_exchange.AskGame(exchange.TellUnit(
+            unit: launch.placement.address,
+            told:,
+            stamp:,
+          )),
+        )
+      case answers_entered {
+        True -> {
+          let #(_, entered) = process.receive_forever(world.sink)
+          let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
+            as "the host's stamped Begin was taken"
+          Nil
+        }
+        False -> Nil
+      }
+      let assert Ok(Nil) =
+        unit_registry.tell(world.registry, launch.placement.address, a_notice())
+      unit_has_taken_what_was_sent(pid:)
+      assert unit_inputs(path:) == [wire_recording.Woken]
+        as { why <> " tell wrote no line: only the notice after it did" }
+    },
+  )
 }

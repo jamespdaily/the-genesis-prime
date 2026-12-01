@@ -8,6 +8,7 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/world_message.{WorldMessage}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/client_archive
+import genesis_prime/platform/game_settings
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/recorded_realm
 import genesis_prime/platform/login/sts_connection
@@ -105,6 +106,7 @@ pub fn write(
         seed: planted.seed,
         accept_ordinal: planted.ordinal,
         realm: None,
+        character_slots: 2,
       ))
     let lines =
       list.index_map(steps, fn(step, sequence) {
@@ -448,22 +450,44 @@ pub fn recorded_sessions() -> List(String) {
   |> list.filter(fn(path) { simplifile.is_directory(path) == Ok(True) })
 }
 
+/// The header of the session's connection of the rule `rule`.
+fn recorded_header(session: Session, rule: String) -> wire_recording.Header {
+  let assert Ok(connection) =
+    list.find(session.connections, fn(connection) {
+      connection.recording.header.rule == rule
+    })
+    as { "the session holds a connection of " <> rule }
+  connection.recording.header
+}
+
 /// The realm the session's auth connection recorded in its header: the server
 /// settings that show in the bytes the auth server wrote are the recording's, so
 /// no machine's address lives in this repository.
 fn recorded_auth_realm(session: Session) -> auth_connection.Realm {
-  let assert Ok(connection) =
-    list.find(session.connections, fn(connection) {
-      connection.recording.header.rule == auth_connection.rule_name
-    })
-    as "the session holds an auth connection"
-  let assert Some(realm) = connection.recording.header.realm
+  let assert Some(realm) =
+    recorded_header(session, auth_connection.rule_name).realm
     as "the auth connection's header records the realm it hands the client to"
   recorded_realm.from_header(realm)
 }
 
+/// The game settings a replay of the session runs with: `servers`, with the
+/// character slots the session's game connection recorded in its header. The
+/// server settings that show in the bytes the game server wrote are the
+/// recording's, so a replay of a session recorded with 14 slots writes the
+/// entitlement count the live server did.
+pub fn recorded_game_settings(
+  session session: Session,
+  servers servers: game_settings.GameSettings,
+) -> game_settings.GameSettings {
+  game_settings.GameSettings(
+    ..servers,
+    character_slots: recorded_header(session, game_connection.rule_name).character_slots,
+  )
+}
+
 /// What the committed session was recorded under, which the replay's tree is
 /// made with: the auth server's realm is the one the auth header records, the
+/// game server's character slots are the ones the game header records, the
 /// game server holds the welcomes of the zones the session lands in (the live
 /// server read them from the zone_welcome table), and every other setting is
 /// the server's own.
@@ -472,6 +496,7 @@ fn session_settings(
   servers servers: server.Settings,
   replay replay: wire_replay.Replay,
   realm realm: auth_connection.Realm,
+  game game: game_settings.GameSettings,
 ) -> server.Settings {
   server.Settings(
     ..settings,
@@ -497,7 +522,10 @@ fn session_settings(
     game: wire_replay.serve_from(
       server.Served(
         ..settings.game,
-        settings: on_the_clients_tables(servers.game.settings),
+        settings: connection_state.Settings(
+          ..on_the_clients_tables(servers.game.settings),
+          game:,
+        ),
       ),
       replay,
     ),
@@ -530,6 +558,7 @@ pub fn replay_tree(
           servers,
           replay,
           recorded_auth_realm(session),
+          recorded_game_settings(session:, servers: servers.game.settings.game),
         ))
       let ports = login_support.ports(started)
       let result = case

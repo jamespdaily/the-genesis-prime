@@ -115,6 +115,7 @@ pub fn a_recorder_opens_one_file_for_each_connection_and_never_overwrites_it_tes
         seed: seed_value(),
         accept_ordinal: 7,
         realm: None,
+        character_slots: 2,
       )),
     )
     as "the file is named after the rule, with / as a dot, and the connection, and holds the header alone"
@@ -141,6 +142,7 @@ pub fn a_recorder_opens_one_file_for_each_connection_and_never_overwrites_it_tes
         seed: seed_value(),
         accept_ordinal: 7,
         realm: None,
+        character_slots: 2,
       ),
       lines: [Took(10, at, Accepted), Wrote(11, <<1, 2>>)],
       closing: Some(Closing(12, Client)),
@@ -168,6 +170,7 @@ pub fn a_recorder_records_the_digest_of_the_tables_in_the_header_test() -> Nil {
         client_build: 16_042,
         tables_digest: Some("C3D4"),
         realm: None,
+        character_slots: 2,
       )),
       rule_name: "script_rule",
       connection: 1,

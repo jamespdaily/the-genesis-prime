@@ -112,11 +112,17 @@ pub fn settings(
   Settings(rules:, unit:, link: launch.link, entry_deadline_ms:)
 }
 
-/// The rule of a unit's service shell, named by this module.
+/// The rule's name in a recording's line of a unit's input (the shell field) and in the
+/// supervisor that writes it. It is a fixed name, the one the rule's module had when the
+/// recordings in `~/.genesis-prime/sittings` and the committed ones were made, so a move of the
+/// module neither renames new lines nor strands old ones.
+pub const rule_name = "genesis_prime/unit/process"
+
+/// The rule of a unit's service shell, named by `rule_name`.
 pub fn rule(
   settings settings: Settings,
 ) -> QuietServiceRule(Settings, State, Mail, Outgoing) {
-  step.Rule(name: "genesis_prime/unit/process", settings:, new:, step:)
+  step.Rule(name: rule_name, settings:, new:, step:)
 }
 
 /// The unit `Entering`, before its first step.

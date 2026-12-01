@@ -29,7 +29,13 @@ pub const client_base_character_slots = 2
 /// The most slots the client counts: the base and Entitlement 12's maxCount
 /// (Entitlement.tbl: 12), which row 118 of RewardPropertyPremiumModifier adds
 /// to the most.
-const client_most_character_slots = 14
+pub const client_most_character_slots = 14
+
+/// Whether the client allows an account this many character slots: 2 to 14.
+/// The settings reader, the recording's writer and its header reader all ask it.
+pub fn allowed_character_slots(slots slots: Int) -> Bool {
+  slots >= client_base_character_slots && slots <= client_most_character_slots
+}
 
 /// The game's settings. `camp_countdown_ms` is the countdown the server gives
 /// a camp, in milliseconds; `character_slots` is the number of characters an
@@ -71,6 +77,7 @@ pub fn from_environment(
     default: defaults.camp_countdown_ms,
     least: 0,
     most: 59_999,
+    allowed: within(0, 59_999),
   ))
   use character_slots <- result.try(whole_number(
     read:,
@@ -78,6 +85,7 @@ pub fn from_environment(
     default: defaults.character_slots,
     least: client_base_character_slots,
     most: client_most_character_slots,
+    allowed: allowed_character_slots,
   ))
   use dev_commands <- result.map(whole_number(
     read:,
@@ -88,6 +96,7 @@ pub fn from_environment(
     },
     least: 0,
     most: 1,
+    allowed: within(0, 1),
   ))
   GameSettings(
     camp_countdown_ms:,
@@ -104,6 +113,7 @@ fn whole_number(
   default default: Int,
   least least: Int,
   most most: Int,
+  allowed allowed: fn(Int) -> Bool,
 ) -> Result(Int, SettingRefusal) {
   case read(variable) {
     Error(Nil) -> Ok(default)
@@ -111,11 +121,17 @@ fn whole_number(
       case int.parse(text) {
         Error(Nil) ->
           Error(NotAWholeNumber(variable:, value: text, least:, most:))
-        Ok(value) if value < least || value > most ->
-          Error(OutOfRange(variable:, value:, least:, most:))
-        Ok(value) -> Ok(value)
+        Ok(value) ->
+          case allowed(value) {
+            True -> Ok(value)
+            False -> Error(OutOfRange(variable:, value:, least:, most:))
+          }
       }
   }
+}
+
+fn within(least: Int, most: Int) -> fn(Int) -> Bool {
+  fn(value) { value >= least && value <= most }
 }
 
 /// A sentence that says which variable was refused, its value and what it may
