@@ -57,6 +57,7 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/otp/system
 import gleam/result
 import gleam/set
+import mailbox_support
 import open_wait
 import owned_test
 import player_life_support
@@ -296,18 +297,43 @@ pub fn a_unit_whose_map_ends_while_entering_stops_and_sends_no_terminal_message_
 
 pub fn a_unit_ends_when_the_connection_it_watches_ends_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(_, effects) =
+  let #(after, effects) =
     taken_plain(state: begun(), event: WatchEnded(unit_process.character_watch))
   let assert [character_message.UnitEnded(..)] = the_last_message(effects:)
   assert list.last(effects) == Ok(Stop)
+  assert nothing_is_sent_by_a_second_end(after:)
+    as "every end that comes after it is dropped"
 }
 
 pub fn a_unit_stopped_by_its_supervisor_gives_a_last_report_and_stops_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(_, effects) =
+  let #(after, effects) =
     taken_plain(state: begun(), event: Stopping(deadline_ms: 1000))
   let assert [character_message.MapEnded(..)] = the_last_message(effects:)
   assert list.last(effects) == Ok(Stop)
+  assert nothing_is_sent_by_a_second_end(after:)
+    as "every end that comes after it is dropped"
+}
+
+/// Whether a unit that has ended sends nothing, and stops again, at each input that ends one: the
+/// end of its map, of its character's connection, a `Left` and its supervisor's stop. Each of the
+/// ends of a unit is run twice, as a message of the ending is delivered twice or two ends meet.
+fn nothing_is_sent_by_a_second_end(after after: unit_process.State) -> Bool {
+  list.all(
+    [
+      WatchEnded(unit_process.map_watch),
+      WatchEnded(unit_process.character_watch),
+      Stopping(deadline_ms: 1000),
+    ],
+    fn(event) {
+      let #(_, effects) = taken_plain(state: after, event:)
+      the_last_message(effects:) == []
+    },
+  )
+  && {
+    let #(_, effects) = taken(state: after, event: Told(mail.TakenOut))
+    the_last_message(effects:) == []
+  }
 }
 
 pub fn a_mail_from_a_character_that_is_not_attached_is_dropped_test() -> Nil {
@@ -477,11 +503,20 @@ pub fn a_unit_that_ends_is_not_restarted_test() -> Nil {
     process.new_selector()
     |> process.select_specific_monitor(monitor, fn(down) { down })
     |> process.selector_receive_forever
-  // The scope drops a member that ended by its own monitor, so the group empties once it has
-  // seen the end; a unit its supervisor restarted would be a member again.
+  // The supervisor has taken the child's exit once it answers a system message sent after it
+  // (`mailbox_support.settled`), and a restart it made joined its address in the child's start,
+  // so a unit restarted would be a member by now; the scope drops a member that ended by its own
+  // monitor, so the group empties once it has seen the end.
+  let assert Ok(supervisor_pid) = process.named(world.supervisor)
+    as "the unit supervisor is registered"
+  let _ = mailbox_support.settled(supervisor_pid)
   event_wait.until("the registry holds no unit at the address", fn() {
     unit_registry.find(world.registry, launch.placement.address) == Error(Nil)
   })
+  let _ = mailbox_support.settled(supervisor_pid)
+  assert unit_registry.find(world.registry, launch.placement.address)
+    == Error(Nil)
+    as "no unit took the address again: a unit is a temporary child"
 }
 
 pub fn a_unit_takes_a_timer_while_the_stand_in_host_takes_nothing_test() -> Nil {

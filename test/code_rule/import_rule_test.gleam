@@ -79,24 +79,38 @@ pub fn the_unit_modules_sit_at_their_levels_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
   let table = import_rule.parse_rows(source.read(import_rule.list_path))
-  // The unit as a process: its rule, registry and supervisor are of the unit level, which the
-  // map's start and the host's port reach by messages; the writer of a recording is a
-  // platform module, which both shells of a player share.
-  list.each(
-    [
-      #(Unit, [
-        "genesis_prime/unit/process", "genesis_prime/unit/registry",
-        "genesis_prime/unit/supervisor", "genesis_prime/unit/tell",
-      ]),
-      #(Platform, ["genesis_prime/wire_recording/writer"]),
-    ],
-    fn(expected) {
-      list.each(expected.1, fn(module) {
-        assert import_rule.level_of(rows: table, module:) == Ok(expected.0)
-          as { module <> " has the level " <> import_rule.name(expected.0) }
-      })
-    },
-  )
+  // The levels come from a second source than the table: the imports of the sources. The unit's
+  // registry and supervisor are what the server and the map's start reach the unit by; no other
+  // module of the unit imports them or the server, since the unit is started and found by them
+  // and never the other way (`unit/registry` header).
+  let reached_by_the_server = [
+    "genesis_prime/unit/registry", "genesis_prime/unit/supervisor",
+  ]
+  let forbidden = ["genesis_prime/server", ..reached_by_the_server]
+  let unit_files = repository.sources(under: ["src/genesis_prime/unit"])
+  assert unit_files != [] as "the unit's modules are read"
+  list.each(unit_files, fn(file) {
+    let module =
+      file.path
+      |> string.remove_prefix("src/")
+      |> string.remove_suffix(".gleam")
+    assert import_rule.level_of(rows: table, module:) == Ok(Unit)
+      as { module <> " has the level unit" }
+    case list.contains(reached_by_the_server, module) {
+      True -> Nil
+      False ->
+        list.each(import_rule.imports_of(file:), fn(imported) {
+          assert !list.contains(forbidden, imported.1)
+            as { module <> " imports " <> imported.1 <> ", which starts it" }
+        })
+    }
+  })
+  assert import_rule.level_of(
+      rows: table,
+      module: "genesis_prime/wire_recording/writer",
+    )
+    == Ok(Platform)
+    as "the writer of a recording is a platform module, which both shells of a player share"
 }
 
 /// The 16 modules the map level's types come from, now under `shared/`.
