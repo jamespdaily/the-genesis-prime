@@ -1,6 +1,6 @@
 //// Scenes for the tests of the play service's shell scripts (`scripts/workflow/play_service`):
 //// a folder of its own holding a planted `GENESIS_HOME` and a folder of fake
-//// `podman` and `lsof` (`play_service_fake_tool.sh`), and a run of a script or
+//// `podman`, `lsof` and `gh` (`play_service_fake_tool.sh`), and a run of a script or
 //// of a `lib.sh` function through `/usr/bin/env -i` with a `PATH` of the fakes
 //// then `/usr/bin:/bin` only. The real `podman` and `lsof` are not on that
 //// path, so a call a test did not plan fails closed and CI needs no Podman.
@@ -57,7 +57,7 @@ pub fn with_scene(body body: fn(Scene) -> a) -> a {
     simplifile.create_directory_all(scene.fakes <> "/answers")
   let assert Ok(tool) = simplifile.read("test/support/play_service_fake_tool.sh")
     as "the fake tool's script is in the repository"
-  list.each(["podman", "lsof"], fn(name) {
+  list.each(["podman", "lsof", "gh"], fn(name) {
     let path = scene.fakes <> "/" <> name
     let assert Ok(Nil) = simplifile.write(path, tool)
     let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o755)

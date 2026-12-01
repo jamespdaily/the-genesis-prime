@@ -1,5 +1,5 @@
 #!/bin/bash
-# A stand-in for `podman` and `lsof`, copied under each name into a test's folder
+# A stand-in for `podman`, `lsof` and `gh`, copied under each name into a test's folder
 # of fakes (test/play_service_support.gleam). It records every call as one line
 # in $FAKE_DIR/calls and answers from the files planted in $FAKE_DIR/answers:
 #
@@ -11,10 +11,14 @@
 #               only when its caller ends it
 #
 # The key is worked out from the call: info, exists.NAME, status.NAME (inspect of
-# the status), labels.NAME (inspect of the labels), identity.NAME (inspect of the
-# id), logs.NAME (logs), ready (exec of pg_isready), machine.start and
-# connections (lsof). A call that no key names answers 99
-# without a file, so a call a test did not plan fails closed.
+# the status), labels.NAME (inspect of the labels), running.NAME (inspect of
+# State.Running), identity.NAME (inspect of the id), logs.NAME (logs), ready (exec
+# of pg_isready), machine.start, network.exists, image.exists and image.prune,
+# build, images, rmi, postgres.make (run -d --name, no --replace), server (run
+# --replace), migrate (run --rm with an --entrypoint other than /bin/sh), scan
+# (run --rm --entrypoint /bin/sh), connections (lsof) and checks (every gh call).
+# A call that no key names answers 99 without a file, so a call a test did not
+# plan fails closed.
 
 fakes=${FAKE_DIR:?FAKE_DIR names the folder of fakes}
 answers=$fakes/answers
@@ -24,12 +28,27 @@ printf '%s %s\n' "$tool" "$*" >>"$fakes/calls"
 key=unplanned
 if [ "$tool" = lsof ]; then
   key=connections
+elif [ "$tool" = gh ]; then
+  key=checks
 else
   case "$1" in
     info) key=info ;;
     logs) key=logs.${*: -1} ;;
     exec) key=ready ;;
     machine) key=machine.$2 ;;
+    network) key=network.$2 ;;
+    image) key=image.$2 ;;
+    build) key=build ;;
+    images) key=images ;;
+    rmi) key=rmi ;;
+    run)
+      case "$*" in
+        *'--entrypoint /bin/sh'*) key=scan ;;
+        *--entrypoint*) key=migrate ;;
+        *--replace*) key=server ;;
+        *) key=postgres.make ;;
+      esac
+      ;;
     container)
       case "$2" in
         exists) key=exists.$3 ;;
@@ -37,6 +56,7 @@ else
           case "$*" in
             *State.Status*) key=status.${*: -1} ;;
             *genesis.revision*) key=labels.${*: -1} ;;
+            *State.Running*) key=running.${*: -1} ;;
             *'{{.Id}}'*) key=identity.${*: -1} ;;
           esac
           ;;
