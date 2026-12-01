@@ -132,7 +132,7 @@ pub fn the_servers_script_gives_the_recorder_readings_between_the_tests_own_test
     ask_support.start_driven(
       rule: script_rule.rule(),
       directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
-      wire_recorder: Some(recording_support.wire_recorder(folder)),
+      wire_recorder: Some(recording_support.records(folder)),
       scripts: script.operating_system,
       registry: None,
       locate: fn(_address) { Error(Nil) },
@@ -536,7 +536,7 @@ pub fn a_recorded_read_the_socket_delivers_in_parts_reaches_the_rule_as_one_inpu
     ask_support.start_driven(
       rule: script_rule.rule(),
       directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
-      wire_recorder: Some(recording_support.wire_recorder(folder)),
+      wire_recorder: Some(recording_support.records(folder)),
       scripts: reading(time:, wanted: 3, looked:),
       registry: None,
       locate: fn(_address) { Error(Nil) },
@@ -582,7 +582,7 @@ pub fn a_stop_while_the_shell_holds_part_of_a_read_reaches_the_rule_as_stopping_
     ask_support.start_driven(
       rule: script_rule.rule(),
       directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
-      wire_recorder: Some(recording_support.wire_recorder(folder)),
+      wire_recorder: Some(recording_support.records(folder)),
       scripts: reading(time:, wanted: 3, looked:),
       registry: None,
       locate: fn(_address) { Error(Nil) },

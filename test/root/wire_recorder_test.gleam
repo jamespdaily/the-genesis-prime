@@ -23,8 +23,10 @@ import genesis_prime/platform/recording/wire_recording.{
   type Closing, Accepted, Client, Closing, Cut, Header, PeerClosed, Read,
   Recording, Server, Took, Wrote,
 }
+import genesis_prime/platform/recording/writer
 import genesis_prime/platform/seed
 import genesis_prime/platform/socket/script.{Issued, Script}
+import genesis_prime/platform/socket/shell
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{type Now, Effects, Now}
 import gleam/bit_array
@@ -35,9 +37,13 @@ import gleam/string
 import mug
 import root/ask_support
 import simplifile
+import support/asking_rule
 import support/driven_time
+import support/event_wait
+import support/mailbox_support
 import support/recording_support
 import support/script_rule
+import support/supervisor_children
 import tools/open_wait
 import tools/owned_test
 
@@ -217,7 +223,7 @@ fn start_ruled(
   ask_support.start_driven(
     rule:,
     directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
-    wire_recorder: Some(recording_support.wire_recorder(folder)),
+    wire_recorder: Some(recording_support.records(folder)),
     scripts:,
     registry: None,
     locate: fn(_address) { Error(Nil) },
@@ -419,7 +425,7 @@ pub fn an_input_is_recorded_with_the_reading_its_scripts_clock_gave_at_its_cause
     ask_support.start_driven(
       rule: script_rule.rule(),
       directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
-      wire_recorder: Some(recording_support.wire_recorder(folder)),
+      wire_recorder: Some(recording_support.records(folder)),
       scripts: ask_support.driven_scripts(time),
       registry: None,
       locate: fn(_address) { Error(Nil) },
@@ -498,4 +504,116 @@ pub fn only_a_sitting_makes_a_wire_recorder_and_only_the_servers_start_asks_for_
     as "only a sitting makes a wire recorder"
   assert callers_of("sitting.recorded(") == ["src/genesis_prime.gleam"]
     as "only the server's start turns a sitting on, for the folder GENESIS_RECORD_DIR names"
+}
+
+pub fn the_connection_shell_writes_its_lines_through_the_writer_and_the_file_is_as_before_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let records = recording_support.records(folder)
+  let given = process.new_subject()
+  let server =
+    ask_support.start_driven(
+      rule: script_rule.rule(),
+      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      wire_recorder: Some(records),
+      scripts: scripted(5, given),
+      registry: None,
+      locate: fn(_address) { Error(Nil) },
+      with: fn(builder) { builder },
+    )
+  let client = ask_support.connect(server)
+  let _accepted = ask_support.read_bytes(client, 49)
+  let assert Ok(writers) = process.named(records.writers)
+    as "the writer supervisor runs"
+  assert list.length(supervisor_children.in_start_order(writers)) == 1
+    as "the recorded connection has one writer, a child of the writer supervisor"
+  assert mug.send(client, <<1, 2, 3, 4>>) == Ok(Nil) as "bytes"
+  let _read = ask_support.read_bytes(client, 17)
+  let assert [connection] = ask_support.connections(server)
+    as "one connection process"
+  let watched = process.monitor(connection)
+  assert mug.shutdown(client) == Ok(Nil) as "the client closed"
+  let _reason =
+    ask_support.ended(
+      watched: watched,
+      what: "the connection to end after the client closed",
+    )
+  let assert Ok(#(Accepted, first)) = process.receive(given, 0)
+    as "the clock was called for the accept"
+  let assert Ok(#(Read(<<1, 2, 3, 4>>), second)) = process.receive(given, 0)
+    as "the clock was called for the read"
+  let assert Ok(#(PeerClosed, third)) = process.receive(given, 0)
+    as "the clock was called for the client's close"
+  let assert Ok(Recording(lines:, closing: Some(closing), ..)) =
+    wire_recording.read(recording_support.wire_text_in(folder))
+    as "the recording is whole, its sequence numbers growing"
+  assert without_sequences(lines)
+    == [
+      Took(0, first, Accepted),
+      Wrote(0, accepted_bytes(first)),
+      Took(0, second, Read(<<1, 2, 3, 4>>)),
+      Wrote(0, script_rule.read_record_bytes(second)),
+      Took(0, third, PeerClosed),
+    ]
+    as "the file holds each input and write as when the shell appended them itself"
+  assert grows(lines, closing) as "sequence numbers grow from line to line"
+  assert closing.by == Client as "the shell's last input was the client's close"
+  event_wait.until("the connection's writer ends with it", fn() {
+    supervisor_children.in_start_order(writers) == []
+  })
+}
+
+pub fn a_failure_a_unit_reports_through_the_connections_writer_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // The shell puts its writer in the request it asks (`Settings.recorded`), as the root does
+  // for the join; the test takes the writer from there and fails a line as the unit's shell
+  // would: the shell is told at once, not at its next write, and ends as for its own failed
+  // write.
+  let time = driven_time.new()
+  let held = process.new_subject()
+  let settings =
+    shell.Settings(
+      ..ask_support.driven_settings(
+        rule: asking_rule.rule(),
+        directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+        wire_recorder: Some(recording_support.records(folder)),
+        scripts: ask_support.driven_scripts(time:),
+        send_deadline_ms: ask_support.beyond_the_test_ms,
+        registry: None,
+        locate: fn(_address) { Error(Nil) },
+        deliver: fn(_address, _request) { Error(Nil) },
+      ),
+      recorded: fn(request, writer) {
+        process.send(held, writer)
+        request
+      },
+    )
+  let server =
+    ask_support.start_with(connection: settings, with: fn(builder) { builder })
+  let client = ask_support.connect(server)
+  ask_support.command(
+    client,
+    asking_rule.echo_command,
+    1,
+    wait_ms: ask_support.patient,
+  )
+  let _asked = ask_support.read_record(client)
+  let assert [connection] = ask_support.connections(server)
+    as "one connection process"
+  let _settled = mailbox_support.settled(connection)
+  let assert Ok(writer) = process.receive(held, 0)
+    as "the shell gave its writer to the request it asked"
+  let assert Ok(Nil) = simplifile.delete(folder) as "the folder is removed"
+  let assert Error(writer.Failed(_error)) =
+    writer.taken_by(
+      writer,
+      shell: "unit",
+      at: Now(monotonic_ms: 1, filetime: 1),
+      input: wire_recording.Woken,
+    )
+    as "a line the file refuses fails the unit's call"
+  let _settled = mailbox_support.settled(connection)
+  assert !process.is_alive(connection)
+    as "the connection was told of the failure and ended, though it took no input and wrote nothing"
 }

@@ -53,8 +53,14 @@ import gleam/string
 /// of the unit as a process start a listener for what they prove: the connection shell's
 /// hooks (a connection shell exists only under a listener; the ordinal its first input
 /// carries is checked in it), and the replay harness's wait while the link is between its
-/// clock call and its dispatch.
-pub const ceiling = 188
+/// clock call and its dispatch. 194 with six of the unit's recording, each for an order or a
+/// start only a listener holds: the connection shell starts its writer and ends on a unit's
+/// failure notice (two, under a listener), a game connection's file holds the link's lines
+/// and the unit's in the writer's order, a second stay of one connection writes through the
+/// same writer, and a server that records nothing starts none (three, under the server's
+/// tree), and the replay gives each shell of a player the lines recorded for it (one, under
+/// the replay's listener).
+pub const ceiling = 194
 
 /// A function that starts the server's listener or application.
 pub type Starter {

@@ -341,3 +341,51 @@ pub fn a_call_to_a_writer_that_is_alive_and_answers_nothing_fails_when_its_wait_
   system.resume(pid)
   assert process.is_alive(pid) as "the writer itself goes on"
 }
+
+pub fn a_closed_recording_and_a_failed_one_are_told_apart_and_a_failed_one_gets_no_closing_line_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // A recording its connection closed answers `Closed` to a shell's later call: the line is
+  // dropped and is no fault. A recording that failed answers `Failed` to every call, the call
+  // to close included, and its file never gets a closing line.
+  use closed_folder <- recording_support.in_folder
+  let supervisor = started_supervisor()
+  let #(closed_wire, closed_path) = opened(folder: closed_folder)
+  let #(_owner, closed, _end) = an_owner(supervisor:, wire: closed_wire)
+  let assert Ok(_closing) = writer.closed(closed, by: Client)
+    as "the connection closes its recording"
+  assert writer.taken_by(
+      closed,
+      shell: "unit",
+      at: at(1),
+      input: wire_recording.Woken,
+    )
+    == Error(writer.Closed)
+    as "a unit's line after the close is told the recording is closed"
+  assert writer.sent(closed, bytes: <<1>>) == Error(writer.Closed)
+  assert writer.closed(closed, by: Client) == Error(writer.Closed)
+    as "a recording closes once"
+  assert read_back(path: closed_path).lines == []
+    as "nothing was written after the closing line"
+  use failed_folder <- recording_support.in_folder
+  let #(failed_wire, failed_path) = opened(folder: failed_folder)
+  let #(_owner, failed, _end) = an_owner(supervisor:, wire: failed_wire)
+  let assert Ok(Nil) = simplifile.delete(failed_folder)
+    as "the folder is removed"
+  let assert Error(writer.Failed(first)) = writer.sent(failed, bytes: <<1>>)
+    as "a line the file refuses is a failure"
+  assert first.path == failed_path
+  let assert Ok(Nil) = simplifile.create_directory_all(failed_folder)
+    as "the folder is made again"
+  assert writer.closed(failed, by: Client) == Error(writer.Failed(first))
+    as "a failed recording is closed with the failure, not with a closing line"
+  assert writer.taken_by(
+      failed,
+      shell: "unit",
+      at: at(2),
+      input: wire_recording.Woken,
+    )
+    == Error(writer.Failed(first))
+    as "and a unit's later line is told it failed, not that it closed"
+  assert simplifile.read_directory(failed_folder) == Ok([])
+    as "no closing line, and nothing else, was written to the failed recording"
+}

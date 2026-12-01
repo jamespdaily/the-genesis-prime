@@ -4,7 +4,7 @@
 //// store, and a client that sends the rule's commands and reads its records.
 
 import bots/socket_read
-import genesis_prime/platform/recording/recorder.{type WireRecorder}
+import genesis_prime/platform/recording/writer.{type Records}
 import genesis_prime/platform/service/service
 import genesis_prime/platform/service/shell as service_shell
 import genesis_prime/platform/socket/listener.{Listener}
@@ -33,7 +33,6 @@ import support/asking_rule.{
 import support/driven_time
 import support/event_wait
 import support/gate_rule
-import support/recording_support
 import tools/open_wait
 
 /// The wait, in milliseconds, of an ask whose answer is expected: the most a
@@ -90,7 +89,7 @@ pub fn driven_settings(
   rule rule: ConnectionRule(settings, state, request, message, answer),
   directory directory: fn(request, Int, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
-  wire_recorder wire_recorder: Option(WireRecorder),
+  wire_recorder wire_recorder: Option(Records),
   scripts scripts: Scripts,
   send_deadline_ms send_deadline_ms: Int,
   registry registry: Option(Registry(message)),
@@ -101,9 +100,7 @@ pub fn driven_settings(
     rule:,
     send_deadline_ms:,
     shutdown_ms: 2 * beyond_the_test_ms,
-    wire_recorder: option.map(wire_recorder, fn(recorder) {
-      recording_support.records(recorder:, answer_ms: beyond_the_test_ms)
-    }),
+    wire_recorder:,
     scripts:,
     directory:,
     registry:,
@@ -123,7 +120,7 @@ pub fn start_driven(
   rule rule: ConnectionRule(settings, state, request, message, answer),
   directory directory: fn(request, Int, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
-  wire_recorder wire_recorder: Option(WireRecorder),
+  wire_recorder wire_recorder: Option(Records),
   scripts scripts: Scripts,
   registry registry: Option(Registry(message)),
   locate locate: service.Locate,
@@ -147,7 +144,7 @@ pub fn start_driven_sending(
   rule rule: ConnectionRule(settings, state, request, message, answer),
   directory directory: fn(request, Int, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
-  wire_recorder wire_recorder: Option(WireRecorder),
+  wire_recorder wire_recorder: Option(Records),
   scripts scripts: Scripts,
   send_deadline_ms send_deadline_ms: Int,
   registry registry: Option(Registry(message)),
@@ -196,7 +193,7 @@ pub fn start_driven_telling(
 
 /// Starts a listener whose connections start with `connection`, beside what
 /// `with` adds to the same supervisor.
-fn start_with(
+pub fn start_with(
   connection connection: shell.Settings(
     settings,
     state,

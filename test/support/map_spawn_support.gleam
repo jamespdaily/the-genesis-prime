@@ -11,6 +11,7 @@ import genesis_prime/map/message.{Join, Leave, Moved} as map_message
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/recording/writer.{type Writer}
 import genesis_prime/platform/step/step.{
   type Event, type QuietServiceStep, type ServiceEvent, Asked, CallerId,
   CancelServiceTimer, Connection, ConnectionId, Creature, OwnEffect, OwnEvent,
@@ -205,6 +206,28 @@ pub fn join_unstarted(
   alive alive: Bool,
   hidden hidden: Set(PrerequisiteId),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  join_unstarted_recorded(
+    state:,
+    at_ms:,
+    connection:,
+    x:,
+    alive:,
+    hidden:,
+    writer: None,
+  )
+}
+
+/// As `join_unstarted`, the join carrying the writer of its connection's recording when `writer`
+/// is given.
+pub fn join_unstarted_recorded(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  x x: Float,
+  alive alive: Bool,
+  hidden hidden: Set(PrerequisiteId),
+  writer writer: Option(Writer),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,
     at_ms:,
@@ -219,7 +242,7 @@ pub fn join_unstarted(
         start: join_support.start(),
         ordinal: 1,
         stamp: step.Now(monotonic_ms: 0, filetime: 0),
-        writer: None,
+        writer:,
       ),
     )),
   )

@@ -19,8 +19,8 @@
 ////   handshake returns an error.
 //// Every wait is for an event, with a deadline a passing test never reaches.
 
-import genesis_prime/platform/recording/recorder.{type WireRecorder}
 import genesis_prime/platform/recording/wire_recording.{Cut, Recording, Took}
+import genesis_prime/platform/recording/writer.{type Records}
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/socket/shell
 import genesis_prime/platform/step/runtime
@@ -130,7 +130,7 @@ fn step(
 }
 
 fn settings(
-  wire_recorder: Option(WireRecorder),
+  wire_recorder: Option(Records),
 ) -> shell.Settings(Nil, Nil, Nil, Nil, Nil) {
   ask_support.driven_settings(
     rule: quiet_rule(),
@@ -144,7 +144,7 @@ fn settings(
   )
 }
 
-fn start(wire_recorder: Option(WireRecorder)) -> ask_support.Server {
+fn start(wire_recorder: Option(Records)) -> ask_support.Server {
   ask_support.start_driven(
     rule: quiet_rule(),
     directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
@@ -306,7 +306,7 @@ fn hand_over(
   use <- log_capture.at_level(atom.create("debug"))
   let ref = new_ranch_ref()
   let assert Ok(connection) =
-    shell.start(ref, settings(Some(recording_support.wire_recorder(folder))))
+    shell.start(ref, settings(Some(recording_support.records(folder))))
     as "the connection started before any handover"
   process.unlink(connection)
   let watched = process.monitor(connection)
@@ -328,7 +328,7 @@ pub fn a_parent_that_stops_before_the_handshake_ends_the_connection_with_no_reco
   let assert Ok(connection) =
     shell.start(
       new_ranch_ref(),
-      settings(Some(recording_support.wire_recorder(folder))),
+      settings(Some(recording_support.records(folder))),
     )
     as "the connection started"
   process.unlink(connection)
@@ -362,7 +362,7 @@ pub fn a_connection_keeps_its_waiting_messages_off_its_heap_test() -> Nil {
 pub fn no_read_a_rule_takes_holds_more_than_16384_bytes_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
-  let server = start(Some(recording_support.wire_recorder(folder)))
+  let server = start(Some(recording_support.records(folder)))
   let #(client, connection) = greeted(server)
   let watched = process.monitor(connection)
   let sent = 200_000
@@ -516,7 +516,7 @@ fn first_error(lines: Subject(Line)) -> Line {
 pub fn a_crash_leaves_the_recording_without_its_closing_line_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let server = start(Some(recording_support.wire_recorder(folder)))
+  let server = start(Some(recording_support.records(folder)))
   let #(client, connection) = greeted(server)
   let watched = process.monitor(connection)
   assert mug.send(client, <<0xEE>>) == Ok(Nil) as "the byte that crashes it"

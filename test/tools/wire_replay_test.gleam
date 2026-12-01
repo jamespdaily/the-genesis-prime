@@ -565,7 +565,10 @@ pub fn a_seed_or_a_time_taken_from_another_recording_shows_in_the_bytes_test() -
       case step {
         support.In(1, _, Accepted) ->
           support.In(1, support.now_at(11), Accepted)
-        support.In(..) | support.Out(..) | support.Closed(..) -> step
+        support.In(..)
+        | support.InBy(..)
+        | support.Out(..)
+        | support.Closed(..) -> step
       }
     })
   support.write(folder: folder <> "/time", connections:, steps: retimed)
@@ -2120,4 +2123,70 @@ pub fn the_client_does_not_fire_a_timer_while_the_link_is_between_its_clock_call
   assert open_wait.received(from: seen, what: "the table's answer to the wait")
     == Error(replay_table.NotInTime)
     as "while the link was in its step, the client's wait for quiet did not end"
+}
+
+pub fn a_recorded_session_with_a_unit_timer_and_map_news_replays_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  // The link takes a message of its own (line 4) and the unit, a shell of the same player, takes
+  // map news (line 5) and fires a timer (line 6): the lines of the two shells are of one kind
+  // each, and the recording says which shell took each by the unit's name. Without it the first
+  // shell to take a message would own the kind and the other's take would fail the replay.
+  let unit = "genesis_prime/unit/process"
+  support.write(folder:, connections: one(), steps: [
+    support.In(0, support.now_at(1), Accepted),
+    support.In(0, support.now_at(2), Read(ask_command())),
+    support.In(0, support.now_at(3), answer()),
+    support.In(0, support.now_at(4), Woken),
+    support.InBy(0, unit, support.now_at(5), Woken),
+    support.InBy(0, unit, support.now_at(6), TimerFired(9)),
+    support.In(0, support.now_at(7), PeerClosed),
+    support.Closed(0, Client),
+  ])
+  let times = process.new_subject()
+  let stand_in =
+    stand_in_shell.start(
+      ordinal: 1,
+      stamps: [support.now_at(2)],
+      initial: Nil,
+      work: fn(work, state) {
+        stand_in_shell.send(work)
+        work.wait()
+        process.send(times, #("link's message", work.link.clock(Woken)))
+        let _time = work.script().caused(work.stamp)
+        process.send(times, #("map news", work.script().clock(Woken)))
+        let _cancel =
+          work.script().schedule(
+            work.elapsed,
+            step.TimerId(9),
+            reference.new(),
+            1000,
+          )
+        work.script().finished()
+        state
+      },
+      fired: fn(script, _elapsed, state) {
+        process.send(times, #("timer", script.clock(TimerFired(9))))
+        script.finished()
+        state
+      },
+    )
+  assert replayed_with_a_stand_in(
+      folder:,
+      stand_in:,
+      releasing: release_after(stand_in:, inputs: 3),
+    )
+    == Ok(Nil)
+    as "each shell took the lines recorded for it, so the replay ran to the client's close"
+  assert [
+      open_wait.received(from: times, what: "the link's message"),
+      open_wait.received(from: times, what: "the unit's map news"),
+      open_wait.received(from: times, what: "the unit's timer"),
+    ]
+    == [
+      #("link's message", support.now_at(4)),
+      #("map news", support.now_at(5)),
+      #("timer", support.now_at(6)),
+    ]
+    as "and each took the time of its own line"
 }

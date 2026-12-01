@@ -28,7 +28,7 @@ import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/game_settings.{GameSettings}
-import genesis_prime/platform/recording/recorder.{type WireRecorder}
+import genesis_prime/platform/recording/writer.{type Records}
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/socket/script.{type Scripts, Issued, Script}
@@ -388,10 +388,7 @@ pub fn a_recorded_session_with_asks_replays_to_the_same_bytes_with_no_other_proc
   use folder <- recording_support.in_folder
   let gate = process.new_name("gate")
   let server =
-    start_recorded(
-      gate:,
-      wire_recorder: recording_support.wire_recorder(folder),
-    )
+    start_recorded(gate:, wire_recorder: recording_support.records(folder))
   let client = ask_support.connect(server)
   ask_support.command(
     client,
@@ -577,7 +574,7 @@ fn ticking(scripts: Scripts) -> Scripts {
 /// As `start_with`, with the connections recorded on the wire.
 fn start_recorded(
   gate gate: process.Name(service.Call(gate_rule.Message, gate_rule.Answer)),
-  wire_recorder wire_recorder: WireRecorder,
+  wire_recorder wire_recorder: Records,
 ) -> ask_support.Server {
   let time = driven_time.new()
   ask_support.start_driven(
