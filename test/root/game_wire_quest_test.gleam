@@ -25,12 +25,15 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/player/place_save
 import gleam/dynamic/decode
+import gleam/float
 import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set.{type Set}
 import gleam/string
+import gleam/time/duration
+import gleam/time/timestamp
 import pog
 import simplifile
 import support/character_support
@@ -65,6 +68,16 @@ const baseline_file = "test/fixture/bot_measure/baseline.tsv"
 /// The Exile Medic's row (CharacterCreation 477), the one that reaches the landing.
 const exile_medic_creation_id = 477
 
+/// The skin label of the row's faction (CharacterCustomizationLabel 21, faction2Id 166, the
+/// Dominion; 22, 167, the Exile), which a look of race 1, sex 1 holds at value 1 beside
+/// label 2 (CharacterCustomization 603 and 4004).
+fn skin_label(faction_id: Int) -> Int {
+  case faction_id {
+    166 -> 21
+    _ -> 22
+  }
+}
+
 /// The quest rows the store holds for the character: each quest and its state, by quest.
 fn quest_rows(
   pool pool: pog.Connection,
@@ -90,7 +103,7 @@ fn quest_rows(
 /// and the entry's frames up to its 0x01BC and its 0x035C, with the bytes beyond them.
 fn enter_the_tutorial(
   started: login_support.Started,
-  creation_id creation_id: Int,
+  row row: bot_measure.Row,
 ) -> #(
   game_client.Game,
   create_character_result.CreateCharacterResult,
@@ -102,7 +115,12 @@ fn enter_the_tutorial(
     in_select(started:, port: login_support.ports(started).game_port, account:)
   game_client.send_create(
     game:,
-    body: character_support.create_request_of_row("Zed Qu", creation_id:),
+    body: character_support.create_request_of_row(
+      "Zed Qu",
+      creation_id: row.creation_id,
+      labels: [2, skin_label(row.faction_id)],
+      values: [1, 1],
+    ),
   )
   let created = created_result(game)
   assert created.result == create_result.CreateOk
@@ -139,8 +157,7 @@ fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
   let time = driven_time.new()
   let started = world_on(folder: world_folder, tables:, time:, tutorial: True)
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(game, created, entry, have) =
-    enter_the_tutorial(started, creation_id: row.creation_id)
+  let #(game, created, entry, have) = enter_the_tutorial(started, row:)
   let played =
     tutorial_bot.play(
       game:,
@@ -263,7 +280,22 @@ pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the
   use <- owned_test.run(900_000)
   use <- unitest.tag("bot_measure")
   let rows = bot_measure.rows(creation_table.all(fixture_tables.shared()))
-  let measured = list.map(rows, fn(row) { run_row(row) })
+  let measured =
+    list.map(rows, fn(row) {
+      let began = timestamp.system_time()
+      let measured = run_row(row)
+      let seconds =
+        timestamp.difference(began, timestamp.system_time())
+        |> duration.to_seconds
+      io.println(
+        "bot_measure row "
+        <> row.key
+        <> " took "
+        <> float.to_string(float.to_precision(seconds, 1))
+        <> " s",
+      )
+      measured
+    })
   io.println(bot_measure.table(measured))
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the committed baseline is readable"

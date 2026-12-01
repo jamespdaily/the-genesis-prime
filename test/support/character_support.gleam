@@ -301,14 +301,17 @@ pub fn create_request(name: String) -> CreateCharacter {
 /// A create request for CharacterCreation row 477, an Exile Medic (class 4, race 1, sex 1,
 /// faction 167), as the client's bytes.
 pub fn medic_create_request(name: String) -> BitArray {
-  create_request_of_row(name, creation_id: 477)
+  create_request_of_row(name, creation_id: 477, labels: [2, 22], values: [1, 1])
 }
 
-/// A create request for the CharacterCreation row, as the client's bytes: the Human or
-/// Cassian of race 1, sex 1, with the customisation of the first look.
+/// A create request for the CharacterCreation row, as the client's bytes, with the look
+/// of `labels` at `values` (CharacterCustomizationLabel 22 is the Exile's skin label,
+/// faction2Id 167, and 21 the Dominion's, 166).
 pub fn create_request_of_row(
   name: String,
   creation_id creation_id: Int,
+  labels labels: List(Int),
+  values values: List(Int),
 ) -> BitArray {
   let assert Ok(body) =
     create_character.encode(
@@ -316,8 +319,8 @@ pub fn create_request_of_row(
         ..create_request(name),
         creation_id:,
         path: 1,
-        customisation_labels: [2, 22],
-        customisation_values: [1, 1],
+        customisation_labels: labels,
+        customisation_values: values,
       ),
     )
     as "the request encodes"

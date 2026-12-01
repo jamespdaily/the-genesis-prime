@@ -1,8 +1,12 @@
 //// A scripted client that plays a new Exile through the training simulation's quests in
 //// the order the client's tables give them, takes the Departures Terminal's yes and
-//// ends at the landing in the Northern Wilds. Each step is a named stretch of the path:
-//// a step that cannot go on gives the `Stuck` that names it, and a step that waits on a
-//// frame that never comes is named to the test that owns the process (`open_wait`).
+//// ends at the landing in the Northern Wilds. Each step is a named stretch of the path.
+//// The path ends early only at a `Stop`, a limit of the script that the server's own
+//// frames or the loaded spawns name: the quest the entry granted, the ability a bag slot
+//// holds, the result of a refused press, a creature with no spawn row. A step that cannot
+//// go on for any other reason gives the `Stuck` that names it, and a step that waits on a
+//// frame that never comes is named to the test that owns the process (`open_wait`); neither
+//// is a stop.
 ////
 //// ```
 //// entry ─▶ 10513 visits ─▶ 10527 hoverboard, finish line, projector 73735
@@ -38,7 +42,7 @@ import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
@@ -91,15 +95,50 @@ pub type Stop {
 }
 
 /// The words a stop is recorded and printed in.
-pub fn describe(stop _stop: Stop) -> String {
-  panic as "stub"
+pub fn describe(stop stop: Stop) -> String {
+  case stop {
+    QuestGranted(quest_id:) ->
+      "the entry granted quest " <> int.to_string(quest_id)
+    AbilityInSlot(bag_index:, spell4_base_id: Some(held)) ->
+      "slot "
+      <> int.to_string(bag_index)
+      <> " holds Spell4Base "
+      <> int.to_string(held)
+    AbilityInSlot(bag_index:, spell4_base_id: None) ->
+      "slot " <> int.to_string(bag_index) <> " holds nothing"
+    PressRefused(client_cast_id:, results:) ->
+      "press "
+      <> int.to_string(client_cast_id)
+      <> " refused with result "
+      <> string.join(list.map(results, int.to_string), " ")
+    MissingSpawn(creature_id:) ->
+      "no spawn row of Creature2 " <> int.to_string(creature_id)
+  }
 }
+
+/// The quest the entry grants a new Exile: the first of the chain the script plays
+/// (Quest2 10513, `tutorial_quest`; the Dominion's chain starts at 10521).
+const first_quest = 10_513
 
 /// The stop the frames of an entry give: the quest the entry granted when it is not the
 /// script's, else the ability the loadout holds in the script's slot when it is not the
 /// script's.
-pub fn entry_stop(entry _entry: List(Frame)) -> Option(Stop) {
-  panic as "stub"
+pub fn entry_stop(entry entry: List(Frame)) -> Option(Stop) {
+  let granted =
+    bot_frames.decoded(entry, quest_state.message_id, quest_state.decode)
+  let slot = fight_bot.paralytic_surge.bag_index
+  let held =
+    list.find(game_client.loadout_in(frames: entry).abilities, fn(ability) {
+      ability.0 == slot
+    })
+    |> result.map(fn(ability) { ability.1 })
+    |> option.from_result
+  case granted, held {
+    [told, ..], _ if told.quest_id != first_quest ->
+      Some(QuestGranted(quest_id: told.quest_id))
+    _, Some(base) if base == fight_bot.paralytic_surge_spell4_base_id -> None
+    _, _ -> Some(AbilityInSlot(bag_index: slot, spell4_base_id: held))
+  }
 }
 
 /// How the server answered one press: its confirmation (0x7fd), the results of its refusal
@@ -112,25 +151,57 @@ pub type PressAnswer {
 
 /// The server's answer to the press with this client cast id among the frames.
 pub fn press_answer(
-  frames _frames: List(Frame),
-  client_cast_id _client_cast_id: Int,
+  frames frames: List(Frame),
+  client_cast_id client_cast_id: Int,
 ) -> PressAnswer {
-  panic as "stub"
+  let confirmed =
+    list.filter_map(game_client.casts_in(frames:), fn(event) {
+      case event {
+        game_client.CastConfirmed(client_cast_id: id, server_cast_id:)
+          if id == client_cast_id
+        -> Ok(server_cast_id)
+        _ -> Error(Nil)
+      }
+    })
+  case confirmed, fight_bot.refusals_in(frames:, cast_id: client_cast_id) {
+    [server_cast_id, ..], _ -> PressConfirmed(server_cast_id:)
+    [], [_, ..] as results -> PressRefusedWith(results:)
+    [], [] -> PressUnanswered
+  }
+}
+
+/// Where a creature's units come from: the stored spawn rows of the world data, or the
+/// placement the server makes for a quest objective that no stored row serves.
+type Source {
+  StoredSpawn
+  PlacedByObjective
 }
 
 /// The stop of a search for units of these creatures: the first creature that has no row
 /// among the spawns the caller knows. None when a row exists or the spawns are not known,
 /// and the search then waits for the unit.
 pub fn missing_spawn(
-  spawns _spawns: Option(Set(Int)),
-  creatures _creatures: List(Int),
+  spawns spawns: Option(Set(Int)),
+  creatures creatures: List(Int),
 ) -> Option(Stop) {
-  panic as "stub"
+  case spawns {
+    None -> None
+    Some(spawned) ->
+      case list.any(creatures, set.contains(spawned, _)) {
+        True -> None
+        False ->
+          option.from_result(list.first(creatures))
+          |> option.map(fn(creature_id) { MissingSpawn(creature_id:) })
+      }
+  }
 }
 
-/// Why a step cannot go on.
-type Blocked {
+/// Why a step cannot go on: it is stuck for a reason that names no evidence, which fails
+/// the run, or it reached a stop the script's limits name, which ends the run with the
+/// bot as it stood.
+type Halt {
   Blocked(reason: String)
+  Stopped(bot: Bot, stop: Stop)
 }
 
 /// A position as the client reports it: x, y, z.
@@ -314,9 +385,10 @@ pub fn approach_unit(bot bot: Bot, at at: Point) -> Bot {
 /// hoverboard, finish line and projector.
 fn the_opening(
   bot bot: Bot,
-  then then: fn(Bot) -> Result(played, Stuck),
-) -> Result(played, Stuck) {
+  then then: fn(Bot) -> Result(Played, Stuck),
+) -> Result(Played, Stuck) {
   use bot <- step(bot, "enter the simulation", entered)
+  use bot <- step(bot, "the quest and the ability the entry gave", preflight)
   use bot <- step(bot, "10513: visit the three places", the_first_visits)
   use bot <- step(
     bot,
@@ -329,8 +401,8 @@ fn the_opening(
 /// The step of 10518's beasts, mines, turrets and ring.
 fn the_fights(
   bot bot: Bot,
-  then then: fn(Bot) -> Result(played, Stuck),
-) -> Result(played, Stuck) {
+  then then: fn(Bot) -> Result(Played, Stuck),
+) -> Result(Played, Stuck) {
   use bot <- step(
     bot,
     "10518: beasts, mines, turrets, ring",
@@ -340,8 +412,13 @@ fn the_fights(
 }
 
 /// Every frame the server wrote to the bot, in order.
+fn frames_of(bot: Bot) -> List(Frame) {
+  list.flatten(list.reverse(bot.chunks))
+}
+
+/// The path played to its end.
 fn played(bot: Bot) -> Played {
-  Played(frames: list.flatten(list.reverse(bot.chunks)), stopped: None)
+  Played(frames: frames_of(bot), stopped: None)
 }
 
 /// The bot standing where the entry placed it, holding the entry's frames.
@@ -379,23 +456,29 @@ fn at_the_entry(
 fn step(
   bot bot: Bot,
   name name: String,
-  run run: fn(Bot) -> Result(Bot, Blocked),
-  then then: fn(Bot) -> Result(played, Stuck),
-) -> Result(played, Stuck) {
+  run run: fn(Bot) -> Result(Bot, Halt),
+  then then: fn(Bot) -> Result(Played, Stuck),
+) -> Result(Played, Stuck) {
   case open_wait.named(name, fn() { run(bot) }) {
     Ok(bot) -> then(bot)
     Error(Blocked(reason:)) ->
-      Error(Stuck(
-        step: name,
-        reason:,
-        frames: list.flatten(list.reverse(bot.chunks)),
-      ))
+      Error(Stuck(step: name, reason:, frames: frames_of(bot)))
+    Error(Stopped(bot: stopped, stop:)) ->
+      Ok(Played(frames: frames_of(stopped), stopped: Some(stop)))
+  }
+}
+
+/// Stops the path when the entry gave what the script cannot play.
+fn preflight(bot: Bot) -> Result(Bot, Halt) {
+  case entry_stop(frames_of(bot)) {
+    Some(stop) -> Error(Stopped(bot:, stop:))
+    None -> Ok(bot)
   }
 }
 
 /// The client's answer to the entry: 0x635 for the 0x636 it holds, and the first 0xF2
 /// of the zone, which puts the player in the rings.
-fn entered(bot: Bot) -> Result(Bot, Blocked) {
+fn entered(bot: Bot) -> Result(Bot, Halt) {
   let granted =
     bot_frames.decoded(
       list.flatten(bot.chunks),
@@ -412,7 +495,7 @@ fn entered(bot: Bot) -> Result(Bot, Blocked) {
   }
 }
 
-fn the_first_visits(bot: Bot) -> Result(Bot, Blocked) {
+fn the_first_visits(bot: Bot) -> Result(Bot, Halt) {
   // WorldLocation2 51735, 51736 and 51737, the places of 10513's objectives 21271,
   // 21279 and 21272.
   use bot <- result.try(
@@ -430,7 +513,7 @@ fn the_first_visits(bot: Bot) -> Result(Bot, Blocked) {
   Ok(await_state(bot:, quest_id: 10_527, state: 1))
 }
 
-fn hoverboard_run(bot: Bot) -> Result(Bot, Blocked) {
+fn hoverboard_run(bot: Bot) -> Result(Bot, Halt) {
   // WorldLocation2 51703 (objective 21321) and 51734 (the finish line, 21323).
   use bot <- result.try(
     visit(bot:, quest_id: 10_527, place: #(57.3973, -847.1022, -504.7461)),
@@ -444,7 +527,7 @@ fn hoverboard_run(bot: Bot) -> Result(Bot, Blocked) {
   Ok(await_state(bot:, quest_id: 10_518, state: 1))
 }
 
-fn the_training_fights(bot: Bot) -> Result(Bot, Blocked) {
+fn the_training_fights(bot: Bot) -> Result(Bot, Halt) {
   use bot <- result.try(slay(bot:, creatures: [73_464], kills: 5))
   use bot <- result.try(press(bot:, creature: 73_463, cast_ms: 2000))
   use bot <- result.try(press(bot:, creature: 73_667, cast_ms: 2000))
@@ -457,12 +540,12 @@ fn the_training_fights(bot: Bot) -> Result(Bot, Blocked) {
 }
 
 /// One kill of a first beast (Creature2 73464), 10518's first objective.
-fn the_first_kill(bot: Bot) -> Result(Bot, Blocked) {
+fn the_first_kill(bot: Bot) -> Result(Bot, Halt) {
   slay(bot:, creatures: [73_464], kills: 1)
 }
 
-fn the_talks(bot: Bot) -> Result(Bot, Blocked) {
-  let #(bot, dorian_unit, at) = find(bot, [dorian])
+fn the_talks(bot: Bot) -> Result(Bot, Halt) {
+  use #(bot, dorian_unit, at) <- result.try(find(bot, [dorian], StoredSpawn))
   let bot = approach(bot:, at:)
   let #(answer, have) =
     quest_bot.use_unit(
@@ -525,7 +608,7 @@ fn the_talks(bot: Bot) -> Result(Bot, Blocked) {
   turn_in(bot:, quest_id: 10_525, receivers: [73_421])
 }
 
-fn the_solitude(bot: Bot) -> Result(Bot, Blocked) {
+fn the_solitude(bot: Bot) -> Result(Bot, Halt) {
   use bot <- result.try(accept_from(
     bot:,
     givers: [73_421],
@@ -536,7 +619,7 @@ fn the_solitude(bot: Bot) -> Result(Bot, Blocked) {
   turn_in(bot:, quest_id: 10_540, receivers: [dorian])
 }
 
-fn the_presses(bot: Bot) -> Result(Bot, Blocked) {
+fn the_presses(bot: Bot) -> Result(Bot, Halt) {
   use bot <- result.try(accept_from(
     bot:,
     givers: [dorian],
@@ -549,7 +632,7 @@ fn the_presses(bot: Bot) -> Result(Bot, Blocked) {
   turn_in(bot:, quest_id: 10_519, receivers: [dorian])
 }
 
-fn the_last_island(bot: Bot) -> Result(Bot, Blocked) {
+fn the_last_island(bot: Bot) -> Result(Bot, Halt) {
   // Quest2 10520 has accept flag 0x400, so the client mentions it before the accept.
   use bot <- result.try(accept_from(
     bot:,
@@ -576,7 +659,7 @@ fn the_last_island(bot: Bot) -> Result(Bot, Blocked) {
   turn_in(bot:, quest_id: 10_520, receivers: [dorian_on_the_last_island])
 }
 
-fn the_departure(bot: Bot) -> Result(Bot, Blocked) {
+fn the_departure(bot: Bot) -> Result(Bot, Halt) {
   use bot <- result.try(accept_from(
     bot:,
     givers: [dorian_on_the_last_island],
@@ -729,7 +812,7 @@ fn visit(
   bot bot: Bot,
   quest_id quest_id: Int,
   place place: Point,
-) -> Result(Bot, Blocked) {
+) -> Result(Bot, Halt) {
   game_client.move_to(
     game: bot.game,
     clock: bot.clock,
@@ -760,22 +843,33 @@ fn visit(
 // Units
 
 /// The nearest unit of one of the creatures that the bot has not used and that stands
-/// within sight, waiting for its creation when none is known yet.
-fn find(bot: Bot, creatures: List(Int)) -> #(Bot, Int, Point) {
+/// within sight, waiting for its creation when none is known yet. Where the creatures'
+/// units come from stored spawn rows and the caller knows the loaded rows, a creature none
+/// of whose rows is loaded ends the path with the stop that names it (`missing_spawn`).
+fn find(
+  bot: Bot,
+  creatures: List(Int),
+  source: Source,
+) -> Result(#(Bot, Int, Point), Halt) {
   case nearest(units: bot.units, from: bot.at, creatures:) {
-    Ok(#(unit_id, at)) -> #(bot, unit_id, at)
+    Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
     Error(Nil) ->
-      find(
-        read_until(
-          bot,
-          what: "0x262 of a unit of Creature2 "
-            <> string.join(list.map(creatures, int.to_string), " or "),
-          found: fn(frames) {
-            list.any(frames, fn(frame) { frame.message_id == 0x0262 })
-          },
-        ),
-        creatures,
-      )
+      case source, missing_spawn(spawns: bot.env.spawns, creatures:) {
+        StoredSpawn, Some(stop) -> Error(Stopped(bot:, stop:))
+        StoredSpawn, None | PlacedByObjective, _ ->
+          find(
+            read_until(
+              bot,
+              what: "0x262 of a unit of Creature2 "
+                <> string.join(list.map(creatures, int.to_string), " or "),
+              found: fn(frames) {
+                list.any(frames, fn(frame) { frame.message_id == 0x0262 })
+              },
+            ),
+            creatures,
+            source,
+          )
+      }
   }
 }
 
@@ -829,8 +923,8 @@ fn accept_from(
   givers givers: List(Int),
   quest_id quest_id: Int,
   mention mention: Bool,
-) -> Result(Bot, Blocked) {
-  let #(bot, unit_id, at) = find(bot, givers)
+) -> Result(Bot, Halt) {
+  use #(bot, unit_id, at) <- result.try(find(bot, givers, StoredSpawn))
   let bot = approach(bot:, at:)
   let #(talked, have) =
     quest_bot.talk(
@@ -881,8 +975,8 @@ fn talk_for_objective(
   creature creature: Int,
   quest_id quest_id: Int,
   objective_index objective_index: Int,
-) -> Result(Bot, Blocked) {
-  let #(bot, unit_id, at) = find(bot, [creature])
+) -> Result(Bot, Halt) {
+  use #(bot, unit_id, at) <- result.try(find(bot, [creature], StoredSpawn))
   let bot = approach(bot:, at:)
   let #(talked, have) =
     quest_bot.talk(
@@ -919,8 +1013,8 @@ fn turn_in(
   bot bot: Bot,
   quest_id quest_id: Int,
   receivers receivers: List(Int),
-) -> Result(Bot, Blocked) {
-  let #(bot, unit_id, at) = find(bot, receivers)
+) -> Result(Bot, Halt) {
+  use #(bot, unit_id, at) <- result.try(find(bot, receivers, StoredSpawn))
   let bot = approach(bot:, at:)
   let #(talked, have) =
     quest_bot.talk(
@@ -943,7 +1037,7 @@ fn press(
   bot bot: Bot,
   creature creature: Int,
   cast_ms cast_ms: Int,
-) -> Result(Bot, Blocked) {
+) -> Result(Bot, Halt) {
   use #(bot, _) <- result.try(pressed(bot, creature:))
   bot.env.advance(cast_ms)
   let #(went, have) =
@@ -953,41 +1047,31 @@ fn press(
 
 /// Presses the activate spell of the nearest unit of the creature, and gives what the
 /// server confirmed of the cast.
-fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Blocked) {
-  let #(bot, unit_id, at) = find(bot, [creature])
+fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Halt) {
+  use #(bot, unit_id, at) <- result.try(find(bot, [creature], StoredSpawn))
   let bot = approach(bot:, at:)
   bot.env.advance(global_cooldown_ms)
+  let client_cast_id = bot.cast_id
   let #(answer, have) =
     quest_bot.activate(
       game: bot.game,
       have: bot.have,
       read: bot.env.reading,
-      client_cast_id: bot.cast_id,
+      client_cast_id:,
       unit_id:,
     )
   let bot =
     Bot(..took(bot:, frames: answer.frames, have:), cast_id: bot.cast_id + 1)
     |> spend(unit_id)
-  case answer.confirmed {
-    [confirmed, ..] -> Ok(#(bot, confirmed.server_cast_id))
-    [] ->
+  case press_answer(frames: answer.frames, client_cast_id:) {
+    PressConfirmed(server_cast_id:) -> Ok(#(bot, server_cast_id))
+    PressRefusedWith(results:) ->
+      Error(Stopped(bot:, stop: PressRefused(client_cast_id:, results:)))
+    PressUnanswered ->
       Error(Blocked(
         "the press on Creature2 "
         <> int.to_string(creature)
-        <> " was not confirmed with a 0x7fd; the server refused it with the results "
-        <> string.join(
-          list.filter_map(
-            game_client.casts_in(frames: answer.frames),
-            fn(event) {
-              case event {
-                game_client.CastRefused(result:, ..) ->
-                  Ok(int.to_string(result))
-                _ -> Error(Nil)
-              }
-            },
-          ),
-          " ",
-        ),
+        <> " was neither confirmed with a 0x7fd nor refused with a 0x7fc",
       ))
   }
 }
@@ -995,7 +1079,7 @@ fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Blocked) {
 /// Presses a projector, lets its cast time pass and does what the client does at the
 /// landing: answers the 0x636 of the move with 0x635, stands at the landing, reports
 /// the zone it left and entered (0x63A) and its terrain (0xF2).
-fn project(bot: Bot, projector projector: Projector) -> Result(Bot, Blocked) {
+fn project(bot: Bot, projector projector: Projector) -> Result(Bot, Halt) {
   use #(bot, _) <- result.try(pressed(bot, creature: projector.creature))
   bot.env.advance(projector.cast_ms)
   let bot =
@@ -1051,7 +1135,7 @@ fn load_terrain(bot: Bot, zone zone: Int) -> Nil {
 
 /// Presses the terminal, answers its window with yes and reads the move to the
 /// landing, up to its last message of the entry and the pong after it.
-fn depart(bot: Bot) -> Result(Bot, Blocked) {
+fn depart(bot: Bot) -> Result(Bot, Halt) {
   use #(bot, server_cast_id) <- result.try(pressed(
     bot,
     creature: northern_wilds_terminal,
@@ -1090,7 +1174,7 @@ fn slay(
   bot bot: Bot,
   creatures creatures: List(Int),
   kills kills: Int,
-) -> Result(Bot, Blocked) {
+) -> Result(Bot, Halt) {
   slay_since(bot:, creatures:, kills:, before: bot.units.dead)
 }
 
@@ -1100,29 +1184,31 @@ fn slay_since(
   creatures creatures: List(Int),
   kills kills: Int,
   before before: Set(Int),
-) -> Result(Bot, Blocked) {
+) -> Result(Bot, Halt) {
   use <- bool.guard(
     when: kills_since(units: bot.units, creatures:, before:) >= kills,
     return: Ok(bot),
   )
-  let #(bot, unit_id, at) = find(bot, creatures)
+  use #(bot, unit_id, at) <- result.try(find(bot, creatures, PlacedByObjective))
   let stands = #(at.0 +. fight_distance, at.1, at.2)
   let bot = move(bot, to: stands)
   face(bot:, from: stands, target: at)
   let bot = Bot(..bot, clock: bot.clock + 100)
-  use #(seen, have) <- result.try(result.map_error(
-    fight_bot.presses_until_the_target_dies(
-      ability: fight_bot.paralytic_surge,
-      advance: bot.env.advance,
-      recharge_ms: bot.env.recharge_ms,
-      game: bot.game,
-      have: bot.have,
-      target: unit_id,
-      cast_id: bot.cast_id,
-      seen: [],
+  use #(seen, have) <- result.try(
+    result.map_error(
+      fight_bot.presses_until_the_target_dies(
+        ability: fight_bot.paralytic_surge,
+        advance: bot.env.advance,
+        recharge_ms: bot.env.recharge_ms,
+        game: bot.game,
+        have: bot.have,
+        target: unit_id,
+        cast_id: bot.cast_id,
+        seen: [],
+      ),
+      refused(bot, _),
     ),
-    refused,
-  ))
+  )
   let bot = Bot(..took(bot:, frames: seen, have:), cast_id: bot.cast_id + 100)
   case set.contains(bot.units.dead, unit_id) {
     True -> slay_since(bot: settle(bot), creatures:, kills:, before:)
@@ -1131,13 +1217,14 @@ fn slay_since(
   }
 }
 
-/// Why a press the server refused (0x7fc) ends the path.
-fn refused(refused: fight_bot.Refused) -> Blocked {
-  Blocked(
-    "the press with client cast id "
-    <> int.to_string(refused.client_cast_id)
-    <> " was refused with the results "
-    <> string.join(list.map(refused.results, int.to_string), " "),
+/// A press the server refused (0x7fc) ends the path with the refusal's results.
+fn refused(bot: Bot, refused: fight_bot.Refused) -> Halt {
+  Stopped(
+    bot:,
+    stop: PressRefused(
+      client_cast_id: refused.client_cast_id,
+      results: refused.results,
+    ),
   )
 }
 
@@ -1170,8 +1257,12 @@ const openings_to_destroy_a_turret = 4
 /// Walks in range of the nearest Sim-Turret and destroys it: one press interrupts each of
 /// its charges, and the presses within the opening that follows are all the damage it takes
 /// (its guard takes none), so a turret stays up through several openings.
-fn destroy_a_turret(bot: Bot) -> Result(Bot, Blocked) {
-  let #(bot, turret, place) = find(bot, [turret_creature])
+fn destroy_a_turret(bot: Bot) -> Result(Bot, Halt) {
+  use #(bot, turret, place) <- result.try(find(
+    bot,
+    [turret_creature],
+    StoredSpawn,
+  ))
   let guarded = fn(frames) { guards_of(frames:, turret:) != [] }
   let bot = case guarded(list.flatten(bot.chunks)) {
     True -> bot
@@ -1249,7 +1340,7 @@ fn open_and_press(
   turret turret: Int,
   openings openings: Int,
   broken broken: List(Int),
-) -> Result(Bot, Blocked) {
+) -> Result(Bot, Halt) {
   let assert Ok(#(guard_cast, _)) =
     list.last(guards_of(frames: list.flatten(list.reverse(bot.chunks)), turret:))
     as "the turret's guard was read"
@@ -1288,7 +1379,7 @@ fn open_and_press(
   game_client.press_ability(
     game: bot.game,
     client_cast_id: bot.cast_id,
-    bag_index: 2,
+    bag_index: fight_bot.paralytic_surge.bag_index,
     target: 0,
   )
   let interrupt_cast = bot.cast_id
@@ -1325,30 +1416,30 @@ fn open_and_press(
     )
   use <- bool.guard(
     when: refusals != [],
-    return: Error(
-      refused(fight_bot.Refused(
-        client_cast_id: interrupt_cast,
-        results: refusals,
-      )),
-    ),
+    return: Error(refused(
+      bot,
+      fight_bot.Refused(client_cast_id: interrupt_cast, results: refusals),
+    )),
   )
   turret_settled(bot:, turret:, when: "before the first press of the opening")
   bot.env.advance(fight_bot.paralytic_surge_lingers_ms)
   let bot = settle(bot)
-  use #(killed, have) <- result.try(result.map_error(
-    fight_bot.presses_at_most(
-      ability: fight_bot.paralytic_surge,
-      advance: bot.env.advance,
-      recharge_ms: bot.env.recharge_ms,
-      game: bot.game,
-      have: bot.have,
-      target: turret,
-      cast_id: bot.cast_id + 1,
-      seen: [],
-      presses: presses_in_the_opening,
+  use #(killed, have) <- result.try(
+    result.map_error(
+      fight_bot.presses_at_most(
+        ability: fight_bot.paralytic_surge,
+        advance: bot.env.advance,
+        recharge_ms: bot.env.recharge_ms,
+        game: bot.game,
+        have: bot.have,
+        target: turret,
+        cast_id: bot.cast_id + 1,
+        seen: [],
+        presses: presses_in_the_opening,
+      ),
+      refused(bot, _),
     ),
-    refused,
-  ))
+  )
   let bot =
     Bot(
       ..took(bot:, frames: killed, have:),

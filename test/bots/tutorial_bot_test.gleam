@@ -30,8 +30,8 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/dict
 import gleam/erlang/process
 import gleam/list
-import gleam/option.{None, Some}
-import gleam/set
+import gleam/option.{type Option, None, Some}
+import gleam/set.{type Set}
 import gleam/string
 import root/ask_support
 import support/frame_peer
@@ -138,11 +138,6 @@ const player_vector =
 /// Spell4Base 26543, Paralytic Surge (Spell4 42352's spell4BaseId).
 const paralytic_surge_base = 26_543
 
-fn from_the_client(message_id: Int, encoded: Result(BitArray, error)) -> Frame {
-  let assert Ok(body) = encoded as "the planted message encodes"
-  Frame(message_id:, body:)
-}
-
 /// The frames of an entry that granted `quest_id` and gave the ability bag `bag`, as
 /// bag slot and Spell4Base: the player's unit, the control grant, the zone channel and
 /// the grant's 0x35C.
@@ -155,7 +150,7 @@ fn entry_with(
   list.flatten([
     [
       Frame(message_id: 0x0262, body: message_support.hex(player_vector)),
-      from_the_client(
+      message_support.encoded_frame(
         0x0636,
         client_control_granted.encode(ClientControlGranted(
           echo_value: 5,
@@ -163,7 +158,7 @@ fn entry_with(
           unit_id: 1,
         )),
       ),
-      from_the_client(
+      message_support.encoded_frame(
         0x01BC,
         chat_channel_joined.encode(ChatChannelJoined(
           channel_type: 9,
@@ -197,7 +192,7 @@ fn silent_game() -> Game {
   )
 }
 
-fn env(spawns spawns) -> tutorial_bot.Env {
+fn env(spawns spawns: Option(Set(Int))) -> tutorial_bot.Env {
   tutorial_bot.Env(
     advance: fn(_) { Nil },
     recharge_ms: 0,
@@ -260,7 +255,7 @@ pub fn a_slot_that_holds_another_ability_stops_with_the_slot_contents_test() -> 
 pub fn a_refused_press_stops_with_its_cast_result_test() -> Nil {
   use <- owned_test.run(10_000)
   let refused = fn(client_cast_id, result) {
-    from_the_client(
+    message_support.encoded_frame(
       0x07FC,
       spell_cast_refused.encode(SpellCastRefused(
         client_cast_id:,
@@ -288,7 +283,7 @@ pub fn a_wait_that_runs_out_is_an_execution_failure_and_never_a_stop_test() -> N
   let entry = entry_with(quest_id: 10_513, bag: [#(2, paralytic_surge_base)])
   let ended =
     ask_support.ended_running(fn() {
-      let _ =
+      let _played =
         tutorial_bot.play(
           game: silent_game(),
           have: <<>>,
@@ -300,7 +295,7 @@ pub fn a_wait_that_runs_out_is_an_execution_failure_and_never_a_stop_test() -> N
   case ended {
     process.Abnormal(reason) -> {
       assert string.contains(
-        string.inspect(reason),
+        ask_support.panic_message(ask_support.raised(process.Abnormal(reason))),
         "the server wrote nothing while a client waited for a message",
       )
         as "the run crashed in its wait, and returned neither a stop nor a played route"

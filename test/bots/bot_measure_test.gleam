@@ -46,66 +46,76 @@ fn the_twelve() -> List(bot_measure.Row) {
 
 pub fn a_row_that_passes_fewer_checkpoints_of_its_route_is_a_regression_test() -> Nil {
   use <- owned_test.run(5000)
+  let other_route = Measured(..medic(reached: 9), route: "another_script")
+  let fewer_of_another_route =
+    Measured(..medic(reached: 3), route: "another_script")
   let cases = [
-    #(medic(reached: 9), medic(reached: 8), True, "fewer checkpoints"),
-    #(medic(reached: 9), medic(reached: 9), False, "the same checkpoints"),
     #(
       medic(reached: 9),
-      Measured(..medic(reached: 9), route: "another_script"),
-      True,
+      medic(reached: 8),
+      Error(bot_measure.Regression(
+        baseline: medic(reached: 9),
+        measured: medic(reached: 8),
+      )),
+      "fewer checkpoints",
+    ),
+    #(medic(reached: 9), medic(reached: 9), Ok(Nil), "the same checkpoints"),
+    #(
+      medic(reached: 9),
+      other_route,
+      Error(bot_measure.NotComparable(
+        baseline: medic(reached: 9),
+        measured: other_route,
+      )),
       "a route of another name is not comparable",
     ),
     #(
       medic(reached: 9),
-      Measured(..medic(reached: 3), route: "another_script"),
-      True,
+      fewer_of_another_route,
+      Error(bot_measure.NotComparable(
+        baseline: medic(reached: 9),
+        measured: fewer_of_another_route,
+      )),
       "fewer checkpoints of another route are still not comparable",
     ),
   ]
   list.each(cases, fn(row) {
-    let #(baseline, measured, fails, why) = row
-    assert bot_measure.compare_row(baseline:, measured:) != Ok(Nil) == fails
-      as why
+    let #(baseline, measured, expected, why) = row
+    assert bot_measure.compare_row(baseline:, measured:) == expected as why
   })
-  let assert Error(text) =
-    bot_measure.compare_row(
+  assert string.contains(
+    bot_measure.describe_mismatch(bot_measure.Regression(
       baseline: medic(reached: 9),
       measured: medic(reached: 8),
-    )
-    as "fewer checkpoints fail"
-  assert string.contains(text, "regression")
-    as { "the failure names a regression: " <> text }
-  let assert Error(text) =
-    bot_measure.compare_row(
-      baseline: medic(reached: 9),
-      measured: Measured(..medic(reached: 9), route: "another_script"),
-    )
-    as "another route fails"
-  assert string.contains(text, "not comparable")
-    as { "the failure says the routes are not comparable: " <> text }
+    )),
+    "regression",
+  )
+    as "the failure names a regression"
 }
 
 pub fn a_gain_over_the_baseline_fails_with_the_line_to_record_test() -> Nil {
   use <- owned_test.run(5000)
-  let assert Error(text) =
-    bot_measure.compare_row(
-      baseline: medic(reached: 9),
-      measured: medic(reached: 11),
-    )
+  let gain = medic(reached: 11)
+  assert bot_measure.compare_row(baseline: medic(reached: 9), measured: gain)
+    == Error(bot_measure.Gain(baseline: medic(reached: 9), measured: gain))
     as "a gain fails: the clock is driven, so a gain is never chance"
+  let text =
+    bot_measure.describe_mismatch(bot_measure.Gain(
+      baseline: medic(reached: 9),
+      measured: gain,
+    ))
   assert string.contains(text, "Medic Exile\ttutorial_script\t11\tfinished")
     as { "the failure holds the baseline line to commit: " <> text }
-  let assert Error(text) =
-    bot_measure.compare_row(
+  let stopped_gain =
+    bot_measure.describe_mismatch(bot_measure.Gain(
       baseline: warrior(reached: 1, reason: "slot 2 holds nothing"),
-      measured: warrior(reached: 4, reason: "press refused with result 7"),
-    )
-    as "a gain that ends in a stop fails"
+      measured: warrior(reached: 4, reason: "press 3 refused with result 7"),
+    ))
   assert string.contains(
-    text,
-    "Warrior Exile\ttutorial_script\t4\tstopped: press refused with result 7",
+    stopped_gain,
+    "Warrior Exile\ttutorial_script\t4\tstopped: press 3 refused with result 7",
   )
-    as { "the line records the stop's reason: " <> text }
+    as { "the line records the stop's reason: " <> stopped_gain }
 }
 
 pub fn a_missing_duplicate_or_unknown_baseline_row_fails_test() -> Nil {
@@ -158,20 +168,17 @@ pub fn a_missing_duplicate_or_unknown_baseline_row_fails_test() -> Nil {
 
 pub fn a_stop_at_the_same_checkpoint_with_another_reason_fails_test() -> Nil {
   use <- owned_test.run(5000)
-  let assert Error(text) =
-    bot_measure.compare_row(
-      baseline: warrior(reached: 1, reason: "slot 2 holds nothing"),
-      measured: warrior(reached: 1, reason: "press refused with result 7"),
-    )
+  let baseline = warrior(reached: 1, reason: "slot 2 holds nothing")
+  let measured = warrior(reached: 1, reason: "press 3 refused with result 7")
+  assert bot_measure.compare_row(baseline:, measured:)
+    == Error(bot_measure.Changed(baseline:, measured:))
     as "the same checkpoint with another reason fails"
+  let text =
+    bot_measure.describe_mismatch(bot_measure.Changed(baseline:, measured:))
   assert string.contains(text, "slot 2 holds nothing")
-    && string.contains(text, "press refused with result 7")
+    && string.contains(text, "press 3 refused with result 7")
     as { "the failure shows both reasons: " <> text }
-  assert bot_measure.compare_row(
-      baseline: warrior(reached: 1, reason: "slot 2 holds nothing"),
-      measured: warrior(reached: 1, reason: "slot 2 holds nothing"),
-    )
-    == Ok(Nil)
+  assert bot_measure.compare_row(baseline:, measured: baseline) == Ok(Nil)
     as "the same reason at the same checkpoint passes"
 }
 

@@ -1,9 +1,32 @@
 //// The bot measure's rules: the twelve class-and-faction rows, the checkpoints of the
-//// tutorial script's route, how far a bot got along it, and the comparison of a run
-//// with the committed baseline.
+//// tutorial script's route, how far a bot got along it, and the comparison of a run with the
+//// committed baseline.
+////
+//// ```
+//// CharacterCreation ─▶ rows ─▶ a bot per row ─▶ frames ─▶ reached ─▶ Measured ─▶ compare ◀─ baseline file
+//// ```
+////
+//// - A run's progress is the number of leading checkpoints of the route the server's own
+////   frames show (`reached`), never a quest id or a count of quests.
+//// - A run is held to its row's route: fewer checkpoints is a regression, more is a gain
+////   whose baseline line the failure prints, and the same number of checkpoints with another
+////   way of ending is a change (`compare_row`).
+//// - The rows are the enabled CharacterCreation rows of start 4 (PreTutorial), race 1, sex 1:
+////   each class of `Class.enumName` once for each faction, 166 the Dominion and 167 the Exile
+////   (`start_place`).
 
+import bots/bot_frames
+import genesis_prime/data/message/enter_world
+import genesis_prime/data/message/quest_objective_progress
+import genesis_prime/data/message/quest_state
 import genesis_prime/data/table/character_creation.{type CharacterCreation}
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/bool
+import gleam/int
+import gleam/list
+import gleam/order
+import gleam/result
+import gleam/string
 
 /// One fact the server's frames can show about how far the script got.
 pub type Checkpoint {
@@ -20,14 +43,92 @@ pub type Checkpoint {
 /// The name of the route the script plays.
 pub const route_name = "tutorial_script"
 
-/// The route's checkpoints in the order the script reaches them.
+/// The state a 0x35C tells of a quest the player holds and may work on.
+const accepted = 1
+
+/// The state of a quest whose objectives are all done and which is not yet handed in.
+const achieved = 2
+
+/// The state of a quest handed in.
+const completed = 3
+
+/// The route's checkpoints in the order the script reaches them: the entry, then each
+/// quest of the Exile's training chain as it is accepted, each objective slot the script
+/// credits (`Quest2.objective0` to `objective05`) and the quest handed in, up to the
+/// Northern Wilds landing (WorldLocation2 42074, world 426). The chain is the one the
+/// Exile's first quest 10513 opens by `preq_quest`; quest 10528 ends Achieved, since the
+/// landing's own quest is the next.
 pub fn route() -> List(Checkpoint) {
-  []
+  list.flatten([
+    [Entered],
+    chain_quest(10_513, objectives: [0, 1, 2, 3, 4], ends: completed),
+    chain_quest(10_527, objectives: [0, 1, 2, 3, 4], ends: completed),
+    chain_quest(10_518, objectives: [0, 1, 2, 3, 4, 5], ends: completed),
+    chain_quest(10_529, objectives: [0], ends: completed),
+    chain_quest(10_525, objectives: [0, 1, 2, 3, 4, 5], ends: completed),
+    chain_quest(10_540, objectives: [1, 2], ends: completed),
+    chain_quest(10_519, objectives: [0, 1, 2], ends: completed),
+    chain_quest(10_520, objectives: [0, 1, 2, 3, 4], ends: completed),
+    chain_quest(10_528, objectives: [0, 1, 2], ends: achieved),
+    [Landed(426)],
+  ])
+}
+
+fn chain_quest(
+  quest_id: Int,
+  objectives objectives: List(Int),
+  ends ends: Int,
+) -> List(Checkpoint) {
+  list.flatten([
+    [QuestTold(quest_id:, state: accepted)],
+    list.map(objectives, fn(objective_index) {
+      ObjectiveCredited(quest_id:, objective_index:)
+    }),
+    [QuestTold(quest_id:, state: ends)],
+  ])
+}
+
+/// Whether the frames show the checkpoint.
+fn shows(
+  frames frames: List(Frame),
+  checkpoint checkpoint: Checkpoint,
+) -> Bool {
+  case checkpoint {
+    Entered -> list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+    QuestTold(quest_id:, state:) ->
+      list.any(
+        bot_frames.decoded(frames, quest_state.message_id, quest_state.decode),
+        fn(told) { told.quest_id == quest_id && told.state == state },
+      )
+    ObjectiveCredited(quest_id:, objective_index:) ->
+      list.any(
+        bot_frames.decoded(
+          frames,
+          quest_objective_progress.message_id,
+          quest_objective_progress.decode,
+        ),
+        fn(told) {
+          told.quest_id == quest_id && told.objective_index == objective_index
+        },
+      )
+    Landed(world_id:) ->
+      case
+        list.reverse(bot_frames.decoded(
+          frames,
+          enter_world.message_id,
+          enter_world.decode,
+        ))
+      {
+        [entered, ..] -> entered.world_id == world_id
+        [] -> False
+      }
+  }
 }
 
 /// How many leading checkpoints of the route the frames show.
-pub fn reached(frames _frames: List(Frame)) -> Int {
-  panic as "stub"
+pub fn reached(frames frames: List(Frame)) -> Int {
+  list.take_while(route(), fn(checkpoint) { shows(frames:, checkpoint:) })
+  |> list.length
 }
 
 /// How a run ended: at the route's last checkpoint, or stopped for a reason.
@@ -46,40 +147,229 @@ pub type Row {
   Row(key: String, creation_id: Int, class_id: Int, faction_id: Int)
 }
 
-/// The twelve rows: the enabled CharacterCreation rows of start 4, race 1, sex 1.
-pub fn rows(creations _creations: List(CharacterCreation)) -> List(Row) {
-  panic as "stub"
+/// The class names of `Class.enumName`, by class id.
+fn class_name(class_id: Int) -> Result(String, Nil) {
+  case class_id {
+    1 -> Ok("Warrior")
+    2 -> Ok("Engineer")
+    3 -> Ok("ESPer")
+    4 -> Ok("Medic")
+    5 -> Ok("Stalker")
+    7 -> Ok("Spellslinger")
+    _ -> Error(Nil)
+  }
 }
 
-/// The baseline file's rows, or why it does not parse.
-pub fn parse_baseline(text _text: String) -> Result(List(Measured), String) {
-  panic as "stub"
+/// The faction names by Faction2 id: 166 the Dominion, 167 the Exile (`start_place`).
+fn faction_name(faction_id: Int) -> Result(String, Nil) {
+  case faction_id {
+    166 -> Ok("Dominion")
+    167 -> Ok("Exile")
+    _ -> Error(Nil)
+  }
 }
 
-/// The baseline line of a run: the text a baseline file holds for its row.
-pub fn baseline_line(measured _measured: Measured) -> String {
-  panic as "stub"
+/// The twelve rows, in the order of their creation ids: the enabled CharacterCreation rows
+/// of start 4, race 1, sex 1.
+pub fn rows(creations creations: List(CharacterCreation)) -> List(Row) {
+  creations
+  |> list.filter(fn(creation) {
+    creation.enabled
+    && creation.character_creation_start_enum == 4
+    && creation.race_id == 1
+    && creation.sex == 1
+  })
+  |> list.filter_map(fn(creation) {
+    use class <- result.try(class_name(creation.class_id))
+    use faction <- result.try(faction_name(creation.faction_id))
+    Ok(Row(
+      key: class <> " " <> faction,
+      creation_id: creation.id,
+      class_id: creation.class_id,
+      faction_id: creation.faction_id,
+    ))
+  })
+  |> list.sort(fn(left, right) {
+    int.compare(left.creation_id, right.creation_id)
+  })
 }
 
-/// The table printed for a set of runs.
-pub fn table(measured _measured: List(Measured)) -> String {
-  panic as "stub"
+/// The baseline line of a run: its key, route, checkpoints reached and way of ending, each
+/// after a tab.
+pub fn baseline_line(measured measured: Measured) -> String {
+  string.join(
+    [
+      measured.key,
+      measured.route,
+      int.to_string(measured.reached),
+      describe_ending(measured.ended),
+    ],
+    "\t",
+  )
 }
 
-/// Whether a run of a row holds what its baseline row holds, or why it fails.
+fn describe_ending(ended: Ended) -> String {
+  case ended {
+    Finished -> "finished"
+    Stopped(reason:) -> "stopped: " <> reason
+  }
+}
+
+/// Why a baseline file does not parse.
+pub type BaselineError {
+  /// A line has not the four tab-separated fields of a baseline line.
+  BadLine(line: String)
+  /// The checkpoints of this row are no number.
+  NotANumber(key: String)
+  /// The ending of this row is neither `finished` nor `stopped: REASON`.
+  UnknownEnding(key: String)
+}
+
+/// The baseline file's runs, one line each, or why a line does not parse.
+pub fn parse_baseline(
+  text text: String,
+) -> Result(List(Measured), BaselineError) {
+  string.split(text, "\n")
+  |> list.filter(fn(line) { string.trim(line) != "" })
+  |> list.try_map(parse_line)
+}
+
+fn parse_line(line: String) -> Result(Measured, BaselineError) {
+  case string.split(line, "\t") {
+    [key, route, reached, ended] -> {
+      use reached <- result.try(
+        int.parse(reached) |> result.replace_error(NotANumber(key:)),
+      )
+      use ended <- result.try(case ended {
+        "finished" -> Ok(Finished)
+        "stopped: " <> reason -> Ok(Stopped(reason:))
+        _ -> Error(UnknownEnding(key:))
+      })
+      Ok(Measured(key:, route:, reached:, ended:))
+    }
+    _ -> Error(BadLine(line:))
+  }
+}
+
+/// The table printed for a set of runs: a line for each, with the checkpoints of the route.
+pub fn table(measured measured: List(Measured)) -> String {
+  let header = "row\troute\treached\tof\tending"
+  let total = int.to_string(list.length(route()))
+  let lines =
+    list.map(measured, fn(run) {
+      string.join(
+        [
+          run.key,
+          run.route,
+          int.to_string(run.reached),
+          total,
+          describe_ending(run.ended),
+        ],
+        "\t",
+      )
+    })
+  string.join([header, ..lines], "\n")
+}
+
+/// How a run differs from its baseline row.
+pub type Mismatch {
+  /// The runs played routes of other names, so their checkpoints do not compare.
+  NotComparable(baseline: Measured, measured: Measured)
+  /// The run reached fewer checkpoints.
+  Regression(baseline: Measured, measured: Measured)
+  /// The run reached more: the baseline is to be raised in the same change.
+  Gain(baseline: Measured, measured: Measured)
+  /// The run reached as many checkpoints and ended another way.
+  Changed(baseline: Measured, measured: Measured)
+}
+
+/// The failure text of a mismatch; all but a regression end with the baseline line to
+/// record.
+pub fn describe_mismatch(mismatch mismatch: Mismatch) -> String {
+  let record = fn(measured: Measured) {
+    "; record it in the baseline: " <> baseline_line(measured)
+  }
+  case mismatch {
+    NotComparable(baseline:, measured:) ->
+      measured.key
+      <> ": the route "
+      <> measured.route
+      <> " is not comparable with the baseline's "
+      <> baseline.route
+      <> record(measured)
+    Regression(baseline:, measured:) ->
+      measured.key
+      <> ": a regression, "
+      <> int.to_string(measured.reached)
+      <> " checkpoints of the route where the baseline holds "
+      <> int.to_string(baseline.reached)
+    Gain(baseline:, measured:) ->
+      measured.key
+      <> ": a gain, "
+      <> int.to_string(measured.reached)
+      <> " checkpoints of the route where the baseline holds "
+      <> int.to_string(baseline.reached)
+      <> record(measured)
+    Changed(baseline:, measured:) ->
+      measured.key
+      <> ": at the same checkpoint it ended "
+      <> describe_ending(measured.ended)
+      <> " where the baseline holds "
+      <> describe_ending(baseline.ended)
+      <> record(measured)
+  }
+}
+
+/// Whether a run of a row holds what its baseline row holds, or how it differs.
 pub fn compare_row(
-  baseline _baseline: Measured,
-  measured _measured: Measured,
-) -> Result(Nil, String) {
-  panic as "stub"
+  baseline baseline: Measured,
+  measured measured: Measured,
+) -> Result(Nil, Mismatch) {
+  use <- bool.guard(
+    when: baseline.route != measured.route,
+    return: Error(NotComparable(baseline:, measured:)),
+  )
+  case int.compare(measured.reached, baseline.reached) {
+    order.Lt -> Error(Regression(baseline:, measured:))
+    order.Gt -> Error(Gain(baseline:, measured:))
+    order.Eq if baseline.ended == measured.ended -> Ok(Nil)
+    order.Eq -> Error(Changed(baseline:, measured:))
+  }
 }
 
-/// The failures of a whole run against the baseline: none when each row of `rows` is
-/// held once on each side and every pair compares.
+/// The failures of a whole run against the baseline: none when each row of `rows` is held
+/// once on each side and every pair compares.
 pub fn compare(
-  baseline _baseline: List(Measured),
-  measured _measured: List(Measured),
-  rows _rows: List(Row),
+  baseline baseline: List(Measured),
+  measured measured: List(Measured),
+  rows rows: List(Row),
 ) -> List(String) {
-  panic as "stub"
+  let known = list.map(rows, fn(row) { row.key })
+  let unknown =
+    list.filter(list.append(baseline, measured), fn(run) {
+      !list.contains(known, run.key)
+    })
+    |> list.map(fn(run) { run.key })
+    |> list.unique
+    |> list.map(fn(key) { key <> ": a row that is none of the twelve" })
+  let each_row =
+    list.flat_map(known, fn(key) {
+      case
+        list.filter(baseline, fn(run) { run.key == key }),
+        list.filter(measured, fn(run) { run.key == key })
+      {
+        [held], [run] ->
+          case compare_row(baseline: held, measured: run) {
+            Ok(Nil) -> []
+            Error(mismatch) -> [describe_mismatch(mismatch)]
+          }
+        [], [run] -> [
+          key <> ": the baseline has no row; record it: " <> baseline_line(run),
+        ]
+        _, [] -> [key <> ": the run measured no row"]
+        [_, _, ..], _ -> [key <> ": the baseline holds the row more than once"]
+        _, [_, _, ..] -> [key <> ": the run measured the row more than once"]
+      }
+    })
+  list.append(unknown, each_row)
 }

@@ -33,7 +33,7 @@ import gleam/option.{None, Some}
 import support/character_support
 import support/character_tables
 import support/fixture_tables
-import support/loadout_support.{added, item}
+import support/loadout_support
 import support/place_support
 import support/planted_table.{Float}
 import support/unit_support
@@ -81,12 +81,36 @@ fn bar(objects objects: List(Int)) -> Frame {
 pub fn the_bot_reads_the_weapon_the_armor_the_abilities_and_the_bar_from_an_entry_test() -> Nil {
   use <- owned_test.run(5000)
   let frames = [
-    added(item: item(location: 0, index: 0, id: 81_359)),
-    added(item: item(location: 0, index: 3, id: 81_381)),
-    added(item: item(location: 0, index: 15, id: 8534)),
-    added(item: item(location: 0, index: 16, id: 81_346)),
-    added(item: item(location: 4, index: 0, id: 100)),
-    added(item: item(location: 4, index: 1, id: 200)),
+    loadout_support.added(item: loadout_support.item(
+      location: 0,
+      index: 0,
+      id: 81_359,
+    )),
+    loadout_support.added(item: loadout_support.item(
+      location: 0,
+      index: 3,
+      id: 81_381,
+    )),
+    loadout_support.added(item: loadout_support.item(
+      location: 0,
+      index: 15,
+      id: 8534,
+    )),
+    loadout_support.added(item: loadout_support.item(
+      location: 0,
+      index: 16,
+      id: 81_346,
+    )),
+    loadout_support.added(item: loadout_support.item(
+      location: 4,
+      index: 0,
+      id: 100,
+    )),
+    loadout_support.added(item: loadout_support.item(
+      location: 4,
+      index: 1,
+      id: 200,
+    )),
     tiers(bases: [100, 200], set: 0),
     bar(objects: [100, 200]),
   ]
@@ -104,8 +128,16 @@ pub fn the_bot_reads_the_weapon_the_armor_the_abilities_and_the_bar_from_an_entr
 pub fn the_bar_leaves_out_an_ability_that_is_not_held_or_has_no_tier_in_set_0_and_a_bag_with_no_weapon_has_none_test() -> Nil {
   use <- owned_test.run(5000)
   let frames = [
-    added(item: item(location: 4, index: 0, id: 100)),
-    added(item: item(location: 4, index: 1, id: 200)),
+    loadout_support.added(item: loadout_support.item(
+      location: 4,
+      index: 0,
+      id: 100,
+    )),
+    loadout_support.added(item: loadout_support.item(
+      location: 4,
+      index: 1,
+      id: 200,
+    )),
     tiers(bases: [100], set: 0),
     tiers(bases: [200], set: 1),
     bar(objects: [100, 200, 300]),
@@ -124,10 +156,26 @@ pub fn the_bar_leaves_out_an_ability_that_is_not_held_or_has_no_tier_in_set_0_an
 pub fn the_bot_keeps_the_innate_apart_from_the_bar_test() -> Nil {
   use <- owned_test.run(5000)
   let frames = [
-    added(item: item(location: 4, index: 0, id: 100)),
-    added(item: item(location: 4, index: 1, id: 200)),
-    added(item: item(location: 4, index: 2, id: 300)),
-    added(item: item(location: 4, index: 3, id: 400)),
+    loadout_support.added(item: loadout_support.item(
+      location: 4,
+      index: 0,
+      id: 100,
+    )),
+    loadout_support.added(item: loadout_support.item(
+      location: 4,
+      index: 1,
+      id: 200,
+    )),
+    loadout_support.added(item: loadout_support.item(
+      location: 4,
+      index: 2,
+      id: 300,
+    )),
+    loadout_support.added(item: loadout_support.item(
+      location: 4,
+      index: 3,
+      id: 400,
+    )),
     tiers(bases: [100, 200, 300, 400], set: 0),
     bar(objects: [100, 200, 300]),
     innate_index(index: 0),
