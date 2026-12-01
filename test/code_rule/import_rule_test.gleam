@@ -76,6 +76,83 @@ pub fn every_hand_written_module_is_in_the_levels_table_once_test() -> Nil {
   )
 }
 
+pub fn a_module_takes_the_level_of_its_first_folder_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  list.each(
+    [
+      #("genesis_prime/data/world/terrain", Data),
+      #("genesis_prime/platform/store/store", Platform),
+      #("genesis_prime/shared/spell/activate", Shared),
+      #("genesis_prime/link/link", Link),
+      #("genesis_prime/character/quest/quest", Character),
+      #("genesis_prime/unit/cast/cast", Unit),
+      #("genesis_prime/map/registry", Map),
+      #("genesis_prime/connection/state", Connection),
+      #("genesis_prime/root/server", Root),
+      #("genesis_prime", Root),
+    ],
+    fn(row) {
+      assert import_rule.folder_level(module: row.0) == Ok(row.1)
+        as { row.0 <> " has the level of its first folder" }
+    },
+  )
+}
+
+pub fn a_hand_written_module_outside_every_level_folder_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  list.each(
+    [
+      "genesis_prime/loose",
+      "genesis_prime/game/rule",
+      "genesis_prime/level/rule",
+      "genesis_prime/unit",
+    ],
+    fn(module) {
+      let file = module_file(module, ["gleam/list", "genesis_prime/data/gap"])
+      assert planted.lines(
+          import_rule.breaches(rule: import_rule.LevelFolder, files: [file]),
+        )
+        == [1]
+        as { module <> " is in no level folder, one breach at its first line" }
+    },
+  )
+  assert import_rule.breaches(rule: import_rule.LevelFolder, files: [
+      module_file("genesis_prime/unit/rule", []),
+      module_file("genesis_prime", []),
+    ])
+    == []
+    as "a module in a level folder and the entry are placed"
+}
+
+pub fn a_generated_module_is_read_for_no_level_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let loose = ["genesis_prime/loose", "genesis_prime/game/queries"]
+  list.each(loose, fn(module) {
+    let hand_written =
+      planted.file("src/" <> module <> ".gleam", ["//// A module."])
+    assert planted.lines(
+        import_rule.breaches(rule: import_rule.LevelFolder, files: [
+          hand_written,
+        ]),
+      )
+      == [1]
+      as { module <> " written by hand is a breach" }
+    list.each(import_rule.generated_markers, fn(marker) {
+      let generated = planted.file("src/" <> module <> ".gleam", [marker])
+      assert import_rule.breaches(rule: import_rule.LevelFolder, files: [
+          generated,
+        ])
+        == []
+        as {
+          module <> " with the marker " <> marker <> " is read for no level"
+        }
+    })
+  })
+}
+
 pub fn the_unit_modules_sit_at_their_levels_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")

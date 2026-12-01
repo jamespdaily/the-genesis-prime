@@ -99,6 +99,14 @@ pub type Row {
 /// The levels table.
 pub const list_path = "test/code_rule/levels.txt"
 
+/// The level a module takes from its first folder under `genesis_prime/`; the entry
+/// `genesis_prime` is root. A module loose under `genesis_prime/`, under a folder that
+/// names no level, or outside `genesis_prime/` has none.
+pub fn folder_level(module module: String) -> Result(Level, Nil) {
+  let _unread = module
+  Error(Nil)
+}
+
 /// The levels whose imports are checked. Every other level is read from the
 /// table but its imports are not checked.
 pub const enforced: List(Level) = [
@@ -545,6 +553,9 @@ pub type Rule {
   /// Every hand-written module has one row of the levels table, in order, and each row
   /// names a module of `src`.
   LevelTable(rows: List(Row))
+  /// A hand-written module of `src` sits in a folder under `genesis_prime/` that names a level
+  /// (`folder_level`).
+  LevelFolder
   /// A module of an enforced level imports no level the matrix forbids, except the imports
   /// `allowed` lists, which can only shrink.
   LevelImports(rows: List(Row), enforced: List(Level), allowed: List(Allowed))
@@ -581,6 +592,7 @@ pub type Rule {
 pub fn rule_name(rule rule: Rule) -> String {
   case rule {
     LevelTable(..) -> "level table"
+    LevelFolder -> "level folder"
     LevelImports(..) -> "level imports"
     RootImports(..) -> "root imports"
     SharedFolder(..) -> "shared folder"
@@ -755,8 +767,11 @@ pub fn rules() -> List(Rule) {
 /// The files a row reads in the repository.
 pub fn real_files(rule rule: Rule) -> List(SourceFile) {
   case rule {
-    LevelTable(..) | LevelImports(..) | RootImports(..) | SharedFolder(..) ->
-      repository.sources(under: ["src"])
+    LevelTable(..)
+    | LevelFolder
+    | LevelImports(..)
+    | RootImports(..)
+    | SharedFolder(..) -> repository.sources(under: ["src"])
     MessageModule(path:, ..) -> [read_file(path)]
     UnitRef | ServiceAskers -> repository.sources(under: ["src"])
     QuestLogImport(..) -> repository.sources(under: ["src"])
@@ -793,6 +808,7 @@ pub fn breaches(
 ) -> List(Breach) {
   case rule {
     LevelTable(rows:) -> table_breaches(files:, rows:)
+    LevelFolder -> []
     LevelImports(rows:, enforced:, allowed:) ->
       import_breaches(files:, rows:, enforced:, allowed:)
     RootImports(rows:) -> root_breaches(files:, rows:)
@@ -813,8 +829,11 @@ pub fn breaches(
 /// Every place the file breaks a row of one file, in line order.
 fn file_breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
   case rule {
-    LevelTable(..) | LevelImports(..) | RootImports(..) | SharedFolder(..) ->
-      breaches(rule:, files: [file])
+    LevelTable(..)
+    | LevelFolder
+    | LevelImports(..)
+    | RootImports(..)
+    | SharedFolder(..) -> breaches(rule:, files: [file])
     MessageModule(types:, ..) -> message_module_breaches(file:, types:)
     SenderNamed(type_name:, field:, field_type:) ->
       sender_breaches(file:, type_name:, field:, field_type:)
