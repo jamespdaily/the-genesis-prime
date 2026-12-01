@@ -27,11 +27,11 @@ import gleam/int
 import gleam/list
 import gleam/string
 import root/ask_support
+import support/already_there
 import support/connection_rule_support as support
 import support/driven_time
 import support/login_settings_support
 import support/login_support
-import support/mailbox_support
 import support/recording_support
 import tools/log_capture
 import tools/owned_test
@@ -146,7 +146,11 @@ fn flood(sending bytes: BitArray) -> Flooded {
   let _reason =
     ask_support.ended(watched: ended, what: "the flooded connection to end")
   log_capture.stop(capture)
-  let lines = mailbox_support.drain(lines)
+  let lines =
+    already_there.drained(
+      lines,
+      because: "the connection's own DOWN, taken above, follows every log line it wrote",
+    )
   login_support.stop(started)
   wire_replay_support.empty_fixture(folder)
   let rate = login_support.servers_auth_rate()

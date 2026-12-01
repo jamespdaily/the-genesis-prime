@@ -23,6 +23,7 @@ import genesis_prime/platform/step/step.{type Now}
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import support/already_there
 import tools/open_wait
 
 /// One piece of work the link's ask handed the stand-in: which it is (counting
@@ -143,8 +144,11 @@ fn loop(
       Host(..host, asked: host.asked + 1, state:)
     }
     Fired(firing) -> {
-      let assert Ok(script) = process.receive(handed, 0)
-        as "a timer fires only after the stand-in's work took its script"
+      let script =
+        already_there.message(
+          handed,
+          because: "a timer fires only after the stand-in's work took its script, in this process",
+        )
       process.send(handed, script)
       Host(..host, state: fired(script, firing, host.state))
     }
@@ -170,7 +174,12 @@ fn scripted(
   handed handed: Subject(Script),
   ordinal ordinal: Int,
 ) -> Script {
-  let script = case process.receive(handed, 0) {
+  let script = case
+    already_there.look(
+      handed,
+      because: "only this process sends to handed, in program order",
+    )
+  {
     Ok(script) -> script
     Error(Nil) -> {
       let assert Some(players) = host.players

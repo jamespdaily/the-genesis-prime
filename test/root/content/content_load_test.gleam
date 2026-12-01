@@ -60,12 +60,12 @@ import gleam/set
 import gleam/string
 import shared/creature/spawn_support
 import shared/spell/server_proxy_support
+import support/already_there
 import support/character_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
 import support/login_support
-import support/mailbox_support
 import support/place_support
 import support/planted_table
 import support/spell_tables
@@ -481,7 +481,12 @@ pub fn a_database_that_answers_late_is_waited_for_and_loaded_from_test() -> Nil 
       ask: readiness.Settings(within_ms: 100, attempt_ms: 500, pause_ms: 50),
       probe: fn(db) {
         fn(reply) {
-          case process.receive(away, within: 0) {
+          case
+            already_there.look(
+              away,
+              because: "this test filled away before the load, and the probe the load runs here takes from it",
+            )
+          {
             Ok(Nil) -> Error(Nil)
             Error(Nil) -> content.pool_probe(db)(reply)
           }
@@ -490,9 +495,11 @@ pub fn a_database_that_answers_late_is_waited_for_and_loaded_from_test() -> Nil 
     )
   assert loaded == Ok(Nil)
     as "the load asked again until the database answered, and then loaded it"
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(away, within: 0) == Error(Nil)
+  assert already_there.look(
+      away,
+      because: "this test filled away before the load, and the load returned in this process after its five probes took theirs",
+    )
+    == Error(Nil)
     as "it was told five times that the database was away"
   assert dict.size(content_spawn.world(key:, world_id: 3460).by_id)
     == 27 + 12 + 4
@@ -537,7 +544,10 @@ pub fn two_refused_rows_are_both_logged_with_table_id_and_rule_and_stop_the_load
     }
   })
   let logged =
-    mailbox_support.drain(lines)
+    already_there.drained(
+      lines,
+      because: "content.load logged in this process, and it has returned",
+    )
     |> list.map(fn(line) { line.1 })
     |> list.filter(string.contains(_, "is refused"))
   assert list.length(logged) == 2
@@ -579,10 +589,16 @@ pub fn a_stored_spawn_at_the_first_placed_id_stops_the_load_naming_it_test() -> 
       ),
     ]
     as "the refusal names the table, the row's id and the rule"
-  assert list.any(mailbox_support.drain(lines), fn(line) {
-    line.1
-    == "the table spawn row 1000000000 is refused: its id is at or above 1000000000, where the spawns the server places begin"
-  })
+  assert list.any(
+    already_there.drained(
+      lines,
+      because: "content.load logged in this process, and it has returned",
+    ),
+    fn(line) {
+      line.1
+      == "the table spawn row 1000000000 is refused: its id is at or above 1000000000, where the spawns the server places begin"
+    },
+  )
     as "the refusal is logged before the start stops"
 }
 

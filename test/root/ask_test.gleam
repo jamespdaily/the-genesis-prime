@@ -49,6 +49,7 @@ import mug
 import pog
 import root/ask_support
 import shared/creature/spawn_support
+import support/already_there
 import support/asking_rule
 import support/content_support
 import support/driven_time
@@ -208,9 +209,14 @@ pub fn an_ask_to_an_address_with_no_running_process_gives_not_running_at_once_an
   assert outcome.code == asking_rule.code_not_running
     as "no process holds the gate's name, so the outcome is not a deadline's"
   assert process.named(gate) == Error(Nil) as "nothing runs at the address"
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(sent, within: 0) == Error(Nil)
+  let assert [connection] = ask_support.connections(server)
+    as "one connection process"
+  let _settled = mailbox_support.settled(connection)
+  assert already_there.look(
+      sent,
+      because: "settled(connection) is answered after every send the shell made while it took the ask",
+    )
+    == Error(Nil)
     as "the directory reached no process, so nothing was sent"
   ask_support.stop(server)
 }
@@ -305,9 +311,11 @@ pub fn an_answer_after_the_deadline_gives_the_rule_no_input_and_is_never_taken_f
   )
     as "and dropped: the shell holds no monitor of the gate for it"
   log_capture.stop(capture)
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(lines, 0) == Error(Nil)
+  assert already_there.look(
+      lines,
+      because: "settled(connection) above is answered after every log line the shell wrote",
+    )
+    == Error(Nil)
     as "the late answer logged nothing"
   ask_support.stop(server)
 }

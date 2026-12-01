@@ -35,6 +35,7 @@ import gleam/io
 import gleam/list
 import gleam/option.{None}
 import load/load_player.{Account}
+import support/already_there
 import support/character_support
 import support/client_tables
 import support/driven_time
@@ -71,7 +72,11 @@ pub fn main() -> Nil {
     },
     say: fn(line) {
       io.println(line)
-      let assert Ok(settings) = process.receive(held, 0)
+      let assert Ok(settings) =
+        already_there.look(
+          held,
+          because: "genesis_prime.run calls change, which sends held, and then say, both in the process that called run",
+        )
         as "the settings the server runs on were held before the ready line"
       let _bot = process.spawn(fn() { play(settings:, time:) })
       Nil

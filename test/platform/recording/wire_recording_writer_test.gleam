@@ -18,6 +18,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/system
 import simplifile
+import support/already_there
 import support/event_wait
 import support/mailbox_support
 import support/recording_support
@@ -157,7 +158,13 @@ pub fn a_recorder_that_fails_ends_the_recording_and_no_shell_test() -> Nil {
     as "every later call answers the first failure"
   assert simplifile.read_directory(folder) == Ok([])
     as "nothing was written after the failure"
-  assert mailbox_support.drain(lines) == [] as "the failure was logged once"
+  let _writer = mailbox_support.settled(writer_pid(writer: link))
+  assert already_there.drained(
+      lines,
+      because: "the writer logged the failure in its own process, and settled shows it took its mailbox after the later call it answered",
+    )
+    == []
+    as "the failure was logged once"
   log_capture.stop(capture)
   assert process.is_alive(owner) as "no shell ended with the recording"
   assert process.is_alive(writer_pid(writer: link))

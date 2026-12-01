@@ -22,6 +22,7 @@ import pog
 import qcheck
 import root/ask_support
 import root/serving_node
+import support/already_there
 import support/fixed_seed
 import support/fresh_node
 import support/login_support
@@ -176,7 +177,11 @@ pub fn a_listeners_scripts_number_its_connections_from_1_and_keep_the_rest_of_th
   let scripts =
     under_salt_s(fn() {
       fixed_seed.scripts(listener: "game", over: fn() {
-        let assert Ok(next) = process.receive(given, 0)
+        let assert Ok(next) =
+          already_there.look(
+            given,
+            because: "this process sent the four results before the scripts run",
+          )
           as "the test planted four results"
         next
       })

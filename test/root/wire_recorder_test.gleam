@@ -38,6 +38,7 @@ import gleam/string
 import mug
 import root/ask_support
 import simplifile
+import support/already_there
 import support/asking_rule
 import support/driven_time
 import support/event_wait
@@ -271,15 +272,29 @@ pub fn a_connection_is_recorded_input_by_input_with_the_time_its_script_gave_eac
       watched: watched,
       what: "the connection to end after the client closed",
     )
-  let assert Ok(#(Accepted, first)) = process.receive(given, 0)
+  let assert Ok(#(Accepted, first)) =
+    already_there.look(
+      given,
+      because: "the connection's end follows every call of its clock, and the script that sends given runs in the connection",
+    )
     as "the clock was called for the accept"
-  let assert Ok(#(Read(<<1, 2, 3, 4>>), second)) = process.receive(given, 0)
+  let assert Ok(#(Read(<<1, 2, 3, 4>>), second)) =
+    already_there.look(
+      given,
+      because: "the connection's end follows every call of its clock, and the script that sends given runs in the connection",
+    )
     as "the clock was called for the read, told its bytes"
-  let assert Ok(#(PeerClosed, third)) = process.receive(given, 0)
+  let assert Ok(#(PeerClosed, third)) =
+    already_there.look(
+      given,
+      because: "the connection's end follows every call of its clock, and the script that sends given runs in the connection",
+    )
     as "the clock was called for the client's close"
-  // Absence check: the limit is how long this watches for a message that must
-  // not come, here a look at the mailbox now.
-  assert process.receive(given, 0) == Error(Nil)
+  assert already_there.look(
+      given,
+      because: "the connection's end follows every call of its clock, and the script that sends given runs in the connection",
+    )
+    == Error(Nil)
     as "no other input was taken, so no other call was made"
   let assert Ok(Recording(header:, lines:, closing: Some(closing))) =
     wire_recording.read(recording_support.wire_text_in(folder))
@@ -531,11 +546,19 @@ pub fn only_a_sitting_makes_a_wire_recorder_and_only_the_servers_start_asks_for_
     as "only the server's start turns a sitting on, for the folder GENESIS_RECORD_DIR names"
 }
 
+/// What the connection's shell does around an ask, in the order it does it: it gives its writer
+/// to the request (`Handed`), then makes the ask through the directory (`AskMade`).
+type AskStep {
+  Handed(writer.Writer)
+  AskMade
+}
+
 /// The settings of a connection that asks the asking rule's directory, which answers nothing, with a
-/// hook that sends each writer the shell puts in a request to `held`.
+/// hook that sends each writer the shell puts in a request to `events`, and a directory that sends
+/// `AskMade` there: both run in the connection's shell, so `events` has one sender.
 fn handing_settings(
   time time: driven_time.Time,
-  held held: Subject(writer.Writer),
+  events events: Subject(AskStep),
   recorded wire_recorder: Option(writer.Records),
 ) -> shell.Settings(
   Nil,
@@ -547,7 +570,10 @@ fn handing_settings(
   shell.Settings(
     ..ask_support.driven_settings(
       rule: asking_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline_ms, _reply) {
+        process.send(events, AskMade)
+        Error(Nil)
+      },
       wire_recorder:,
       scripts: ask_support.driven_scripts(time:),
       send_deadline_ms: ask_support.beyond_the_test_ms,
@@ -556,7 +582,7 @@ fn handing_settings(
       deliver: fn(_address, _request) { Error(Nil) },
     ),
     recorded: fn(request, writer) {
-      process.send(held, writer)
+      process.send(events, Handed(writer))
       request
     },
   )
@@ -566,11 +592,11 @@ pub fn the_writer_a_shell_gives_its_ask_is_held_before_the_ask_is_answered_test(
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
   let time = driven_time.new()
-  let held = process.new_subject()
+  let events = process.new_subject()
   let records = recording_support.records(folder)
   let server =
     ask_support.start_with(
-      connection: handing_settings(time:, held:, recorded: Some(records)),
+      connection: handing_settings(time:, events:, recorded: Some(records)),
       with: fn(builder) { builder },
     )
   let client = ask_support.connect(server)
@@ -580,16 +606,21 @@ pub fn the_writer_a_shell_gives_its_ask_is_held_before_the_ask_is_answered_test(
     1,
     wait_ms: ask_support.patient,
   )
-  // The rule writes `asked` before it asks and the outcome once the ask is answered, so the
-  // outcome record read is the event after which the hook has run.
   let asked = ask_support.read_record(client)
   assert asked.letter == asking_rule.asked
     as "the first record is the ask's own"
   let outcome = ask_support.read_record(client)
   assert outcome.letter == asking_rule.outcome
     as "the second record is the answered ask's outcome"
-  assert process.receive(held, 0) |> result.is_ok
-    as "the shell had given its writer to the request before the answer was written"
+  let assert Handed(_writer) =
+    open_wait.received(from: events, what: "the shell's first step of the ask")
+    as "the shell gave its writer to the request before it made the ask"
+  assert open_wait.received(
+      from: events,
+      what: "the shell's second step of the ask",
+    )
+    == AskMade
+    as "and only then made the ask, which the answer follows"
 }
 
 pub fn a_shell_gives_each_ask_its_connections_one_writer_and_a_failure_a_unit_reports_ends_the_connection_test() -> Nil {
@@ -602,10 +633,10 @@ pub fn a_shell_gives_each_ask_its_connections_one_writer_and_a_failure_a_unit_re
   list.each([True, False], fn(recorded) {
     use folder <- recording_support.in_folder
     let time = driven_time.new()
-    let held = process.new_subject()
+    let events = process.new_subject()
     let records = recording_support.records(folder)
     let settings =
-      handing_settings(time:, held:, recorded: case recorded {
+      handing_settings(time:, events:, recorded: case recorded {
         True -> Some(records)
         False -> None
       })
@@ -628,12 +659,23 @@ pub fn a_shell_gives_each_ask_its_connections_one_writer_and_a_failure_a_unit_re
     let assert [connection] = ask_support.connections(server)
       as "one connection process"
     let _settled = mailbox_support.settled(connection)
+    let handed =
+      list.filter_map(
+        already_there.drained(
+          events,
+          because: "settled(connection) follows both asks the shell made, and the hook and the directory run in it",
+        ),
+        fn(step) {
+          case step {
+            Handed(writer) -> Ok(writer)
+            AskMade -> Error(Nil)
+          }
+        },
+      )
     case recorded {
       True -> {
-        let assert Ok(first) = process.receive(held, 0)
-          as "the shell gave its writer to the request it asked"
-        let assert Ok(second) = process.receive(held, 0)
-          as "and to the second request it asked"
+        let assert [first, second] = handed
+          as "the shell gave its writer to the request it asked and to the second request it asked"
         assert first == second
           as "the second ask gets the connection's same writer"
         let assert Ok(writers) = process.named(records.writers)
@@ -658,9 +700,7 @@ pub fn a_shell_gives_each_ask_its_connections_one_writer_and_a_failure_a_unit_re
         Nil
       }
       False -> {
-        // Absence check: both outcomes are read, so both asks were made and the hook, had it
-        // been called, has sent.
-        assert process.receive(held, 0) == Error(Nil)
+        assert handed == []
           as "a connection with no recorder gives its asks no writer"
       }
     }

@@ -39,6 +39,7 @@ import gleam/string
 import mug
 import root/ask_support
 import simplifile
+import support/already_there
 import support/driven_time
 import support/event_wait
 import support/mailbox_support
@@ -255,9 +256,13 @@ pub fn a_burst_of_plain_and_reset_hang_ups_logs_no_warning_or_error_test() -> Ni
       Error(Nil) -> False
     }
   }
-  assert list.filter(mailbox_support.drain(lines), fn(line) {
-      is_warning_or_error(line) && ours(line)
-    })
+  assert list.filter(
+      already_there.drained(
+        lines,
+        because: "no signal of the 200 connections orders this look: the registry's list is Ranch's and the stop is the supervisor's, so it can only pass for the absence of an error line",
+      ),
+      fn(line) { is_warning_or_error(line) && ours(line) },
+    )
     == []
     as "a client that closes or resets before the first read is no error: no line of these connections or of their listener at warning or error"
 }
@@ -319,7 +324,14 @@ fn hand_over(
       what: "the connection to end after its handover",
     )
   log_capture.stop(capture)
-  #(reason, mailbox_support.drain(lines), simplifile.read_directory(folder))
+  #(
+    reason,
+    already_there.drained(
+      lines,
+      because: "the connection logged in its own process, and its own DOWN was taken",
+    ),
+    simplifile.read_directory(folder),
+  )
 }
 
 pub fn a_parent_that_stops_before_the_handshake_ends_the_connection_with_no_recording_test() -> Nil {
