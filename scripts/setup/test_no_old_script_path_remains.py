@@ -1,7 +1,8 @@
 """No tracked file names a script by the folder it used to live in.
 
-Every shell and Python tool lives under scripts/{setup,workflow,data}; a path such as
-`setup_check/` or `dev/with_env` in a tracked file points at nothing.
+Every shell and Python tool lives under scripts/{setup,workflow,data}, and every Erlang helper and fake
+shell tool of the tests under test/support; a path such as `setup_check/`, `dev/with_env` or
+`test/fixed_seed_ffi.erl` in a tracked file points at nothing.
 
 Run: python3.13 -I -m unittest discover -s scripts/setup -p 'test_no_old_script_path_remains.py'
 """
@@ -19,6 +20,22 @@ MOVED_FROM_DEV = (
     "live_watch", "merge_lock", "merge_when_green", "migration_base", "play_service",
     "pr_wait", "repeat_tests", "rule_fire", "session_state", "similar_functions",
     "step_measure", "terrain_extract", "test_list_check", "where_it_stands", "with_env",
+)
+
+# The support files that moved from the top of test/ to test/support/.
+MOVED_FROM_TEST = (
+    "application_support_ffi.erl", "connection_actor_support_ffi.erl", "content_support_ffi.erl",
+    "dashboard_state_report.sh", "dashboard_support_ffi.erl", "database_support_ffi.erl",
+    "driven_time_ffi.erl", "driven_time_test_ffi.erl", "failing_transport_ffi.erl",
+    "fixed_seed_ffi.erl", "frame_peer_ffi.erl", "fresh_node_ffi.erl", "listener_socket_ffi.erl",
+    "literal_area_ffi.erl", "login_clock_ffi.erl", "mailbox_support_ffi.erl",
+    "module_preload_ffi.erl", "owned_key_ffi.erl", "owned_test_ffi.erl", "planted_table_ffi.erl",
+    "play_service_fake_look.sh", "play_service_fake_tool.sh", "play_service_support_ffi.erl",
+    "rc4_oracle_ffi.erl", "relay_ffi.erl", "repository_ffi.erl", "server_tree_ffi.erl",
+    "service_ask_support_ffi.erl", "serving_node_ffi.erl", "sitting_bot_signal_ffi.erl",
+    "spawn_watch_ffi.erl", "supervisor_children_ffi.erl", "supervisor_flags_ffi.erl",
+    "table_cache_ffi.erl", "table_rows_test_ffi.erl", "test_progress_ffi.erl",
+    "unit_driver_ffi.erl",
 )
 
 # The Gleam modules that moved out of dev/ and dev/genesis_prime/ into dev/{tools,bots,load}/.
@@ -42,7 +59,8 @@ MOVED_ROOT_MODULES = (
 )
 
 OLD_PATH = re.compile(
-    r"(?<![\w./-])(setup_check/|dev/(?:" + "|".join(MOVED_FROM_DEV) + r")(?!\w))"
+    r"(?<![\w./-])(setup_check/|dev/(?:" + "|".join(MOVED_FROM_DEV) + r")(?!\w)"
+    r"|test/(?:" + "|".join(re.escape(name) for name in MOVED_FROM_TEST) + r")(?![\w.]))"
     r"|(?<![\w@])(genesis_prime/(?:" + "|".join(MOVED_MODULES) + r")(?!\w))"
     r"|(?<![\w@])(dev/genesis_prime(?!\w))"
     r"|(?<![\w@/])((?:import|-m) (?:" + "|".join(MOVED_ROOT_MODULES) + r")(?!\w))"
@@ -86,8 +104,10 @@ class NoOldScriptPathRemains(unittest.TestCase):
 
     def test_the_search_finds_a_planted_old_path(self):
         planted = "run dev/" + "with_env gleam test\n. setup_check" + "/environment.sh\n"
-        self.assertEqual(2, len(old_paths("planted", planted)))
-        self.assertEqual([], old_paths("kept", "scripts/workflow/with_env\nbuild/dev/erlang\n"))
+        planted += "read test/" + "driven_time_ffi.erl and test/" + "play_service_fake_tool.sh\n"
+        self.assertEqual(4, len(old_paths("planted", planted)))
+        kept = "scripts/workflow/with_env\nbuild/dev/erlang\ntest/support/driven_time_ffi.erl\ntest/planted_ffi.erl\n"
+        self.assertEqual([], old_paths("kept", kept))
 
     def test_the_search_finds_a_planted_old_module_name(self):
         planted = (

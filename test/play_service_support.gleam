@@ -55,14 +55,14 @@ pub fn with_scene(body body: fn(Scene) -> a) -> a {
   let assert Ok(Nil) = simplifile.create_directory_all(scene.home)
   let assert Ok(Nil) =
     simplifile.create_directory_all(scene.fakes <> "/answers")
-  let assert Ok(tool) = simplifile.read("test/play_service_fake_tool.sh")
+  let assert Ok(tool) = simplifile.read("test/support/play_service_fake_tool.sh")
     as "the fake tool's script is in the repository"
   list.each(["podman", "lsof"], fn(name) {
     let path = scene.fakes <> "/" <> name
     let assert Ok(Nil) = simplifile.write(path, tool)
     let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o755)
   })
-  let assert Ok(look) = simplifile.read("test/play_service_fake_look.sh")
+  let assert Ok(look) = simplifile.read("test/support/play_service_fake_look.sh")
     as "the fake look's script is in the repository"
   let look_path = scene.fakes <> "/look"
   let assert Ok(Nil) = simplifile.write(look_path, look)
