@@ -29,13 +29,11 @@ import game_client
 import game_connection_dev_command_support as dev_support
 import game_connection_support as connection_support
 import genesis_prime/account_session.{Claimed}
-import genesis_prime/connection/exchange.{FromGame, FromSessions, FromStore} as connection_exchange
+import genesis_prime/connection/exchange.{FromGame, FromSessions, FromStore} as _
 import genesis_prime/game/connection as game_connection
 import genesis_prime/game/connection/state as connection_state
 import genesis_prime/map/message.{Left}
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
-import genesis_prime/message/currency_changed.{CurrencyChanged}
-import genesis_prime/message/currency_gained.{CurrencyGained}
 import genesis_prime/message/enter_world
 import genesis_prime/message/experience_gained.{
   type ExperienceGained, ExperienceGained,
@@ -43,24 +41,21 @@ import genesis_prime/message/experience_gained.{
 import genesis_prime/message/float32
 import genesis_prime/message/item_place
 import genesis_prime/message/movement_rotation.{MovementRotation}
-import genesis_prime/message/player_health.{PlayerHealth}
 import genesis_prime/message/quest_accept.{QuestAccept}
-import genesis_prime/message/quest_periodic_reset.{QuestPeriodicReset}
 import genesis_prime/message/quest_state.{QuestState}
 import genesis_prime/message/relayed_movement
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/shared/departures
-import genesis_prime/shared/effect_kind
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/proc_event
 import genesis_prime/shared/spell_plan
 import genesis_prime/shared/strike_tell
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{
-  type ConnectionEvent, type Event, OwnEffect, OwnEvent, StartTimer, TimerFired,
-  TimerId, WatchEnded, WatchId,
+  type ConnectionEvent, type Event, OwnEvent, TimerFired, TimerId, WatchEnded,
+  WatchId,
 }
-import genesis_prime/store.{HeldItem, ItemsSaved, NewStack}
+import genesis_prime/store.{HeldItem}
 import genesis_prime/table/id.{
   Creature2Id, Faction2Id, Item2Id, Spell4BaseId, Spell4Id,
 }
@@ -75,7 +70,6 @@ import gleam/string
 import owned_test
 import planted_table.{Integer}
 import quest_support
-import quest_turn_in_support
 import quest_walker_support
 import unitest
 import vendor_support
@@ -95,23 +89,6 @@ fn kill_of(
       creature_id: Creature2Id(beast),
       faction_id: Faction2Id(0),
       level: 1,
-    )),
-  )
-}
-
-/// The units the 0x1ac frames of a step name as the source of the experience, in order.
-fn kill_sources(taken taken: step.ConnectionStep(Request)) -> List(Int) {
-  list.map(experience_support.gains(taken:), fn(gained) {
-    gained.source_unit_id
-  })
-}
-
-/// The client's 0x035D for quest `quest_id` and no reward choice.
-fn turn_in_of(quest_id quest_id: Int) -> BitArray {
-  connection_support.world_message(
-    message_id: 0x035D,
-    body: quest_turn_in_support.body(scene: quest_turn_in_support.scene(
-      quest_id:,
     )),
   )
 }
@@ -146,21 +123,6 @@ fn with_the_beast_quest(then then: fn(game_connection.State) -> Nil) -> Nil {
   )
 }
 
-/// That connection buys Item2 14838 at Dorian Walker for 67 of its 100 credits: the
-/// connection waits on the store.
-fn buying(
-  then then: fn(game_connection.State, step.ConnectionStep(Request)) -> Nil,
-) -> Nil {
-  use state <- with_the_beast_quest
-  let #(state, taken) =
-    connection_support.purchase_requested(
-      state: at_the_vendor(state:),
-      unique_id: 2,
-      quantity: 1,
-    )
-  then(state, taken)
-}
-
 /// The store's answer to the buy: 33 credits are held, the stack of Item2 14838 made.
 fn buy_saved() -> step.Outcome(Answer) {
   step.Answer(
@@ -186,158 +148,7 @@ fn buy_saved() -> step.Outcome(Answer) {
   )
 }
 
-pub fn a_kill_during_a_buy_counts_once_the_buy_is_answered_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use state, taken <- buying
-  let #(_, answered) =
-    connection_support.taken_after(
-      answered: connection_support.answer(state:, taken:, outcome: buy_saved()),
-      arrived: [
-        fn(state) {
-          connection_support.feed(
-            state:,
-            event: kill_of(
-              unit_id: experience_support.creature_unit_id,
-              address: connection_support.own_address(),
-            ),
-          )
-        },
-      ],
-    )
-  let ids = connection_support.written_ids(answered)
-  assert list.drop_while(ids, fn(id) { id != 0x0111 })
-    == [0x0111, 0x01AC, 0x0361, 0x035C]
-    as "the buy's own frames, then the kill's: the experience, then objective 0 of quest 1857 at 1 of 1 and the quest Achieved"
-  assert kill_sources(taken: answered) == [experience_support.creature_unit_id]
-    as "one experience, for the unit that was killed"
-}
-
-pub fn a_heal_another_player_told_during_a_buy_is_applied_after_the_answer_to_the_life_the_strike_left_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use state <- with_the_beast_quest
-  // The creature's strike takes some health first, so the heal has something to restore.
-  let #(struck, _) =
-    connection_support.feed(
-      state: at_the_vendor(state:),
-      event: connection_support.a_beast_strike(connection_support.own_unit_id),
-    )
-  let #(bought, taken) =
-    connection_support.purchase_requested(
-      state: struck,
-      unique_id: 2,
-      quantity: 1,
-    )
-  let #(_, answered) =
-    connection_support.taken_after(
-      answered: connection_support.answer(
-        state: bought,
-        taken:,
-        outcome: buy_saved(),
-      ),
-      arrived: [
-        fn(state) {
-          connection_support.feed(
-            state:,
-            event: connection_support.for_unit(
-              address: connection_support.own_address(),
-              sent: connection_support.a_player_strike(
-                from: 3,
-                cast_id: 100,
-                outgoing: 1.0,
-                heals: [#(effect_kind.Health, 40)],
-              ),
-            ),
-          )
-        },
-      ],
-    )
-  assert connection_support.healths(taken: answered) != []
-    as "the heal told during the buy is applied once the buy is answered: the player's health is written"
-  assert list.length(connection_support.player_answers(answered)) == 1
-    as "and its caster is answered once"
-}
-
-pub fn a_creature_strike_during_a_turn_in_is_taken_after_the_answer_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // Quest 5859 gives Item2 81917 and 29661, 152 experience (level 1 stays) and 145 credits.
-  use tables <- quest_turn_in_support.with_changes(changes: [
-    quest_turn_in_support.receiving(5859),
-  ])
-  let state =
-    quest_walker_support.in_world_with_walker(tables:, quests: [
-      quest_turn_in_support.achieved(quest_id: 5859),
-    ])
-  let #(state, taken) =
-    connection_support.read(state:, bytes: turn_in_of(quest_id: 5859))
-  let assert connection_exchange.AskStore(store.Items(store.TurnInQuest(
-    placed:,
-    ..,
-  ))) = connection_support.ask_request(taken)
-    as "the accepted turn-in is the store's ask"
-  let made =
-    list.index_map(placed, fn(one, index) {
-      let assert [
-        NewStack(
-          location:,
-          bag_index:,
-          stack_count:,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges:,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-          ),
-        ),
-      ] = one.make
-        as "one stack of each"
-      HeldItem(
-        item_guid: 900 + index,
-        item2_id: one.item2_id,
-        location:,
-        bag_index:,
-        stack_count:,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges:,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-        ),
-      )
-    })
-  let #(_, answered) =
-    connection_support.taken_after(
-      answered: connection_support.answer(
-        state:,
-        taken:,
-        outcome: step.Answer(
-          FromStore(store.ForItems(store.TurnedIn(credits: 145, made:))),
-        ),
-      ),
-      arrived: [
-        fn(state) {
-          connection_support.feed(
-            state:,
-            event: connection_support.a_beast_strike(
-              connection_support.own_unit_id,
-            ),
-          )
-        },
-      ],
-    )
-  assert connection_support.written_ids(answered)
-    == [0x0111, 0x0111, 0x01AC, 0x0919, 0x00DD, 0x035C, 0x0938, 0x092F]
-    as "the turn-in's frames, the quest's state last, then the strike's: the shield and the health"
-  let frames = connection_support.written(taken: answered)
-  let assert Ok(health) = list.last(frames)
-  assert player_health.decode(health.body)
-    == Ok(PlayerHealth(
-      unit_id: connection_support.own_unit_id,
-      health: 735,
-      reason_mask: 0,
-    ))
-    as "the player's health falls from 736 by the 1 the strike takes after its shield"
-}
-
+// Kept: the ally's event reaches a Proc row through `connection/casting`, whose other tests are the cast builds' (host, until 11b).
 pub fn a_proc_event_for_another_address_fires_no_row_of_the_caster_test() -> Nil {
   use <- owned_test.run(10_000)
   // An ally's event reaches a caster that holds a Proc row on that ally only for the caster's
@@ -398,217 +209,10 @@ pub fn a_proc_event_for_another_address_fires_no_row_of_the_caster_test() -> Nil
 
 // ---- timers that fire while the connection waits ----
 
-/// A FILETIME of 2025-04-28 10:00:00 UTC, a Monday: a daily reset, passed since the
-/// tests' connection entered on the Friday before.
-const monday_10 = 133_903_080_000_000_000
-
-/// 0x35C {quest 1872, state 4, objective 0}.
-const botched_1872 = <<0x50, 0x07, 0x02, 0, 0, 0, 0, 0, 0, 0>>
-
 /// Whether the step leaves the connection open: nothing stops it and no error is logged.
 fn stays_open(taken taken: step.ConnectionStep(Request)) -> Bool {
   !support.stops(taken)
   && support.logs_of(step: taken, level: step.LogError) == []
-}
-
-/// The save timer started again, in the step's effects.
-fn restarts_the_save_timer(taken taken: step.ConnectionStep(Request)) -> Bool {
-  list.contains(
-    support.effects_of(taken),
-    OwnEffect(StartTimer(connection_state.save_timer, 60_000)),
-  )
-}
-
-/// The connection after the ask of `taken` was answered with `outcome` at `ms`.
-fn answered_at(
-  state state: game_connection.State,
-  taken taken: step.ConnectionStep(Request),
-  outcome outcome: step.Outcome(Answer),
-  ms ms: Int,
-) -> #(game_connection.State, step.ConnectionStep(Request)) {
-  let assert Some(ask) = support.asked(taken) as "the step ends in an ask"
-  connection_support.at(
-    state:,
-    ms:,
-    event: OwnEvent(step.Answered(ask: ask.ask, outcome:)),
-  )
-}
-
-/// The Exile of `selling` with quest 1872 (time limit 60,000 ms, a full timer) in its
-/// log, selling 2 of its 5 of Item2 20791 at Dorian Walker: the connection waits on the
-/// store.
-fn selling_with_a_timed_quest(
-  then then: fn(game_connection.State, step.ConnectionStep(Request)) -> Nil,
-) -> Nil {
-  use tables <- quest_support.with_time_limits(limits: [#(1872, 60_000)])
-  let fresh =
-    connection_support.accepted(
-      connection_state.Settings(
-        ..connection_support.settings(),
-        tables:,
-        vendors: vendor_support.stocking(creature_ids: [74_812]),
-      ),
-    ).0
-  let #(state, taken) =
-    connection_support.sale_requested(
-      state: at_the_vendor(
-        state: connection_support.entered_stocking_with_quests(
-          in_character_select: connection_support.in_select_from(fresh),
-          credits: 100,
-          items: [
-            HeldItem(
-              item_guid: 500,
-              item2_id: Item2Id(20_791),
-              location: 1,
-              bag_index: 0,
-              stack_count: 5,
-              words: store.ItemWords(
-                random_stats: 0,
-                charges: 0,
-                item_flags: 0,
-                expires_at_unix_ms: None,
-              ),
-            ),
-          ],
-          quests: [quest_support.timed(1872, progress: [], quest_ms_left: 0)],
-        ),
-      ),
-      place: item_place.ItemPlace(location: 1, bag_index: 0),
-      quantity: 2,
-    )
-  then(state, taken)
-}
-
-/// The player holds 5 of Item2 20791 in inventory slot 0 and no other item, and moves
-/// them to slot 1: the connection waits on the store.
-fn moving_an_item() -> #(game_connection.State, step.ConnectionStep(Request)) {
-  connection_support.read(
-    state: connection_support.entered_with_items_and_quests(
-      items: [
-        HeldItem(
-          item_guid: 500,
-          item2_id: Item2Id(20_791),
-          location: 1,
-          bag_index: 0,
-          stack_count: 5,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-          ),
-        ),
-      ],
-      quests: [],
-    ),
-    bytes: connection_support.item_moved_message(
-      from: item_place.ItemPlace(location: 1, bag_index: 0),
-      to: item_place.ItemPlace(location: 1, bag_index: 1),
-    ),
-  )
-}
-
-/// Fails unless the step ends in the store's ask to save the player's place.
-fn expect_the_place_save_asked(
-  taken taken: step.ConnectionStep(Request),
-) -> Nil {
-  let assert connection_exchange.AskStore(store.Move(store.SavePlace(..))) =
-    connection_support.ask_request(taken)
-    as "the step ends in the store's ask to save the place"
-  Nil
-}
-
-pub fn a_save_timer_firing_while_a_buy_waits_saves_the_place_once_the_buy_is_answered_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use state, taken <- buying
-  let #(_, answered) =
-    connection_support.taken_after(
-      answered: connection_support.answer(state:, taken:, outcome: buy_saved()),
-      arrived: [
-        fn(state) {
-          connection_support.fired_at(
-            state:,
-            timer: connection_state.save_timer,
-            ms: 2000,
-          )
-        },
-      ],
-    )
-  // The place's save the timer was due to ask follows the buy's answer.
-  assert stays_open(taken: answered)
-  expect_the_place_save_asked(taken: answered)
-  assert restarts_the_save_timer(taken: answered)
-    as "the save timer, which fired, starts again with the save"
-}
-
-pub fn a_quest_deadline_passing_while_a_sale_waits_botches_the_quest_once_the_sale_is_answered_test() -> Nil {
-  use <- owned_test.run(10_000)
-  use state, taken <- selling_with_a_timed_quest
-  let #(_, answered) =
-    connection_support.taken_after(
-      answered: answered_at(
-        state:,
-        taken:,
-        outcome: vendor_support.sale_saved(),
-        ms: 61_000,
-      ),
-      arrived: [
-        fn(state) {
-          connection_support.fired_at(
-            state:,
-            timer: connection_state.quest_deadline_timer,
-            ms: 61_000,
-          )
-        },
-      ],
-    )
-  assert stays_open(taken: answered)
-  assert connection_support.quest_states(taken: answered) == [botched_1872]
-    as "quest 1872's time ran out at 61,000 ms: the client is told Botched once"
-  // The botch is saved.
-  expect_the_place_save_asked(taken: answered)
-}
-
-pub fn a_quest_reset_firing_while_an_item_move_waits_sends_the_reset_once_the_move_is_answered_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let #(state, taken) = moving_an_item()
-  let assert Some(ask) = support.asked(taken) as "the move asks the store"
-  let #(_, answered) =
-    connection_support.taken_after(
-      answered: connection_support.feed_at(
-        state:,
-        filetime: monday_10,
-        event: OwnEvent(step.Answered(
-          ask: ask.ask,
-          outcome: step.Answer(FromStore(store.ForItems(ItemsSaved))),
-        )),
-      ),
-      arrived: [
-        fn(state) {
-          connection_support.feed_at(
-            state:,
-            filetime: monday_10,
-            event: OwnEvent(TimerFired(connection_state.quest_reset_timer)),
-          )
-        },
-      ],
-    )
-  assert stays_open(taken: answered)
-  let resets =
-    connection_support.written(taken: answered)
-    |> list.filter(fn(frame) { frame.message_id == 0x0362 })
-    |> list.map(fn(frame) {
-      let assert Ok(message) = quest_periodic_reset.decode(frame.body)
-        as "0x362 decodes"
-      message
-    })
-  assert resets == [QuestPeriodicReset(reset_time: 1_745_834_400, periods: 1)]
-    as "the Monday's daily reset is sent once, after the move's answer"
-  assert list.contains(
-    support.effects_of(answered),
-    OwnEffect(StartTimer(connection_state.quest_reset_timer, 86_400_000)),
-  )
-    as "the reset timer starts again for the next day's reset"
 }
 
 // ---- a firing taken after a departure's or a claim's answer ----
@@ -660,6 +264,7 @@ fn buying_with_a_departure_due() -> #(
   )
 }
 
+// Kept: the departures timer's firing is the host's (`connection/departures`, host, until 11b).
 pub fn a_departure_due_during_a_buy_leaves_once_the_store_answers_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) = buying_with_a_departure_due()
@@ -686,6 +291,7 @@ pub fn a_departure_due_during_a_buy_leaves_once_the_store_answers_test() -> Nil 
     as "the join is the Northern Wilds', not the Holocrypt's"
 }
 
+// Kept: the pause of the unit's timers during the claim is the host's (`connection/world.paused`, host, until 11b).
 pub fn a_regeneration_firing_while_the_session_is_claimed_again_runs_once_the_claim_is_answered_test() -> Nil {
   use <- owned_test.run(10_000)
   // The player enters with 700 of its 736 health, so its health timer runs
@@ -721,6 +327,7 @@ pub fn a_regeneration_firing_while_the_session_is_claimed_again_runs_once_the_cl
     as "the health timer starts again for the next tick: the regeneration is not left marked running with no timer"
 }
 
+// Kept: the held frame beside a unit's timer is the host's drive (`connection/state.stay_timer_fired_paused`, host, until 11b).
 pub fn a_move_held_while_the_claim_waits_stays_held_when_a_unit_timer_fires_and_is_taken_once_the_claim_is_answered_test() -> Nil {
   use <- owned_test.run(10_000)
   // The player enters with 700 of its 736 health, so its health timer runs.
@@ -771,6 +378,7 @@ fn cheat_gain(experience experience: Int) -> ExperienceGained {
   )
 }
 
+// Kept: `!level` is run by the host (`connection/dev_command`), and so are its frames and its watchers' news (host, until 11b).
 pub fn level_by_command_reaches_the_client_as_the_gain_and_the_level_stat_test() -> Nil {
   use <- owned_test.run(60_000)
   let state =
@@ -788,6 +396,7 @@ pub fn level_by_command_reaches_the_client_as_the_gain_and_the_level_stat_test()
     as "each connection the map named as a watcher is told the level, to write the same 0x938 under the unit it shows"
 }
 
+// Kept: `!xp` is run by the host (`connection/dev_command`), and so are its frames and its watchers' news (host, until 11b).
 pub fn an_xp_command_in_two_steps_reaches_the_level_at_its_minimum_test() -> Nil {
   use <- owned_test.run(60_000)
   let state =
@@ -813,40 +422,7 @@ pub fn an_xp_command_in_two_steps_reaches_the_level_at_its_minimum_test() -> Nil
     as "a watcher is told the level"
 }
 
-pub fn a_currency_command_sets_the_total_the_client_reads_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let state = dev_support.in_world_holding_currencies(currencies: [])
-  let #(state, taken) = dev_support.said(state:, text: "!currency 1 5000")
-  let #(_, answered) =
-    connection_support.answer(
-      state:,
-      taken:,
-      outcome: dev_support.currency_set(amount: 5000),
-    )
-  let frames =
-    connection_support.heard(
-      taken: answered,
-      cipher: connection_support.keyed(),
-    )
-  assert connection_support.decoded(
-      frames,
-      currency_changed.message_id,
-      currency_changed.decode,
-    )
-    == [CurrencyChanged(kind: 0, total: 5000, field_3: 0, field_4: 0)]
-    as "opcode.0x919: credits are kind 0, and the total is the new amount held"
-  assert connection_support.decoded(
-      frames,
-      currency_gained.message_id,
-      currency_gained.decode,
-    )
-    == [CurrencyGained(currency_type_id: 1, amount: 5000, signature_amount: 0)]
-    as "opcode.0xdd.with_0x919: one 0xdd of the gain beside the 0x919 that sets the total"
-  assert list.map(frames, fn(frame) { frame.message_id })
-    == [0x0919, 0x00DD, 0x01C8]
-    as "the total, then its gain, then the command's line"
-}
-
+// Kept: `!go` is run by the host (`connection/dev_command`), and so are the move told to each watcher and the control given back (host, until 11b).
 pub fn go_in_the_same_world_moves_the_unit_the_client_sees_test() -> Nil {
   use <- owned_test.run(60_000)
   let state =
@@ -909,6 +485,7 @@ fn accept_message(quest_id quest_id: Int) -> BitArray {
   connection_support.world_message(message_id: quest_accept.message_id, body:)
 }
 
+// Kept: the log the command completes is read by the unit's accept check, a flow of two processes the host joins (host, until 11b).
 pub fn quest_done_lets_the_player_accept_the_quest_that_needs_it_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest2 5918 (preq_level 10, questPlayerFactionEnum 1 for the Dominion player, preq_quest0
@@ -938,6 +515,7 @@ pub fn quest_done_lets_the_player_accept_the_quest_that_needs_it_test() -> Nil {
     as "opcode.0x35c: with 5972 done the accept is answered in state 1"
 }
 
+// Kept: `!go` to another world is the host's leave and join of two maps (host, until 11b).
 pub fn go_to_another_world_enters_it_and_the_first_maps_watcher_sees_the_unit_leave_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, first_map) =
@@ -1002,6 +580,7 @@ pub fn go_to_another_world_enters_it_and_the_first_maps_watcher_sees_the_unit_le
     as "the second map holds the player under its new address: its leave logs no error"
 }
 
+// Kept: the pause's hold on a completion is the host's (`connection/world.paused`, host, until 11b).
 pub fn a_quest_completion_owed_while_the_session_is_paused_waits_for_the_claim_test() -> Nil {
   use <- owned_test.run(10_000)
   // Quest 1857's kill makes it Achieved and the server completes it (the entry test
@@ -1027,6 +606,7 @@ pub fn a_quest_completion_owed_while_the_session_is_paused_waits_for_the_claim_t
     as "the claim answered, the owed completion asks the store"
 }
 
+// Kept: the departures timer and its pause are the host's (`connection/departures`, host, until 11b).
 pub fn a_departure_due_while_the_session_is_paused_starts_its_timer_again_and_asks_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
   // The player said yes at a departures terminal: its landing is kept and the departures timer
