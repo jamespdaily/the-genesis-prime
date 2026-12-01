@@ -4,7 +4,7 @@ A server for WildStar that the original client connects to and plays on. Gleam o
 ## Terms
 - **Step:** one sub-issue, one branch, one pull request, with a fixed test list. A step changes one client flow or one process design; a larger one is split before its test list is posted.
 - **Test list:** a step's planned tests on its issue, behaviours and failure paths, each naming its evidence.
-- **Evidence:** the client's code and tables, then recordings; a retail record or Jim's world database only where the client lacks the data or the rule.
+- **Evidence:** the client's code and tables, then recordings; a retail record, Jim's world database or bezgelor only where the client lacks the data or the rule.
 - **Rule:** a pure function: state and input in, new state and effects (actions to carry out) out. Every game and connection decision is a rule.
 - **Shell:** the process that carries out its rule's effects in order and turns all it sees into that rule's inputs; it decides nothing.
 - **Full check:** `./check`; its header lists the parts and when each runs.
@@ -13,7 +13,7 @@ A server for WildStar that the original client connects to and plays on. Gleam o
 ## Authority
 - The client and its data files are the only authority on what the server must do; every protocol or game-rule fact in code points to its evidence.
 - The client's tables set the scope; each run of the coverage measure is posted on its issue.
-- Never copy another WildStar server's code, text or structure; none of it is evidence. Two servers may be read for leads: Jim's earlier server, the-eldan-experiment, and bezgelor (github.com/jrimmer/bezgelor, in Elixir). Read them to find questions, client addresses, table joins and sources, and to compare designs. A fact either one points to is accepted only once the client's own code or data confirms it; bezgelor takes some opcodes from NexusForever. A design either one shows is chosen only on this project's own evidence. NexusForever is never read.
+- Never copy another server's code, text or structure. bezgelor (github.com/jrimmer/bezgelor, in Elixir) is this project's map. A step on a mechanic bezgelor has built starts from how bezgelor does it: its rules, cases, data joins, client addresses and tests. Each fact is confirmed in the client's code or data where the client has it. Where the client lacks the data or the rule, bezgelor's value counts like a retail record, marked with its source. A value bezgelor marks as a guess is taken only as this project's own marked guess. Its records worked out from the client's tables may be brought in all at once, after a check re-reads each cited row. Content that came to bezgelor from NexusForever is judged the same way. NexusForever's own repository is still not read directly. the-eldan-experiment may be read for leads; a fact it points to is accepted only once the client confirms it.
 - Retail records (Jabbithole, Dulfy, wikis) and Jim's world database (wildstar-knowledge world-data) count only for what the client lacks: data such as spawns, vendor stock and loot, and game rules such as crowd-control limits and how a forced move moves a unit. Each such value is marked with its source; where no source exists, the server picks one and marks it as a guess. The world database is data to read, never code or structure to copy.
 - Read a problem's rows and evidence before calling it a bug, a decision or a fix; a search that found nothing settles nothing.
 
