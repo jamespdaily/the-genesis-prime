@@ -20,7 +20,7 @@
 ////
 //// - **Order**: a step's outs go in the order the step made them, so `[Write f1, ToCharacter m,
 ////   Write f2]` is `Wrote([f1])`, `ToCharacter(m)`, `Wrote([f2])` and the character's reply to
-////   `m` is written after f1 and before f2 (`unit_host.carried` is the nested form).
+////   `m` is written after f1 and before f2.
 //// - **The first run of writes of a `Begin` is `Entered`**, never a `Wrote`: the link drops a
 ////   `Wrote` until it holds the unit, so the client would get no 0xAD (the link's `Entered` arm,
 ////   genesis_prime/game/link). The standing spells that follow in the same step are in the run.

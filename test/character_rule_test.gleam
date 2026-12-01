@@ -4180,7 +4180,7 @@ pub fn a_unit_failed_message_ends_the_character_as_end_for_does_test() -> Nil {
     )
   }
   // `end_for` writes no notice (`state.gleam`); a copy the unit cannot take tells the client
-  // reason 8 and the character's step is undone (`take.gleam` `copied`).
+  // reason 8 (`take.gleam` `copied`).
   let rows = [
     #("a refused innate choice or an invalid camp: no notice", None),
     #("a failed copy: reason 8", Some(disconnect_reason.LostUserServer)),

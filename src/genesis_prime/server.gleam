@@ -581,7 +581,7 @@ pub fn tell_the_run(
 /// How a connection's shell sends a request to another connection by address
 /// (`Tell` to a `Connection`) or to every connection of a zone channel (`Tell` to
 /// a `ZoneChannel`): a player's move (`TellMove`) goes through the
-/// registry as `SentByMove` to the viewer's `Unit` (`ForUnit`), and a chat tell
+/// registry as `SentByMove` to the viewer's `Unit`, and a chat tell
 /// between characters (`TellChat`) as `SentByChat`, by the
 /// same reach the services' sends take (`connection_reach`). Any other request is no
 /// tell to a connection: a rule that sends one has a bug, logged as an error, and nothing

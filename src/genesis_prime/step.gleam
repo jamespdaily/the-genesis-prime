@@ -450,12 +450,9 @@ pub type Address {
   /// One connection.
   Connection(connection: ConnectionId)
   /// One unit of a player in one run of a map, as the map issued it
-  /// (genesis_prime/world_map/unit_address): a group of the connections' registry
-  /// (genesis_prime/connection/registry) whose one member is the connection of the
-  /// player, which the map joins to it as the unit joins (`Register`) and removes as
-  /// the unit leaves (`Unregister`). A send or a tell to it reaches that connection
-  /// while the unit is in the map; once it left, or when it never joined, it reaches
-  /// no process. It also names the sender of a player's strike
+  /// (genesis_prime/world_map/unit_address): the unit's process, found by the unit registry.
+  /// A send or a tell to it reaches that process while it runs; once it ended, or when it
+  /// never started, it reaches no process. It also names the sender of a player's strike
   /// (`strike_tell.Tell.from`).
   Unit(address: UnitAddress)
   /// One creature, in one run of one map: its unit id there and its life, the

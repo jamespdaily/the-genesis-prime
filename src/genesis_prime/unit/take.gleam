@@ -24,7 +24,8 @@
 //// - **`Left`, `MapEnded` and `CharacterEnded` end the unit**: `Left` tells the character
 ////   `UnitEnded`, `MapEnded` gives the last report, `CharacterEnded` gives nothing.
 //// - **A copy the unit cannot take** ends the connection with the client told reason 8
-////   (`Out.End` with a notice); the host undoes the character's step as it ends.
+////   (`Out.End` with a notice); the character keeps the state the copy's step made, and the
+////   place and health saved are the unit's last report.
 //// - **A copy of the attached character that is not above the held revision** is a panic, as
 ////   the senders never make one (`connection/copy` `applied`); another character's is dropped
 ////   before its revision is read.
@@ -386,11 +387,9 @@ fn intended(
 ) -> #(unit_state.State, List(Out)) {
   case intent {
     intent_unit.Moving(movement:) -> {
-      // The procs follow the movement's outs, and the host panics on an out after an ask
-      // (`unit_host.carried`). No character step on a movement's `Moved`, `ZoneChanged` or
-      // `TerrainReady` asks: none makes a `RunCommand` (only `chat.take` does) and no objective
-      // rule asks on them; the one path to an ask, a quests copy's `Applied` that releases a
-      // held command, panicked in the host before the procs followed too.
+      // The procs follow the movement's outs. A movement's `Moved`, `ZoneChanged` or
+      // `TerrainReady` makes no character step that asks: none makes a `RunCommand` (only
+      // `chat.take` does) and no objective rule asks on them.
       let #(moved, outs) =
         connection_movement.take(entered: state, rules:, now:, movement:)
       let #(raised, procs) =

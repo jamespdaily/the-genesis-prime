@@ -3,7 +3,7 @@
 //// answer, another player's tell and a kill's credit. One row for each kind.
 ////
 //// ```
-//// ForUnit(address, sent) ─▶ the unit's address is the unit's own? ─ no ─▶ dropped
+//// StaySent(sent) at Unit(address) ─▶ the unit takes it by the kind of `sent`
 ////   SentByMap     ─▶ viewers.map_sent        ─▶ the picture, the viewers, the map's tells
 ////   SentByPeer    ─▶ viewers.viewer_takes    ─▶ a 0x262, 0x355 or the news of a shown unit
 ////   SentByMove    ─▶ viewers.move_sent       ─▶ a 0x638 for a shown unit
@@ -14,9 +14,9 @@
 ////   SentByKill    ─▶ ToCharacter(Event(Killed(credit)))
 //// ```
 ////
-//// - **A send names the unit it was sent to** (`ForUnit`), and the unit takes it only when that
-////   is its own address: one sent to an earlier unit of the connection, before a camp or the
-////   Holocrypt, reaches a client that holds none of that unit's units and is dropped.
+//// - **A send names the unit it was sent to**, and the unit takes it only when that is its
+////   own address. The unit registry delivers only to that unit, so the check holds as a guard;
+////   a send to an earlier unit of the connection finds no process and never gets here.
 //// - **A kill's credit is the character's**: the unit tells it the kill with the facts it reads
 ////   now, and the character decides the experience and the objectives it counts.
 

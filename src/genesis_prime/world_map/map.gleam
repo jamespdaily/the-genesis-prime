@@ -32,12 +32,15 @@
 ////                                          unit = the character at place as unit u,
 ////                                                 with the body visuals of its look and its loadout
 ////                                          player = (c1 as joiner, a1, unit, watch w1, sees, hidden)
-////                                          Register(Unit(a1), Connection(c1)) ─▶ c1 joins the group
-////                                          Watch(w1, Unit(a1))                 ─▶ monitors c1 there
+////                                          StartUnit(w1, a1, launch)           ─▶ the unit's process starts, joins Unit(a1),
+////                                                                               and the map watches it as w1
+////                                          UnitStarted(w1)                     ◀─ the unit runs: the join goes on
 ////   ◀─ Joined(0x262's record of unit, loadout, a1, run, the map's clock origin)
 ////                                ◀─ OwnEffect(Reply(caller, Joined(..)))
+////   ◀─ UnitFailedToStart(reason) when UnitNotStarted(w1, reason) comes instead:
+////                                    an error line, no player kept, nothing watched
 ////   ◀─ NotJoined(reason)         when the class and faction have no Novice set:
-////                                    no unit id is given, no player kept, nothing registered or watched
+////                                    no unit id is given, no player kept, no unit started
 ////                                          for each player a2 in sight, in the same step:
 ////   ◀─ Noticed(SeenBy(a2, a2's unit id, g(a2 sees a1)))                 ─▶ Send(Unit(a1), ..)
 ////                                          Noticed(SeenBy(a1, a1's unit id, g(a1 sees a2))) ─▶ Send(Unit(a2), ..)
@@ -50,8 +53,8 @@
 //// connection c1                      map                                      shell
 ////   Leave(a1)                  ─▶ Asked ─▶ player of a1 removed with its unit
 ////                                          its watch w1 forgotten
-////                                          Unregister(Unit(a1))                ─▶ the group is empty
-////                                          Unwatch(w1)                         ─▶ drops the watch on c1
+////                                          Send(Unit(a1), Left)                ─▶ the unit takes its leave and ends
+////                                          Unwatch(w1)                         ─▶ drops the watch on the unit
 ////                                          to each player a2 who saw a1:
 ////                                          UnseenBy(a1, g(a1 sees a2))         ─▶ Send(Unit(a2), ..)
 ////   ◀─ Left                    ◀─ OwnEffect(Reply(caller, Left))
@@ -123,7 +126,7 @@
 ////
 //// - A local chat line is relayed as a broadcast is: to the units of the viewers whose
 ////   relation relays, so a line that reaches a viewer after it camped and entered again
-////   is dropped by the address fence of its connection.
+////   finds no unit at the earlier address in the unit registry and is dropped.
 ////
 //// The map's start, from the map's side, and the creatures a player's sight starts
 //// and stops. A spawn that no player sees has no process and no state, only its unit
@@ -395,13 +398,13 @@
 ////   one ended.
 //// - **The unit address** (genesis_prime/world_map/unit_address) names a player's unit in every
 ////   message about it: the map issues one for each join from a counter that never goes back,
-////   keeps `players` and every relation by it, and `Joined` carries it. The joiner is the
-////   one connection (`Player.joiner`) the map registers under `Unit(address)` and watches
-////   there; a send to the address reaches that connection while the unit is in the map, and
-////   no process once it left (the registry's group is empty) or ended.
-//// - **The host's fence.** A connection takes a message sent to one of its addresses only while
-////   it is its player's own (genesis_prime/game/connection `unit_sent`): one sent to an
-////   earlier unit of the same connection, before a camp or the Holocrypt, is dropped there.
+////   keeps `players` and every relation by it, and `Joined` carries it. The map starts the
+////   unit's process (`StartUnit`) and watches it; the unit joins the unit registry
+////   (genesis_prime/unit/registry) under the address, so a send to the address reaches that
+////   unit while it runs, and no process once it ended.
+//// - **The unit registry is the fence.** A send to an address of an earlier unit of the same
+////   connection, before a camp or the Holocrypt, finds no process in the unit registry and is
+////   dropped there.
 //// - **A message from or for an address that is not a unit of this run** is dropped (the
 ////   failure table below): `in_run` finds a unit only while it is in the map.
 //// - **Unit ids** start at 1 and are never given to two units at once, whoever
@@ -634,8 +637,8 @@
 //// | a creature takes `Unseen` of a joiner's earlier address after `Seen` of its later one | the later viewer stays: viewers are keyed by address (`a_creature_names_a_viewer_by_its_address_and_an_unseen_of_an_earlier_address_keeps_the_later_viewer_test`) |
 //// | a creature is told `Seen` of a joiner's new address while it charges a telegraph at the first | the row bound to the first address is gone and the new unit, never its target, is struck by nothing: the client drops a telegraph when its unit is gone (`0x14054b1b0.unit_gone`) and the 0xAD of the new join removes every unit (`a_telegraph_whose_target_left_and_joined_again_during_the_charge_strikes_nobody_test`) |
 //// | a creature picks among players that tie (the first target, a tie of threat) | the lowest connection of the joiners, as it did when it named connections: a server's choice, the client holds no rule (`a_creature_that_ranks_players_ties_by_their_connection_and_not_by_the_order_they_joined_test`) |
-//// | two runs of a map both issue the connection the number 1 | the run is part of the address, so the host's fence compares unequal addresses and drops the first run's notice (`the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test`) |
-//// | a creature relays to an address of the run | the map sends it to `Unit(a)`, which the host takes while a is its player's own (`a_creature_relay_is_sent_to_the_unit_address_it_names_test`) |
+//// | two runs of a map both issue the connection the number 1 | the run is part of the address, so the unit registry finds no process at the first run's address and drops its notice (`the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test`) |
+//// | a creature relays to an address of the run | the map sends it to `Unit(a)`, which the unit registry delivers to the unit while it runs (`a_creature_relay_is_sent_to_the_unit_address_it_names_test`) |
 //// | a join is answered with an address | the next of the run, never one a join of the run had, a restarted run's apart (`a_map_run_never_issues_one_address_twice_over_any_sequence_of_joins_leaves_and_ends_test`, `a_restarted_run_that_reuses_a_wire_unit_id_names_another_address_test`, `a_join_issues_the_next_address_and_sends_the_notices_to_each_units_address_test`) |
 //// | a `TargetMoved`, `ModifierStarts` or `CastViewSet` is from an address that is not a unit of this run | dropped (`SourceRefused`), with no line: a start or a view told after its connection's leave holds nothing on the creature (`a_start_told_after_its_casters_leave_holds_nothing_on_the_creature_test`) |
 //// | a `Strike` or a `StrikeAnswered` is from a sender that left | delivered: the damage applies and the answer closes its round (`a_strike_or_an_answer_of_an_address_that_ended_still_lands_and_a_move_or_a_holding_is_taken_only_from_a_unit_of_the_run_test`) |
@@ -730,7 +733,7 @@
 //// | a `LifeChanged(True)` reaches the map before the player's first `Ready` (Wake Here before the first 0xF2) | the player is only marked alive; its `Ready` decides its rings (`a_player_that_wakes_before_its_ready_is_only_marked_and_ready_sends_approached_to_each_ring_test`) |
 //// | a dead player's connection ends or camps | its creatures are told `Unseen`; the next entry's `Join` names `alive` False from its saved health 0 (`a_ready_player_in_a_ring_that_leaves_or_whose_connection_ends_alive_or_dead_sends_its_creature_unseen_and_caster_gone_and_no_withdrew_test`, `an_entry_at_a_saved_health_of_0_joins_its_map_dead_and_any_other_entry_and_the_holocrypts_join_alive_test`, `a_player_dead_at_camp_enters_again_dead_at_the_body_and_a_character_never_saved_enters_alive_and_full_test`) |
 //// | the Holocrypt's `Leave`, then its `Join` | `alive` True; the old map sent no `LifeChanged(True)`, so no ring creature aggroes the player for one step before the leave (`the_holocrypt_comes_back_as_wake_here_then_leaves_the_map_and_joins_at_the_start_of_the_race_and_faction_in_its_world_test`) |
-//// | an `ObjectsSeen` or `ObjectsUnseen` reaches a later unit of its connection | dropped by the host's address fence (`the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test`) |
+//// | an `ObjectsSeen` or `ObjectsUnseen` reaches a later unit of its connection | dropped by the unit registry, which finds no process at the earlier address (`the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test`) |
 //// | the map crashes and restarts | the player's connection's watch of the map ends: it saves the place, writes 0x036A reason 8 (LostUserServer) and ends, so no rejoin happens and the hidden set dies with the connection (`the_end_of_the_players_map_saves_the_place_then_writes_0x036a_reason_8_and_ends_the_connection_test`); the next play's `Join` carries the set worked out from the store |
 //// | the connection ends | the existing path: the map removes the player and sends `UnseenBy`, `PlayerUnseen` and `Gone` (`a_players_connection_ending_removes_the_player_so_its_next_join_is_a_new_unit_test`, `a_connection_ending_tells_each_player_who_saw_it_unwatched_and_gone_once_test`, `the_news_a_connection_sent_before_it_ended_is_relayed_before_its_removal_test`) |
 //// | a `VisibilityChanged` reaches a map the player has left, or from a connection never in it | dropped, like `Moved`, with an error line (`a_late_or_unchanged_visibility_changed_gives_no_effect_test`) |
@@ -1969,8 +1972,7 @@ fn expired(
 
 /// The unit of a join is running and watched under `watch`: the player enters the map
 /// (`joined_with`), and the step ends with the answer `Joined`, then the pairs' sends and the
-/// objects' and spawns' sends, in the order a join makes them today, with no `Register` and no
-/// `Watch` of the connection (the unit's watch is open already).
+/// objects' and spawns' sends (the unit's watch is open already).
 fn unit_started(
   state state: State,
   watch watch: WatchId,
@@ -3577,8 +3579,8 @@ fn left(
 
 /// A join: the player's unit is built with the next unit id, the body of the character's look
 /// and the worn visuals of its Novice set (genesis_prime/shared/loadout), kept under the next
-/// address of the run. The joiner's connection is registered for that address (`Register`),
-/// watched there and answered `Joined`; the joiner is then sent a `SeenBy` for each player in
+/// address of the run. The unit's process is started for that address (`StartUnit`) and watched;
+/// the joiner is answered `Joined` when it runs, then sent a `SeenBy` for each player in
 /// sight, and each of them a `SeenBy` of the joiner. A joiner that has a unit in the map
 /// already (found by `joiner`) has it removed as a `Leave` removes it, then joins as a new
 /// unit: a connection joins again only after its `Left`, so this is a join it never sends.
@@ -3632,9 +3634,9 @@ fn effects_after(
   }
 }
 
-/// A join of a joiner that has no unit in the map: the unit is built, kept and answered,
-/// the connection registered and watched, and each pair with a player in sight made:
-/// `SeenBy` both ways.
+/// A join of a joiner that has no unit in the map: the unit is built and kept, its process
+/// started and watched, and the join answered and each pair with a player in sight made
+/// (`SeenBy` both ways) when it runs (`unit_started`).
 fn joined_new(
   state state: State,
   caller caller: CallerId,

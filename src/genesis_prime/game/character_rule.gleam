@@ -225,8 +225,8 @@ pub type Out {
   /// The pull numbered `request` was answered or superseded: its deadline is cancelled.
   CancelsReportDeadline(request: Int)
   /// The unit failed (`UnitFailed`): the connection ends as `end_for` does when `notice` is none
-  /// and, with a notice, tells the client it first, with the character's step undone as a copy
-  /// the unit cannot take is. It ends the step.
+  /// and, with a notice, tells the client it first. The character keeps the state it had; the
+  /// place and health saved are the unit's last report. It ends the step.
   Fails(text: String, notice: Option(DisconnectReason))
   /// The connection ends with this error line and nothing written to the client: a message its
   /// own code never sends, or the server's own state broken. The player's place is saved as in

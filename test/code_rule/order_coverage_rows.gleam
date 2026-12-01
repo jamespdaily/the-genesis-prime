@@ -98,8 +98,8 @@ fn stay_sent() -> List(Row) {
       module: connection,
       type_name: "StaySent",
       variants: ["SentByKill"],
-      cover: Owner(
-        "world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test",
+      cover: Independent(
+        "the unit registry finds a process by the address alone and never reads the kind of send, so a send to an earlier address meets no unit whatever its kind (the lookup is checked in world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test)",
       ),
     ),
     Row(
@@ -114,16 +114,16 @@ fn stay_sent() -> List(Row) {
       module: connection,
       type_name: "StaySent",
       variants: ["SentByPeer", "SentByMove"],
-      cover: Owner(
-        "world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test",
+      cover: Independent(
+        "the unit registry finds a process by the address alone and never reads the kind of send, so a send to an earlier address meets no unit whatever its kind (the lookup is checked in world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test)",
       ),
     ),
     Row(
       module: connection,
       type_name: "StaySent",
       variants: ["SentByMap"],
-      cover: Owner(
-        "world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test",
+      cover: Independent(
+        "the unit registry finds a process by the address alone and never reads the kind of send, so a send to an earlier address meets no unit whatever its kind (the lookup is checked in world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test)",
       ),
     ),
     Row(

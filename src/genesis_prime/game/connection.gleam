@@ -838,8 +838,8 @@ fn claim_wait_over(
 /// The end of a watch the rule opened. Sessions' (`sessions_watch`): the link waits on the
 /// claim timer, then claims the account again from where it is, in character select or in
 /// the world, with the character paused. The player's chat service's: the chat's own. The
-/// player's map (`map_watch`): the player is gone from the world, so the client is told the
-/// server failed (0x036A reason 8) and the connection ends. A watch this rule did not open,
+/// player's unit (`unit_watch_ended`): the unit stopped with no last message, so the client is
+/// told the server failed (0x036A reason 8) and the connection ends. A watch this rule did not open,
 /// or one that ends where the connection holds none, is a bug.
 fn watch_ended(
   session session: Session,

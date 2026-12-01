@@ -216,8 +216,8 @@ pub fn a_change_the_cast_rule_tells_a_player_is_sent_to_the_map_for_that_players
     let #(reason, effect, expected) = row
     assert carried(unit: entered(), effects: [effect]) == expected as reason
   })
-  // The player leaves the world holding a change it told: its end is carried out first,
-  // before the leave's cancelling of the stay's timers, and for the ally's own stay.
+  // The player leaves the world holding a change it told: the unit tells the ally its end, for
+  // the ally's own stay.
   let held =
     cast_state.HeldOnPlayer(
       source: source(),

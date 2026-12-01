@@ -129,10 +129,11 @@
 ////   entered: a warning, and the rule hands back to character select, which
 ////   sends 0x0162 Failed and the list again, as before world entry
 ////   (opcode.0x162.after_create).
-//// - **A join the map refuses** (`map_message.NotJoined`: the character's class and
-////   faction have no Novice set) is not
-////   entered: a warning, and the rule hands back to character select as for a
-////   character with no saved place.
+//// - **A class and faction with no Novice set** (`NoNoviceSet`) cannot start a unit: the
+////   connection ends at the load with the client told reason 8 (`describe_fault`). The table
+////   load refuses such tables (`loadout.of`), so no player reaches it.
+//// - **A join the map refuses** (`map_message.NotJoined`) is not entered: a warning, and the
+////   rule hands back to character select as for a character with no saved place.
 //// - **An answer that is none of the ask out** (the map's while the store is
 ////   asked, or the reverse, or the map's `Left`, which answers a leave)
 ////   is `Error(Nil)`, as character select gives, and the
