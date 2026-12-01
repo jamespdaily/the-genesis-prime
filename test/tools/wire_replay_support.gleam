@@ -450,16 +450,22 @@ pub fn recorded_sessions() -> List(String) {
   |> list.filter(fn(path) { simplifile.is_directory(path) == Ok(True) })
 }
 
+/// The header of the session's connection of the rule `rule`.
+fn recorded_header(session: Session, rule: String) -> wire_recording.Header {
+  let assert Ok(connection) =
+    list.find(session.connections, fn(connection) {
+      connection.recording.header.rule == rule
+    })
+    as { "the session holds a connection of " <> rule }
+  connection.recording.header
+}
+
 /// The realm the session's auth connection recorded in its header: the server
 /// settings that show in the bytes the auth server wrote are the recording's, so
 /// no machine's address lives in this repository.
 fn recorded_auth_realm(session: Session) -> auth_connection.Realm {
-  let assert Ok(connection) =
-    list.find(session.connections, fn(connection) {
-      connection.recording.header.rule == auth_connection.rule_name
-    })
-    as "the session holds an auth connection"
-  let assert Some(realm) = connection.recording.header.realm
+  let assert Some(realm) =
+    recorded_header(session, auth_connection.rule_name).realm
     as "the auth connection's header records the realm it hands the client to"
   recorded_realm.from_header(realm)
 }
@@ -469,12 +475,7 @@ fn recorded_auth_realm(session: Session) -> auth_connection.Realm {
 /// recording's, so a replay of a session recorded with 14 slots writes the
 /// entitlement count the live server did.
 fn recorded_character_slots(session: Session) -> Int {
-  let assert Ok(connection) =
-    list.find(session.connections, fn(connection) {
-      connection.recording.header.rule == game_connection.rule_name
-    })
-    as "the session holds a game connection"
-  connection.recording.header.character_slots
+  recorded_header(session, game_connection.rule_name).character_slots
 }
 
 /// What the committed session was recorded under, which the replay's tree is

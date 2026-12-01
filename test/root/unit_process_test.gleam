@@ -95,7 +95,7 @@ fn launch() -> UnitLaunch {
   )
 }
 
-fn state() -> unit_process.State {
+fn unit_process_settings() -> unit_process.Settings {
   let assert Ok(settings) =
     unit_process.settings(
       launch: launch(),
@@ -103,7 +103,11 @@ fn state() -> unit_process.State {
       entry_deadline_ms: 10_000,
     )
     as "the tables hold the level's rows"
-  unit_process.new(settings)
+  settings
+}
+
+fn state() -> unit_process.State {
+  unit_process.new(unit_process_settings())
 }
 
 fn taken(
@@ -1610,17 +1614,6 @@ pub fn the_units_shell_name_is_a_fixed_string_declared_beside_its_rule_test() ->
     }
   })
     as "the unit's line in its connection's file names the shell by the constant"
-}
-
-fn unit_process_settings() -> unit_process.Settings {
-  let assert Ok(settings) =
-    unit_process.settings(
-      launch: launch(),
-      rules: unit_take_support.the_rules(),
-      entry_deadline_ms: 10_000,
-    )
-    as "the tables hold the level's rows"
-  settings
 }
 
 pub fn every_kind_of_mail_a_map_sends_a_unit_unstamped_writes_one_line_test() -> Nil {

@@ -151,19 +151,27 @@ fn changed(path: String, change: fn(List(Line)) -> List(Line)) -> Nil {
   Nil
 }
 
-/// The recording at `path` with the seed of its header replaced by `seed`.
-fn reseeded(path: String, seed: Seed) -> Nil {
+/// The recording at `path` with its header changed by `change`.
+fn with_header(
+  path: String,
+  change: fn(wire_recording.Header) -> wire_recording.Header,
+) -> Nil {
   let assert Ok(text) = simplifile.read(path) as "the recording reads"
   let assert Ok(Recording(header:, lines:, closing: Some(closing))) =
     wire_recording.read(text)
     as "the recording is whole"
   let rewritten =
-    wire_recording.encode_header(Header(..header, seed:))
+    wire_recording.encode_header(change(header))
     <> string.concat(list.map(lines, wire_recording.encode_line))
     <> wire_recording.encode_closing(closing)
   let assert Ok(Nil) = simplifile.write(path, rewritten)
-    as "the reseeded recording was written"
+    as "the changed recording was written"
   Nil
+}
+
+/// The recording at `path` with the seed of its header replaced by `seed`.
+fn reseeded(path: String, seed: Seed) -> Nil {
+  with_header(path, fn(header) { Header(..header, seed:) })
 }
 
 /// The game connection's seed is the root of every draw its rule makes. The
@@ -508,21 +516,6 @@ pub fn an_account_that_saves_and_logs_in_again_replays_from_the_one_fixture_test
     as "replayed from the one fixture, the later login reads the character the earlier connection saved"
 }
 
-/// The recording at `path` with the character slots of its header replaced by `character_slots`.
-fn with_character_slots(path: String, character_slots: Int) -> Nil {
-  let assert Ok(text) = simplifile.read(path) as "the recording reads"
-  let assert Ok(Recording(header:, lines:, closing: Some(closing))) =
-    wire_recording.read(text)
-    as "the recording is whole"
-  let rewritten =
-    wire_recording.encode_header(Header(..header, character_slots:))
-    <> string.concat(list.map(lines, wire_recording.encode_line))
-    <> wire_recording.encode_closing(closing)
-  let assert Ok(Nil) = simplifile.write(path, rewritten)
-    as "the recording was written"
-  Nil
-}
-
 pub fn a_recorded_header_with_other_character_slots_changes_the_0x0968_bytes_the_replay_writes_test() -> Nil {
   use <- owned_test.run(120_000)
   use <- unitest.guard(client_tables.present())
@@ -537,7 +530,7 @@ pub fn a_recorded_header_with_other_character_slots_changes_the_0x0968_bytes_the
   // The session was recorded with the default 2 slots, so its account entitlements (0x0968)
   // carry a count of 0 (slots less the client's base of 2). With 14 in the header the replay's
   // server writes 12 there: opcode 0x0968, `link/character_select.gleam`.
-  with_character_slots(game, 14)
+  with_header(game, fn(header) { Header(..header, character_slots: 14) })
   let #(result, _logged) = support.replay_tree(folder: copy)
   let assert Error(Differs(connection:, ..)) = result
     as "the replay reads the slots from the header, so the entitlement count differs"
