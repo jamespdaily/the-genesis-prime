@@ -1,5 +1,5 @@
 //// The creatures an objective counts a use or a cast at, and the objectives whose unit may
-//// count again (`genesis_prime/game/objective_units`). Expected values come from these
+//// count again (`genesis_prime/character/quest/objective_units`). Expected values come from these
 //// places.
 //// - `0x140550c50`: the client counts a unit for type 12 by the Creature2 id in the data,
 ////   for type 23 by the TargetGroup in the data, and, for any type, by the objective's
@@ -29,10 +29,12 @@
 ////     objectives that count no use of a unit.
 
 import character_tables
-import genesis_prime/game/objective_units.{Listed, NoUnitEvent, Unlisted}
-import genesis_prime/shared/quest_row
+import genesis_prime/character/quest/objective_units.{
+  Listed, NoUnitEvent, Unlisted,
+}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/quest/quest_row
 import genesis_prime/table/id.{Creature2Id}
-import genesis_prime/table/loader/store as table_store
 import gleam/dict
 import gleam/list
 import gleam/set

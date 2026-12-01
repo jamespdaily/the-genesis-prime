@@ -1,4 +1,4 @@
-//// The character's intents (`genesis_prime/game/intent/character`): the body of
+//// The character's intents (`genesis_prime/character/intent/character`): the body of
 //// each message the character takes decodes to its intent, and the same body cut
 //// one byte short is refused under that message's own id. Expected values come
 //// from these places.
@@ -9,20 +9,20 @@
 //// - The reader of the client stops with 0x80070026 when a body ends inside a
 ////   field (`character_message_vector_test`), so a body cut short is refused,
 ////   except where the body is empty (a row says so).
-//// - The routing table (`genesis_prime/game/routing`) is the second source of
+//// - The routing table (`genesis_prime/link/routing`) is the second source of
 ////   the rows: the character's ids in it are exactly the rows here.
 
-import genesis_prime/game/chat
-import genesis_prime/game/intent
-import genesis_prime/game/intent/character
-import genesis_prime/game/interaction
-import genesis_prime/game/inventory
-import genesis_prime/game/quest
-import genesis_prime/game/routing.{InsideWorldMessage}
-import genesis_prime/game/vendor_sale
+import genesis_prime/character/chat/chat
+import genesis_prime/character/intent/character
+import genesis_prime/character/interaction
+import genesis_prime/character/item/inventory
+import genesis_prime/character/quest/quest
+import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/connection/intent
+import genesis_prime/data/message/bit_stream
+import genesis_prime/link/routing.{InsideWorldMessage}
 import genesis_prime/message/action_set_save.{ActionSetSave}
 import genesis_prime/message/action_set_tier_change.{ActionSetTierChange}
-import genesis_prime/message/bit_stream
 import genesis_prime/message/dialog_responses_shown.{DialogResponsesShown}
 import genesis_prime/message/interaction_request.{InteractionRequest}
 import genesis_prime/message/item_delete.{ItemDelete}

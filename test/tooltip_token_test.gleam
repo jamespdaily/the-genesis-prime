@@ -16,12 +16,12 @@
 
 import coverage_support
 import genesis_prime/table/spell4
-import tools/tooltip_token.{Found, Token}
 import gleam/list
 import gleam/string
 import owned_test
 import planted_table.{Integer}
 import spell_tables
+import tools/tooltip_token.{Found, Token}
 
 const header = "text_id\tkind\tid\tfield"
 

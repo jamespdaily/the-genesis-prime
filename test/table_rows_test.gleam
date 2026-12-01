@@ -25,15 +25,14 @@
 ////   readers of the client's tables.
 
 import client_tables
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/loader/tbl_file.{
+  type Column, type Schema, Column, Schema,
+}
 import genesis_prime/table/account_item
 import genesis_prime/table/emotes
 import genesis_prime/table/item_slot
-import genesis_prime/table/loader/store
-import genesis_prime/table/loader/tbl_file.{
-  type Column, type Schema, Column, Schema,
-}
 import genesis_prime/table/path_level
-import tools/table_rows
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
 import gleam/int
@@ -41,6 +40,7 @@ import gleam/list
 import gleam/string
 import owned_test
 import planted_table.{Boolean, Float, Integer, Text}
+import tools/table_rows
 import unitest
 
 const planted_schema =

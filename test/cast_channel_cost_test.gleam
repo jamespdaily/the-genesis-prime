@@ -1,4 +1,4 @@
-//// What a pressed Channeled spell pays and how it ends (`genesis_prime/game/cast`,
+//// What a pressed Channeled spell pays and how it ends (`genesis_prime/unit/cast/cast`,
 //// `cast_cost.pulse_costs`): its cost is paid at every go, and the channel ends, as a
 //// cancel ends it, at the first go whose cost the caster cannot pay. Each test is one rule
 //// and its rows are the cases, run through one check. Expected values come from these
@@ -24,15 +24,15 @@
 
 import cast_support as support
 import channel_support.{type Run, type Scene, type Step}
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/message/cast_result
-import genesis_prime/shared/class_resource.{type Payment, Payment}
-import genesis_prime/shared/cooldown
-import genesis_prime/shared/prerequisite.{type Prerequisite}
-import genesis_prime/shared/spell_plan.{type Spell, Spell}
-import genesis_prime/step.{type TimerId}
+import genesis_prime/platform/step/step.{type TimerId}
+import genesis_prime/shared/combat/cooldown
+import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/spell/class_resource.{type Payment, Payment}
+import genesis_prime/shared/spell/spell_plan.{type Spell, Spell}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import gleam/dict
 import gleam/float
 import gleam/int

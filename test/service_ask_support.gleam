@@ -9,9 +9,9 @@ import asking_service_rule.{
 }
 import driven_time
 import gate_rule
-import genesis_prime/service.{type Call, type Sent}
-import genesis_prime/service/shell as service_shell
-import genesis_prime/step.{
+import genesis_prime/platform/service/service.{type Call, type Sent}
+import genesis_prime/platform/service/shell as service_shell
+import genesis_prime/platform/step/step.{
   type Address, type Event, type ServiceEffect, type ServiceEvent, type Step,
   Rule,
 }

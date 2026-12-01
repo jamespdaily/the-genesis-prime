@@ -1,8 +1,8 @@
-//// The unit's intents (`genesis_prime/game/intent/unit`): the body of each
+//// The unit's intents (`genesis_prime/unit/intent/unit`): the body of each
 //// message the unit takes decodes to its intent, and the same body cut one byte
 //// short is refused under that message's own id. Expected values come from these
 //// places.
-//// - The intent of each row is the one the routing table (`genesis_prime/game/routing`)
+//// - The intent of each row is the one the routing table (`genesis_prime/link/routing`)
 ////   gives the message's feature: the table's ids of the unit are exactly the
 ////   rows here, and the table's feature names the kind of message.
 //// - Each body is the generated encoder's of the row's record, whose layouts
@@ -13,9 +13,8 @@
 ////   field (`character_message_vector_test`), so a body cut short is refused,
 ////   except where the body is empty (a row says so).
 
-import genesis_prime/game/intent
-import genesis_prime/game/intent/unit
-import genesis_prime/game/routing.{InsideWorldMessage}
+import genesis_prime/connection/intent
+import genesis_prime/link/routing.{InsideWorldMessage}
 import genesis_prime/message/ability_hold.{AbilityHold}
 import genesis_prime/message/camp_finished.{CampFinished}
 import genesis_prime/message/camp_request.{CampRequest}
@@ -44,6 +43,7 @@ import genesis_prime/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/unit/intent/unit
 import gleam/int
 import gleam/list
 import gleam/result

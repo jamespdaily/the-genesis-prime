@@ -1,0 +1,6488 @@
+//// A player's casts, a feature of the game connection's rule
+//// (genesis_prime/connection/connection) as movement and chat are: the press of an
+//// ability on the action bar, the answers the client expects, the cast bar and
+//// cooldowns it keeps, the cast's go and finish, the child casts a Proxy effect
+//// starts, the thresholds of a RapidTap or ChargeRelease ability, and the cast's
+//// end when the client cancels it. The caster's connection owns its casts, sends
+//// every message about them; viewers' connections write the same news for a cast they know.
+////
+//// ```
+//// client         connection (this rule)                         viewers' connections
+//// 0x9a press ──▶ bag index ─▶ the ability's tree (genesis_prime/shared/spell/spell_plan)
+////                an open threshold of the ability ─▶ the stage its index names
+////                a refusal of the client's own checks ──▶ 0x7fc {client id, Spell4 id, result}
+////                the spell's cast conditions last (CasterCast 151, TargetCast 281)
+////                accepted: id k = mint(unit, n); the gcd starts
+//// ◀── 0x7fd {client id, k, caster}                  (the caster's cast starts in its client)
+////                Broadcast(CastStarted) ─▶ the map ─▶ 0x7ff, when its client shows the caster
+//// ◀── 0x816 {ability, ability, 0, k}   a RapidTap or ChargeRelease press opens its threshold
+//// ◀── 0x817 {ability, index}           the next tap's stage, or the next charge level (a timer)
+////                cast time 0: the go at once; else StartTimer(go)
+//// ◀── 0x7f4 {k, phase 0, no target}  ◀── Broadcast(CastWent) ─▶ 0x7f4, for a cast it wrote
+////                the spell's own cooldown and its groups start at the go its method names
+////                each Proxy of the phase: StartTimer(delay), or at once for delay 0
+////                a child: id k2 = mint, root = the pressed spell, parent = the proxying spell
+//// ◀── 0x7ff {k2, ..}        Broadcast(CastStarted) ───▶ 0x7ff
+//// ◀── 0x7f4, 0x7fe          its go and finish, as the pressed cast's
+//// ◀── 0x7fe {k}             Broadcast(CastFinished) ──────▶ 0x7fe, for a cast it wrote
+//// ◀── 0x814 {ability, bit}  the last tap or the release closes the threshold
+//// 0x801 {k, 6, 1} ─────────▶ the cast ends: its timers cancelled, 0x7fe to all
+//// each input in the world ─▶ `persisted`: a lasting cast whose persistence stopped holding
+////                ends ─▶ 0x7f9 {k, 282 or 283}, then 0x7fe {k}; Broadcast(CastFinished)
+//// each input ─▶ `settled`: the stealth change (0x8f5), then held procs cast ─▶ 0x7ff, no 0x7fd
+//// 0x4db held 1 ─▶ the same press again while held (StartTimer(repeat))
+//// 0x4db held 0 ─▶ the repeat ends; a charge fires its stage
+//// ```
+////
+//// - The go is 0x7f4, no target; the phase its index or the pulse's (`opcode.0x7f4.phase`).
+//// - A child's root is the pressed spell, its parent the Proxy's (`opcode.0x7ff.root_parent`).
+//// - The cancel is 0x801: the cast ends, its timers cancelled, 0x7fe to all (`opcode.0x801`).
+//// - A cast's news goes to the map once as `Broadcast`; a viewer writes a cast it knows.
+
+import genesis_prime/data/gap
+import genesis_prime/data/world/spawn_id.{type SpawnId}
+import genesis_prime/message/ability_hold
+import genesis_prime/message/cancel_cast.{type CancelCast, CancelCast}
+import genesis_prime/message/cast_ability
+import genesis_prime/message/cast_activate
+import genesis_prime/message/cast_objective_ability
+import genesis_prime/message/cast_result
+import genesis_prime/message/client_activate_unit
+import genesis_prime/message/client_side_interaction_result
+import genesis_prime/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/message/interaction_result
+import genesis_prime/message/item_place.{type ItemPlace}
+import genesis_prime/message/item_use as item_use_message
+import genesis_prime/platform/step/step.{
+  type Now, type TimerId, LogDebug, LogInfo, LogWarning,
+}
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/cooldown
+import genesis_prime/shared/combat/proc_event
+import genesis_prime/shared/quest/objective_advance
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/class_resource.{type Payment}
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_effect
+import genesis_prime/shared/spell/spell_plan.{type Plans, type Proxy, type Spell}
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/table/id.{type Item2Id, type Spell4Id, Spell4EffectsId}
+import genesis_prime/unit/cast/control as cast_control
+import genesis_prime/unit/cast/cost as cast_cost
+import genesis_prime/unit/cast/frame as cast_frame
+import genesis_prime/unit/cast/gate as cast_gate
+import genesis_prime/unit/cast/heal as cast_heal
+import genesis_prime/unit/cast/persist as cast_persist
+import genesis_prime/unit/cast/press as cast_press
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/cast/state.{
+  type Activating, type ActivationStart, type AdvanceWith, type Aimed,
+  type AimedPress, type Applied, type Caster, type Effect, type Fact,
+  type HeldProc, type Holder, type Interaction, type ItemAtPlace, type ItemPress,
+  type Lingering, type Listed, type Live, type Paid, type PressRefusal,
+  type PressTarget, type PressedFrom, type ProcHold, type ProxyTickAsked,
+  type Reached, type Refusal, type Resolution, type Restricting, type Role,
+  type Standing, type StandingKey, type State, type Struck, type TargetVerdict,
+  type TickAsked, type Used, type UsedUnit, Accept, Activated, Activating,
+  Activation, ActivationStart, Aimed, AimedPress, AnswerSucceeded,
+  AwaitingAnswer, Base, Broadcast, CannotTell, CastClears, CasterChangeEnds,
+  CasterChangeStarts, ChargeLevel, Child, CooldownEnds, CooldownKept,
+  CooldownModifierEnds, CooldownModifierStarts, Deflected, Described, Finish,
+  ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing, Held, HeldProc, Hit,
+  Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace, ItemPress, Lingering,
+  Listed, Live, Log, ModifierEnd, ModifierStart, NoClientCastId, NoInteraction,
+  NoInteractionWaits, NoItemSpell, NodesEnd, NotBuilt, NotSentByClient, OnCaster,
+  OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused,
+  PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, Reached,
+  Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut,
+  ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld, Started,
+  StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
+  TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
+  UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
+  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
+  UnreadShortcutPick, UsedUnit, WindowEnd, WithCast, WithNothing, WithUse,
+  WrongAnswerSpell,
+} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/spell/item_use
+import genesis_prime/unit/spell/proc
+import genesis_prime/unit/spell/shortcut_spell
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/order
+import gleam/result
+import gleam/set.{type Set}
+
+/// The caster's 0x9a, 0x4DB, 0x801 or 0x805, decided: the new state and what
+/// the connection must do, or the refusal that ends the connection. `now` is the
+/// time of the input; the plans give each ability's tree, and `target_of` says what the
+/// unit a press names is to the caster's connection (its picture), which the spell's
+/// targeting kind judges (genesis_prime/unit/cast/press `at_a_unit`).
+pub fn take(
+  cast cast: State,
+  asked asked: intent_unit.Cast,
+  caster caster: Caster,
+  plans plans: Plans,
+  target_of target_of: fn(Int) -> activate.Target,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let now_ms = now.monotonic_ms
+  case asked {
+    intent_unit.Pressed(press:) ->
+      pressed(cast:, press:, caster:, plans:, target_of:, now:)
+    intent_unit.KeyHeld(hold:) ->
+      key_held(cast:, change: hold, caster:, plans:, target_of:, now:)
+    intent_unit.Cancelled(cancel:) ->
+      cancelled(cast:, cancel:, caster:, now:)
+      |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })
+    intent_unit.Answered(answer:) ->
+      answered(cast:, answer:, caster:, now_ms:)
+      |> result.map(fn(taken) { released(taken:, caster:, now_ms:) })
+  }
+  |> result.map(fn(taken) { continued(taken:, caster:, now_ms:) })
+  |> result.map(fn(taken) {
+    settled(cast:, fired: False, own: [], step: fn() { taken })
+  })
+}
+
+/// The caster's 0x97, the right-click of a unit, decided: the client's cast
+/// of the unit's activate spell (`opcode.0x97`). `target_of` says what the unit the
+/// message names is to the caster's connection (its picture), and `caster_radius` is the
+/// hit radius of the caster's own body, which the range check takes beside the target's.
+/// The spell is the creature's pick (genesis_prime/shared/spell/activate `pick`); a cast that
+/// cannot start is refused with the result the client names, and one that can runs as any
+/// cast does, for the activate cast time (`cast_press.activation_spell`), and its last go raises `Activated`.
+pub fn activate(
+  cast cast: State,
+  press press: cast_activate.CastActivate,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  target_of target_of: fn(Int) -> activate.Target,
+  caster_radius caster_radius: Float,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let now_ms = now.monotonic_ms
+  activation_pressed(
+    cast:,
+    press:,
+    caster:,
+    activations:,
+    target_of:,
+    caster_radius:,
+    now_ms:,
+  )
+  |> result.map(fn(taken) { continued(taken:, caster:, now_ms:) })
+  |> result.map(fn(taken) {
+    settled(cast:, fired: False, own: [], step: fn() { taken })
+  })
+}
+
+/// The caster's 0x943, the use of an item the client sends from StartItemUseCast
+/// (`opcode.0x943`), decided: the client's cast of the item's spell at the unit
+/// it names. `held_at` says which item the caster holds at a place, `check` is the client's
+/// own checks of the item (genesis_prime/unit/spell/item_use `check`, given the target's
+/// checklist index), `target_of` says what the unit the message names is to the caster's
+/// connection, and `in_cast_group` whether the unit is in a TargetGroup (the spell's cast
+/// group, which the client does not test). A use the client would not have sent ends the
+/// connection; one it sends and refuses is refused with its result; one the server has no
+/// plan for is refused as not built. An item whose spell is cast on its user (a Caster kind,
+/// `shortcut_spell.item_spell_of`) casts it on the caster as any cast of the caster's does,
+/// its press's target not read, and its heals and absorbs read the passed-in value at the
+/// item's level (`item_cast_of`); the others run as an activate cast does, and the go raises
+/// `Activated` for the unit. The answer is
+/// `Frames` for a refusal and for a press whose client cast id is not above the highest the
+/// state took (`item_press_refused`), which start nothing and spend nothing, and `Started` for
+/// a press that passed every check: the checks are made here, at the press, and the cast is
+/// made by `item_started` when the connection has the store's answer to the item's spend, at
+/// that time.
+pub fn use_item(
+  cast cast: State,
+  press press: item_use_message.ItemUse,
+  caster caster: Caster,
+  held_at held_at: fn(ItemPlace) -> Option(ItemAtPlace),
+  check check: fn(
+    Item2Id,
+    Int,
+    ItemPlace,
+    Option(Int),
+    fn(Int) -> prerequisite.Verdict,
+  ) -> Result(Spell4Id, item_use.Refusal),
+  activations activations: activate.Activations,
+  shortcuts shortcuts: shortcut_spell.Shortcuts,
+  item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
+  target_of target_of: fn(Int) -> activate.Target,
+  in_cast_group in_cast_group: fn(Int, Int) -> Bool,
+  caster_radius caster_radius: Float,
+  now now: Now,
+) -> Result(Used, Refusal) {
+  let now_ms = now.monotonic_ms
+  item_used(
+    cast:,
+    press:,
+    caster:,
+    held_at:,
+    check:,
+    activations:,
+    shortcuts:,
+    item_cast_of:,
+    target_of:,
+    in_cast_group:,
+    caster_radius:,
+    now_ms:,
+  )
+  |> result.map(fn(decided) {
+    case decided {
+      ItemAnswered(taken:) -> {
+        let #(after, effects) = item_settled(cast:, caster:, taken:, now_ms:)
+        Frames(cast: after, effects:)
+      }
+      ItemChecked(press:, start:) -> Started(press:, start:)
+    }
+  })
+}
+
+/// The cast of an item whose press passed its checks (`use_item`), made at `now`: the
+/// activate cast starts as an activate press's does, on the caster's state `cast` as the
+/// press found it, with every time of it taken from `now`, then the press's id is recorded
+/// (`item_press_refused`). No check is made again: the press's checks decided that the use
+/// starts, and `start` kept what they found.
+pub fn item_started(
+  cast cast: State,
+  start start: ActivationStart,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  let now_ms = now.monotonic_ms
+  let #(after, effects) =
+    item_settled(
+      cast:,
+      caster: start.caster,
+      taken: activation_begun(cast:, now_ms:, start:),
+      now_ms:,
+    )
+  #(
+    cast_state.item_press_recorded(
+      cast: after,
+      client_cast_id: start.client_cast_id,
+    ),
+    effects,
+  )
+}
+
+/// What an item's press did to `cast`, `taken`, with the held ability cast again when it
+/// left nothing in its way (`continued`) and the input's events settled (`settled`).
+fn item_settled(
+  cast cast: State,
+  caster caster: Caster,
+  taken taken: #(State, List(Effect)),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let taken = continued(taken:, caster:, now_ms:)
+  settled(cast:, fired: False, own: [], step: fn() { taken })
+}
+
+/// What `item_used` decided: the state and effects of an answer that starts nothing, or
+/// the press and the start of the cast it passed.
+type ItemDecided {
+  ItemAnswered(taken: #(State, List(Effect)))
+  ItemChecked(press: ItemPress, start: ActivationStart)
+}
+
+fn item_used(
+  cast cast: State,
+  press press: item_use_message.ItemUse,
+  caster caster: Caster,
+  held_at held_at: fn(ItemPlace) -> Option(ItemAtPlace),
+  check check: fn(
+    Item2Id,
+    Int,
+    ItemPlace,
+    Option(Int),
+    fn(Int) -> prerequisite.Verdict,
+  ) -> Result(Spell4Id, item_use.Refusal),
+  activations activations: activate.Activations,
+  shortcuts shortcuts: shortcut_spell.Shortcuts,
+  item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
+  target_of target_of: fn(Int) -> activate.Target,
+  in_cast_group in_cast_group: fn(Int, Int) -> Bool,
+  caster_radius caster_radius: Float,
+  now_ms now_ms: Int,
+) -> Result(ItemDecided, Refusal) {
+  use <- bool.guard(
+    when: press.client_cast_id == 0,
+    return: Error(NoClientCastId),
+  )
+  let client_cast_id = press.client_cast_id
+  use <- bool.guard(
+    when: cast_state.item_press_refused(cast:, client_cast_id:),
+    return: Ok(ItemAnswered(taken: #(cast, []))),
+  )
+  let unit_id = press.target_unit_id
+  let target = target_of(unit_id)
+  let refusal = fn(spell4_id, result) {
+    framed(
+      Ok(#(cast, [cast_frame.refused(client_cast_id:, spell4_id:, result:)])),
+    )
+  }
+  case held_at(press.item) {
+    None -> refusal(0, cast_result.ItemBad)
+    Some(ItemAtPlace(item2_id: item, charges:)) ->
+      case
+        check(
+          item,
+          charges,
+          press.second_item,
+          // Another player's unit has no checklist index: the client's quest check reads
+          // -1 for it (`0x140398cc0`).
+          case target {
+            activate.Usable(checklist_index:, ..) -> Some(checklist_index)
+            activate.AnotherPlayer -> Some(-1)
+            activate.Unseen -> None
+          },
+          activate.checker(
+            activations:,
+            subject: cast_tick.subject_of(cast:, caster:),
+          ),
+        )
+      {
+        Error(item_use.NoItemSpell) -> Error(NoItemSpell)
+        Error(item_use.NotSentByClient) -> Error(NotSentByClient)
+        Error(item_use.Declined(spell4_id:, result:)) ->
+          refusal(spell4_id.value, result)
+        Error(item_use.UnreadPrerequisite(spell4_id:, prerequisite_type:)) ->
+          framed(cast_press.not_built_refusal(
+            cast:,
+            client_cast_id:,
+            spell4_id: spell4_id.value,
+            key: UnreadItemPrerequisite(prerequisite_type:),
+            result: cast_result.IllegalSpellCast,
+            why: "is gated by a prerequisite of the type "
+              <> int.to_string(prerequisite_type)
+              <> ", which the server does not read",
+          ))
+        Ok(spell4_id) ->
+          item_spell_cast(
+            cast:,
+            caster:,
+            caster_radius:,
+            now_ms:,
+            client_cast_id:,
+            unit_id:,
+            target:,
+            activations:,
+            shortcuts:,
+            item:,
+            item_cast_of:,
+            in_cast_group:,
+            spell4_id: spell4_id.value,
+          )
+          |> result.map(fn(checked) {
+            case checked {
+              ActivationPassed(start:) ->
+                ItemChecked(
+                  press: ItemPress(
+                    client_cast_id:,
+                    spell4_id: spell4_id.value,
+                    place: press.item,
+                  ),
+                  start:,
+                )
+              ActivationAnswered(taken:) -> ItemAnswered(taken:)
+            }
+          })
+      }
+  }
+}
+
+/// What a press of an activate cast came to: a cast it started (`accepted_and_started`'s
+/// `start`), or an answer to the press, a refusal's frame, that started none.
+type Pressed {
+  CastBegan(taken: #(State, List(Effect)))
+  PressAnswered(taken: #(State, List(Effect)))
+}
+
+/// The state and effects of a press, whichever it came to.
+fn pressed_taken(pressed pressed: Pressed) -> #(State, List(Effect)) {
+  pressed.taken
+}
+
+/// A press the client's reader let through that was answered, not started: `taken` is
+/// the refusal's state and effects.
+fn answered_press(
+  taken taken: Result(#(State, List(Effect)), Refusal),
+) -> Result(Pressed, Refusal) {
+  result.map(taken, PressAnswered)
+}
+
+fn framed(
+  taken: Result(#(State, List(Effect)), Refusal),
+) -> Result(ItemDecided, Refusal) {
+  result.map(taken, ItemAnswered)
+}
+
+/// What the checks of an activate press came to: an answer that starts nothing, or the
+/// start they let through (`activation_begun`).
+type ActivationChecked {
+  ActivationAnswered(taken: #(State, List(Effect)))
+  ActivationPassed(start: ActivationStart)
+}
+
+fn activation_answered(
+  taken taken: Result(#(State, List(Effect)), Refusal),
+) -> Result(ActivationChecked, Refusal) {
+  result.map(taken, ActivationAnswered)
+}
+
+/// The cast of an item's spell, which the item's checks let through (`item_used`): a spell
+/// that is refused by its rows is answered 285 (`shortcut_spell.item_spell_of`), a Caster-kind
+/// spell is cast on the user (`item_on_user`), and a spell of any other kind goes to the unit
+/// the press names (`item_on_a_unit`).
+fn item_spell_cast(
+  cast cast: State,
+  caster caster: Caster,
+  caster_radius caster_radius: Float,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  target target: activate.Target,
+  activations activations: activate.Activations,
+  shortcuts shortcuts: shortcut_spell.Shortcuts,
+  item item: Item2Id,
+  item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
+  in_cast_group in_cast_group: fn(Int, Int) -> Bool,
+  spell4_id spell4_id: Int,
+) -> Result(ActivationChecked, Refusal) {
+  let refusal = fn(spell4_id, result) {
+    Ok(
+      ActivationAnswered(
+        #(cast, [
+          cast_frame.refused(client_cast_id:, spell4_id:, result:),
+        ]),
+      ),
+    )
+  }
+  case shortcut_spell.item_spell_of(shortcuts:, spell4_id:) {
+    shortcut_spell.NotBuilt(why:) ->
+      activation_answered(taken: cast_press.not_built_refusal(
+        cast:,
+        client_cast_id:,
+        spell4_id:,
+        key: UnbuiltItemSpell(spell4_id:),
+        result: cast_result.IllegalSpellCast,
+        why:,
+      ))
+    shortcut_spell.PlayedOnUser(spell:) ->
+      item_on_user(
+        cast:,
+        caster:,
+        now_ms:,
+        client_cast_id:,
+        spell:,
+        from: item_cast_of(item),
+      )
+    shortcut_spell.OnAUnit ->
+      item_on_a_unit(
+        cast:,
+        caster:,
+        caster_radius:,
+        now_ms:,
+        client_cast_id:,
+        unit_id:,
+        target:,
+        activations:,
+        in_cast_group:,
+        spell4_id:,
+        refusal:,
+      )
+  }
+}
+
+/// The cast of an item's spell on the user, which the press's target does not enter (the
+/// client's picker gives the caster for a Caster kind, `0x14055bdc0`), as the caster's own
+/// cast under the verdict every cast meets.
+fn item_on_user(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Int,
+  spell spell: Spell,
+  from from: PressedFrom,
+) -> Result(ActivationChecked, Refusal) {
+  let spell = cast_press.shortcut_spell_of(spell:)
+  let role =
+    Shortcut(interaction: cast_press.interaction_of(spell:), aimed: None, from:)
+  case
+    press_checked(
+      cast:,
+      caster:,
+      now_ms:,
+      client_cast_id:,
+      spell:,
+      role:,
+      target_subject: None,
+    )
+  {
+    Error(taken) -> activation_answered(taken:)
+    Ok(paid) ->
+      Ok(
+        ActivationPassed(ActivationStart(
+          client_cast_id:,
+          caster:,
+          spell:,
+          role:,
+          primary_target: caster.unit_id,
+          dropped: activate.Dropped(signals: [], despawns: [], unit_states: []),
+          paid:,
+        )),
+      )
+  }
+}
+
+/// The cast of an item's spell at the unit the press names, which the creature's activate
+/// cast plays: refused as not built when the spell has no Activate and no
+/// QuestAdvanceObjective effect, refused 91 for a unit not shown and 100 for another player.
+/// At a creature the target's life and states come first
+/// (`cast_press.target_state_refusal`), then 89 for a unit the spell's cast group refuses
+/// (`activate.passes_cast_group`), else the activate cast of the unit, which refuses by
+/// range (`0x1403b2240` tests in that order).
+fn item_on_a_unit(
+  cast cast: State,
+  caster caster: Caster,
+  caster_radius caster_radius: Float,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  target target: activate.Target,
+  activations activations: activate.Activations,
+  in_cast_group in_cast_group: fn(Int, Int) -> Bool,
+  spell4_id spell4_id: Int,
+  refusal refusal: fn(Int, cast_result.CastResult) ->
+    Result(ActivationChecked, Refusal),
+) -> Result(ActivationChecked, Refusal) {
+  case activate.planned_of(activations:, spell4_id:) {
+    Error(Nil) ->
+      activation_answered(taken: cast_press.not_built_refusal(
+        cast:,
+        client_cast_id:,
+        spell4_id:,
+        key: UnbuiltItemSpell(spell4_id:),
+        result: cast_result.IllegalSpellCast,
+        why: "has no Activate and no QuestAdvanceObjective effect, which is all the server plays of an item's spell cast at a unit",
+      ))
+    Ok(activate.NoSpell4Row) -> refusal(spell4_id, cast_result.SpellUnknown)
+    Ok(activate.CannotBePlanned(why:)) ->
+      activation_answered(taken: cast_press.not_built_refusal(
+        cast:,
+        client_cast_id:,
+        spell4_id:,
+        key: UnbuiltItemSpell(spell4_id:),
+        result: cast_result.IllegalSpellCast,
+        why: "cannot be planned: " <> why,
+      ))
+    Ok(activate.Planned(spell:, effects:, dropped:, limits:, cast_group_id:)) ->
+      // A creature's `withheld` and `ClosedLink` are what the client's interact menu does
+      // not offer; an item's use never goes through that menu, and a closed link only
+      // gates the objectives `by_item` leaves uncounted.
+      case target {
+        activate.Unseen -> refusal(spell4_id, cast_result.NoTarget)
+        activate.AnotherPlayer ->
+          refusal(spell4_id, cast_result.TargetIsNotUseable)
+        activate.Usable(
+          creature_id:,
+          spawn_id:,
+          creature:,
+          checklist_index:,
+          body: unit,
+          alive:,
+          held:,
+          ..,
+        ) ->
+          case cast_press.target_state_refusal(spell:, alive:, held:) {
+            Some(result) -> refusal(spell4_id, result)
+            None ->
+              case
+                item_cast_group(
+                  cast:,
+                  caster:,
+                  client_cast_id:,
+                  unit_id:,
+                  spell4_id:,
+                  cast_group_id:,
+                  creature:,
+                  checklist_index:,
+                  activations:,
+                  in_cast_group:,
+                )
+              {
+                Error(taken) -> activation_answered(taken:)
+                Ok(Nil) ->
+                  activation_reached(
+                    cast:,
+                    caster:,
+                    caster_radius:,
+                    now_ms:,
+                    client_cast_id:,
+                    unit_id:,
+                    creature_id:,
+                    spawn_id:,
+                    creature:,
+                    target: unit,
+                    alive:,
+                    by_item: True,
+                    spell:,
+                    cast_time_ms: spell.cast_time_ms,
+                    effects:,
+                    dropped:,
+                    limits:,
+                  )
+              }
+          }
+      }
+  }
+}
+
+/// The client's cast-group check of an item's spell at a creature (`activate.passes_cast_group`):
+/// `Ok` when the cast goes on, else the answer to the press.
+fn item_cast_group(
+  cast cast: State,
+  caster caster: Caster,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  spell4_id spell4_id: Int,
+  cast_group_id cast_group_id: Int,
+  creature creature: activate.Creature,
+  checklist_index checklist_index: Int,
+  activations activations: activate.Activations,
+  in_cast_group in_cast_group: fn(Int, Int) -> Bool,
+) -> Result(Nil, Result(#(State, List(Effect)), Refusal)) {
+  case
+    cast_group_of(
+      cast:,
+      caster:,
+      activations:,
+      unit_id:,
+      spell4_id:,
+      cast_group_id:,
+      creature:,
+      checklist_index:,
+      in_cast_group:,
+    )
+  {
+    activate.InCastGroup -> Ok(Nil)
+    activate.OutsideCastGroup ->
+      Error(
+        Ok(
+          #(cast, [
+            cast_frame.refused(
+              client_cast_id:,
+              spell4_id:,
+              result: cast_result.TargetGroup,
+            ),
+          ]),
+        ),
+      )
+    activate.CastGroupUnread(prerequisite_type:) ->
+      Error(cast_press.not_built_refusal(
+        cast:,
+        client_cast_id:,
+        spell4_id:,
+        key: UnreadPrerequisite(prerequisite_type:),
+        result: cast_result.IllegalSpellCast,
+        why: "of a creature activates through a prerequisite of the type "
+          <> int.to_string(prerequisite_type)
+          <> ", which the server does not read",
+      ))
+  }
+}
+
+/// The caster's 0x9d, the press of the button a type 11 objective gave it (`opcode.0x9d`),
+/// decided. A spell the caster holds no button for is refused with result 1
+/// (`UnableToCreateSpell`), as the client refuses a press of a shortcut it does not hold
+/// (`0x14039b340`); one of the self-aimed spells the objectives name casts on the caster
+/// as any cast does, and its first go raises `ShortcutCast`. A spell that takes a unit
+/// (targetType 1, 3, 5 or 8) is checked against the unit the press names in the order the
+/// client checks it (`aimed_shortcut`) and starts on that unit; its first go raises
+/// `ShortcutCast` with the unit. `target_of` says what a unit the press names is,
+/// `in_cast_group` whether a unit is in a TargetGroup, and `activations` hold the
+/// creatures' activate picks, which a cast group reads.
+pub fn shortcut(
+  cast cast: State,
+  press press: cast_objective_ability.CastObjectiveAbility,
+  caster caster: Caster,
+  shortcuts shortcuts: shortcut_spell.Shortcuts,
+  held held: Set(Int),
+  activations activations: activate.Activations,
+  target_of target_of: fn(Int) -> activate.Target,
+  in_cast_group in_cast_group: fn(Int, Int) -> Bool,
+  caster_radius caster_radius: Float,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let now_ms = now.monotonic_ms
+  shortcut_pressed(
+    cast:,
+    press:,
+    caster:,
+    shortcuts:,
+    held:,
+    activations:,
+    target_of:,
+    in_cast_group:,
+    caster_radius:,
+    now_ms:,
+  )
+  |> result.map(fn(taken) { continued(taken:, caster:, now_ms:) })
+  |> result.map(fn(taken) {
+    settled(cast:, fired: False, own: [], step: fn() { taken })
+  })
+}
+
+fn shortcut_pressed(
+  cast cast: State,
+  press press: cast_objective_ability.CastObjectiveAbility,
+  caster caster: Caster,
+  shortcuts shortcuts: shortcut_spell.Shortcuts,
+  held held: Set(Int),
+  activations activations: activate.Activations,
+  target_of target_of: fn(Int) -> activate.Target,
+  in_cast_group in_cast_group: fn(Int, Int) -> Bool,
+  caster_radius caster_radius: Float,
+  now_ms now_ms: Int,
+) -> Result(#(State, List(Effect)), Refusal) {
+  use <- bool.guard(
+    when: press.client_cast_id == 0,
+    return: Error(NoClientCastId),
+  )
+  let client_cast_id = press.client_cast_id
+  let spell4_id = press.spell4_id
+  let refusal = fn(result) {
+    Ok(#(cast, [cast_frame.refused(client_cast_id:, spell4_id:, result:)]))
+  }
+  use <- bool.guard(
+    when: !set.contains(held, spell4_id),
+    return: refusal(cast_result.UnableToCreateSpell),
+  )
+  case shortcut_spell.planned_of(shortcuts:, spell4_id:) {
+    Error(Nil) | Ok(shortcut_spell.NoSpell4Row) ->
+      refusal(cast_result.SpellUnknown)
+    Ok(shortcut_spell.CannotBePlanned(why:)) ->
+      cast_press.not_built_refusal(
+        cast:,
+        client_cast_id:,
+        spell4_id:,
+        key: UnbuiltShortcut(spell4_id:),
+        result: cast_result.IllegalSpellCast,
+        why: "cannot be planned: " <> why,
+      )
+    Ok(shortcut_spell.Planned(spell:)) ->
+      accepted_press(
+        cast:,
+        caster:,
+        now_ms:,
+        client_cast_id:,
+        spell: cast_press.shortcut_spell_of(spell:),
+        primary_target: caster.unit_id,
+        role: Shortcut(
+          interaction: cast_press.interaction_of(spell:),
+          aimed: None,
+          from: QuestButton,
+        ),
+        target_subject: None,
+        dropping: fn(cast) { #(cast, []) },
+      )
+      |> result.map(pressed_taken)
+    Ok(shortcut_spell.Aimed(spell:, aim:)) ->
+      aimed_shortcut(
+        cast:,
+        caster:,
+        caster_radius:,
+        now_ms:,
+        client_cast_id:,
+        unit_id: press.target_unit_id,
+        spell:,
+        aim:,
+        activations:,
+        target_of:,
+        in_cast_group:,
+      )
+  }
+}
+
+/// A press of a quest button's spell that takes a unit, at the unit the press names,
+/// refused in the order the client's checks give (`0x1403ae8c0`, `0x1403b2240`,
+/// `0x1403b44b0`): 91 for no unit or one the picture does not show; 32 for the caster
+/// itself; 106 or 107 and 108 for the unit's life and combat; 102 for a player the spell
+/// refuses (answered first for a player, whose life and combat are not held); 89 for a
+/// unit outside the spell's cast group; the result of the first crowd-control state the
+/// unit holds that the spell's target row masks (122 for Stun, and so on); the range's
+/// 104, 105 or 183, measured with the spell's own limits; then the spell's CasterCast and TargetCast (151, 281), read as
+/// any cast's with the unit as the TargetCast's first unit. Then started on
+/// the unit. A player or the caster itself reaches the client's player faction test, which
+/// the server does not build, and another player's life and combat are not held: those
+/// are refused 285 as not built. The target's zone (140) and vital (98) states are not
+/// checked.
+fn aimed_shortcut(
+  cast cast: State,
+  caster caster: Caster,
+  caster_radius caster_radius: Float,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  spell spell: Spell,
+  aim aim: shortcut_spell.Aim,
+  activations activations: activate.Activations,
+  target_of target_of: fn(Int) -> activate.Target,
+  in_cast_group in_cast_group: fn(Int, Int) -> Bool,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let press =
+    AimedPress(
+      cast:,
+      caster:,
+      caster_radius:,
+      now_ms:,
+      client_cast_id:,
+      unit_id:,
+      spell:,
+      aim:,
+      activations:,
+      in_cast_group:,
+      held: [],
+      unit_states: [],
+    )
+  case unit_id == caster.unit_id, target_of(unit_id) {
+    True, _ -> cast_press.aimed_at_the_caster(press:)
+    False, activate.Unseen ->
+      cast_press.press_refused(press:, result: cast_result.NoTarget)
+    False, activate.AnotherPlayer -> cast_press.aimed_at_a_player(press:)
+    False,
+      activate.Usable(
+        creature_id:,
+        creature:,
+        checklist_index:,
+        body:,
+        alive:,
+        in_combat:,
+        held:,
+        unit_states:,
+        ..,
+      )
+    ->
+      aimed_at_a_creature(
+        press: AimedPress(..press, held:, unit_states:),
+        creature_id:,
+        creature:,
+        checklist_index:,
+        target_body: body,
+        alive:,
+        in_combat:,
+      )
+  }
+}
+
+/// A creature or object: the unit states it is shown to hold, then life, then combat, then
+/// the crowd-control states it holds, then cast group and range, then the spell's own
+/// conditions and the start. The unit-state test comes first where the client's own
+/// invulnerability result does (`0x1403b2240` line 44, result 96, before every other target
+/// check); that 306 and 308 stand in the same place is a server guess.
+fn aimed_at_a_creature(
+  press press: AimedPress,
+  creature_id creature_id: Int,
+  creature creature: activate.Creature,
+  checklist_index checklist_index: Int,
+  target_body target_body: activate.Body,
+  alive alive: Bool,
+  in_combat in_combat: Bool,
+) -> Result(#(State, List(Effect)), Refusal) {
+  use <- cast_press.unit_state_refusal(press:)
+  case cast_press.life_and_combat_refusal(press:, alive:, in_combat:) {
+    Some(result) -> cast_press.press_refused(press:, result:)
+    None -> {
+      use <- cast_press.target_held(press:)
+      aimed_in_group(
+        press:,
+        creature_id:,
+        creature:,
+        checklist_index:,
+        target_body:,
+        alive:,
+        in_combat:,
+      )
+    }
+  }
+}
+
+fn aimed_in_group(
+  press press: AimedPress,
+  creature_id creature_id: Int,
+  creature creature: activate.Creature,
+  checklist_index checklist_index: Int,
+  target_body target_body: activate.Body,
+  alive alive: Bool,
+  in_combat in_combat: Bool,
+) -> Result(#(State, List(Effect)), Refusal) {
+  case
+    cast_group_of(
+      cast: press.cast,
+      caster: press.caster,
+      activations: press.activations,
+      unit_id: press.unit_id,
+      spell4_id: press.spell.spell4_id.value,
+      cast_group_id: press.aim.cast_group_id,
+      creature:,
+      checklist_index:,
+      in_cast_group: press.in_cast_group,
+    )
+  {
+    activate.InCastGroup ->
+      aimed_in_range(press:, creature_id:, target_body:, alive:, in_combat:)
+    activate.OutsideCastGroup ->
+      cast_press.press_refused(press:, result: cast_result.TargetGroup)
+    activate.CastGroupUnread(prerequisite_type:) ->
+      cast_press.press_unbuilt(
+        press:,
+        key: UnreadShortcutPick(prerequisite_type:),
+        why: "names a creature whose activate pick rests on a prerequisite of the type "
+          <> int.to_string(prerequisite_type)
+          <> ", which the server does not read",
+      )
+  }
+}
+
+/// The client's cast-group check of a cast of `spell4_id` at the creature `unit_id`: the
+/// creature's activate pick for the caster, read as `activate.passes_cast_group` needs it.
+fn cast_group_of(
+  cast cast: State,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  unit_id unit_id: Int,
+  spell4_id spell4_id: Int,
+  cast_group_id cast_group_id: Int,
+  creature creature: activate.Creature,
+  checklist_index checklist_index: Int,
+  in_cast_group in_cast_group: fn(Int, Int) -> Bool,
+) -> activate.CastGroup {
+  activate.passes_cast_group(
+    spell4_id:,
+    cast_group_id:,
+    creature:,
+    picked: activate.pick(
+      creature:,
+      default_spell: activations.default_spell,
+      check: activate.checker(
+        activations:,
+        subject: cast_press.subject_for_use(
+          cast:,
+          caster:,
+          unit_id:,
+          checklist_index:,
+        ),
+      ),
+    ),
+    in_cast_group: in_cast_group(_, unit_id),
+  )
+}
+
+fn aimed_in_range(
+  press press: AimedPress,
+  creature_id creature_id: Int,
+  target_body target_body: activate.Body,
+  alive alive: Bool,
+  in_combat in_combat: Bool,
+) -> Result(#(State, List(Effect)), Refusal) {
+  case
+    activate.range_of(
+      limits: press.aim.limits,
+      caster: activate.Body(
+        place: press.caster.place,
+        radius: press.caster_radius,
+      ),
+      target: target_body,
+    )
+  {
+    activate.TooClose ->
+      cast_press.press_refused(press:, result: cast_result.TargetRangeMin)
+    activate.TooFar ->
+      cast_press.press_refused(press:, result: cast_result.TargetRangeMax)
+    activate.TooHigh ->
+      cast_press.press_refused(press:, result: cast_result.TargetRangeVertical)
+    activate.Within ->
+      accepted_press(
+        cast: press.cast,
+        caster: press.caster,
+        now_ms: press.now_ms,
+        client_cast_id: press.client_cast_id,
+        spell: cast_press.shortcut_spell_of(spell: press.spell),
+        primary_target: press.unit_id,
+        role: Shortcut(
+          interaction: cast_press.interaction_of(spell: press.spell),
+          aimed: Some(PressedAt(unit_id: press.unit_id, alive_at_press: alive)),
+          from: QuestButton,
+        ),
+        target_subject: Some(cast_tick.target_subject_of(
+          cast: press.cast,
+          caster: press.caster,
+          unit_id: press.unit_id,
+          creature_id:,
+          in_combat:,
+          place: target_body.place,
+        )),
+        dropping: fn(cast) { #(cast, []) },
+      )
+      |> result.map(pressed_taken)
+  }
+}
+
+/// The caster's 0xb3, the client's use of a unit whose creature has no activate spell
+/// (`opcode.0xb3`, `0x14039d4a0`): no cast and no delay, so the use is `Activated` at
+/// once. `unit_of` says what the unit the message names is, or `Error(Nil)` for a unit
+/// that is no creature or object the caster's client shows. The client sends 0xb3 only
+/// from its click of an offered interaction within reach (`0x14039d2c0`, range
+/// `activate.use_limits`) and only when the creature's pick is spell 0 (`0x14039d510`),
+/// so a dead creature, a unit out of reach, one the server does not offer, one whose pick is
+/// a spell and one the server cannot pick for are logged and change nothing.
+pub fn activate_unit(
+  cast cast: State,
+  used used: client_activate_unit.ClientActivateUnit,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  unit_of unit_of: fn(Int) -> Result(UsedUnit, Nil),
+  caster_radius caster_radius: Float,
+) -> List(Effect) {
+  let unit_id = used.unit_id
+  let declined = fn(why) {
+    [
+      Log(
+        level: LogWarning,
+        text: "the use of unit "
+          <> int.to_string(unit_id)
+          <> " (0xb3) "
+          <> why
+          <> ": it counts for nothing",
+      ),
+    ]
+  }
+  case unit_of(unit_id) {
+    Error(Nil) -> declined("names no creature or object the client shows")
+    Ok(UsedUnit(alive: False, ..)) ->
+      declined("names a creature that is dead: its interaction is not offered")
+    Ok(UsedUnit(link: activate.ClosedLink, ..)) ->
+      declined(
+        "names a creature whose link to an objective is closed: the client offers it nothing",
+      )
+    Ok(UsedUnit(link: activate.UnreadLink(prerequisite_type:), ..)) ->
+      declined(
+        "names a creature whose link to an objective rests on a prerequisite of the type "
+        <> int.to_string(prerequisite_type)
+        <> ", which the server does not read",
+      )
+    Ok(UsedUnit(
+      creature_id:,
+      creature:,
+      checklist_index:,
+      body: unit,
+      offered:,
+      link: activate.NoLink,
+      ..,
+    ))
+    | Ok(UsedUnit(
+        creature_id:,
+        creature:,
+        checklist_index:,
+        body: unit,
+        offered:,
+        link: activate.OpenLink,
+        ..,
+      )) ->
+      case
+        activate.range_of(
+          limits: activate.use_limits,
+          caster: activate.Body(place: caster.place, radius: caster_radius),
+          target: unit,
+        ),
+        offered
+      {
+        activate.Within, True -> {
+          let subject =
+            cast_press.subject_for_use(
+              cast:,
+              caster:,
+              unit_id:,
+              checklist_index:,
+            )
+          case
+            activate.pick(
+              creature:,
+              default_spell: activations.default_spell,
+              check: activate.checker(activations:, subject:),
+            )
+          {
+            activate.NoActivateSpell -> [
+              Activated(
+                unit_id:,
+                creature_id:,
+                alive_at_press: True,
+                by_item: False,
+                cast_id: None,
+              ),
+            ]
+            activate.Picked(spell4_id:) ->
+              declined(
+                "names a creature whose activate spell is "
+                <> int.to_string(spell4_id)
+                <> ", which the client casts with 0x97",
+              )
+            activate.Unread(prerequisite_type:) ->
+              declined(
+                "names a creature that activates through a prerequisite of the type "
+                <> int.to_string(prerequisite_type)
+                <> ", which the server does not read",
+              )
+          }
+        }
+        activate.Within, False ->
+          declined(
+            "names a unit that is not offered: no open objective counts a use of it, or its bit is set",
+          )
+        activate.TooClose, _ | activate.TooFar, _ | activate.TooHigh, _ ->
+          declined("names a unit out of the interaction range")
+      }
+  }
+}
+
+fn activation_pressed(
+  cast cast: State,
+  press press: cast_activate.CastActivate,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  target_of target_of: fn(Int) -> activate.Target,
+  caster_radius caster_radius: Float,
+  now_ms now_ms: Int,
+) -> Result(#(State, List(Effect)), Refusal) {
+  use <- bool.guard(
+    when: press.client_cast_id == 0,
+    return: Error(NoClientCastId),
+  )
+  let client_cast_id = press.client_cast_id
+  let refusal = fn(spell4_id, result) {
+    Ok(#(cast, [cast_frame.refused(client_cast_id:, spell4_id:, result:)]))
+  }
+  case target_of(press.target_unit_id) {
+    activate.Unseen -> refusal(0, cast_result.CasterMustHaveTarget)
+    activate.AnotherPlayer -> refusal(0, cast_result.NoTarget)
+    activate.Usable(withheld: Some(withheld), ..) ->
+      Ok(
+        #(cast, [
+          Log(
+            level: LogWarning,
+            text: "the activate cast of unit "
+              <> int.to_string(press.target_unit_id)
+              <> case withheld {
+              activate.HostileToPlayer -> " names a unit hostile to the player"
+              activate.InCombat -> " names a unit in combat"
+            }
+              <> ": the client offers it nothing, so it is refused with "
+              <> int.to_string(cast_result.to_value(
+              cast_result.TargetIsNotUseable,
+            )),
+          ),
+          cast_frame.refused(
+            client_cast_id:,
+            spell4_id: 0,
+            result: cast_result.TargetIsNotUseable,
+          ),
+        ]),
+      )
+    activate.Usable(link: activate.ClosedLink, ..) ->
+      Ok(
+        #(cast, [
+          Log(
+            level: LogWarning,
+            text: "the activate cast of unit "
+              <> int.to_string(press.target_unit_id)
+              <> " names a creature whose link to an objective is closed: the client offers it nothing, so it is refused with "
+              <> int.to_string(cast_result.to_value(
+              cast_result.TargetIsNotUseable,
+            )),
+          ),
+          cast_frame.refused(
+            client_cast_id:,
+            spell4_id: 0,
+            result: cast_result.TargetIsNotUseable,
+          ),
+        ]),
+      )
+    activate.Usable(link: activate.UnreadLink(prerequisite_type:), ..) ->
+      cast_press.not_built_refusal(
+        cast:,
+        client_cast_id:,
+        spell4_id: 0,
+        key: UnreadLinkPrerequisite(prerequisite_type:),
+        result: cast_result.IllegalSpellCast,
+        why: "of a creature whose link to an objective rests on a prerequisite of the type "
+          <> int.to_string(prerequisite_type)
+          <> ", which the server does not read",
+      )
+    activate.Usable(
+      creature_id:,
+      spawn_id:,
+      creature:,
+      checklist_index:,
+      link: activate.NoLink,
+      body: target,
+      alive:,
+      in_combat: _,
+      held:,
+      unit_states: _,
+      withheld: None,
+    )
+    | activate.Usable(
+        creature_id:,
+        spawn_id:,
+        creature:,
+        checklist_index:,
+        link: activate.OpenLink,
+        body: target,
+        alive:,
+        in_combat: _,
+        held:,
+        unit_states: _,
+        withheld: None,
+      ) -> {
+      let subject =
+        cast_press.subject_for_use(
+          cast:,
+          caster:,
+          unit_id: press.target_unit_id,
+          checklist_index:,
+        )
+      let picked =
+        activate.pick(
+          creature:,
+          default_spell: activations.default_spell,
+          check: activate.checker(activations:, subject:),
+        )
+      case picked {
+        activate.NoActivateSpell -> refusal(0, cast_result.TargetIsNotUseable)
+        activate.Unread(prerequisite_type:) ->
+          cast_press.not_built_refusal(
+            cast:,
+            client_cast_id:,
+            spell4_id: 0,
+            key: UnreadPrerequisite(prerequisite_type:),
+            result: cast_result.IllegalSpellCast,
+            why: "of a creature activates through a prerequisite of the type "
+              <> int.to_string(prerequisite_type)
+              <> ", which the server does not read",
+          )
+        activate.Picked(spell4_id:) ->
+          case activate.planned_of(activations:, spell4_id:) {
+            Error(Nil) | Ok(activate.NoSpell4Row) ->
+              refusal(spell4_id, cast_result.SpellUnknown)
+            Ok(activate.CannotBePlanned(why:)) ->
+              cast_press.not_built_refusal(
+                cast:,
+                client_cast_id:,
+                spell4_id:,
+                key: UnbuiltSpell(spell4_id:),
+                result: cast_result.IllegalSpellCast,
+                why: "cannot be planned: " <> why,
+              )
+            Ok(activate.Planned(spell:, effects:, dropped:, limits:, ..)) ->
+              activation_in_range(
+                cast:,
+                caster:,
+                caster_radius:,
+                now_ms:,
+                client_cast_id:,
+                unit_id: press.target_unit_id,
+                creature_id:,
+                spawn_id:,
+                creature:,
+                target:,
+                alive:,
+                held:,
+                by_item: False,
+                spell:,
+                cast_time_ms: activate.cast_time_for(
+                  creature:,
+                  spell4_id: spell.spell4_id.value,
+                ),
+                effects:,
+                dropped:,
+                limits:,
+              )
+          }
+      }
+    }
+  }
+}
+
+/// An activate cast of a planned spell at a creature or object, for the cast time given:
+/// refused by the target's life and states (`cast_press.target_state_refusal`), then with the range's
+/// result when the caster stands out of the limits the creature and the spell hold, else
+/// started (`0x1403b2240` tests the life and the states before the range).
+fn activation_in_range(
+  cast cast: State,
+  caster caster: Caster,
+  caster_radius caster_radius: Float,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  spawn_id spawn_id: SpawnId,
+  creature creature: activate.Creature,
+  target target: activate.Body,
+  alive alive: Bool,
+  held held: List(CrowdControlState),
+  by_item by_item: Bool,
+  spell spell: Spell,
+  cast_time_ms cast_time_ms: Int,
+  effects effects: List(activate.ActivateEffect),
+  dropped dropped: activate.Dropped,
+  limits limits: spell_plan.Limits,
+) -> Result(#(State, List(Effect)), Refusal) {
+  case cast_press.target_state_refusal(spell:, alive:, held:) {
+    Some(result) ->
+      Ok(
+        #(cast, [
+          cast_frame.refused(
+            client_cast_id:,
+            spell4_id: spell.spell4_id.value,
+            result:,
+          ),
+        ]),
+      )
+    None ->
+      activation_reached(
+        cast:,
+        caster:,
+        caster_radius:,
+        now_ms:,
+        client_cast_id:,
+        unit_id:,
+        creature_id:,
+        spawn_id:,
+        creature:,
+        target:,
+        alive:,
+        by_item:,
+        spell:,
+        cast_time_ms:,
+        effects:,
+        dropped:,
+        limits:,
+      )
+      |> result.map(fn(checked) {
+        case checked {
+          ActivationAnswered(taken:) -> taken
+          ActivationPassed(start:) -> activation_begun(cast:, now_ms:, start:)
+        }
+      })
+  }
+}
+
+/// An activate cast whose target's life and states, and cast group, let it through: refused
+/// with the range's result when the caster stands out of the limits the creature and the
+/// spell hold, else checked through (`activation_checked`).
+fn activation_reached(
+  cast cast: State,
+  caster caster: Caster,
+  caster_radius caster_radius: Float,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  spawn_id spawn_id: SpawnId,
+  creature creature: activate.Creature,
+  target target: activate.Body,
+  alive alive: Bool,
+  by_item by_item: Bool,
+  spell spell: Spell,
+  cast_time_ms cast_time_ms: Int,
+  effects effects: List(activate.ActivateEffect),
+  dropped dropped: activate.Dropped,
+  limits limits: spell_plan.Limits,
+) -> Result(ActivationChecked, Refusal) {
+  let spell4_id = spell.spell4_id.value
+  let refusal = fn(result) {
+    Ok(
+      ActivationAnswered(
+        #(cast, [
+          cast_frame.refused(client_cast_id:, spell4_id:, result:),
+        ]),
+      ),
+    )
+  }
+  case
+    activate.range_of(
+      limits: activate.limits_for(creature:, spell4_id:, spell: limits),
+      caster: activate.Body(place: caster.place, radius: caster_radius),
+      target:,
+    )
+  {
+    activate.TooClose -> refusal(cast_result.TargetRangeMin)
+    activate.TooFar -> refusal(cast_result.TargetRangeMax)
+    activate.TooHigh -> refusal(cast_result.TargetRangeVertical)
+    activate.Within ->
+      activation_checked(
+        cast:,
+        caster:,
+        now_ms:,
+        client_cast_id:,
+        unit_id:,
+        creature_id:,
+        spawn_id:,
+        alive_at_press: alive,
+        by_item:,
+        spell: cast_press.activation_spell(spell:, cast_time_ms:),
+        interaction: cast_press.interaction_of(spell:),
+        effects:,
+        dropped:,
+      )
+  }
+}
+
+/// The activate cast of `unit_id` under the same checks as a press of its spell: the verdict's
+/// holds are refusals here, since the client does not send the cast again. A press that
+/// passes keeps what the cast needs (`ActivationStart`), and `activation_begun` makes the cast
+/// from it at the time the caller chooses.
+fn activation_checked(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Int,
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  spawn_id spawn_id: SpawnId,
+  alive_at_press alive_at_press: Bool,
+  by_item by_item: Bool,
+  spell spell: Spell,
+  interaction interaction: Interaction,
+  effects effects: List(activate.ActivateEffect),
+  dropped dropped: activate.Dropped,
+) -> Result(ActivationChecked, Refusal) {
+  let activating =
+    Activating(
+      unit_id:,
+      creature_id:,
+      spawn_id:,
+      alive_at_press:,
+      by_item:,
+      effects:,
+    )
+  case
+    press_checked(
+      cast:,
+      caster:,
+      now_ms:,
+      client_cast_id:,
+      spell:,
+      role: Activation(activating:, interaction:),
+      target_subject: None,
+    )
+  {
+    Error(taken) -> activation_answered(taken:)
+    Ok(paid) ->
+      Ok(
+        ActivationPassed(ActivationStart(
+          client_cast_id:,
+          caster:,
+          spell:,
+          role: Activation(activating:, interaction:),
+          primary_target: unit_id,
+          dropped:,
+          paid:,
+        )),
+      )
+  }
+}
+
+/// The activate cast a press that passed its checks starts (`activation_checked`), made at
+/// `now_ms` on `cast`: the payments the accept takes, the rows the activation drops, the
+/// cast's start and its first go when it has no wait.
+fn activation_begun(
+  cast cast: State,
+  now_ms now_ms: Int,
+  start start: ActivationStart,
+) -> #(State, List(Effect)) {
+  press_started(
+    cast:,
+    caster: start.caster,
+    now_ms:,
+    client_cast_id: start.client_cast_id,
+    spell: start.spell,
+    primary_target: start.primary_target,
+    role: start.role,
+    paid: start.paid,
+    dropping: fn(cast) {
+      case start.role {
+        Activation(activating: Activating(unit_id:, creature_id:, ..), ..) ->
+          cast_press.rows_dropped(
+            cast:,
+            spell4_id: start.spell.spell4_id.value,
+            unit_id:,
+            creature_id:,
+            dropped: start.dropped,
+          )
+        Child(..) | Base(..) | Stage(..) | Passive(..) | Shortcut(..) -> #(
+          cast,
+          [],
+        )
+      }
+    },
+  )
+}
+
+/// A cast the client sent a cast id for (an activate or a shortcut cast), under the same
+/// checks as a press of its spell (`press_checked`), then started in `role` (`CastBegan`; a
+/// refusal is `PressAnswered`). `dropping` is what the start leaves to log, after the
+/// payments and before the start's own effects.
+fn accepted_press(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Int,
+  spell spell: Spell,
+  primary_target primary_target: Int,
+  role role: Role,
+  target_subject target_subject: Option(prerequisite.Subject),
+  dropping dropping: fn(State) -> #(State, List(Effect)),
+) -> Result(Pressed, Refusal) {
+  case
+    press_checked(
+      cast:,
+      caster:,
+      now_ms:,
+      client_cast_id:,
+      spell:,
+      role:,
+      target_subject:,
+    )
+  {
+    Error(taken) -> answered_press(taken:)
+    Ok(paid) ->
+      Ok(
+        CastBegan(press_started(
+          cast:,
+          caster:,
+          now_ms:,
+          client_cast_id:,
+          spell:,
+          primary_target:,
+          role:,
+          paid:,
+          dropping:,
+        )),
+      )
+  }
+}
+
+/// The checks of a press of a cast the client sent a cast id for: the costs it pays when
+/// every check lets it through, else the answer to the press, which starts nothing. The
+/// verdict's holds are refusals, since the client does not send the cast again.
+fn press_checked(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Int,
+  spell spell: Spell,
+  role role: Role,
+  target_subject target_subject: Option(prerequisite.Subject),
+) -> Result(Paid, Result(#(State, List(Effect)), Refusal)) {
+  let spell4_id = spell.spell4_id.value
+  let refusal = fn(result) {
+    Error(
+      Ok(#(cast, [cast_frame.refused(client_cast_id:, spell4_id:, result:)])),
+    )
+  }
+  use <- bool.guard(
+    when: cast_press.answer_is_out(cast:),
+    return: refusal(cast_result.SpellAlreadyCasting),
+  )
+  case
+    cast_press.verdict(
+      cast:,
+      caster:,
+      spell:,
+      now_ms:,
+      is_release: False,
+      target_subject:,
+    )
+  {
+    Refuse(result:) -> refusal(result)
+    Hold(..) -> refusal(cast_result.SpellGlobalCooldown)
+    HoldForCast -> refusal(cast_result.SpellAlreadyCasting)
+    NotBuilt(result:, why:) ->
+      Error(cast_press.not_built_refusal(
+        cast:,
+        client_cast_id:,
+        spell4_id:,
+        key: case role {
+          Shortcut(..) -> UnbuiltShortcut(spell4_id:)
+          Child(..) | Base(..) | Stage(..) | Passive(..) | Activation(..) ->
+            UnbuiltSpell(spell4_id:)
+        },
+        result:,
+        why:,
+      ))
+    Accept(paid:) -> Ok(paid)
+  }
+}
+
+/// The start of a cast whose press passed its checks (`press_checked`), made at `now_ms`
+/// on `cast`.
+fn press_started(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Int,
+  spell spell: Spell,
+  primary_target primary_target: Int,
+  role role: Role,
+  paid paid: Paid,
+  dropping dropping: fn(State) -> #(State, List(Effect)),
+) -> #(State, List(Effect)) {
+  let #(taken, reserved) = case cast_cost.pays_at_accept(spell:) {
+    True -> #(cast_cost.paying(payments: paid.payments), [])
+    False -> #([], paid.payments)
+  }
+  let #(cast, started) =
+    start(
+      cast:,
+      caster:,
+      now_ms:,
+      spell:,
+      root: spell.spell4_id,
+      parent: None,
+      primary_target:,
+      client_cast_id: Some(client_cast_id),
+      role:,
+      spent: paid.spent,
+      reserved:,
+    )
+  let #(cast, dropped) = dropping(cast)
+  #(cast, list.flatten([taken, dropped, started]))
+}
+
+/// What an input did, with `StealthChanged` after its own effects when the caster's stealth
+/// is not what it was in `cast`, the state before the input: one per input, however many
+/// Stealth rows came and went. The input's events are recorded as pending, to be matched
+/// against the held procs once the connection has drawn what they need
+/// (`cast_proc.proc_draws_needed`, `procs_fire`), in this order: `own` are the input's own events,
+/// then a heal and a receipt for each `Heal` change the input's effects start on the
+/// caster, then the events the input raised as it ran (`UsesAbility` in `start`), then a
+/// `SpendsResource` for each payment among its effects, then the stealth change. `step` is
+/// the input's own work. An input that belongs to a fired cast (`fired`) adds no pending event
+/// of any kind, though its effects run: its stealth change is still told to the client.
+fn settled(
+  cast cast: State,
+  fired fired: Bool,
+  own own: List(proc_event.Event),
+  step step: fn() -> #(State, List(Effect)),
+) -> #(State, List(Effect)) {
+  let #(after, effects) = step()
+  let #(stealth, moved) = case
+    cast_state.stealthed(cast: after) == cast_state.stealthed(cast:)
+  {
+    True -> #([], [])
+    False -> {
+      let stealthed = cast_state.stealthed(cast: after)
+      let change = case stealthed {
+        True -> spell_plan.EnteredStealth
+        False -> spell_plan.LeftStealth
+      }
+      #(
+        [
+          proc_event.Event(
+            trigger: change,
+            other_unit: None,
+            spell: None,
+            holder: None,
+          ),
+        ],
+        [
+          StealthChanged(stealthed:),
+        ],
+      )
+    }
+  }
+  let before_count = list.length(cast.pending)
+  let events = case fired {
+    True -> []
+    False ->
+      list.flatten([
+        own,
+        cast_proc.heals_landed(before: cast, after:, effects:),
+        list.drop(after.pending, before_count),
+        cast_proc.resources_spent(effects:),
+        stealth,
+      ])
+  }
+  #(
+    State(
+      ..after,
+      pending: list.append(list.take(after.pending, before_count), events),
+    ),
+    list.append(effects, moved),
+  )
+}
+
+/// An input's result as `settled` makes it, with the held press and the held key's repeat
+/// that the step's end let start (`released`, `continued`). They are the player's own
+/// presses: when the step belongs to a fired cast, only the step's events are dropped, and
+/// the press's start raises its own (`UsesAbility`, a spend, a stealth change) as it does
+/// after any input.
+fn settled_then_released(
+  cast cast: State,
+  fired fired: Bool,
+  own own: List(proc_event.Event),
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  step step: fn() -> #(State, List(Effect)),
+) -> #(State, List(Effect)) {
+  let followed = fn(taken) {
+    released(taken:, caster:, now_ms:) |> continued(caster:, now_ms:)
+  }
+  case fired {
+    False -> settled(cast:, fired:, own:, step: fn() { followed(step()) })
+    True -> {
+      let #(after, effects) = settled(cast:, fired:, own:, step:)
+      let #(next, all) = followed(#(after, effects))
+      let #(next, started) =
+        settled(cast: after, fired: False, own: [], step: fn() {
+          #(next, list.drop(all, list.length(effects)))
+        })
+      #(next, list.append(effects, started))
+    }
+  }
+}
+
+/// The state with the events the facts raise appended to the pending ones, in the facts'
+/// order. A resource that changed at all raises `ResourceCrosses`, and a fall of the
+/// Stalker's suit power also `SuitPowerDrops`; the proc's own holder gate then decides
+/// whether the value is the one it waits for, on the holder as it is after the change
+/// (`procs_fire`). Two readings are guesses: the change of any slot is an event of kind 87,
+/// and the gate is not asked whether the value was on the other side before, so a change
+/// that stays inside or goes on past the gated range raises the event too (no client code
+/// reads a Proc row, `Spell4Effects.effectType.14.dataBits00`).
+pub fn raised(cast cast: State, facts facts: List(Fact)) -> State {
+  let events =
+    list.flat_map(facts, fn(fact) {
+      case fact {
+        StartedMoving -> [
+          proc_event.Event(
+            trigger: spell_plan.StartsMoving,
+            other_unit: None,
+            spell: None,
+            holder: None,
+          ),
+        ]
+        ResourceMoved(slot:, from:, to:, fired: False) if from != to ->
+          list.flatten([
+            [
+              proc_event.Event(
+                trigger: spell_plan.ResourceCrosses,
+                other_unit: None,
+                spell: None,
+                holder: None,
+              ),
+            ],
+            case slot == cast_state.suit_power_slot && to <. from {
+              True -> [
+                proc_event.Event(
+                  trigger: spell_plan.SuitPowerDrops,
+                  other_unit: None,
+                  spell: None,
+                  holder: None,
+                ),
+              ]
+              False -> []
+            },
+          ])
+        ResourceMoved(..) -> []
+      }
+    })
+  State(..cast, pending: list.append(cast.pending, events))
+}
+
+/// The events of a blow on the ally `unit_id`, told by its connection, appended to the pending
+/// ones as events of that ally.
+pub fn ally_events_raised(
+  cast cast: State,
+  unit_id unit_id: Int,
+  events events: List(proc_event.Event),
+) -> State {
+  State(
+    ..cast,
+    pending: list.append(
+      cast.pending,
+      list.map(events, fn(event) {
+        proc_event.Event(..event, holder: Some(unit_id))
+      }),
+    ),
+  )
+}
+
+/// The held procs fire for the pending events, in the order they happened; within an event,
+/// in source order, the cast id and then the effect id, which is row order for one holder. The
+/// events are cleared. A proc whose node the input took off is not held, and one the input
+/// applied is. `draws` are the 32-bit words and `rolls` the gate rolls drawn for
+/// `cast_proc.proc_draws_needed`, taken in the order the procs are matched; `poses`, `indexes` and
+/// `units` are those of `cast_proc.pending_units` as `went` takes them, which an event gate against the
+/// event's unit reads. A fire's own go is an input of its own, so it raises its own events then
+/// and no event raised here is matched in this pass.
+pub fn procs_fire(
+  cast cast: State,
+  caster caster: Caster,
+  now now: Now,
+  poses poses: Dict(Int, area.Pose),
+  indexes indexes: Dict(Int, Int),
+  units units: Dict(Int, prerequisite.FirstUnit),
+  draws draws: List(Int),
+  rolls rolls: List(Int),
+) -> #(State, List(Effect)) {
+  let events = cast.pending
+  let cast = State(..cast, pending: [])
+  let ordered =
+    dict.to_list(cast.procs)
+    |> list.sort(fn(first, second) {
+      int.compare({ first.0 }.source.cast_id, { second.0 }.source.cast_id)
+      |> order.break_tie(int.compare(
+        { first.0 }.source.effect_id.value,
+        { second.0 }.source.effect_id.value,
+      ))
+    })
+  let #(cast, effects, _, _) =
+    list.fold(events, #(cast, [], draws, rolls), fn(so_far, event) {
+      let #(cast, effects, draws, rolls) = so_far
+      list.filter(ordered, fn(entry) {
+        cast_proc.fires_for(hold: entry.0, held: entry.1, event:)
+      })
+      |> list.fold(#(cast, effects, draws, rolls), fn(so_far, entry) {
+        let #(cast, effects, draws, rolls) = so_far
+        let hold = entry.0
+        let row = { entry.1 }.row
+        let #(words, roll_count) = proc.draws_needed(row:)
+        let #(taken, draws) = list.split(draws, words)
+        let #(own_rolls, rolls) = list.split(rolls, roll_count)
+        let #(cast, more) = case dict.get(cast.procs, hold) {
+          Error(Nil) -> #(cast, [])
+          Ok(held) ->
+            proc_matched(
+              cast:,
+              caster:,
+              now_ms: now.monotonic_ms,
+              event:,
+              hold:,
+              held:,
+              draw: option.from_result(list.first(taken)),
+              rolls: own_rolls,
+              poses:,
+              indexes:,
+              units:,
+            )
+        }
+        #(cast, list.append(effects, more), draws, rolls)
+      })
+    })
+  #(cast, effects)
+}
+
+/// One held proc against one event of its trigger: what `proc.decide` gives, carried out. The
+/// holder's subject is the caster as `cast_tick.subject_of` has it, and the event's the struck unit as
+/// a Proxy's target gate reads it (`cast_tick.struck_subject`), or the caster again for an event with
+/// no other unit. The spell of the cast that holds the proc is the caster's own cast's, or, for an
+/// entry held on an ally, the spell of the change held on that ally (`holder_spell`).
+fn proc_matched(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  event event: proc_event.Event,
+  hold hold: ProcHold,
+  held held: HeldProc,
+  draw draw: Option(Int),
+  rolls rolls: List(Int),
+  poses poses: Dict(Int, area.Pose),
+  indexes indexes: Dict(Int, Int),
+  units units: Dict(Int, prerequisite.FirstUnit),
+) -> #(State, List(Effect)) {
+  let row = held.row
+  case holder_spell(cast:, hold:) {
+    Error(Nil) -> #(cast, [
+      Log(
+        level: LogWarning,
+        text: "the Proc effect "
+          <> int.to_string(row.effect_id.value)
+          <> " is held by the cast "
+          <> int.to_string(hold.source.cast_id)
+          <> case hold.holder {
+          None -> ", which is neither live nor lingering"
+          Some(unit_id) ->
+            " on the unit "
+            <> int.to_string(unit_id)
+            <> ", which holds no change on it"
+        }
+          <> ", so it does not fire",
+      ),
+    ])
+    Ok(#(holder_spell4_id, handed_down)) -> {
+      let holder_subject = cast_tick.subject_of(cast:, caster:)
+      let event_subject = case event.other_unit {
+        Some(unit) ->
+          cast_tick.struck_subject(
+            cast:,
+            caster:,
+            primary_target: unit,
+            poses:,
+            indexes:,
+            units:,
+          )
+        None -> holder_subject
+      }
+      case
+        proc.decide(
+          row:,
+          fires_ms: held.fires_ms,
+          now_ms:,
+          event:,
+          holder_unit: option.unwrap(hold.holder, caster.unit_id),
+          holder_subject:,
+          event_subject:,
+          draw:,
+          rolls:,
+        )
+      {
+        proc.Fires(at:, delay_ms:) ->
+          proc_fires(
+            cast:,
+            caster:,
+            now_ms:,
+            hold:,
+            held:,
+            holder_spell4_id:,
+            handed_down:,
+            at:,
+            delay_ms:,
+            poses:,
+          )
+        proc.CannotTell(why:) -> #(cast, [Log(level: LogDebug, text: why)])
+        proc.OutOfLimit
+        | proc.FilteredOut
+        | proc.HolderGateFails
+        | proc.EventGateFails
+        | proc.MissedChance -> #(cast, [])
+      }
+    }
+  }
+}
+
+/// The spell of the cast that holds the proc `hold` names, with the item whose value its
+/// children read: the caster's own entry takes both from the cast, live or lingering
+/// (`Holder.handed_down`), and an entry held on an ally takes the spell from the change held on
+/// that ally, which stays when the cast has lost its last node on the ally (a spell with
+/// propertyFlags 0x100), and no item: an entry is held on an ally only for a Proc row aimed at
+/// the primary target or the area allies, which no item's cast holds in the client's tables
+/// (`cast.gaps`).
+fn holder_spell(
+  cast cast: State,
+  hold hold: ProcHold,
+) -> Result(#(Spell4Id, Option(PressedFrom)), Nil) {
+  case hold.holder {
+    Some(unit_id) ->
+      cast_state.held_spell_on_player(cast:, source: hold.source, unit_id:)
+      |> result.map(fn(spell4_id) { #(spell4_id, None) })
+    None ->
+      result.map(
+        cast_state.holder_of(cast:, cast_id: hold.source.cast_id),
+        fn(holder) { #(holder.spell.spell4_id, holder.handed_down) },
+      )
+  }
+}
+
+/// A proc that fires: refused for a caster of a life its spell's caster condition does not
+/// allow (`Spell4.spell4ConditionsIdCaster`, `cast.dead_player`), which writes a debug line
+/// and records no fire; refused when it is held on an ally and aimed at the creature that
+/// struck the ally, which the caster's picture does not show, since the caster has no place
+/// for it and the cast would hit nothing; else recorded as a fire at the event on the entry
+/// that fired, and its spell cast at `at` at once or, with a delay, when `ProcDue` runs out. The
+/// cast starts as a child of the holder's spell does: the holder's spell is its root and
+/// parent, no 0x7fd. A fire at the ally the entry is held on names that ally as the child's
+/// player.
+fn proc_fires(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  hold hold: ProcHold,
+  held held: HeldProc,
+  holder_spell4_id holder_spell4_id: Spell4Id,
+  handed_down handed_down: Option(PressedFrom),
+  at at: Int,
+  delay_ms delay_ms: Int,
+  poses poses: Dict(Int, area.Pose),
+) -> #(State, List(Effect)) {
+  let row = held.row
+  let striker_unseen = case hold.holder {
+    Some(ally) -> at != ally && !dict.has_key(poses, at)
+    None -> False
+  }
+  case cast_proc.proc_refusal(caster:, row:, holder_spell4_id:) {
+    Some(refusal) -> #(cast, [refusal])
+    None if striker_unseen -> #(cast, [
+      Log(
+        level: LogDebug,
+        text: "the Proc effect "
+          <> int.to_string(row.effect_id.value)
+          <> " is aimed at the unit "
+          <> int.to_string(at)
+          <> ", which is not in the caster's sight, so it does not fire",
+      ),
+    ])
+    None -> {
+      let cast =
+        State(
+          ..cast,
+          procs: dict.insert(
+            cast.procs,
+            hold,
+            HeldProc(row:, fires_ms: [
+              now_ms,
+              ..proc.counted(limit: row.limit, fires_ms: held.fires_ms, now_ms:)
+            ]),
+          ),
+        )
+      case delay_ms {
+        0 ->
+          proc_started(
+            cast:,
+            caster:,
+            now_ms:,
+            row:,
+            holder_spell4_id:,
+            from: handed_down,
+            at:,
+            named_player: case hold.holder {
+              Some(ally) if ally == at -> Some(ally)
+              Some(_) | None -> None
+            },
+          )
+        _ -> {
+          let #(cast, _, start) =
+            cast_state.armed(
+              cast:,
+              due: ProcDue(source: hold.source, row:, at:),
+              after_ms: delay_ms,
+            )
+          #(cast, [start])
+        }
+      }
+    }
+  }
+}
+
+/// The cast of a proc's spell at the unit `at`, started as a child of the holder's spell.
+fn proc_started(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  row row: spell_plan.ProcRow,
+  holder_spell4_id holder_spell4_id: Spell4Id,
+  from from: Option(PressedFrom),
+  at at: Int,
+  named_player named_player: Option(Int),
+) -> #(State, List(Effect)) {
+  child_started(
+    cast:,
+    caster:,
+    now_ms:,
+    spell: row.spell,
+    root: holder_spell4_id,
+    parent: holder_spell4_id,
+    primary_target: at,
+    named_player:,
+    counted_with: WithNothing,
+    from:,
+    fired: True,
+  )
+}
+
+/// A cast of `spell` starts as a child: a Proxy's child, a proc's spell and a periodic Proxy's
+/// tick all start the same way. `parent` is the spell whose row started it, which need not be
+/// live, and `root` the spell the client's 0x7ff names as the root; no threshold is touched,
+/// and a global cooldown starts only when the child's spell has one (`start`). `counted_with`
+/// and `from` are what the child counts its quest rows with and the item whose value it
+/// reads, handed down from the cast that started it (`WithNothing` for a proc and a tick,
+/// which count no quest row). `fired` is true for the cast a proc fire starts and for every
+/// child below a fired cast (`Child.fired`). `named_player` is the player a child of a Proxy
+/// aimed at the primary target is started on (`children`): a player the caster no longer sees
+/// starts no child, and a debug line says so, as the press's own rule refuses a press at a
+/// player out of sight.
+fn child_started(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  spell spell: Spell,
+  root root: Spell4Id,
+  parent parent: Spell4Id,
+  primary_target primary_target: Int,
+  named_player named_player: Option(Int),
+  counted_with counted_with: AdvanceWith,
+  from from: Option(PressedFrom),
+  fired fired: Bool,
+) -> #(State, List(Effect)) {
+  let unseen =
+    option.then(named_player, fn(player) {
+      case dict.has_key(caster.players_in_sight, player) {
+        True -> None
+        False -> Some(player)
+      }
+    })
+  case unseen {
+    Some(player) -> #(cast, [
+      Log(
+        level: LogDebug,
+        text: "the child cast of Spell4 "
+          <> int.to_string(spell.spell4_id.value)
+          <> " is not started on unit "
+          <> int.to_string(player)
+          <> ": it is not in the caster's sight",
+      ),
+    ])
+    None ->
+      start(
+        cast:,
+        caster:,
+        now_ms:,
+        spell:,
+        root:,
+        parent: Some(parent),
+        primary_target:,
+        client_cast_id: None,
+        role: Child(counted_with:, from:, named_player:, fired:),
+        spent: None,
+        reserved: [],
+      )
+  }
+}
+
+/// A fire's delay ran out: its spell is cast, unless its holder's cast has ended since or the
+/// caster's life is one the spell refuses now.
+fn proc_due(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  source source: unit_properties.Source,
+  row row: spell_plan.ProcRow,
+  at at: Int,
+) -> #(State, List(Effect)) {
+  case cast_state.holder_of(cast:, cast_id: source.cast_id) {
+    Error(Nil) -> #(cast, [])
+    Ok(holder) ->
+      case
+        cast_proc.proc_refusal(
+          caster:,
+          row:,
+          holder_spell4_id: holder.spell.spell4_id,
+        )
+      {
+        Some(refusal) -> #(cast, [refusal])
+        None ->
+          proc_started(
+            cast:,
+            caster:,
+            now_ms:,
+            row:,
+            holder_spell4_id: holder.spell.spell4_id,
+            from: holder.handed_down,
+            at:,
+            named_player: None,
+          )
+      }
+  }
+}
+
+/// A step's result with the held press started when the step cleared the current
+/// cast it waited for.
+fn released(
+  taken taken: #(State, List(Effect)),
+  caster caster: Caster,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(cast, effects) = taken
+  let caster = cast_cost.after_payments(caster:, effects:)
+  case cast.held {
+    Some(Held(client_cast_id:, resolution:, until: CastClears)) ->
+      case cast.current {
+        None -> {
+          let #(cast, started) =
+            press_of(
+              cast: State(..cast, held: None),
+              caster:,
+              now_ms:,
+              client_cast_id:,
+              resolution:,
+            )
+          #(cast, list.append(effects, started))
+        }
+        Some(_) -> taken
+      }
+    Some(Held(until: CooldownEnds, ..)) | None -> taken
+  }
+}
+
+fn pressed(
+  cast cast: State,
+  press press: cast_ability.CastAbility,
+  caster caster: Caster,
+  plans plans: Plans,
+  target_of target_of: fn(Int) -> activate.Target,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  use <- bool.guard(
+    when: press.client_cast_id == 0,
+    return: Error(NoClientCastId),
+  )
+  use <- bool.guard(
+    when: press.press == 0,
+    return: Ok(
+      #(cast, [
+        Log(
+          level: LogInfo,
+          text: "a press with the press bit 0 is a console setting's, which is not built",
+        ),
+      ]),
+    ),
+  )
+  case cast_press.ability_at(caster:, plans:, bag_index: press.bag_index) {
+    Error(Nil) ->
+      Ok(
+        #(cast, [
+          cast_frame.refused_unknown(
+            client_cast_id: press.client_cast_id,
+            spell4_id: 0,
+          ),
+        ]),
+      )
+    Ok(plain) -> {
+      let ability = cast_press.surged(cast:, caster:, ability: plain)
+      case
+        cast_press.resolved(
+          cast:,
+          caster:,
+          bag_spell: plain.spell4_id,
+          ability:,
+        )
+      {
+        Error(Nil) ->
+          Ok(
+            #(cast, [
+              cast_frame.refused_unknown(
+                client_cast_id: press.client_cast_id,
+                spell4_id: ability.spell4_id.value,
+              ),
+            ]),
+          )
+        Ok(resolution) ->
+          Ok(
+            case
+              cast_press.at_a_unit(
+                spell: resolution.ability,
+                named: press.target_unit_id,
+                caster_unit_id: caster.unit_id,
+                target_of:,
+              )
+            {
+              Ok(primary_target) ->
+                press_of(
+                  cast:,
+                  caster:,
+                  now_ms: now.monotonic_ms,
+                  client_cast_id: Some(press.client_cast_id),
+                  resolution: Resolution(..resolution, primary_target:),
+                )
+              Error(refusal) ->
+                refused_press(
+                  cast:,
+                  client_cast_id: Some(press.client_cast_id),
+                  spell: resolution.ability,
+                  ability: resolution.ability,
+                  refusal:,
+                )
+            },
+          )
+      }
+    }
+  }
+}
+
+/// The key of an ability goes down (held 1) or up (held 0). The client's reader
+/// refuses a body longer or shorter than the message (`opcode.0x4db`), which ends
+/// the connection, and a bag index with no ability is answered as a 0x9a's is,
+/// with the client cast id 0 the client shows with no pending cast
+/// (`cast.hold_stop`).
+fn key_held(
+  cast cast: State,
+  change change: ability_hold.AbilityHold,
+  caster caster: Caster,
+  plans plans: Plans,
+  target_of target_of: fn(Int) -> activate.Target,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let now_ms = now.monotonic_ms
+  Ok(
+    case
+      cast_press.ability_at(caster:, plans:, bag_index: change.bag_index),
+      change.held == 1
+    {
+      Error(Nil), True -> #(cast, [
+        cast_frame.refused_unknown(client_cast_id: 0, spell4_id: 0),
+      ])
+      Error(Nil), False -> #(cast, [
+        Log(
+          level: LogDebug,
+          text: "the key of the bag index "
+            <> int.to_string(change.bag_index)
+            <> ", which holds no ability, comes up",
+        ),
+      ])
+      Ok(ability), True ->
+        key_down_at(
+          cast:,
+          caster:,
+          ability:,
+          named: change.target_unit_id,
+          target_of:,
+        )
+      Ok(ability), False -> key_up(cast:, caster:, ability:, now_ms:)
+    },
+  )
+}
+
+/// The ability's key goes down at the unit the message names: the hold starts with the
+/// primary target the spell's targeting kind makes of it, which each repeat presses at,
+/// or the key is refused with the client cast id 0 and no hold starts.
+fn key_down_at(
+  cast cast: State,
+  caster caster: Caster,
+  ability ability: Spell,
+  named named: Int,
+  target_of target_of: fn(Int) -> activate.Target,
+) -> #(State, List(Effect)) {
+  let swapped = cast_press.surged(cast:, caster:, ability:)
+  case
+    cast_press.at_a_unit(
+      spell: swapped,
+      named:,
+      caster_unit_id: caster.unit_id,
+      target_of:,
+    )
+  {
+    Ok(target) -> cast_press.key_down(cast:, ability:, target:)
+    Error(refusal) ->
+      refused_press(
+        cast:,
+        client_cast_id: None,
+        spell: swapped,
+        ability:,
+        refusal:,
+      )
+  }
+}
+
+/// The ability's key comes up: its repeats stop, and the cast under way is left to
+/// end. A ChargeRelease ability with its threshold open fires its charged stage, as
+/// a 0x9a release does: the bag ability is swapped as a press swaps it, and the open
+/// threshold is found by the swapped spell as a press finds it.
+fn key_up(
+  cast cast: State,
+  caster caster: Caster,
+  ability plain: Spell,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(cast, cancels) = case cast.holding {
+    Some(Holding(ability: held, ..))
+      if held.spell4_base_id == plain.spell4_base_id
+    -> cast_press.stop_holding(cast:)
+    Some(_) | None -> #(cast, [])
+  }
+  let ability = cast_press.surged(cast:, caster:, ability: plain)
+  case cast_press.threshold_of(cast:, ability:) {
+    Ok(Threshold(ability: charging, ..))
+      if charging.method == spell_plan.ChargeRelease
+    ->
+      case
+        cast_press.resolved(
+          cast:,
+          caster:,
+          bag_spell: plain.spell4_id,
+          ability:,
+        )
+      {
+        Error(Nil) -> #(cast, [
+          cast_frame.refused_unknown(
+            client_cast_id: 0,
+            spell4_id: charging.spell4_id.value,
+          ),
+          ..cancels
+        ])
+        Ok(resolution) -> {
+          let #(cast, released) =
+            press_of(cast:, caster:, now_ms:, client_cast_id: None, resolution:)
+          #(cast, list.append(cancels, released))
+        }
+      }
+    Ok(_) | Error(Nil) -> #(cast, cancels)
+  }
+}
+
+/// A step's result with the held ability cast again when the step left nothing in
+/// its way: its last cast is over, the caster's current cast is, and no timer waits
+/// for a cooldown (`cast.hold_repeat`).
+fn continued(
+  taken taken: #(State, List(Effect)),
+  caster caster: Caster,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(cast, effects) = taken
+  let caster = cast_cost.after_payments(caster:, effects:)
+  case cast.holding {
+    Some(Holding(ability:, target:, repeat_timer: None, last_cast:)) -> {
+      let #(cast, more) =
+        repeated(cast:, caster:, now_ms:, ability:, target:, last_cast:)
+      #(cast, list.append(effects, more))
+    }
+    Some(Holding(repeat_timer: Some(_), ..)) | None -> taken
+  }
+}
+
+/// The held ability's next cast: a refusal when no stage is left, nothing while its
+/// last cast or the caster's current cast is under way, a timer while a cooldown
+/// runs, else the press itself.
+fn repeated(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  ability plain: Spell,
+  target target: PressTarget,
+  last_cast last_cast: Option(Int),
+) -> #(State, List(Effect)) {
+  let ability = cast_press.surged(cast:, caster:, ability: plain)
+  case
+    cast_press.resolved(cast:, caster:, bag_spell: plain.spell4_id, ability:)
+  {
+    Error(Nil) -> cast_press.no_stage_left(cast:, ability:)
+    Ok(resolution) ->
+      next_cast(
+        cast:,
+        caster:,
+        now_ms:,
+        resolution: Resolution(..resolution, primary_target: target),
+        last_cast:,
+      )
+  }
+}
+
+fn next_cast(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  resolution resolution: Resolution,
+  last_cast last_cast: Option(Int),
+) -> #(State, List(Effect)) {
+  let last_cast_is_live =
+    option.map(last_cast, dict.has_key(cast.casts, _)) == Some(True)
+  let blocked =
+    last_cast_is_live
+    || cast_cost.casting(cast)
+    && !resolution.spell.ignores_casting
+    || option.is_some(cast.held)
+  let wait_ms = case last_cast {
+    Some(_) ->
+      cast_press.cooldown_wait_ms(cast:, spell: resolution.spell, now_ms:)
+    None -> 0
+  }
+  case blocked, wait_ms > 0 {
+    True, _ -> #(cast, [])
+    False, True -> repeat_after(cast:, wait_ms:)
+    False, False ->
+      press_of(cast:, caster:, now_ms:, client_cast_id: None, resolution:)
+  }
+}
+
+/// The held ability waits `wait_ms` for its cooldowns on a timer of its own.
+fn repeat_after(
+  cast cast: State,
+  wait_ms wait_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(cast, timer, start) =
+    cast_state.armed(cast:, due: RepeatHeld, after_ms: wait_ms)
+  #(
+    State(
+      ..cast,
+      holding: option.map(cast.holding, fn(holding) {
+        Holding(..holding, repeat_timer: Some(timer))
+      }),
+    ),
+    [start],
+  )
+}
+
+/// What a press of a spell comes to: the client's refusal, a held press or a
+/// cast that starts. A press with no client cast id is a held key's (0x4DB): the
+/// server mints the cast id, no 0x7fd is written, a refusal carries the client
+/// cast id 0, and a cooldown or a current cast is waited for by the hold itself.
+fn press_of(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Option(Int),
+  resolution resolution: Resolution,
+) -> #(State, List(Effect)) {
+  let #(cast, effects) =
+    press_resolved(
+      cast:,
+      caster:,
+      now_ms:,
+      client_cast_id:,
+      resolution: Resolution(..resolution, logs: []),
+    )
+  #(cast, list.append(resolution.logs, effects))
+}
+
+/// A resolved press: the 91 refusal of a press at a player the caster no longer has in
+/// sight, the 285 refusal of a spell with no threshold time that no Proxy replaced (the
+/// client tests the resolved spell, `0x1403c0144`, fact `cast.proxy_press`), the faction
+/// test of a press at a player (`press_target.faction_precheck`, which the client runs
+/// before the caster's checks), the verdict on the spell, and, when the caster's checks pass
+/// or queue the press, the rest of the target's checks (`press_target.judge`). Every start
+/// of a bag cast passes here, so a repeat, a queued press and a press released from a wait
+/// are judged by the players in sight of the input that starts them. A Proxy of such a press is cast as the press itself (`Base` of
+/// the Proxy's spell), so a Proxy with a threshold of its own opens it.
+fn press_resolved(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  client_cast_id client_cast_id: Option(Int),
+  resolution resolution: Resolution,
+) -> #(State, List(Effect)) {
+  let spell = resolution.spell
+  let is_release = cast_press.is_release(resolution:)
+  let held = option.is_some(cast.held)
+  let refusal = fn(result) {
+    cast_frame.refused(
+      client_cast_id: option.unwrap(client_cast_id, 0),
+      spell4_id: spell.spell4_id.value,
+      result:,
+    )
+  }
+  let target_state = case resolution.primary_target {
+    OnPlayer(unit_id:) ->
+      case dict.has_key(caster.players_in_sight, unit_id) {
+        True -> dict.get(caster.other_players, unit_id) |> option.from_result
+        False -> None
+      }
+    OnCaster -> None
+  }
+  let target_unseen = case resolution.primary_target {
+    OnPlayer(..) -> option.is_none(target_state)
+    OnCaster -> False
+  }
+  let judged = case
+    target_unseen,
+    resolution.stage == None
+    && spell_plan.lacks_threshold_time(
+      method: spell.method,
+      threshold_ms: spell.threshold_ms,
+    )
+  {
+    True, _ -> Refuse(result: cast_result.NoTarget)
+    False, True -> Refuse(result: cast_result.IllegalSpellCast)
+    False, False ->
+      cast_press.verdict_at(
+        cast:,
+        caster:,
+        spell:,
+        now_ms:,
+        is_release:,
+        target: target_state,
+      )
+  }
+  let primary_target = case resolution.primary_target {
+    OnCaster -> caster.unit_id
+    OnPlayer(unit_id:) -> unit_id
+  }
+  case judged {
+    Accept(paid:) -> {
+      let payments = paid.payments
+      let cast = case client_cast_id {
+        Some(_) -> cast
+        None ->
+          cast_press.hold_started(
+            cast:,
+            ability: resolution.ability,
+            cast_id: cast_state.next_cast_id(cast:, caster:),
+          )
+      }
+      let #(taken, reserved) = case cast_cost.pays_at_accept(spell:) {
+        True -> #(cast_cost.paying(payments:), [])
+        False -> #([], payments)
+      }
+      let #(cast, started) = case resolution.stage {
+        None ->
+          start(
+            cast:,
+            caster:,
+            now_ms:,
+            spell:,
+            root: resolution.ability.spell4_id,
+            parent: None,
+            primary_target:,
+            client_cast_id:,
+            role: Base(
+              ability: case resolution.proxied {
+                True -> spell
+                False -> resolution.ability
+              },
+              bag_spell: resolution.bag_spell,
+            ),
+            spent: paid.spent,
+            reserved:,
+          )
+        Some(index) ->
+          start(
+            cast:,
+            caster:,
+            now_ms:,
+            spell:,
+            root: resolution.ability.spell4_id,
+            parent: Some(resolution.ability.spell4_id),
+            primary_target:,
+            client_cast_id:,
+            role: Stage(ability: resolution.ability, index:),
+            spent: paid.spent,
+            reserved:,
+          )
+      }
+      #(cast, list.append(taken, started))
+    }
+    Refuse(result:) ->
+      refused_press(
+        cast:,
+        client_cast_id:,
+        spell:,
+        ability: resolution.ability,
+        refusal: PressRefused(result:),
+      )
+    NotBuilt(result:, why:) ->
+      refused_press(
+        cast:,
+        client_cast_id:,
+        spell:,
+        ability: resolution.ability,
+        refusal: PressNotBuilt(result:, why:),
+      )
+    Hold(..) | HoldForCast if is_release && held -> #(cast, [
+      refusal(cast_result.SpellAlreadyCasting),
+    ])
+    Hold(wait_ms:) ->
+      case client_cast_id, is_release {
+        None, False -> repeat_after(cast:, wait_ms:)
+        Some(_), _ | None, True -> {
+          let #(cast, _, start) =
+            cast_state.armed(cast:, due: StartHeld, after_ms: wait_ms)
+          #(
+            State(
+              ..cast,
+              held: Some(Held(client_cast_id:, resolution:, until: CooldownEnds)),
+            ),
+            [start],
+          )
+        }
+      }
+    HoldForCast ->
+      case client_cast_id, is_release {
+        None, False -> #(cast, [])
+        Some(_), _ | None, True -> #(
+          State(
+            ..cast,
+            held: Some(Held(client_cast_id:, resolution:, until: CastClears)),
+          ),
+          [],
+        )
+      }
+  }
+}
+
+/// A press refused before it starts a cast, written as the client's 0x7fc for the client's
+/// cast id (0 for a held key's) and, for a press the server does not build, logged once
+/// for the spell. A refused repeat of a held key ends the hold.
+fn refused_press(
+  cast cast: State,
+  client_cast_id client_cast_id: Option(Int),
+  spell spell: Spell,
+  ability ability: Spell,
+  refusal refusal: PressRefusal,
+) -> #(State, List(Effect)) {
+  let refused = fn(result) {
+    cast_frame.refused(
+      client_cast_id: option.unwrap(client_cast_id, 0),
+      spell4_id: spell.spell4_id.value,
+      result:,
+    )
+  }
+  case refusal {
+    PressRefused(result:) ->
+      cast_press.refused_hold(cast:, client_cast_id:, ability:, effects: [
+        refused(result),
+      ])
+    PressNotBuilt(result:, why:) -> {
+      let #(cast, logs) =
+        cast_state.logged_once(
+          cast:,
+          key: UnbuiltSpell(spell.spell4_id.value),
+          log: fn() {
+            Log(
+              level: LogWarning,
+              text: "the ability with Spell4 "
+                <> int.to_string(spell.spell4_id.value)
+                <> " "
+                <> why
+                <> ": it is refused with "
+                <> int.to_string(cast_result.to_value(result)),
+            )
+          },
+        )
+      cast_press.refused_hold(
+        cast:,
+        client_cast_id:,
+        ability:,
+        effects: list.append(logs, [refused(result)]),
+      )
+    }
+  }
+}
+
+fn cancelled(
+  cast cast: State,
+  cancel cancel: CancelCast,
+  caster caster: Caster,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let reason = cast_result.to_value(cancel.reason)
+  use <- bool.guard(
+    when: !{
+      { reason == 6 || reason == 11 }
+      && cancel.cancelled == 1
+      || reason == 0
+      && cancel.cancelled == 0
+    },
+    return: Error(UnknownCancel(reason:, bit: cancel.cancelled)),
+  )
+  // A cancel is the player's intent to stop: the cast it names ends the hold that
+  // started it (the server's choice), so nothing restarts or fires after it.
+  let #(cast, stopped) =
+    cast_press.stop_holding_cast(cast:, cast_id: cancel.cast_id)
+  let #(cast, effects) =
+    cancelling(cast:, cancel:, caster:, now_ms: now.monotonic_ms)
+  Ok(#(cast, list.append(stopped, effects)))
+}
+
+/// The client's 0x805, the answer of the interaction an activate cast of castMethod 5
+/// opened (`opcode.0x805.fields`): 3 says it began and changes nothing; 1 sends the go
+/// at once, cancelling the go that waited for the cast time; 0 and 2 fail the cast with 146
+/// (ClientSideInteractionFail), which ends it with no go. An answer for a cast that is not
+/// live is dropped, since the client sends 0 when a finish closes its window
+/// (`opcode.0x7fe.csi`); one for a live cast that waits for no answer, one that names
+/// another spell or a result the client never sends is refused.
+fn answered(
+  cast cast: State,
+  answer answer: client_side_interaction_result.ClientSideInteractionResult,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let cast_id = answer.cast_id
+  use <- bool.guard(
+    when: interaction_result.to_value(answer.result) > 3,
+    return: Error(
+      UnknownAnswer(result: interaction_result.to_value(answer.result)),
+    ),
+  )
+  case dict.get(cast.casts, cast_id) {
+    Error(Nil) ->
+      Ok(
+        #(cast, [
+          Log(
+            level: LogDebug,
+            text: "the client answered the interaction of the cast "
+              <> int.to_string(cast_id)
+              <> ", which is not live",
+          ),
+        ]),
+      )
+    Ok(live) ->
+      case live.interaction {
+        AwaitingAnswer -> answer_taken(cast:, caster:, now_ms:, answer:, live:)
+        NoInteraction | AnswerSucceeded -> Error(NoInteractionWaits(cast_id:))
+      }
+  }
+}
+
+/// The answer of a live cast that waits for one, once its spell is the one it names.
+fn answer_taken(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  answer answer: client_side_interaction_result.ClientSideInteractionResult,
+  live live: Live,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let cast_id = answer.cast_id
+  let expected = live.spell.spell4_base_id.value + 1
+  use <- bool.guard(
+    when: answer.spell4_base_id_plus_one != expected,
+    return: Error(WrongAnswerSpell(
+      cast_id:,
+      sent: answer.spell4_base_id_plus_one,
+      expected:,
+    )),
+  )
+  case answer.result {
+    interaction_result.Started ->
+      Ok(
+        #(cast, [
+          Log(
+            level: LogDebug,
+            text: "the client's interaction of the cast "
+              <> int.to_string(cast_id)
+              <> " began",
+          ),
+        ]),
+      )
+    interaction_result.Other(..) ->
+      Error(UnknownAnswer(result: interaction_result.to_value(answer.result)))
+    interaction_result.Succeeded -> {
+      let succeeded = Live(..live, interaction: AnswerSucceeded)
+      let cast =
+        State(..cast, casts: dict.insert(cast.casts, cast_id, succeeded))
+      let #(cast, cancelled) =
+        cast_state.cancel_timers(cast:, matching: fn(due) {
+          due == Go(cast_id:, phase: 0)
+        })
+      let #(cast, going) = asked(cast:, caster:, now_ms:, cast_id:, phase: 0)
+      Ok(#(cast, list.append(cancelled, going)))
+    }
+    interaction_result.Failed | interaction_result.CancelledBeforeStart ->
+      Ok(persistence_end(
+        cast:,
+        caster:,
+        now_ms:,
+        cast_id:,
+        result: cast_result.ClientSideInteractionFail,
+      ))
+  }
+}
+
+/// What a cancel the client may send ends: an open charge with its threshold, or
+/// a live cast.
+fn cancelling(
+  cast cast: State,
+  cancel cancel: CancelCast,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let reason = cast_result.to_value(cancel.reason)
+  case reason == 0, cast_press.open_charge_of(cast:, cast_id: cancel.cast_id) {
+    True, None -> #(State(..cast, current: None), [
+      Log(
+        level: LogDebug,
+        text: "the client ended the threshold of the cast "
+          <> int.to_string(cancel.cast_id)
+          <> ", which is not open",
+      ),
+    ])
+    True, Some(threshold) | False, Some(threshold) ->
+      // The client clears the player's current cast before it sends, whatever cast
+      // that is (`cast.current_cast`); the base cast of the charge ends with the
+      // threshold.
+      close_threshold(
+        cast: State(..cast, current: None),
+        ability: threshold.ability,
+        now_ms:,
+      )
+    False, None -> {
+      let cast = State(..cast, current: None)
+      case dict.get(cast.casts, cancel.cast_id) {
+        Error(Nil) -> #(cast, [
+          Log(
+            level: LogDebug,
+            text: "the client ended the cast "
+              <> int.to_string(cancel.cast_id)
+              <> ", which is not live",
+          ),
+        ])
+        Ok(live) ->
+          end_live_cast(cast:, caster:, cast_id: cancel.cast_id, live:, now_ms:)
+      }
+    }
+  }
+}
+
+/// A live cast the client cancelled stops: its waiting go and finish timers are
+/// cancelled and it ends as after its last go (`finish_or_linger`): a cancel ends no
+/// buff, so a cast that holds a node with life left lingers. A cast of
+/// `EndsStealthAfterLastGo` that stops after at least one go and before its last ends
+/// the other casts' stealth as it stops, since the goes that ran applied their effects;
+/// one that stops before any go keeps it (`Spell4.spellCastStealthChange.break`; the
+/// server's choice for the stop, the client giving no case). A death or leaving drops
+/// every source already, so a 0x801 is the only stop that reaches this.
+fn end_live_cast(
+  cast cast: State,
+  caster caster: Caster,
+  cast_id cast_id: Int,
+  live live: Live,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(cast, cancels) = cast_press.stop_pending(cast:, cast_id:)
+  let #(cast, finished) = finish_or_linger(cast:, cast_id:, live:, now_ms:)
+  let stopped_early =
+    live.spell.stealth_change == spell_plan.EndsStealthAfterLastGo
+    && live.gone > 0
+    && live.gone < spell_plan.go_count(spell: live.spell)
+  let #(cast, broken) = case stopped_early {
+    True ->
+      cast_proc.stealth_ended(
+        cast:,
+        caster:,
+        sources: cast_press.other_casts_sources(cast:, cast_id:),
+        now_ms:,
+      )
+    False -> #(cast, [])
+  }
+  #(cast, list.flatten([cancels, finished, broken]))
+}
+
+/// A timer of the rule fired: a go, a finish, a child cast, the held press or a
+/// threshold's time.
+pub fn timer_fired(
+  cast cast: State,
+  timer timer: TimerId,
+  caster caster: Caster,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  use <- settled_then_released(
+    cast:,
+    fired: cast_proc.timer_fired(cast:, timer:),
+    own: [],
+    caster:,
+    now_ms: now.monotonic_ms,
+  )
+  fire(cast:, timer:, caster:, now:)
+}
+
+/// A channel's finish timer fired: the cast ends, or, when a go's strike round is still
+/// open, waits for that round, since the go's 0x7f4 comes before the 0x7fe
+/// (`cast.channel_sequence`). The go that closes the last round ends it, and the
+/// round's deadline bounds the wait (`strike`).
+fn finish_fired(
+  cast cast: State,
+  cast_id cast_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case dict.get(cast.casts, cast_id) {
+    Error(Nil) -> #(cast, [])
+    Ok(live) ->
+      case live.gone < spell_plan.go_count(spell: live.spell) {
+        True -> #(
+          State(
+            ..cast,
+            casts: dict.insert(
+              cast.casts,
+              cast_id,
+              Live(..live, finish_due: True),
+            ),
+          ),
+          [],
+        )
+        False -> finish_or_linger(cast:, cast_id:, live:, now_ms:)
+      }
+  }
+}
+
+/// How a tick of a periodic Proxy aimed at the caster or the primary target starts its child,
+/// for `cast_tick.ticks_due`: the named spell on the unit the row ticks on, the caster or the
+/// player a bag press named, as a child of the holder, the holder's root as its root, counting
+/// no quest objective and reading the item's value the holder's cast was pressed from, as a
+/// proc's spell does. A Proxy aimed at the area starts its children through `children` once the
+/// connection has found the units (`proxy_tick_units_found`).
+fn tick_child_started(
+  now_ms now_ms: Int,
+) -> fn(State, Caster, Holder, Proxy, Int) -> #(State, List(Effect)) {
+  fn(cast: State, caster: Caster, holder: Holder, proxy: Proxy, unit_id: Int) {
+    child_started(
+      cast:,
+      caster:,
+      now_ms:,
+      spell: proxy.spell,
+      root: holder.root,
+      parent: holder.spell.spell4_id,
+      primary_target: unit_id,
+      named_player: case unit_id == caster.unit_id {
+        True -> None
+        False -> Some(unit_id)
+      },
+      counted_with: WithNothing,
+      from: holder.handed_down,
+      fired: holder.fired,
+    )
+  }
+}
+
+fn fire(
+  cast cast: State,
+  timer timer: TimerId,
+  caster caster: Caster,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  case dict.get(cast.timers, timer) {
+    Error(Nil) -> #(cast, [])
+    Ok(due) -> {
+      let cast = State(..cast, timers: dict.delete(cast.timers, timer))
+      let now_ms = now.monotonic_ms
+      case due {
+        Go(cast_id:, phase:) -> asked(cast:, caster:, now_ms:, cast_id:, phase:)
+        Tick(cast_id:, ..) ->
+          cast_tick.ticks_due(
+            cast:,
+            caster:,
+            now_ms:,
+            cast_id:,
+            start_child: tick_child_started(now_ms:),
+          )
+        Finish(cast_id:) -> finish_fired(cast:, cast_id:, now_ms:)
+        StartChild(
+          root:,
+          parent:,
+          proxy:,
+          primary_target:,
+          named_player:,
+          counted_with:,
+          from:,
+          fired:,
+        ) ->
+          child_started(
+            cast:,
+            caster:,
+            now_ms:,
+            spell: proxy.spell,
+            root:,
+            parent:,
+            primary_target:,
+            named_player:,
+            counted_with:,
+            from:,
+            fired:,
+          )
+        NodesEnd(cast_id:) -> {
+          let #(cast, ticks) =
+            cast_tick.ticks_due(
+              cast:,
+              caster:,
+              now_ms:,
+              cast_id:,
+              start_child: tick_child_started(now_ms:),
+            )
+          let #(cast, ended) = nodes_ended(cast:, cast_id:, now_ms:)
+          #(cast, list.append(ticks, ended))
+        }
+        StateEnd(spell4_id:, unit_id:, state:) -> #(cast, [
+          Send(frame: cast_frame.control_logged_frame(
+            caster_unit_id: caster.unit_id,
+            unit_id:,
+            spell4_id:,
+            state:,
+            removed: True,
+          )),
+        ])
+        ModifierStart(source:, change:) -> #(cast, [
+          CasterChangeStarts(source:, change:),
+        ])
+        ModifierEnd(source:) -> #(cast, [CasterChangeEnds(source:)])
+        PlayerChangeEnd(unit_id:, source:) ->
+          cast_control.player_change_ended(cast:, unit_id:, source:)
+        RestrictionEnd(source:) ->
+          cast_control.restriction_ended(cast:, source:)
+        TargetModifierStart(on:, modifier:) ->
+          cast_control.target_modifier_started(cast:, on:, modifier:)
+        ForcedMoveStart(on:, move:) ->
+          cast_control.throw_started(cast:, on:, move:)
+        CooldownModifierStarts(source:, modifier:, kept:) ->
+          cooldown_applied(cast:, source:, modifier:, kept:, now_ms:)
+        CooldownModifierEnds(source:) -> #(
+          State(..cast, cooldowns: cooldown.drop(book: cast.cooldowns, source:)),
+          [],
+        )
+        ProcDue(source:, row:, at:) ->
+          proc_due(cast:, caster:, now_ms:, source:, row:, at:)
+        QuestAdvanceDue(advances:, with:) -> #(cast, [
+          QuestAdvanced(advances:, with:),
+        ])
+        RepeatHeld -> #(cast_press.repeat_fired(cast:, timer:), [])
+        StartHeld ->
+          case cast.held {
+            None -> #(cast, [])
+            Some(Held(client_cast_id:, resolution:, ..)) ->
+              press_of(
+                cast: State(..cast, held: None),
+                caster:,
+                now_ms:,
+                client_cast_id:,
+                resolution:,
+              )
+          }
+        WindowEnd(spell4_id:) -> window_ended(cast:, spell4_id:, now_ms:)
+        ChargeLevel(spell4_id:, level:) ->
+          charge_level_reached(cast:, spell4_id:, level:)
+      }
+    }
+  }
+}
+
+/// The round of a go closed with `struck`, the units it named in the order of its
+/// selection: the go's 0x7f4 with a target info for each (target flags 0), the
+/// 0x7fb of the deflected ones, the spell's own cooldown at its first go, the
+/// Proxies of the phase (a Proxy aimed at each struck unit starts one child for each
+/// Hit unit and none for a deflect, and none for a Proxy whose gate against the
+/// caster does not pass) and the finish after the last go. A cast that is no longer
+/// live, because the client ended it while the round was open, has no go and writes
+/// nothing: the hits stand, and they raise their events (`cast_proc.hit_events`) for the spell of the
+/// cast while it is held, else for `spell`, the go's spell as the areas name it by its
+/// Spell4 id (`GoAsked.spell4_id`); a go the areas do not name strikes nobody. A go of a fired
+/// cast raises none, and `fired` is the cast's flag as the go was asked (`GoAsked.fired`), which
+/// answers for a cast the client ended while the round was open. `poses` are
+/// the Hit units' ground points and yaws as the caster's picture holds them when the round
+/// closes, by unit id, which a Proxy's target gate reads (`children`); a Hit unit with none is not shown any more. `indexes` are the
+/// checklist indexes their 0x262 carried, by unit id, which a type 94 condition of that gate
+/// reads; a unit with none has no creature in the check. `units` are what each unit is, by
+/// unit id (`prerequisite.FirstUnit`), which a type 38 condition of that gate reads; a unit
+/// with none is unknown to the check. `rolls` are the
+/// rolls the go's type 37 conditions take (`cast_gate.rolls_needed`), in the order the conditions
+/// are checked. `gates_passed` are the effect ids of the gates each struck unit passed, by unit
+/// id (genesis_prime/unit/spell/strike `Went`): a go row with a gate on the struck creature
+/// (`spell_plan.StruckGate`) starts and is listed on a unit only when that unit's entry lists the
+/// row, whichever part of the row's aim names the unit, the primary target included, and
+/// whatever the round's outcome for it: a unit that deflected still has its entry, and a unit
+/// that refused or never answered has none, so a gated row applies on it never. A row with no
+/// gate is unaffected.
+pub fn went(
+  cast cast: State,
+  caster caster: Caster,
+  now now: Now,
+  cast_id cast_id: Int,
+  phase phase: Int,
+  spell asked_spell: Result(Spell, Nil),
+  struck struck: List(Struck),
+  gates_passed gates_passed: Dict(Int, List(Int)),
+  poses poses: Dict(Int, area.Pose),
+  indexes indexes: Dict(Int, Int),
+  units units: Dict(Int, prerequisite.FirstUnit),
+  rolls rolls: List(Int),
+  fired asked_fired: Bool,
+) -> #(State, List(Effect)) {
+  let lands = cast_proc.go_lands_spell(cast:, cast_id:)
+  let fired = cast_proc.cast_fired(cast:, cast_id:, removed: asked_fired)
+  let own =
+    cast_state.holder_of(cast:, cast_id:)
+    |> result.map(fn(holder) { holder.spell })
+    |> result.lazy_or(fn() { asked_spell })
+    |> result.map(fn(spell) {
+      list.append(cast_proc.hit_events(spell:, struck:), case lands {
+        True -> cast_proc.landed_events(spell:, struck:)
+        False -> []
+      })
+    })
+    |> result.unwrap([])
+  use <- settled_then_released(
+    cast:,
+    fired:,
+    own:,
+    caster:,
+    now_ms: now.monotonic_ms,
+  )
+  go(
+    cast:,
+    caster:,
+    now_ms: now.monotonic_ms,
+    cast_id:,
+    phase:,
+    struck:,
+    gates_passed:,
+    poses:,
+    indexes:,
+    units:,
+    rolls:,
+  )
+}
+
+/// A go of a live cast is asked: its first go pays the cast's reserved costs, a later
+/// go of a pressed channel pays the spell's costs again (`cast_cost.pulse_costs`) and
+/// ends the channel as a cancel does when the caster cannot, then the connection
+/// selects the go's targets and strikes them, and answers with `went` when the round
+/// closes. A cast that is not live has no go, and an activate cast of castMethod 5 has
+/// none until the client has answered 1 (`answered` asks again).
+fn asked(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  cast_id cast_id: Int,
+  phase phase: Int,
+) -> #(State, List(Effect)) {
+  case dict.get(cast.casts, cast_id) {
+    Error(Nil) -> #(cast, [])
+    Ok(Live(interaction: AwaitingAnswer, ..)) -> #(cast, [])
+    Ok(live) -> {
+      // The first go pays what the accept reserved as its strike begins: creatures
+      // apply the round's hits as soon as they are told, so they are always paid for,
+      // and the go's gates and gains read the paid caster (the server's choice: the
+      // order at one go is not recorded).
+      let reserved = live.reserved
+      let first = live.goes_asked == 0
+      let asked_live =
+        Live(..live, reserved: [], goes_asked: live.goes_asked + 1)
+      let cast =
+        State(..cast, casts: dict.insert(cast.casts, cast_id, asked_live))
+      let pulse = cast_cost.pulse_costs(spell: live.spell, parent: live.parent)
+      case first, pulse {
+        False, [_, ..] ->
+          case
+            cast_cost.costs_paid(
+              costs: pulse,
+              resources: cast_cost.unreserved(
+                cast:,
+                resources: caster.resources,
+              ),
+            )
+          {
+            Ok(paid) ->
+              went_asked(
+                cast:,
+                caster:,
+                now_ms:,
+                cast_id:,
+                phase:,
+                live: asked_live,
+                payments: paid.payments,
+              )
+            // The channel's pulse cannot be paid: it ends as a cancel ends it, with
+            // a 0x7fe alone. No 0x7f9 is written, since the client destroys every
+            // target node on one while the server keeps nodes with life left (the
+            // server's choice: the client has no rule for a channel that runs dry).
+            Error(cast_state.Unpaid(..))
+            | Error(cast_state.Unheld(..))
+            | Error(cast_state.UnreadSpend(..)) ->
+              end_live_cast(cast:, caster:, cast_id:, live: asked_live, now_ms:)
+          }
+        _, _ ->
+          went_asked(
+            cast:,
+            caster:,
+            now_ms:,
+            cast_id:,
+            phase:,
+            live: asked_live,
+            payments: reserved,
+          )
+      }
+    }
+  }
+}
+
+/// A go whose costs are settled: the payments, then the go's strike.
+fn went_asked(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  cast_id cast_id: Int,
+  phase phase: Int,
+  live live: Live,
+  payments payments: List(Payment),
+) -> #(State, List(Effect)) {
+  case live.activation {
+    // An activate cast selects no targets: its go names the activated unit alone.
+    Some(_) -> {
+      let #(cast, going) =
+        go(
+          cast:,
+          caster:,
+          now_ms:,
+          cast_id:,
+          phase:,
+          struck: [],
+          gates_passed: dict.new(),
+          poses: dict.new(),
+          indexes: dict.new(),
+          units: dict.new(),
+          rolls: [],
+        )
+      #(cast, list.append(cast_cost.paying(payments:), going))
+    }
+    None -> #(
+      cast,
+      list.append(cast_cost.paying(payments:), [
+        Strike(asked: GoAsked(
+          cast_id:,
+          phase:,
+          spell4_id: live.spell.spell4_id,
+          primary_target: live.primary_target,
+          spent: live.spent,
+          started_at: live.started_at,
+          fired: live.fired,
+        )),
+      ]),
+    )
+  }
+}
+
+/// The earliest node of the cast `cast_id` has ended, live or lingering: the nodes
+/// whose life is over are dropped and written 0x811, and the timer starts again for the
+/// next end. A lingering cast left with no node ends with its 0x7fe instead. A cast
+/// that holds nothing any more has no frame. The ticks of an ended node stop with it.
+fn nodes_ended(
+  cast cast: State,
+  cast_id cast_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case cast_state.holder_of(cast:, cast_id:) {
+    Error(Nil) -> #(cast, [])
+    Ok(holder) -> {
+      let #(ended, kept) =
+        cast_tick.ended_and_kept(
+          nodes: holder.nodes,
+          ticking: holder.ticking,
+          now_ms:,
+        )
+      case ended {
+        [] -> cast_tick.rearmed(cast:, cast_id:, now_ms:)
+        [_, ..] -> {
+          let #(cast, ticks) =
+            cast_tick.ticks_dropped_on(
+              cast:,
+              cast_id:,
+              unit_ids: cast_state.sorted_units(ended),
+            )
+          let #(cast, started) =
+            cooldowns_started_at_node_end(
+              cast:,
+              cast_id:,
+              spell: holder.spell,
+              unit_ids: cast_state.sorted_units(ended),
+              now_ms:,
+            )
+          let #(cast, healed) =
+            cast_tick.heals_landed_at_node_end(
+              cast:,
+              cast_id:,
+              unit_ids: cast_state.sorted_units(ended),
+            )
+          let #(cast, modifiers) =
+            cast_proc.caster_modifiers_ended(
+              cast:,
+              cast_id:,
+              spell: holder.spell,
+              unit_ids: cast_state.sorted_units(ended),
+            )
+          let #(cast, on_units) =
+            cast_control.units_ended(
+              cast:,
+              cast_id:,
+              unit_ids: cast_state.sorted_units(ended),
+            )
+          let #(cast, left) =
+            cast_proc.nodes_left(
+              cast:,
+              cast_id:,
+              holder:,
+              nodes: dict.from_list(kept),
+              now_ms:,
+            )
+          #(
+            cast,
+            list.flatten([
+              ticks,
+              cast_tick.nodes_ended_frames(cast_id:, holder:, ended:, kept:),
+              started,
+              healed,
+              modifiers,
+              on_units,
+              left,
+            ]),
+          )
+        }
+      }
+    }
+  }
+}
+
+/// A tick's strike round closed (genesis_prime/unit/spell/strike `Ticked`): a landed tick
+/// writes the 0x7f8 to the caster and broadcasts `CastTicked`, and a killing one
+/// then drops the unit's ticks; a deflected or immune tick writes nothing and the ticks
+/// go on; a refused tick or one left out at the deadline (`None`) writes nothing and
+/// drops the unit's ticks. A tick whose row was dropped while its round was open, or
+/// whose schedule a later go started again, writes nothing. A node end that waited for
+/// the round goes on (`nodes_ended`).
+pub fn ticked(
+  cast cast: State,
+  caster caster: Caster,
+  now now: Now,
+  asked asked: TickAsked,
+  struck struck: Option(Struck),
+) -> #(State, List(Effect)) {
+  // A landed tick of a row the cast still holds raises the events of a hit (a guess: no
+  // source says a periodic damage tick is a hit for a Proc).
+  let own = case
+    struck,
+    cast_state.holder_of(cast:, cast_id: asked.cast_id)
+    |> result.try(fn(holder) {
+      dict.get(
+        holder.ticking,
+        cast_state.tick_key(unit_id: asked.unit_id, effect_id: asked.effect_id),
+      )
+      |> result.map(fn(_) { holder })
+    })
+  {
+    Some(one), Ok(holder) ->
+      cast_proc.hit_events(spell: holder.spell, struck: [one])
+    _, _ -> []
+  }
+  let fired =
+    cast_proc.cast_fired(cast:, cast_id: asked.cast_id, removed: False)
+  use <- settled_then_released(
+    cast:,
+    fired:,
+    own:,
+    caster:,
+    now_ms: now.monotonic_ms,
+  )
+  tick_closed(cast:, now_ms: now.monotonic_ms, asked:, struck:)
+}
+
+/// The units inside the area of a periodic Proxy's tick are found (the connection's
+/// answer to `FindProxyTickUnits`, in the same input): the tick's round closes and the
+/// Proxy's child starts on each unit that passes the Proxy's target gate, in the order
+/// found, as a go's does (`children`), with the holder's root and spell as the child's root
+/// and parent, counting no quest row and reading the item's value the holder's cast was
+/// pressed from. `poses`, `indexes` and
+/// `first_units` are what the gate reads of the units, as a go's (`went`). A row the cast
+/// no longer holds starts and writes nothing. A row a later go armed again starts nothing,
+/// but the round of the earlier schedule closes, so a node end that waited for it goes on
+/// (`nodes_ended`).
+pub fn proxy_tick_units_found(
+  cast cast: State,
+  caster caster: Caster,
+  now now: Now,
+  asked asked: ProxyTickAsked,
+  units units: List(Int),
+  poses poses: Dict(Int, area.Pose),
+  indexes indexes: Dict(Int, Int),
+  first_units first_units: Dict(Int, prerequisite.FirstUnit),
+) -> #(State, List(Effect)) {
+  let fired =
+    cast_proc.cast_fired(cast:, cast_id: asked.cast_id, removed: False)
+  use <- settled_then_released(
+    cast:,
+    fired:,
+    own: [],
+    caster:,
+    now_ms: now.monotonic_ms,
+  )
+  proxy_tick_closed(
+    cast:,
+    caster:,
+    now_ms: now.monotonic_ms,
+    asked:,
+    units:,
+    poses:,
+    indexes:,
+    first_units:,
+  )
+}
+
+/// The children of a periodic Proxy's tick on the units found: the holder's root and spell
+/// are the child's root and parent, no quest row is counted, the item's value the holder's cast
+/// was pressed from is read, and a tick draws no roll (`children`).
+fn proxy_children_found(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  holder holder: Holder,
+  proxy proxy: Proxy,
+  units units: List(Int),
+  poses poses: Dict(Int, area.Pose),
+  indexes indexes: Dict(Int, Int),
+  first_units first_units: Dict(Int, prerequisite.FirstUnit),
+) -> #(State, List(Effect)) {
+  let #(cast, started, _) =
+    children(
+      cast:,
+      caster:,
+      now_ms:,
+      proxy:,
+      targets: units,
+      players: [],
+      root: holder.root,
+      parent: holder.spell.spell4_id,
+      counted_with: WithNothing,
+      from: holder.handed_down,
+      fired: holder.fired,
+      subject: cast_tick.subject_of(cast:, caster:),
+      poses:,
+      indexes:,
+      units: first_units,
+      rolls: [],
+    )
+  #(cast, started)
+}
+
+/// The Proxy a ticking row starts a child of, none for a row of another kind.
+fn ticking_proxy_of(row row: cast_state.Ticking) -> Result(Proxy, Nil) {
+  cast_state.on_tick_kind(
+    kind: cast_state.ticking_kind(row:),
+    damage: fn(_) { Error(Nil) },
+    heal: fn(_, _, _) { Error(Nil) },
+    proxy: fn(proxy, _, _, _) { Ok(proxy) },
+  )
+}
+
+/// The round of the tick `asked` closed with the units found: the child starts on each unit
+/// through `children` when the row is still the one the tick was asked for.
+fn proxy_tick_closed(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  asked asked: ProxyTickAsked,
+  units units: List(Int),
+  poses poses: Dict(Int, area.Pose),
+  indexes indexes: Dict(Int, Int),
+  first_units first_units: Dict(Int, prerequisite.FirstUnit),
+) -> #(State, List(Effect)) {
+  round_closed_for(
+    cast:,
+    cast_id: asked.cast_id,
+    key: cast_state.tick_key(
+      unit_id: asked.primary_target,
+      effect_id: asked.effect_id,
+    ),
+    now_ms:,
+    landing: fn(cast, holder, row) {
+      case cast_state.ticking_go(row:) == asked.go, ticking_proxy_of(row:) {
+        True, Ok(proxy) ->
+          proxy_children_found(
+            cast:,
+            caster:,
+            now_ms:,
+            holder:,
+            proxy:,
+            units:,
+            poses:,
+            indexes:,
+            first_units:,
+          )
+        _, _ -> #(cast, [])
+      }
+    },
+  )
+}
+
+/// The round of a damage tick closed with the creature's answer: what the tick lands
+/// (`cast_tick.tick_outcome`).
+fn tick_closed(
+  cast cast: State,
+  now_ms now_ms: Int,
+  asked asked: TickAsked,
+  struck struck: Option(Struck),
+) -> #(State, List(Effect)) {
+  round_closed_for(
+    cast:,
+    cast_id: asked.cast_id,
+    key: cast_state.tick_key(unit_id: asked.unit_id, effect_id: asked.effect_id),
+    now_ms:,
+    landing: fn(cast, _holder, row) {
+      cast_tick.tick_outcome(cast:, row:, asked:, struck:, now_ms:)
+    },
+  )
+}
+
+/// The round a tick of the row `key` of the cast `cast_id` opened closed: the row's round is
+/// closed, `landing` gives what the tick lands from the cast, its holder and the row, and the
+/// node end that waited for the round goes on (`nodes_ended`). A cast or a row that is gone
+/// lands and writes nothing.
+fn round_closed_for(
+  cast cast: State,
+  cast_id cast_id: Int,
+  key key: cast_state.TickKey,
+  now_ms now_ms: Int,
+  landing landing: fn(State, Holder, cast_state.Ticking) ->
+    #(State, List(Effect)),
+) -> #(State, List(Effect)) {
+  case cast_state.holder_of(cast:, cast_id:) {
+    Error(Nil) -> #(cast, [])
+    Ok(holder) ->
+      case dict.get(holder.ticking, key) {
+        Error(Nil) -> #(cast, [])
+        Ok(row) -> {
+          let cast =
+            cast_tick.with_ticking(
+              cast:,
+              cast_id:,
+              ticking: dict.insert(
+                holder.ticking,
+                key,
+                cast_state.round_closed(row:),
+              ),
+            )
+          let #(cast, landed) = landing(cast, holder, row)
+          let #(cast, ended) = nodes_ended(cast:, cast_id:, now_ms:)
+          #(cast, list.append(landed, ended))
+        }
+      }
+  }
+}
+
+/// The caster died: each live cast ends with its timers cancelled and 0x7fe to
+/// the caster and the map, in cast id order, and its nodes
+/// with it, where a 0x801 lets them linger (`end_live_cast`); then the held press, the hold and every open
+/// threshold end, and every other timer is cancelled, as when the player leaves
+/// (`cast_tick.left`). The client does not end its own casts when it dies (not read,
+/// `0x14045e740`), so the server's 0x7fe is the end its viewers see. Every stealth
+/// source drops, and a stealthed caster's `StealthChanged` comes after the casts'
+/// 0x7fe, followed by the casts of the procs the death fires: the `Died` procs first,
+/// then those for the stealth it ended. The standing spells' casts are the casts it
+/// leaves: each stays live or lingering with its nodes, its modifiers, its pending timers,
+/// its stealth sources and its procs, and nothing is written for it
+/// (`cast_proc.standing_set_aside`); the delayed fires of its procs are the exception, dropped with
+/// their timers cancelled, since the holder they wait for is gone (`cast_proc.proc_fires_dropped`).
+/// That a spell a source holds outlasts its holder's death is a retail rule the client does
+/// not state: its code ends no node at a death (`cast.target_node_end`, `0x14045e740`).
+pub fn died(
+  cast cast: State,
+  caster _caster: Caster,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  use <- settled(cast:, fired: False, own: [
+    proc_event.Event(
+      trigger: spell_plan.Died,
+      other_unit: None,
+      spell: None,
+      holder: None,
+    ),
+  ])
+  all_ended(cast:, now:)
+}
+
+/// The caster left combat: the combat flag of its life (genesis_prime/unit/life/player_life
+/// `CombatLeft`) went off. The only effects are the casts of the procs held for it.
+pub fn combat_left(
+  cast cast: State,
+  caster _caster: Caster,
+  now _now: Now,
+) -> #(State, List(Effect)) {
+  use <- settled(cast:, fired: False, own: [
+    proc_event.Event(
+      trigger: spell_plan.LeftCombat,
+      other_unit: None,
+      spell: None,
+      holder: None,
+    ),
+  ])
+  #(cast, [])
+}
+
+/// The end of an input in the world: each live or lingering cast whose spell's
+/// persistence condition no longer holds ends, in cast id order, the lowest first,
+/// checked again after each end (it can break another's condition), and a press held
+/// for the current cast it cleared starts. The client never evaluates a persistence
+/// column (`Spell4.prerequisiteIdCasterPersistence`), so when to check and how to end
+/// are the server's: after every input, which is exact and needs no timer. A cast ends
+/// with 0x7f9 {cast id, 282 or 283, the caster, 0}, which destroys its nodes and so ends
+/// its buff, then the 0x7fe that takes it out of the client's table, and is told to the
+/// map as a finish (`opcode.0x7f9`, `cast.target_node_end`). CasterPersistence
+/// (282) is checked before TargetPersistence (283), the caster the first unit and the
+/// cast's primary target the second; TargetPersistence is checked only for a cast the
+/// caster itself is the target of, since no creature's state is held here. A press held
+/// for the current cast it cleared starts, and a held key repeats, as after any input;
+/// the casts they start are checked in turn. A condition
+/// of a type not read, a roll (none is drawn) and a creature target keep the cast, with
+/// one debug line for the spell.
+///
+/// The hoverboard's ride 85563 holds Ability Restriction under a persistence
+/// of "under 85562" (Prerequisite 41771), and 85562's SummonMount (type 36) is not read,
+/// so no node of 85562 is held and the ride ends in the input of its own go: the client
+/// is shown 0x87f, 0x7f9 and 0x880 at once, and a press is refused 302 only while the
+/// go's own input is taken.
+pub fn persisted(
+  cast cast: State,
+  caster caster: Caster,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  use <- settled(cast:, fired: False, own: [])
+  let now_ms = now.monotonic_ms
+  let #(cast, ended) = persistence_ended(cast:, caster:, now_ms:, done: [])
+  let #(cast, effects) =
+    released(taken: #(cast, ended), caster:, now_ms:)
+    |> continued(caster:, now_ms:)
+  // A press the end let start, or a repeat of a held key, starts a cast whose own
+  // persistence may already fail.
+  let #(cast, more) =
+    persistence_ended(
+      cast:,
+      caster: cast_cost.after_payments(caster:, effects:),
+      now_ms:,
+      done: [],
+    )
+  #(cast, list.append(effects, more))
+}
+
+/// The casts that fail their persistence ended one at a time, the lowest cast id first,
+/// until none fails.
+fn persistence_ended(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  done done: List(Effect),
+) -> #(State, List(Effect)) {
+  let subject = cast_tick.subject_of(cast:, caster:)
+  let #(cast, logs, failing) =
+    cast_persist.first_failing_persistence(
+      cast:,
+      caster:,
+      subject:,
+      holders: cast_state.holders(cast:),
+      logs: [],
+    )
+  case failing {
+    None -> #(cast, list.append(done, logs))
+    Some(#(cast_id, result)) -> {
+      let #(cast, ended) =
+        persistence_end(cast:, caster:, now_ms:, cast_id:, result:)
+      persistence_ended(
+        cast:,
+        caster:,
+        now_ms:,
+        done: list.flatten([done, logs, ended]),
+      )
+    }
+  }
+}
+
+/// A cast whose persistence failed ends as a death ends one cast: 0x7f9 with the
+/// result, then the end of a live cast (`live_ended`) or of a lingering one
+/// (`lingering_ended`).
+fn persistence_end(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  cast_id cast_id: Int,
+  result result: cast_result.CastResult,
+) -> #(State, List(Effect)) {
+  let failure =
+    cast_persist.failed_effect(cast_id:, result:, unit_id: caster.unit_id)
+  case dict.get(cast.casts, cast_id), dict.get(cast.lingering, cast_id) {
+    Ok(live), _ -> {
+      let #(cast, ended) = live_ended(cast:, cast_id:, live:, now_ms:)
+      #(cast, [failure, ..ended])
+    }
+    Error(Nil), Ok(lingering) -> {
+      let #(cast, ended) = lingering_ended(cast:, cast_id:, lingering:)
+      #(cast, [failure, ..ended])
+    }
+    Error(Nil), Error(Nil) -> #(cast, [])
+  }
+}
+
+/// A live cast ends before its go or while it holds, as a death ends one cast: its press,
+/// go, finish, tick and NodesEnd timers are cancelled, its property modifiers, procs and
+/// cooldown effects and its effects on other units end, and an open threshold it is the base
+/// cast of closes as a 0x801 closes it; otherwise `finish` ends it with its 0x7fe to the
+/// caster and the map.
+fn live_ended(
+  cast cast: State,
+  cast_id cast_id: Int,
+  live live: Live,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(cast, cancels) = cast_press.stop_pending(cast:, cast_id:)
+  let #(cast, ticks) = cast_tick.ticks_all_dropped(cast:, cast_id:)
+  let #(cast, ended) =
+    nodes_and_effects_ended(cast:, cast_id:, spell: live.spell)
+  let #(cast, finished) = case cast_press.open_charge_of(cast:, cast_id:) {
+    Some(threshold) ->
+      close_threshold(cast:, ability: threshold.ability, now_ms:)
+    None -> finish(cast:, cast_id:, live:, now_ms:)
+  }
+  #(cast, list.flatten([cancels, ticks, ended, finished]))
+}
+
+/// What a cast that ends early shares whether it is live or lingering: its NodesEnd timer is
+/// cancelled, its property modifiers, procs and cooldown effects end, and its effects on
+/// other units end with them.
+fn nodes_and_effects_ended(
+  cast cast: State,
+  cast_id cast_id: Int,
+  spell spell: Spell,
+) -> #(State, List(Effect)) {
+  let #(cast, nodes) = cast_tick.cancel_nodes_end(cast:, cast_id:)
+  let #(cast, ended) = cast_proc.effects_ended(cast:, cast_id:, spell:)
+  let #(cast, on_units) = cast_control.all_units_ended(cast:, cast_id:)
+  #(cast, list.flatten([nodes, ended, on_units]))
+}
+
+/// A lingering cast ends before its nodes' time: its ticks stop, its timers are cancelled,
+/// its effects end and its nodes with them, and its 0x7fe goes to the caster and the map.
+fn lingering_ended(
+  cast cast: State,
+  cast_id cast_id: Int,
+  lingering lingering: Lingering,
+) -> #(State, List(Effect)) {
+  let #(cast, ticks) = cast_tick.ticks_all_dropped(cast:, cast_id:)
+  let cast = State(..cast, lingering: dict.delete(cast.lingering, cast_id))
+  let #(cast, ended) =
+    nodes_and_effects_ended(cast:, cast_id:, spell: lingering.spell)
+  #(
+    cast_proc.standing_cleared(cast:, cast_id:),
+    list.flatten([
+      ticks,
+      ended,
+      cast_tick.finished_effects(cast_id:),
+    ]),
+  )
+}
+
+/// The activate cast `cast_id` is stopped by the move the activation made: the client's
+/// 0x83c stops the cast it is making (`opcode.0x83c`), so a cast of the activation that
+/// lingers for a row of its own (the projectors' hologram, Spell4Effects 227425) ends
+/// with its 0x7fe, written before the move, and writes nothing at its nodes' end. A cast
+/// that has ended or is not lingering changes nothing.
+pub fn activation_stopped(
+  cast cast: State,
+  cast_id cast_id: Int,
+) -> #(State, List(Effect)) {
+  case dict.get(cast.lingering, cast_id) {
+    Ok(lingering) -> lingering_ended(cast:, cast_id:, lingering:)
+    Error(Nil) -> #(cast, [])
+  }
+}
+
+/// The caster's current cast stops because the server placed the caster: the client's 0x83c
+/// stops the cast it is making (`opcode.0x83c`), so the cast ends as one the client cancels
+/// does (`cancelling`), with its 0x7fe written before the placement. A press that waited
+/// for the cast to clear is dropped, since a cast it started would run on the server and
+/// be stopped on the client by the 0x83c; so is the hold of a key, which would start the
+/// ability again. A caster with no current cast changes nothing.
+pub fn stopped_by_placement(
+  cast cast: State,
+  caster caster: Caster,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  case cast.current {
+    None -> #(cast, [])
+    Some(cast_id) -> {
+      let cancel =
+        CancelCast(cast_id:, reason: cast_result.from_value(6), cancelled: 1)
+      use <- settled(cast:, fired: False, own: [])
+      let #(unheld, stopped) = cast_press.stop_holding(cast:)
+      let #(cast, ended) =
+        cancelling(
+          cast: dropped_while_waiting(cast: unheld),
+          cancel:,
+          caster:,
+          now_ms: now.monotonic_ms,
+        )
+      #(cast, list.append(stopped, ended))
+    }
+  }
+}
+
+/// The state without a press that waits for the current cast to clear; a press that
+/// waits for a cooldown stays.
+fn dropped_while_waiting(cast cast: State) -> State {
+  case cast.held {
+    Some(Held(until: CastClears, ..)) -> State(..cast, held: None)
+    Some(Held(until: CooldownEnds, ..)) | None -> cast
+  }
+}
+
+/// The player's standing spells become the wanted ones, in the order given: the spells a
+/// source holds for the player while it lasts, the innate passive first, then the equip
+/// spells of the worn items, each with the item it is worn from (`Standing`), then the spells
+/// of the AMPs the player holds, which come from no item. A standing
+/// cast is told by its spell and its item, so the same spell from an item of another level is
+/// another cast.
+/// Each standing spell no longer wanted ends first, the lowest cast id first, with its 0x7fe
+/// to the caster and the map (`standing_ended`). Then each wanted spell that does not
+/// stand starts as a cast of the player's own with its caster as root, no parent and its
+/// primary target, written as 0x7ff with no 0x7fd, which runs no check of the caster and
+/// starts no global cooldown (`Passive`); the 0x7ff tells the item's level, and the cast's
+/// children read the item's value. It starts at each join, alive or dead. A spell
+/// wanted twice from one item starts once, and a list equal to what stands changes and writes
+/// nothing.
+/// The caster's stealth change is written and recorded as any input's is (`settled`), so
+/// ending a standing spell that holds a stealth source leaves stealth as a cast's end does.
+pub fn standing_changed(
+  cast cast: State,
+  caster caster: Caster,
+  wanted wanted: List(Standing),
+  now now: Now,
+) -> #(State, List(Effect)) {
+  use <- settled(cast:, fired: False, own: [])
+  let now_ms = now.monotonic_ms
+  let wanted_keys =
+    set.from_list(list.map(wanted, fn(standing) { standing_key_of(standing:) }))
+  let #(cast, ended) =
+    dict.to_list(cast.standing)
+    |> list.filter(fn(entry) { !set.contains(wanted_keys, entry.1) })
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+    |> list.fold(#(cast, []), fn(so_far, entry) {
+      let #(cast, effects) = so_far
+      let #(cast, more) =
+        standing_ended(cast:, cast_id: entry.0, key: entry.1, now_ms:)
+      #(cast, list.append(effects, more))
+    })
+  let #(_, starting) =
+    list.fold(
+      wanted,
+      #(set.from_list(dict.values(cast.standing)), []),
+      fn(so_far, standing) {
+        let #(known, starting) = so_far
+        let key = standing_key_of(standing:)
+        case set.contains(known, key) {
+          True -> #(known, starting)
+          False -> #(set.insert(known, key), list.append(starting, [standing]))
+        }
+      },
+    )
+  list.fold(starting, #(cast, ended), fn(so_far, standing) {
+    let #(cast, effects) = so_far
+    let Standing(spell:, from:) = standing
+    let #(cast, started) =
+      start(
+        cast:,
+        caster:,
+        now_ms:,
+        spell:,
+        root: spell.spell4_id,
+        parent: None,
+        primary_target: caster.unit_id,
+        client_cast_id: None,
+        role: Passive(from:),
+        spent: None,
+        reserved: [],
+      )
+    #(cast, list.append(effects, started))
+  })
+}
+
+fn standing_key_of(standing standing: Standing) -> StandingKey {
+  StandingKey(spell4_id: standing.spell.spell4_id.value, from: standing.from)
+}
+
+/// The standing spells a source wants that the plans leave out, each logged once as a
+/// warning in the cast's `logged` set, which a new cast state (the next join) starts empty:
+/// a spell is named once for the player's stay in the world, however often its source asks.
+pub fn standing_unbuilt(
+  cast cast: State,
+  spell4_ids spell4_ids: List(Int),
+) -> #(State, List(Effect)) {
+  list.fold(spell4_ids, #(cast, []), fn(so_far, spell4_id) {
+    let #(cast, effects) = so_far
+    let #(cast, logs) =
+      cast_state.logged_once(
+        cast:,
+        key: UnbuiltStandingSpell(spell4_id:),
+        log: fn() {
+          Log(
+            level: LogWarning,
+            text: "the standing spell with Spell4 "
+              <> int.to_string(spell4_id)
+              <> " is in no plan, so it is not started",
+          )
+        },
+      )
+    #(cast, list.append(effects, logs))
+  })
+}
+
+/// A standing spell's cast ends because its spell is no longer wanted. A lingering cast
+/// ends as a node taken off does (`lingering_ended`); a cast still live, before its go, as
+/// a persistence failure ends one (`live_ended`) but for the 0x7f9. A child the cast was
+/// about to start does not start: that is the server's choice, since the source that wanted
+/// the cast is gone, and no rule of the client's. A cast the state no longer holds is only
+/// forgotten.
+fn standing_ended(
+  cast cast: State,
+  cast_id cast_id: Int,
+  key key: StandingKey,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(cast, ended) = case
+    dict.get(cast.casts, cast_id),
+    dict.get(cast.lingering, cast_id)
+  {
+    Ok(live), _ -> live_ended(cast:, cast_id:, live:, now_ms:)
+    Error(Nil), Ok(lingering) -> lingering_ended(cast:, cast_id:, lingering:)
+    Error(Nil), Error(Nil) -> #(cast_proc.standing_cleared(cast:, cast_id:), [])
+  }
+  let #(cast, children) =
+    cast_proc.standing_timers_cancelled(cast:, cast_id:, key:)
+  #(cast, list.append(ended, children))
+}
+
+/// A tier of the Level Up spell, which the client's 0x07A5 asks for (genesis_prime/unit/spell/level_up),
+/// starts: a cast of the player's own with its caster as root, no parent and its primary target,
+/// written as 0x7ff with no 0x7fd, and its go at once (its cast time is 0). It starts no global
+/// cooldown (the spell's global cooldown kind is 3) and touches no threshold; the go lists the
+/// caster's full-screen row with the life 0, which the client turns into the row's own, and the
+/// cast lingers until its node's time is over (`spell.level_up.cast`).
+pub fn level_up_started(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  start(
+    cast:,
+    caster:,
+    now_ms: now.monotonic_ms,
+    spell:,
+    root: spell.spell4_id,
+    parent: None,
+    primary_target: caster.unit_id,
+    client_cast_id: None,
+    role: Child(
+      counted_with: WithNothing,
+      from: None,
+      named_player: None,
+      fired: False,
+    ),
+    spent: None,
+    reserved: [],
+  )
+}
+
+/// The caster's casts, press, hold, thresholds and timers ended by its death.
+fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
+  let #(cast, aside) = cast_proc.standing_set_aside(cast:)
+  let #(aside, fires_dropped) = cast_proc.proc_fires_dropped(aside:)
+  let #(cast, ended) =
+    dict.to_list(cast.casts)
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+    |> list.fold(#(cast, []), fn(so_far, entry) {
+      let #(cast, effects) = so_far
+      let #(cast, cancels) = cast_press.stop_pending(cast:, cast_id: entry.0)
+      let #(cast, more) =
+        finish(cast:, cast_id: entry.0, live: entry.1, now_ms: now.monotonic_ms)
+      #(cast, list.flatten([effects, cancels, more]))
+    })
+  // A lingering cast ends with its 0x7fe when its caster dies: the server's choice,
+  // since the client has no path that ends a buff on a unit's death
+  // (`cast.target_node_end`).
+  let lingering_finished =
+    dict.to_list(cast.lingering)
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+    |> list.flat_map(fn(entry) { cast_tick.finished_effects(cast_id: entry.0) })
+  let modifiers_ended = cast_proc.modifiers_pending(cast:)
+  // The go applied a QuestAdvanceObjective row already; its delay only holds the count back, so
+  // the caster's death leaves its timer (a server choice).
+  let advance_timers =
+    dict.filter(cast.timers, fn(_, due) { cast_state.is_quest_advance(due:) })
+  let #(cast, cancelled) = cast_tick.left(cast:)
+  let cast = State(..cast, timers: dict.merge(cast.timers, advance_timers))
+  #(
+    cast_proc.standing_restored(cast:, aside:),
+    list.flatten([
+      fires_dropped,
+      ended,
+      lingering_finished,
+      modifiers_ended,
+      cast_state.without_cancels(effects: cancelled, of: advance_timers),
+    ]),
+  )
+}
+
+/// A creature's blow reached the caster, landed or deflected (genesis_prime/unit/life/player_life
+/// `BlowTaken`). Each cast that holds a stealth source damage breaks loses its node on the
+/// caster when the blow lowered its absorbs, shield or health, as a type 80 removal takes it
+/// off, and the input ends with `StealthChanged` when the caster is no longer stealthed; a
+/// deflect, or a landed blow that lowered nothing, breaks none. A source kept on damage
+/// stays (`Spell4Effects.effectType.83`: dataBits02). The blow's events are pending for the
+/// procs of blows taken (`cast_proc.blow_events`).
+pub fn blow_taken(
+  cast cast: State,
+  caster caster: Caster,
+  now now: Now,
+  blow blow: cast_proc.BlowTaken,
+) -> #(State, List(Effect)) {
+  stealth_after_blow(
+    cast:,
+    caster:,
+    now:,
+    events: cast_proc.blow_events(blow:),
+    lowered: cast_proc.lowers(blow:),
+  )
+}
+
+/// A creature's blow on the caster whose attack spell the tables could not give the groups
+/// and school of: it raises no events for the procs, and breaks stealth as `blow_taken`
+/// does. `lowered` says the blow lowered the absorbs, the shield or the health.
+pub fn blow_taken_without_spell(
+  cast cast: State,
+  caster caster: Caster,
+  now now: Now,
+  lowered lowered: Bool,
+) -> #(State, List(Effect)) {
+  stealth_after_blow(cast:, caster:, now:, events: [], lowered:)
+}
+
+/// The stealth rule of a blow taken, shared by both: only a blow that lowered something
+/// breaks the sources damage breaks.
+fn stealth_after_blow(
+  cast cast: State,
+  caster caster: Caster,
+  now now: Now,
+  events events: List(proc_event.Event),
+  lowered lowered: Bool,
+) -> #(State, List(Effect)) {
+  use <- settled(cast:, fired: False, own: events)
+  case lowered {
+    True -> cast_proc.broken_by_damage(cast:, caster:, now_ms: now.monotonic_ms)
+    False -> #(cast, [])
+  }
+}
+
+/// A cast of the spell starts: its id, the start written to the caster (0x7fd for
+/// a press, 0x7ff for a child) and told to the map, the global cooldown, the
+/// threshold's message and timers when the cast opens or moves one, the timer of
+/// each later go and of a channel's finish, and the first go at once when it has
+/// no wait.
+fn start(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  spell spell: Spell,
+  root root: Spell4Id,
+  parent parent: Option(Spell4Id),
+  primary_target primary_target: Int,
+  client_cast_id client_cast_id: Option(Int),
+  role role: Role,
+  spent spent: Option(Int),
+  reserved reserved: List(Payment),
+) -> #(State, List(Effect)) {
+  let id = cast_state.next_cast_id(cast:, caster:)
+  let go_times = spell_plan.go_times_ms(spell:)
+  let gos =
+    list.index_map(go_times, fn(wait_ms, phase) {
+      #(wait_ms, Go(cast_id: id, phase:))
+    })
+    |> list.filter(fn(go) { go.0 > 0 })
+  let finishing = case spell_plan.finish_after_ms(spell:) {
+    Some(wait_ms) -> [#(wait_ms, Finish(cast_id: id))]
+    None -> []
+  }
+  let #(cast, timer_effects) =
+    list.fold(list.append(gos, finishing), #(cast, []), fn(so_far, wait) {
+      let #(cast, effects) = so_far
+      let #(cast, _, start) =
+        cast_state.armed(cast:, due: wait.1, after_ms: wait.0)
+      #(cast, list.append(effects, [start]))
+    })
+  let pressed = case role {
+    Shortcut(from:, ..) -> Some(from)
+    Child(from:, ..) -> from
+    Passive(from:) -> from
+    Base(..) | Stage(..) | Activation(..) -> None
+  }
+  let start_message =
+    cast_frame.started_message(
+      id:,
+      spell:,
+      root:,
+      parent:,
+      primary_target:,
+      caster:,
+      activating: case role {
+        Activation(activating: Activating(by_item: False, ..), ..) -> True
+        Activation(activating: Activating(by_item: True, ..), ..) -> False
+        Child(..) | Base(..) | Stage(..) | Passive(..) | Shortcut(..) -> False
+      },
+      caster_item_level: case pressed {
+        Some(Item(item_level:, ..)) -> item_level
+        Some(QuestButton) | None -> 0
+      },
+    )
+  let live =
+    Live(
+      spell:,
+      spent:,
+      reserved:,
+      root:,
+      parent:,
+      primary_target:,
+      named_player: case role {
+        Base(..) if primary_target != caster.unit_id -> Some(primary_target)
+        Child(named_player:, ..) -> named_player
+        Base(..) | Stage(..) | Passive(..) | Activation(..) | Shortcut(..) ->
+          None
+      },
+      started_at: area.pose_of(place: caster.place),
+      gone: 0,
+      started_ms: now_ms,
+      stage_of: case role {
+        Stage(ability:, ..) -> Some(ability)
+        Child(..) | Base(..) | Passive(..) | Activation(..) | Shortcut(..) ->
+          None
+      },
+      closes_threshold: cast_press.closes_threshold(role:),
+      nodes: dict.new(),
+      ticking: dict.new(),
+      activation: case role {
+        Activation(activating:, ..) -> Some(activating)
+        Child(..) | Base(..) | Stage(..) | Passive(..) | Shortcut(..) -> None
+      },
+      interaction: case role {
+        Activation(interaction:, ..) | Shortcut(interaction:, ..) -> interaction
+        Child(..) | Base(..) | Stage(..) | Passive(..) -> NoInteraction
+      },
+      pressed:,
+      aimed: case role {
+        Shortcut(aimed:, ..) -> aimed
+        Child(..) | Base(..) | Stage(..) | Passive(..) | Activation(..) -> None
+      },
+      counted_with: case role {
+        Activation(activating:, ..) -> activation_counted_with(activating:)
+        Shortcut(from: QuestButton, aimed:, ..) ->
+          WithCast(spell4_id: spell.spell4_id.value, target: aimed)
+        Shortcut(from: Item(..), ..) -> WithNothing
+        Child(counted_with:, ..) -> counted_with
+        Base(..) | Stage(..) | Passive(..) -> WithNothing
+      },
+      advance_rows_applied: set.new(),
+      finish_due: False,
+      goes_asked: 0,
+      lands_spell: cast_proc.role_lands_spell(role:),
+      fired: case role {
+        Child(fired:, ..) -> fired
+        Base(..) | Stage(..) | Passive(..) | Activation(..) | Shortcut(..) ->
+          False
+      },
+    )
+  let global_ends = case role, spell.global_cooldown.starts_for_ms {
+    Passive(..), _ -> cast.global_cooldown_ends_ms
+    Child(..), Some(wait_ms)
+    | Base(..), Some(wait_ms)
+    | Stage(..), Some(wait_ms)
+    | Activation(..), Some(wait_ms)
+    | Shortcut(..), Some(wait_ms)
+    -> Some(now_ms + wait_ms)
+    Child(..), None
+    | Base(..), None
+    | Stage(..), None
+    | Activation(..), None
+    | Shortcut(..), None
+    -> cast.global_cooldown_ends_ms
+  }
+  let cast =
+    State(
+      ..cast,
+      presses: cast.presses + 1,
+      global_cooldown_ends_ms: global_ends,
+      casts: dict.insert(cast.casts, id, live),
+      pending: case role {
+        Base(..) | Stage(..) ->
+          list.append(cast.pending, [
+            proc_event.Event(
+              trigger: spell_plan.UsesAbility,
+              other_unit: None,
+              spell: Some(cast_proc.event_spell(spell:)),
+              holder: None,
+            ),
+          ])
+        Child(..) | Passive(..) | Activation(..) | Shortcut(..) -> cast.pending
+      },
+      standing: case role {
+        Passive(from:) ->
+          dict.insert(
+            cast.standing,
+            id,
+            StandingKey(spell4_id: spell.spell4_id.value, from:),
+          )
+        Child(..) | Base(..) | Stage(..) | Activation(..) | Shortcut(..) ->
+          cast.standing
+      },
+      current: case
+        role,
+        spell_plan.shows_cast_bar(spell:, pressed: root == spell.spell4_id)
+      {
+        Passive(..), _ -> cast.current
+        Child(..), True
+        | Base(..), True
+        | Stage(..), True
+        | Activation(..), True
+        | Shortcut(..), True
+        -> Some(id)
+        Child(..), False
+        | Base(..), False
+        | Stage(..), False
+        | Activation(..), False
+        | Shortcut(..), False
+        -> cast.current
+      },
+    )
+  let to_caster = case client_cast_id {
+    Some(client_cast_id) ->
+      cast_frame.confirmed_frame(client_cast_id:, start: start_message)
+    None -> cast_frame.started_frame(start: start_message)
+  }
+  let told = [Broadcast(news: unit_news.CastStarted(start: start_message))]
+  let #(cast, threshold_effects) = threshold_step(cast:, role:, cast_id: id)
+  let #(cast, dropped_effects) = cast_press.controls_dropped(cast:, spell:)
+  let opening =
+    list.flatten([
+      dropped_effects,
+      [Send(frame: to_caster)],
+      told,
+      threshold_effects,
+      timer_effects,
+    ])
+  case go_times {
+    [0, ..] -> {
+      let #(cast, going) = asked(cast:, caster:, now_ms:, cast_id: id, phase: 0)
+      #(cast, list.append(opening, going))
+    }
+    _ -> #(cast, opening)
+  }
+}
+
+/// The threshold's part of a cast's start: the ability's own spell opens one
+/// (0x816, with its time or its charge timer), and a tap that is not the last
+/// moves the index of a RapidTap one (0x817).
+fn threshold_step(
+  cast cast: State,
+  role role: Role,
+  cast_id cast_id: Int,
+) -> #(State, List(Effect)) {
+  case role {
+    Child(..) | Passive(..) | Activation(..) | Shortcut(..) -> #(cast, [])
+    Base(ability:, bag_spell:) ->
+      case spell_plan.opens_threshold(spell: ability) {
+        True -> open_threshold(cast:, ability:, bag_spell:, cast_id:)
+        False -> #(cast, [])
+      }
+    Stage(ability:, index:) ->
+      case dict.get(cast.thresholds, ability.spell4_id.value) {
+        Error(Nil) -> #(cast, [])
+        Ok(threshold) -> {
+          let next = index + 1
+          case
+            ability.method == spell_plan.RapidTap
+            && next < list.length(ability.stages)
+          {
+            True -> #(
+              State(
+                ..cast,
+                thresholds: dict.insert(
+                  cast.thresholds,
+                  ability.spell4_id.value,
+                  Threshold(..threshold, index: next),
+                ),
+              ),
+              [
+                Send(frame: cast_frame.index_frame(
+                  spell4_id: ability.spell4_id,
+                  index: next,
+                )),
+              ],
+            )
+            False -> #(cast, [])
+          }
+        }
+      }
+  }
+}
+
+/// The ability's first press opens its threshold at index 0: 0x816 with the base
+/// cast's id, and the timer of its time (RapidTap) or of its first charge level
+/// (ChargeRelease).
+fn open_threshold(
+  cast cast: State,
+  ability ability: Spell,
+  bag_spell bag_spell: Spell4Id,
+  cast_id cast_id: Int,
+) -> #(State, List(Effect)) {
+  let cast =
+    State(
+      ..cast,
+      thresholds: dict.insert(
+        cast.thresholds,
+        ability.spell4_id.value,
+        Threshold(ability:, bag_spell:, index: 0, cast_id:),
+      ),
+    )
+  let opened =
+    Send(frame: cast_frame.opened_frame(
+      spell4_id: ability.spell4_id,
+      bag_spell:,
+      cast_id:,
+    ))
+  case ability.method {
+    spell_plan.RapidTap -> {
+      let #(cast, _, start) =
+        cast_state.armed(
+          cast:,
+          due: WindowEnd(spell4_id: ability.spell4_id.value),
+          after_ms: ability.threshold_ms,
+        )
+      #(cast, [opened, start])
+    }
+    spell_plan.ChargeRelease -> {
+      let #(cast, waiting) = charge_timer(cast:, ability:, level: 1)
+      #(cast, [opened, ..waiting])
+    }
+    spell_plan.Normal
+    | spell_plan.Channeled
+    | spell_plan.PressHold
+    | spell_plan.ChanneledField
+    | spell_plan.ClientSideInteraction
+    | spell_plan.Multiphase
+    | spell_plan.Transactional
+    | spell_plan.OtherMethod(..) -> #(cast, [opened])
+  }
+}
+
+/// The timer of the charge level `level`, after the row's thresholdDuration, when
+/// the ability has that row.
+fn charge_timer(
+  cast cast: State,
+  ability ability: Spell,
+  level level: Int,
+) -> #(State, List(Effect)) {
+  case list.drop(ability.stages, level) |> list.first {
+    Error(Nil) -> #(cast, [])
+    Ok(stage) -> {
+      let #(cast, _, start) =
+        cast_state.armed(
+          cast:,
+          due: ChargeLevel(spell4_id: ability.spell4_id.value, level:),
+          after_ms: stage.duration_ms,
+        )
+      #(cast, [start])
+    }
+  }
+}
+
+/// The charge reaches `level`: 0x817, and the timer of the next level.
+fn charge_level_reached(
+  cast cast: State,
+  spell4_id spell4_id: Int,
+  level level: Int,
+) -> #(State, List(Effect)) {
+  case dict.get(cast.thresholds, spell4_id) {
+    Error(Nil) -> #(cast, [])
+    Ok(threshold) -> {
+      let cast =
+        State(
+          ..cast,
+          thresholds: dict.insert(
+            cast.thresholds,
+            spell4_id,
+            Threshold(..threshold, index: level),
+          ),
+        )
+      let #(cast, waiting) =
+        charge_timer(cast:, ability: threshold.ability, level: level + 1)
+      #(cast, [
+        Send(frame: cast_frame.index_frame(
+          spell4_id: threshold.ability.spell4_id,
+          index: level,
+        )),
+        ..waiting
+      ])
+    }
+  }
+}
+
+/// A RapidTap threshold's time ran out: the client closes it by itself, so the
+/// server writes nothing, closes its own and starts the ability's cooldown
+/// (`opcode.0x816`).
+fn window_ended(
+  cast cast: State,
+  spell4_id spell4_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case dict.get(cast.thresholds, spell4_id) {
+    Error(Nil) -> #(cast, [])
+    Ok(threshold) -> #(
+      start_cooldown(
+        cast: State(..cast, thresholds: dict.delete(cast.thresholds, spell4_id)),
+        spell: threshold.ability,
+        now_ms:,
+      ),
+      [],
+    )
+  }
+}
+
+/// The ability's threshold closes: its timers are cancelled and 0x814 is sent. A
+/// RapidTap one starts the ability's cooldown with the bit; a ChargeRelease one
+/// ends its base cast with 0x7fe after the 0x814.
+fn close_threshold(
+  cast cast: State,
+  ability ability: Spell,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let key = ability.spell4_id.value
+  case dict.get(cast.thresholds, key) {
+    Error(Nil) -> #(cast, [])
+    Ok(threshold) -> {
+      let #(cast, cancels) =
+        cast_state.cancel_timers(cast:, matching: fn(due) {
+          case due {
+            WindowEnd(spell4_id:) | ChargeLevel(spell4_id:, ..) ->
+              spell4_id == key
+            Go(..)
+            | Finish(..)
+            | StartChild(..)
+            | NodesEnd(..)
+            | StateEnd(..)
+            | ModifierStart(..)
+            | TargetModifierStart(..)
+            | ForcedMoveStart(..)
+            | PlayerChangeEnd(..)
+            | ModifierEnd(..)
+            | RestrictionEnd(..)
+            | CooldownModifierStarts(..)
+            | CooldownModifierEnds(..)
+            | ProcDue(..)
+            | QuestAdvanceDue(..)
+            | StartHeld
+            | RepeatHeld
+            | Tick(..) -> False
+          }
+        })
+      let cast = State(..cast, thresholds: dict.delete(cast.thresholds, key))
+      case ability.method {
+        spell_plan.RapidTap -> #(
+          start_cooldown(cast:, spell: ability, now_ms:),
+          list.append(cancels, [
+            Send(frame: cast_frame.closed_frame(
+              spell4_id: ability.spell4_id,
+              start_cooldowns: 1,
+            )),
+          ]),
+        )
+        spell_plan.ChargeRelease -> {
+          let closed =
+            Send(frame: cast_frame.closed_frame(
+              spell4_id: ability.spell4_id,
+              start_cooldowns: 0,
+            ))
+          let #(cast, ended) =
+            end_base_cast(cast:, cast_id: threshold.cast_id, now_ms:)
+          #(cast, list.flatten([cancels, [closed], ended]))
+        }
+        spell_plan.Normal
+        | spell_plan.Channeled
+        | spell_plan.PressHold
+        | spell_plan.ChanneledField
+        | spell_plan.ClientSideInteraction
+        | spell_plan.Multiphase
+        | spell_plan.Transactional
+        | spell_plan.OtherMethod(..) -> #(cast, cancels)
+      }
+    }
+  }
+}
+
+/// The base cast of a charge ends with its 0x7fe, when it is still live.
+fn end_base_cast(
+  cast cast: State,
+  cast_id cast_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case dict.get(cast.casts, cast_id) {
+    Ok(base) -> finish(cast:, cast_id:, live: base, now_ms:)
+    Error(Nil) -> #(cast, [])
+  }
+}
+
+/// The spell's own cooldown and each of its cooldown groups start now, unless the spell
+/// has a cooldown running already (`cooldown.start`).
+fn start_cooldown(
+  cast cast: State,
+  spell spell: Spell,
+  now_ms now_ms: Int,
+) -> State {
+  State(
+    ..cast,
+    cooldowns: cooldown.start(
+      book: cast.cooldowns,
+      keys: cooldown.keys(
+        spell4_id: spell.spell4_id,
+        spell4_base_id: spell.spell4_base_id,
+        spell_groups: spell.groups,
+        cooldown_groups: spell.cooldown_groups,
+      ),
+      cooldown_ms: spell.cooldown_ms,
+      now_ms:,
+    ),
+  )
+}
+
+/// The go of phase `phase` of a live cast, with the units its round struck: 0x7f4 to
+/// the caster and the map, then the 0x7fb of the deflected ones (the client
+/// accepts either order and drops a miss after the finish, `cast.miss_order`), the
+/// spell's own cooldown at the go its method names, the current cast cleared as the
+/// client does, the Proxies of the phase whose gates pass, and the finish after the
+/// last go. A cast that is not live has no go.
+fn go(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  cast_id cast_id: Int,
+  phase phase: Int,
+  struck struck: List(Struck),
+  gates_passed gates_passed: Dict(Int, List(Int)),
+  poses poses: Dict(Int, area.Pose),
+  indexes indexes: Dict(Int, Int),
+  units units: Dict(Int, prerequisite.FirstUnit),
+  rolls rolls: List(Int),
+) -> #(State, List(Effect)) {
+  case dict.get(cast.casts, cast_id) {
+    Error(Nil) -> #(cast, [])
+    Ok(live) -> {
+      let spell = live.spell
+      let go_count = spell_plan.go_count(spell:)
+      let cast = case spell.cooldown_start {
+        spell_plan.AtFirstGo if live.gone == 0 ->
+          start_cooldown(cast:, spell:, now_ms:)
+        spell_plan.AtLastGo if live.gone + 1 == go_count ->
+          start_cooldown(cast:, spell:, now_ms:)
+        spell_plan.AtFirstGo | spell_plan.AtLastGo | spell_plan.NotAtAGo -> cast
+      }
+      let cast = case live.stage_of {
+        Some(ability)
+          if spell.method == spell_plan.ChargeRelease && live.gone == 0
+        -> start_cooldown(cast:, spell: ability, now_ms:)
+        Some(_) | None -> cast
+      }
+      let current = case cast_gate.clears_current(cast:, live:, cast_id:) {
+        True -> None
+        False -> cast.current
+      }
+      let live = Live(..live, gone: live.gone + 1)
+      let cast =
+        State(..cast, current:, casts: dict.insert(cast.casts, cast_id, live))
+      // The subject is read once here, before the children start and before the
+      // finish: every gate of this go decides on the state before the go's own effects.
+      let subject = cast_tick.subject_of(cast:, caster:)
+      // A periodic Proxy is armed whether or not its caster gate passes here, and whether or
+      // not the player it ticks on is in the caster's sight: each tick reads the gate and the
+      // sight again (`cast_tick.proxy_tick_child`, `child_started`).
+      let #(periodic, once) =
+        list.partition(
+          cast_gate.proxies_with_targets(
+            spell:,
+            phase:,
+            struck:,
+            spent: live.spent,
+          ),
+          fn(proxy) { option.is_some(proxy.period) },
+        )
+      let #(starting, gate_logs, rolls) =
+        cast_gate.proxy_gates(proxies: once, subject:, rolls:)
+      let #(gains, rolls) =
+        cast_gate.gains_given(
+          spell:,
+          phase:,
+          starting:,
+          subject:,
+          rolls:,
+          spent: live.spent,
+          fired: live.fired,
+        )
+      let #(applied, lasting_logs, rolls) =
+        cast_control.lasting_applied(
+          spell:,
+          phase:,
+          spent: live.spent,
+          subject:,
+          told: cast_gate.heal_told(
+            _,
+            primary_target: live.primary_target,
+            struck:,
+          ),
+          rolls:,
+        )
+      let #(cast, restricting) =
+        cast_control.restrictions_numbered(cast:, caster:, cast_id:, applied:)
+      let aimed =
+        aimed_at(
+          applied:,
+          caster:,
+          live:,
+          struck:,
+          gates_passed:,
+          phase:,
+          restricting:,
+          target_verdict: cast_tick.target_verdict_on(
+            cast:,
+            caster:,
+            subject:,
+            poses:,
+            indexes:,
+            units:,
+          ),
+          rolls:,
+          now_ms:,
+        )
+      // A periodic Proxy ticks from this go, on the caster, on the player the press named or,
+      // aimed at the area, on the units inside the area at each tick; it gives its unit's node
+      // its life but is listed in no 0x7f4 (`cast_tick.proxies_ticking`).
+      let aimed =
+        Aimed(
+          ..aimed,
+          ticking: list.append(
+            aimed.ticking,
+            cast_tick.proxies_ticking(
+              proxies: periodic,
+              caster:,
+              primary_target: live.primary_target,
+              named_player: live.named_player,
+              phase:,
+              started_at: live.started_at,
+              primary_pose: case live.primary_target == caster.unit_id {
+                True -> None
+                False ->
+                  option.from_result(dict.get(poses, live.primary_target))
+              },
+            ),
+          ),
+        )
+      let go_message =
+        cast_frame.go_message(
+          cast_id:,
+          phase:,
+          place: caster.place,
+          struck:,
+          listed: aimed.units,
+        )
+      let missed = cast_frame.missed_message(cast_id:, struck:)
+      let going =
+        list.flatten([
+          [Send(frame: cast_frame.went_frame(go: go_message))],
+          [Broadcast(news: unit_news.CastWent(go: go_message))],
+          case missed {
+            Some(missed) -> [
+              Send(frame: cast_frame.missed_frame(missed:)),
+              Broadcast(news: unit_news.CastMissed(missed:)),
+            ]
+            None -> []
+          },
+        ])
+      let immune =
+        list.filter_map(struck, fn(one) {
+          case one {
+            Immune(unit_id:, ..) ->
+              Ok(
+                Send(frame: cast_frame.immunity_logged_frame(
+                  caster_unit_id: caster.unit_id,
+                  unit_id:,
+                  spell4_id: spell.spell4_id,
+                )),
+              )
+            Hit(..) | Deflected(..) -> Error(Nil)
+          }
+        })
+      let armor_logged =
+        list.filter_map(struck, fn(one) {
+          case one {
+            Hit(unit_id:, armor_removed:, ..)
+              | Immune(unit_id:, armor_removed:, ..)
+              if armor_removed > 0
+            ->
+              Ok(
+                Send(frame: cast_frame.armor_logged_frame(
+                  caster_unit_id: caster.unit_id,
+                  unit_id:,
+                  spell4_id: spell.spell4_id,
+                  amount: armor_removed,
+                )),
+              )
+            Hit(..) | Immune(..) | Deflected(..) -> Error(Nil)
+          }
+        })
+      let shown =
+        cast_control.restrictions_shown(restricting:, cast_id:, caster:)
+      let #(cast, removed) = removed_by_go(cast:, aimed:, now_ms:)
+      let #(cast, logged) =
+        cast_frame.states_logged(
+          cast:,
+          caster:,
+          spell4_id: spell.spell4_id,
+          aimed:,
+          now_ms:,
+        )
+      let #(cast, given) =
+        cast_proc.nodes_given(cast:, cast_id:, aimed:, struck:, now_ms:)
+      let #(cast, ticks) =
+        cast_tick.ticks_armed(
+          cast:,
+          cast_id:,
+          go: live.gone,
+          from_ms: now_ms,
+          rows: aimed.ticking,
+        )
+      let #(cast, never_held) =
+        cast_proc.procs_held(cast:, cast_id:, caster:, aimed:)
+      let #(cast, modifying) =
+        cast_control.modifiers_armed(
+          cast:,
+          cast_id:,
+          caster:,
+          passed_in: cast_state.passed_in_of(live:),
+          aimed:,
+          struck:,
+          spell:,
+          started_ms: live.started_ms,
+          now_ms:,
+        )
+      let #(cast, throwing) =
+        cast_control.struck_moves_armed(
+          cast:,
+          cast_id:,
+          reached: aimed.reached,
+          struck:,
+        )
+      let despawning =
+        cast_control.despawns_told(
+          cast:,
+          reached: aimed.reached,
+          struck:,
+          went_at_ms: now_ms,
+        )
+      let unit_states =
+        cast_control.unit_states_told(
+          cast:,
+          reached: aimed.reached,
+          struck:,
+          went_at_ms: now_ms,
+        )
+      let #(cast, healing) = cast_heal.heals_armed(cast:, cast_id:, aimed:)
+      let #(cast, restriction_timers) =
+        cast_control.restrictions_armed(cast:, cast_id:, restricting:)
+      let #(cast, cooldowns) =
+        cooldowns_armed(
+          cast:,
+          cast_id:,
+          aimed:,
+          longer_of_delay_and_duration: spell.longer_of_delay_and_duration,
+          now_ms:,
+        )
+      let #(cast, children, _) =
+        list.fold(starting, #(cast, [], aimed.rolls_left), fn(so_far, proxy) {
+          let #(cast, effects, rolls) = so_far
+          let #(cast, more, rolls) =
+            children(
+              cast:,
+              caster:,
+              now_ms:,
+              proxy:,
+              targets: proxy_targets(proxy:, caster:, live:, struck:),
+              players: proxy_players(proxy:, live:, struck:),
+              root: live.root,
+              parent: live.spell.spell4_id,
+              counted_with: live.counted_with,
+              from: cast_state.handed_down(live:),
+              fired: live.fired,
+              subject:,
+              poses:,
+              indexes:,
+              units:,
+              rolls:,
+            )
+          #(cast, list.append(effects, more), rolls)
+        })
+      let #(cast, stealth) =
+        stealth_changed_by_go(
+          cast:,
+          caster:,
+          cast_id:,
+          spell:,
+          applied:,
+          last_go: live.gone >= go_count,
+          now_ms:,
+        )
+      let #(cast, finished) = case
+        live.gone == go_count
+        && {
+          live.finish_due || option.is_none(spell_plan.finish_after_ms(spell:))
+        }
+      {
+        True ->
+          case dict.get(cast.casts, cast_id) {
+            Ok(live) -> finish_or_linger(cast:, cast_id:, live:, now_ms:)
+            Error(Nil) -> #(cast, [])
+          }
+        False -> #(cast, [])
+      }
+      // A cast that goes on after this go has its `NodesEnd` timer started for the
+      // earliest end of its nodes; one that ended or lingers did that in its end.
+      let #(cast, armed) = case
+        cast_tick.nodes_aimed(aimed:) != [] && dict.has_key(cast.casts, cast_id)
+      {
+        True -> cast_tick.rearmed(cast:, cast_id:, now_ms:)
+        False -> #(cast, [])
+      }
+      // The activation is applied by the cast's last go: a channel's Activate row is
+      // delayed to it (Spell4Effects 10256, delayTime 2999 of a 3000 ms channel), though
+      // every go lists the row (phaseFlags 1 names every pulse of a channel without
+      // spellChannelFlags bit 1). A cast stopped before its last go
+      // activates nothing: the server's choice, since the client's own handling of the
+      // Activate effect (`Spell4Effects.effectType.7`) is not read here for a stopped
+      // channel. An item's cast of a spell with no Activate row is no use of its target:
+      // the Activate effect is what makes a use (`Spell4Effects.effectType.7`).
+      let activated = case live.activation {
+        Some(
+          Activating(unit_id:, creature_id:, alive_at_press:, by_item:, ..) as activating,
+        ) ->
+          case live.gone == go_count && makes_a_use(activating:) {
+            True -> [
+              Activated(
+                unit_id:,
+                creature_id:,
+                alive_at_press:,
+                by_item:,
+                cast_id: Some(cast_id),
+              ),
+            ]
+            False -> []
+          }
+        None -> []
+      }
+      // The first go of a quest button's cast counts the objective: a later go of the
+      // same cast counts nothing more.
+      let counted = case live.pressed == Some(QuestButton) && live.gone == 1 {
+        True -> [
+          ShortcutCast(spell4_id: spell.spell4_id.value, target: live.aimed),
+        ]
+        False -> []
+      }
+      let #(cast, quest_advances) =
+        quest_advances_armed(cast:, cast_id:, caster:, aimed:, live:)
+      #(
+        cast,
+        list.flatten([
+          going,
+          immune,
+          armor_logged,
+          shown,
+          logged,
+          removed,
+          given,
+          ticks,
+          never_held,
+          modifying,
+          throwing,
+          despawning,
+          unit_states,
+          healing,
+          restriction_timers,
+          cooldowns,
+          gains,
+          gate_logs,
+          lasting_logs,
+          aimed.reach_logs,
+          children,
+          stealth,
+          finished,
+          activated,
+          counted,
+          quest_advances,
+          armed,
+        ]),
+      )
+    }
+  }
+}
+
+/// What a go does to the caster's stealth, after the go's other effects: each Stealth row
+/// that applied adds its source (the cast `cast_id`, the row's effect) with the row's
+/// `Breaks`; a RemoveStealth row that applied ends every source; then a spell whose
+/// `stealth_change` ends stealth at this go (`EndsStealthAtEachGo`, or
+/// `EndsStealthAfterLastGo` when `last_go`) ends the sources of the other casts. A cast
+/// never ends the sources of its own Stealth rows, whichever go applied them. A source
+/// ends as `cast.stealth` loses it and its cast's node leaves the caster, as `cast_proc.node_off`
+/// takes a type 80 removal's (0x811, and the 0x7fe of a lingering cast of a method the
+/// client keeps). A go with no row, and no source to end, changes nothing.
+///
+/// A cast of `EndsStealthAfterLastGo` that stops before its last go does not reach this
+/// for the goes it missed; `end_live_cast` ends the stealth when it stops after a go.
+fn stealth_changed_by_go(
+  cast cast: State,
+  caster caster: Caster,
+  cast_id cast_id: Int,
+  spell spell: Spell,
+  applied applied: Applied,
+  last_go last_go: Bool,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let stealth = cast_state.passed_of(applied:, as_kind: spell_plan.as_stealth)
+  let remove_stealth =
+    cast_state.passed_of(applied:, as_kind: spell_plan.as_remove_stealth)
+  case cast_state.stealthed(cast:), stealth, remove_stealth {
+    False, [], [] -> #(cast, [])
+    _, _, _ -> {
+      let cast =
+        State(
+          ..cast,
+          stealth: list.fold(stealth, cast.stealth, fn(held, row) {
+            dict.insert(
+              held,
+              unit_properties.Source(cast_id:, effect_id: row.effect_id),
+              row.breaks,
+            )
+          }),
+        )
+      let #(cast, removed) = case remove_stealth {
+        [] -> #(cast, [])
+        [_, ..] ->
+          cast_proc.stealth_ended(
+            cast:,
+            caster:,
+            sources: dict.keys(cast.stealth),
+            now_ms:,
+          )
+      }
+      let #(cast, broken) = case spell.stealth_change, last_go {
+        spell_plan.EndsStealthAtEachGo, _
+        | spell_plan.EndsStealthAfterLastGo, True
+        ->
+          cast_proc.stealth_ended(
+            cast:,
+            caster:,
+            sources: cast_press.other_casts_sources(cast:, cast_id:),
+            now_ms:,
+          )
+        spell_plan.EndsStealthAfterLastGo, False | spell_plan.KeepsStealth, _ -> #(
+          cast,
+          [],
+        )
+      }
+      #(cast, list.append(removed, broken))
+    }
+  }
+}
+
+/// Whether a go of phase `phase` lists the activation's Activate effect. A channel lists
+/// it at the gos its phaseFlags name: Spell4Effects 10256 names every pulse (phaseFlags 1 in a
+/// channel without spellChannelFlags bit 1, `spell_plan.effects_by_spell`), and a masked row
+/// would name only its pulses (`cast.channel_sequence`). A spell cast as a Normal one goes
+/// once, so it lists every row, whatever phase the row names (an activate cast drops the
+/// phases, `cast_press.activation_spell`).
+fn activation_listed_at(
+  live live: Live,
+  phase phase: Int,
+) -> fn(activate.ActivateEffect) -> Bool {
+  fn(effect: activate.ActivateEffect) {
+    live.spell.method != spell_plan.Channeled
+    || spell_effect.names_phase(phase_flags: effect.phase_flags, phase:)
+  }
+}
+
+/// The walk of `reached_by`: the effects reached so far in rank order, the debug lines of
+/// the target gates in the order the effects were walked, and the rolls left.
+type Walk {
+  Walk(reached: List(Reached), logs: List(Effect), rolls: List(Int))
+}
+
+/// The units each applied effect reaches, walking the effects in rank order, which is the order
+/// their target gates draw rolls in. A row aimed at units is taken to each unit its aim names
+/// that stands past the struck gates and the row's target apply prerequisite (`reach_units`);
+/// a row that stands on the caster alone is kept on the caster.
+fn reached_by(
+  applied applied: Applied,
+  caster caster: Caster,
+  live live: Live,
+  struck struck: List(Struck),
+  gates_passed gates_passed: Dict(Int, List(Int)),
+  target_verdict target_verdict: TargetVerdict,
+  rolls rolls: List(Int),
+  now_ms now_ms: Int,
+) -> Walk {
+  list.fold(
+    applied.passed,
+    Walk(reached: [], logs: [], rolls:),
+    fn(walk, planned) {
+      case planned.kind {
+        spell_plan.ProxyEffect(..)
+        | spell_plan.GainEffect(..)
+        | spell_plan.RemoveStealthEffect(..)
+        | spell_plan.DelayEffect(..)
+        | spell_plan.ControlEffect(..) -> walk
+        spell_plan.QuestAdvanceEffect(quest_advance: row) ->
+          reach_units(
+            walk:,
+            planned:,
+            row:,
+            aim: row.aim,
+            stands: fn(_) { True },
+            condition: row.condition,
+            what: "the QuestAdvanceObjective effect "
+              <> int.to_string(row.effect_id.value),
+            caster:,
+            live:,
+            struck:,
+            gates_passed:,
+            target_verdict:,
+          )
+        spell_plan.LastingEffect(lasting: row) ->
+          reach_units(
+            walk:,
+            planned:,
+            row:,
+            aim: row.aim,
+            stands: fn(_) { True },
+            condition: row.condition,
+            what: "the lasting effect " <> int.to_string(row.effect_id.value),
+            caster:,
+            live:,
+            struck:,
+            gates_passed:,
+            target_verdict:,
+          )
+        spell_plan.RemoveEffect(remove: row) ->
+          reach_units(
+            walk:,
+            planned:,
+            row:,
+            aim: row.aim,
+            stands: fn(_) { True },
+            condition: row.condition,
+            what: "the SpellForceRemove effect "
+              <> int.to_string(row.effect_id.value),
+            caster:,
+            live:,
+            struck:,
+            gates_passed:,
+            target_verdict:,
+          )
+        spell_plan.ModifierEffect(modifier: row) -> {
+          let press_target = press_target_of(live:, caster:)
+          let aura_ends_ms =
+            spell_plan.aura_ends_ms(
+              spell: live.spell,
+              started_ms: live.started_ms,
+            )
+          let what =
+            "the "
+            <> cast_control.modifier_kind_named(row:)
+            <> " effect "
+            <> int.to_string(row.effect_id.value)
+          let walk =
+            reach_units(
+              walk:,
+              planned:,
+              row:,
+              aim: spell_plan.modifier_aim(modifier: row),
+              stands: fn(entry) {
+                cast_gate.modifier_applies(
+                  row: entry.0,
+                  unit_id: entry.1,
+                  caster:,
+                  struck:,
+                  press_target:,
+                  aura_ends_ms:,
+                  go_ms: now_ms,
+                )
+              },
+              condition: row.condition,
+              what:,
+              caster:,
+              live:,
+              struck:,
+              gates_passed:,
+              target_verdict:,
+            )
+          Walk(
+            ..walk,
+            logs: list.append(
+              walk.logs,
+              unit_refusals(
+                row:,
+                aim: spell_plan.modifier_aim,
+                refusal: fn(entry) {
+                  cast_gate.modifier_refusal(
+                    row: entry.0,
+                    unit_id: entry.1,
+                    caster:,
+                    struck:,
+                    press_target:,
+                    aura_ends_ms:,
+                    go_ms: now_ms,
+                  )
+                },
+                what:,
+                verb: "applied",
+                caster:,
+                live:,
+                struck:,
+              ),
+            ),
+          )
+        }
+        spell_plan.StruckMoveEffect(struck_move: row) ->
+          reach_units(
+            walk:,
+            planned:,
+            row:,
+            aim: row.aim,
+            stands: fn(entry) {
+              result.is_ok(cast_gate.creature_hit(struck:, unit_id: entry.1))
+            },
+            condition: row.condition,
+            what: "the ForcedMove effect " <> int.to_string(row.effect_id.value),
+            caster:,
+            live:,
+            struck:,
+            gates_passed:,
+            target_verdict:,
+          )
+        spell_plan.DespawnEffect(despawn: row) ->
+          reach_units(
+            walk:,
+            planned:,
+            row:,
+            aim: row.aim,
+            stands: fn(entry) {
+              result.is_ok(cast_gate.creature_hit(struck:, unit_id: entry.1))
+            },
+            condition: row.condition,
+            what: "the DespawnUnit effect "
+              <> int.to_string(row.effect_id.value),
+            caster:,
+            live:,
+            struck:,
+            gates_passed:,
+            target_verdict:,
+          )
+        spell_plan.UnitStateEffect(unit_state: row) ->
+          reach_units(
+            walk:,
+            planned:,
+            row:,
+            aim: row.aim,
+            stands: fn(entry) {
+              result.is_ok(cast_gate.creature_hit(struck:, unit_id: entry.1))
+            },
+            condition: row.condition,
+            what: "the UnitStateSet effect "
+              <> int.to_string(row.effect_id.value),
+            caster:,
+            live:,
+            struck:,
+            gates_passed:,
+            target_verdict:,
+          )
+        spell_plan.HealEffect(heal: row) ->
+          reach_units(
+            walk: caster_taken(walk:, planned:, row:, caster:, struck:),
+            planned:,
+            row:,
+            aim: row.aim,
+            stands: fn(_) { True },
+            condition: row.condition,
+            what: "the Heal or HealShields effect "
+              <> int.to_string(row.effect_id.value),
+            caster:,
+            live:,
+            struck:,
+            gates_passed:,
+            target_verdict:,
+          )
+        spell_plan.ProcEffect(proc: row) ->
+          proc_reached(
+            walk:,
+            planned:,
+            row:,
+            caster:,
+            live:,
+            struck:,
+            gates_passed:,
+            target_verdict:,
+            now_ms:,
+          )
+        spell_plan.ForcedMoveEffect(..)
+        | spell_plan.CooldownEffect(..)
+        | spell_plan.StealthEffect(..) ->
+          Walk(
+            ..walk,
+            reached: list.append(walk.reached, [
+              Reached(effect: planned, unit_id: caster.unit_id, product: Plain),
+            ]),
+          )
+      }
+    },
+  )
+}
+
+/// The walk after a Proc row: a row of the caster's own stands on the caster, and a row held by
+/// the player the press named or by the allies the round hit stands on each player that holds it
+/// (`cast_gate.proc_applies`), with a debug line for each player the row names and is not held by.
+fn proc_reached(
+  walk walk: Walk,
+  planned planned: spell_effect.PlannedEffect(spell_plan.Kind),
+  row row: spell_plan.ProcRow,
+  caster caster: Caster,
+  live live: Live,
+  struck struck: List(Struck),
+  gates_passed gates_passed: Dict(Int, List(Int)),
+  target_verdict target_verdict: TargetVerdict,
+  now_ms now_ms: Int,
+) -> Walk {
+  case row.holder {
+    spell_plan.HeldByCaster ->
+      Walk(
+        ..walk,
+        reached: list.append(walk.reached, [
+          Reached(effect: planned, unit_id: caster.unit_id, product: Plain),
+        ]),
+      )
+    spell_plan.HeldByPrimaryTarget | spell_plan.HeldByAreaAllies -> {
+      let press_target = press_target_of(live:, caster:)
+      let aura_ends_ms =
+        spell_plan.aura_ends_ms(spell: live.spell, started_ms: live.started_ms)
+      let what = "the Proc effect " <> int.to_string(row.effect_id.value)
+      let walk =
+        reach_units(
+          walk:,
+          planned:,
+          row:,
+          aim: spell_plan.proc_aim(proc: row),
+          stands: fn(entry) {
+            cast_gate.proc_applies(
+              row: entry.0,
+              unit_id: entry.1,
+              caster:,
+              struck:,
+              press_target:,
+              aura_ends_ms:,
+              go_ms: now_ms,
+            )
+          },
+          condition: row.condition,
+          what:,
+          caster:,
+          live:,
+          struck:,
+          gates_passed:,
+          target_verdict:,
+        )
+      let refusals =
+        unit_refusals(
+          row:,
+          aim: spell_plan.proc_aim,
+          refusal: fn(entry) {
+            cast_gate.proc_refusal(
+              row: entry.0,
+              unit_id: entry.1,
+              caster:,
+              struck:,
+              press_target:,
+              aura_ends_ms:,
+              go_ms: now_ms,
+            )
+          },
+          what:,
+          verb: "held",
+          caster:,
+          live:,
+          struck:,
+        )
+      Walk(..walk, logs: list.append(walk.logs, refusals))
+    }
+  }
+}
+
+/// The walk with the heal row `row` on the caster first when the round holds the caster as a
+/// candidate the strike let the row through for (`cast_gate.caster_took`): a row aimed at the
+/// area alone, which names no caster of its own. The strike gated it, so the go does not.
+fn caster_taken(
+  walk walk: Walk,
+  planned planned: spell_effect.PlannedEffect(spell_plan.Kind),
+  row row: spell_plan.Heal,
+  caster caster: Caster,
+  struck struck: List(Struck),
+) -> Walk {
+  use <- bool.guard(
+    when: !cast_gate.caster_took(struck:, effect_id: row.effect_id),
+    return: walk,
+  )
+  Walk(
+    ..walk,
+    reached: list.append(walk.reached, [
+      Reached(effect: planned, unit_id: caster.unit_id, product: Plain),
+    ]),
+  )
+}
+
+/// The unit a press named, for the rows of a cast the player pressed: the player a bag press
+/// named (`Live.named_player`, which a child of a Proxy aimed at the primary target carries
+/// too), or the caster for a cast on the caster. A cast at a creature, which a quest button or
+/// an activation makes, names no player, and the primary target of any other child is the
+/// plan's stand-in, so both name none.
+fn press_target_of(live live: Live, caster caster: Caster) -> Option(Int) {
+  case live.named_player, live.parent {
+    Some(player), _ -> Some(player)
+    None, None if live.primary_target == caster.unit_id -> Some(caster.unit_id)
+    None, _ -> None
+  }
+}
+
+/// A debug line for each unit the row's aim names that `refusal` says the row does not
+/// land on (the player the press named, or a player the round hit): "`what` on unit N is not
+/// `verb`: why". `verb` is "applied" for a change the row gives and "held" for a proc it holds.
+fn unit_refusals(
+  row row: row,
+  aim aim: fn(row) -> spell_plan.Aim,
+  refusal refusal: fn(#(row, Int)) -> Option(String),
+  what what: String,
+  verb verb: String,
+  caster caster: Caster,
+  live live: Live,
+  struck struck: List(Struck),
+) -> List(Effect) {
+  cast_gate.rows_with_units(
+    rows: [row],
+    aim:,
+    caster:,
+    primary_target: live.primary_target,
+    struck:,
+  )
+  |> list.filter_map(fn(entry) {
+    refusal(entry)
+    |> option.to_result(Nil)
+    |> result.map(fn(why) {
+      Log(
+        level: LogDebug,
+        text: what
+          <> " on unit "
+          <> int.to_string(entry.1)
+          <> " is not "
+          <> verb
+          <> ": "
+          <> why,
+      )
+    })
+  })
+}
+
+/// The walk after one row: an entry for the row on each unit its aim names that `stands`,
+/// passes the struck gates and passes the row's target apply prerequisite, a debug line for
+/// each the server cannot tell, and the rolls left (`cast_gate.reaching`).
+fn reach_units(
+  walk walk: Walk,
+  planned planned: spell_effect.PlannedEffect(spell_plan.Kind),
+  row row: row,
+  aim aim: spell_plan.Aim,
+  stands stands: fn(#(row, Int)) -> Bool,
+  condition condition: spell_plan.Condition,
+  what what: String,
+  caster caster: Caster,
+  live live: Live,
+  struck struck: List(Struck),
+  gates_passed gates_passed: Dict(Int, List(Int)),
+  target_verdict target_verdict: TargetVerdict,
+) -> Walk {
+  let standing =
+    cast_gate.rows_with_units(
+      rows: [row],
+      aim: fn(_) { aim },
+      caster:,
+      primary_target: live.primary_target,
+      struck:,
+    )
+    |> list.filter(stands)
+  let answered = fn(entry: #(row, Int)) {
+    cast_gate.heal_answered(kind: planned.kind, struck:, unit_id: entry.1)
+  }
+  let #(checked, logs, rolls) =
+    standing
+    |> list.filter(fn(entry) { !answered(entry) })
+    |> cast_gate.passing_struck_gates(
+      effect_id: fn(_) { planned.effect_id },
+      spell: live.spell,
+      caster_unit_id: caster.unit_id,
+      gates_passed:,
+    )
+    |> cast_gate.reaching(
+      condition: fn(_) { condition },
+      what: fn(_) { what },
+      target_verdict:,
+      rolls: walk.rolls,
+    )
+  let entries =
+    list.filter(standing, fn(entry) {
+      answered(entry) || list.any(checked, fn(reached) { reached.1 == entry.1 })
+    })
+  Walk(
+    reached: list.append(
+      walk.reached,
+      list.map(entries, fn(entry) {
+        Reached(effect: planned, unit_id: entry.1, product: Plain)
+      }),
+    ),
+    logs: list.append(walk.logs, logs),
+    rolls:,
+  )
+}
+
+/// What the reach stage made of each effect it reached beside its unit, and the debug lines
+/// of the heals it left: a heal on the caster is worked out and a heal on a player that
+/// answered it is described from its answer (`cast_heal.healed_on`), and a cooldown row is told whether it is kept for the cooldowns that start later
+/// (`cast_control.cooldown_kept`); any other effect stands as it is.
+fn products_made(
+  reached reached: List(Reached),
+  caster caster: Caster,
+  passed_in passed_in: Option(Float),
+  struck struck: List(Struck),
+  longer_of_delay_and_duration longer_of_delay_and_duration: Bool,
+) -> #(List(Reached), List(Effect)) {
+  let made =
+    list.map(reached, fn(entry) {
+      case entry.effect.kind {
+        spell_plan.HealEffect(heal: row) -> {
+          let #(product, logs) =
+            cast_heal.healed_on(
+              row:,
+              unit_id: entry.unit_id,
+              caster:,
+              passed_in:,
+              struck:,
+            )
+          #(Reached(..entry, product:), logs)
+        }
+        spell_plan.CooldownEffect(modifier: row) -> #(
+          Reached(
+            ..entry,
+            product: CooldownKept(kept: cast_control.cooldown_kept(
+              row:,
+              longer_of_delay_and_duration:,
+            )),
+          ),
+          [],
+        )
+        spell_plan.ProxyEffect(..)
+        | spell_plan.GainEffect(..)
+        | spell_plan.LastingEffect(..)
+        | spell_plan.RemoveEffect(..)
+        | spell_plan.ModifierEffect(..)
+        | spell_plan.ForcedMoveEffect(..)
+        | spell_plan.StruckMoveEffect(..)
+        | spell_plan.StealthEffect(..)
+        | spell_plan.RemoveStealthEffect(..)
+        | spell_plan.ProcEffect(..)
+        | spell_plan.ControlEffect(..)
+        | spell_plan.DespawnEffect(..)
+        | spell_plan.UnitStateEffect(..)
+        | spell_plan.DelayEffect(..)
+        | spell_plan.QuestAdvanceEffect(..) -> #(entry, [])
+      }
+    })
+  #(
+    list.map(made, fn(entry) { entry.0 }),
+    list.flat_map(made, fn(entry) { entry.1 }),
+  )
+}
+
+/// What a go reaches: the effects it reaches (`reached_by`) with what the reach stage made
+/// of each (`products_made`), the units the go lists them on and the crowd-control states
+/// and restrictions it holds, with the rolls the target gates left.
+pub fn aimed_at(
+  applied applied: Applied,
+  caster caster: Caster,
+  live live: Live,
+  struck struck: List(Struck),
+  gates_passed gates_passed: Dict(Int, List(Int)),
+  phase phase: Int,
+  restricting restricting: List(Restricting),
+  target_verdict target_verdict: TargetVerdict,
+  rolls rolls: List(Int),
+  now_ms now_ms: Int,
+) -> Aimed {
+  let walk =
+    reached_by(
+      applied:,
+      caster:,
+      live:,
+      struck:,
+      gates_passed:,
+      target_verdict:,
+      rolls:,
+      now_ms:,
+    )
+  let #(reached, heal_logs) =
+    products_made(
+      reached: walk.reached,
+      caster:,
+      passed_in: cast_state.passed_in_of(live:),
+      struck:,
+      longer_of_delay_and_duration: live.spell.longer_of_delay_and_duration,
+    )
+  let rolls = walk.rolls
+  let controls = cast_control.controls_landed(struck:)
+  let restrictions = list.map(restricting, fn(one) { #(one, caster.unit_id) })
+  let ticking =
+    list.append(
+      cast_heal.ticking_struck(struck: cast_gate.struck_gates_applied(
+        struck:,
+        spell: live.spell,
+        gates_passed:,
+      )),
+      cast_heal.ticking_heals(
+        reached:,
+        caster:,
+        passed_in: cast_state.passed_in_of(live:),
+      ),
+    )
+  let listed =
+    list.flatten([
+      reached_listed(reached:),
+      list.map(ticking, fn(row) {
+        #(
+          row.unit_id,
+          Listed(
+            effect_id: row.effect_id,
+            delay_ms: row.schedule.delay_ms,
+            until_removed: False,
+            instance_id: None,
+            damage: None,
+          ),
+        )
+      }),
+      list.map(controls, fn(entry) {
+        #(
+          entry.1,
+          Listed(
+            effect_id: Spell4EffectsId(entry.0.tell.effect_id),
+            delay_ms: entry.0.tell.row.delay_ms,
+            until_removed: lasts.is_until_removed(entry.0.tell.row.lasts),
+            instance_id: Some(entry.0.tell.instance_id),
+            damage: None,
+          ),
+        )
+      }),
+      list.map(restrictions, fn(entry) {
+        #(
+          entry.1,
+          Listed(
+            effect_id: entry.0.row.effect_id,
+            delay_ms: entry.0.row.row.delay_ms,
+            until_removed: lasts.is_until_removed(entry.0.row.row.lasts),
+            instance_id: Some(entry.0.instance_id),
+            damage: None,
+          ),
+        )
+      }),
+      case live.activation {
+        Some(Activating(unit_id:, effects:, ..)) ->
+          effects
+          |> list.filter(activation_listed_at(live:, phase:))
+          |> list.map(fn(effect) {
+            #(
+              unit_id,
+              Listed(
+                effect_id: effect.effect_id,
+                delay_ms: effect.delay_ms,
+                until_removed: False,
+                instance_id: None,
+                damage: None,
+              ),
+            )
+          })
+        None -> []
+      },
+    ])
+  let units =
+    list.fold(listed, [], fn(units: List(#(Int, List(Listed))), entry) {
+      case list.key_find(units, entry.0) {
+        Ok(on_unit) ->
+          list.key_set(units, entry.0, list.append(on_unit, [entry.1]))
+        Error(Nil) -> list.append(units, [#(entry.0, [entry.1])])
+      }
+    })
+  Aimed(
+    units:,
+    reached:,
+    reach_logs: list.append(walk.logs, heal_logs),
+    controls:,
+    restrictions:,
+    ticking:,
+    rolls_left: rolls,
+  )
+}
+
+/// What the effects a go reached are listed as on their units, in the order the client's
+/// list shows them: a Stealth row, a Proc row, a Fluff row, a property modifier, a forced
+/// move on the caster, a struck move, a cooldown row, a SpellForceRemove row and a heal that
+/// lands on the caster or that a player applied to itself, each kind's rows in the order they
+/// were reached. This is not the plan's rank order, so the kind's place is named here. An
+/// effect the go does not list (a Proxy, a gain, a RemoveStealth, a crowd-control state, a
+/// periodic heal, a heal on a creature or on a player that did not apply it) is left out.
+fn reached_listed(reached reached: List(Reached)) -> List(#(Int, Listed)) {
+  reached
+  |> list.filter_map(fn(entry) {
+    let listed = fn(place: Int, effect: Listed) {
+      Ok(#(place, entry.unit_id, effect))
+    }
+    let by_row = fn(place: Int, row: lasting.LastingRow) {
+      listed(
+        place,
+        cast_state.listed_by_row(effect_id: entry.effect.effect_id, row:),
+      )
+    }
+    let without_row = fn(place: Int, delay_ms: Int, damage: Option(_)) {
+      listed(
+        place,
+        Listed(
+          effect_id: entry.effect.effect_id,
+          delay_ms:,
+          until_removed: False,
+          instance_id: None,
+          damage:,
+        ),
+      )
+    }
+    case entry.effect.kind, entry.product {
+      spell_plan.StealthEffect(stealth: row), _ -> by_row(0, row.row)
+      spell_plan.ProcEffect(proc: row), _ -> by_row(1, row.row)
+      spell_plan.LastingEffect(lasting: row), _ -> by_row(2, row.row)
+      spell_plan.ModifierEffect(modifier: row), _ -> by_row(3, row.row)
+      spell_plan.ForcedMoveEffect(forced_move: row), _ ->
+        without_row(4, row.delay_ms, None)
+      spell_plan.StruckMoveEffect(struck_move: row), _ ->
+        without_row(5, row.delay_ms, None)
+      spell_plan.CooldownEffect(modifier: row), _ -> by_row(6, row.row)
+      spell_plan.RemoveEffect(..), _ -> without_row(7, 0, None)
+      spell_plan.HealEffect(..), Healing(healed:)
+      | spell_plan.HealEffect(..), Described(healed:)
+      ->
+        without_row(
+          8,
+          healed.delay_ms,
+          Some(cast_heal.heal_description(healed:)),
+        )
+      spell_plan.HealEffect(..), Plain
+      | spell_plan.HealEffect(..), CooldownKept(..)
+      | spell_plan.ProxyEffect(..), _
+      | spell_plan.GainEffect(..), _
+      | spell_plan.RemoveStealthEffect(..), _
+      | spell_plan.DespawnEffect(..), _
+      | spell_plan.UnitStateEffect(..), _
+      | spell_plan.DelayEffect(..), _
+      | spell_plan.QuestAdvanceEffect(..), _
+      | spell_plan.ControlEffect(..), _
+      -> Error(Nil)
+    }
+  })
+  |> list.index_map(fn(entry, index) { #(entry, index) })
+  |> list.sort(fn(a, b) {
+    int.compare(a.0.0, b.0.0)
+    |> order.break_tie(int.compare(a.1, b.1))
+  })
+  |> list.map(fn(entry) { #(entry.0.1, entry.0.2) })
+}
+
+/// The type 80 effects of a go taken off the units they aim at, in order: each takes
+/// the matching casts of the caster off the unit, oldest first, and writes 0x811 or
+/// 0x813 for each (`opcode.0x811`, `opcode.0x813`).
+fn removed_by_go(
+  cast cast: State,
+  aimed aimed: Aimed,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  list.fold(
+    cast_state.rows_reached(
+      reached: aimed.reached,
+      as_kind: spell_plan.as_remove,
+    ),
+    #(cast, []),
+    fn(so_far, found) {
+      let #(cast, effects) = so_far
+      let #(entry, row) = found
+      let unit_id = entry.unit_id
+      let removals =
+        lasting.removals(
+          holds: cast_state.holds_on(cast:, unit_id:),
+          selector: row.selector,
+          count: row.count,
+          unit_id:,
+        )
+      let #(cast, more) = cast_proc.apply_removals(cast:, removals:, now_ms:)
+      #(cast, list.append(effects, more))
+    },
+  )
+}
+
+/// Whether an activate cast is a use of its unit: the creature's own activate cast always is,
+/// and an item's cast only when its spell holds an Activate row, the effect that makes a use
+/// (`Spell4Effects.effectType.7`).
+fn makes_a_use(activating activating: Activating) -> Bool {
+  !activating.by_item || activating.effects != []
+}
+
+/// The use an activate cast counts its QuestAdvanceObjective rows with (`quest_advance`): the
+/// use of its unit, as `Activated` raises it, which an item's cast of a spell with no Activate
+/// row does not raise (an item's use counts a unit only through that effect).
+fn activation_counted_with(activating activating: Activating) -> AdvanceWith {
+  use <- bool.guard(when: !makes_a_use(activating:), return: WithNothing)
+  WithUse(
+    unit_id: activating.unit_id,
+    creature_id: activating.creature_id,
+    spawn_id: activating.spawn_id,
+    alive_at_press: activating.alive_at_press,
+    by_item: activating.by_item,
+  )
+}
+
+/// The QuestAdvanceObjective rows a go applies to the caster, handed to the connection: a row
+/// of no delay in one `QuestAdvanced` for all of them, and the rows of one delay on a timer of
+/// that delay (`QuestAdvanceDue`), in the order the rows were reached. A row lands on the
+/// caster by its aim (`spell_plan.quest_advance_lands_on_the_caster`); any other advances nothing, since
+/// only the player's own quests advance. A row applies once per cast, at the first go that
+/// reaches it, so a row listed by every phase of a multi-go cast counts once
+/// (`Live.advance_rows_applied`). Nothing cancels a timer once the go has applied the rows: the
+/// cast's end, the caster's death and a removal leave it, and it is lost with the connection.
+fn quest_advances_armed(
+  cast cast: State,
+  cast_id cast_id: Int,
+  caster caster: Caster,
+  aimed aimed: Aimed,
+  live live: Live,
+) -> #(State, List(Effect)) {
+  let with = live.counted_with
+  let rows =
+    cast_state.rows_reached(
+      reached: aimed.reached,
+      as_kind: spell_plan.as_quest_advance,
+    )
+    |> list.map(fn(found) { found.1 })
+    |> list.filter(fn(row) {
+      !set.contains(live.advance_rows_applied, row.effect_id)
+      && spell_plan.quest_advance_lands_on_the_caster(
+        aim: row.aim,
+        primary_target_is_caster: live.primary_target == caster.unit_id,
+      )
+    })
+  let cast = case dict.get(cast.casts, cast_id) {
+    Ok(held) ->
+      State(
+        ..cast,
+        casts: dict.insert(
+          cast.casts,
+          cast_id,
+          Live(
+            ..held,
+            advance_rows_applied: set.union(
+              held.advance_rows_applied,
+              set.from_list(list.map(rows, fn(row) { row.effect_id })),
+            ),
+          ),
+        ),
+      )
+    Error(Nil) -> cast
+  }
+  let delays =
+    list.map(rows, fn(row) { row.delay_ms })
+    |> list.unique
+    |> list.sort(int.compare)
+  list.fold(delays, #(cast, []), fn(so_far, delay_ms) {
+    let #(cast, effects) = so_far
+    let advances =
+      list.filter(rows, fn(row) { row.delay_ms == delay_ms })
+      |> list.map(fn(row) {
+        objective_advance.Advance(
+          quest_id: row.quest_id,
+          objective_index: row.objective_index,
+          amount: row.amount,
+        )
+      })
+    case delay_ms > 0 {
+      False -> #(cast, list.append(effects, [QuestAdvanced(advances:, with:)]))
+      True -> {
+        let #(cast, _, start) =
+          cast_state.armed(
+            cast:,
+            due: QuestAdvanceDue(advances:, with:),
+            after_ms: delay_ms,
+          )
+        #(cast, list.append(effects, [start]))
+      }
+    }
+  })
+}
+
+/// The cooldown effects a go applies, each armed from this go: the effect of an
+/// earlier go of the cast is armed again, its timers cancelled and started anew. A row
+/// with no delay takes effect in this step and any other on a timer of its delay. A row
+/// is kept for the cooldowns that start later when it is `cast_control.cooldown_kept`; a kept row is
+/// dropped on a timer at the end of its lifetime, unless it never ends.
+fn cooldowns_armed(
+  cast cast: State,
+  cast_id cast_id: Int,
+  aimed aimed: Aimed,
+  longer_of_delay_and_duration longer_of_delay_and_duration: Bool,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  list.fold(
+    cast_state.rows_reached(
+      reached: aimed.reached,
+      as_kind: spell_plan.as_cooldown_modifier,
+    ),
+    #(cast, []),
+    fn(so_far, found) {
+      let #(cast, effects) = so_far
+      let #(entry, row) = found
+      let assert CooldownKept(kept:) = entry.product
+        as "the reach stage tells each cooldown row whether it is kept"
+      let #(cast, armed) =
+        cooldown_row_armed(
+          cast:,
+          cast_id:,
+          row:,
+          kept:,
+          longer_of_delay_and_duration:,
+          now_ms:,
+        )
+      #(cast, list.append(effects, armed))
+    },
+  )
+}
+
+/// One cooldown row armed from this go: its earlier timers cancelled, its start applied
+/// at once or on a timer of its delay, and, when it is kept and not until removed, its drop on
+/// a timer at the end of its lifetime.
+fn cooldown_row_armed(
+  cast cast: State,
+  cast_id cast_id: Int,
+  row row: spell_plan.CooldownModifier,
+  kept kept: Bool,
+  longer_of_delay_and_duration longer_of_delay_and_duration: Bool,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let source = unit_properties.Source(cast_id:, effect_id: row.effect_id)
+  let #(cast, cancels) = cast_state.cancel_source_timers(cast:, source:)
+  let #(cast, starting) = case row.row.delay_ms > 0 {
+    True -> {
+      let #(cast, _, start) =
+        cast_state.armed(
+          cast:,
+          due: CooldownModifierStarts(source:, modifier: row.modifier, kept:),
+          after_ms: row.row.delay_ms,
+        )
+      #(cast, [start])
+    }
+    False ->
+      cooldown_applied(cast:, source:, modifier: row.modifier, kept:, now_ms:)
+  }
+  let lifetime =
+    lasting.lifetime_of(row: row.row, longer_of_delay_and_duration:)
+  let #(cast, ending) = case kept, lifetime {
+    True, Some(lifetime_ms) -> {
+      let #(cast, _, start) =
+        cast_state.armed(
+          cast:,
+          due: CooldownModifierEnds(source:),
+          after_ms: lifetime_ms,
+        )
+      #(cast, [start])
+    }
+    True, None | False, _ -> #(cast, [])
+  }
+  #(cast, list.flatten([cancels, starting, ending]))
+}
+
+/// A cooldown effect takes effect: it is kept for the cooldowns that start later when
+/// `kept`, and the running cooldowns it picks change. When one did, a press held for a
+/// cooldown and the hold's repeat wait again for the new end (`waits_rearmed`).
+fn cooldown_applied(
+  cast cast: State,
+  source source: unit_properties.Source,
+  modifier modifier: cooldown.Modifier,
+  kept kept: Bool,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let book = case kept {
+    True -> cooldown.keep(book: cast.cooldowns, source:, modifier:)
+    False -> cast.cooldowns
+  }
+  let changed = cooldown.modify(book:, modifier:, now_ms:)
+  let cast = State(..cast, cooldowns: changed)
+  case changed == book {
+    True -> #(cast, [])
+    False -> waits_rearmed(cast:, now_ms:)
+  }
+}
+
+/// The wait of a press held for a cooldown's end and of the held ability's repeat is
+/// worked out again after a cooldown moved: each timer is cancelled and started for the
+/// new wait, which is a timer of 0 ms when the cooldown ended, so the step's own messages
+/// go out first. The press waits for the end wherever it moves (the server's choice,
+/// `cast.hold_repeat`).
+fn waits_rearmed(
+  cast cast: State,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(cast, held) = case cast.held {
+    Some(Held(resolution:, until: CooldownEnds, ..)) -> {
+      let left =
+        cast_cost.cooldowns_left(cast:, spell: resolution.spell, now_ms:)
+      let #(cast, cancels) =
+        cast_state.cancel_timers(cast:, matching: fn(due) { due == StartHeld })
+      let #(cast, _, start) =
+        cast_state.armed(
+          cast:,
+          due: StartHeld,
+          after_ms: cast_cost.longest_left_ms(left:),
+        )
+      #(cast, list.append(cancels, [start]))
+    }
+    Some(Held(until: CastClears, ..)) | None -> #(cast, [])
+  }
+  let #(cast, repeating) = case cast.holding {
+    Some(Holding(ability:, repeat_timer: Some(_), ..)) ->
+      case
+        cast_press.resolved_by_threshold(
+          cast:,
+          bag_spell: ability.spell4_id,
+          ability:,
+        )
+      {
+        Ok(resolution) -> {
+          let #(cast, cancels) =
+            cast_state.cancel_timers(cast:, matching: fn(due) {
+              due == RepeatHeld
+            })
+          let #(cast, start) =
+            repeat_after(
+              cast:,
+              wait_ms: cast_press.cooldown_wait_ms(
+                cast:,
+                spell: resolution.spell,
+                now_ms:,
+              ),
+            )
+          #(cast, list.append(cancels, start))
+        }
+        Error(Nil) -> #(cast, [])
+      }
+    Some(Holding(repeat_timer: None, ..)) | None -> #(cast, [])
+  }
+  #(cast, list.append(held, repeating))
+}
+
+/// The cooldown effects of the cast `cast_id` that a timer still waits to start, taken
+/// effect as the caster's node ends by time, because a node lives at least as long as
+/// every row's delay from the same go, so the row's start falls in the millisecond of
+/// the node's end or before it. A node taken off, by a removal, a death or a leave, does
+/// not apply them: the client's 0x811 or 0x7fe destroys the pending effect.
+fn cooldowns_started_at_node_end(
+  cast cast: State,
+  cast_id cast_id: Int,
+  spell spell: Spell,
+  unit_ids unit_ids: List(Int),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  use <- bool.guard(
+    when: !list.contains(unit_ids, cast_state.caster_of(cast_id:)),
+    return: #(cast, []),
+  )
+  list.fold(spell.effects, #(cast, []), fn(so_far, planned) {
+    let #(cast, effects) = so_far
+    case planned.kind {
+      spell_plan.CooldownEffect(modifier: row) -> {
+        let #(cast, started) =
+          cooldown_row_started(cast:, cast_id:, row:, now_ms:)
+        #(cast, list.append(effects, started))
+      }
+      spell_plan.ProxyEffect(..)
+      | spell_plan.GainEffect(..)
+      | spell_plan.LastingEffect(..)
+      | spell_plan.RemoveEffect(..)
+      | spell_plan.ModifierEffect(..)
+      | spell_plan.ForcedMoveEffect(..)
+      | spell_plan.StruckMoveEffect(..)
+      | spell_plan.StealthEffect(..)
+      | spell_plan.RemoveStealthEffect(..)
+      | spell_plan.ProcEffect(..)
+      | spell_plan.HealEffect(..)
+      | spell_plan.ControlEffect(..)
+      | spell_plan.DespawnEffect(..)
+      | spell_plan.UnitStateEffect(..)
+      | spell_plan.DelayEffect(..)
+      | spell_plan.QuestAdvanceEffect(..) -> #(cast, effects)
+    }
+  })
+}
+
+/// One cooldown row whose start a timer still waits for: the timer is cancelled and the
+/// start taken effect now; a row with no timer waiting has nothing to start.
+fn cooldown_row_started(
+  cast cast: State,
+  cast_id cast_id: Int,
+  row row: spell_plan.CooldownModifier,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let source = unit_properties.Source(cast_id:, effect_id: row.effect_id)
+  let #(cast, cancels) =
+    cast_state.cancel_timers(cast:, matching: fn(due) {
+      due
+      == CooldownModifierStarts(source:, modifier: row.modifier, kept: False)
+    })
+  case cancels {
+    [] -> #(cast, [])
+    [_, ..] -> {
+      let #(cast, applied) =
+        cooldown_applied(
+          cast:,
+          source:,
+          modifier: row.modifier,
+          kept: False,
+          now_ms:,
+        )
+      #(cast, list.append(cancels, applied))
+    }
+  }
+}
+
+/// The units a go starts the children of a Proxy on: the caster for a Proxy aimed at the
+/// caster, the player the press named for one aimed at the primary target (the caster when no
+/// player was named) and each unit the round Hit for one aimed at the area.
+fn proxy_targets(
+  proxy proxy: Proxy,
+  caster caster: Caster,
+  live live: Live,
+  struck struck: List(Struck),
+) -> List(Int) {
+  case proxy.target {
+    spell_plan.OnCaster -> [caster.unit_id]
+    spell_plan.OnPrimaryTarget -> [
+      option.unwrap(live.named_player, caster.unit_id),
+    ]
+    spell_plan.OnEachStruck -> cast_gate.hit_units(struck:)
+    spell_plan.OnEachAlly -> cast_gate.hit_players(struck:)
+  }
+}
+
+/// The units among `proxy_targets` that are players the caster must see when the child
+/// starts: the player the press named for a Proxy aimed at the primary target, and each ally
+/// the round Hit for one aimed at the area.
+fn proxy_players(
+  proxy proxy: Proxy,
+  live live: Live,
+  struck struck: List(Struck),
+) -> List(Int) {
+  case proxy.target {
+    spell_plan.OnPrimaryTarget ->
+      case live.named_player {
+        Some(player) -> [player]
+        None -> []
+      }
+    spell_plan.OnCaster -> []
+    spell_plan.OnEachStruck | spell_plan.OnEachAlly ->
+      cast_gate.hit_players(struck:)
+  }
+}
+
+/// The children of a Proxy on the units `targets`, each the named spell as a child cast
+/// of `parent` with `root` as its root, counting its quest rows with `counted_with` and
+/// reading the item's value `from`: a go gives the caster for a Proxy aimed at the caster,
+/// the player the press named for one aimed at the primary target (the caster when no
+/// player was named) and each Hit unit of the round for one aimed at the area (none for a
+/// deflect), and a tick of a Proxy aimed at the area gives the units found inside it.
+/// `players` are the units among `targets` that are players the caster must see when the child
+/// starts: the player the press named for a Proxy aimed at the primary target, and each ally
+/// the round hit for one aimed at the area. A child on one of them carries it as its named
+/// player (`Live.named_player`); a child on a creature or the caster carries none. A Proxy
+/// behind a target gate starts a child on a unit only when
+/// the gate passes against that unit, once for each unit, in the order of the units, each
+/// check taking the rolls its gate needs (`cast_tick.target_gate`); the rolls left follow the
+/// effects.
+fn children(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  proxy proxy: Proxy,
+  targets targets: List(Int),
+  players players: List(Int),
+  root root: Spell4Id,
+  parent parent: Spell4Id,
+  counted_with counted_with: AdvanceWith,
+  from from: Option(PressedFrom),
+  fired fired: Bool,
+  subject subject: prerequisite.Subject,
+  poses poses: Dict(Int, area.Pose),
+  indexes indexes: Dict(Int, Int),
+  units units: Dict(Int, prerequisite.FirstUnit),
+  rolls rolls: List(Int),
+) -> #(State, List(Effect), List(Int)) {
+  list.fold(targets, #(cast, [], rolls), fn(so_far, primary_target) {
+    let #(cast, effects, rolls) = so_far
+    let #(gate, rolls) =
+      cast_tick.target_gate(
+        cast:,
+        proxy:,
+        caster:,
+        primary_target:,
+        subject:,
+        poses:,
+        indexes:,
+        units:,
+        rolls:,
+      )
+    case gate {
+      Starts -> {
+        let #(cast, more) =
+          child(
+            cast:,
+            caster:,
+            now_ms:,
+            proxy:,
+            root:,
+            parent:,
+            primary_target:,
+            named_player: case list.contains(players, primary_target) {
+              True -> Some(primary_target)
+              False -> None
+            },
+            counted_with:,
+            from:,
+            fired:,
+          )
+        #(cast, list.append(effects, more), rolls)
+      }
+      GateFails -> #(cast, effects, rolls)
+      CannotTell(why:) -> #(
+        cast,
+        list.append(effects, [Log(level: LogDebug, text: why)]),
+        rolls,
+      )
+    }
+  })
+}
+
+/// One child of a Proxy: it starts at once for no delay, else after it from a timer
+/// of its own. The Proxy's gate has passed at the go (`cast_gate.proxy_gates`).
+fn child(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+  proxy proxy: Proxy,
+  root root: Spell4Id,
+  parent parent: Spell4Id,
+  primary_target primary_target: Int,
+  named_player named_player: Option(Int),
+  counted_with counted_with: AdvanceWith,
+  from from: Option(PressedFrom),
+  fired fired: Bool,
+) -> #(State, List(Effect)) {
+  case proxy.delay_ms > 0 {
+    False ->
+      child_started(
+        cast:,
+        caster:,
+        now_ms:,
+        spell: proxy.spell,
+        root:,
+        parent:,
+        primary_target:,
+        named_player:,
+        counted_with:,
+        from:,
+        fired:,
+      )
+    True -> {
+      let #(cast, _, start) =
+        cast_state.armed(
+          cast:,
+          due: StartChild(
+            root:,
+            parent:,
+            primary_target:,
+            named_player:,
+            proxy:,
+            counted_with:,
+            from:,
+            fired:,
+          ),
+          after_ms: proxy.delay_ms,
+        )
+      #(cast, [start])
+    }
+  }
+}
+
+/// A live cast ends: 0x7fe to the caster and the map, and the cast is no
+/// longer live nor the caster's current cast. A channel starts its cooldown here
+/// too (`0x14053e1b0`), and a stage that closes its ability's threshold does that
+/// after its 0x7fe.
+fn finish(
+  cast cast: State,
+  cast_id cast_id: Int,
+  live live: Live,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(cast, ticks) = cast_tick.ticks_all_dropped(cast:, cast_id:)
+  let #(cast, closed) = finish_steps(cast:, cast_id:, live:, now_ms:)
+  #(
+    cast_proc.standing_cleared(cast:, cast_id:),
+    list.flatten([
+      ticks,
+      cast_tick.finished_effects(cast_id:),
+      closed,
+    ]),
+  )
+}
+
+/// Every step of a live cast's end but its 0x7fe: the cast is no longer live nor the
+/// caster's current cast, a channel starts its cooldown (`0x14053e1b0`), and a stage
+/// that closes its ability's threshold does that, with what the close writes.
+fn finish_steps(
+  cast cast: State,
+  cast_id cast_id: Int,
+  live live: Live,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let cast =
+    State(
+      ..cast,
+      casts: dict.delete(cast.casts, cast_id),
+      current: case cast.current == Some(cast_id) {
+        True -> None
+        False -> cast.current
+      },
+    )
+  let cast = case live.spell.method, live.spell.cooldown_phase {
+    spell_plan.Channeled, _ -> start_cooldown(cast:, spell: live.spell, now_ms:)
+    spell_plan.Multiphase, Some(phase) if live.gone > phase ->
+      start_cooldown(cast:, spell: live.spell, now_ms:)
+    spell_plan.Multiphase, _ -> cast
+    spell_plan.Normal, _
+    | spell_plan.PressHold, _
+    | spell_plan.ChanneledField, _
+    | spell_plan.ClientSideInteraction, _
+    | spell_plan.RapidTap, _
+    | spell_plan.ChargeRelease, _
+    | spell_plan.Transactional, _
+    | spell_plan.OtherMethod(..), _
+    -> cast
+  }
+  case live.stage_of, live.closes_threshold {
+    Some(ability), True -> close_threshold(cast:, ability:, now_ms:)
+    Some(_), False | None, True | None, False -> #(cast, [])
+  }
+}
+
+/// A live cast that has gone for the last time ends, or lingers when a node of it
+/// still has life: every step of its end runs, and only its 0x7fe waits until its
+/// last node ends (`cast.target_node_end`). A node whose life is over when the cast
+/// starts to linger is written 0x811 at once. A standing spell's cast lingers even
+/// when no node of it lives, so it ends with no 0x7fe, and only when its last node is
+/// taken off.
+fn finish_or_linger(
+  cast cast: State,
+  cast_id cast_id: Int,
+  live live: Live,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(ended, kept) =
+    cast_tick.ended_and_kept(nodes: live.nodes, ticking: live.ticking, now_ms:)
+  case kept, cast_state.is_standing(cast:, cast_id:) {
+    [], False -> finish(cast:, cast_id:, live:, now_ms:)
+    [], True | [_, ..], _ -> {
+      let #(cast, closed) = finish_steps(cast:, cast_id:, live:, now_ms:)
+      let cast =
+        State(
+          ..cast,
+          lingering: dict.insert(
+            cast.lingering,
+            cast_id,
+            Lingering(
+              spell: live.spell,
+              root: live.root,
+              started_ms: live.started_ms,
+              primary_target: live.primary_target,
+              nodes: dict.from_list(kept),
+              ticking: live.ticking,
+              handed_down: cast_state.handed_down(live:),
+              fired: live.fired,
+            ),
+          ),
+        )
+      let #(cast, ticks) =
+        cast_tick.ticks_dropped_on(
+          cast:,
+          cast_id:,
+          unit_ids: cast_state.sorted_units(ended),
+        )
+      let #(cast, armed) = cast_tick.rearmed(cast:, cast_id:, now_ms:)
+      let expired = case ended {
+        [] -> []
+        [_, ..] ->
+          cast_tick.targets_removed_effects(
+            cast_id:,
+            unit_ids: cast_state.sorted_units(ended),
+            destroyed: False,
+          )
+      }
+      #(cast, list.flatten([ticks, expired, armed, closed]))
+    }
+  }
+}
+
+/// What a lasting cast does not hold.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Casting",
+      missing: "A cast whose persistence is that the caster holds a mount, the hoverboard's ride, ends in the input of its own go, because the server does not read a mount summon: the client is shown the ride's Ability Restriction and its end at once.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A property modifier aimed at the primary target (targetFlags 2) changes the creatures the go hit and the player the press named, so in a spell a Proxy starts on the caster (a primary target that is the caster, a creature or a proc's unit) it changes no unit: such a child has no press target. Mental Boon's Nimble (property 39, Dash Regeneration) is not given.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A periodic Proxy aimed at the caster starts its child at each tick without reading the target apply prerequisite of its row, which 5 of the client's periodic Proxy rows aimed at the caster hold (36 more, aimed at the area, hold one too); none aimed at the primary target does.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "An absorb or a type 11 row aimed at another player lands nothing when it has a delay, which no ability row has and which would need a start timer of its own, or when it lasts until removed in a spell that is no aura or in an aura that ends at or before the go, which leaves it no end.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A row aimed at a dead player the caster's picture still shows is listed in the go and told to that player, which refuses it: nothing asks the player first.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A target apply prerequisite on an absorb or a type 11 row aimed at another player reads what the caster's picture shows of that player, not the player's own state.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A viewer that arrives after a cast starts is told it by a unit create, whose entry has no item level, so the client reads that cast's buff tooltip at its own player's level, as for a cast of no item; a held cast of another player is told item level 0 for the same reason.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A proc held on an ally by a cast pressed from an item starts a child that reads no item's value and tells item level 0, because the entry held on an ally keeps no item; no cast of an item holds a Proc row on another player in the client's tables.",
+    ),
+  ]
+}

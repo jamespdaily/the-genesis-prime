@@ -1,8 +1,8 @@
 //// The host holds the unit as a handle (the Design of #1483, 4.2 and 4.4; part 10c): a module that
-//// holds the connection's session (it imports `genesis_prime/game/connection/state`, or is that
+//// holds the connection's session (it imports `genesis_prime/connection/state`, or is that
 //// module) imports neither the unit's state nor its taker, so it reads no field of the unit and
 //// steps none: the unit is a process of its own, and the host holds its address and what the
-//// map told when it started it (`genesis_prime/game/connection/unit_handle`), and takes what the
+//// map told when it started it (`genesis_prime/connection/unit_handle`), and takes what the
 //// unit says as messages. The connection registry holds no group of a unit's address either: the
 //// units are found in the unit registry. Expected values: the import lines of the source, read by
 //// `import_rule.imports_of`, and the registry's public functions, read by `syntax`; each rule is
@@ -16,7 +16,7 @@ import gleam/list
 import gleam/string
 import owned_test
 
-const session_module = "genesis_prime/game/connection/state"
+const session_module = "genesis_prime/connection/state"
 
 const unit_modules = ["genesis_prime/unit/state", "genesis_prime/unit/take"]
 
@@ -45,15 +45,15 @@ pub fn the_host_holds_the_unit_as_a_handle_and_reads_none_of_its_fields_test() -
   // The rule catches a session holder that imports the unit's state or its taker, the session's
   // own module among them, and spares a module that does not hold the session.
   let planted_files = [
-    planted.file("src/genesis_prime/game/connection/planted.gleam", [
-      "import genesis_prime/game/connection/state",
+    planted.file("src/genesis_prime/connection/planted.gleam", [
+      "import genesis_prime/connection/state",
       "import genesis_prime/unit/state as unit_state",
       "import genesis_prime/unit/take",
     ]),
-    planted.file("src/genesis_prime/game/connection/state.gleam", [
+    planted.file("src/genesis_prime/connection/state.gleam", [
       "import genesis_prime/unit/state as unit_state",
     ]),
-    planted.file("src/genesis_prime/game/connection/leave.gleam", [
+    planted.file("src/genesis_prime/unit/player/leave.gleam", [
       "import genesis_prime/unit/state as unit_state",
     ]),
   ]
@@ -86,7 +86,7 @@ pub fn the_connection_registry_holds_no_unit_group_test() -> Nil {
   use <- owned_test.run(20_000)
   let unit_group = fn(files) {
     list.flat_map(files, fn(file: SourceFile) {
-      case file.path == "src/genesis_prime/connection/registry.gleam" {
+      case file.path == "src/genesis_prime/platform/socket/registry.gleam" {
         True ->
           list.filter(public_functions(file:), fn(name) {
             string.ends_with(name, "_unit")
@@ -97,7 +97,7 @@ pub fn the_connection_registry_holds_no_unit_group_test() -> Nil {
   }
   // The rule catches a function of the registry that joins, finds or delivers to a unit.
   let planted_files = [
-    planted.file("src/genesis_prime/connection/registry.gleam", [
+    planted.file("src/genesis_prime/platform/socket/registry.gleam", [
       "pub fn join_unit(registry registry: Registry(message)) -> Nil {",
       "pub fn find(registry registry: Registry(message)) -> Nil {",
     ]),

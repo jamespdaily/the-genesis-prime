@@ -31,14 +31,10 @@
 //// It exits with 2 when no folder is given and 1 when no recording reads.
 
 import argv
-import genesis_prime/connection/frame
-import tools/coverage/engine
-import tools/dev_exit
-import genesis_prime/login/sts_connection
 import genesis_prime/message/client_message
-import tools/recorded_message.{type Opened, ClientToServer}
-import tools/recording_dump
-import genesis_prime/wire_recording.{type Recording}
+import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/recording/wire_recording.{type Recording}
+import genesis_prime/platform/socket/frame
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/io
@@ -46,6 +42,10 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/string
+import tools/coverage/engine
+import tools/dev_exit
+import tools/recorded_message.{type Opened, ClientToServer}
+import tools/recording_dump
 
 /// One message the server does not handle: its number, how many times the
 /// client sent it, and its name in the schema when it has one.

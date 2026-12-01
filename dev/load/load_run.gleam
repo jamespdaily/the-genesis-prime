@@ -39,20 +39,14 @@
 //// limit at about 5,400 players, and a player that finds none (`eaddrnotavail`)
 //// makes its step clients-limited.
 
+import bots/login_client.{type Ports, Ports}
 import genesis_prime
-import genesis_prime/application
-import genesis_prime/connection/listener
-import load/load_player.{
-  type Account, type Report, type Stage, type Walked,
-}
-import load/load_sample.{type Sample}
-import load/load_step.{
-  type Observation, type Verdict, Kept, Observation,
-}
-import genesis_prime/readiness
-import genesis_prime/server.{type Settings}
-import genesis_prime/step/runtime
-import genesis_prime/store/worker
+import genesis_prime/platform/readiness
+import genesis_prime/platform/socket/listener
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/worker
+import genesis_prime/root/application
+import genesis_prime/root/server.{type Settings}
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Pid}
 import gleam/float
@@ -62,7 +56,9 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
-import bots/login_client.{type Ports, Ports}
+import load/load_player.{type Account, type Report, type Stage, type Walked}
+import load/load_sample.{type Sample}
+import load/load_step.{type Observation, type Verdict, Kept, Observation}
 import pog
 
 /// A player that did not finish its path: the stage it was at, or none when it

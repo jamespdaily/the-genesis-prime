@@ -28,15 +28,12 @@
 
 import client_tables
 import coverage_support
-import tools/coverage/named_unreached.{Entry, Naming, NoRow}
-import tools/coverage/starting_ability.{ProcKindNotRead}
-import genesis_prime/shared/server_proxy
-import genesis_prime/shared/spell_plan
+import genesis_prime/data/table/loader/store
+import genesis_prime/shared/spell/server_proxy
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
-import genesis_prime/table/loader/store
 import genesis_prime/table/spell4
 import genesis_prime/table/spell4_effects
-import tools/tooltip_token.{type Token, Found, Token}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -44,6 +41,9 @@ import gleam/set
 import owned_test
 import planted_table.{Integer}
 import spell_tables
+import tools/coverage/named_unreached.{Entry, Naming, NoRow}
+import tools/coverage/starting_ability.{ProcKindNotRead}
+import tools/tooltip_token.{type Token, Found, Token}
 import unitest
 
 /// The migration 0018 row: Pulse Blast's base 26468, go 1, spell 42148.

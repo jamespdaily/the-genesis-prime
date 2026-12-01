@@ -20,8 +20,8 @@
 ////   next life are still to come.
 
 import genesis_prime/map/message.{type Notice} as map_message
-import genesis_prime/shared/static_object
-import genesis_prime/shared/unit_news.{type News, PeerNews}
+import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/unit/unit_news.{type News, PeerNews}
 import genesis_prime/unit/exchange.{
   type StaySent, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
   SentByPeer, SentByPlayer, SentByTarget,

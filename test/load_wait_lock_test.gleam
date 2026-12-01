@@ -15,20 +15,20 @@ import content_support
 import database_support
 import event_wait
 import exception
-import load/load_wait_lock
-import genesis_prime/store.{
+import genesis_prime/platform/store/sql
+import genesis_prime/platform/store/store.{
   type AccountId, AccountId, CharacterCreated, ForItems, ItemWords, Items,
 }
-import genesis_prime/store/sql
-import genesis_prime/store/worker
+import genesis_prime/platform/store/worker
 import genesis_prime/table/id.{Item2Id}
 import gleam/erlang/process
 import gleam/option.{None}
 import gleam/result
 import gleam/string
-import tools/open_wait
+import load/load_wait_lock
 import owned_test
 import pog
+import tools/open_wait
 
 /// A store on a database of its own, and a pool of two connections on the same database for
 /// the holder, which is none of the store's.

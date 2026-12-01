@@ -1,20 +1,20 @@
 //// The scripted client's poll (`game_client.poll`): what it gives of the bytes
 //// it already holds before it waits for the server. Expected values come from
 //// the wire: a game message arrives inside 0x03DC with every byte after its
-//// length enciphered (opcode.0x3dc, `genesis_prime/connection/encrypted_frame`),
+//// length enciphered (opcode.0x3dc, `genesis_prime/platform/socket/encrypted_frame`),
 //// and a read that held more than one message keeps the bytes beyond them
 //// (`game_client.read_kept`), which a later read must use.
 
-import driven_time
 import bots/game_client
-import genesis_prime/connection/encrypted_frame.{GameWrapper}
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/message/unit_destroyed
-import gleam/bit_array
 import bots/login_client
+import bots/socket_read
+import driven_time
+import genesis_prime/message/unit_destroyed
+import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
+import genesis_prime/platform/socket/frame.{Frame}
+import gleam/bit_array
 import login_support
 import owned_test
-import bots/socket_read
 
 pub fn a_poll_gives_the_whole_messages_it_already_holds_without_waiting_for_the_server_test() -> Nil {
   use <- owned_test.run(60_000)

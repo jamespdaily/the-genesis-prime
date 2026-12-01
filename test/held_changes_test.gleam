@@ -1,9 +1,9 @@
 //// The ledger of what a unit holds from other units' casts
-//// (`genesis_prime/game/held_changes`), run as the pure module it is. Expected values
+//// (`genesis_prime/unit/sight/held_changes`), run as the pure module it is. Expected values
 //// come from these places.
 //// - The module's doc comment: a source is held once, by the caster that started it, and
 ////   each release gives the sources in the order they started.
-//// - The creature's failure table (`genesis_prime/world_map/creature`): the same source
+//// - The creature's failure table (`genesis_prime/unit/creature/creature`): the same source
 ////   twice is held once (`creature_test.same_source_started_twice_is_held_once_test`), and a
 ////   `CasterGone` takes that caster's sources alone
 ////   (`creature_test.a_creature_drops_the_sources_and_views_of_a_gone_caster_keeps_its_controls_sends_the_property_news_once_and_watches_only_its_run_test`).
@@ -13,19 +13,19 @@
 //// - A caster's unit id is 100 plus its connection number in these tests, as the connection
 ////   tests' map gives it (`game_connection_support.viewer_unit_id`).
 
-import genesis_prime/game/held_changes.{type Held}
 import genesis_prime/message/spell_effect_info
 import genesis_prime/message/spell_target_info
-import genesis_prime/shared/player_change.{
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/shared/combat/player_change.{
   type Sight, EndsWhenUnseen, KeptWhenUnseen,
 }
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/unit_casts.{
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_casts.{
   type HeldEffect, CastView, EndsAt, HeldEffect, ViewTarget,
 }
-import genesis_prime/shared/unit_properties.{type Source, Source}
+import genesis_prime/shared/unit/unit_properties.{type Source, Source}
 import genesis_prime/table/id.{type Spell4Id, Spell4EffectsId, Spell4Id}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/unit/sight/held_changes.{type Held}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result

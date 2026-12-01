@@ -6,10 +6,10 @@
 //// count of ids at 11 and at 19.
 
 import bots/game_client
-import genesis_prime/connection/frame
 import genesis_prime/message/send_chat_line
 import genesis_prime/message/send_whisper
 import genesis_prime/message/world_message
+import genesis_prime/platform/socket/frame
 import gleam/int
 import gleam/list
 import owned_test

@@ -1,5 +1,5 @@
 //// A go's Proxies behind a target apply prerequisite on the game connection
-//// (`genesis_prime/game/connection/casting`), on the client's rows kept in the fixture.
+//// (`genesis_prime/unit/spell/casting`), on the client's rows kept in the fixture.
 //// Expected values come from these places:
 //// - `Spell4Effects.prerequisiteIdTargetApply`: an effect lands only on the units that
 ////   pass its gate, the struck unit first and the caster second; a Proxy that fails for
@@ -23,10 +23,10 @@
 
 import fixture_tables
 import game_connection_support as support
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state.{Settings}
 import genesis_prime/message/spell_started
-import genesis_prime/step.{type ConnectionStep}
+import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/int
 import gleam/list

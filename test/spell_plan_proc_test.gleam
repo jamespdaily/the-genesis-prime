@@ -1,4 +1,4 @@
-//// The Proc effects of the plan (`genesis_prime/shared/spell_plan` `ProcRow`, `Trigger`,
+//// The Proc effects of the plan (`genesis_prime/shared/spell/spell_plan` `ProcRow`, `Trigger`,
 //// `proc_read`). Rows are read in memory, on a copy of the fixture's tables where a gate or
 //// a spell must be looked up; the plan of the client's own tables is read where the client
 //// is present. Expected values come from these places:
@@ -32,14 +32,12 @@
 import cast_support
 import client_tables
 import fixture_tables
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/effect_row_read
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/proc_event
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/shared/combat/proc_event
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{
   type ProcReading, type Spell, Always, AtHolder, AtOtherUnit, Died,
   EnteredStealth, ForLife, InGroup, InWindow, Kills, LandsCritical,
   LandsCriticalHeal, LandsHeal, LandsHit, LandsMeleeHit, LeftCombat, LeftStealth,
@@ -51,6 +49,8 @@ import genesis_prime/table/spell4
 import genesis_prime/table/spell4_base
 import genesis_prime/table/spell4_effects.{type Spell4Effects, Spell4Effects}
 import genesis_prime/table/spell4_group_list
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/spell/effect_row_read
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

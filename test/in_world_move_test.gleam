@@ -1,13 +1,10 @@
-//// The server's move of a player inside its world (`genesis_prime/game/in_world_move`):
+//// The server's move of a player inside its world (`genesis_prime/unit/movement/in_world_move`):
 //// the four frames the client's own code answers with a placement (0x83c, 0x639, 0x638,
 //// 0x636), the movement the move leaves, and the fence that drops the client's 0x637 from
 //// before it has taken the placement, lifted by the 0x635 that echoes the move's value.
 
 import character_tables
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/in_world_move
-import genesis_prime/game/movement
-import genesis_prime/game/start_place.{type Place}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/message/client_control_granted
 import genesis_prime/message/client_control_withdrawn
 import genesis_prime/message/movement_rotation.{MovementRotation}
@@ -15,7 +12,10 @@ import genesis_prime/message/relayed_movement.{Position, Rotation}
 import genesis_prime/message/unit_movement
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/message/world_loading_screen_shown
-import genesis_prime/step.{Now}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{Now}
+import genesis_prime/unit/movement/in_world_move
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/readiness.{ClientLoading, ClientReady, Placed}
 import genesis_prime/unit/state as unit_state
 import gleam/list

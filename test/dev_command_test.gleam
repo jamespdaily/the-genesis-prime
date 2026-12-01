@@ -1,4 +1,4 @@
-//// The development chat commands' grammar (`genesis_prime/game/dev_command`):
+//// The development chat commands' grammar (`genesis_prime/character/chat/dev_command`):
 //// which `!` lines are commands and which are refused. The commands are a test
 //// tool of the server's own choosing (for the play container), so the expected
 //// values are the design's choices, stated by the module's doc comment: `!` then a word, then
@@ -13,7 +13,7 @@
 //// FindQuestById fails 0xa00b0001).
 
 import fixture_tables
-import genesis_prime/game/dev_command.{
+import genesis_prime/character/chat/dev_command.{
   AxisX, AxisY, AxisZ, CompleteQuest, Coordinates, CurrencyAmountAboveCap,
   CurrencyAmountAboveColumn, CurrencyTakesATypeAndAnAmount,
   CurrencyTypeIsNotKept, ExperienceOutOfRange, ExperienceTakesAWholeNumber,
@@ -24,8 +24,8 @@ import genesis_prime/game/dev_command.{
   SummonTakesACreature2Id, UnknownCommand, WorldHasNoRow, WorldLocation2HasNoRow,
   WorldZoneHasNoRow,
 }
-import genesis_prime/game/start_place
-import genesis_prime/message/bit_stream
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/world/start_place
 import genesis_prime/table/id.{Creature2Id, CurrencyTypeId, Item2Id, Quest2Id}
 import gleam/bool
 import gleam/float

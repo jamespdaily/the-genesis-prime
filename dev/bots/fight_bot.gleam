@@ -4,7 +4,7 @@
 //// so a fight waits on the server's frames and never on a fixed time.
 
 import bots/game_client
-import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bool
 import gleam/int
 import gleam/list

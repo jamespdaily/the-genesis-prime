@@ -5,8 +5,8 @@
 //// planted by giving the lookup or a string offset directly.
 
 import envoy
-import genesis_prime/table/loader/store
-import genesis_prime/table/loader/tbl_file.{type Column, type Schema}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/loader/tbl_file.{type Column, type Schema}
 import gleam/bit_array
 import gleam/bool
 import gleam/dict

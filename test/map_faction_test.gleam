@@ -1,15 +1,15 @@
-//// The map's check of a player's faction (`genesis_prime/world_map/map`
+//// The map's check of a player's faction (`genesis_prime/map/map`
 //// `hostile_to_player_faction`) answers as `player_faction.faction_of` did for every Faction2
 //// row of the client's tables: Dominion is 166 and Exile 167 (`faction_level.dominion_faction`,
 //// `faction_level.exile_faction`, `world_data.creature_disposition`), and a faction of neither
 //// is no player faction, so no creature is hostile to it.
 
 import client_tables
-import genesis_prime/shared/creature_combat.{Hostile}
-import genesis_prime/shared/faction_level
-import genesis_prime/shared/player_faction
+import genesis_prime/map/map
+import genesis_prime/shared/creature/creature_combat.{Hostile}
+import genesis_prime/shared/unit/faction_level
+import genesis_prime/shared/unit/player_faction
 import genesis_prime/table/faction2
-import genesis_prime/world_map/map
 import gleam/int
 import gleam/list
 import gleam/string

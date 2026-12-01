@@ -10,10 +10,10 @@
 //// unique in any case; a name no character has is refused.
 
 import argv
-import tools/dev_database
-import tools/mark_rename/sql
 import gleam/int
 import gleam/result
+import tools/dev_database
+import tools/mark_rename/sql
 
 /// Why the character was not marked.
 type Failure {

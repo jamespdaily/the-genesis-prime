@@ -26,10 +26,10 @@ import connection_rule_support as support
 import departures_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/routing
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/world/spawn_id.{type SpawnId}
+import genesis_prime/link/routing
 import genesis_prime/map/message.{ObjectsSeen}
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/cast_result
@@ -39,15 +39,15 @@ import genesis_prime/message/client_side_interaction_result.{
 import genesis_prime/message/interaction_result
 import genesis_prime/message/spell_cast_confirmed
 import genesis_prime/message/spell_go
-import genesis_prime/shared/creature_combat
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/static_object.{type Created, StaticObject}
-import genesis_prime/shared/unit_news
-import genesis_prime/step.{type ConnectionStep}
-import genesis_prime/store.{type QuestRow}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/platform/store/store.{type QuestRow}
+import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/static_object.{type Created, StaticObject}
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/table/id.{Creature2Id}
 import genesis_prime/unit/exchange.{type Request}
-import genesis_prime/world_map/spawn_id.{type SpawnId}
 import gleam/list
 import gleam/option
 import owned_test

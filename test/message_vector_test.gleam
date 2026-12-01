@@ -13,7 +13,7 @@
 
 import ask_support
 import fact_file
-import genesis_prime/message/bit_stream.{Endpoint}
+import genesis_prime/data/message/bit_stream.{Endpoint}
 import genesis_prime/message/buyback_list.{BuybackList}
 import genesis_prime/message/character_select_start.{CharacterSelectStart}
 import genesis_prime/message/client_control_withdrawn.{ClientControlWithdrawn}

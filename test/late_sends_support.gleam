@@ -13,9 +13,9 @@
 //// the driven clock, sleeps before its send, so a barrier over the participants waits for it.
 
 import genesis_prime/map/message as map_message
-import genesis_prime/service.{type Reach}
-import genesis_prime/step
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/service/service.{type Reach}
+import genesis_prime/platform/step/step
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{type Option, None, Some}

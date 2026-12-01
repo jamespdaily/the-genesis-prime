@@ -12,7 +12,7 @@ import code_rule/planted
 import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type SourceFile}
-import genesis_prime/game/routing
+import genesis_prime/link/routing
 import gleam/int
 import gleam/list
 import gleam/result
@@ -87,7 +87,7 @@ pub fn the_unit_modules_sit_at_their_levels_test() -> Nil {
   let reached_by_the_server = [
     "genesis_prime/unit/registry", "genesis_prime/unit/supervisor",
   ]
-  let forbidden = ["genesis_prime/server", ..reached_by_the_server]
+  let forbidden = ["genesis_prime/root/server", ..reached_by_the_server]
   let unit_files = repository.sources(under: ["src/genesis_prime/unit"])
   assert unit_files != [] as "the unit's modules are read"
   list.each(unit_files, fn(file) {
@@ -108,7 +108,7 @@ pub fn the_unit_modules_sit_at_their_levels_test() -> Nil {
   })
   assert import_rule.level_of(
       rows: table,
-      module: "genesis_prime/wire_recording/writer",
+      module: "genesis_prime/platform/recording/writer",
     )
     == Ok(Platform)
     as "the writer of a recording is a platform module, which both shells of a player share"
@@ -116,16 +116,21 @@ pub fn the_unit_modules_sit_at_their_levels_test() -> Nil {
 
 /// The 16 modules the map level's types come from, now under `shared/`.
 const shared_by_the_map_split = [
-  "genesis_prime/shared/activate", "genesis_prime/shared/chat_channel",
-  "genesis_prime/shared/chat_tell", "genesis_prime/shared/creature_attack",
-  "genesis_prime/shared/creature_auto_attack",
-  "genesis_prime/shared/creature_guard_spells",
-  "genesis_prime/shared/creature_kind", "genesis_prime/shared/creature_special",
-  "genesis_prime/shared/creature_turn",
-  "genesis_prime/shared/creature_unit_type",
-  "genesis_prime/shared/objective_link", "genesis_prime/shared/player_unit",
-  "genesis_prime/shared/strike_tell", "genesis_prime/shared/target_info",
-  "genesis_prime/shared/unit_casts", "genesis_prime/shared/unit_news",
+  "genesis_prime/shared/spell/activate",
+  "genesis_prime/shared/chat/chat_channel",
+  "genesis_prime/shared/chat/chat_tell",
+  "genesis_prime/shared/creature/creature_attack",
+  "genesis_prime/shared/creature/creature_auto_attack",
+  "genesis_prime/shared/creature/creature_guard_spells",
+  "genesis_prime/shared/creature/creature_kind",
+  "genesis_prime/shared/creature/creature_special",
+  "genesis_prime/shared/creature/creature_turn",
+  "genesis_prime/shared/creature/creature_unit_type",
+  "genesis_prime/shared/quest/objective_link",
+  "genesis_prime/shared/unit/player_unit",
+  "genesis_prime/shared/combat/strike_tell",
+  "genesis_prime/shared/spell/target_info",
+  "genesis_prime/shared/unit/unit_casts", "genesis_prime/shared/unit/unit_news",
 ]
 
 pub fn an_import_is_read_from_a_planted_module_with_aliases_and_a_type_list_test() -> Nil {
@@ -267,19 +272,14 @@ pub fn the_connection_level_is_enforced_with_its_own_row_test() -> Nil {
   let table = import_rule.parse_rows(text)
   let in_folder =
     list.filter(table, fn(row) {
-      row.module == "genesis_prime/game/connection"
-      || string.starts_with(row.module, "genesis_prime/game/connection/")
+      string.starts_with(row.module, "genesis_prime/connection/")
     })
   assert in_folder != [] as "the connection's modules have rows"
-  assert list.all(in_folder, fn(row) {
-    list.contains([Connection, Unit], row.level)
-  })
-    as "a module of the connection's folder is at the connection level or a unit's"
-  assert list.any(in_folder, fn(row) { row.level == Connection })
-    as "the connection's folder holds connection modules"
+  assert list.all(in_folder, fn(row) { row.level == Connection })
+    as "a module of the connection's folder is at the connection level"
   assert import_rule.level_of(
       rows: table,
-      module: "genesis_prime/game/connection",
+      module: "genesis_prime/connection/connection",
     )
     == Ok(Connection)
   // The matrix: what the connection imports, and that no level imports it.
@@ -437,12 +437,12 @@ fn file_case(
 }
 
 fn game_file(lines: List(String)) -> SourceFile {
-  planted.file("src/genesis_prime/game/planted.gleam", lines)
+  planted.file("src/genesis_prime/unit/planted.gleam", lines)
 }
 
 fn importing_the_log(module: String) -> SourceFile {
   planted.file("src/" <> module <> ".gleam", [
-    "//// A planted module.", "import genesis_prime/game/quest_log",
+    "//// A planted module.", "import genesis_prime/character/quest/quest_log",
     "import gleam/list",
   ])
 }
@@ -541,7 +541,7 @@ fn level_cases() -> List(Case) {
       #("genesis_prime/reader", Data),
       #("genesis_prime/runner", Platform),
       #("genesis_prime/rules", Shared),
-      #("genesis_prime/server", Platform),
+      #("genesis_prime/root/server", Platform),
       #("genesis_prime/tracker", Character),
     ])
   let imports_case = fn(file, expected_line, reason) {
@@ -561,7 +561,7 @@ fn level_cases() -> List(Case) {
       #("genesis_prime/body", Unit),
       #("genesis_prime/ground", Map),
       #("genesis_prime/reader", Data),
-      #("genesis_prime/server", Platform),
+      #("genesis_prime/root/server", Platform),
     ])
   let unenforced_case = fn(file, enforced, expected, reason) {
     Case(
@@ -647,7 +647,7 @@ fn level_cases() -> List(Case) {
     )
   }
   let hand_written =
-    planted.file("src/genesis_prime/message/bit_stream.gleam", [
+    planted.file("src/genesis_prime/data/message/bit_stream.gleam", [
       "//// How a message body is written.",
     ])
   let generated =
@@ -655,11 +655,11 @@ fn level_cases() -> List(Case) {
       "//// Generated by gleam run -m tools/message_generator.",
     ])
   let queries =
-    planted.file("src/genesis_prime/content/sql.gleam", [
+    planted.file("src/genesis_prime/root/content/sql.gleam", [
       "//// This module contains the code to run the sql queries defined in",
     ])
   let loader =
-    planted.file("src/genesis_prime/table/loader/store.gleam", [
+    planted.file("src/genesis_prime/data/table/loader/store.gleam", [
       "//// A loader.",
     ])
   let ordered_table =
@@ -704,20 +704,23 @@ fn level_cases() -> List(Case) {
     unrowed(generated, [], "a generated message module"),
     unrowed(queries, [], "a squirrel query module"),
     imports_case(
-      module_file("genesis_prime/reader", ["gleam/list", "genesis_prime/server"]),
+      module_file("genesis_prime/reader", [
+        "gleam/list",
+        "genesis_prime/root/server",
+      ]),
       [2],
       "a data module imports a platform module",
     ),
     imports_case(
       module_file("genesis_prime/runner", [
-        "genesis_prime/server", "genesis_prime/rules",
+        "genesis_prime/root/server", "genesis_prime/rules",
       ]),
       [2],
       "a platform module imports a shared module",
     ),
     imports_case(
       module_file("genesis_prime/runner", [
-        "genesis_prime/reader", "genesis_prime/server",
+        "genesis_prime/reader", "genesis_prime/root/server",
       ]),
       [],
       "a platform module imports data and platform",
@@ -730,7 +733,7 @@ fn level_cases() -> List(Case) {
       "a shared module imports a character module",
     ),
     unenforced_case(
-      module_file("genesis_prime/reader", ["genesis_prime/server"]),
+      module_file("genesis_prime/reader", ["genesis_prime/root/server"]),
       [Platform],
       [],
       "data is not enforced",
@@ -833,13 +836,13 @@ fn level_cases() -> List(Case) {
       "a root module imports a root module",
     ),
     shared_case(
-      "genesis_prime/game/misplaced",
+      "genesis_prime/unit/misplaced",
       Shared,
       [#(import_rule.list_path, 1)],
       "a shared row for a module outside shared/ fails at the row",
     ),
     shared_case(
-      "genesis_prime/game/unit_rule",
+      "genesis_prime/unit/unit_rule",
       Unit,
       [],
       "a unit module outside shared/ passes",
@@ -972,7 +975,7 @@ fn build_cases() -> List(Case) {
       import_rule.QuestViewBuilder,
       calling_the_view(
         "planted/character",
-        "import genesis_prime/shared/quest_view",
+        "import genesis_prime/shared/quest/quest_view",
         "quest_view.of(entries: dict.new())",
       ),
       Lines([4]),
@@ -982,7 +985,7 @@ fn build_cases() -> List(Case) {
       import_rule.QuestViewBuilder,
       calling_the_view(
         "planted/aliased",
-        "import genesis_prime/shared/quest_view as snapshot",
+        "import genesis_prime/shared/quest/quest_view as snapshot",
         "snapshot.of(entries: dict.new())",
       ),
       Lines([4]),
@@ -992,7 +995,7 @@ fn build_cases() -> List(Case) {
       import_rule.QuestViewBuilder,
       calling_the_view(
         "planted/unqualified",
-        "import genesis_prime/shared/quest_view.{of}",
+        "import genesis_prime/shared/quest/quest_view.{of}",
         "of(entries: dict.new())",
       ),
       Lines([4]),
@@ -1001,8 +1004,8 @@ fn build_cases() -> List(Case) {
     file_case(
       import_rule.QuestViewBuilder,
       calling_the_view(
-        "genesis_prime/game/quest_log",
-        "import genesis_prime/shared/quest_view",
+        "genesis_prime/character/quest/quest_log",
+        "import genesis_prime/shared/quest/quest_view",
         "quest_view.of(entries: dict.new())",
       ),
       Lines([]),
@@ -1012,7 +1015,7 @@ fn build_cases() -> List(Case) {
       import_rule.QuestViewBuilder,
       calling_the_view(
         "planted/reader",
-        "import genesis_prime/shared/quest_view",
+        "import genesis_prime/shared/quest/quest_view",
         "quest_view.state(view:, quest:)",
       ),
       Lines([]),
@@ -1120,7 +1123,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       [
-        "import genesis_prime/message/bit_stream", "", "pub type Refusal {",
+        "import genesis_prime/data/message/bit_stream", "", "pub type Refusal {",
         "  NotRead(error: bit_stream.DecodeError)", "}",
       ],
       [routing.Link],
@@ -1130,7 +1133,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       [
-        "import genesis_prime/message/bit_stream.{type DecodeError}", "",
+        "import genesis_prime/data/message/bit_stream.{type DecodeError}", "",
         "pub type Refusal {", "  NotRead(error: DecodeError)", "}",
       ],
       [routing.Link],
@@ -1140,7 +1143,7 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       [
-        "import genesis_prime/message/bit_stream", "",
+        "import genesis_prime/data/message/bit_stream", "",
         "pub fn describe(error: Error) {",
         "  bit_stream.describe_decode(error:)", "}",
       ],
@@ -1151,8 +1154,8 @@ fn build_cases() -> List(Case) {
     ),
     decode_case(
       [
-        "import genesis_prime/game/intent/link",
-        "import genesis_prime/message/bit_stream",
+        "import genesis_prime/link/intent/link",
+        "import genesis_prime/data/message/bit_stream",
         "import genesis_prime/message/play_character", "",
         "// play_character.decode(body) and bit_stream.DecodeError are read in the link.",
         "pub fn frame(request: PlayCharacter) {",
@@ -1230,13 +1233,13 @@ fn build_cases() -> List(Case) {
     ),
     file_case(
       import_rule.CharacterIdMakers,
-      planted.file("src/genesis_prime/game/movement.gleam", [
-        "import genesis_prime/store",
-        "import genesis_prime/store as account_store",
-        "import genesis_prime/store.{character_id as make_id}", "",
-        "fn qualified() {", "  store.character_id(1)", "}", "", "fn aliased() {",
-        "  account_store.character_id(2)", "}", "", "fn unqualified() {",
-        "  make_id(3)", "}", "", "fn reading(id) {",
+      planted.file("src/genesis_prime/unit/movement/movement.gleam", [
+        "import genesis_prime/platform/store/store",
+        "import genesis_prime/platform/store/store as account_store",
+        "import genesis_prime/platform/store/store.{character_id as make_id}",
+        "", "fn qualified() {", "  store.character_id(1)", "}", "",
+        "fn aliased() {", "  account_store.character_id(2)", "}", "",
+        "fn unqualified() {", "  make_id(3)", "}", "", "fn reading(id) {",
         "  store.character_id_number(id)", "}",
       ]),
       Lines([6, 10, 14]),

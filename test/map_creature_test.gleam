@@ -1,5 +1,5 @@
 //// The creatures a map starts and stops as players see spawns
-//// (`genesis_prime/world_map/map`), run as the pure rule it is: inputs in, new
+//// (`genesis_prime/map/map`), run as the pure rule it is: inputs in, new
 //// state and effects out. Expected values come from these places.
 //// - The design of the world spawns (the Design artifact of issue 375, sections 3
 ////   and 6): a creature starts when its spawn gets its first viewer, with the
@@ -10,7 +10,7 @@
 ////   its spawn restarts after the respawn time under a new unit id if a player
 ////   sees it then, and is dormant otherwise; a start that fails leaves the spawn
 ////   empty for the run.
-//// - Sight (`genesis_prime/shared/sight`): 1024 units, 3D, inclusive.
+//// - Sight (`genesis_prime/shared/unit/sight`): 1024 units, 3D, inclusive.
 //// - Unit ids: never 0 (a 0x262 with unit id 0 becomes the controlled unit,
 ////   0x1403d9760), never given to two units at once, and below 2^20 (the cast id is
 ////   built from the unit id, issue 274's design, section 3); a unit id is reused
@@ -21,17 +21,17 @@
 ////   input's, so no test waits.
 
 import connection_rule_support as support
+import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/creature_kind.{Kind, Kinds}
-import genesis_prime/step.{
+import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/step/step.{
   type QuietServiceStep, CancelServiceTimer, CreatureNotStarted, LogError,
   OwnEffect, OwnEvent, Reply, Send, ServiceTimerFired, StartCreature,
   StartServiceTimer, WatchEnded, WatchId,
 }
+import genesis_prime/shared/creature/creature_kind.{Kind, Kinds}
 import genesis_prime/table/id.{Spell4Id}
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
-import genesis_prime/world_map/spawn_source
 import gleam/dict
 import gleam/int
 import gleam/list

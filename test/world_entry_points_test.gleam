@@ -1,6 +1,6 @@
 //// The ability points a character is sent on entering the world, and again when the Holocrypt's
-//// join re-sends the loadout (`genesis_prime/game/world_entry`,
-//// `genesis_prime/game/ability_points`). Expected values come from these places.
+//// join re-sends the loadout (`genesis_prime/character/world_entry`,
+//// `genesis_prime/character/ability/ability_points`). Expected values come from these places.
 //// - `XpPerLevel.abilityPointsPerLevel`: 0 for IDs 1 to 9 and 1 for IDs 10 to 50, so the
 ////   total of a level is 0 at 3 and 9, 1 at 10, 2 at 11 and 41 at 50 (`table_rows -- XpPerLevel`).
 //// - `opcode.0x169`: the points to spend, then the total; a join holds no tier, so they are
@@ -12,11 +12,11 @@
 import ability_book_support as book_support
 import ability_points_support as support
 import cast_support
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character
-import genesis_prime/game/limited_action_set
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/character
 import genesis_prime/message/ability_tier.{AbilityTier}
-import genesis_prime/store
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store
 import genesis_prime/table/id.{Spell4BaseId}
 import gleam/list
 import limited_action_set_support as limited

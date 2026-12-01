@@ -1,8 +1,8 @@
-//// The casts a player's client holds (`genesis_prime/game/client_casts`), as a pure record:
+//// The casts a player's client holds (`genesis_prime/unit/spell/client_casts`), as a pure record:
 //// a cast its caster's frames finished is kept as an ended hold, so the viewer's own ledger
 //// answers for the cast id until the unit is forgotten.
 
-import genesis_prime/game/client_casts.{type Casts}
+import genesis_prime/unit/spell/client_casts.{type Casts}
 import gleam/int
 import gleam/list
 import owned_test

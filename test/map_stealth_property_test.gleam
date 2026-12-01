@@ -1,12 +1,12 @@
 //// The map's rings under random moves, readiness, stealth, life and creature starts
-//// (`genesis_prime/world_map/map`), the rule run with the shell's part played by the
+//// (`genesis_prime/map/map`), the rule run with the shell's part played by the
 //// test. Expected values come from these places.
 //// - A stealthed player stands in no ring: the server's choice, since the client holds no rule
 ////   (`UnitProperty2.stealth_detection`).
 //// - A dead player stands in no ring and the creatures it sees are sent `PlayerDied`
 ////   instead of `Withdrew`: a server choice (the Design of issue 496, section 2); a
 ////   dead unit is struck by nothing (`Spell4ValidTargets.targetBitmask`).
-//// - The ring rule (`genesis_prime/world_map/map` module doc): a ready player is in
+//// - The ring rule (`genesis_prime/map/map` module doc): a ready player is in
 ////   a hostile creature's ring while within the aggro range of its place, and the map
 ////   sends `Approached` when it enters a ring and `Withdrew` when it leaves, to Live
 ////   creatures.
@@ -15,9 +15,9 @@
 //// The two Dagun spawns stand at x = 100 and 104. A creature is Live except between a
 //// crash and its restart, which the test gives together; it fires no sweep.
 
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/step.{OwnEvent}
-import genesis_prime/world_map/map.{type State}
+import genesis_prime/platform/step/step.{OwnEvent}
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int

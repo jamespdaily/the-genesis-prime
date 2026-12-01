@@ -1,0 +1,74 @@
+//// What one game connection tells another about chat, with no answer awaited
+//// (genesis_prime/platform/step/step `Tell`): a line to the members of a zone, and a whisper's
+//// two replies. Every send of chat between characters is one of these, so two players
+//// who whisper each other at once never wait on each other. A line of local chat
+//// (`Said`) is no tell between characters: the speaker tells it to its map, which
+//// relays it to the players that see the speaker (genesis_prime/map/map `Say`).
+//// The connection rule (genesis_prime/connection/connection) sends and takes them; the chat
+//// feature (genesis_prime/character/chat/chat) decides what each does.
+////
+//// ```
+//// speaker conn ── Said ──▶ map ── Relayed(viewer's stay, Said) ──▶ each viewer conn
+//// speaker conn ── ZoneLine ─────────────▶ each member conn of ZoneChannel(run, top)
+//// speaker conn ── Whisper ──────────────▶ the target's conn (CharacterNamed, through a watch)
+//// target conn  ── Heard | NotHeard ─────▶ the speaker's conn (Connection)
+//// ```
+
+import genesis_prime/message/chat_format.{type ChatFormat}
+import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/platform/step/step.{type ConnectionId}
+import genesis_prime/shared/chat/chat_channel.{type ChannelType}
+
+/// Who speaks, as a reader's 0x1c8 shows the speaker, and where: the run of the
+/// map the speaker is in, so a reader in another run or map drops the line
+/// (the unit id there may name another unit).
+pub type Speaker {
+  Speaker(
+    realm_id: Int,
+    character_id: Int,
+    name: String,
+    faction_id: Int,
+    unit_id: Int,
+    map: MapId,
+    incarnation: Int,
+  )
+}
+
+/// A line as the speaker's client sent it and the rule accepted it: the channel
+/// it was sent on, its text, in UTF-16 units as the client sent them, and its
+/// formats unchanged (the server adds no format and refuses no line for its
+/// words, `0x140c45f50`).
+pub type Line {
+  Line(
+    channel_type: ChannelType,
+    channel_id: Int,
+    text: List(Int),
+    formats: List(ChatFormat),
+  )
+}
+
+/// A line of local chat, a Say, Yell or Emote, that the speaker's connection tells its map
+/// for the players that see the speaker. The map relays it to each viewer for that viewer's
+/// stay, so that a line queued across a re-entry of the same run is dropped by the stay
+/// fence.
+pub type Said {
+  Said(speaker: Speaker, line: Line)
+}
+
+/// A tell from one game connection to another.
+pub type Tell {
+  /// A Zone line, to every member of the zone channel of the speaker's run and
+  /// top zone `top_zone_id`. A member whose own run or top zone is another by
+  /// now drops it, and so does the speaker's own connection.
+  ZoneLine(speaker: Speaker, top_zone_id: Int, line: Line)
+  /// A whisper, to the connection whose player is named: `whisper` is the
+  /// speaker's own number of it, which the replies carry, and `from` the
+  /// speaker's connection, which they go to.
+  Whisper(whisper: Int, speaker: Speaker, from: ConnectionId, line: Line)
+  /// The whisper reached the target's client: `name` is the target's own name,
+  /// which the speaker's 0x1c2 shows.
+  Heard(whisper: Int, name: String)
+  /// The named connection holds no player in the world, so the whisper reached
+  /// no one.
+  NotHeard(whisper: Int)
+}

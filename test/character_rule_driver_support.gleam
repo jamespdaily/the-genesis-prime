@@ -7,23 +7,25 @@
 import cast_support
 import character_intent_support
 import character_tables
+import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, ToLink, ToUnit,
+}
+import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
-import genesis_prime/game/character.{type State, State}
-import genesis_prime/game/character_rule.{type Out, type Rules, ToLink, ToUnit}
-import genesis_prime/game/chat
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/message as link_message
-import genesis_prime/message/bit_stream
 import genesis_prime/message/send_chat_line.{SendChatLine}
 import genesis_prime/message/send_whisper.{SendWhisper}
-import genesis_prime/shared/chat_channel
-import genesis_prime/shared/chat_tell.{Speaker}
-import genesis_prime/shared/copy.{Revisions}
-import genesis_prime/shared/top_zone
-import genesis_prime/store
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/chat/chat_tell.{Speaker}
+import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/unit/copy.{Revisions}
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/map_id.{MapId}
 import gleam/list
 import world_entry_support
 

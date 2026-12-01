@@ -1,4 +1,4 @@
-//// A static object's 0x262 (`genesis_prime/shared/static_object.create`).
+//// A static object's 0x262 (`genesis_prime/shared/creature/static_object.create`).
 //// Expected values come from these places.
 //// - The vectors of message 0x262 for types 10, 11 and 32 that
 ////   `combat_message_vector_test` pins to the codec, and one more of type 32 with
@@ -26,17 +26,17 @@
 ////   swapped and the same tail bytes after them (a script of bit shifts, not the
 ////   encoder).
 
-import genesis_prime/game/connection/frames
-import genesis_prime/game/start_place.{Facing}
+import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/message/unit_create_player
 import genesis_prime/message/unit_create_static
-import genesis_prime/shared/creature_unit
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/static_object.{
+import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/creature/static_object.{
   type StaticObject, Health, StaticObject,
 }
-import genesis_prime/shared/unit_fields
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_fields
 import genesis_prime/table/id.{Creature2Id}
+import genesis_prime/unit/sight/frames
 import gleam/list
 import gleam/option.{Some}
 import map_support

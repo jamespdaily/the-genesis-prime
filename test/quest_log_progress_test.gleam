@@ -38,11 +38,11 @@
 //// is no client fact: a kill is an equal share, stored floor(1000 x kills / count)
 //// (the server's choice), so count kills finish it.
 
-import genesis_prime/game/objective_kind
-import genesis_prime/game/quest_log.{type QuestLog}
-import genesis_prime/shared/quest_row
-import genesis_prime/shared/quest_view
-import genesis_prime/store.{type QuestRow}
+import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/platform/store/store.{type QuestRow}
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/quest/quest_view
 import genesis_prime/table/id.{Creature2Id}
 import gleam/int
 import gleam/list

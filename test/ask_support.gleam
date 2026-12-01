@@ -6,21 +6,22 @@
 import asking_rule.{
   type Answer, type Request, FromGate, FromStore, OfGate, OfStore,
 }
+import bots/socket_read
 import driven_time
 import event_wait
 import gate_rule
-import genesis_prime/connection/listener.{Listener}
-import genesis_prime/connection/registry.{type Registry}
-import genesis_prime/connection/script.{type Scripts}
-import genesis_prime/connection/shell
-import genesis_prime/service
-import genesis_prime/service/shell as service_shell
-import genesis_prime/step.{
+import genesis_prime/platform/recording/recorder.{type WireRecorder}
+import genesis_prime/platform/service/service
+import genesis_prime/platform/service/shell as service_shell
+import genesis_prime/platform/socket/listener.{Listener}
+import genesis_prime/platform/socket/registry.{type Registry}
+import genesis_prime/platform/socket/script.{type Scripts}
+import genesis_prime/platform/socket/shell
+import genesis_prime/platform/step/step.{
   type Address, type ConnectionRule, type ServiceRule, Rule,
 }
-import genesis_prime/step/watch
-import genesis_prime/store/worker.{type Job}
-import genesis_prime/wire_recording/recorder.{type WireRecorder}
+import genesis_prime/platform/step/watch
+import genesis_prime/platform/store/worker.{type Job}
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
 import gleam/erlang/atom
@@ -33,7 +34,6 @@ import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
 import mug
 import tools/open_wait
-import bots/socket_read
 
 /// The wait, in milliseconds, of an ask whose answer is expected: the most a
 /// command's 16-bit wait field holds, past the 60 seconds of the longest test

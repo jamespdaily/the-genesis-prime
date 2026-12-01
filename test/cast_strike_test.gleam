@@ -1,4 +1,4 @@
-//// What the cast rule does with the targets of a go (`genesis_prime/game/cast`
+//// What the cast rule does with the targets of a go (`genesis_prime/unit/cast/cast`
 //// `Strike` and `went`), on the rows of the cast tests' planted plans
 //// (`cast_support`). Expected values come from these places.
 //// - The cast rule's doc comment: a go with damage asks for its targets and writes
@@ -11,9 +11,7 @@
 //// - Telekinetic Strike: bag index 0, a cast time of 1250 ms (`Spell4.32893`).
 
 import cast_support as support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state.{Deflected, GoAsked, Hit} as cast_state
-import genesis_prime/game/start_place
+import genesis_prime/data/world/start_place
 import genesis_prime/message/cast_result
 import genesis_prime/message/combat_result
 import genesis_prime/message/damage_type
@@ -26,9 +24,11 @@ import genesis_prime/message/spell_go
 import genesis_prime/message/spell_miss.{SpellMiss}
 import genesis_prime/message/spell_missed
 import genesis_prime/message/spell_started
-import genesis_prime/shared/area.{Point, Pose}
-import genesis_prime/shared/hit.{type Description, Description}
+import genesis_prime/shared/combat/area.{Point, Pose}
+import genesis_prime/shared/combat/hit.{type Description, Description}
 import genesis_prime/table/id.{Spell4Id}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state.{Deflected, GoAsked, Hit} as cast_state
 import gleam/dict
 import gleam/list
 import gleam/option.{None}

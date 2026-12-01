@@ -13,30 +13,11 @@
 
 import ask_support
 import cast_support
+import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/camp
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection/casting as connection_casting
-import genesis_prime/game/connection/copy as connection_copy
-import genesis_prime/game/connection/dash as connection_dash
-import genesis_prime/game/connection/forward
-import genesis_prime/game/connection/leave as connection_leave
-import genesis_prime/game/connection/level_up as connection_level_up
-import genesis_prime/game/connection/life as connection_life
-import genesis_prime/game/connection/movement as connection_movement
-import genesis_prime/game/connection/report
-import genesis_prime/game/connection/unit_sent
-import genesis_prime/game/connection/unit_timer
-import genesis_prime/game/innate_choice
-import genesis_prime/game/intent/character as intent_character
-import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/movement
-import genesis_prime/game/player_life
-import genesis_prime/game/quest
+import genesis_prime/character/quest/quest
+import genesis_prime/data/message/bit_stream
 import genesis_prime/map/message as map_message
-import genesis_prime/message/bit_stream
 import genesis_prime/message/camp_finished.{CampFinished}
 import genesis_prime/message/camp_request.{CampRequest}
 import genesis_prime/message/cast_ability.{CastAbility}
@@ -53,32 +34,51 @@ import genesis_prime/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/message/spell_failed
 import genesis_prime/message/unit_stealth
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
-import genesis_prime/shared/after_save
-import genesis_prime/shared/character_address.{
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{LogDebug, TimerId}
+import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/chat/chat_tell.{Line, Said, Speaker}
+import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/item/loadout.{Loadout}
+import genesis_prime/shared/player/after_save
+import genesis_prime/shared/player/character_address.{
   type CharacterAddress, CharacterAddress,
 }
-import genesis_prime/shared/chat_channel
-import genesis_prime/shared/chat_tell.{Line, Said, Speaker}
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/copy
-import genesis_prime/shared/departures
-import genesis_prime/shared/gear
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/loadout.{Loadout}
-import genesis_prime/shared/unit_carried
-import genesis_prime/shared/unit_report
-import genesis_prime/step.{LogDebug, TimerId}
+import genesis_prime/shared/player/departures
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/unit/copy
+import genesis_prime/shared/unit/unit_carried
+import genesis_prime/shared/unit/unit_report
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/life/life as connection_life
+import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/dash_step
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/camp
+import genesis_prime/unit/player/copy as connection_copy
+import genesis_prime/unit/player/forward
+import genesis_prime/unit/player/innate_choice
+import genesis_prime/unit/player/leave as connection_leave
+import genesis_prime/unit/player/report
 import genesis_prime/unit/rules.{UnitRules}
+import genesis_prime/unit/sight/unit_sent
+import genesis_prime/unit/spell/casting as connection_casting
+import genesis_prime/unit/spell/level_up_step
 import genesis_prime/unit/stage
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
-import genesis_prime/world_map/map_id.{MapId}
+import genesis_prime/unit/unit_timer
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -344,12 +344,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       level: 3,
     )
   let moved =
-    connection_movement.take(
-      entered: unit,
-      rules:,
-      now:,
-      movement: a_zone_change(),
-    )
+    movement_step.take(entered: unit, rules:, now:, movement: a_zone_change())
   let procs =
     connection_casting.moved(
       entered: moved.0,
@@ -503,7 +498,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       unit_input.Intended(
         intent: intent_unit.LevelReplayed(asked: ReplayLevelUp(level: 1)),
       ),
-      connection_level_up.take_message(
+      level_up_step.take_message(
         entered: unit,
         rules:,
         now:,
@@ -533,7 +528,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
         kind: intent_unit.Press,
         direction: 1,
       )),
-      connection_dash.take_message(
+      dash_step.take_message(
         entered: unit,
         rules:,
         kind: intent_unit.Press,

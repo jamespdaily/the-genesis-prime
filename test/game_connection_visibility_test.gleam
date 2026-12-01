@@ -1,5 +1,5 @@
 //// The end-of-step check of a player's visibility prerequisites on the game connection
-//// (`genesis_prime/game/connection/visibility_check`): a step that changes the set of
+//// (`genesis_prime/unit/sight/visibility_check`): a step that changes the set of
 //// prerequisites that fail for the player tells the player's map once, and a step that
 //// leaves it as it was tells nothing. Expected values come from these places:
 //// - `Prerequisite.prerequisiteTypeId.116`: comparison 2 passes for a unit that is not
@@ -11,13 +11,13 @@
 ////   told once per change, so a step of a move that changes nothing tells nothing.
 
 import game_connection_support as support
-import genesis_prime/connection/exchange.{AskGame} as _
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
 import genesis_prime/message/item_delete
 import genesis_prime/message/item_place
-import genesis_prime/step.{type ConnectionStep, OwnEffect}
-import genesis_prime/store.{Character}
+import genesis_prime/platform/socket/exchange.{AskGame} as _
+import genesis_prime/platform/step/step.{type ConnectionStep, OwnEffect}
+import genesis_prime/platform/store/store.{Character}
 import genesis_prime/table/id.{ClassId, PrerequisiteId}
 import genesis_prime/unit/exchange.{TellVisibilityChanged}
 import gleam/dict

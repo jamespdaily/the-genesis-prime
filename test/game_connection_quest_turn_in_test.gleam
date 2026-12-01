@@ -1,5 +1,4 @@
-//// The game connection's quest turn-in (`genesis_prime/game/connection/quest_turn_in`,
-//// `genesis_prime/game/quest_turn_in`): the client's 0x035D read inside 0x038C with
+//// The game connection's quest turn-in (`genesis_prime/character/quest/quest_turn_in`): the client's 0x035D read inside 0x038C with
 //// Dorian Walker (Creature2 74812) in reach, and the store's answer. Expected values
 //// come from these places.
 //// - `opcode.0x35c`: the answer is the quest in 15 bits, the state in 32 and the
@@ -17,11 +16,11 @@
 import character_tables
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/connection/exchange.{AskStore, FromStore} as _
 import genesis_prime/message/experience_gained.{ExperienceGained}
 import genesis_prime/message/quest_state.{QuestState}
-import genesis_prime/step
-import genesis_prime/store.{
+import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
+import genesis_prime/platform/step/step
+import genesis_prime/platform/store/store.{
   AccountId, Character, CompletedRow, ForItems, Items, Move, SavePlace,
   TurnInQuest, TurnedIn,
 }

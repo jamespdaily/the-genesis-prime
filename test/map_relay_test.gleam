@@ -1,34 +1,34 @@
 //// What a map tells the creatures and the players about their relations, run as the pure
 //// rule it is: inputs in, new state and effects out. Expected values come from these
 //// places.
-//// - The relation protocol of the map (the doc comment of `genesis_prime/world_map/map`): a
+//// - The relation protocol of the map (the doc comment of `genesis_prime/map/map`): a
 ////   pair of a player and a creature that comes into sight is given a generation the map
 ////   never gave before and awaits the creature's snapshot of it; the creature's news is
 ////   relayed only to a pair whose snapshot was relayed, in connection order; a pair that
 ////   leaves sight ends under the generation it began with.
-//// - The relay table (`genesis_prime/world_map/relay`): a relay is delivered to a player in
+//// - The relay table (`genesis_prime/map/relay`): a relay is delivered to a player in
 ////   the stay it names, whatever the player sees, and only from a creature that runs under
 ////   the life it names.
-//// - Sight (`genesis_prime/shared/sight`): 1024 units, 3D, inclusive.
+//// - Sight (`genesis_prime/shared/unit/sight`): 1024 units, 3D, inclusive.
 
 import connection_rule_support as support
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/creature_spawn.{type Spawn, Spawn}
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/strike_tell.{
-  Answered, Attacks, Key, Refused, Released, Threatened,
-}
-import genesis_prime/shared/unit_news.{Health, PeerNews}
-import genesis_prime/step.{
+import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/step/step.{
   type QuietServiceStep, Creature, LogError, OwnEvent, ServiceTimerFired,
   TimerId, Told, WatchId,
 }
+import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/combat/strike_tell.{
+  Answered, Attacks, Key, Refused, Released, Threatened,
+}
+import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/unit/unit_news.{Health, PeerNews}
 import genesis_prime/table/id.{Creature2Id, Faction2Id, PrerequisiteId}
-import genesis_prime/world_map/creature
-import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/unit_address
+import genesis_prime/unit/creature/creature
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

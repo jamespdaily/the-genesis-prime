@@ -1,5 +1,5 @@
 //// A lasting cast's persistence on the game connection
-//// (`genesis_prime/game/connection/casting` `persisted`, called after each input of a
+//// (`genesis_prime/unit/spell/casting` `persisted`, called after each input of a
 //// player in the world): the cast rule ends the casts whose condition stopped holding,
 //// and the connection writes what it decided after what the input itself wrote.
 //// Expected values come from these places:
@@ -24,14 +24,16 @@ import client_tables
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state.{Settings}
 import genesis_prime/message/cast_result
 import genesis_prime/message/spell_failed
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/strike_tell
-import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired}
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, OwnEvent, TimerFired,
+}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None}

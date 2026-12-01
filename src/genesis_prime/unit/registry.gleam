@@ -1,8 +1,8 @@
-//// Where the units are found: a scope of `genesis_prime/group_registry` with one group for each
-//// unit, named by its `Unit(address)` (genesis_prime/step), the address the map issued at the
+//// Where the units are found: a scope of `genesis_prime/platform/group_registry` with one group for each
+//// unit, named by its `Unit(address)` (genesis_prime/platform/step/step), the address the map issued at the
 //// player's join. It is a child of the world supervisor before Maps, so every process that
 //// finds a unit (the map's watch and sends, a viewer's unit, the host's tells) asks it, as the
-//// creature registry is asked for a creature (genesis_prime/world_map/creature_registry).
+//// creature registry is asked for a creature (genesis_prime/unit/creature/creature_registry).
 ////
 //// ```
 //// world supervisor (rest_for_one, 3 restarts in 10 s)
@@ -21,7 +21,7 @@
 ////                          tell_stamped(address, mail, stamp) ─▶ {woken, TellStamped(mail, stamp)}
 //// ```
 ////
-//// - **Join before the first step** (genesis_prime/service/shell `FoundAt`): a unit is found
+//// - **Join before the first step** (genesis_prime/platform/service/shell `FoundAt`): a unit is found
 ////   before anything it sends reaches another process, so the map's sends that follow its
 ////   `StartUnit` find it (register-before-publish).
 //// - **An address is one unit in one stay**: the map issues a new address for each join, so a
@@ -33,11 +33,11 @@
 ////   `rest_for_one`, so the maps and the units end with it and every host takes the end of
 ////   its watch on its unit.
 
-import genesis_prime/group_registry.{type Scope}
-import genesis_prime/service.{type Call, TellCall, TellStamped}
-import genesis_prime/step.{type Now, Unit}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/group_registry.{type Scope}
+import genesis_prime/platform/service/service.{type Call, TellCall, TellStamped}
+import genesis_prime/platform/step/step.{type Now, Unit}
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/erlang/process.{type Pid}
 import gleam/otp/supervision.{type ChildSpecification}
 

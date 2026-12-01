@@ -6,14 +6,13 @@ import character_tables
 import database_support
 import event_wait
 import genesis_prime
-import genesis_prime/content
-import genesis_prime/content/objective_set
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/content/terrain as content_terrain
-import tools/dev_database
-import genesis_prime/readiness
-import genesis_prime/shared/spawn.{type Row}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/readiness
+import genesis_prime/root/content/content
+import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/erlang/process
 import gleam/int
 import gleam/result
@@ -22,6 +21,7 @@ import gleam/string
 import owned_key
 import pog
 import terrain_support
+import tools/dev_database
 
 /// The folder that holds the planted file of the world database
 /// (`test/fixture/world_data/spawn.tsv`): the header and the 27 rows of the

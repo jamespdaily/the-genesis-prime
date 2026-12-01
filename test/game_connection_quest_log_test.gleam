@@ -1,5 +1,5 @@
-//// The game connection's quest reset timer (`genesis_prime/game/connection`,
-//// `genesis_prime/game/quest_log`): the periodic reset, 0x0362, the server sends
+//// The game connection's quest reset timer (`genesis_prime/connection/connection`,
+//// `genesis_prime/character/quest/quest_log`): the periodic reset, 0x0362, the server sends
 //// when a daily or weekly reset passes while the player is in the world.
 //// Expected values come from these places.
 //// - `opcode.0x362`, 0x140611e30 and 0x140489aa0: the message is the reset time and
@@ -27,13 +27,13 @@
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/account_session.{Claimed}
-import genesis_prime/connection/exchange.{FromSessions} as _
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/message/quest_periodic_reset.{
   type QuestPeriodicReset, QuestPeriodicReset,
 }
-import genesis_prime/step.{
+import genesis_prime/platform/account_session.{Claimed}
+import genesis_prime/platform/socket/exchange.{FromSessions} as _
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
   type ConnectionStep, CancelTimer, OwnEffect, OwnEvent, TimerFired, TimerId,
   WatchEnded, WatchId,
 }

@@ -27,21 +27,21 @@ import content_support
 import database_support
 import envoy
 import fixed_seed
-import tools/import_world_data
-import load/load_player.{Account}
-import genesis_prime/shared/spawn.{type Row}
-import genesis_prime/table/loader/server_table
+import genesis_prime/root/table_loader/server_table
+import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
 import gleam/string
+import load/load_player.{Account}
 import owned_test
 import real_start_node
 import recording_support
 import serving_node.{type Node}
 import terrain_support
+import tools/import_world_data
 import unitest
 
 /// The spawns the tutorial's opening needs and a migrated database does not hold: the

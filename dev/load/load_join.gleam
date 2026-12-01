@@ -5,19 +5,19 @@
 //// player's rules in between. The server's own units are what `load_moves` and `load_wait`
 //// measure, through the real protocol.
 
-import genesis_prime/connection/registry
-import genesis_prime/game/quest_log
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/group_registry
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/server
-import genesis_prime/service
-import genesis_prime/shared/character_address.{CharacterAddress}
-import genesis_prime/shared/copy.{Bars, Quests, Revisions}
-import genesis_prime/shared/gear
-import genesis_prime/step
+import genesis_prime/platform/group_registry
+import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/registry
+import genesis_prime/platform/step/step
+import genesis_prime/root/server
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/player/character_address.{CharacterAddress}
+import genesis_prime/shared/unit/copy.{Bars, Quests, Revisions}
 import genesis_prime/table/id.{ClassId, RaceId}
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/registry as unit_registry
 import genesis_prime/unit/start.{
   type UnitStart, ArrivesFromPlay, Identity, UnitStart,

@@ -8,12 +8,12 @@
 //// after the press.
 
 import cast_support as support
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/message/spell_failed
-import genesis_prime/shared/class_resource.{type Payment}
-import genesis_prime/shared/spell_plan.{type Plans, type Spell}
-import genesis_prime/step.{type TimerId}
+import genesis_prime/platform/step/step.{type TimerId}
+import genesis_prime/shared/spell/class_resource.{type Payment}
+import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell}
 import genesis_prime/table/id.{type Spell4Id}
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None}

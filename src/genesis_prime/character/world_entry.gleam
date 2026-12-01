@@ -1,0 +1,1694 @@
+//// Entering the world, the character's side: the client's request to play a character, from
+//// the store's read of it, through its map's join, to what the character builds when the
+//// map answers (its state, the block of frames the client is sent between the unit's 0x19B and
+//// its 0x636, and the `UnitStart` of its unit). The unit's side is genesis_prime/unit/entry: it
+//// starts from the `UnitStart` and the map's answer and writes the burst. Like character select
+//// it is a feature of the game connection's rule (genesis_prime/connection/connection): it makes its
+//// own asks and takes their answers, and the rule turns its effects into writes and asks.
+////
+//// ```
+//// 0x07DD play, character id  ─▶ take ─▶ Ask store LoadCharacter(account, id, now): deletes the items that ran out while away
+//// Loaded(character, unset items)
+////                            ─▶ loaded         ─▶ Ask store FillCharges(account, id, epoch, each unset item's row charges)
+//// ChargesFilled(ItemsSaved)  ─▶ loaded         ─▶ (as the next line; ItemsNotSaved refuses the play, SaveRefused is a Fault)
+//// Loaded(character)          ─▶ loaded         ─▶ Ask map MapId(world, 0): Join(joiner, character, place, alive, hidden)
+////                                                 (or Refused, for a level with no XpPerLevel row too: the rule hands back to select)
+//// Joined(unit record, loadout, run)
+////                            ─▶ joined         ─▶ the block: 0x92C, 0x169, 0x25E (a play only), 0x35F, 0x176, 0x111 x 10
+////                                                 (x 11 with an innate), 0x1A0, 0x19D, 0x19F (with an innate), 0x6BC;
+////                                                 the unit's start (`UnitStart`) and the character it attaches to the unit
+////                                                 the unit then writes 0xAD, 0x262, 0x19B, the block, 0x636, 0xF1, 0x61
+////                                                 (genesis_prime/unit/entry `begin`; a player saved dead: the ghost's
+////                                                 0x262 and 0x1B3 before 0x636, which names the ghost)
+//// NotJoined(reason)          ─▶ joined         ─▶ NotInTheWorld: the rule hands back to select
+//// the Holocrypt, map left    ─▶ rejoining      ─▶ Ask map of the place's world: Join(joiner, character, place, alive: True, hidden)
+////                                                 (then Joined and NotJoined as above)
+//// ```
+////
+//// - **The unit** is the map's: it builds the player's unit when it takes the
+////   player (genesis_prime/map/map), with the body's visuals and the loadout,
+////   and answers 0x262's record and the typed loadout. `joined` works out the gear
+////   from the items the character holds at location 0 (genesis_prime/shared/item/gear), which the
+////   character and `unit/state.State` keep; the unit's start writes its item visuals and
+////   properties into the record (genesis_prime/unit/entry `start`). A level the tables have no
+////   Base Health row for is `GearFault`: the connection is ended with an error. A play enters
+////   at the health its last save kept, capped at the maximum, and at full health when none was
+////   kept; the Holocrypt's join enters at full health (`player_life.entering`; the server's
+////   choice), and keeps the moving flag of the stay it leaves (`UnitStart.moving`). A play that
+////   enters below its maximum health starts the health tick (genesis_prime/unit/life/player_life),
+////   the one timer entry starts. The place the map is given, and 0xAD and 0x262 carry, is
+////   bounded (below).
+//// - **The character is attached to the new unit at the answer**: it takes the unit's address
+////   and the place it entered at as its first report (the capped health, `entry_health.entering_health`),
+////   and carries its barrier through the join (`Joining.previous`), which
+////   `character_rule.attached` meets with the revisions the new unit is made with.
+//// - **A player saved dead** (saved health 0, `player_life.entering`) enters
+////   dead: its own 0x262 carries stat 0 = 0, which the client creates dead and
+////   refuses nothing for (`0x140457bc5`); the ghost's 0x262 at the saved place,
+////   0x1B3 with dead 1 (after 0x19B, before which it fails quietly,
+////   `opcode.0x1b3.before_player`) and the entry's 0x636, which names the ghost,
+////   follow the 0x6BC in that order; no 0x88C and no 0x89A is sent
+////   (`death.enter_dead`, `death.player_branch`), and no regeneration starts. Its
+////   shield is 0 in its own 0x262 and its viewers' (`player_life.entering`).
+//// - **The order** is the client's: 0xAD first; 0x262 before 0x19B; 0x19B
+////   before the loadout, 0x6BC, 0x636 and 0x61 (0x1403b5ad0, 0x14057a630, 0x1403c74d0,
+////   and 0x6BC's case 0x1403ecc9b, which does nothing until 0x19B has set the
+////   player). 0xF1 sets the flag loading's last stage waits on (0x1403b67e0).
+//// - **0x92C** is the player's reward properties, BagSlots and BankSlots at the premium
+////   tier the client was sent (genesis_prime/shared/item/reward_property), sent right after
+////   0x19B at every play and join. Without it the client holds 0 bag slots and
+////   refuses every bag in a bag slot (`opcode.0x92c`). Its place in the burst is the
+////   server's own choice; the client does not prove it.
+//// - **0x25E** is the player character's own state (genesis_prime/character/character_state),
+////   sent once per play right after 0x19B, which sets the player its handler needs
+////   (`opcode.0x25e.entry_order`). Its handler raises `CharacterCreated`, which the class
+////   resource bar waits for. A play from character select, a character switch included,
+////   makes the client a new game object, which needs its own copy; the Holocrypt's join is
+////   a 0xAD in the world on the same game object (`0x1403b6de0`), where a second copy would
+////   add its items and pets again, so it sends none. The frame is built when the store
+////   answers, before the map is asked: a character whose level has no XpPerLevel row is
+////   refused then, so no unit of it reaches the map. The load requires a Class row for
+////   each playable class (`character_state.requirements`).
+//// - **0x35F** is the player's quest log (genesis_prime/character/quest/quest_log), sent right
+////   after the 0x25E at every play, an empty log included, because the 0x25E empties
+////   what the client holds of it (`opcode.0x35f.entry_order`). The log belongs to the
+////   client's process, not to a game object, so the Holocrypt's join sends none
+////   (`quest_log.process_wide`). The log the connection keeps remembers the reset time
+////   the message carried. A saved log the client would refuse fails the load, before
+////   the map is asked.
+//// - **0x176** gives the button of each open cast objective, after the 0x35F at a play
+////   and alone at the Holocrypt's join: both the 0x25E and the in-world 0xAD empty the
+////   client's spell shortcuts (`0x1403ba4a0`).
+//// - **The held items** are the character's saved rows (`store.HeldItem`): each is
+////   sent as a 0x111 with its own guid, item id, location, bag index and stack
+////   count, in location then bag index order, after 0x19B, which sets the player,
+////   and before 0x61. A Novice character holds its armor pieces and shield, each
+////   at the bag index of its slot, and the weapon in slot 16 (location 0), as
+////   its creation saved them.
+//// - **The loadout** (genesis_prime/shared/item/loadout) is sent after the held items:
+////   one ability item per level-1 spell and the class's innate (0x111 at
+////   location 4, bag index from 0: the abilities, then the innate's Spell4Base
+////   at index 3; abilities are not saved, so their guid is `loadout.item_guid`,
+////   `opcode.0x111.ability_guid`), then the tier 1 of each of them in action
+////   sets 0 to 3 (0x1A0) and action set 0 with the abilities in bar slots 0 to 2
+////   (0x19D; the innate is in no action set), then, with an innate, 0x19F {0}, which
+////   points the innate button at slot 0 (`opcode.0x111.ability_bag`, `opcode.0x1a0`,
+////   `opcode.0x19d`, `opcode.0x19f`, `lua.ActionBarFrame.ActionBarInnate`). Without
+////   the weapon the client hides the bar and refuses the abilities that need
+////   one (`lua.ActionBarFrame.InitializeBars`, `0x1403afb10`). Holding an item
+////   draws nothing: the worn set is drawn by the item visuals the map's unit
+////   carries in its 0x262 (genesis_prime/shared/unit/player_unit,
+////   `opcode.0x262.worn_visuals`). The unit's 0x262 also carries the gear's
+////   health, shield and properties (`player_unit.create`), and the player's own
+////   carries its class resource's slot at its start and the slot's maximum
+////   (`player_unit.with_resource`, genesis_prime/shared/spell/class_resource), and the dash
+////   energy (`player_unit.with_dash`), which the player then holds.
+//// - **The innate's passive and the worn items' equip spells** are never cast by the client,
+////   so the unit starts them (genesis_prime/unit/cast/cast `standing_changed`) right after its burst,
+////   at each join and for every class: a play and the Holocrypt's join
+////   (`Class.spell4IdInnateAbilityPassive00`, `ItemSpecial.spell4IdOnEquip`).
+//// - **0xAD** carries the saved world and position, and 0.0 in its last two
+////   floats, which neither entry path reads (opcode.0xad.last_floats). The
+////   position, here and in 0x262, is bounded to the box the client bounds a
+////   unit's position to (`start_place.within_the_worlds_box`), because the
+////   client's world load keeps 0xAD's as sent (opcode.0xad.position); the
+////   place the character is saved at is not bounded.
+//// - **0x6BC** carries the character's stored path, experience 0 on each of the
+////   four paths (path level 1), only the character's own path unlocked and
+////   -1.0 days since the last path change, which leaves no change cooldown
+////   (opcode.0x6bc). The client's path tracker reads the path and the levels.
+//// - **0x636** carries the player's unit id, the value 0 and the reset bit
+////   1 (vector.opcode.0x636.body); the client echoes the value in 0x635.
+//// - **0xF1:** Normal difficulty 0, prime level 0, flags 0, for an open world
+////   (opcode.0xf1.fields), and the send interval 125 ms, the client's own
+////   until 0xF1 arrives (opcode.0xf1); a value below 25 is raised to 25.
+//// - **0x19B:** the player's unit id; its second value is never read, 0
+////   (opcode.0x19b.second_value).
+//// - **Refused.** A character the account does not have, or one with no
+////   saved place (world 0, made before create wrote the start place), is not
+////   entered: a warning, and the rule hands back to character select, which
+////   sends 0x0162 Failed and the list again, as before world entry
+////   (opcode.0x162.after_create).
+//// - **A class and faction with no Novice set** (`NoNoviceSet`) cannot start a unit: the
+////   connection ends at the load with the client told reason 8 (`describe_fault`). The table
+////   load refuses such tables (`loadout.of`), so no player reaches it.
+//// - **A join the map refuses** (`map_message.NotJoined`) is not entered: a warning, and the
+////   rule hands back to character select as for a character with no saved place.
+//// - **An answer that is none of the ask out** (the map's while the store is
+////   asked, or the reverse, or the map's `Left`, which answers a leave)
+////   is `Error(Nil)`, as character select gives, and the
+////   rule treats it as a bug.
+//// - **The address** (genesis_prime/platform/address/unit_address) is the one the map issues
+////   each join and names in `Joined`; `unit/state.State` is built from that answer and keeps it,
+////   so a connection waiting for its join holds none, and takes a message another
+////   process sent to the player's unit only when it names that one.
+//// - **Instance 0** for every world: open worlds share one instance
+////   (genesis_prime/platform/address/map_id), so an instanced world has no instance
+////   to ask for.
+
+import genesis_prime/character/ability/ability_book_frame
+import genesis_prime/character/ability/ability_points
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/barrier.{type Barrier}
+import genesis_prime/character/character.{
+  type State as CharacterState, Saves, State as CharacterState,
+}
+import genesis_prime/character/character_state
+import genesis_prime/character/chat/chat
+import genesis_prime/character/experience
+import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/character/quest/tutorial
+import genesis_prime/data/gap
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/float32
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/spawn_id.{type LoadedSpawns, SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
+import genesis_prime/message/innate_index_set.{InnateIndexSet}
+import genesis_prime/message/play_character.{type PlayCharacter}
+import genesis_prime/message/player_path.{PlayerPath}
+import genesis_prime/message/reward_properties
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{type ConnectionId, type Now}
+import genesis_prime/platform/store/store.{
+  type AccountId, type Character, type CharacterId,
+}
+import genesis_prime/shared/chat/chat_tell
+import genesis_prime/shared/item/buyback.{type Buyback, Buyback}
+import genesis_prime/shared/item/gear.{type Gear}
+import genesis_prime/shared/item/item_frame
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/player/character_address.{
+  type CharacterAddress, CharacterAddress,
+}
+import genesis_prime/shared/player/departures
+import genesis_prime/shared/player/entry_health
+import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest/visibility
+import genesis_prime/shared/spell/ability_book
+import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/spell_tier
+import genesis_prime/shared/unit/copy.{Revisions}
+import genesis_prime/shared/unit/unit_report
+import genesis_prime/table/id.{type PrerequisiteId, type Spell4BaseId}
+import genesis_prime/unit/start.{
+  type Arrival, type Placement, type UnitStart, ArrivesFromPlay,
+  ArrivesFromWorld, Identity, Placement, UnitStart,
+}
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/order
+import gleam/result
+import gleam/set.{type Set}
+import gleam/string
+
+/// What world entry asks or sends; the game connection's rule turns each into
+/// its own effect.
+pub type Effect {
+  /// Ask the store; its answer comes back to `loaded`.
+  AskStore(request: store.WorldRequest)
+  /// Ask the map; its answer comes back to `joined`.
+  AskMap(map: MapId, message: map_message.Message)
+  /// Send this message to the client, in the game wrapper under the
+  /// connection's cipher.
+  Send(frame: Frame)
+  /// A line for the log at the warning level.
+  Warn(text: String)
+}
+
+/// Where world entry is.
+pub opaque type State {
+  /// The store is asked for the character.
+  Loading(account_id: AccountId, character_id: CharacterId)
+  /// The store is asked to store the charges of the items the load found with none
+  /// (`store.FillCharges`); the rest is what the join needs once it answers, `items` being
+  /// every item the character holds, with the charges the fill gives.
+  Filling(
+    account_id: AccountId,
+    character: Character,
+    place: Place,
+    session_epoch: store.SessionEpoch,
+    saved_health: Option(Int),
+    saved_experience: Option(Int),
+    items: List(store.HeldItem),
+    currencies: Currencies,
+    quests: QuestLog,
+    action_sets: store.ActionSets,
+  )
+  /// The map is asked to take the character at `place`, with the movement it
+  /// enters with: at a play, the saved place as the login whose epoch the store
+  /// gave; at the Holocrypt, the stay's own movement placed there, so its saves
+  /// go on numbered after the earlier ones (`movement.placed`). `saved_health`
+  /// is the health the character's last save kept, which a play enters at
+  /// (`player_life.entering`) and the Holocrypt's join does not have: it enters
+  /// at full health. `experience` is what the character enters with
+  /// (`experience.entering`; the Holocrypt's join keeps the stay's own). `items`
+  /// are the items the character holds, which the Holocrypt's join keeps from the
+  /// stay it leaves. `quests` is the quest log the character holds
+  /// (genesis_prime/character/quest/quest_log), which the Holocrypt's join keeps from the
+  /// stay it leaves as well. `action_sets` is the slots of the bars the character saved
+  /// in the ability builder (genesis_prime/character/ability/limited_action_set): the store's rows at a
+  /// play, the stay's own bars written as rows at the Holocrypt's join, which `joined` reads
+  /// against the loadout the map answers with. `buyback` is the list the player has to buy back
+  /// (genesis_prime/character/vendor/vendor_sale): a play starts it empty and the Holocrypt's join
+  /// keeps the stay's own, as the client keeps its Buyback tab across the world
+  /// change (only a 0xBC replaces it).
+  /// `hidden` is the visibility prerequisites of the world
+  /// that fail for the character as it enters (genesis_prime/shared/quest/visibility
+  /// `hidden_at_entry`), which the Join names and the connection then holds.
+  Joining(
+    character: Character,
+    place: Place,
+    moving: Bool,
+    saves: character.Saves,
+    /// At the Holocrypt's join, the character's address and its barrier, which it keeps (a held
+    /// frame, an intent unsettled) through the join until the new unit is attached
+    /// (`character_rule.attached`); a play has none and starts a barrier of its own.
+    previous: Option(#(CharacterAddress, Barrier)),
+    saved_health: Option(Int),
+    experience: Int,
+    items: List(store.HeldItem),
+    currencies: Currencies,
+    quests: QuestLog,
+    action_sets: store.ActionSets,
+    buyback: Buyback,
+    map: MapId,
+    entry: Entry,
+    hidden: Set(PrerequisiteId),
+  )
+}
+
+/// Which way the player comes into a world: a play from character select, which
+/// the client starts a new game object for and so needs its 0x25E (the frame,
+/// built before the map is asked), or a join from inside the world (the Holocrypt, a
+/// departures landing, a `!go`), a 0xAD on the same game object, which sends none
+/// and may carry one system line (`told`) for the connection to write after the
+/// chat burst.
+type Entry {
+  PlayEntry(character_state: Frame)
+  InWorldEntry(completing: List(Int), told: Option(String))
+}
+
+/// What the store's read of the character leads to.
+pub type Loaded {
+  /// The map is asked to take the player.
+  Join(state: State, effects: List(Effect))
+  /// The store is asked to store the charges of the items the load found with none; its
+  /// answer comes back to `loaded`, which then goes on to the join.
+  Fill(state: State, effects: List(Effect))
+  /// The character is not entered; character select refuses the play.
+  Refused(character_id: Int, warning: String)
+  /// The character's saved quest log holds an entry the client would refuse. Only
+  /// the server writes the log, so it is a bug of the server's, and nothing
+  /// repairs the row: the connection is ended and the text is logged as an error.
+  Fault(text: String)
+}
+
+/// What a join starts its unit from beside the character: the play the link numbered (a
+/// play's character is named by it, and a map change keeps the earlier one), the counters of
+/// the connection's life the unit goes on from, and the base seed of its random stream.
+pub type Origin {
+  Origin(
+    play: Int,
+    move_seq: Int,
+    report_seq: Int,
+    unrelayed_logged: Set(Int),
+    /// The base seed of the unit's random stream: the connection's own, from which the unit
+    /// derives its stream for its address (`unit/state` `stream_label`).
+    seed: BitArray,
+    /// The accept ordinal of the connection, by which the unit finds its player's script
+    /// (genesis_prime/unit/start `UnitLaunch`).
+    ordinal: Int,
+    /// The time of the connection's input that asks the map to join: the unit's start takes
+    /// it (genesis_prime/unit/start `UnitLaunch`).
+    stamp: Now,
+  )
+}
+
+/// What a join starts its unit from beside the character, built from what the rows and the
+/// tables give and nothing of the map's answer: the character's items, gear, bars and revisions,
+/// the visibility it fails, who it is, the quests as loaded (the login's settle comes with
+/// `Begin`), the counters and the base seed of the unit's random stream. `Error(Nil)` when the
+/// tables hold no row the start needs.
+pub fn start_at_join(
+  state state: State,
+  tables tables: table_store.Tables,
+  origin origin: Origin,
+) -> Result(UnitStart, Nil) {
+  result.replace_error(start_or_fault(state:, tables:, origin:), Nil)
+}
+
+/// `start_at_join` with the sentence that says why the start cannot be built, which ends the
+/// connection with an error line: the one sentence of a saved action row the table's checks
+/// refuse (`ActionSlotFault`), or of a class and faction with no Novice set.
+fn start_or_fault(
+  state state: State,
+  tables tables: table_store.Tables,
+  origin origin: Origin,
+) -> Result(UnitStart, StartFault) {
+  case state {
+    Joining(
+      character:,
+      place:,
+      moving:,
+      previous:,
+      saved_health:,
+      items:,
+      quests:,
+      action_sets:,
+      entry:,
+      hidden:,
+      ..,
+    ) -> {
+      use loadout <- result.try(
+        loadout.of(
+          tables:,
+          class_id: character.class_id,
+          faction_id: character.faction_id,
+        )
+        |> result.replace_error(
+          NoNoviceSet(character_id: character_number(character)),
+        ),
+      )
+      let book = ability_book.book(tables:, loadout:, level: character.level)
+      use judged <- result.try(
+        judged_bars(tables:, character:, book:, rows: action_sets)
+        |> result.map_error(fn(error) {
+          ActionRow(character_id: character_number(character), error:)
+        }),
+      )
+      let #(address, carried) = attachment(previous:, play: origin.play)
+      Ok(unit_start_of(
+        character:,
+        address:,
+        revisions: carried.sent,
+        entry:,
+        place:,
+        saved_health:,
+        moving:,
+        hidden:,
+        bars: limited_action_set.held_bars(saved: judged.saved),
+        quests: character.quests_copy(quests:, buttons: set.new()),
+        items:,
+        worn: gear.of_items(tables:, items:, level: character.level),
+        origin:,
+      ))
+    }
+    Loading(..) | Filling(..) -> Error(NoJoin)
+  }
+}
+
+/// Why the start of a join's unit cannot be built.
+pub type StartFault {
+  /// No Novice set holds the character's class and faction.
+  NoNoviceSet(character_id: Int)
+  /// A saved action slot, tier or AMP row is outside the table's checks.
+  ActionRow(character_id: Int, error: limited_action_set.RowError)
+  /// The entry is not at a join.
+  NoJoin
+}
+
+/// The sentence that ends the connection for a start that cannot be built, naming the character
+/// and the row. `what` is the kind of entry (`a play`, `a move`).
+pub fn describe_fault(fault fault: StartFault, what what: String) -> String {
+  case fault {
+    NoNoviceSet(character_id:) ->
+      what
+      <> " of character "
+      <> int.to_string(character_id)
+      <> ", whose class and faction hold no Novice set"
+    ActionRow(character_id:, error:) ->
+      what
+      <> " of character "
+      <> int.to_string(character_id)
+      <> ", whose saved action slots, tiers or AMPs hold a row the table's checks cannot: "
+      <> limited_action_set.describe_row(error:)
+    NoJoin -> what <> " that is no join"
+  }
+}
+
+/// The start of a unit from the pieces both builders of it hold.
+fn unit_start_of(
+  character character: Character,
+  address address: CharacterAddress,
+  revisions revisions: copy.Revisions,
+  entry entry: Entry,
+  place place: Place,
+  saved_health saved_health: Option(Int),
+  moving moving: Bool,
+  hidden hidden: Set(PrerequisiteId),
+  bars bars: copy.Bars,
+  quests quests: copy.Quests,
+  items items: List(store.HeldItem),
+  worn worn: gear.Gear,
+  origin origin: Origin,
+) -> UnitStart {
+  UnitStart(
+    character: address,
+    identity: Identity(
+      race_id: character.race_id,
+      class_id: character.class_id,
+      faction_id: character.faction_id,
+      gender: character.gender,
+      path: character.path,
+    ),
+    arrival: arrival_of(entry:),
+    place:,
+    saved_health:,
+    moving:,
+    hidden:,
+    bars:,
+    quests:,
+    items:,
+    gear: worn,
+    revisions:,
+    move_seq: origin.move_seq,
+    report_seq: origin.report_seq,
+    unrelayed_logged: origin.unrelayed_logged,
+    seed: origin.seed,
+  )
+}
+
+/// What the map's answer to the join leads to.
+pub type Joined {
+  /// The player is in the world: what it keeps, and the messages that put it
+  /// there, and the system line to write after them and the chat burst, when the
+  /// entry carries one.
+  InTheWorld(
+    character: CharacterState,
+    /// The system line to write after the entry burst and the chat burst, when the entry
+    /// carries one.
+    told: Option(String),
+    /// What the unit starts from beside the map's answer (`placement`).
+    start: UnitStart,
+    placement: Placement,
+    /// The character's frames of the entry, between the unit's 0x19B and its 0x636
+    /// (`Begin`).
+    block: List(Frame),
+    /// The warnings of the entry, for the log.
+    warnings: List(String),
+  )
+  /// The map refused the character (`map_message.NotJoined`); character select refuses
+  /// the play, as it does for a character with no saved place.
+  NotInTheWorld(character_id: Int, warning: String)
+  /// The tables have no Base Health row for the character's level, so its maximum
+  /// health is unknown: no unit of it is made, the connection is ended and the text,
+  /// which names the level, is logged as an error.
+  GearFault(text: String)
+  /// The character's saved action slots hold a row the table's checks cannot hold, which
+  /// the load never gives: no unit of it is made, the connection is ended and the text,
+  /// which names the row, is logged as an error.
+  ActionSlotFault(text: String)
+  /// The unit of the join did not start (`map_message.UnitFailedToStart`): the connection is
+  /// ended with an error and the text, which names the supervisor's reason, is logged as one. It
+  /// is the server's failure, so the play is not refused as for `NotInTheWorld`.
+  UnitNotStarted(text: String)
+}
+
+/// The frames among an entry's effects, in order.
+pub fn frames_of(effects effects: List(Effect)) -> List(Frame) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Send(frame:) -> Ok(frame)
+      AskStore(..) | AskMap(..) | Warn(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The warnings among an entry's effects, in order.
+pub fn warnings_of(effects effects: List(Effect)) -> List(String) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Warn(text:) -> Ok(text)
+      AskStore(..) | AskMap(..) | Send(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The process whose answer world entry waits for, for the log line of an ask
+/// that gets none.
+pub type Awaiting {
+  AwaitingStore
+  AwaitingMap
+}
+
+/// The experience each path starts with: 0, which the client turns into path
+/// level 1 (opcode.0x6bc, PathLevel.pathXP). No path experience is stored.
+const starting_path_experience = 0
+
+/// The days since the last path change 0x6BC carries: -1.0, so the client's
+/// change cooldown (GameFormula 2366: 1800 seconds from the last change) has
+/// run out. No path change is stored (opcode.0x6bc).
+const path_change_days = -1.0
+
+/// The instance every world is entered at: open worlds share one.
+const open_world_instance = 0
+
+/// The client's request to play, 0x07DD, read for this account: the store is
+/// asked for the character.
+pub fn take(
+  account_id account_id: AccountId,
+  request request: PlayCharacter,
+  now_unix_ms now_unix_ms: Int,
+) -> #(State, List(Effect)) {
+  #(
+    Loading(account_id:, character_id: store.character_id(request.character_id)),
+    [
+      AskStore(request: store.LoadCharacter(
+        account_id:,
+        character_id: store.character_id(request.character_id),
+        now_unix_ms:,
+      )),
+    ],
+  )
+}
+
+/// Whose answer is awaited.
+pub fn awaiting(state state: State) -> Awaiting {
+  case state {
+    Loading(..) | Filling(..) -> AwaitingStore
+    Joining(..) -> AwaitingMap
+  }
+}
+
+/// The store's answer to `take`'s ask: the map is asked to take the
+/// character at its saved world, or the play is refused, for
+/// a character the account does not have, one with no saved place or one whose
+/// level has no XpPerLevel row (`character_state.frame`). A load that holds items with no
+/// charges recorded (`store.UnsetItem`) first asks the store to store each one's row charges
+/// (`Fill`), and the answer to that ask takes the same road on; a fill the store did not
+/// change (a later login took the character, or the rows were not unset) refuses the play, so
+/// no entry goes on with charges the database does not hold. With no read asked for, it is
+/// none this module asked for and gives an `Error`. The objects the saved quest log remembers
+/// as used whose spawn the loaded world's `stored` spawns lost are dropped, and the entry's
+/// effects begin with one warning that lists them (`quest_log.without_lost_spawns`).
+pub fn loaded(
+  state state: State,
+  answer answer: store.WorldAnswer,
+  connection connection: ConnectionId,
+  tables tables: table_store.Tables,
+  visibility visibility: Dict(Int, List(Prerequisite)),
+  spawns spawns: LoadedSpawns,
+  origin origin: Origin,
+) -> Result(Loaded, Nil) {
+  case state, answer {
+    Loading(character_id:, ..), store.NotTheAccounts -> {
+      let character_id = store.character_id_number(character_id)
+      Ok(Refused(
+        character_id:,
+        warning: "a play of character "
+          <> int.to_string(character_id)
+          <> ", which the account does not have",
+      ))
+    }
+    Loading(account_id:, character_id:),
+      store.CharacterLoaded(
+        character:,
+        session_epoch:,
+        saved_health:,
+        saved_experience:,
+        items:,
+        unset:,
+        currencies:,
+        quests:,
+        action_sets:,
+      )
+    ->
+      Ok(case character.place {
+        None ->
+          Refused(
+            character_id: store.character_id_number(character_id),
+            warning: "a play of character "
+              <> int.to_string(store.character_id_number(character_id))
+              <> ", which has no saved place",
+          )
+        Some(place) ->
+          case
+            quest_log.from_rows(rows: quests, tables:)
+            |> result.map(quest_log.without_lost_spawns(log: _, spawns:))
+          {
+            Error(refused) ->
+              Fault(
+                text: "a play of character "
+                <> int.to_string(store.character_id_number(character_id))
+                <> ", whose saved quest log the client would refuse: "
+                <> quest_log.describe(refused:),
+              )
+            Ok(#(log, lost)) ->
+              case unset {
+                [] ->
+                  joining_a_play(
+                    character:,
+                    place:,
+                    session_epoch:,
+                    saved_health:,
+                    saved_experience:,
+                    items:,
+                    currencies: currency.from_held(held: currencies),
+                    quests: log,
+                    lost:,
+                    action_sets:,
+                    connection:,
+                    tables:,
+                    visibility:,
+                    origin:,
+                  )
+                _ ->
+                  charges_asked(
+                    account_id:,
+                    character:,
+                    place:,
+                    session_epoch:,
+                    saved_health:,
+                    saved_experience:,
+                    items:,
+                    unset:,
+                    currencies: currency.from_held(held: currencies),
+                    quests: log,
+                    lost:,
+                    action_sets:,
+                    tables:,
+                  )
+              }
+          }
+      })
+    Filling(
+      character:,
+      place:,
+      session_epoch:,
+      saved_health:,
+      saved_experience:,
+      items:,
+      currencies:,
+      quests:,
+      action_sets:,
+      ..,
+    ),
+      store.ChargesFilled(answer:)
+    ->
+      Ok(case answer {
+        // The fill that came before this answer carried the warning of the dropped objects.
+        store.ItemsSaved ->
+          joining_a_play(
+            character:,
+            place:,
+            session_epoch:,
+            saved_health:,
+            saved_experience:,
+            items:,
+            currencies:,
+            quests:,
+            lost: [],
+            action_sets:,
+            connection:,
+            tables:,
+            visibility:,
+            origin:,
+          )
+        store.ItemsNotSaved ->
+          Refused(
+            character_id: character_number(character),
+            warning: "a play of character "
+              <> int.to_string(character_number(character))
+              <> ", whose items' charges the store did not change: a later login took the character, or the rows already held charges",
+          )
+        store.SaveRefused(constraint:) ->
+          Fault(
+            text: "a play of character "
+            <> int.to_string(character_number(character))
+            <> ", whose items' charges the database refused for "
+            <> constraint,
+          )
+        store.ItemMade(..)
+        | store.Bought(..)
+        | store.Sold(..)
+        | store.TurnedIn(..)
+        | store.CurrencySet(..) ->
+          panic as "the store answers a fill of charges only with ItemsSaved, ItemsNotSaved or SaveRefused"
+      })
+    Loading(..), store.ChargesFilled(..)
+    | Filling(..), store.CharacterLoaded(..)
+    | Filling(..), store.NotTheAccounts
+    | Joining(..), _
+    -> Error(Nil)
+  }
+}
+
+/// The character's id as the number the log lines name it by.
+fn character_number(character: Character) -> Int {
+  store.character_id_number(character.character_id)
+}
+
+/// The items by location, then bag index, the order the client is sent them in.
+fn in_sending_order(items: List(store.HeldItem)) -> List(store.HeldItem) {
+  list.sort(items, fn(first, second) {
+    int.compare(first.location, second.location)
+    |> order.break_tie(int.compare(first.bag_index, second.bag_index))
+  })
+}
+
+/// The ask for the charges of the loaded items that hold none: each gets its row's charges
+/// (`item_property.max_charges`, 0 for a row with none or a proxy row) and the store is asked
+/// to store them, once, under the character's `session_epoch`. A character with none of
+/// them asks nothing (`loaded` joins at once). The items the join goes on with are those the
+/// load held and these filled, by location then bag index. A row of an Item2 the tables lack
+/// is a `Fault`, as a saved quest the client would refuse is.
+fn charges_asked(
+  account_id account_id: AccountId,
+  character character: Character,
+  place place: Place,
+  session_epoch session_epoch: store.SessionEpoch,
+  saved_health saved_health: Option(Int),
+  saved_experience saved_experience: Option(Int),
+  items items: List(store.HeldItem),
+  unset unset: List(store.UnsetItem),
+  currencies currencies: Currencies,
+  quests quests: QuestLog,
+  lost lost: List(quest_log.Lost),
+  action_sets action_sets: store.ActionSets,
+  tables tables: table_store.Tables,
+) -> Loaded {
+  let filled =
+    list.try_map(unset, fn(item) {
+      item_property.max_charges(tables:, item2_id: item.item2_id.value)
+      |> result.map(fn(charges) { store.filled(unset: item, charges:) })
+    })
+  case filled {
+    Error(error) ->
+      Fault(
+        text: "a play of character "
+        <> int.to_string(character_number(character))
+        <> ", with an item the tables do not read: "
+        <> item_property.describe(error:),
+      )
+    Ok(filled) ->
+      Fill(
+        state: Filling(
+          account_id:,
+          character:,
+          place:,
+          session_epoch:,
+          saved_health:,
+          saved_experience:,
+          items: list.append(items, filled) |> in_sending_order,
+          currencies:,
+          quests:,
+          action_sets:,
+        ),
+        effects: list.append(
+          lost_spawns_warned(character_id: character_number(character), lost:),
+          [
+            AskStore(request: store.FillCharges(
+              account_id:,
+              character_id: character.character_id,
+              session_epoch:,
+              fills: list.map(filled, fn(item) {
+                store.ItemFill(
+                  item_guid: item.item_guid,
+                  charges: item.words.charges,
+                )
+              }),
+            )),
+          ],
+        ),
+      )
+  }
+}
+
+/// The one warning that names the used objects of a character's saved quests the loaded world
+/// has no spawn for, or none when there are none.
+fn lost_spawns_warned(
+  character_id character_id: Int,
+  lost lost: List(quest_log.Lost),
+) -> List(Effect) {
+  case lost {
+    [] -> []
+    _ -> [
+      Warn(
+        text: "a play of character "
+        <> int.to_string(character_id)
+        <> ", whose saved quests remember objects the loaded world has no spawn for, dropped: "
+        <> string.join(
+          list.map(lost, fn(one) {
+            let SpawnId(spawn) = one.spawn_id
+            "spawn "
+            <> int.to_string(spawn)
+            <> " of objective "
+            <> int.to_string(one.objective_index)
+            <> " of quest "
+            <> int.to_string(one.quest_id)
+          }),
+          ", ",
+        ),
+      ),
+    ]
+  }
+}
+
+/// The play of a character at its saved place, or at a departures terminal's landing when
+/// the save lies between the terminal's count and its move (`departures.recovered`): the
+/// map is asked to take it with its 0x25E ready, or the play is refused for a level with no
+/// XpPerLevel row.
+/// The entry's effects begin with the warning that names the used objects dropped at the load
+/// (`lost`).
+fn joining_a_play(
+  character character: Character,
+  place saved_place: Place,
+  session_epoch session_epoch: store.SessionEpoch,
+  saved_health saved_health: Option(Int),
+  saved_experience saved_experience: Option(Int),
+  items items: List(store.HeldItem),
+  currencies currencies: Currencies,
+  quests quests: QuestLog,
+  lost lost: List(quest_log.Lost),
+  action_sets action_sets: store.ActionSets,
+  connection connection: ConnectionId,
+  tables tables: table_store.Tables,
+  visibility visibility: Dict(Int, List(Prerequisite)),
+  origin origin: Origin,
+) -> Loaded {
+  let place =
+    departures.recovered(
+      tables:,
+      quests: quest_log.view(log: quests),
+      place: saved_place,
+    )
+  case
+    experience.entering(
+      tables:,
+      level: character.level,
+      saved: saved_experience,
+    )
+  {
+    Error(Nil) -> {
+      let character_id = store.character_id_number(character.character_id)
+      Refused(
+        character_id:,
+        warning: "a play of character "
+          <> int.to_string(character_id)
+          <> ", whose level "
+          <> int.to_string(character.level)
+          <> " has no XpPerLevel row",
+      )
+    }
+    Ok(experience) -> {
+      let frame =
+        character_state.frame(tables:, character:, experience:, currencies:)
+      case
+        joining(
+          character:,
+          place:,
+          moving: False,
+          saves: Saves(session_epoch:, save_sequence: 0),
+          previous: None,
+          saved_health:,
+          experience:,
+          items:,
+          currencies:,
+          quests:,
+          action_sets:,
+          buyback: Buyback(next_id: 1, entries: []),
+          connection:,
+          entry: PlayEntry(character_state: frame),
+          tables:,
+          visibility:,
+          origin:,
+        )
+      {
+        Error(fault) -> Fault(text: describe_fault(fault:, what: "a play"))
+        Ok(#(state, effects)) ->
+          Join(
+            state:,
+            effects: list.append(
+              lost_spawns_warned(
+                character_id: character_number(character),
+                lost:,
+              ),
+              effects,
+            ),
+          )
+      }
+    }
+  }
+}
+
+/// The map's answer to `loaded`'s ask: the messages that put the player in
+/// the world, in the client's order, then the watch on the run of the map that
+/// took it. With no join asked for, it is none this
+/// module asked for and gives an `Error`.
+pub fn joined(
+  state state: State,
+  answer answer: map_message.Outgoing,
+  realm_id realm_id: Int,
+  next_whisper next_whisper: Int,
+  numbers numbers: GameNumbers,
+  chain chain: tutorial.Chain,
+  arrival_objectives arrival_objectives: Set(Int),
+  scripts scripts: objective.ScriptRows,
+  held_objectives held_objectives: Set(Int),
+  tables tables: table_store.Tables,
+  origin origin: Origin,
+  now now: Now,
+) -> Result(Joined, Nil) {
+  case state {
+    Joining(
+      character:,
+      place:,
+      moving:,
+      saves:,
+      previous:,
+      saved_health:,
+      experience:,
+      items:,
+      currencies:,
+      quests:,
+      action_sets:,
+      buyback:,
+      map:,
+      entry:,
+      hidden:,
+    ) -> {
+      case answer {
+        map_message.Joined(
+          unit:,
+          loadout:,
+          address:,
+          incarnation:,
+          clock_origin_ms:,
+        ) -> {
+          let placement =
+            Placement(
+              map:,
+              address:,
+              incarnation:,
+              unit:,
+              loadout:,
+              clock_origin_ms:,
+            )
+          let worn = gear.of_items(tables:, items:, level: character.level)
+          use max_health <- with_max_health(
+            tables:,
+            worn:,
+            level: character.level,
+          )
+          let book =
+            ability_book.book(tables:, loadout:, level: character.level)
+          use judged <- with_saved_bars(
+            tables:,
+            character:,
+            book:,
+            rows: action_sets,
+          )
+          let action_sets = judged.saved
+          let unit_id = unit.unit_id
+          let #(carried_character, carried) =
+            attachment(previous:, play: origin.play)
+          // Each join starts a unit that numbers its spends from 1, and an earlier unit's spends are
+          // dropped by address, so no spend is answered at a join.
+          let spend_answered = 0
+          let character_id_number =
+            store.character_id_number(character.character_id)
+          // The unit starts with the quests as the store loaded them; the login's settle (the
+          // reset, the tutorial grant) reaches it with `Begin`, as `sent_quests`.
+          let loaded_quests = character.quests_copy(quests:, buttons: set.new())
+          let #(quests, buttons, completing, quest_effects) =
+            quest_log_sent(
+              entry:,
+              chain:,
+              faction_id: character.faction_id,
+              quests:,
+              items:,
+              place:,
+              numbers:,
+              arrival_objectives:,
+              scripts:,
+              held_objectives:,
+              tables:,
+              now:,
+            )
+          let bars = limited_action_set.held_bars(saved: action_sets)
+          let quests_copy = character.quests_copy(quests:, buttons:)
+          let start =
+            unit_start_of(
+              character:,
+              address: carried_character,
+              revisions: carried.sent,
+              entry:,
+              place:,
+              saved_health:,
+              moving:,
+              hidden:,
+              bars:,
+              quests: loaded_quests,
+              items:,
+              worn:,
+              origin:,
+            )
+          // The block the client is sent between the unit's 0x19B and its 0x636, built at this
+          // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the quest log, the
+          // items, the loadout and the path.
+          let block =
+            list.flatten([
+              [
+                // The client reads the properties when a bag is worn and keeps
+                // them in a map, so the place of 0x92C is the server's; the
+                // frame is sent once per play and join.
+                reward_properties_sent(tables:),
+                // Before 0x25E, whose handler raises CharacterCreated, when the
+                // interface menu's Abilities button reads the points
+                // (`lua.Abilities.UpdateInterfaceMenuAlerts`).
+                Send(ability_points.frame(
+                  tables:,
+                  level: character.level,
+                  spent: limited_action_set.points_spent(
+                    tiers: spell_tier.tiers(tables:),
+                    saved: action_sets,
+                  ),
+                )),
+              ],
+              // The AMPs of each set that holds any, before 0x25E: the 0x01A3 handler raises
+              // the event the power counter reads (`opcode.0x1a3`), and a set with none needs
+              // no message, since the client's lists start empty (`0x140034330`).
+              amp_lists_sent(action_sets:),
+              character_state_sent(entry:),
+              quest_effects,
+              items_sent(items:, now_unix_ms: step.unix_milliseconds(now:)),
+              loadout_sent(
+                character_number: character_id_number,
+                loadout:,
+                level: character.level,
+                action_sets:,
+                book:,
+                tiers: spell_tier.tiers(tables:),
+              ),
+              [player_path(character:)],
+            ])
+          Ok(InTheWorld(
+            character: CharacterState(
+              loaded: character,
+              character_id: character.character_id,
+              items:,
+              currencies:,
+              vendor: None,
+              buyback:,
+              experience:,
+              quests:,
+              action_sets:,
+              buttons:,
+              completing:,
+              gear: worn,
+              chat: chat.new(
+                speaker: chat_tell.Speaker(
+                  realm_id:,
+                  character_id: character_id_number,
+                  name: character.name,
+                  faction_id: character.faction_id,
+                  unit_id:,
+                  map:,
+                  incarnation:,
+                ),
+                next_whisper:,
+              ),
+              saves:,
+              unit: address,
+              address: carried_character,
+              loadout:,
+              barrier: carried,
+              sent_quests: quests_copy,
+              spend_answered:,
+              report: Some(unit_report.Report(
+                revision: 0,
+                place:,
+                health: Some(entry_health.entering_health(
+                  saved: saved_health,
+                  max_health:,
+                )),
+              )),
+              pulling: None,
+              pull_counter: 0,
+              probe_counter: 0,
+              probing: [],
+              paused: False,
+              unit_ended: False,
+              asking: None,
+              leaving: None,
+              rolling: None,
+              logged: set.new(),
+            ),
+            told: told_after(entry:),
+            start:,
+            placement:,
+            block: frames_of(effects: block),
+            warnings: warnings_of(effects: list.append(
+              unread_warned(gear: worn),
+              dropped_amps_warned(character:, dropped: judged.dropped_amps),
+            )),
+          ))
+        }
+        map_message.NotJoined(reason:) -> {
+          let character_id = store.character_id_number(character.character_id)
+          Ok(NotInTheWorld(
+            character_id:,
+            warning: "the map refused the join of character "
+              <> int.to_string(character_id)
+              <> ": "
+              <> loadout.describe_missing(
+              class_id: reason.class_id,
+              faction_id: reason.faction_id,
+            ),
+          ))
+        }
+        map_message.UnitFailedToStart(reason:) ->
+          Ok(UnitNotStarted(
+            text: "the unit of character "
+            <> int.to_string(store.character_id_number(character.character_id))
+            <> " did not start: "
+            <> reason,
+          ))
+        map_message.Left
+        | map_message.StartsUnit(..)
+        | map_message.Summoned(..)
+        | map_message.NotSummoned(..)
+        | map_message.Noticed(..)
+        | map_message.Seen(..)
+        | map_message.Unseen(..)
+        | map_message.Relayed(..)
+        | map_message.Retire
+        | map_message.Approached(..)
+        | map_message.Withdrew(..)
+        | map_message.PlayerDied(..)
+        | map_message.CasterGone(..)
+        | map_message.ToldCreature(..) -> Error(Nil)
+      }
+    }
+    Loading(..) | Filling(..) -> Error(Nil)
+  }
+}
+
+/// One warning for each worn item the gear lists as unread or undrawn, at entry, where
+/// none is known yet.
+fn unread_warned(gear gear: gear.Gear) -> List(Effect) {
+  list.map(gear.warnings(gear:, known: None), fn(text) { Warn(text:) })
+}
+
+/// One warning for each action set whose stored AMP list the client's check refuses, which the
+/// entry drops whole; the next save deletes its rows.
+fn dropped_amps_warned(
+  character character: Character,
+  dropped dropped: List(limited_action_set.DroppedAmps),
+) -> List(Effect) {
+  list.map(dropped, fn(dropped) {
+    Warn(
+      text: "a play of character "
+      <> int.to_string(character_number(character))
+      <> " drops the AMPs stored in action set "
+      <> int.to_string(dropped.set)
+      <> ": "
+      <> amp_spec.describe(refusal: dropped.refusal),
+    )
+  })
+}
+
+/// The health the character enters at against its maximum, as `player_life.entering`
+/// makes its life from them when the map answers; none when the tables have no Base
+/// Health row for its level, which ends the connection then (`GearFault`).
+fn entering_health(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(store.HeldItem),
+  saved_health saved_health: Option(Int),
+) -> Option(prerequisite.Vital) {
+  gear.max_health(
+    tables:,
+    gear: gear.of_items(tables:, items:, level: character.level),
+    level: character.level,
+  )
+  |> result.map(fn(max_health) {
+    prerequisite.Vital(
+      current: int.to_float(entry_health.entering_health(
+        saved: saved_health,
+        max_health:,
+      )),
+      maximum: int.to_float(max_health),
+    )
+  })
+  |> option.from_result
+}
+
+/// The maximum health of the gear at `level`, handed to `next`, or the fault that ends the
+/// connection when the tables have no Base Health row for the level.
+fn with_max_health(
+  tables tables: table_store.Tables,
+  worn worn: Gear,
+  level level: Int,
+  next next: fn(Int) -> Result(Joined, Nil),
+) -> Result(Joined, Nil) {
+  case gear.max_health(tables:, gear: worn, level:) {
+    Ok(max_health) -> next(max_health)
+    Error(error) -> Ok(GearFault(text: gear.describe(error:)))
+  }
+}
+
+/// The character's saved action slots, tiers and AMPs judged as at entry against the player's
+/// `book` and level: the one judgement of the join's character side and of the unit's start.
+fn judged_bars(
+  tables tables: table_store.Tables,
+  character character: Character,
+  book book: List(Spell4BaseId),
+  rows rows: store.ActionSets,
+) -> Result(limited_action_set.Judged, limited_action_set.RowError) {
+  limited_action_set.entering(
+    unlocks: limited_action_set.unlocks(tables:),
+    tiers: spell_tier.tiers(tables:),
+    amps: amp_spec.specs(tables:),
+    class_id: character.class_id,
+    points_total: ability_points.total(tables:, level: character.level),
+    level: character.level,
+    book:,
+    rows:,
+  )
+}
+
+/// The bars the character has from its saved action slots, judged as at entry against the
+/// player's `book` and level, handed to `next`, or the fault that ends the connection when a
+/// saved row is outside the table's checks.
+fn with_saved_bars(
+  tables tables: table_store.Tables,
+  character character: Character,
+  book book: List(Spell4BaseId),
+  rows rows: store.ActionSets,
+  next next: fn(limited_action_set.Judged) -> Result(Joined, Nil),
+) -> Result(Joined, Nil) {
+  case judged_bars(tables:, character:, book:, rows:) {
+    Ok(judged) -> next(judged)
+    Error(error) ->
+      Ok(
+        ActionSlotFault(text: describe_fault(
+          fault: ActionRow(character_id: character_number(character), error:),
+          what: "a play",
+        )),
+      )
+  }
+}
+
+/// Which way the player comes into the world, which the readiness its client starts the stay
+/// in follows from (`unit/state.new`).
+fn arrival_of(entry entry: Entry) -> Arrival {
+  case entry {
+    PlayEntry(..) -> ArrivesFromPlay
+    InWorldEntry(..) -> ArrivesFromWorld
+  }
+}
+
+/// 0x35F for a play, with the log that remembers the reset time it carried, then 0x176
+/// for each open cast objective's button, and the buttons the client holds after them;
+/// the Holocrypt's join sends the 0x176 of each button alone, since its client keeps the
+/// quest log. The log is the saved one with each collect
+/// objective set to what the player holds now, since the player may have lost or
+/// gained the items since the save: the client takes the whole log in this one message
+/// (`objective.settle`; no zone is known yet, so no visit counts here). Each entry's
+/// client holds no button: 0x25E empties its shortcuts (`opcode.0x25e`) and so does the
+/// in-world 0xAD (`0x1403ba4a0`).
+fn quest_log_sent(
+  entry entry: Entry,
+  chain chain: tutorial.Chain,
+  faction_id faction_id: Int,
+  quests quests: QuestLog,
+  items items: List(store.HeldItem),
+  place place: Place,
+  numbers numbers: GameNumbers,
+  arrival_objectives arrival_objectives: Set(Int),
+  scripts scripts: objective.ScriptRows,
+  held_objectives held_objectives: Set(Int),
+  tables tables: table_store.Tables,
+  now now: Now,
+) -> #(QuestLog, Set(objective.Button), List(Int), List(Effect)) {
+  case entry {
+    PlayEntry(..) -> {
+      let settle = fn(log) {
+        objective.settle(
+          log:,
+          tables:,
+          items:,
+          zones: [],
+          place:,
+          standing: fn() { [] },
+          numbers:,
+          arrival_objectives:,
+          scripts:,
+          held_objectives:,
+          unix_ms: step.unix_milliseconds(now:),
+          now_ms: now.monotonic_ms,
+        )
+      }
+      let #(told, frame) =
+        quest_log.login(log: settle(quests).log, numbers:, tables:, now:)
+      // The tutorial quest due is given after the log, which the client replaces whole.
+      let granted = case
+        start_place.world_id(place) == start_place.training_world
+      {
+        True ->
+          tutorial.grant(
+            chain:,
+            log: told,
+            faction_id:,
+            tables:,
+            now_ms: now.monotonic_ms,
+          )
+        False -> None
+      }
+      let #(told, given) = case granted {
+        Some(tutorial.Granted(log:, frame:)) -> {
+          let advanced = settle(log)
+          #(advanced.log, [frame, ..objective.frames(effects: advanced.effects)])
+        }
+        None -> #(told, [])
+      }
+      let buttons = objective.buttons(log: told, tables:)
+      #(told, buttons, objective.server_completions(log: told, tables:), [
+        Send(frame:),
+        ..list.append(
+          list.map(given, fn(frame) { Send(frame:) }),
+          list.map(
+            objective.button_changes(held: set.new(), now: buttons),
+            fn(change) { Send(frame: objective.button_frame(change:)) },
+          ),
+        )
+      ])
+    }
+    InWorldEntry(completing:, ..) -> {
+      let buttons = objective.buttons(log: quests, tables:)
+      #(
+        quests,
+        buttons,
+        completing,
+        list.map(
+          objective.button_changes(held: set.new(), now: buttons),
+          fn(change) { Send(frame: objective.button_frame(change:)) },
+        ),
+      )
+    }
+  }
+}
+
+/// The system line a join from inside the world carries, and none for a play.
+fn told_after(entry entry: Entry) -> Option(String) {
+  case entry {
+    PlayEntry(..) -> None
+    InWorldEntry(told:, ..) -> told
+  }
+}
+
+/// 0x25E for a play, and nothing for a join from inside the world.
+fn character_state_sent(entry entry: Entry) -> List(Effect) {
+  case entry {
+    PlayEntry(character_state:) -> [Send(frame: character_state)]
+    InWorldEntry(..) -> []
+  }
+}
+
+/// The player has left its map for another place in the game (the Holocrypt, a
+/// departures terminal's landing): the map of `place`'s world is asked to take it
+/// there, with the earlier stay's movement placed at `place`
+/// and `health` as its saved health (`None` is a full one, as the Holocrypt's join
+/// gives). The system line `told`, when there is one, is written after the entry
+/// burst. The map's answer comes back to `joined`, as at a play.
+pub fn rejoining(
+  character character: CharacterState,
+  moving moving: Bool,
+  place place: Place,
+  health health: Option(Int),
+  told told: Option(String),
+  connection connection: ConnectionId,
+  tables tables: table_store.Tables,
+  visibility visibility: Dict(Int, List(Prerequisite)),
+  origin origin: Origin,
+) -> Result(#(State, List(Effect)), StartFault) {
+  joining(
+    character: character.loaded,
+    place:,
+    moving:,
+    saves: character.saves,
+    previous: Some(#(character.address, character.barrier)),
+    saved_health: health,
+    experience: character.experience,
+    items: character.items,
+    currencies: character.currencies,
+    quests: character.quests,
+    action_sets: limited_action_set.rows(saved: character.action_sets),
+    buyback: character.buyback,
+    connection:,
+    entry: InWorldEntry(completing: character.completing, told:),
+    tables:,
+    visibility:,
+    origin:,
+  )
+}
+
+/// The ask of the map of `place`'s world to take the character there, with the
+/// movement it enters with and the way it comes in (which the readiness its
+/// client starts the stay in follows from): the place the map is given is the
+/// bounded one the client is told.
+fn joining(
+  character character: Character,
+  place place: Place,
+  moving moving: Bool,
+  saves saves: character.Saves,
+  previous previous: Option(#(CharacterAddress, Barrier)),
+  saved_health saved_health: Option(Int),
+  experience experience: Int,
+  items items: List(store.HeldItem),
+  currencies currencies: Currencies,
+  quests quests: QuestLog,
+  action_sets action_sets: store.ActionSets,
+  buyback buyback: Buyback,
+  connection connection: ConnectionId,
+  entry entry: Entry,
+  tables tables: table_store.Tables,
+  visibility visibility: Dict(Int, List(Prerequisite)),
+  origin origin: Origin,
+) -> Result(#(State, List(Effect)), StartFault) {
+  let map =
+    MapId(world_id: start_place.world_id(place), instance: open_world_instance)
+  let hidden =
+    visibility.hidden_at_entry(
+      prerequisites: result.unwrap(dict.get(visibility, map.world_id), []),
+      tables:,
+      character:,
+      place:,
+      quests: quest_log.view(log: quests),
+      health: entering_health(tables:, character:, items:, saved_health:),
+    )
+  let state =
+    Joining(
+      character:,
+      place:,
+      moving:,
+      saves:,
+      previous:,
+      saved_health:,
+      experience:,
+      items:,
+      currencies:,
+      quests:,
+      action_sets:,
+      buyback:,
+      map:,
+      entry:,
+      hidden:,
+    )
+  use start <- result.map(start_or_fault(state:, tables:, origin:))
+  #(state, [
+    AskMap(
+      map:,
+      message: map_message.Join(
+        joiner: connection,
+        character:,
+        place: start_place.within_the_worlds_box(place),
+        alive: bool.negate(entry_health.saved_dead(saved: saved_health)),
+        hidden:,
+        start:,
+        ordinal: origin.ordinal,
+        stamp: origin.stamp,
+      ),
+    ),
+  ])
+}
+
+/// 0x92C with the reward properties the server holds for the player: BagSlots
+/// and BankSlots at the premium tier the client was sent (`reward_property`),
+/// which unlock the four bag slots and the two bank bag slots of the character
+/// window (`opcode.0x92c`).
+fn reward_properties_sent(tables tables: table_store.Tables) -> Effect {
+  let values =
+    reward_property.premium_values(
+      tables:,
+      system: reward_property.hybrid_system,
+      tier: reward_property.signature_tier,
+    )
+  let body =
+    bit_stream.must(reward_property.message(values:), reward_properties.encode)
+  Send(Frame(message_id: reward_properties.message_id, body:))
+}
+
+/// 0x6BC with the character's stored path as its only unlocked path, and the
+/// starting experience and change days (opcode.0x6bc).
+fn player_path(character character: Character) -> Effect {
+  let body =
+    bit_stream.must(
+      PlayerPath(
+        path: character.path,
+        soldier_experience: starting_path_experience,
+        settler_experience: starting_path_experience,
+        scientist_experience: starting_path_experience,
+        explorer_experience: starting_path_experience,
+        unlocked_paths: int.bitwise_shift_left(1, character.path),
+        last_path_change_days: float32.to_bits(path_change_days),
+      ),
+      player_path.encode,
+    )
+  Send(Frame(message_id: player_path.message_id, body:))
+}
+
+/// The innate slot the client points its button at: the first of the Class row
+/// (`opcode.0x19f`).
+const first_innate_slot = 0
+
+/// The 0x111 of each saved item, in location then bag index order, each with the time it has
+/// left to run out (`item_expiry.time_left_ms`).
+fn items_sent(
+  items items: List(store.HeldItem),
+  now_unix_ms now_unix_ms: Int,
+) -> List(Effect) {
+  items
+  |> in_sending_order
+  |> list.map(fn(item) {
+    Send(item_frame.held_item_frame(
+      item:,
+      now_unix_ms:,
+      reason: ability_book_frame.held_from_the_start,
+    ))
+  })
+}
+
+/// The 0x01A3 of each action set that holds AMPs, in set order.
+fn amp_lists_sent(
+  action_sets action_sets: limited_action_set.Saved,
+) -> List(Effect) {
+  list.filter_map(ability_book_frame.every_set(), fn(set) {
+    case limited_action_set.held_amps(saved: action_sets, set:) {
+      [] -> Error(Nil)
+      ids -> Ok(Send(ability_book_frame.amp_list(set:, ids:)))
+    }
+  })
+}
+
+/// The loadout's messages, in order: each ability and the innate, the tiers of the
+/// ability book (the bag and the alternates a surged press casts, `ability_book.book`, each
+/// alternate at the tier of the ability that names it, `limited_action_set.book_tier_of`),
+/// action set 0 with the bar the player has (the class's, or the one saved in the builder)
+/// and the innate's index.
+fn loadout_sent(
+  character_number character_number: Int,
+  loadout loadout: Loadout,
+  level level: Int,
+  action_sets action_sets: limited_action_set.Saved,
+  book book: List(Spell4BaseId),
+  tiers tiers: spell_tier.SpellTiers,
+) -> List(Effect) {
+  let abilities =
+    list.index_map(ability_book.bag(loadout:, level:), fn(base, bag_index) {
+      Send(ability_book_frame.held_ability(character_number:, bag_index:, base:))
+    })
+  let innate = case loadout.innate {
+    Some(_) -> [innate_index_frame()]
+    None -> []
+  }
+  list.flatten([
+    abilities,
+    [
+      Send(
+        ability_book_frame.tiers(
+          abilities: book,
+          sets: ability_book_frame.every_set(),
+          tier_of: fn(set, base) {
+            limited_action_set.book_tier_of(
+              tiers:,
+              saved: action_sets,
+              set:,
+              book:,
+              base:,
+            )
+          },
+        ),
+      ),
+      Send(ability_book_frame.action_set(
+        set: limited_action_set.set_number(set: limited_action_set.first_set()),
+        result: ability_book_frame.action_set_ok,
+        slots: limited_action_set.slots(bar: limited_action_set.bar_of(
+          saved: action_sets,
+          set: limited_action_set.first_set(),
+          class_bar: loadout.abilities,
+        )),
+        shortcuts: ability_book_frame.FilledSlots,
+      )),
+    ],
+    innate,
+  ])
+}
+
+/// 0x19F with index 0, the innate slot the loadout holds (`opcode.0x19f`).
+fn innate_index_frame() -> Effect {
+  let body =
+    bit_stream.must(
+      InnateIndexSet(innate_index: first_innate_slot),
+      innate_index_set.encode,
+    )
+  Send(Frame(message_id: innate_index_set.message_id, body:))
+}
+
+/// What the world entry tells that differs from the client's.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "World entry",
+      missing: "a world difficulty other than Normal, which instances, matching and PvP set: the server tells every player 0",
+    ),
+    gap.Entry(
+      area: "World entry",
+      missing: "that the reward properties (0x92C) belong right after the player's creation (0x19B): the client's code does not show it, so the place is the server's",
+    ),
+  ]
+}
+
+/// The character's address and barrier as it enters: at a play its own address, numbered by
+/// the link, and a barrier made with no copy sent; at the Holocrypt's join the address and the
+/// barrier it keeps, so a held frame or an unsettled intent outlives the unit that left.
+fn attachment(
+  previous previous: Option(#(CharacterAddress, Barrier)),
+  play play: Int,
+) -> #(CharacterAddress, Barrier) {
+  case previous {
+    Some(#(character, kept)) -> #(character, kept)
+    None -> #(
+      CharacterAddress(play:),
+      barrier.new(revisions: Revisions(
+        bars: 0,
+        level: 0,
+        quests: 0,
+        items: 0,
+        gear: 0,
+      )),
+    )
+  }
+}

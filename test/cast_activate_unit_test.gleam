@@ -1,4 +1,4 @@
-//// The cast rule's use of a unit with no activate spell (`genesis_prime/game/cast.activate_unit`),
+//// The cast rule's use of a unit with no activate spell (`genesis_prime/unit/cast/cast.activate_unit`),
 //// the client's 0xb3. Expected values come from these places.
 //// - `opcode.0xb3` and `0x14039d510`: the client sends 0xb3 only when the unit's activate
 ////   spell is 0 (the creature's pick, `0x14046c580`); a unit that has a spell is cast at
@@ -17,16 +17,16 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/press as cast_press
-import genesis_prime/game/cast/state.{type Effect} as cast_state
 import genesis_prime/message/client_activate_unit.{ClientActivateUnit}
-import genesis_prime/shared/activate
-import genesis_prime/shared/objective_link
-import genesis_prime/shared/quest_view.{type QuestView}
-import genesis_prime/step.{LogWarning}
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/activate
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Creature2Id}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/press as cast_press
+import genesis_prime/unit/cast/state.{type Effect} as cast_state
 import gleam/dict
 import gleam/option.{None}
 import gleam/string
@@ -314,7 +314,7 @@ pub fn a_client_activate_unit_picks_with_the_checklist_bit_of_the_unit_test() ->
 /// What the 0xb3 for Creature2 10036, which has no activate spell and a questAnim link to
 /// quest 3244's objective 0, gives a caster whose quest log is this one, when the server
 /// offers the unit by another objective's count: the link is read by the rule that reads
-/// it (genesis_prime/shared/objective_link `of`).
+/// it (genesis_prime/shared/quest/objective_link `of`).
 fn linked_creature_used(quests quests: QuestView) -> List(Effect) {
   let tables = fixture_tables.shared()
   let caster = cast_state.Caster(..standing(), quests:)

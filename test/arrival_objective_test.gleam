@@ -1,6 +1,6 @@
 //// The arrival_objective content table (migration 0038,
-//// `genesis_prime/content/objective_set`) and the load's check of its rows
-//// (`genesis_prime/game/arrival_objective`): the visible scripted objectives whose text
+//// `genesis_prime/root/content/objective_set`) and the load's check of its rows
+//// (`genesis_prime/character/quest/arrival_objective`): the visible scripted objectives whose text
 //// asks only to reach a place. Expected values come from these places.
 //// - A row must be a place a position can complete: a visible, required type 5 objective
 ////   (`QuestObjective.type.5`, `QuestObjective.flags`) that no creature links
@@ -18,9 +18,9 @@ import character_tables
 import content_support
 import database_support
 import fixture_tables
-import genesis_prime/content/objective_set
-import genesis_prime/content/refusal.{type Refusal, RowId}
-import genesis_prime/game/arrival_objective
+import genesis_prime/character/quest/arrival_objective
+import genesis_prime/data/content/refusal.{type Refusal, RowId}
+import genesis_prime/root/content/objective_set
 import gleam/list
 import gleam/set
 import gleam/string

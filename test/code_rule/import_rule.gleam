@@ -69,7 +69,7 @@ import code_rule/list_file
 import code_rule/repository
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import code_rule/syntax
-import genesis_prime/game/routing
+import genesis_prime/link/routing
 import glance
 import gleam/int
 import gleam/list
@@ -170,10 +170,11 @@ pub fn contract(level: Level) -> List(String) {
   case level {
     Link -> ["genesis_prime/link/message"]
     Character -> [
-      "genesis_prime/character/message", "genesis_prime/game/intent/character",
+      "genesis_prime/character/message",
+      "genesis_prime/character/intent/character",
     ]
     Unit -> [
-      "genesis_prime/game/intent/unit", "genesis_prime/unit/exchange",
+      "genesis_prime/unit/intent/unit", "genesis_prime/unit/exchange",
       "genesis_prime/unit/input", "genesis_prime/unit/mail",
       "genesis_prime/unit/message", "genesis_prime/unit/start",
     ]
@@ -600,14 +601,20 @@ const askers: List(String) = []
 
 /// The files that may make a character id, each with its reason.
 pub const character_id_makers = [
-  #("src/genesis_prime/store.gleam", "defines the type and the maker"),
-  #("src/genesis_prime/store/worker.gleam", "reads the character table's rows"),
   #(
-    "src/genesis_prime/game/character_select.gleam",
+    "src/genesis_prime/platform/store/store.gleam",
+    "defines the type and the maker",
+  ),
+  #(
+    "src/genesis_prime/platform/store/worker.gleam",
+    "reads the character table's rows",
+  ),
+  #(
+    "src/genesis_prime/link/character_select.gleam",
     "the client's pick and a delete, rename or play names a character by its number on the wire",
   ),
   #(
-    "src/genesis_prime/game/world_entry.gleam",
+    "src/genesis_prime/character/world_entry.gleam",
     "the client's play request names the character by its number on the wire",
   ),
   #(
@@ -621,23 +628,41 @@ pub const character_id_makers = [
 ]
 
 /// The feature modules that decide a message of the unit or the character, and the ids of
-/// the messages each takes (`genesis_prime/game/routing`'s rows).
+/// the messages each takes (`genesis_prime/link/routing`'s rows).
 pub const unit_fact_features = [
-  #("movement", [0x0637, 0x063A, 0x00D5, 0x063B, 0x00F2, 0x00FB, 0x00FC, 0x0635]),
-  #("camp", [0x00BF, 0x00C0]),
-  #("cast", [0x009A, 0x04DB, 0x0801, 0x0805, 0x0097, 0x009D, 0x00B3, 0x0943]),
-  #("resurrection", [0x015A]),
-  #("dash", [0x015C, 0x00DE]),
-  #("innate_choice", [0x016F]),
-  #("chat", [0x01C3, 0x01D4]),
-  #("level_up", [0x07A5]),
-  #("quest", [0x035B, 0x0365, 0x035A, 0x0360, 0x0364, 0x035E]),
-  #("quest_turn_in", [0x035D]),
-  #("interaction", [0x07EA, 0x0356]),
-  #("inventory", [0x0182, 0x017D, 0x0149]),
-  #("vendor_purchase", [0x00BE, 0x00BB]),
-  #("vendor_sale", [0x0166, 0x0167]),
-  #("limited_action_set", [0x00B1]),
+  #("unit/movement/movement", [
+    0x0637,
+    0x063A,
+    0x00D5,
+    0x063B,
+    0x00F2,
+    0x00FB,
+    0x00FC,
+    0x0635,
+  ]),
+  #("unit/player/camp", [0x00BF, 0x00C0]),
+  #("unit/cast/cast", [
+    0x009A,
+    0x04DB,
+    0x0801,
+    0x0805,
+    0x0097,
+    0x009D,
+    0x00B3,
+    0x0943,
+  ]),
+  #("unit/life/resurrection", [0x015A]),
+  #("unit/movement/dash", [0x015C, 0x00DE]),
+  #("unit/player/innate_choice", [0x016F]),
+  #("character/chat/chat", [0x01C3, 0x01D4]),
+  #("unit/spell/level_up", [0x07A5]),
+  #("character/quest/quest", [0x035B, 0x0365, 0x035A, 0x0360, 0x0364, 0x035E]),
+  #("character/quest/quest_turn_in", [0x035D]),
+  #("character/interaction", [0x07EA, 0x0356]),
+  #("character/item/inventory", [0x0182, 0x017D, 0x0149]),
+  #("character/vendor/vendor_purchase", [0x00BE, 0x00BB]),
+  #("character/vendor/vendor_sale", [0x0166, 0x0167]),
+  #("character/ability/limited_action_set", [0x00B1]),
 ]
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it
@@ -652,7 +677,7 @@ const map_message_path = "src/genesis_prime/map/message.gleam"
 
 const unit_message_path = "src/genesis_prime/unit/message.gleam"
 
-const game_path = "src/genesis_prime/game/"
+const source_path = "src/genesis_prime/"
 
 /// The routing row of a message inside 0x038C.
 fn placed(message_id message_id: Int) -> routing.Routed {
@@ -738,7 +763,7 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
     QuestViewBuilder -> repository.sources(under: ["src", "dev", "test"])
     CharacterIdMakers -> repository.sources(under: ["src", "dev"])
     SenderNamed(..) -> [read_file(unit_message_path)]
-    UnitFacts(feature:, ..) -> [read_file(game_path <> feature <> ".gleam")]
+    UnitFacts(feature:, ..) -> [read_file(source_path <> feature <> ".gleam")]
     NoDecode(owner:, ..) -> list.map(no_decode_modules(owner:), read_file)
   }
 }
@@ -818,7 +843,7 @@ fn file_breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
     CharacterIdMakers ->
       syntax.references_to(
         module: syntax.parse(file),
-        from: ["genesis_prime/store"],
+        from: ["genesis_prime/platform/store/store"],
         named: ["character_id"],
       )
       |> list.map(fn(reference) {
@@ -961,10 +986,10 @@ fn constructor_line(file file: SourceFile, name name: String) -> Int {
 // ── The quest view ──────────────────────────────────────────────────────────
 
 /// The module that owns the log and builds its view.
-pub const quest_log_module = "genesis_prime/game/quest_log"
+pub const quest_log_module = "genesis_prime/character/quest/quest_log"
 
 /// The module that holds the view.
-pub const quest_view_module = "genesis_prime/shared/quest_view"
+pub const quest_view_module = "genesis_prime/shared/quest/quest_view"
 
 /// The levels whose modules never import the quest log.
 const reading_levels: List(Level) = [Unit, Map, Shared]
@@ -1130,24 +1155,30 @@ pub const no_decode_enforced: List(routing.Owner) = [
 pub fn no_decode_modules(owner owner: routing.Owner) -> List(String) {
   let names = case owner {
     routing.Link -> [
-      "character_select", "dropped", "world_entry", "hello_reply", "connection",
-      "link", "connection/link_host", "connection/entry", "connection/dropped",
+      "link/character_select", "link/dropped", "character/world_entry",
+      "link/hello_reply", "connection/connection", "link/link",
+      "connection/link_host", "connection/entry", "connection/dropped",
     ]
     routing.Character -> [
-      "chat", "quest", "connection/chat", "connection/dev_command",
+      "character/chat/chat", "character/quest/quest", "connection/chat",
+      "connection/dev_command",
     ]
     routing.CharacterAfterUnit -> [
-      "interaction", "quest_turn_in", "vendor_purchase", "vendor_sale",
-      "vendor_trade", "inventory", "limited_action_set", "character_rule",
+      "character/interaction", "character/quest/quest_turn_in",
+      "character/vendor/vendor_purchase", "character/vendor/vendor_sale",
+      "character/vendor/vendor_trade", "character/item/inventory",
+      "character/ability/limited_action_set", "character/character_rule",
     ]
     routing.Unit -> [
-      "level_up", "connection/level_up", "movement", "camp", "dash", "cast",
-      "cast/state", "cast/frame", "resurrection", "innate_choice",
-      "connection/movement", "connection/casting", "connection/dash",
-      "connection/life", "connection/world",
+      "unit/spell/level_up", "unit/spell/level_up_step",
+      "unit/movement/movement", "unit/player/camp", "unit/movement/dash",
+      "unit/cast/cast", "unit/cast/state", "unit/cast/frame",
+      "unit/life/resurrection", "unit/player/innate_choice",
+      "unit/movement/movement_step", "unit/spell/casting",
+      "unit/movement/dash_step", "unit/life/life", "connection/world",
     ]
   }
-  list.map(names, fn(name) { game_path <> name <> ".gleam" })
+  list.map(names, fn(name) { source_path <> name <> ".gleam" })
 }
 
 /// A breach for each place the file decodes a client message or names a decode error,
@@ -1180,7 +1211,7 @@ fn decode_references(file file: SourceFile) -> List(Breach) {
         text: file.text,
         byte_offset: syntax.location_of(reference).start,
       ),
-      rule: "a rule module decodes a client message: its intent is read in genesis_prime/game/intent/link",
+      rule: "a rule module decodes a client message: its intent is read in genesis_prime/link/intent/link",
     )
   })
 }

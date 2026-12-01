@@ -1,5 +1,5 @@
 //// What a position does to the open objectives of a quest log
-//// (`genesis_prime/game/objective.settle`): a type 22 objective completes when the
+//// (`genesis_prime/character/quest/objective.settle`): a type 22 objective completes when the
 //// player's position reaches its marker, and a checklist objective of Primal
 //// Manifestations counts the unit under the place reached. Expected values come from
 //// these places.
@@ -40,13 +40,13 @@
 ////   -429.19, 293.90) (wildstar-knowledge `world-data/spawn.tsv`); they hold the checklist
 ////   indexes 0, 1 and 2 (`checklist_index_test`).
 
-import genesis_prime/game/objective.{Advanced, SendProgress}
-import genesis_prime/game/quest_log
-import genesis_prime/game/shown.{ShownObject}
-import genesis_prime/shared/creature_combat.{Hostile}
+import genesis_prime/character/quest/objective.{Advanced, SendProgress}
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/table/id.{Creature2Id}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/unit/sight/shown.{ShownObject}
 import gleam/dict
 import gleam/list
 import gleam/set

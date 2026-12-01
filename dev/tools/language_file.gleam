@@ -11,7 +11,7 @@
 //// past the text, or ids not in order; `text` refuses a text that is not UTF-16 or has
 //// no terminating zero.
 
-import genesis_prime/message/bit_stream
+import genesis_prime/data/message/bit_stream
 import gleam/bit_array
 import gleam/bool
 import gleam/int

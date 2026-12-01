@@ -1,7 +1,6 @@
 //// The client's fact file read by the tests, so a test that states a client
 //// value takes it from the record that holds it and cannot differ from it.
 
-import tools/coverage/fact_record
 import gleam/bit_array
 import gleam/bool
 import gleam/dict
@@ -9,6 +8,7 @@ import gleam/list
 import gleam/option.{type Option}
 import gleam/result
 import gleam/string
+import tools/coverage/fact_record
 
 /// Why a fact could not be read.
 pub type FactError {

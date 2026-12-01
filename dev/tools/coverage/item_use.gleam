@@ -15,16 +15,16 @@
 ////   item spells, and the rest, which only an ability or an objective that names them makes
 ////   a change of.
 
-import genesis_prime/game/item_use
-import genesis_prime/game/shortcut_spell
-import genesis_prime/shared/activate
-import genesis_prime/shared/damage
-import genesis_prime/shared/effect_kind
+import genesis_prime/data/table/loader/store
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/effect_kind
 import genesis_prime/table/id.{Spell4Id}
 import genesis_prime/table/item2
-import genesis_prime/table/loader/store
 import genesis_prime/table/spell4
 import genesis_prime/table/spell4_effects
+import genesis_prime/unit/spell/item_use
+import genesis_prime/unit/spell/shortcut_spell
 import gleam/bool
 import gleam/dict
 import gleam/int

@@ -1,18 +1,18 @@
 //// The hand-off rule, pure. Expected values come from the rule's own contract
-//// in the doc comment of `genesis_prime/hand_off`, as approved on the login
+//// in the doc comment of `genesis_prime/platform/hand_off`, as approved on the login
 //// processes card: a key works once, only within its lifetime, a second put
 //// of a held key is refused, and the two kinds of key never match each other.
 //// The times are monotonic milliseconds the test chooses.
 
-import genesis_prime/hand_off.{
+import genesis_prime/platform/hand_off.{
   type Answer, type Holder, type State, AlreadyHeld, GameToken, Holder, Kept,
   NoHolder, Put, SessionKey, Take, Taken,
 }
-import genesis_prime/login/guid
-import genesis_prime/step.{
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/step/step.{
   Asked, CallerId, Effects, Input, Now, OwnEffect, OwnEvent, Reply,
 }
-import genesis_prime/store.{AccountId}
+import genesis_prime/platform/store/store.{AccountId}
 import gleam/list
 import owned_test
 

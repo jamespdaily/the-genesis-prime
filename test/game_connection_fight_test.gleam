@@ -1,24 +1,24 @@
-//// The game connection's rule (`genesis_prime/game/connection`), run as the
+//// The game connection's rule (`genesis_prime/connection/connection`), run as the
 //// pure function it is: inputs in, new state and effects out, with the
 //// client's messages built by `game_client`. These tests cover a creature's
 //// news, a viewer's casts, the caster's strike and a creature's fight, with
 //// both rules.
 
+import bots/game_client
 import cast_support
 import connection_rule_support as support
 import creature_news_support
 import creature_path_support as path_support
 import fixture_tables
-import bots/game_client
 import game_connection_support
-import genesis_prime/connection/exchange.{FromGame} as connection_exchange
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/game/start_place.{type Place}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/message/float32
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/message/cast_result
-import genesis_prime/message/float32
 import genesis_prime/message/movement_face_unit.{MovementFaceUnit}
 import genesis_prime/message/movement_float_vector.{MovementFloatVector}
 import genesis_prime/message/movement_kind_10.{MovementKind10}
@@ -48,34 +48,34 @@ import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/message/unit_target.{UnitTarget}
 import genesis_prime/message/unit_threat.{UnitThreat}
-import genesis_prime/server
-import genesis_prime/shared/creature_kind.{Kind}
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/creature_spawn
-import genesis_prime/shared/creature_turn
-import genesis_prime/shared/creature_unit
-import genesis_prime/shared/loadout
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news.{
-  type News, Appeared, CastFinished, CastStarted, CastWent, Removed,
-}
-import genesis_prime/shared/unit_state
-import genesis_prime/step.{
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/socket/exchange.{FromGame} as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{
   type ConnectionEvent, type ConnectionStep, type Event, ConnectionId, Map,
   OwnEffect, OwnEvent, TimerId,
 }
-import genesis_prime/store.{Character}
+import genesis_prime/platform/store/store.{Character}
+import genesis_prime/root/server
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_kind.{Kind}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/creature/creature_turn
+import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/spell/unit_state
+import genesis_prime/shared/unit/unit_news.{
+  type News, Appeared, CastFinished, CastStarted, CastWent, Removed,
+}
 import genesis_prime/table/id.{ClassId, Spell4BaseId, Spell4EffectsId, Spell4Id}
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/spell4_effects
+import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, FromMap,
 }
 import genesis_prime/unit/tell as unit_tell
-import genesis_prime/world_map/creature
-import genesis_prime/world_map/generation
-import genesis_prime/world_map/spawn_id
-import genesis_prime/world_map/spawn_source
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -294,7 +294,7 @@ pub fn a_0x9a_outside_the_world_is_logged_as_unhandled_test() -> Nil {
       game_connection_support.world_message(0x009A, press),
     )
   assert support.unhandled_ids(taken) == [Some(#("unhandled", 0x009A))]
-    as "the cast rows are taken with the player in the world only (genesis_prime/game/routing)"
+    as "the cast rows are taken with the player in the world only (genesis_prime/link/routing)"
 }
 
 // ------------------------------------------- a creature's news and the caster's strike
@@ -1280,7 +1280,7 @@ pub fn a_press_finds_a_creature_whose_path_brought_it_within_the_area_test() -> 
 
 // ------------------------------------------- a creature and a player's connection, both rules
 //
-// The creature's rule (genesis_prime/world_map/creature) and the Medic's connection
+// The creature's rule (genesis_prime/unit/creature/creature) and the Medic's connection
 // rule driven together, each one's sends delivered to the other by the test, which
 // holds a tell or delivers it as the case needs and fires the creature's timers at
 // the time it chooses: the fight of the design's CI bot and test 20 with no clock of

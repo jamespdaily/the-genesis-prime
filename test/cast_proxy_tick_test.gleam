@@ -1,5 +1,5 @@
 //// A Proxy with a tickTime aimed at the caster casts its named spell at each tick, each
-//// tick a child cast of its own (`genesis_prime/game/cast`, `genesis_prime/game/cast/tick`),
+//// tick a child cast of its own (`genesis_prime/unit/cast/cast`, `genesis_prime/unit/cast/tick`),
 //// on a clock the test drives. Expected values come from these places, each named at its
 //// assertion:
 //// - `Spell4Effects.effectType.26.periodic`: the client gives a Proxy no behaviour, so a
@@ -21,25 +21,27 @@
 import cast_support as support
 import client_tables
 import fixture_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
+import genesis_prime/data/table/loader/store
 import genesis_prime/message/crowd_control_state
 import genesis_prime/message/spell_finished
 import genesis_prime/message/spell_go
 import genesis_prime/message/spell_started
 import genesis_prime/message/spell_targets_removed
-import genesis_prime/shared/area
-import genesis_prime/shared/lasting
-import genesis_prime/shared/lasts
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan.{type Proxy, type Spell, Proxy, Spell}
-import genesis_prime/shared/spend
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/ticking.{type Schedule, Schedule, Ticks}
-import genesis_prime/step.{type TimerId}
+import genesis_prime/platform/step/step.{type TimerId}
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{
+  type Proxy, type Spell, Proxy, Spell,
+}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/ticking.{type Schedule, Schedule, Ticks}
 import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId}
-import genesis_prime/table/loader/store
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import gleam/dict
 import gleam/int
 import gleam/list

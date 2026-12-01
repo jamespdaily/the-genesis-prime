@@ -1,45 +1,33 @@
-//// The link's rule (`genesis_prime/game/link`), run as the pure function it is: a stage
+//// The link's rule (`genesis_prime/link/link`), run as the pure function it is: a stage
 //// and an input in, the new stage and the outputs out. Every row is `#(stage, input,
 //// stage after, outputs)` and one cell of the stage-by-input table. Expected values
 //// come from these places: the rule's doc comment, 0x036A reason 19 for a takeover and
 //// reason 8 for the server's own failure (0x1400168a0, opcode.0x36a), the claim's
-//// contract in `genesis_prime/account_session`, the routing table for what each stage
-//// takes (`genesis_prime/game/routing`), and the texts the connection already wrote
+//// contract in `genesis_prime/platform/account_session`, the routing table for what each stage
+//// takes (`genesis_prime/link/routing`), and the texts the connection already wrote
 //// before the rule moved (the guard tests `game_connection_*` run unchanged).
 
+import bots/game_client
 import character_intent_support
 import connection_rule_support as support
 import dropped_support
-import bots/game_client
 import game_connection_support as connection_support
-import genesis_prime/account_session.{Claimed, TakenOver}
+import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
-import genesis_prime/client_connection
-import genesis_prime/connection/cipher.{type Cipher}
-import genesis_prime/connection/client_refusal
-import genesis_prime/connection/encrypted_frame.{GameWrapper}
-import genesis_prime/connection/exchange.{
-  AskHandOff, AskSessions, AskStore, FromGame, FromHandOff, FromSessions,
-  FromStore,
-} as _
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/character_select
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/hello_reply
-import genesis_prime/game/intent
-import genesis_prime/game/intent/character as intent_character
-import genesis_prime/game/intent/reader as intent_reader
-import genesis_prime/game/link.{
+import genesis_prime/connection/intent
+import genesis_prime/connection/state as connection_state
+import genesis_prime/link/character_select
+import genesis_prime/link/hello_reply
+import genesis_prime/link/intent/reader as intent_reader
+import genesis_prime/link/link.{
   type Input, type Out, type Stage, AskAnswered, AwaitingHelloReply,
   CharacterSent, ClaimingSession, ClientSent, Do, Ending, EndsFor,
   InCharacterSelect, IntentTaken, Log, NotTaken, Playing, ResumePlaying,
   ResumeRefused, ResumeSelect, SessionsSent, TakingSessionKey, TimerDue,
   ToCharacter, ToUnit, Unhandled, UnitSent, WaitingToClaim, WatchEnded,
 } as game_link
-import genesis_prime/game/routing
-import genesis_prime/hand_off.{type Holder, Holder, Kept}
 import genesis_prime/link/message as link_message
-import genesis_prime/login/guid
+import genesis_prime/link/routing
 import genesis_prime/map/message as map_message
 import genesis_prime/message/create_character
 import genesis_prime/message/delete_character.{DeleteCharacter}
@@ -49,15 +37,29 @@ import genesis_prime/message/disconnect_reason.{
 import genesis_prime/message/game_hello_reply
 import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/message/rename_character.{RenameCharacter}
-import genesis_prime/step.{
+import genesis_prime/platform/account_session.{Claimed, TakenOver}
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/client_connection
+import genesis_prime/platform/hand_off.{type Holder, Holder, Kept}
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/socket/cipher.{type Cipher}
+import genesis_prime/platform/socket/client_refusal
+import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
+import genesis_prime/platform/socket/exchange.{
+  AskHandOff, AskSessions, AskStore, FromGame, FromHandOff, FromSessions,
+  FromStore,
+} as _
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{
   type LogLevel, ConnectionId, EndedBeforeAnswer, LogDebug, LogError, LogInfo,
   LogWarning, NoAnswerInTime, NotRunning, OwnEffect, Sessions, StartTimer, Stop,
   StoppedWaiting, TimerId, Watch, WatchId, Write,
 }
-import genesis_prime/store.{AccountId, Listed, Select, Unavailable}
+import genesis_prime/platform/store/store.{
+  AccountId, Listed, Select, Unavailable,
+}
 import genesis_prime/unit/exchange.{FromMap}
 import genesis_prime/unit/message as unit_message
-import genesis_prime/world_map/unit_address
 import gleam/bit_array
 import gleam/int
 import gleam/list

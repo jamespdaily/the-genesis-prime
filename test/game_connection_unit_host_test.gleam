@@ -11,25 +11,25 @@
 import connection_rule_support as support
 import game_connection_support
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
 import genesis_prime/map/message as map_message
 import genesis_prime/message/disconnect_notice
 import genesis_prime/message/disconnect_reason.{LostUserServer}
-import genesis_prime/shared/unit_carried
-import genesis_prime/shared/unit_report
-import genesis_prime/step.{
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/step/step.{
   Input, Now, OwnEffect, OwnEvent, Watch, WatchEnded, Woken,
 }
-import genesis_prime/store
+import genesis_prime/platform/store/store
+import genesis_prime/shared/unit/unit_carried
+import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/exchange.{FromMap, SentToCharacter, SentToLink}
 import genesis_prime/unit/mail
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/process as unit_process
 import genesis_prime/unit/start.{Placement, UnitLaunch}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set

@@ -1,5 +1,5 @@
 //// What world entry sends in 0x092C, the player's reward properties
-//// (`genesis_prime/game/world_entry`, `genesis_prime/shared/reward_property`).
+//// (`genesis_prime/character/world_entry`, `genesis_prime/shared/item/reward_property`).
 //// Expected values come from these places.
 //// - `opcode.0x92c.bag_slots`: the client reads how many bag slots a worn bag may
 ////   take from BagSlots (property 26) and how many bank bag slots from BankSlots

@@ -1,5 +1,5 @@
 //// Sending to a process by the name it is registered under
-//// (`genesis_prime/service.send_by_name`). Expected values come from
+//// (`genesis_prime/platform/service/service.send_by_name`). Expected values come from
 //// gleam_erlang's own subjects: a message sent through a subject made by
 //// `process.named_subject(name)` is the tuple `#(name, message)` sent to the
 //// process registered under the name, which `process.receive` on a named
@@ -8,10 +8,10 @@
 //// the sender when the name is not registered, and the test pins the form: a
 //// message sent by name is received through the named subject.
 
-import genesis_prime/service
+import genesis_prime/platform/service/service
 import gleam/erlang/process
-import tools/open_wait
 import owned_test
+import tools/open_wait
 
 pub fn a_message_sent_by_name_is_received_through_the_named_subject_test() -> Nil {
   use <- owned_test.run(5000)

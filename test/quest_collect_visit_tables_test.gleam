@@ -1,5 +1,5 @@
 //// The collect and visit objectives of every quest of the client's tables
-//// (`genesis_prime/game/objective`). Expected values come from these places.
+//// (`genesis_prime/character/quest/objective`). Expected values come from these places.
 //// - `QuestObjective.type.4`, `.type.33`, `.type.17` and `.type.32`: the data of an
 ////   objective of type 4 is an Item2 id, of type 33 a TradeskillSchematic2 id whose
 ////   `item2IdOutput` is the item the objective counts, of type 17 a WorldZone id and
@@ -13,14 +13,14 @@
 ////   is in no quest.
 
 import client_tables
-import genesis_prime/game/target_group as target_group_rule
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/target_group as target_group_rule
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{
   Item2Id, Quest2Id, QuestObjectiveId, TargetGroupId, TradeskillSchematic2Id,
   VirtualItemId, WorldZoneId,
 }
 import genesis_prime/table/item2
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/quest2.{type Quest2}
 import genesis_prime/table/quest_objective
 import genesis_prime/table/target_group

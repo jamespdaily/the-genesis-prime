@@ -30,13 +30,12 @@
 ////   their number in the description then the Spell4 id, the specials as the page lists them,
 ////   a special's cooldown a fixed 10,000 ms.
 
-import tools/jabbithole_page.{type Ability, type Page}
-import genesis_prime/shared/creature_auto_attack
-import genesis_prime/shared/creature_special
-import genesis_prime/shared/spell_plan
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/creature/creature_auto_attack
+import genesis_prime/shared/creature/creature_special
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Creature2Id, Spell4Id}
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/map_zone
 import genesis_prime/table/map_zone_world_join
 import genesis_prime/table/spell4
@@ -50,6 +49,7 @@ import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
+import tools/jabbithole_page.{type Ability, type Page}
 
 /// The time in milliseconds from a special's cast until the creature may cast it again:
 /// a guess, as the client holds no cadence for a special.

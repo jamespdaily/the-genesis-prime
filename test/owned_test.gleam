@@ -11,9 +11,9 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
-import tools/open_wait
 import owned_key
 import test_progress
+import tools/open_wait
 import unitest
 
 pub type Outcome(a) {

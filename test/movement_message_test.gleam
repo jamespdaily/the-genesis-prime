@@ -17,12 +17,12 @@
 ////   2.0 is 0x40000000, -3.0 is 0xC0400000, -1.0 is 0xBC00, and an exponent of
 ////   all ones with a zero fraction is infinity, 0x7C00 in 16 bits.
 
-import genesis_prime/message/bit_stream
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/half_float.{Finite, Infinite}
 import genesis_prime/message/client_message
 import genesis_prime/message/dash.{Dash}
 import genesis_prime/message/dash_press.{DashPress}
 import genesis_prime/message/fell_below_floor.{FellBelowFloor}
-import genesis_prime/message/half_float.{Finite, Infinite}
 import genesis_prime/message/impact_severity.{ImpactSeverity}
 import genesis_prime/message/move_speed_setting.{MoveSpeedSetting}
 import genesis_prime/message/movement_command.{

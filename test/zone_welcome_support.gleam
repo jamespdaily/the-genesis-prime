@@ -3,7 +3,7 @@
 //// reach, and the set those rows select to over the client's committed rows.
 
 import character_tables
-import genesis_prime/shared/zone_welcome.{type ZoneWelcomes, Row}
+import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes, Row}
 
 /// A set with no welcome in it: the rows of an empty table select to it.
 pub fn none() -> ZoneWelcomes {

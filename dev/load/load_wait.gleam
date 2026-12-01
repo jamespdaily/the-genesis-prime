@@ -52,16 +52,8 @@
 import argv
 import exception
 import genesis_prime
-import load/load_judged.{Judged}
-import load/load_move_delay.{type Buy}
-import load/load_player
-import load/load_queue
-import load/load_run
-import load/load_sample
-import load/load_step
-import load/load_wait_lock
 import genesis_prime/message/vendor_item.{type VendorItem}
-import genesis_prime/step/runtime
+import genesis_prime/platform/step/runtime
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/item2
 import gleam/bool
@@ -73,6 +65,14 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import load/load_judged.{Judged}
+import load/load_move_delay.{type Buy}
+import load/load_player
+import load/load_queue
+import load/load_run
+import load/load_sample
+import load/load_step
+import load/load_wait_lock
 import pog
 
 /// How many players walk on the one map when the run is given no number.

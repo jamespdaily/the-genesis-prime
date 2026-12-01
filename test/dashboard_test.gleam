@@ -6,14 +6,14 @@
 
 import dashboard_support
 import event_wait
-import tools/dashboard
 import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/string
-import tools/open_wait
 import owned_test
 import simplifile
+import tools/dashboard
+import tools/open_wait
 
 fn started(settings: dashboard.Settings) -> dashboard.Running {
   let assert Ok(running) = dashboard.start(settings)

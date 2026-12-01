@@ -16,6 +16,7 @@
 //// values, the values encode back to them, and every shorter run of the bytes
 //// ends inside a field.
 
+import genesis_prime/data/message/bit_stream
 import genesis_prime/message/ability_hold.{AbilityHold}
 import genesis_prime/message/ability_tier.{AbilityTier}
 import genesis_prime/message/ability_tiers.{AbilityTiers}
@@ -24,7 +25,6 @@ import genesis_prime/message/action_set_save.{ActionSetSave}
 import genesis_prime/message/action_set_saved.{ActionSetSaved}
 import genesis_prime/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/message/bit_stream
 import genesis_prime/message/cancel_cast.{CancelCast}
 import genesis_prime/message/cast_ability.{CastAbility}
 import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
@@ -99,8 +99,8 @@ import genesis_prime/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/message/unit_stealth.{UnitStealth}
 import genesis_prime/message/unit_target.{UnitTarget}
 import genesis_prime/message/unit_threat.{UnitThreat}
-import genesis_prime/shared/static_object
-import genesis_prime/shared/unit_fields
+import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/unit/unit_fields
 import gleam/bit_array
 import gleam/int
 import gleam/list

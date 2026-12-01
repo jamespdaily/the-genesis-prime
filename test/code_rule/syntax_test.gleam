@@ -26,12 +26,12 @@ pub fn an_import_goes_by_its_alias_or_its_last_segment_and_not_when_discarded_te
   use <- unitest.tag("code_rule")
   assert imports_of([
       "import gleam/list",
-      "import genesis_prime/game/quest_log as log",
+      "import genesis_prime/character/quest/quest_log as log",
       "import gleam/io as _",
       "import gleam/option.{type Option}",
     ])
     == [
-      #("genesis_prime/game/quest_log", Some("log")),
+      #("genesis_prime/character/quest/quest_log", Some("log")),
       #("gleam/io", None),
       #("gleam/list", Some("list")),
       #("gleam/option", Some("option")),

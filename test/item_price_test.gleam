@@ -1,5 +1,5 @@
 //// What a vendor charges for an item, held in the stock when the vendor content loads
-//// (`genesis_prime/game/vendor.select`, `genesis_prime/game/item_price`). Expected values
+//// (`genesis_prime/character/vendor/vendor.select`, `genesis_prime/character/vendor/item_price`). Expected values
 //// come from these places.
 //// - `vendor.start_zone_prices`: with the vendor multiplier 1.0 the client shows 20, 67,
 ////   13 and 30 for Item2 12078, 14838, 20791 and 12044, and 525, 328, 281, 421 and 468
@@ -15,10 +15,10 @@
 import character_tables
 import client_tables
 import fixture_tables
-import genesis_prime/content/refusal.{Refusal, RowName}
-import genesis_prime/game/item_price
-import genesis_prime/game/vendor.{ItemRow, VendorRow}
-import genesis_prime/shared/item_property
+import genesis_prime/character/vendor/item_price
+import genesis_prime/character/vendor/vendor.{ItemRow, VendorRow}
+import genesis_prime/data/content/refusal.{Refusal, RowName}
+import genesis_prime/shared/item/item_property
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/item2
 import gleam/list

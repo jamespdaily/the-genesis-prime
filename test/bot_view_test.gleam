@@ -10,18 +10,18 @@
 //// - The commands and the positions are chosen by the test: x, y, z of 1.0,
 ////   2.0, 3.0 at the start, 4.0, 5.0, 6.0 then 7.0, 8.0, 9.0 in one 0x638.
 
-import character_support
 import bots/game_client
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/message/float32
+import character_support
+import genesis_prime/data/message/float32
 import genesis_prime/message/movement_mode.{MovementMode}
 import genesis_prime/message/relayed_movement
 import genesis_prime/message/unit_create_player
 import genesis_prime/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/message/unit_movement.{UnitMovement}
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/static_object
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/unit/player_unit
 import gleam/dict
 import gleam/list
 import message_support

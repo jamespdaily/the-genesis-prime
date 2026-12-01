@@ -1,4 +1,4 @@
-//// The decode of a currency type number into one kind (genesis_prime/game/currency_kind).
+//// The decode of a currency type number into one kind (genesis_prime/data/kind/currency_kind).
 //// Expected values and their sources:
 //// - `lua.Money.CodeEnumCurrencyType`: currency 1 is the credits, 2 Renown.
 //// - `CurrencyType.capAmount`: the client's CurrencyType rows are 1 to 7 and 9 to 14; there
@@ -6,7 +6,7 @@
 //// - `0x14040bee0` and `0x14040bfb0`: a price slot's currency 0 means the slot is unused.
 
 import client_tables
-import genesis_prime/game/currency_kind.{Credits, NoCurrency, Other, Renown}
+import genesis_prime/data/kind/currency_kind.{Credits, NoCurrency, Other, Renown}
 import genesis_prime/table/currency_type
 import gleam/int
 import gleam/list

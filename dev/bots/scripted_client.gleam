@@ -9,13 +9,13 @@
 //// library's own vectors.
 
 import bots/frame_reader
-import genesis_prime/connection/cipher
-import genesis_prime/connection/encrypted_frame.{ClientWrapper}
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/login/guid
-import genesis_prime/login/srp
-import genesis_prime/login/sts_xml.{type Element}
 import genesis_prime/message/login_request.{type LoginRequest, LoginRequest}
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/login/srp
+import genesis_prime/platform/login/sts_xml.{type Element}
+import genesis_prime/platform/socket/cipher
+import genesis_prime/platform/socket/encrypted_frame.{ClientWrapper}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/bit_array
 import gleam/bool
 import gleam/crypto

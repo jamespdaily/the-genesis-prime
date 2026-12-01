@@ -1,4 +1,4 @@
-//// Which spawns of the world database are vendors (`genesis_prime/shared/spawn`
+//// Which spawns of the world database are vendors (`genesis_prime/shared/creature/spawn`
 //// `select`): a spawn is a vendor exactly when its creature is in the vendors' creature
 //// set, which is what `vendor.is_vendor` answered for the same creature over the
 //// `Vendors` the set is made from. Expected values: `vendor.is_vendor`, the rule the set
@@ -9,11 +9,10 @@ import client_tables
 import content_support
 import database_support
 import envoy
-import genesis_prime/content/creature_faction as content_creature_faction
-import genesis_prime/game/vendor.{ItemRow, VendorRow}
-import tools/import_world_data
-import genesis_prime/shared/creature_faction
-import genesis_prime/shared/spawn
+import genesis_prime/character/vendor/vendor.{ItemRow, VendorRow}
+import genesis_prime/root/content/creature_faction as content_creature_faction
+import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/spawn
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -21,6 +20,7 @@ import gleam/set
 import owned_test
 import rating_support
 import spawn_support
+import tools/import_world_data
 import unitest
 
 pub fn a_spawn_is_a_vendor_exactly_when_its_creature_id_is_in_the_vendors_creature_set_test() -> Nil {

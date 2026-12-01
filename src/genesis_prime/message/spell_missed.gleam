@@ -10,8 +10,8 @@
 //// fields are listed in `schema.toml` with the client's evidence, and the fact
 //// file's `opcode.0x7fb` names the message.
 
-import genesis_prime/gap
-import genesis_prime/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/gap
+import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/message/spell_miss.{type SpellMiss}
 import gleam/result
 

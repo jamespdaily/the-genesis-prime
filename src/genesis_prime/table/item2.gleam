@@ -4,6 +4,8 @@
 //// and game_table.column_type in the fact file); the table loads only when its
 //// file's header equals `schema`. Rows keep plain `Int` ids; `get` and the readers give the typed ids of `genesis_prime/table/id`, whose doc says why.
 
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/loader/tbl_file
 import genesis_prime/table/id.{
   type CurrencyTypeId, type Faction2Id, type GenericUnlockSetId,
   type HousingDecorInfoId, type HousingWarplotBossTokenId, type Item2CategoryId,
@@ -19,8 +21,6 @@ import genesis_prime/table/id.{
   PrerequisiteId, Quest2Id, SoundEventId, TradeskillAdditiveId,
   TradeskillCatalystId,
 }
-import genesis_prime/table/loader/store
-import genesis_prime/table/loader/tbl_file
 import gleam/result
 
 /// One row of the client's Item2 table.

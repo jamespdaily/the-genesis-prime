@@ -1,5 +1,5 @@
-//// The cast rule's unit states on creatures (`genesis_prime/game/cast`,
-//// `genesis_prime/game/cast/control` `unit_states_told`, `genesis_prime/game/cast/press`
+//// The cast rule's unit states on creatures (`genesis_prime/unit/cast/cast`,
+//// `genesis_prime/unit/cast/control` `unit_states_told`, `genesis_prime/unit/cast/press`
 //// `unit_state_refusal`). Expected values come from these places:
 //// - `Spell4Effects.effectType.15`: a UnitStateSet row holds its state on the unit its
 ////   targetFlags name for its durationTime after its delayTime; the client reads no row of
@@ -25,13 +25,9 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state.{type Effect, type State} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/held_state
-import genesis_prime/game/shortcut_spell
-import genesis_prime/game/shown
-import genesis_prime/game/start_place
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/message/combat_log
@@ -40,18 +36,22 @@ import genesis_prime/message/combat_log_immunity.{CombatLogImmunity}
 import genesis_prime/message/combat_result
 import genesis_prime/message/crowd_control_state.{type CrowdControlState, Stun}
 import genesis_prime/message/spell_go
-import genesis_prime/shared/activate.{Body, Usable}
-import genesis_prime/shared/creature_combat.{Attackable, Hostile}
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan.{type Spell, Always}
-import genesis_prime/shared/spend
-import genesis_prime/shared/unit_state
-import genesis_prime/step.{LogWarning}
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/activate.{Body, Usable}
+import genesis_prime/shared/spell/spell_plan.{type Spell, Always}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/unit_state
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/sight/held_state
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/spell/shortcut_spell
 import gleam/dict
 import gleam/list
 import gleam/option.{None}

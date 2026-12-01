@@ -1,6 +1,6 @@
 //// Starts the server for a live session, as `gleam run` does, with two
 //// changes: the recording folder is given as an argument, which sets
-//// `GENESIS_RECORD_DIR` for the server's own start (genesis_prime/sitting), and
+//// `GENESIS_RECORD_DIR` for the server's own start (genesis_prime/root/sitting), and
 //// the auth server can plant one frame the client does not handle right after
 //// its hello, to prove the client's failure log brings back its id, which only
 //// a developer asks for.
@@ -8,8 +8,8 @@
 //// `gleam run -m tools/dev_start -- <recording folder> [<planted message id>]`
 ////
 //// - `recording folder`: where each connection's recording
-////   (genesis_prime/wire_recording) is written, with the fixture of the
-////   session's account (genesis_prime/sitting); by convention
+////   (genesis_prime/platform/recording/wire_recording) is written, with the fixture of the
+////   session's account (genesis_prime/root/sitting); by convention
 ////   `test/wire_recording/<date>-<flow>`.
 //// - `planted message id`: a message id, such as `0x0914`, sent once with an
 ////   empty body in the auth wrapper after the hello. Left out, nothing is
@@ -22,14 +22,14 @@
 import argv
 import envoy
 import genesis_prime
-import genesis_prime/connection/frame.{Frame}
-import tools/dev_exit
-import genesis_prime/login/auth_connection
-import genesis_prime/server
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/root/server
 import gleam/int
 import gleam/io
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import tools/dev_exit
 
 /// Why the dev start cannot begin.
 type Failure {

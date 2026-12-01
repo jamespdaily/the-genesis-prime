@@ -96,10 +96,11 @@
 
 import argv
 import bots/game_client.{type Chatter, type Game, type HeardLine}
-import tools/add_account
-import genesis_prime/connection/frame.{type Frame}
-import tools/dev_database
-import load/load_player.{type Account, Account}
+import bots/login_client.{type Ports, Ports}
+import bots/sitting_bot/ability
+import bots/sitting_bot/effects.{type Book, type Effect}
+import bots/sitting_bot/follow.{type Following}
+import bots/sitting_bot/sql
 import genesis_prime/message/chat_channel_result
 import genesis_prime/message/chat_line_accepted
 import genesis_prime/message/chat_result
@@ -108,12 +109,9 @@ import genesis_prime/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/message/unit_destroyed
 import genesis_prime/message/unit_movement
 import genesis_prime/message/whisper_failed
-import genesis_prime/shared/chat_channel.{type ChannelType}
-import bots/sitting_bot/ability
-import bots/sitting_bot/effects.{type Book, type Effect}
-import bots/sitting_bot/follow.{type Following}
-import bots/sitting_bot/sql
-import genesis_prime/step/runtime
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/runtime
+import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import gleam/erlang/process.{type Pid}
 import gleam/float
 import gleam/int
@@ -125,9 +123,11 @@ import gleam/string
 import gleam/time/calendar
 import gleam/time/timestamp
 import gleam_community/maths
-import bots/login_client.{type Ports, Ports}
+import load/load_player.{type Account, Account}
 import mug
 import pog
+import tools/add_account
+import tools/dev_database
 
 // ---- what the bot is run with ----
 

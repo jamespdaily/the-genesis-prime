@@ -1,5 +1,5 @@
 //// A press checked against the spell's own cast conditions
-//// (`genesis_prime/game/cast`): CasterCast (151) then TargetCast (281) after every other
+//// (`genesis_prime/unit/cast/cast`): CasterCast (151) then TargetCast (281) after every other
 //// check of the press, the waiver of a failed caster requirement, a held press checked
 //// when it starts, and a condition the server cannot read. Expected values come from
 //// these places, each named at its assertion:
@@ -31,19 +31,19 @@
 import cast_support as support
 import class_resource_support
 import client_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/lasting
-import genesis_prime/shared/lasts
-import genesis_prime/shared/prerequisite.{type Prerequisite}
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/platform/step/step.{type TimerId, LogWarning, TimerId}
+import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{
   type Plans, type Spell, CastGate, NoCasterCast, RequirementWaiver, Spell,
 }
-import genesis_prime/shared/spend
-import genesis_prime/step.{type TimerId, LogWarning, TimerId}
+import genesis_prime/shared/spell/spend
 import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

@@ -1,4 +1,4 @@
-//// A player's side of a creature's fight (`genesis_prime/game/player_life`), as the
+//// A player's side of a creature's fight (`genesis_prime/unit/life/player_life`), as the
 //// pure rule it is. Expected values come from these places.
 //// - A player's defence (`player.level1_defence`): the fights below use a player whose
 ////   properties list the gear alone, so deflect, critical deflect and glance are 0 from
@@ -12,7 +12,7 @@
 ////   (`Spell4Effects.damageType`). The creature's armor pierce is planted at 0: its
 ////   IgnoreArmorBase (property 122) is not read, a gap the decode named.
 //// - The hit order, after mitigation the shield, and rounding half away from zero at
-////   each step are the server's choice (genesis_prime/shared/hit, 274 section 3):
+////   each step are the server's choice (genesis_prime/shared/combat/hit, 274 section 3):
 ////   Armor 150 takes 12 x (1 - 0.5996959) = 4.80 to 5, the shield round(5 x 0.625) =
 ////   3 of it, the health 2; Armor 250 takes 3, the shield round(1.875) = 2, the health
 ////   1. A level-1 player has 736 health (`player.level1_base_health`).
@@ -24,31 +24,31 @@
 import cast_support
 import character_tables
 import fixture_tables
-import genesis_prime/game/player_life.{
+import genesis_prime/data/message/float32
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/message/unit_property.{UnitProperty}
+import genesis_prime/platform/step/step.{TimerId}
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/rating
+import genesis_prime/shared/combat/strike_tell.{
+  Answered, CreatureStriker, Key, Landed, Refused, Strike,
+}
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/item/worn_gear
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/table/id.{
+  ClassId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
+import genesis_prime/unit/life/player_life.{
   Answer, CancelTimer, ControlBody, ControlGhost, ControlGiven, EndCasts,
   GhostCreated, GhostRemoved, GoToHolocrypt, OwnCameBackLogged, OwnCombatState,
   OwnDeathLogged, OwnDeathState, OwnHealth, OwnInterruptArmor,
   OwnResurrectionWindow, OwnShield, StartTimer, StreamTo, ToClient, ToViewers,
 }
-import genesis_prime/game/resurrection
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/message/float32
-import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/shared/gear
-import genesis_prime/shared/hit
-import genesis_prime/shared/item_property
-import genesis_prime/shared/loadout
-import genesis_prime/shared/rating
-import genesis_prime/shared/strike_tell.{
-  Answered, CreatureStriker, Key, Landed, Refused, Strike,
-}
-import genesis_prime/shared/unit_news
-import genesis_prime/shared/unit_properties
-import genesis_prime/shared/worn_gear
-import genesis_prime/step.{TimerId}
-import genesis_prime/table/id.{
-  ClassId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
-}
+import genesis_prime/unit/life/resurrection
 import gleam/float
 import gleam/list
 import gleam/option.{None, Some}
@@ -1269,7 +1269,7 @@ pub fn player_defence_reads_damage_taken_properties_test() -> Nil {
 
 // What a creature's blow tells the cast rule. No client code reads a Proc row
 // (`Spell4Effects.effectType.14.client_evaluation`), so what counts as a blow taken is
-// a guess marked in `genesis_prime/game/player_life`'s `Took`; these tests pin that reading.
+// a guess marked in `genesis_prime/unit/life/player_life`'s `Took`; these tests pin that reading.
 
 /// The unit 31 and its attack spell 77: a striker no other fixture names, so the tests see
 /// the rule carry exactly the striker the strike names.

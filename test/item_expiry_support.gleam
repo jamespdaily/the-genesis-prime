@@ -7,17 +7,17 @@
 import connection_rule_support as support
 import fixture_tables
 import game_connection_support
-import genesis_prime/connection/exchange.{AskStore} as _
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/message/item_added
-import genesis_prime/step.{
+import genesis_prime/platform/socket/exchange.{AskStore} as _
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{
   type ConnectionStep, type Outcome, CancelTimer, Input, Now, OwnEffect,
   OwnEvent, StartTimer, TimerId,
 }
-import genesis_prime/store.{type HeldItem, HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{type Option, None, Some}

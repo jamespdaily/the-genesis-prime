@@ -23,12 +23,12 @@
 //// the server's, whatever else it showed: those server choices keep the clients'
 //// own load from being taken for the server's.
 
-import load/load_sample.{type Sample}
 import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
+import load/load_sample.{type Sample}
 
 /// The line a step failed on.
 pub type Line {

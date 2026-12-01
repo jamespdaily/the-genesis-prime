@@ -5,9 +5,9 @@
 import genesis_prime/message/crowd_control_state.{
   type CrowdControlState, Knockdown, Stun,
 }
-import genesis_prime/shared/crowd_control.{Row}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/strike_tell.{ControlLanded, ControlTell}
+import genesis_prime/shared/combat/strike_tell.{ControlLanded, ControlTell}
+import genesis_prime/shared/spell/crowd_control.{Row}
+import genesis_prime/shared/spell/lasts
 import gleam/option.{None}
 
 /// Kick's Knockdown, Spell4Effects 140382: delayTime 166, durationTime 3000, state 8.

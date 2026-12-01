@@ -7,7 +7,6 @@
 
 import bots/bot_frames
 import bots/game_client.{type Game}
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/message/cast_activate.{CastActivate}
 import genesis_prime/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/message/client_side_interaction_result.{
@@ -28,6 +27,7 @@ import genesis_prime/message/quest_state.{type QuestState}
 import genesis_prime/message/quest_turn_in.{QuestTurnIn}
 import genesis_prime/message/spell_cast_confirmed.{type SpellCastConfirmed}
 import genesis_prime/message/unit_dialog_open.{type UnitDialogOpen}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import gleam/result
 

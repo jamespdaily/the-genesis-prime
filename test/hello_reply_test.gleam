@@ -1,5 +1,5 @@
 //// What the game connection checks in the client's 0x058F beyond decoding
-//// (`genesis_prime/game/hello_reply`). Expected values come from these places.
+//// (`genesis_prime/link/hello_reply`). Expected values come from these places.
 //// - `opcode.0x58f.zero` and `opcode.0x58f.three`: the client's two senders
 ////   write the 64-bit value 0 and the last value 3.
 //// - `opcode.0x58f.account_id`: the first value is the account id of the
@@ -10,19 +10,19 @@
 ////   logins of this server's sittings the reply holds account id 1, 0 and 3
 ////   (sitting 2026-11-05-main, sequence 30, and the others).
 
-import genesis_prime/connection/client_refusal.{Unwritten}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/hello_reply.{AccountNotHandedOff, NotWritten}
-import genesis_prime/hand_off.{Holder}
-import genesis_prime/login/guid
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/link/hello_reply.{AccountNotHandedOff, NotWritten}
 import genesis_prime/message/client_message
 import genesis_prime/message/game_hello_reply.{
   type GameHelloReply, GameHelloReply,
 }
-import tools/recorded_message.{Received}
-import genesis_prime/store.{AccountId}
+import genesis_prime/platform/hand_off.{Holder}
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/socket/client_refusal.{Unwritten}
+import genesis_prime/platform/store/store.{AccountId}
 import gleam/list
 import owned_test
+import tools/recorded_message.{Received}
 import wire_replay_support as support
 
 /// The 0x058F the real client sent in the committed recorded session, decoded

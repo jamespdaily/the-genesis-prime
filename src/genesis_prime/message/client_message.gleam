@@ -7,9 +7,9 @@
 //// give its number and `name` to give its name in the schema. A number no such
 //// message has is reported as unknown.
 
+import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/message/ability_hold.{type AbilityHold}
 import genesis_prime/message/action_set_save.{type ActionSetSave}
-import genesis_prime/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/message/camp_finished.{type CampFinished}
 import genesis_prime/message/camp_request.{type CampRequest}
 import genesis_prime/message/cancel_cast.{type CancelCast}

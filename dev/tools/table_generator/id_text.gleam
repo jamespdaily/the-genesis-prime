@@ -3,10 +3,10 @@
 //// module because tables name each other's ids, and Gleam refuses modules that
 //// import each other.
 
-import tools/table_generator/difference
-import tools/table_generator/reference.{type Table}
 import gleam/list
 import gleam/string
+import tools/table_generator/difference
+import tools/table_generator/reference.{type Table}
 
 /// The module name of the typed ids, under `genesis_prime/table/`.
 pub const module_name = "id"

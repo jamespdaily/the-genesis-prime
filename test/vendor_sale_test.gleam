@@ -1,4 +1,4 @@
-//// The player's sale to the open vendor (`genesis_prime/game/vendor_sale`): the client's
+//// The player's sale to the open vendor (`genesis_prime/character/vendor/vendor_sale`): the client's
 //// 0x0166 and 0x0167 taken against the held items and credits, and the store's answer to
 //// the sale it asked for. Expected values come from these places.
 //// - `opcode.0x166` and `0x1403d6a10` (CheckItemSellable): the body is the item's place
@@ -32,15 +32,14 @@ import character_tables
 import facts_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/connection/encrypted_frame
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character_frame
-import genesis_prime/game/currency.{type Currencies}
-import genesis_prime/game/player_life.{type Life}
-import genesis_prime/game/shown
-import genesis_prime/game/vendor
-import genesis_prime/game/vendor_sale.{type Taken, Asks, Refused, Sale, SoldItem}
-import genesis_prime/game/vendor_trade.{type Effect, Log, Refuse}
+import genesis_prime/character/character_frame
+import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/vendor/vendor
+import genesis_prime/character/vendor/vendor_sale.{
+  type Taken, Asks, Refused, Sale, SoldItem,
+}
+import genesis_prime/character/vendor/vendor_trade.{type Effect, Log, Refuse}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/message/buyback_added
 import genesis_prime/message/buyback_entry
 import genesis_prime/message/buyback_removed
@@ -51,15 +50,18 @@ import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/item_removed.{ItemRemoved}
 import genesis_prime/message/vendor_sale as vendor_sale_message
 import genesis_prime/message/vendor_sell_junk
-import genesis_prime/shared/buyback.{Buyback, BuybackEntry}
-import genesis_prime/shared/creature_combat.{type Hostile, Hostile}
-import genesis_prime/shared/interaction_player.{Player}
-import genesis_prime/shared/player_faction
-import genesis_prime/step.{LogDebug, LogError, LogWarning}
-import genesis_prime/store.{type HeldItem, HeldItem}
+import genesis_prime/platform/socket/encrypted_frame
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
+import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
+import genesis_prime/shared/creature/creature_combat.{type Hostile, Hostile}
+import genesis_prime/shared/item/buyback.{Buyback, BuybackEntry}
+import genesis_prime/shared/unit/interaction_player.{Player}
+import genesis_prime/shared/unit/player_faction
 import genesis_prime/table/game_formula
 import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/life/player_life.{type Life}
+import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}

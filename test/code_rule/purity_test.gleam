@@ -225,12 +225,12 @@ pub fn the_map_rule_and_world_entry_and_what_they_build_are_pure_rules_the_check
   use <- unitest.tag("code_rule")
   let files =
     pure_rules_the_check_covers(paths: [
-      "src/genesis_prime/world_map/map.gleam",
-      "src/genesis_prime/game/world_entry.gleam",
-      "src/genesis_prime/shared/loadout.gleam",
-      "src/genesis_prime/shared/item_property.gleam",
-      "src/genesis_prime/shared/player_unit.gleam",
-      "src/genesis_prime/game/start_place.gleam",
+      "src/genesis_prime/map/map.gleam",
+      "src/genesis_prime/character/world_entry.gleam",
+      "src/genesis_prime/shared/item/loadout.gleam",
+      "src/genesis_prime/shared/item/item_property.gleam",
+      "src/genesis_prime/shared/unit/player_unit.gleam",
+      "src/genesis_prime/data/world/start_place.gleam",
     ])
   hold_no_process_handle(files)
 }
@@ -240,24 +240,24 @@ pub fn the_game_connection_rule_and_the_features_it_holds_are_pure_rules_the_che
   use <- unitest.tag("code_rule")
   let _files =
     pure_rules_the_check_covers(paths: [
-      "src/genesis_prime/game/connection.gleam",
-      "src/genesis_prime/game/link.gleam",
-      "src/genesis_prime/game/connection/casting.gleam",
-      "src/genesis_prime/game/connection/chat.gleam",
-      "src/genesis_prime/game/connection/effects.gleam",
-      "src/genesis_prime/game/connection/frames.gleam",
-      "src/genesis_prime/game/connection/life.gleam",
-      "src/genesis_prime/game/connection/entry.gleam",
-      "src/genesis_prime/game/connection/link_host.gleam",
-      "src/genesis_prime/game/connection/movement.gleam",
-      "src/genesis_prime/game/connection/state.gleam",
-      "src/genesis_prime/game/connection/viewers.gleam",
-      "src/genesis_prime/game/connection/world.gleam",
-      "src/genesis_prime/game/character_select.gleam",
-      "src/genesis_prime/shared/character_creation.gleam",
-      "src/genesis_prime/game/character_name.gleam",
-      "src/genesis_prime/shared/appearance.gleam",
-      "src/genesis_prime/game/world_entry.gleam",
+      "src/genesis_prime/connection/connection.gleam",
+      "src/genesis_prime/link/link.gleam",
+      "src/genesis_prime/unit/spell/casting.gleam",
+      "src/genesis_prime/connection/chat.gleam",
+      "src/genesis_prime/connection/effects.gleam",
+      "src/genesis_prime/unit/sight/frames.gleam",
+      "src/genesis_prime/unit/life/life.gleam",
+      "src/genesis_prime/connection/entry.gleam",
+      "src/genesis_prime/connection/link_host.gleam",
+      "src/genesis_prime/unit/movement/movement_step.gleam",
+      "src/genesis_prime/connection/state.gleam",
+      "src/genesis_prime/unit/sight/viewers.gleam",
+      "src/genesis_prime/connection/world.gleam",
+      "src/genesis_prime/link/character_select.gleam",
+      "src/genesis_prime/shared/player/character_creation.gleam",
+      "src/genesis_prime/character/character_name.gleam",
+      "src/genesis_prime/shared/item/appearance.gleam",
+      "src/genesis_prime/character/world_entry.gleam",
     ])
   Nil
 }
@@ -267,23 +267,23 @@ pub fn the_sessions_rule_and_the_contract_it_runs_under_hold_no_pid_monitor_or_s
   use <- unitest.tag("code_rule")
   let files =
     pure_rules_the_check_covers(paths: [
-      "src/genesis_prime/account_session.gleam",
-      "src/genesis_prime/step.gleam",
-      "src/genesis_prime/client_connection.gleam",
+      "src/genesis_prime/platform/account_session.gleam",
+      "src/genesis_prime/platform/step/step.gleam",
+      "src/genesis_prime/platform/client_connection.gleam",
       "src/genesis_prime/unit/exchange.gleam",
-      "src/genesis_prime/game/connection.gleam",
-      "src/genesis_prime/game/link.gleam",
-      "src/genesis_prime/game/connection/casting.gleam",
-      "src/genesis_prime/game/connection/chat.gleam",
-      "src/genesis_prime/game/connection/effects.gleam",
-      "src/genesis_prime/game/connection/frames.gleam",
-      "src/genesis_prime/game/connection/life.gleam",
-      "src/genesis_prime/game/connection/entry.gleam",
-      "src/genesis_prime/game/connection/link_host.gleam",
-      "src/genesis_prime/game/connection/movement.gleam",
-      "src/genesis_prime/game/connection/state.gleam",
-      "src/genesis_prime/game/connection/viewers.gleam",
-      "src/genesis_prime/game/connection/world.gleam",
+      "src/genesis_prime/connection/connection.gleam",
+      "src/genesis_prime/link/link.gleam",
+      "src/genesis_prime/unit/spell/casting.gleam",
+      "src/genesis_prime/connection/chat.gleam",
+      "src/genesis_prime/connection/effects.gleam",
+      "src/genesis_prime/unit/sight/frames.gleam",
+      "src/genesis_prime/unit/life/life.gleam",
+      "src/genesis_prime/connection/entry.gleam",
+      "src/genesis_prime/connection/link_host.gleam",
+      "src/genesis_prime/unit/movement/movement_step.gleam",
+      "src/genesis_prime/connection/state.gleam",
+      "src/genesis_prime/unit/sight/viewers.gleam",
+      "src/genesis_prime/connection/world.gleam",
     ])
   hold_no_process_handle(files)
 }

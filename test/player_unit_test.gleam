@@ -1,4 +1,4 @@
-//// A player's unit as message 0x262 creates it (`genesis_prime/shared/player_unit`).
+//// A player's unit as message 0x262 creates it (`genesis_prime/shared/unit/player_unit`).
 //// Expected values come from these places.
 //// - The client's own bytes for a live character: `vector.opcode.0x262.roxo_alive`
 ////   (the fact file), message 0x262's body for Roxo Stompstone (unit id 1,
@@ -21,8 +21,8 @@
 //// - The level: stat 10 of the unit's stats is its level, and a unit created
 ////   without it is level 1 (0x140458140, 0x1404543c1).
 
-import genesis_prime/game/start_place.{Facing}
-import genesis_prime/message/float32
+import genesis_prime/data/message/float32
+import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/message/item_visual.{ItemVisual}
 import genesis_prime/message/movement_rotation.{MovementRotation}
 import genesis_prime/message/start_movement
@@ -30,9 +30,9 @@ import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/unit_fields
-import genesis_prime/store.{Character, NameStands}
+import genesis_prime/platform/store/store.{Character, NameStands}
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_fields
 import genesis_prime/table/id.{ClassId, RaceId, UnitProperty2Id}
 import gleam/list
 import gleam/option.{None, Some}

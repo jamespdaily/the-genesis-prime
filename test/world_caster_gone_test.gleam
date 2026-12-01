@@ -1,11 +1,11 @@
 //// What a creature holds for a caster ends with the caster's end, in a running world:
 //// real maps, creatures and registry on a driven clock, with plain processes for the
 //// players' connections. Expected values come from these places.
-//// - The map's word `CasterGone` (genesis_prime/world_map/map, relay): a player's leave and
+//// - The map's word `CasterGone` (genesis_prime/map/map, relay): a player's leave and
 ////   its connection's end are told to every running creature once, by the map alone, and a
 ////   start or a view is admitted only from a player in the map in the stay named
 ////   (`relay.inbound_kind_of`), so a caster's holdings on a creature end through one sender.
-//// - The creature (genesis_prime/world_map/creature): a creature that takes `CasterGone`
+//// - The creature (genesis_prime/unit/creature/creature): a creature that takes `CasterGone`
 ////   drops the connection's sources (each with its property news) and views, whatever state
 ////   it is in; a control it landed stands until its own timer ends it (no 0x880 at the
 ////   caster's end); a creature watches its map's run and no connection.
@@ -16,9 +16,9 @@ import crowd_control_support
 import driven_time
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_creature.{type UnitCreateCreature}
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_casts
-import genesis_prime/shared/unit_news.{
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/unit/unit_casts
+import genesis_prime/shared/unit/unit_news.{
   CrowdControlEnded, PeerNews, PropertiesChanged,
 }
 import genesis_prime/unit/exchange.{SentByPeer}

@@ -4,6 +4,13 @@
 //// schema; the real schema's own check is `message_codec_test` and the full
 //// check's generator comparison.
 
+import gleam/int
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/result
+import gleam/string
+import owned_test
+import simplifile
 import tools/message_generator
 import tools/message_schema.{
   ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy, ArrayOfUnsigned, Both,
@@ -14,13 +21,6 @@ import tools/message_schema.{
   ValueNamedOther, ValuesOnOtherKind, Variant, VariantKindDisagrees,
   WrongTypeOfKey,
 }
-import gleam/int
-import gleam/list
-import gleam/option.{None, Some}
-import gleam/result
-import gleam/string
-import owned_test
-import simplifile
 
 const schema_path = "src/genesis_prime/message/schema.toml"
 
@@ -906,7 +906,7 @@ pub fn a_module_that_sorts_before_the_bit_stream_is_imported_before_it_test() ->
   let assert Ok(#(before_bit_stream, _)) =
     string.split_once(
       message,
-      "import genesis_prime/message/bit_stream.{type DecodeError, type EncodeError}",
+      "import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}",
     )
     as "the message imports the bit stream"
   assert string.contains(
@@ -1065,7 +1065,7 @@ pub fn a_schema_message_with_gaps_generates_a_gaps_function_with_exactly_those_e
   let files = generated(text)
   assert string.contains(
     generated_file(files, "planted"),
-    "\nimport genesis_prime/gap\nimport genesis_prime/message/bit_stream.{",
+    "\nimport genesis_prime/data/gap\nimport genesis_prime/data/message/bit_stream.{",
   )
     as "the module imports the gap type before the message modules"
   assert string.ends_with(
@@ -1084,7 +1084,7 @@ pub fn a_schema_message_with_gaps_generates_a_gaps_function_with_exactly_those_e
   list.each(["planted", "planted_record"], fn(name) {
     let module = generated_file(without, name)
     assert !string.contains(module, "gaps")
-      && !string.contains(module, "genesis_prime/gap")
+      && !string.contains(module, "genesis_prime/data/gap")
       as {
         "a module with no gaps generates no gaps function or import: " <> name
       }

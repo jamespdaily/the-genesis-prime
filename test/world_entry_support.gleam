@@ -1,40 +1,40 @@
 //// What the world entry tests share: a character's entry through the rule
-//// (`genesis_prime/game/world_entry`) on the tables given, with the effects it
+//// (`genesis_prime/character/world_entry`) on the tables given, with the effects it
 //// decided and the player it keeps.
 
 import character_support
 import character_tables
 import class_resource_support
 import connection_rule_support
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character
-import genesis_prime/game/character_rule.{
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/character
+import genesis_prime/character/character_rule.{
   type QuestRules, type Rules, QuestRules, Rules,
 }
-import genesis_prime/game/limited_action_set
-import genesis_prime/game/movement
-import genesis_prime/game/objective
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/vendor
-import genesis_prime/game/world_entry
+import genesis_prime/character/quest/objective
+import genesis_prime/character/vendor/vendor
+import genesis_prime/character/world_entry
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/item_added
 import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/prerequisite.{type Prerequisite}
-import genesis_prime/step.{type Now, ConnectionId, Now}
-import genesis_prime/store.{
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type Now, ConnectionId, Now}
+import genesis_prime/platform/store/store.{
   type Character, type HeldItem, type QuestRow, type UnsetItem, AccountId,
   Character, HeldItem, NameStands,
 }
+import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/unit/player_unit
 import genesis_prime/table/id.{ClassId, Item2Id, RaceId}
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/rules.{type UnitRules, UnitRules}
 import genesis_prime/unit/start.{type Placement, type UnitStart}
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/spawn_id.{type LoadedSpawns}
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}

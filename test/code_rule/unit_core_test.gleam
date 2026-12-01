@@ -69,16 +69,16 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
       take,
       "intended",
       "intent_unit.",
-      variants("src/genesis_prime/game/intent/unit.gleam", ["Intent"]),
+      variants("src/genesis_prime/unit/intent/unit.gleam", ["Intent"]),
     ),
     #(
-      "src/genesis_prime/game/connection/unit_timer.gleam",
+      "src/genesis_prime/unit/unit_timer.gleam",
       "fired",
       "input.",
       variants(input, ["Timer"]),
     ),
     #(
-      "src/genesis_prime/game/connection/unit_sent.gleam",
+      "src/genesis_prime/unit/sight/unit_sent.gleam",
       "taken",
       "exchange.",
       variants("src/genesis_prime/unit/exchange.gleam", ["StaySent"]),
@@ -89,7 +89,10 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
       "step",
       "step.",
       list.filter(
-        variants("src/genesis_prime/step.gleam", ["Event", "ServiceEvent"]),
+        variants("src/genesis_prime/platform/step/step.gleam", [
+          "Event",
+          "ServiceEvent",
+        ]),
         fn(variant) { variant != "OwnEvent" },
       ),
     ),
@@ -143,7 +146,7 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
 /// for it), or a wait.
 const asks = [
   "exchange.Asking", "step.Ask(", "AskStore", "AskMap",
-  "game/connection/character", "Waiting(holder", "Asked(character",
+  "genesis_prime/connection/character", "Waiting(holder", "Asked(character",
 ]
 
 /// The unit never asks (the Design of #1483, 4.1): its messages and outs have no ask or wait
@@ -233,7 +236,7 @@ pub fn the_unit_shell_and_rule_read_no_script_seed_test() -> Nil {
   let breaches =
     list.filter(
       [
-        "src/genesis_prime/service/shell.gleam",
+        "src/genesis_prime/platform/service/shell.gleam",
         "src/genesis_prime/unit/process.gleam",
         "src/genesis_prime/unit/supervisor.gleam",
       ],

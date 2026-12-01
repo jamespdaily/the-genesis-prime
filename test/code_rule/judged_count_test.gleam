@@ -19,9 +19,9 @@ import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type SourceFile}
 import code_rule/syntax
-import load/load_judged
 import gleam/list
 import gleam/string
+import load/load_judged
 import owned_test
 import unitest
 

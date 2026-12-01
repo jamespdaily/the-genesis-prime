@@ -1,5 +1,5 @@
 //// A request to talk to a creature that only a quest objective names
-//// (`genesis_prime/game/interaction` with the targets `genesis_prime/game/objective`
+//// (`genesis_prime/character/interaction` with the targets `genesis_prime/character/quest/objective`
 //// reads from the log). Expected values come from these places.
 //// - `0x140479560.quest_kinds` and `0x140553110`: the client marks a unit with the
 ////   talk kind (37) while an objective of type 3 of a quest in its log names the
@@ -30,24 +30,26 @@ import character_tables
 import facts_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/game/interaction.{Closes, Offered, OpenDialog, TalkedTo}
-import genesis_prime/game/objective
-import genesis_prime/game/quest_log
-import genesis_prime/game/shown
-import genesis_prime/game/start_place
-import genesis_prime/game/target_group
+import genesis_prime/character/interaction.{
+  Closes, Offered, OpenDialog, TalkedTo,
+}
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
+import genesis_prime/data/world/target_group
 import genesis_prime/message/interaction_request.{InteractionRequest}
-import genesis_prime/shared/creature_combat.{Attackable, Hostile}
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/interaction_player
-import genesis_prime/shared/objective_event
-import genesis_prime/shared/player_faction
-import genesis_prime/step.{LogWarning}
-import genesis_prime/store.{type QuestRow}
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/store/store.{type QuestRow}
+import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/unit/interaction_player
+import genesis_prime/shared/unit/player_faction
 import genesis_prime/table/creature2
 import genesis_prime/table/id
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/option
 import gleam/set

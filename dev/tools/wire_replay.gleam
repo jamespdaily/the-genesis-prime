@@ -1,4 +1,4 @@
-//// Replays a recorded session (genesis_prime/wire_recording) against the real
+//// Replays a recorded session (genesis_prime/platform/recording/wire_recording) against the real
 //// server tree and compares the bytes the server writes with the bytes
 //// recorded.
 ////
@@ -66,24 +66,23 @@
 //// the connection and the recorded line. A replay whose table process ends or
 //// stops answering (tools/wire_replay/table) fails as `TableLost`.
 
-import genesis_prime/connection/frame
-import genesis_prime/connection/network_message
-import genesis_prime/connection/script.{
-  type Clock, type Elapsed, type Players, type Scheduler, type Script,
-  type Scripts, Issued, Script,
-}
-import genesis_prime/seed.{type Seed}
-import genesis_prime/server
-import genesis_prime/step.{type TimerId, TimerId}
-import genesis_prime/step/runtime
-import genesis_prime/step/timer as timer_book
-import genesis_prime/wire_recording.{
+import genesis_prime/platform/recording/fixture.{type FixtureError}
+import genesis_prime/platform/recording/recorder
+import genesis_prime/platform/recording/wire_recording.{
   type Input, type ReadFailure, type Recording, type Side, NoAnswerInTime, Took,
   Wrote,
 }
-import genesis_prime/wire_recording/fixture.{type FixtureError}
-import genesis_prime/wire_recording/recorder
-import tools/wire_replay/table.{type Recorded, Recorded} as replay_table
+import genesis_prime/platform/seed.{type Seed}
+import genesis_prime/platform/socket/frame
+import genesis_prime/platform/socket/network_message
+import genesis_prime/platform/socket/script.{
+  type Clock, type Elapsed, type Players, type Scheduler, type Script,
+  type Scripts, Issued, Script,
+}
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{type TimerId, TimerId}
+import genesis_prime/platform/step/timer as timer_book
+import genesis_prime/root/server
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -95,10 +94,11 @@ import gleam/option.{type Option, None, Some}
 import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
 import gleam/string
-import tools/log_capture.{type Capture}
 import mug
 import pog
 import simplifile
+import tools/log_capture.{type Capture}
+import tools/wire_replay/table.{type Recorded, Recorded} as replay_table
 
 /// One recorded connection: the name of its file and what it holds.
 pub type Connection {

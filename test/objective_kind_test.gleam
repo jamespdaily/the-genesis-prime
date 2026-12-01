@@ -1,5 +1,5 @@
 //// The decode of a QuestObjective row's `type` and `data` into one kind
-//// (genesis_prime/game/objective_kind). Expected values and their sources:
+//// (genesis_prime/data/kind/objective_kind). Expected values and their sources:
 //// - What each type is and what its data names: the fact `QuestObjective.type.N`
 ////   for each N (type 13 has no record of its own; `0x1405517a0` and `0x140550c50`
 ////   name it with 10, 14 and 18); type 0 is the objective `0x140553790` always
@@ -13,7 +13,7 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/game/objective_kind.{
+import genesis_prime/data/kind/objective_kind.{
   type Kind, CastSpell, ChecklistActivate, ChecklistTalk, ChecklistUse,
   CollectItem, CollectVirtualItem, CraftItem, FinishQuest, GroupOf,
   KillByCluster, KillByDifficulty, KillCreature, KillGroup, OneCreature,

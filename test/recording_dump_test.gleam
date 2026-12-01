@@ -9,21 +9,21 @@
 //// The recording is planted, written into a folder of its own and read back, as
 //// `wire_client_message_test`'s are.
 
-import genesis_prime/connection/cipher.{type Cipher}
-import genesis_prime/connection/encrypted_frame
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/link as game_link
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/link/link as game_link
 import genesis_prime/message/game_hello_reply
-import tools/named_fields
-import tools/recording_dump
-import genesis_prime/wire_recording.{Accepted, Client, Read}
+import genesis_prime/platform/recording/wire_recording.{Accepted, Client, Read}
+import genesis_prime/platform/socket/cipher.{type Cipher}
+import genesis_prime/platform/socket/encrypted_frame
+import genesis_prime/platform/socket/frame.{Frame}
 import gleam/int
 import gleam/list
 import gleam/string
 import message_support
 import owned_test
 import recording_support
+import tools/named_fields
+import tools/recording_dump
 import wire_replay_support as support
 
 /// The body of 0x0036, the highest character level 3.

@@ -1,4 +1,4 @@
-//// A hidden scripted objective with no target (`genesis_prime/game/objective`): a
+//// A hidden scripted objective with no target (`genesis_prime/character/quest/objective`): a
 //// QuestObjective of type 5, flag 8 and data 0 that no creature links completes by itself
 //// once the quest's other required objectives are done. Expected values come from these
 //// places.
@@ -28,21 +28,23 @@ import client_tables
 import content_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/game/communicator
-import genesis_prime/game/held_objective
-import genesis_prime/game/objective.{
+import genesis_prime/character/quest/communicator
+import genesis_prime/character/quest/held_objective
+import genesis_prime/character/quest/objective.{
   type Advanced, Advanced, CompleteByServer, SendProgress, SendState,
 }
-import genesis_prime/game/objective_kind
-import genesis_prime/game/quest_log
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/message/quest_log as quest_message
-import genesis_prime/shared/objective_link
-import genesis_prime/shared/quest_row
-import genesis_prime/shared/quest_view
-import genesis_prime/store.{type HeldItem, type QuestRow, HeldItem}
+import genesis_prime/platform/store/store.{
+  type HeldItem, type QuestRow, HeldItem,
+}
+import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/quest/quest_view
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Item2Id, PrerequisiteId, Quest2Id}
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/prerequisite as prerequisite_table
 import genesis_prime/table/quest2
 import genesis_prime/table/quest_objective

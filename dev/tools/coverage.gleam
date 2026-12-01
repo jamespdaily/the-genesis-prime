@@ -18,18 +18,18 @@
 //// (tools/coverage/starting_ability).
 ////
 //// It then counts the class abilities above level 1 that no plan is built for
-//// (genesis_prime/shared/spell_plan `unplanned`): the total, a count for each class, and a line
+//// (genesis_prime/shared/spell/spell_plan `unplanned`): the total, a count for each class, and a line
 //// for each ability with its class, level, Spell4 and the sentence that says what the server
 //// does not build. A character is granted each of them; a press of one is refused as an
 //// unknown spell.
 ////
-//// It then counts the tier 2 to 9 spells of the planned abilities (genesis_prime/shared/spell_plan
+//// It then counts the tier 2 to 9 spells of the planned abilities (genesis_prime/shared/spell/spell_plan
 //// `tier_plans`, `unplanned_tiers`): how many are planned and how many left out, a count for each
 //// class, a line for each left out with its class, level, Spell4Base, tier, Spell4, the tier a
 //// player who holds it casts and the sentence that says what the server does not build, and a
 //// line for the Spell4Effects rows only the tier plans reach.
 ////
-//// It then counts the equip spells of the worn items (genesis_prime/shared/spell_plan
+//// It then counts the equip spells of the worn items (genesis_prime/shared/spell/spell_plan
 //// `standing_plans`, `standing_unplanned`; tools/coverage/standing_root): how many
 //// are planned, which of those stand only in part, with the first row no cast plays, and
 //// which are left out, with the sentence that says what the server does not build.
@@ -56,7 +56,7 @@
 ////
 //// It then prints the coverage of the world's spawns, a line for each world: how
 //// many start as fight creatures, how many NonPlayer rows are left out and why,
-//// and how many rows each other entity type has (genesis_prime/shared/spawn,
+//// and how many rows each other entity type has (genesis_prime/shared/creature/spawn,
 //// the same function the server's load logs). The spawns are those of the play
 //// database (PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE); when it cannot be
 //// read the tool says so and goes on.
@@ -65,40 +65,28 @@
 //// tables and are not part of `./check`: whoever changes the measure runs them
 //// with `gleam test -- --tag coverage`.
 
-import genesis_prime/content/creature_auto_attack as content_creature_auto_attack
-import genesis_prime/content/creature_faction as content_creature_faction
-import genesis_prime/content/creature_kind as content_creature_kind
-import genesis_prime/content/creature_special as content_creature_special
-import genesis_prime/content/refusal
-import genesis_prime/content/server_proxy as content_server_proxy
-import genesis_prime/content/spawn as content_spawn
-import tools/coverage/checklist
-import tools/coverage/engine
-import tools/coverage/gaps
-import tools/coverage/item_use
-import tools/coverage/measurement.{type Measurement, Measured}
-import tools/coverage/named_unreached
-import tools/coverage/standing_root
-import tools/coverage/starting_ability
-import tools/dev_database
-import tools/dev_exit
-import genesis_prime/shared/creature_faction
-import genesis_prime/shared/creature_kind
-import genesis_prime/shared/held_tier
-import genesis_prime/shared/rating
-import genesis_prime/shared/server_proxy
-import genesis_prime/shared/spawn
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/spell_tier
-import genesis_prime/store/worker
+import genesis_prime/data/content/refusal
+import genesis_prime/data/table/loader/store
+import genesis_prime/platform/store/worker
+import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
+import genesis_prime/root/content/creature_faction as content_creature_faction
+import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/creature_special as content_creature_special
+import genesis_prime/root/content/server_proxy as content_server_proxy
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/combat/rating
+import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/spell/held_tier
+import genesis_prime/shared/spell/server_proxy
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/spell_tier
 import genesis_prime/table
 import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
-import genesis_prime/table/loader/store
 import genesis_prime/table/spell4
 import genesis_prime/table/spell_level
-import tools/table_folder
-import tools/tooltip_token
 import gleam/dict
 import gleam/int
 import gleam/io
@@ -110,6 +98,18 @@ import gleam/set
 import gleam/string
 import pog
 import simplifile
+import tools/coverage/checklist
+import tools/coverage/engine
+import tools/coverage/gaps
+import tools/coverage/item_use
+import tools/coverage/measurement.{type Measurement, Measured}
+import tools/coverage/named_unreached
+import tools/coverage/standing_root
+import tools/coverage/starting_ability
+import tools/dev_database
+import tools/dev_exit
+import tools/table_folder
+import tools/tooltip_token
 
 /// Runs the measure.
 pub fn main() -> Nil {
@@ -269,7 +269,7 @@ type LeftOutTier {
 
 /// The tier 2 to 9 spells of the planned abilities: how many, how many are planned and how many
 /// left out, the abilities they are of and the class of each, and a line for each left out
-/// with the tier a held one plays (genesis_prime/shared/held_tier), so what a player who buys it
+/// with the tier a held one plays (genesis_prime/shared/spell/held_tier), so what a player who buys it
 /// gets is read here. A line counts the Spell4Effects rows only the tier plans reach and how
 /// many of them the plan reads.
 fn tier_abilities_report(tables tables: store.Tables) -> String {

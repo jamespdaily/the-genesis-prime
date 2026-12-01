@@ -11,34 +11,31 @@
 ////
 //// - **The bag is the class's and level's alone**: a character holds the class's
 ////   level-1 abilities, its innate, and each later ability whose level is at or
-////   below its own (`genesis_prime/shared/ability_book`), so the level that gives an
+////   below its own (`genesis_prime/shared/spell/ability_book`), so the level that gives an
 ////   ability is the level the bot is seated at: 1 for a level-1 ability or the
-////   innate, else the SpellLevel row's `characterLevel` (`genesis_prime/shared/loadout`).
+////   innate, else the SpellLevel row's `characterLevel` (`genesis_prime/shared/item/loadout`).
 //// - **The faction is the pressed player's**, because a beneficial press at a
 ////   player of another faction is refused as a hostile target (result 99,
-////   `genesis_prime/game/cast/press_target`).
+////   `genesis_prime/unit/cast/press_target`).
 //// - **A name is the ability's Spell4Base name in en-US.bin**, matched in any case
 ////   and exactly. A name or id that two classes or two bases hold is refused with
 ////   the choices listed, never guessed.
 //// - **The items are the class's Novice set** as character creation gives it
-////   (`genesis_prime/shared/character_creation.novice_items`), so the bot enters
+////   (`genesis_prime/shared/player/character_creation.novice_items`), so the bot enters
 ////   dressed as a new character of that class does.
 //// - Gap: facing is not set, so a Targeted spell with an arc of less than 360
 ////   degrees is refused 101 when the bot stands on its target's own point
-////   (`genesis_prime/shared/area.faces`).
+////   (`genesis_prime/shared/combat/area.faces`).
 
-import tools/dev_database
-import tools/language_file.{type LanguageFile}
-import genesis_prime/shared/character_creation
-import genesis_prime/shared/loadout
 import bots/sitting_bot/sql
-import genesis_prime/store/sql as store_sql
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/sql as store_sql
+import genesis_prime/root/table_loader/server_table
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/player/character_creation
 import genesis_prime/table/class
 import genesis_prime/table/id.{type ClassId, ClassId, Spell4BaseId}
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/spell4_base
-import tools/table_folder
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -46,6 +43,9 @@ import gleam/result
 import gleam/string
 import pog
 import simplifile
+import tools/dev_database
+import tools/language_file.{type LanguageFile}
+import tools/table_folder
 
 /// The client's tables as the server loads them, and the language file that
 /// names their rows.

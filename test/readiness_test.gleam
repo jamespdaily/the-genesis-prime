@@ -7,7 +7,7 @@
 ////   ask watches the server's tree, so a tree that ends is no unreachable
 ////   database.
 //// - The store's answer for a database that is away is `Unavailable`
-////   (`genesis_prime/store`), which the login maps to the client's refusal.
+////   (`genesis_prime/platform/store/store`), which the login maps to the client's refusal.
 //// - The times are the server's choice (`genesis_prime`): the tests use shorter
 ////   ones so a database that never answers ends the ask in a fraction of a
 ////   second.
@@ -17,25 +17,25 @@ import ask_support
 import database_support
 import driven_time
 import genesis_prime
-import genesis_prime/application
-import genesis_prime/migration.{Migration, NotApplied, Recorded}
-import genesis_prime/readiness
-import genesis_prime/server
-import genesis_prime/service.{type Sent, ToWorker}
-import genesis_prime/step/runtime
-import genesis_prime/store.{FindAccount, Login, Unavailable}
-import genesis_prime/store/worker.{type Probed, Reached, Unreached}
+import genesis_prime/platform/migration.{Migration, NotApplied, Recorded}
+import genesis_prime/platform/readiness
+import genesis_prime/platform/service/service.{type Sent, ToWorker}
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/store.{FindAccount, Login, Unavailable}
+import genesis_prime/platform/store/worker.{type Probed, Reached, Unreached}
+import genesis_prime/root/application
+import genesis_prime/root/server
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/list
 import gleam/option
 import gleam/string
-import tools/log_capture
 import login_support
 import mailbox_support
-import tools/open_wait
 import owned_test
 import pog
 import readiness_support
+import tools/log_capture
+import tools/open_wait
 
 /// What a test sends the process that holds the probe's answer back: let it go.
 type Release {

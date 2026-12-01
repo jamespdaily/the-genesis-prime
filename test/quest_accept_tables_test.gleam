@@ -15,15 +15,15 @@
 
 import client_tables
 import content_support
-import genesis_prime/game/held_objective
-import genesis_prime/game/objective
-import genesis_prime/game/quest.{
+import genesis_prime/character/quest/held_objective
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest.{
   type Verdict, Acceptable, Asker, NotRead, Refused,
 }
-import genesis_prime/shared/prerequisite.{Factions}
-import genesis_prime/shared/quest_row
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/quest/prerequisite.{Factions}
+import genesis_prime/shared/quest/quest_row
 import genesis_prime/table/id.{PrerequisiteId}
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/prerequisite as prerequisite_table
 import genesis_prime/table/quest2.{type Quest2}
 import gleam/dict

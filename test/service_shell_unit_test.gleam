@@ -1,5 +1,5 @@
 //// What the service shell does for a rule that starts a unit (`StartUnit`), proven on the gate.
-//// Expected values come from the doc comments of `genesis_prime/step` (`StartUnit`,
+//// Expected values come from the doc comments of `genesis_prime/platform/step/step` (`StartUnit`,
 //// `UnitStarted`, `UnitNotStarted`): a unit that runs is watched at its `Unit` address and the
 //// outcome is the next input after the step that ended in `StartUnit`; one that does not start
 //// comes back as `UnitNotStarted` with the watch's id and no watch is opened; an effect after
@@ -8,14 +8,14 @@
 import ask_support
 import driven_time
 import gate_rule
-import genesis_prime/service
-import genesis_prime/step
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/service/service
+import genesis_prime/platform/step/step
 import gleam/erlang/process.{type Subject}
 import gleam/otp/supervision.{type ChildSpecification}
 import map_support
-import tools/open_wait
 import owned_test
+import tools/open_wait
 
 fn a_unit() -> UnitAddress {
   map_support.address(number: 5)

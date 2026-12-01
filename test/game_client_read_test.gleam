@@ -6,18 +6,18 @@
 //// opcode.0x3dc; the pong answering a ping arrives bare: opcode.0x1).
 
 import ask_support
+import bots/game_client.{type Game}
+import bots/login_client
+import bots/socket_read
 import event_wait
 import frame_peer
-import bots/game_client.{type Game}
-import genesis_prime/connection/encrypted_frame.{GameWrapper}
-import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/message/unit_destroyed
+import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/bit_array
 import gleam/erlang/process
 import gleam/list
-import bots/login_client
 import owned_test
-import bots/socket_read
 
 fn destroyed(unit_id unit_id: Int) -> Frame {
   let assert Ok(body) =

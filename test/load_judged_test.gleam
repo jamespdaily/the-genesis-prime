@@ -5,14 +5,14 @@
 //// is the shared function's (`load/load_judged`): the event's name, its count, its
 //// minimum.
 
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/string
 import load/load_judged.{
   type Verdict, BuysAnswered, BuysHeld, CastEndsRead, CastStartsRead, CastsHeld,
   Condition, Fails, Judged, MovesRead, Passes, PlayersShown, RemovalsRead,
   Respawns, StrikeAnswers, StrikeRounds,
 }
-import gleam/list
-import gleam/option.{None, Some}
-import gleam/string
 import owned_test
 
 /// The lines of the verdict, tagged by how it came out.

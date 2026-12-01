@@ -4,14 +4,14 @@
 //// and game_table.column_type in the fact file); the table loads only when its
 //// file's header equals `schema`. Rows keep plain `Int` ids; `get` and the readers give the typed ids of `genesis_prime/table/id`, whose doc says why.
 
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/loader/tbl_file
 import genesis_prime/table/id.{
   type LiveEventId, type LocalizedTextId, type PublicEventId,
   type RewardRotationContentId, type WorldId, type WorldLocation2Id,
   type WorldZoneId, LiveEventId, LocalizedTextId, PublicEventId,
   RewardRotationContentId, WorldId, WorldLocation2Id, WorldZoneId,
 }
-import genesis_prime/table/loader/store
-import genesis_prime/table/loader/tbl_file
 
 /// One row of the client's PublicEvent table.
 pub type PublicEvent {

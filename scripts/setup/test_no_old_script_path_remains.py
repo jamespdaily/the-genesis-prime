@@ -129,7 +129,7 @@ class NoOldScriptPathRemains(unittest.TestCase):
             "dev/genesis_" + "prime/dashboard.gleam\nimport game_" + "client\ndev/open_" + "wait.gleam\n"
         )
         self.assertEqual(5, len(old_paths("planted", planted)))
-        kept = "gleam run -m tools/coverage\nimport genesis_prime/connection/frame\nimport bots/game_client\n"
+        kept = "gleam run -m tools/coverage\nimport genesis_prime/platform/socket/frame\nimport bots/game_client\n"
         self.assertEqual([], old_paths("kept", kept))
 
     def test_no_moved_module_prefix_remains(self):

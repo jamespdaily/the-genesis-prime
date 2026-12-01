@@ -1,4 +1,4 @@
-//// The effect infos of a go (`genesis_prime/game/cast/frame`) for effects that last until
+//// The effect infos of a go (`genesis_prime/unit/cast/frame`) for effects that last until
 //// removed. Expected values come from these places:
 //// - `opcode.0x7f4.first_start`: the client builds no buff for a target node whose earliest
 ////   effect start (the smallest delay of its effects) plus longest effect lifetime is 0 in
@@ -13,19 +13,19 @@
 
 import cast_support as support
 import client_tables
-import genesis_prime/game/cast/frame as cast_frame
-import genesis_prime/game/cast/state as cast_state
 import genesis_prime/message/combat_result
 import genesis_prime/message/spell_go.{SpellGo}
 import genesis_prime/message/spell_position.{SpellPosition}
 import genesis_prime/message/spell_target_info.{
   type SpellTargetInfo, SpellTargetInfo,
 }
-import genesis_prime/shared/spell_plan
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/table/spell4_aoe_target_constraints
 import genesis_prime/table/spell4_effects
 import genesis_prime/table/spell4_telegraph
+import genesis_prime/unit/cast/frame as cast_frame
+import genesis_prime/unit/cast/state as cast_state
 import gleam/dict
 import gleam/int
 import gleam/list

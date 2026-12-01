@@ -6,7 +6,7 @@
 //// listed in `schema.toml` with the client's evidence, and the fact file's
 //// `opcode.0xdc` names the message.
 
-import genesis_prime/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/message/create_result.{type CreateResult}
 import gleam/result
 

@@ -1,4 +1,4 @@
-//// The map's rule (`genesis_prime/world_map/map`), run as the pure function it
+//// The map's rule (`genesis_prime/map/map`), run as the pure function it
 //// is: inputs in, new state and effects out. Expected values come from these
 //// places.
 //// - The rule's doc comment: a join is answered with the unit of the Join's
@@ -26,20 +26,20 @@
 import character_tables
 import connection_rule_support as support
 import exception
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message.{Join, Joined, Leave, Left} as map_message
 import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
-import genesis_prime/shared/player_unit
-import genesis_prime/step.{
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{
   type Event, type QuietServiceStep, type ServiceEvent, Asked, CallerId, Effects,
   LogError, OwnEffect, OwnEvent, Reply, StartServiceTimer, Started, Stop,
   Stopping, Unwatch, Watch, WatchEnded, WatchId,
 }
-import genesis_prime/store.{type Character, Character}
+import genesis_prime/platform/store/store.{type Character, Character}
+import genesis_prime/shared/unit/player_unit
 import genesis_prime/table/id.{ClassId, RaceId}
-import genesis_prime/world_map/generation
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/int
@@ -495,7 +495,7 @@ pub fn a_joined_unit_carries_the_body_of_its_look_and_no_worn_item_for_every_set
       as {
         "the map's unit of CharacterCreation row "
         <> int.to_string(set.creation_id)
-        <> " holds the body of its look (slots 24 to 39) and no worn item: the held items are the only source of gear, put in by the connection's entry (genesis_prime/shared/gear)"
+        <> " holds the body of its look (slots 24 to 39) and no worn item: the held items are the only source of gear, put in by the connection's entry (genesis_prime/shared/item/gear)"
       }
   })
 }

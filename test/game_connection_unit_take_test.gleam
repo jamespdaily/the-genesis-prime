@@ -6,25 +6,25 @@
 
 import character_tables
 import game_connection_support as support
+import genesis_prime/character/character
+import genesis_prime/character/character_rule
+import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
-import genesis_prime/connection/exchange.{Continue}
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/character
-import genesis_prime/game/character_rule
-import genesis_prime/game/chat
-import genesis_prime/game/connection/character as connection_character
-import genesis_prime/game/connection/chat as connection_chat
-import genesis_prime/game/connection/state.{type Session, InWorld, Session}
-import genesis_prime/game/connection/unit_handle
-import genesis_prime/game/connection/world as connection_world
-import genesis_prime/game/link as game_link
+import genesis_prime/connection/character as connection_character
+import genesis_prime/connection/chat as connection_chat
+import genesis_prime/connection/state.{type Session, InWorld, Session}
+import genesis_prime/connection/unit_handle
+import genesis_prime/connection/world as connection_world
+import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
-import genesis_prime/shared/chat_tell.{Speaker}
-import genesis_prime/shared/unit_report
-import genesis_prime/step.{ConnectionId, Now}
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/socket/exchange.{Continue}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{ConnectionId, Now}
+import genesis_prime/shared/chat/chat_tell.{Speaker}
+import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/exchange as unit_exchange
 import genesis_prime/unit/message as unit_message
-import genesis_prime/world_map/map_id.{MapId}
 import gleam/list
 import gleam/option.{None, Some}
 import map_support

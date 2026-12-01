@@ -1,5 +1,5 @@
 //// What the rule does with a visible, marked scripted objective (type 5) that no creature
-//// links (`genesis_prime/game/objective`, `settle` and `script_of`): the objectives that
+//// links (`genesis_prime/character/quest/objective`, `settle` and `script_of`): the objectives that
 //// ask only to reach a place complete where the player stands, the ones a spell effect or
 //// an item names stay open, and every other one completes when it is open. Expected values
 //// come from these places.
@@ -42,25 +42,25 @@ import character_tables
 import client_tables
 import content_support
 import fixture_tables
-import genesis_prime/game/arrival_objective
-import genesis_prime/game/click_objective
-import genesis_prime/game/held_objective
-import genesis_prime/game/kill_objective
-import genesis_prime/game/objective.{
+import genesis_prime/character/quest/arrival_objective
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/held_objective
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective.{
   type Advanced, type Effect, Advanced, CompleteByServer, ReleaseUnit,
   SendProgress, SendState,
 }
-import genesis_prime/game/objective_action
-import genesis_prime/game/objective_kind
-import genesis_prime/game/place_objective
-import genesis_prime/game/quest_log
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/shared/quest_row
-import genesis_prime/shared/quest_view
-import genesis_prime/store
+import genesis_prime/character/quest/objective_action
+import genesis_prime/character/quest/place_objective
+import genesis_prime/character/quest/quest_log
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/quest/quest_view
 import genesis_prime/table/id.{QuestObjectiveId, WorldLocation2Id}
 import genesis_prime/table/item2
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/quest2
 import genesis_prime/table/quest_objective
 import genesis_prime/table/spell4_effects

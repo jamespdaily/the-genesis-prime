@@ -1,4 +1,4 @@
-//// A worn item's standing spell (`genesis_prime/game/cast` `standing_changed`) carries the item it
+//// A worn item's standing spell (`genesis_prime/unit/cast/cast` `standing_changed`) carries the item it
 //// is worn from: the key of the standing cast holds it, its 0x7ff tells the item's level and its
 //// children read the item's passed-in value. The spells here are planted except the Chua
 //// deflector's, whose rows are the client's. Expected values come from these places.
@@ -18,17 +18,17 @@
 
 import cast_support as support
 import fixture_tables
-import genesis_prime/game/cast
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/shared/damage
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/proc_event
-import genesis_prime/shared/spell_effect
-import genesis_prime/shared/spell_plan.{type Spell}
-import genesis_prime/shared/unit_news.{CastStarted}
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/proc_event
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_effect
+import genesis_prime/shared/spell/spell_plan.{type Spell}
+import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}

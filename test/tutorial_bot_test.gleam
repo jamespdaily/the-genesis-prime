@@ -10,13 +10,13 @@
 ////   began.
 //// - A dead unit is never struck: a press at it selects no unit, so its go is empty.
 
-import genesis_prime/connection/frame.{type Frame, Frame}
+import bots/tutorial_bot.{Units}
 import genesis_prime/message/unit_death_state.{UnitDeathState}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/dict
 import gleam/set
 import message_support
 import owned_test
-import bots/tutorial_bot.{Units}
 
 const battle_beast = 73_464
 

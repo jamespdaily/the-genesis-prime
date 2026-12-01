@@ -10,7 +10,7 @@
 //// fields are listed in `schema.toml` with the client's evidence, and the fact
 //// file's `0x140097ae0` names the record.
 
-import genesis_prime/message/bit_stream.{
+import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
 }
 import genesis_prime/message/vendor_price_slot.{type VendorPriceSlot}

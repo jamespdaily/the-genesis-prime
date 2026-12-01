@@ -15,23 +15,23 @@
 //// Everything else is in them: the STS login, the auth login whose 0x03DB
 //// hand-off holds the session key, the game hello, 0x058F and the cipher.
 
-import envoy
 import bots/frame_reader
 import bots/game_client
-import genesis_prime/connection/cipher.{type Cipher}
-import genesis_prime/connection/frame.{type Frame}
+import bots/login_client.{Ports}
+import bots/socket_read
+import envoy
 import genesis_prime/message/character_list
 import genesis_prime/message/character_list_entry
 import genesis_prime/message/disconnect_notice
 import genesis_prime/message/disconnect_reason
 import genesis_prime/message/game_server_handoff
+import genesis_prime/platform/socket/cipher.{type Cipher}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/int
 import gleam/io
 import gleam/list
 import gleam/string
-import bots/login_client.{Ports}
 import mug
-import bots/socket_read
 
 /// How long to wait for the game server's next bytes, in milliseconds.
 const wait_ms = 5000

@@ -35,10 +35,6 @@
 //// - The follower keeps no state a restart cannot rebuild: pages subscribe again
 ////   when their runtimes are rebuilt (the supervisor restarts both together).
 
-import tools/dashboard/log_lines.{
-  type Entry, type Lines, type Mark, type Source, LogCutShorter, LogReplaced,
-}
-import tools/dashboard/subscribers.{type Subscribers}
 import gleam/bit_array
 import gleam/bool
 import gleam/erlang/process.{type Name, type Subject}
@@ -48,6 +44,10 @@ import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/otp/supervision
 import gleam/result
+import tools/dashboard/log_lines.{
+  type Entry, type Lines, type Mark, type Source, LogCutShorter, LogReplaced,
+}
+import tools/dashboard/subscribers.{type Subscribers}
 
 /// How often a follower reads while a page is subscribed: 1 s, a guess (the
 /// busiest hour of a real log held 62 lines).

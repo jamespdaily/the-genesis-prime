@@ -1,5 +1,4 @@
-//// The game connection's quest accept (`genesis_prime/game/connection/quest`,
-//// `genesis_prime/game/quest`): the client's 0x035B read inside 0x038C with the player
+//// The game connection's quest accept (`genesis_prime/character/quest/quest`): the client's 0x035B read inside 0x038C with the player
 //// in the world. Expected values come from these places.
 //// - `opcode.0x35b` and `opcode.0x35c`: the dialog's accept is location 300, bag index
 ////   0xFFFFFFFF and the quest in 15 bits (0x2c ff ff ff ff then 1872 << 41, as the
@@ -23,15 +22,15 @@
 import cast_support
 import fixture_tables
 import game_connection_support
-import genesis_prime/connection/exchange.{AskStore}
-import genesis_prime/game/connection/state.{Settings}
+import genesis_prime/connection/state.{Settings}
 import genesis_prime/message/item_place.{ItemPlace}
 import genesis_prime/message/quest_accept.{QuestAccept}
 import genesis_prime/message/quest_log as quest_log_message
 import genesis_prime/message/quest_objective_progress
 import genesis_prime/message/quest_state.{QuestState}
-import genesis_prime/step.{OwnEvent, TimerFired, TimerId}
-import genesis_prime/store.{Character, Move, SavePlace}
+import genesis_prime/platform/socket/exchange.{AskStore}
+import genesis_prime/platform/step/step.{OwnEvent, TimerFired, TimerId}
+import genesis_prime/platform/store/store.{Character, Move, SavePlace}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set

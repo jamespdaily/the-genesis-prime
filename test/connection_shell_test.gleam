@@ -14,9 +14,9 @@
 import ask_support
 import driven_time
 import event_wait
-import genesis_prime/connection/script.{Elapsed, Issued, Script}
 import genesis_prime/message/server_hello.{ServerHello}
-import genesis_prime/step.{
+import genesis_prime/platform/socket/script.{Elapsed, Issued, Script}
+import genesis_prime/platform/step/step.{
   type ConnectionEvent, type ConnectionInput, type ConnectionRule,
   type ConnectionStep, Accepted, ConnectionId, Effects, Input, Log, Now,
   OwnEffect, OwnEvent, Peer, PeerClosed, Read, ReadFailed, Rule, StartTimer,
@@ -32,9 +32,9 @@ import gleam/string
 import hello_rule
 import mailbox_support
 import mug
-import tools/open_wait
 import owned_test
 import replay_rule
+import tools/open_wait
 
 // ---- the hello rule, pure ----
 

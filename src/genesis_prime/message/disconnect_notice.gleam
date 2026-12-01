@@ -6,7 +6,7 @@
 //// listed in `schema.toml` with the client's evidence, and the fact file's
 //// `opcode.0x36a` names the message.
 
-import genesis_prime/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/message/disconnect_reason.{type DisconnectReason}
 import gleam/result
 

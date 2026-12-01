@@ -3,21 +3,21 @@
 //// section prints (`tools/coverage/gaps`). The registry's own layout is
 //// `coverage_gaps_test`.
 
-import tools/coverage/gaps
-import genesis_prime/game/cast
-import genesis_prime/game/cast/control as cast_control
-import genesis_prime/game/cast/cost as cast_cost
-import genesis_prime/game/cast/heal as cast_heal
-import genesis_prime/game/cast/press as cast_press
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/connection/landing as connection_landing
-import genesis_prime/game/heal_split
-import genesis_prime/game/strike
-import genesis_prime/gap.{type Entry}
-import genesis_prime/shared/activate
+import genesis_prime/data/gap.{type Entry}
+import genesis_prime/shared/spell/activate
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/control as cast_control
+import genesis_prime/unit/cast/cost as cast_cost
+import genesis_prime/unit/cast/heal as cast_heal
+import genesis_prime/unit/cast/press as cast_press
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/life/heal_split
+import genesis_prime/unit/life/landing as connection_landing
+import genesis_prime/unit/spell/strike
 import gleam/list
 import gleam/string
 import owned_test
+import tools/coverage/gaps
 import unitest
 
 /// A limit the code states: the entries of the module that lists it, the area it is in,

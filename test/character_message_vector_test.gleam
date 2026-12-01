@@ -14,7 +14,7 @@
 //// is 0x40900000, 5.5 is 0x40B00000, 0.25 is 0x3E800000 and -0.5 is
 //// 0xBF000000 (IEEE 754 binary32).
 
-import genesis_prime/message/bit_stream
+import genesis_prime/data/message/bit_stream
 import genesis_prime/message/camp_countdown.{CampCountdown}
 import genesis_prime/message/camp_finished.{CampFinished}
 import genesis_prime/message/camp_request.{CampRequest}
@@ -57,7 +57,7 @@ import genesis_prime/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/message/unit_is_player.{UnitIsPlayer}
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/shared/unit_fields
+import genesis_prime/shared/unit/unit_fields
 import gleam/int
 import gleam/list
 import message_support

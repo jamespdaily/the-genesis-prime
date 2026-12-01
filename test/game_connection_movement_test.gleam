@@ -1,7 +1,7 @@
-//// The game connection's rule (`genesis_prime/game/connection`), run as the pure function
+//// The game connection's rule (`genesis_prime/connection/connection`), run as the pure function
 //// it is: inputs in, new state and effects out. These tests cover what the client's
 //// zone reports (terrain loaded 0xf2, zone changed 0x63a) make the connection write
-//// beside the zone channel: the zone's welcome (genesis_prime/shared/zone_welcome).
+//// beside the zone channel: the zone's welcome (genesis_prime/shared/player/zone_welcome).
 ////
 //// Expected values come from the client: 0x179 is the message number the client reads a
 //// Tutorial id from (`opcode.0x179`, one 32-bit value, least significant byte first,
@@ -10,9 +10,9 @@
 
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/store.{Character}
+import genesis_prime/connection/state.{Settings}
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/store/store.{Character}
 import gleam/list
 import gleam/option.{Some}
 import owned_test

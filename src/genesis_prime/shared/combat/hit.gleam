@@ -1,0 +1,557 @@
+//// What a strike does to a unit's health and shield: the one rule of a hit. It
+//// runs in the process that owns the struck unit (a creature's,
+//// genesis_prime/unit/creature/creature_life, or a player's connection,
+//// genesis_prime/unit/life/player_life), on the striker's offence and the rolls of the
+//// striker or, for a creature's strike, of the struck player, so the health, the
+//// shield, the overkill and the killed bit stay exact when two strikes cross.
+////
+//// ```
+//// caster (genesis_prime/unit/spell/strike)                  struck unit's owner
+////   blows from the effects' formulas (genesis_prime/shared/combat/damage)
+////   crit and strikethrough (genesis_prime/shared/combat/rating)
+////   rolls from the connection's seed ───────────────▶ apply(target vitals, absorbs, offence, defence, rolls)
+////                                                      deflect roll < deflect chance - strikethrough ─▶ Deflected
+////                                                      each blow: ByTarget ─▶ finish with the vitals as the fold holds them
+////                                                                 crit roll < crit chance - crit deflect ─▶ x severity
+////                                                                 glance roll < glance chance ─▶ less the glance amount
+////                                                                 x (1 - mitigation of its damage type)
+////                                                                 x damage taken multiplier + damage taken offset, never below 0
+////                                                                 the absorbs whose mask holds its type take from it, oldest first
+////                                                                 the shield takes up to its share of the rest, limited by what it holds
+////                                                      health' = max(0, health - damage); killed at 0
+//// ```
+////
+//// - **A blow that waits for its target** is one whose formula names a target kind
+////   (genesis_prime/shared/combat/damage `Partial`). The sequence of one such blow, for a go or a
+////   tick:
+////
+////   ```
+////   go ─▶ damage.partial(formula, caster's stats and vitals at the go)
+////      ─▶ Tell(Blow(damage: ByTarget(partial))) to the struck unit's owner
+////      ─▶ the owner's apply, on the target's vitals now
+////      ─▶ damage.finish(partial, the vitals as the fold holds them when this blow lands)
+////      ─▶ rounded half away from zero, then crit, glance, mitigation as for a Worked blow
+////   ```
+////
+////   A blow worked out at the caster (`Worked`) never reads the target's vitals. A later
+////   blow of one strike reads the health and shield an earlier blow left (a guess: the
+////   client holds no server-side order of blows).
+//// - **The order** is deflect, base damage, crit, glance, mitigation (the step's
+////   design, 274 section 4: the client has each percentage, not their combination, so
+////   the order and what each multiplies are the server's choice).
+//// - **A deflect** lands when the deflect roll is below the target's deflect chance
+////   less the attacker's strikethrough, never below 0 (`0x140463340`, `0x140462ef0`):
+////   the whole strike is missed, and the client shows it from a 0x7fb, not a
+////   description (`opcode.0x7fb`).
+//// - **A critical hit** lands when the crit roll is below the caster's crit chance
+////   less the target's critical deflect, never below 0 (`0x140463700`,
+////   `0x140463ac0`), at the caster's crit severity (`0x140463e80`, 1.5 for a Novice);
+////   a landed blow is a Hit (result 2) or a Critical (result 1)
+////   (`GameLib.CodeEnumCombatResult`).
+//// - **A glance** lands when the glance roll is below the target's glance chance
+////   (`0x140461a30`) and takes the target's glance amount off the damage
+////   (`0x1404615f0`); the amount taken is the description's glance value.
+//// - **Mitigation** takes the target's percentage for the blow's damage type off the
+////   damage after the crit and the glance: the physical percentage is from the target's
+////   Armor and ResistPhysical (`0x140464240`, `0x14064d9b0`), the tech and magic ones are
+////   by the same formula from their twin properties, which the client's bodies were not
+////   read for (the Virtual Battle Beast has none of the three,
+////   `Creature2.73464.mitigation`). That it multiplies the damage is the server's
+////   choice (`Creature2.73464.mitigation`). The damage absorbed is the amount taken, and the
+////   absorbs' part is added to it.
+//// - **Damage taken** changes a blow of damage type 1 to 3 after mitigation and before
+////   the absorbs: times the target's DamageTakenMultiplier of the type (159 + type - 1)
+////   plus its DamageTakenOffset (150 + type - 1), never below 0; any other type is
+////   untouched. The order and the floor are the server's choice. What the mitigation
+////   and the damage taken together took off the blow is the description's absorbed
+////   part, never below 0 (a multiplier above 1 adds to the health damage and
+////   absorbs nothing).
+//// - **The absorbs** (genesis_prime/unit/life/player_life keeps them in start order) take a
+////   blow's damage after mitigation and before the shield: each pool whose damage-type
+////   mask holds the blow's type (type t is held when bit 2^(t-1) of the mask is set,
+////   `Spell4Effects.effectType.29`), oldest first, gives up to what it has left. The part
+////   the pools took is added to the description's absorbed field, which holds the
+////   mitigated part too; the shield's share and the health's are of what is left. A pool
+////   used up is dropped from the outcome's list, and a deflected strike leaves every pool
+////   as it was. A creature holds none, so its hits are as before. The order, and the
+////   absorbed field holding both parts, are the server's choice
+////   (`Spell4Effects.effectType.29`).
+//// - **The shield** takes up to the target's ShieldMitigationMax of each blow after
+////   mitigation and the absorbs (property 175, 0.625 for a Novice,
+////   `player.level1_gear_properties`), limited by what it holds, and the description's
+////   shield absorbed is the amount it took; the rest is the health's. Its share is
+////   rounded half away from zero, a
+////   server choice as every step's rounding is. A creature has no shield (0), so its
+////   hits are as before. The order is the server's choice (274 section 3).
+//// - **The damage** of a blow is a whole number, rounded half away from zero (the
+////   server's choice: the client rounds only the stat part, `0x140566d40`), and each
+////   step rounds again.
+//// - **Health** stays in [0, max]; the killed bit is set exactly when the blow takes
+////   it to 0; the overkill is the damage beyond the health before the blow.
+//// - **One roll triple for each strike.** A strike with several blows rolls once, so
+////   a deflect misses all, a critical hit multiplies all and a glance reduces all.
+
+import genesis_prime/data/gap
+import genesis_prime/message/combat_result.{Critical, Hit}
+import genesis_prime/message/damage_type
+import genesis_prime/message/spell_damage_description.{
+  type SpellDamageDescription, SpellDamageDescription,
+}
+import genesis_prime/platform/random
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/rating.{type Formulas}
+import genesis_prime/shared/unit/unit_properties
+import gleam/float
+import gleam/int
+import gleam/list
+
+/// One damage effect as the caster worked it out: the Spell4Effects row, the
+/// damage type, the damage before any critical hit, the effect's delay (the client
+/// applies the description after it), and the effect's `threatMultiplier`, which the
+/// struck creature's threat reads.
+pub type Blow {
+  Blow(
+    spell4_effects_id: Int,
+    damage_type: Int,
+    damage: Amount,
+    delay_ms: Int,
+    threat_multiplier: Float,
+  )
+}
+
+/// A blow's damage before any critical hit: a whole number the caster worked out
+/// (`Worked`), or a formula whose target kinds the struck unit's owner finishes with
+/// its vitals when the blow lands (`ByTarget`, genesis_prime/shared/combat/damage `Partial`).
+pub type Amount {
+  Worked(Int)
+  ByTarget(damage.Partial)
+}
+
+/// What the caster brings to a strike: its blows, its critical hit chance and
+/// severity and its strikethrough, as fractions (1.5 is a half again).
+pub type Offence {
+  Offence(
+    blows: List(Blow),
+    crit_chance: Float,
+    crit_severity: Float,
+    strikethrough: Float,
+  )
+}
+
+/// What the target brings, as fractions: its chances to deflect, to deflect a
+/// critical hit and to glance, the share a glance takes off, its mitigation of
+/// each damage type, and what its damage taken of each damage type becomes.
+pub type Defence {
+  Defence(
+    deflect_chance: Float,
+    crit_deflect_chance: Float,
+    glance_chance: Float,
+    glance_amount: Float,
+    physical_mitigation: Float,
+    tech_mitigation: Float,
+    magic_mitigation: Float,
+    /// The most of each blow the shield takes, as a fraction (ShieldMitigationMax,
+    /// property 175): 0 for a unit with no shield.
+    shield_mitigation_max: Float,
+    /// Physical damage taken: DamageTakenMultiplier_Physical (159) and
+    /// DamageTakenOffset_Physical (150).
+    physical_taken: DamageTaken,
+    /// Tech damage taken: DamageTakenMultiplier_Tech (160) and DamageTakenOffset_Tech
+    /// (151).
+    tech_taken: DamageTaken,
+    /// Magic damage taken: DamageTakenMultiplier_Magic (161) and
+    /// DamageTakenOffset_Magic (152).
+    magic_taken: DamageTaken,
+  )
+}
+
+/// What a blow's damage after mitigation becomes for one damage type: times
+/// `multiplier`, plus `offset`.
+pub type DamageTaken {
+  DamageTaken(multiplier: Float, offset: Float)
+}
+
+/// Damage taken as it is dealt: a multiplier of 1 and an offset of 0.
+pub const as_dealt = DamageTaken(multiplier: 1.0, offset: 0.0)
+
+/// A defence that stops nothing: every chance and mitigation 0, and no shield.
+pub const unprotected =
+  Defence(
+    deflect_chance: 0.0,
+    crit_deflect_chance: 0.0,
+    glance_chance: 0.0,
+    glance_amount: 0.0,
+    physical_mitigation: 0.0,
+    tech_mitigation: 0.0,
+    magic_mitigation: 0.0,
+    shield_mitigation_max: 0.0,
+    physical_taken: as_dealt,
+    tech_taken: as_dealt,
+    magic_taken: as_dealt,
+  )
+
+/// The caster's rolls for a strike, each in [0, 1): the critical hit roll, the
+/// deflect roll and the glance roll, drawn from the caster's seed so a recording
+/// replays them.
+pub type Rolls {
+  Rolls(crit: Float, deflect: Float, glance: Float)
+}
+
+/// An absorb pool on the struck unit (`Spell4Effects.effectType.29`): the cast effect that
+/// gave it, what is left of it and the damage types it takes as a mask (bit 1 Physical,
+/// 2 Tech, 4 Magic). A unit's pools are kept in start order, which is the order they
+/// soak in.
+pub type Absorb {
+  Absorb(source: unit_properties.Source, left: Int, mask: Int)
+}
+
+/// One landed blow as the go's target info carries it: the effect's row and
+/// delay, and the damage description the client makes the number, the hit
+/// reaction and the combat log line from.
+pub type Description {
+  Description(
+    spell4_effects_id: Int,
+    delay_ms: Int,
+    damage: SpellDamageDescription,
+  )
+}
+
+/// What a strike did to a unit with `health`, `shield` and `absorbs` before it.
+pub type Outcome {
+  /// The blows landed: a description for each, the health and the shield after
+  /// them, the absorbs left (a pool used up is dropped) and whether a blow took the
+  /// health to 0.
+  Landed(
+    descriptions: List(Description),
+    health: Int,
+    shield: Int,
+    absorbs: List(Absorb),
+    killed: Bool,
+  )
+  /// The target deflected the whole strike.
+  Deflected
+}
+
+/// A unit's defence from its properties, one rule for a creature and a player: `value` reads
+/// the unit's number for a UnitProperty2 id. A player's ratings (33, 43, 58, 61) are item
+/// properties (flag 4, valuePerPoint 10) its worn items give, so it reads them as a creature
+/// does; the resists (26 to 28) are no item property and stay at their default for it. Each
+/// chance is a rating formula's result from the base and rating at the level (`0x140463340`
+/// deflect, `0x140463ac0` critical deflect, `0x140461a30` glance chance, `0x1404615f0` glance
+/// amount); a mitigation is GameFormula 1234 from Armor plus the resist of its type and the two
+/// offsets (`0x140464240`); the damage taken of a type is its multiplier and offset
+/// (`UnitProperty2.damage_heal_multipliers`). `shield_mitigation_max` (175) is 0 for a creature.
+pub fn defence_of(
+  formulas formulas: Formulas,
+  level level: Int,
+  value value: fn(Int) -> Float,
+  shield_mitigation_max shield_mitigation_max: Float,
+) -> Defence {
+  let mitigation = fn(offset_of_type, resist) {
+    rating.mitigation_fraction(
+      formulas:,
+      level:,
+      // 103 DamageMitigationPctOffset, and the offset of the type (144 to 146).
+      base: value(103) +. value(offset_of_type),
+      // Armor plus the resist of the type (26 to 28).
+      rating: value(unit_properties.armor.value) +. value(resist),
+    )
+  }
+  let taken = fn(type_index) {
+    DamageTaken(
+      multiplier: value(
+        unit_properties.damage_taken_multiplier_physical.value + type_index,
+      ),
+      offset: value(
+        unit_properties.damage_taken_offset_physical.value + type_index,
+      ),
+    )
+  }
+  Defence(
+    // 101 BaseAvoidChance and 33 Rating_AvoidIncrease.
+    deflect_chance: rating.to_fraction(
+      formula: formulas.deflect_chance,
+      level:,
+      base: value(101),
+      rating: value(33),
+    ),
+    // 105 BaseAvoidCritChance and 43 Rating_CritChanceDecrease.
+    crit_deflect_chance: rating.to_fraction(
+      formula: formulas.crit_deflect,
+      level:,
+      base: value(105),
+      rating: value(43),
+    ),
+    // 164 BaseGlanceChance and 58 RatingGlanceChance.
+    glance_chance: rating.to_fraction(
+      formula: formulas.glance_chance,
+      level:,
+      base: value(164),
+      rating: value(58),
+    ),
+    // 195 BaseGlanceAmount and 61 RatingGlanceAmount.
+    glance_amount: rating.to_fraction(
+      formula: formulas.glance_amount,
+      level:,
+      base: value(195),
+      rating: value(61),
+    ),
+    physical_mitigation: mitigation(144, 26),
+    tech_mitigation: mitigation(145, 27),
+    magic_mitigation: mitigation(146, 28),
+    shield_mitigation_max:,
+    physical_taken: taken(0),
+    tech_taken: taken(1),
+    magic_taken: taken(2),
+  )
+}
+
+/// The bytes of the rolls of one strike: 4 for each roll.
+pub const roll_bytes = 12
+
+/// The rolls the seed's 12 bytes make: three fractions of 4 bytes each, so each
+/// roll is a multiple of 2^-32 below 1. `Error(Nil)` for any other length.
+pub fn rolls_of(bytes bytes: BitArray) -> Result(Rolls, Nil) {
+  case bytes {
+    <<crit:size(32), deflect:size(32), glance:size(32)>> ->
+      Ok(Rolls(
+        crit: random.fraction(crit),
+        deflect: random.fraction(deflect),
+        glance: random.fraction(glance),
+      ))
+    _ -> Error(Nil)
+  }
+}
+
+/// The hit rule: what `offence` does to a unit with `target` vitals, `absorbs` and
+/// `defence`, on `rolls`. A health of 0 is a dead unit, which no strike reaches
+/// (genesis_prime/unit/creature/creature_life and genesis_prime/unit/life/player_life refuse
+/// it first). A unit that holds no pool passes `[]`.
+pub fn apply(
+  target target: damage.Vitals,
+  absorbs absorbs: List(Absorb),
+  offence offence: Offence,
+  defence defence: Defence,
+  rolls rolls: Rolls,
+) -> Outcome {
+  let deflect_chance =
+    float.max(0.0, defence.deflect_chance -. offence.strikethrough)
+  case rolls.deflect <. deflect_chance {
+    True -> Deflected
+    False -> {
+      let crit_chance =
+        float.max(0.0, offence.crit_chance -. defence.crit_deflect_chance)
+      let critical = rolls.crit <. crit_chance
+      let glancing = rolls.glance <. defence.glance_chance
+      let #(descriptions, left, shield_left, absorbs_left, killed) =
+        list.fold(
+          offence.blows,
+          #([], target.health, target.shield, absorbs, False),
+          fn(so_far, blow) {
+            let #(done, left, shield_left, absorbs_left, killed) = so_far
+            let base_damage = case blow.damage {
+              Worked(whole) -> whole
+              ByTarget(partial) ->
+                float.round(damage.finish(
+                  partial:,
+                  target: damage.Vitals(
+                    ..target,
+                    health: left,
+                    shield: shield_left,
+                  ),
+                ))
+            }
+            let raw = case critical {
+              True ->
+                float.round(int.to_float(base_damage) *. offence.crit_severity)
+              False -> base_damage
+            }
+            let glanced = case glancing {
+              True -> float.round(int.to_float(raw) *. defence.glance_amount)
+              False -> 0
+            }
+            let after_glance = raw - glanced
+            let taken =
+              float.round(
+                int.to_float(after_glance)
+                *. { 1.0 -. mitigation_of(defence:, blow:) },
+              )
+            let taken = taken_by(defence:, blow:, amount: taken)
+            let mitigated = int.max(0, after_glance - taken)
+            let #(soaked, absorbs_left) =
+              soak(
+                absorbs: absorbs_left,
+                damage_type: blow.damage_type,
+                damage: taken,
+              )
+            let rest = taken - soaked
+            let shielded =
+              int.min(
+                shield_left,
+                float.round(int.to_float(rest) *. defence.shield_mitigation_max),
+              )
+            let to_health = rest - shielded
+            let overkill = int.max(0, to_health - left)
+            let kills = left > 0 && to_health >= left
+            let description =
+              Description(
+                spell4_effects_id: blow.spell4_effects_id,
+                delay_ms: blow.delay_ms,
+                damage: described(
+                  blow:,
+                  raw:,
+                  mitigated: mitigated + soaked,
+                  shielded:,
+                  to_health:,
+                  overkill:,
+                  glanced:,
+                  kills:,
+                  critical:,
+                ),
+              )
+            #(
+              [description, ..done],
+              int.max(0, left - to_health),
+              shield_left - shielded,
+              absorbs_left,
+              killed || kills,
+            )
+          },
+        )
+      Landed(
+        descriptions: list.reverse(descriptions),
+        health: left,
+        shield: shield_left,
+        absorbs: absorbs_left,
+        killed:,
+      )
+    }
+  }
+}
+
+/// What the pools take of one blow of `damage` after mitigation, and the pools left: each
+/// pool whose mask holds the blow's `damage_type` (the message's DamageType value),
+/// oldest first, gives up to what it has left until the damage is taken, and a pool used
+/// up is dropped (`Spell4Effects.effectType.29`). A pool whose mask does not hold the
+/// type is untouched, and a blow of 0 takes nothing. No pool soaks nothing.
+fn soak(
+  absorbs absorbs: List(Absorb),
+  damage_type damage_type: Int,
+  damage damage: Int,
+) -> #(Int, List(Absorb)) {
+  let #(to_take, kept) =
+    list.fold(absorbs, #(int.max(0, damage), []), fn(so_far, absorb) {
+      let #(to_take, kept) = so_far
+      case to_take > 0 && holds(absorb:, damage_type:) {
+        False -> #(to_take, [absorb, ..kept])
+        True -> {
+          let taken = int.min(absorb.left, to_take)
+          let left = absorb.left - taken
+          case left > 0 {
+            True -> #(to_take - taken, [Absorb(..absorb, left:), ..kept])
+            False -> #(to_take - taken, kept)
+          }
+        }
+      }
+    })
+  #(int.max(0, damage) - to_take, list.reverse(kept))
+}
+
+/// Whether the pool takes blows of `damage_type`: bit 2^(t-1) of its mask is set for the
+/// type t (`Spell4Effects.effectType.29`).
+fn holds(absorb absorb: Absorb, damage_type damage_type: Int) -> Bool {
+  let bit = case damage_type.from_value(damage_type) {
+    damage_type.Physical -> 1
+    damage_type.Tech -> 2
+    damage_type.Magic -> 4
+    damage_type.Heal
+    | damage_type.HealShields
+    | damage_type.Fall
+    | damage_type.Suffocate
+    | damage_type.Other(..) -> 0
+  }
+  int.bitwise_and(absorb.mask, bit) != 0
+}
+
+/// A blow's `amount` after mitigation, as the target's damage taken of its damage
+/// type makes it.
+fn taken_by(
+  defence defence: Defence,
+  blow blow: Blow,
+  amount amount: Int,
+) -> Int {
+  let taken = case damage_type.from_value(blow.damage_type) {
+    damage_type.Physical -> defence.physical_taken
+    damage_type.Tech -> defence.tech_taken
+    damage_type.Magic -> defence.magic_taken
+    damage_type.Heal
+    | damage_type.HealShields
+    | damage_type.Fall
+    | damage_type.Suffocate
+    | damage_type.Other(..) -> as_dealt
+  }
+  int.max(
+    0,
+    float.round(int.to_float(amount) *. taken.multiplier +. taken.offset),
+  )
+}
+
+fn mitigation_of(defence defence: Defence, blow blow: Blow) -> Float {
+  case damage_type.from_value(blow.damage_type) {
+    damage_type.Physical -> defence.physical_mitigation
+    damage_type.Tech -> defence.tech_mitigation
+    damage_type.Magic -> defence.magic_mitigation
+    damage_type.Heal
+    | damage_type.HealShields
+    | damage_type.Fall
+    | damage_type.Suffocate
+    | damage_type.Other(..) -> 0.0
+  }
+}
+
+fn described(
+  blow blow: Blow,
+  raw raw: Int,
+  mitigated mitigated: Int,
+  shielded shielded: Int,
+  to_health to_health: Int,
+  overkill overkill: Int,
+  glanced glanced: Int,
+  kills kills: Bool,
+  critical critical: Bool,
+) -> SpellDamageDescription {
+  SpellDamageDescription(
+    raw_damage: raw,
+    scaled_raw_damage: raw,
+    absorbed: mitigated,
+    shield_absorbed: shielded,
+    health_damage_with_overkill: to_health,
+    overkill:,
+    glance: glanced,
+    killed: case kills {
+      True -> 1
+      False -> 0
+    },
+    combat_result: case critical {
+      True -> Critical
+      False -> Hit
+    },
+    damage_type: damage_type.from_value(blow.damage_type),
+    hits: [],
+  )
+}
+
+/// Whether the client is told this description as a critical hit.
+pub fn is_critical(description description: Description) -> Bool {
+  description.damage.combat_result == Critical
+}
+
+/// What a blow's mitigation does not do that the client's does.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Damage mitigation",
+      missing: "the tech and magic mitigation percentages: the server takes them by the physical formula from their twin properties, which the client's code was not read for",
+    ),
+  ]
+}

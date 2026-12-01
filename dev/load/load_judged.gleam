@@ -19,13 +19,13 @@
 ////   gate's subject would have, so 0 is never enough (`test/code_rule/judged_count_test`
 ////   checks that every gate of the two runs is judged here).
 
-import tools/dev_exit
-import load/load_step
 import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import load/load_step
+import tools/dev_exit
 
 /// An event a load run's gate judges.
 pub type Event {

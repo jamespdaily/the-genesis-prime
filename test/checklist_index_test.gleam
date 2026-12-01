@@ -1,4 +1,4 @@
-//// The checklist index of each spawn (`genesis_prime/world_map/checklist_index`): the bit
+//// The checklist index of each spawn (`genesis_prime/data/world/checklist_index`): the bit
 //// the unit stands for in the mask of every checklist objective that counts it. Expected
 //// values come from these places.
 //// - `opcode.0x262`: the unit's index is one signed byte, the same for every player.
@@ -19,12 +19,12 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/game/target_group.{type Unit, Unit}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/checklist_index.{Candidate}
+import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
+import genesis_prime/data/world/target_group.{type Unit, Unit}
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/checklist_index.{Candidate}
-import genesis_prime/world_map/spawn_id.{type SpawnId, SpawnId}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

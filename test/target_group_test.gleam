@@ -1,4 +1,4 @@
-//// The TargetGroup membership rule (`genesis_prime/game/target_group`). Expected values
+//// The TargetGroup membership rule (`genesis_prime/data/world/target_group`). Expected values
 //// come from `0x1403b4a20`, which switches on the group's type and skips data words that
 //// are 0:
 //// - types 1, 3 and 12 name the unit's Creature2 id, current Faction2 id and UnitRace
@@ -19,9 +19,9 @@
 //// of the case: the client's table has no row of that type or shape.
 
 import fixture_tables
-import genesis_prime/game/target_group.{Unit}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/target_group.{Unit}
 import genesis_prime/table/id.{Creature2Id, Faction2Id, UnitRaceId}
-import genesis_prime/table/loader/store as table_store
 import gleam/int
 import gleam/list
 import owned_test

@@ -1,4 +1,4 @@
-//// Who Gamma Rays strikes (`genesis_prime/game/strike` over the client's own area
+//// Who Gamma Rays strikes (`genesis_prime/unit/spell/strike` over the client's own area
 //// rows), on the geometry of the recorded sitting where the Medic cast it at
 //// creature 164 (Creature2 24054, standing at (-8126.622, -187.724)). Expected values
 //// come from these places.
@@ -20,17 +20,17 @@
 
 import attacker_support
 import client_tables
-import genesis_prime/game/cast/state.{GoAsked}
-import genesis_prime/game/shown.{ShownCreature}
-import genesis_prime/game/strike.{type Attacker, Attacker}
-import genesis_prime/shared/area.{Point, Pose}
-import genesis_prime/shared/creature_combat.{Attackable, Hostile}
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/player_faction.{Exile}
-import genesis_prime/shared/spell_area
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/shared/combat/area.{Point, Pose}
+import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/unit/player_faction.{Exile}
 import genesis_prime/table/creature2_display_info
 import genesis_prime/table/id.{Creature2DisplayInfoId, Creature2Id, Spell4Id}
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/unit/cast/state.{GoAsked}
+import genesis_prime/unit/sight/shown.{ShownCreature}
+import genesis_prime/unit/spell/strike.{type Attacker, Attacker}
 import gleam/dict
 import gleam/list
 import gleam/option.{None}

@@ -1,5 +1,5 @@
 //// The server's supervision tree. Expected values come from these places.
-//// - The tree in the doc comment of `genesis_prime/server`, as approved on the
+//// - The tree in the doc comment of `genesis_prime/root/server`, as approved on the
 ////   login processes card: the pool, then the store, then the hand-off, each a
 ////   permanent child of a one-for-one supervisor that allows 3 restarts in
 ////   10 seconds; and the world subtree
@@ -8,7 +8,7 @@
 ////   every map.
 //// - The login's two listeners, the STS listener and then the auth listener,
 ////   each a permanent child that is a supervisor (Ranch's), as the doc comment
-////   of `genesis_prime/server` draws them.
+////   of `genesis_prime/root/server` draws them.
 //// - The closer after the game subtree: OTP stops a supervisor's children in the
 ////   reverse of the order they started, so the last child stops first, which
 ////   the closer needs to close every listener before any connection drains.
@@ -20,27 +20,27 @@
 
 import ask_support
 import driven_time
-import genesis_prime/connection/exchange.{AskGame} as _
 import genesis_prime/map/message as map_message
-import genesis_prime/server
-import genesis_prime/service
-import genesis_prime/shared/chat_tell
+import genesis_prime/map/registry as world_map_registry
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/exchange.{AskGame} as _
+import genesis_prime/root/server
+import genesis_prime/shared/chat/chat_tell
 import genesis_prime/unit/exchange.{AskMap, TellChat, TellMoved}
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/registry as world_map_registry
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor
 import gleam/otp/supervision.{Permanent}
-import tools/log_capture
 import login_support
 import map_support
-import tools/open_wait
 import owned_test
 import place_support
 import supervisor_children.{ChildSettings}
 import supervisor_flags.{Flags}
+import tools/log_capture
+import tools/open_wait
 import unitest
 
 pub fn the_servers_own_settings_let_the_tree_restart_3_times_in_10_seconds_test() -> Nil {

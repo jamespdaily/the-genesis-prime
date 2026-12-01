@@ -9,13 +9,13 @@
 
 import ask_support
 import event_wait
-import genesis_prime/step
-import genesis_prime/step/runtime
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step
 import gleam/erlang/atom
 import gleam/erlang/process
+import owned_test
 import tools/log_capture
 import tools/open_wait
-import owned_test
 import unitest
 
 pub fn the_servers_start_lets_info_lines_through_test() -> Nil {

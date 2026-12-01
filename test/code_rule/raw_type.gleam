@@ -143,6 +143,8 @@ fn listed_sites(
 fn is_game_or_map_code(file: SourceFile) -> Bool {
   string.starts_with(file.path, "src/")
   && !string.starts_with(file.path, "src/genesis_prime/table/")
+  && !string.starts_with(file.path, "src/genesis_prime/data/table/loader/")
+  && !string.starts_with(file.path, "src/genesis_prime/root/table_loader/")
   && !string.starts_with(file.path, "src/genesis_prime/message/")
 }
 

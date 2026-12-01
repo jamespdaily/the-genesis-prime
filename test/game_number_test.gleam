@@ -1,5 +1,5 @@
-//// The game_number table and its checks (`genesis_prime/world_map/game_number`,
-//// `genesis_prime/content/game_number`). Expected values come from these places.
+//// The game_number table and its checks (`genesis_prime/data/world/game_number`,
+//// `genesis_prime/root/content/game_number`). Expected values come from these places.
 //// - The design of step F (the Design artifact of issue 367, section 2): the four
 ////   seeded rows, aggro_range 10 units (no client range, `creature.ai_data`),
 ////   leash_range 55 units (the objective circle's radius, WorldLocation2 51739),
@@ -15,15 +15,15 @@
 //// - Migration 0033: used_object_release_ms, 30000 ms, a server choice (no client or
 ////   retail value says how long a used quest object stays gone), a whole
 ////   number of milliseconds above 0, since the spawn starts a timer of that many.
-//// - The shared pattern of the content tables (`genesis_prime/content`): every
+//// - The shared pattern of the content tables (`genesis_prime/root/content/content`): every
 ////   refusal is collected and named by its table, its row and its rule.
-//// - Sight is 1024 units (`genesis_prime/shared/sight.range`, unit.range).
+//// - Sight is 1024 units (`genesis_prime/shared/unit/sight.range`, unit.range).
 
 import content_support
 import database_support
-import genesis_prime/content/game_number as content_game_number
-import genesis_prime/content/refusal.{type Refusal, Refusal, RowName}
-import genesis_prime/world_map/game_number.{type Row, GameNumbers, Row}
+import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowName}
+import genesis_prime/data/world/game_number.{type Row, GameNumbers, Row}
+import genesis_prime/root/content/game_number as content_game_number
 import gleam/list
 import gleam/result
 import gleam/string

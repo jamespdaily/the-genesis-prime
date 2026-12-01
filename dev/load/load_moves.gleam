@@ -71,15 +71,7 @@
 
 import argv
 import genesis_prime
-import load/load_judged.{Judged}
-import load/load_move_delay
-import load/load_player
-import load/load_queue.{type Probe}
-import load/load_run
-import load/load_sample
-import load/load_sight
-import load/load_step
-import genesis_prime/step/runtime
+import genesis_prime/platform/step/runtime
 import gleam/dict
 import gleam/erlang/process
 import gleam/float
@@ -89,6 +81,14 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
+import load/load_judged.{Judged}
+import load/load_move_delay
+import load/load_player
+import load/load_queue.{type Probe}
+import load/load_run
+import load/load_sample
+import load/load_sight
+import load/load_step
 import pog
 
 /// How many players walk on the one map when the run is given no number.

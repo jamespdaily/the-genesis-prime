@@ -1,6 +1,6 @@
 //// The rest's side of the claim made again with the player in the world: the link tells
 //// the character `Pause` when Sessions ends and `Resume` when the claim is answered
-//// (`genesis_prime/game/connection/world`, `genesis_prime/game/connection/state`). A table
+//// (`genesis_prime/connection/world`, `genesis_prime/connection/state`). A table
 //// of `Session -> Handled` rows. Expected values come from these places: the four timers
 //// of the stay are the ones the guard test `the_save_timer_is_cancelled_while_the_connection_
 //// claims_again_and_started_on_the_claim_test` sees cancelled (2, 10, 11 and 13) and
@@ -8,22 +8,22 @@
 //// the shell takes no send or timer, so they wait in the mailbox for its answer (`ask_test`).
 
 import game_connection_support
-import genesis_prime/connection/exchange.{Asking, Continue, Done} as _
-import genesis_prime/game/character_select
-import genesis_prime/game/connection/state.{
+import genesis_prime/character/world_entry
+import genesis_prime/connection/state.{
   type Session, Entering, FromCharacterSelect, InWorld, NotPlaying, Session,
   Waiting,
 } as connection_state
-import genesis_prime/game/connection/world as connection_world
-import genesis_prime/game/link.{ClaimingSession, Playing, WaitingToClaim} as game_link
-import genesis_prime/game/world_entry
-import genesis_prime/hand_off.{type Holder}
+import genesis_prime/connection/world as connection_world
+import genesis_prime/link/character_select
+import genesis_prime/link/link.{ClaimingSession, Playing, WaitingToClaim} as game_link
 import genesis_prime/message/play_character.{PlayCharacter}
-import genesis_prime/shared/place_save
-import genesis_prime/step.{
+import genesis_prime/platform/hand_off.{type Holder}
+import genesis_prime/platform/socket/exchange.{Asking, Continue, Done} as _
+import genesis_prime/platform/step/step.{
   CancelTimer, ConnectionId, LogError, OwnEffect, StartTimer, TimerId,
 }
-import genesis_prime/store.{AccountId}
+import genesis_prime/platform/store/store.{AccountId}
+import genesis_prime/shared/player/place_save
 import genesis_prime/unit/exchange
 import gleam/list
 import gleam/option

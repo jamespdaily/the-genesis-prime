@@ -1,4 +1,4 @@
-//// A healer's Focus on the game connection (`genesis_prime/game/connection/resource`):
+//// A healer's Focus on the game connection (`genesis_prime/unit/life/resource`):
 //// held from entry, paid at each go of a Focus spell, recovered on the connection's own
 //// timer, kept current when worn items move its maximum, and stopped by death and leaving.
 //// Expected values come from these places:
@@ -17,8 +17,8 @@
 import character_tables
 import fixture_tables
 import game_connection_support
-import genesis_prime/game/connection as game_connection
-import genesis_prime/message/float32
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/float32
 import genesis_prime/message/item_place
 import genesis_prime/message/unit_float_stat_changed.{
   type UnitFloatStatChanged, UnitFloatStatChanged,
@@ -28,11 +28,11 @@ import genesis_prime/message/unit_property.{type UnitProperty}
 import genesis_prime/message/unit_stat.{UnitStat}
 import genesis_prime/message/unit_stat_float.{UnitStatFloat}
 import genesis_prime/message/unit_stat_value
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news
-import genesis_prime/step.{type ConnectionStep}
-import genesis_prime/store.{type HeldItem, Character, HeldItem}
+import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/platform/store/store.{type HeldItem, Character, HeldItem}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/table/id.{ClassId, Item2Id}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list

@@ -1,5 +1,5 @@
-//// The DisguiseOutfit rows of the plan (`genesis_prime/shared/spell_plan` `modifier_of`,
-//// `genesis_prime/shared/effect_kind`). What the plan refuses is tested on rows in memory
+//// The DisguiseOutfit rows of the plan (`genesis_prime/shared/spell/spell_plan` `modifier_of`,
+//// `genesis_prime/shared/spell/effect_kind`). What the plan refuses is tested on rows in memory
 //// and on a load of the three item tables alone, since each planted load of the spell
 //// tables puts 4 MiB of terms into the run; the Engineer's own tree is read from the
 //// client's tables. Expected values come from these places:
@@ -15,23 +15,23 @@
 
 import cast_support
 import client_tables
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/look.{Disguise}
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/item/look.{Disguise}
+import genesis_prime/shared/item/worn_visual.{WornVisual}
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{
   type PropertyModifier, Always, GatedOnCaster, LookChange, PropertyModifier,
 }
-import genesis_prime/shared/spend
-import genesis_prime/shared/worn_visual.{WornVisual}
+import genesis_prime/shared/spell/spend
 import genesis_prime/table/id.{
   ItemDisplayId, ItemSlotId, PrerequisiteId, Spell4BaseId, Spell4EffectsId,
 }
 import genesis_prime/table/item2_type
 import genesis_prime/table/item_display
 import genesis_prime/table/item_slot
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/spell4_effects.{type Spell4Effects, Spell4Effects}
 import gleam/list
 import gleam/option.{None}

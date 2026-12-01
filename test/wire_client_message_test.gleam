@@ -20,27 +20,24 @@
 ////   connection, and the session key folded from the 16 bytes of 0x058F re-keys
 ////   the game connection (vector.0x14003827c.session_fold).
 
-import genesis_prime/connection/cipher
-import genesis_prime/connection/encrypted_frame
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/link as game_link
-import genesis_prime/login/auth_connection
-import genesis_prime/login/guid
-import genesis_prime/login/sts_connection
-import genesis_prime/login/sts_message
-import genesis_prime/message/bit_stream
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/bit_stream
+import genesis_prime/link/link as game_link
 import genesis_prime/message/client_message
 import genesis_prime/message/movement_command
 import genesis_prime/message/movement_mode
 import genesis_prime/message/movement_state_flags
 import genesis_prime/message/ping.{Ping}
-import tools/recorded_message.{
-  type Received, Bare, CutShort, Decoded, FramesRead, Inside, NoDecoder,
-  NotDecoded, NotRead, PlatformLogin, RuleNotKnown, StsMessageRefused, Unread,
-  Wrapped,
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/login/sts_message
+import genesis_prime/platform/recording/wire_recording.{
+  type Recording, Accepted, Client, Read,
 }
-import genesis_prime/wire_recording.{type Recording, Accepted, Client, Read}
+import genesis_prime/platform/socket/cipher
+import genesis_prime/platform/socket/encrypted_frame
+import genesis_prime/platform/socket/frame.{Frame}
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -48,6 +45,11 @@ import gleam/option.{None, Some}
 import gleam/string
 import owned_test
 import recording_support
+import tools/recorded_message.{
+  type Received, Bare, CutShort, Decoded, FramesRead, Inside, NoDecoder,
+  NotDecoded, NotRead, PlatformLogin, RuleNotKnown, StsMessageRefused, Unread,
+  Wrapped,
+}
 import wire_replay_support as support
 
 /// A recording of the connection of `rule` whose reads are `reads`, written in
@@ -589,18 +591,20 @@ pub fn a_recording_of_a_rule_that_is_no_connection_but_took_socket_bytes_fails_t
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
   let #(name, recording) =
-    planted(folder:, rule: "genesis_prime/account_session", reads: [<<1>>])
+    planted(folder:, rule: "genesis_prime/platform/account_session", reads: [
+      <<1>>,
+    ])
   assert recorded_message.read(name, recording)
     == Error(NotRead(
       connection: name,
       line: 2,
-      problem: RuleNotKnown(rule: "genesis_prime/account_session"),
+      problem: RuleNotKnown(rule: "genesis_prime/platform/account_session"),
     ))
     as "a recording of another rule with socket bytes is reported, never passed unread"
   let #(quiet_name, quiet) =
     planted(
       folder: folder <> "/quiet",
-      rule: "genesis_prime/account_session",
+      rule: "genesis_prime/platform/account_session",
       reads: [],
     )
   assert recorded_message.read(quiet_name, quiet) == Ok(None)

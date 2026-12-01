@@ -1,4 +1,4 @@
-{"format":1,"rule":"genesis_prime/game/connection","client_build":16042,"tables_digest":"E5B143CAC3029DD1BFF3EDD7770834AFF0A731E3EC80345D8CA50D8E79D6229B","seed":"ea066baffb28e8dbcebce6f8cf27926ce76c3c2f8497c736b553128ad4ea30c6","accept_ordinal":26,"realm":null}
+{"format":1,"rule":"genesis_prime/connection/connection","client_build":16042,"tables_digest":"E5B143CAC3029DD1BFF3EDD7770834AFF0A731E3EC80345D8CA50D8E79D6229B","seed":"ea066baffb28e8dbcebce6f8cf27926ce76c3c2f8497c736b553128ad4ea30c6","accept_ordinal":26,"realm":null}
 {"sequence":28,"monotonic_ms":-576460723120,"filetime":134403267422423482,"in":"accepted"}
 {"sequence":29,"out":"3b000000dc03350000001a57c0cbff79ba9c87081649bf63806df50034ea5e4a2918faa351ca8e401d094f69fd8d7c62748aee1583679be91be068"}
 {"sequence":30,"monotonic_ms":-576460722983,"filetime":134403267423800332,"in":"read","bytes":"3b00000044023500000096526bf5ff791c8fe293f715aa33f687eeb9988118725ff2e11afda1c86c56ab55b551883a2b3f5bf4a02f11dda35031720c00000044020600000090771500000044020f000000fcf666acd82ecb776584e4"}

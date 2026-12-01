@@ -1,0 +1,1916 @@
+//// The store's workers: one process per ask, started under the store's
+//// factory supervisor, which runs one query on pog's pool, answers the asker
+//// and ends. pog's pool caps how many queries reach the database at once.
+////
+//// ```
+//// asker (a shell)                 store supervisor            worker
+////   ask(store, pool, request, reply)
+////     not running ─▶ Error(Nil): NotRunning
+////     start_child ─────────────▶ starts ─────────────────▶ runs the query
+////   ◀── Ok(ToWorker(pid)); monitors it
+////   ◀──────────────────────────────────────────────────── reply(answer), ends
+////   at the deadline, no answer: ends the worker (exit shutdown) ─▶ NoAnswerInTime
+////   the worker crashes ─▶ EndedBeforeAnswer
+//// ```
+////
+//// - **Workers are temporary.** The supervisor never restarts one; one the
+////   asker ends exits `shutdown`, and a stopping supervisor gives its workers
+////   its shutdown timeout: a waiting asker gets `EndedBeforeAnswer`.
+//// - **A worker's start does no work**: it spawns the worker and returns, so
+////   `start_child` waits only for the starts queued before it.
+//// - **The store not running or stopping.** `ask` catches only
+////   `start_child`'s noproc and shutdown exits, as `Error(Nil)`.
+//// - **Failures.** `attempt` maps pog's `ConnectionUnavailable`,
+////   `QueryTimeout` and a pool not running to `Unavailable`; a refused
+////   constraint is mapped by the name the schema gave it
+////   (`mapped_constraints`); any other error crashes the worker: `EndedBeforeAnswer`.
+//// - **A create is one transaction**: the account's row lock, the insert
+////   unless the account has its slots, then the starting items. The name's
+////   uniqueness is the `lower(name collate "und-x-icu")` index, its form the rule-0 check.
+//// - **A load is one transaction**: it names the account's and character's
+////   ids and raises `session_epoch` under the row lock, so the item and quest
+////   reads on the same connection see the row as taken.
+//// - **A save is one statement** (save_place.sql) naming the account,
+////   character, epoch and sequence, writing the health, experience, level
+////   and place with the quest log (character_quest) and the action sets
+////   (character_action_slot, character_ability_tier, character_action_amp).
+//// - **A delete and a rename are one statement each**, naming the account; a
+////   rename also clears the character's mark, with the create's index and check.
+//// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
+////   the `schema_migration` table: `Reached` (`NoRecord`, `Unreadable`) or `Unreached`.
+
+import genesis_prime/data/kind/currency_kind
+import genesis_prime/data/world/start_place.{type Place, Facing}
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/migration.{
+  type Recorded, Migration, NoRecord, Recorded, Unreadable,
+}
+import genesis_prime/platform/service/service.{type Sent, ToWorker}
+import genesis_prime/platform/store/sql
+import genesis_prime/platform/store/store.{
+  type AccountId, type ActiveQuest, type Answer, type Character,
+  type CharacterId, type CreateAnswer, type DeleteAnswer, type FindAccountAnswer,
+  type HeldItem, type ItemFill, type ItemWords, type ItemsAnswer,
+  type ItemsRequest, type ListedCharacter, type MoveAnswer, type MoveRequest,
+  type Naming, type NewCharacter, type NewItem, type QuestRow, type RenameAnswer,
+  type Request, type SelectAnswer, type SelectRequest, type UnsetItem,
+  type UsedSpawn, type WorldAnswer, type WorldRequest, AbilityTierRow, Account,
+  AccountFound, AccountId, ActionSetRefused, ActionSlotRow, ActiveQuest, AmpRow,
+  Bought, BuyFromVendor, Character, CharacterCreated, CharacterDeleted,
+  CharacterLoaded, CharacterRenamed, ChargesFilled, CreateCharacter,
+  CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
+  Deleted, ExperienceRefused, FillCharges, FindAccount, ForItems, ForLogin,
+  ForMove, ForSelect, ForWorld, HealthRefused, HeldCurrency, HeldItem, ItemMade,
+  ItemWords, Items, ItemsNotSaved, ItemsSaved, ListCharacters, Listed,
+  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
+  NameBreaksRule, NameStands, NameTaken, NeedsRename, NewNameBreaksRule,
+  NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotTheAccounts,
+  NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused, RenameCharacter,
+  Renamed, SavePlace, SaveRefused, Select, SellToVendor, SetCurrency, SpendItem,
+  SplitItem, TurnInQuest, TurnedIn, Unavailable, UnsetItem, UsedSpawn, World,
+}
+import genesis_prime/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
+import gleam/bool
+import gleam/erlang/process.{type Name}
+import gleam/json.{type Json}
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/otp/actor
+import gleam/otp/factory_supervisor
+import gleam/otp/supervision.{type ChildSpecification}
+import gleam/result
+import pog
+
+/// The unique index on the ICU-folded lower-cased name (migration 0005), which a
+/// create or a rename refused is a name another character holds.
+const character_name_unique = "character_name_unique"
+
+/// The table's check that a name is a full name by the client's text rule 0
+/// (migration 0014), which a create or a rename refused is a name that breaks it.
+const character_name_follows_rule_0 = "character_name_follows_rule_0"
+
+/// The table's check that a saved health is not below 0 (migration 0017).
+const character_health_is_not_negative = "character_health_is_not_negative"
+
+/// The table's check that a saved experience is not below 0 (migration 0022).
+const character_experience_is_not_negative =
+  "character_experience_is_not_negative"
+
+/// The checks of the character_quest table (migrations 0021, 0026, 0028 and 0052), one for each limit of
+/// the client's a quest row can break. A save one of them refuses answers
+/// `QuestLogRefused` with the check's own name. The table's primary key and its
+/// foreign key to the character are not among them: neither is a limit of the
+/// client's, and a refused one is a refused place.
+const quest_checks = [
+  "character_quest_id_fits_15_bits",
+  "character_quest_state_is_known",
+  "character_quest_completed_has_a_time",
+  "character_quest_active_has_its_entry",
+  "character_quest_done_mask_fits_six_objectives",
+  "character_quest_progress_fits_six_objectives",
+  "character_quest_progress_fits_32_bits",
+  "character_quest_timers_match_progress",
+  "character_quest_times_are_not_negative",
+  "character_quest_placeholder_is_not_negative",
+  "character_quest_kill_mask_fits_7_bits",
+  "character_quest_active_has_its_kill_mask",
+  "character_quest_kill_mask_has_six_slots",
+  "character_quest_used_match",
+  "character_quest_used_objective_in_six",
+  "character_quest_used_spawn_is_positive",
+  "character_quest_used_only_when_active",
+]
+
+/// The checks and the unique key of the character_action_slot table (migration 0049), the
+/// checks of the character_ability_tier table (migration 0050) and those of the
+/// character_action_amp table (migration 0051), one for each limit of the client's an action
+/// slot row, a tier row or an AMP row can break. A save one of them refuses
+/// answers `ActionSetRefused` with its own name. The tables' primary keys and their
+/// foreign keys to the character are not among them: none is a limit of the client's, and
+/// a refused one is a refused place.
+const action_set_checks = [
+  "character_action_slot_set_is_one_of_four",
+  "character_action_slot_slot_is_one_of_twelve",
+  "character_action_slot_ability_fits_the_message",
+  "character_action_slot_one_place_per_ability",
+  "character_ability_tier_set_is_one_of_four",
+  "character_ability_tier_ability_fits_the_message",
+  "character_ability_tier_is_above_the_first_and_fits_the_message",
+  "character_action_amp_set_is_one_of_four",
+  "character_action_amp_id_fits_the_message",
+]
+
+/// Every constraint or unique index the worker answers for by name. The schema
+/// holds each by this name, which a test reads from the catalogue.
+pub fn mapped_constraints() -> List(String) {
+  [
+    character_name_unique,
+    character_name_follows_rule_0,
+    character_health_is_not_negative,
+    character_experience_is_not_negative,
+    ..list.append(quest_checks, action_set_checks)
+  ]
+}
+
+/// What one worker is started with: a rule's ask and how to answer it, or the
+/// probe `main` makes to know the database answers.
+pub type Job {
+  Job(request: Request, reply: fn(Answer) -> Nil)
+  Probe(reply: fn(Probed) -> Nil)
+}
+
+/// What the probe's reads found. The probe is no rule's request, so it has no
+/// `Answer` of its own and no recorded rule can hold it.
+pub type Probed {
+  /// `select 1` returned its row, and the migrations the database recorded
+  /// were read after it.
+  Reached(recorded: Recorded)
+  /// The pool could not run it: no connection yet, a connection lost, a query
+  /// that timed out, or no pool running.
+  Unreached
+}
+
+/// The store's factory supervisor as a permanent child of the server's
+/// supervisor, registered as `name`, its workers running on `pool`.
+pub fn supervised(
+  name name: Name(factory_supervisor.Message(Job, Nil)),
+  pool pool: pog.Connection,
+) -> ChildSpecification(factory_supervisor.Supervisor(Job, Nil)) {
+  factory_supervisor.worker_child(fn(job: Job) { start_worker(job, pool) })
+  |> factory_supervisor.named(name)
+  |> factory_supervisor.restart_strategy(supervision.Temporary)
+  // A temporary worker is never restarted, so this limit is never reached.
+  |> factory_supervisor.restart_tolerance(intensity: 1, period: 5)
+  // A worker traps no exits, so it ends the moment it is told to.
+  |> factory_supervisor.timeout(ms: 1000)
+  |> factory_supervisor.supervised
+  |> supervision.restart(supervision.Permanent)
+}
+
+/// Starts a worker for one ask, for an asker's directory: `Error(Nil)` when
+/// the store's supervisor is not running or will not start the worker, else
+/// `ToWorker` with the worker the asker monitors and ends at its deadline.
+pub fn ask(
+  store store: Name(factory_supervisor.Message(Job, Nil)),
+  request request: Request,
+  reply reply: fn(Answer) -> Nil,
+) -> Result(Sent, Nil) {
+  service.start_child(supervisor: store, argument: Job(request:, reply:))
+  |> service.sent_to_worker
+}
+
+/// Starts a worker for the probe, for the readiness ask
+/// (genesis_prime/platform/readiness): `Error(Nil)` when the store's supervisor is not
+/// running or will not start the worker, else `ToWorker` with the worker the
+/// asker monitors and ends at its deadline. The worker runs `select 1` on the
+/// pool, then reads the recorded migrations, and answers `Reached` or
+/// `Unreached`; any other database error is a bug and ends the worker, as it
+/// does for a request.
+pub fn probe(
+  store store: Name(factory_supervisor.Message(Job, Nil)),
+  reply reply: fn(Probed) -> Nil,
+) -> Result(Sent, Nil) {
+  service.start_child(supervisor: store, argument: Probe(reply:))
+  |> service.sent_to_worker
+}
+
+/// Runs the probe on a pool that no store serves, as the content load's wait for
+/// the database does before the tree exists: a process of its own, not linked to
+/// the asker, runs the same two queries and answers `Reached` or `Unreached`;
+/// the asker monitors it and ends it at its deadline (`ToWorker`).
+pub fn probe_pool(
+  pool pool: pog.Connection,
+  reply reply: fn(Probed) -> Nil,
+) -> Result(Sent, Nil) {
+  Ok(ToWorker(pid: process.spawn_unlinked(fn() { reply(probed(pool)) })))
+}
+
+/// Spawns the worker and returns at once, so the supervisor's start call
+/// waits for no work; the worker runs its query after.
+fn start_worker(job: Job, pool: pog.Connection) -> actor.StartResult(Nil) {
+  let pid = process.spawn(fn() { run(job, pool) })
+  Ok(actor.Started(pid:, data: Nil))
+}
+
+/// Runs the job on the pool, answers the asker and ends.
+fn run(job: Job, pool: pog.Connection) -> Nil {
+  case job {
+    Job(request:, reply:) -> reply(run_request(request, pool))
+    Probe(reply:) -> reply(probed(pool))
+  }
+}
+
+/// Runs the probe's two queries, so the pool being away is `Unreached`:
+/// `select 1`, through the same `query` the requests use, then the read of the
+/// recorded migrations.
+fn probed(pool: pog.Connection) -> Probed {
+  case query(fn() { sql.select_one(pool) }) {
+    Ok(_) ->
+      case recorded(pool) {
+        Ok(recorded) -> Reached(recorded:)
+        Error(Nil) -> Unreached
+      }
+    Error(Nil) -> Unreached
+  }
+}
+
+/// What the database recorded of the migrations it ran: its rows, `NoRecord`
+/// when it has no `schema_migration` table (Postgres's `undefined_table`,
+/// 42P01), or `Unreadable` with the error of any other failure of the read,
+/// since the database answered and what it holds cannot be told. `Error(Nil)`
+/// when the database is away.
+fn recorded(pool: pog.Connection) -> Result(Recorded, Nil) {
+  case attempt(fn() { sql.list_migrations(pool) }) {
+    Ok(rows) ->
+      Ok(
+        Recorded(
+          list.map(rows, fn(row) {
+            Migration(name: row.name, sha256: row.sha256)
+          }),
+        ),
+      )
+    Error(Unreachable) -> Error(Nil)
+    Error(Unexpected(error: pog.PostgresqlError(code: "42P01", ..))) ->
+      Ok(NoRecord)
+    Error(Unexpected(error:)) | Error(Refused(error:, ..)) ->
+      Ok(Unreadable(reason: describe_query_error(error)))
+  }
+}
+
+/// The error as a sentence for the log: what Postgres or pog said.
+pub fn describe_query_error(error: pog.QueryError) -> String {
+  case error {
+    pog.PostgresqlError(code:, name:, message:) ->
+      name <> " (" <> code <> "): " <> message
+    pog.ConstraintViolated(message:, ..) -> message
+    pog.UnexpectedArgumentCount(..)
+    | pog.UnexpectedArgumentType(..)
+    | pog.UnexpectedResultType(..) -> "the query and the table do not match"
+    pog.ConnectionUnavailable -> "no connection to the database"
+    pog.QueryTimeout -> "the query timed out"
+  }
+}
+
+/// Runs the ask's query on the pool. `Error(Nil)` is the database being away,
+/// the failure every request shares, which the asker is told as `Unavailable`.
+fn run_request(request: Request, pool: pog.Connection) -> Answer {
+  let answer = case request {
+    Login(request: FindAccount(login_name:)) ->
+      find_account(pool, login_name)
+      |> result.map(ForLogin)
+    Select(request:) ->
+      select(pool, request)
+      |> result.map(ForSelect)
+    World(request:) ->
+      world(pool, request)
+      |> result.map(ForWorld)
+    Move(request:) ->
+      move(pool, request)
+      |> result.map(ForMove)
+    Items(request:) ->
+      items(pool, request)
+      |> result.map(ForItems)
+  }
+  result.unwrap(answer, Unavailable)
+}
+
+/// Runs one of the player's items' requests: each is one transaction, the
+/// character's row lock (lock_character_for_save.sql) and then one statement
+/// that names the account, the character, the epoch and each item as the request
+/// holds it (move_character_items.sql, split_character_item.sql,
+/// merge_character_items.sql, delete_character_item.sql, buy_from_vendor.sql,
+/// set_currency.sql). A
+/// move answers `ItemsSaved` when it moved as many items as the request has moves,
+/// a split `ItemMade` with the new stack's guid, a merge and a delete `ItemsSaved`,
+/// a purchase `Bought` with the amount of its currency left and the stacks it made, a
+/// sale `Sold` with the amount of its currency held after it, a turn-in `TurnedIn` with the
+/// credits held after it and the stacks it made, a currency set `CurrencySet` with the
+/// amount held after it;
+/// each answers `ItemsNotSaved` when it changed nothing and `SaveRefused` when a
+/// check or the unique key of the character_item table refused a place;
+/// `Error(Nil)` when the database is away.
+fn items(
+  pool: pog.Connection,
+  request: ItemsRequest,
+) -> Result(ItemsAnswer, Nil) {
+  case request {
+    MoveItems(account_id:, character_id:, session_epoch:, moves:) ->
+      move_items(pool:, account_id:, character_id:, session_epoch:, moves:)
+    SplitItem(account_id:, character_id:, session_epoch:, source:, count:, to:) ->
+      split_item(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        source:,
+        count:,
+        to:,
+      )
+    MergeItems(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      source:,
+      target:,
+      count:,
+    ) ->
+      merge_items(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        source:,
+        target:,
+        count:,
+      )
+    DeleteItem(account_id:, character_id:, session_epoch:, item:) ->
+      delete_item(pool:, account_id:, character_id:, session_epoch:, item:)
+    SpendItem(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      item:,
+      stack_count:,
+      charges:,
+    ) ->
+      spend_item(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        item:,
+        stack_count:,
+        charges:,
+      )
+    BuyFromVendor(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      currency_type_id:,
+      held:,
+      cost:,
+      grow:,
+      make:,
+      item2_id:,
+    ) ->
+      buy_from_vendor(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        currency_type_id:,
+        held:,
+        cost:,
+        grow:,
+        make:,
+        item2_id:,
+      )
+    SellToVendor(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      currency_type_id:,
+      held:,
+      after:,
+      sold:,
+    ) ->
+      sell_to_vendor(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        currency_type_id:,
+        held:,
+        after:,
+        sold:,
+      )
+    SetCurrency(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      currency_type_id:,
+      held:,
+      after:,
+    ) ->
+      set_currency(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        currency_type_id:,
+        held:,
+        after:,
+      )
+    TurnInQuest(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      save_sequence:,
+      place:,
+      health:,
+      experience:,
+      level:,
+      quests:,
+      action_sets:,
+      credits_held:,
+      credits_after:,
+      placed:,
+    ) ->
+      turn_in_quest(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        save_sequence:,
+        place:,
+        health:,
+        experience:,
+        level:,
+        quests:,
+        action_sets:,
+        credits_held:,
+        credits_after:,
+        placed:,
+      )
+  }
+}
+
+/// A quest turned in: save_place.sql and then turn_in_rewards.sql in the one transaction
+/// of the character's row lock, answered with `TurnedIn`, the credits held after and the
+/// stacks made in the order of the request, when both changed their rows; `ItemsNotSaved`
+/// when either changed nothing, which rolls the other back; `SaveRefused` when a check or
+/// the unique key of a table refused a row, which rolls the transaction back too.
+fn turn_in_quest(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  save_sequence save_sequence: Int,
+  place place: Place,
+  health health: Option(Int),
+  experience experience: Int,
+  level level: Int,
+  quests quests: List(store.QuestRow),
+  action_sets action_sets: store.ActionSets,
+  credits_held credits_held: Int,
+  credits_after credits_after: Int,
+  placed placed: List(store.Placed),
+) -> Result(ItemsAnswer, Nil) {
+  let save =
+    SavePlace(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      save_sequence:,
+      place:,
+      health:,
+      experience:,
+      level:,
+      quests:,
+      action_sets:,
+    )
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let grown =
+    list.flat_map(placed, fn(one) {
+      list.map(one.grow, fn(growth) { #(one.item2_id, growth) })
+    })
+  let made =
+    list.flat_map(placed, fn(one) {
+      list.map(one.make, fn(stack) { #(one.item2_id, stack) })
+    })
+  let item2_number = fn(item2_id: Item2Id) {
+    let Item2Id(number) = item2_id
+    number
+  }
+  let transaction = fn() {
+    pog.transaction(pool, fn(connection) {
+      use _ <- result.try(
+        sql.lock_character_for_save(connection, character_id, account_id)
+        |> result.map_error(Failed),
+      )
+      use saved <- result.try(
+        save_place(connection, save) |> result.map_error(Failed),
+      )
+      use <- bool.guard(saved.rows == [], Error(Unchanged))
+      let made_words = word_lists(list.map(made, fn(one) { { one.1 }.words }))
+      use rewarded <- result.try(
+        sql.turn_in_rewards(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          currency_kind.credits_type,
+          credits_held,
+          credits_after,
+          list.map(grown, fn(one) { { one.1 }.item_guid }),
+          list.map(grown, fn(one) { item2_number(one.0) }),
+          list.map(grown, fn(one) { { one.1 }.held_count }),
+          list.map(grown, fn(one) { { one.1 }.new_count }),
+          list.map(made, fn(one) { item2_number(one.0) }),
+          list.map(made, fn(one) { { one.1 }.location }),
+          list.map(made, fn(one) { { one.1 }.bag_index }),
+          list.map(made, fn(one) { { one.1 }.stack_count }),
+          made_words.random_stats,
+          made_words.charges,
+          made_words.item_flags,
+          made_words.expires_at_unix_ms,
+        )
+        |> result.map_error(Failed),
+      )
+      case rewarded.rows {
+        [] -> Error(Unchanged)
+        _ -> Ok(rewarded)
+      }
+    })
+  }
+  attempt(fn() {
+    case transaction() {
+      Ok(returned) -> Ok(returned)
+      Error(pog.TransactionQueryError(error))
+      | Error(pog.TransactionRolledBack(Failed(error))) -> Error(error)
+      Error(pog.TransactionRolledBack(Unchanged)) ->
+        Ok(pog.Returned(count: 0, rows: []))
+    }
+  })
+  |> items_answer(saved: fn(rows) {
+    let assert [first, ..] = rows as "the statement returns a row or none"
+    TurnedIn(
+      credits: first.amount,
+      made: list.filter_map(rows, fn(row) {
+        case
+          row.item_guid,
+          row.item2_id,
+          row.location,
+          row.bag_index,
+          row.stack_count,
+          row.random_stats,
+          row.charges,
+          row.item_flags
+        {
+          Some(item_guid),
+            Some(item2_id),
+            Some(location),
+            Some(bag_index),
+            Some(stack_count),
+            Some(random_stats),
+            Some(charges),
+            Some(item_flags)
+          ->
+            Ok(HeldItem(
+              item_guid:,
+              item2_id: Item2Id(item2_id),
+              location:,
+              bag_index:,
+              stack_count:,
+              words: ItemWords(
+                random_stats:,
+                charges:,
+                item_flags:,
+                expires_at_unix_ms: row.expires_at_unix_ms,
+              ),
+            ))
+          _, _, _, _, _, _, _, _ -> Error(Nil)
+        }
+      }),
+    )
+  })
+}
+
+/// Why a turn-in's transaction rolled back: the database failed a statement, or a
+/// statement changed nothing.
+type TurnInFailure {
+  Failed(pog.QueryError)
+  Unchanged
+}
+
+/// A sale: sell_to_vendor.sql, answered with `Sold` and the amount held of the currency
+/// after, when it set that currency to `after`, deleted each stack sold whole and lowered
+/// each stack sold in part.
+fn sell_to_vendor(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  after after: Int,
+  sold sold: List(store.SoldStack),
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.sell_to_vendor(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      currency_type_id,
+      held,
+      after,
+      list.map(sold, fn(stack) { stack.item_guid }),
+      list.map(sold, fn(stack) { stack.location }),
+      list.map(sold, fn(stack) { stack.held_count }),
+      list.map(sold, fn(stack) { stack.sold_count }),
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    let assert [first, ..] = rows as "the statement returns a row or none"
+    store.Sold(
+      amount: first.amount,
+      words: list.map(rows, fn(row) {
+        store.SoldWord(
+          item_guid: row.item_guid,
+          words: ItemWords(
+            random_stats: row.random_stats,
+            charges: row.charges,
+            item_flags: row.item_flags,
+            expires_at_unix_ms: minus_one_as_never(row.expires_at_unix_ms),
+          ),
+        )
+      }),
+    )
+  })
+}
+
+/// A currency set: set_currency.sql, answered with `CurrencySet` and the amount held of
+/// the currency after, when it set the currency to `after` for the held total.
+fn set_currency(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  after after: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.set_currency(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      currency_type_id,
+      held,
+      after,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    let assert [first, ..] = rows as "the statement returns a row or none"
+    CurrencySet(amount: first.amount)
+  })
+}
+
+/// A split: split_character_item.sql, answered with `ItemMade` and the new
+/// stack's guid; a taken place that broke the table's unique key is
+/// `SaveRefused`.
+fn split_item(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  source source: store.HeldItem,
+  count count: Int,
+  to to: store.ItemPlace,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.split_character_item(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      source.item_guid,
+      source.location,
+      source.bag_index,
+      source.stack_count,
+      count,
+      to.location,
+      to.bag_index,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [row] -> ItemMade(item_guid: row.item_guid)
+      _ -> panic as "the statement makes one stack or none"
+    }
+  })
+}
+
+/// A merge: merge_character_items.sql, answered with `ItemsSaved` when it
+/// changed both stacks.
+fn merge_items(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  source source: store.HeldItem,
+  target target: store.HeldItem,
+  count count: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.merge_character_items(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      source.item_guid,
+      source.location,
+      source.bag_index,
+      source.stack_count,
+      target.item_guid,
+      target.location,
+      target.bag_index,
+      target.stack_count,
+      count,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [_, _] -> ItemsSaved
+      _ -> panic as "the statement changes both stacks or none"
+    }
+  })
+}
+
+/// A purchase: buy_from_vendor.sql, answered with `Bought`, the amount left of the
+/// currency and the stacks it made in the order the database made them, when it took the
+/// cost.
+fn buy_from_vendor(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  cost cost: Int,
+  grow grow: List(store.StackGrowth),
+  make make: List(store.NewStack),
+  item2_id item2_id: Item2Id,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let Item2Id(item2) = item2_id
+  let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.buy_from_vendor(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      currency_type_id,
+      held,
+      cost,
+      item2,
+      list.map(grow, fn(growth) { growth.item_guid }),
+      list.map(grow, fn(growth) { growth.held_count }),
+      list.map(grow, fn(growth) { growth.new_count }),
+      list.map(make, fn(stack) { stack.location }),
+      list.map(make, fn(stack) { stack.bag_index }),
+      list.map(make, fn(stack) { stack.stack_count }),
+      made_words.random_stats,
+      made_words.charges,
+      made_words.item_flags,
+      made_words.expires_at_unix_ms,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    let assert [first, ..] = rows as "the statement returns a row or none"
+    Bought(
+      amount: first.amount,
+      made: list.filter_map(rows, fn(row) {
+        case
+          row.item_guid,
+          row.location,
+          row.bag_index,
+          row.stack_count,
+          row.random_stats,
+          row.charges,
+          row.item_flags
+        {
+          Some(item_guid),
+            Some(location),
+            Some(bag_index),
+            Some(stack_count),
+            Some(random_stats),
+            Some(charges),
+            Some(item_flags)
+          ->
+            Ok(HeldItem(
+              item_guid:,
+              item2_id:,
+              location:,
+              bag_index:,
+              stack_count:,
+              words: ItemWords(
+                random_stats:,
+                charges:,
+                item_flags:,
+                expires_at_unix_ms: row.expires_at_unix_ms,
+              ),
+            ))
+          _, _, _, _, _, _, _ -> Error(Nil)
+        }
+      }),
+    )
+  })
+}
+
+/// A delete: delete_character_item.sql, answered with `ItemsSaved` when it
+/// deleted the stack.
+fn delete_item(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  item item: store.HeldItem,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.delete_character_item(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      item.item_guid,
+      item.location,
+      item.bag_index,
+      item.stack_count,
+      item.words.charges,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [_] -> ItemsSaved
+      _ -> panic as "the statement deletes one stack or none"
+    }
+  })
+}
+
+/// A spend: spend_character_item.sql, answered with `ItemsSaved` when it lowered the
+/// row.
+fn spend_item(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  item item: store.HeldItem,
+  stack_count stack_count: Int,
+  charges charges: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.spend_character_item(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      item.item_guid,
+      item.location,
+      item.bag_index,
+      item.stack_count,
+      stack_count,
+      charges,
+      item.words.charges,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [_] -> ItemsSaved
+      _ -> panic as "the statement lowers one row or none"
+    }
+  })
+}
+
+/// A move or swap: move_character_items.sql, answered with `ItemsSaved` when it
+/// moved as many items as the request has moves.
+fn move_items(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  moves moves: List(store.ItemMove),
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.move_character_items(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      list.map(moves, fn(move) { move.item_guid }),
+      list.map(moves, fn(move) { move.from.location }),
+      list.map(moves, fn(move) { move.from.bag_index }),
+      list.map(moves, fn(move) { move.to.location }),
+      list.map(moves, fn(move) { move.to.bag_index }),
+      list.map(moves, fn(move) { move.flags_set }),
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case list.length(rows) == list.length(moves) {
+      True -> ItemsSaved
+      False -> panic as "the statement moves every item of the request or none"
+    }
+  })
+}
+
+/// The answer to an items request from what its statement gave: `ItemsNotSaved`
+/// for no row, `saved` of the rows otherwise, `SaveRefused` for a check or the
+/// unique key of the character_item table, and `Error(Nil)` for the database
+/// being away.
+fn items_answer(
+  attempted: Result(List(row), Failure),
+  saved saved: fn(List(row)) -> ItemsAnswer,
+) -> Result(ItemsAnswer, Nil) {
+  case attempted {
+    Ok([]) -> Ok(ItemsNotSaved)
+    Ok(rows) -> Ok(saved(rows))
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) -> Ok(SaveRefused(constraint:))
+    Error(Unexpected(error:)) -> exit_with(error)
+  }
+}
+
+/// Runs one statement in a transaction that first takes the character's row lock
+/// (lock_character_for_save.sql), so two statements on a character never
+/// overlap, and gives the statement's rows or why it gave none.
+fn locked(
+  pool pool: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  statement statement: fn(pog.Connection) ->
+    Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  attempt(fn() {
+    in_transaction(pool, fn(connection) {
+      use _ <- result.try(sql.lock_character_for_save(
+        connection,
+        character_id,
+        account_id,
+      ))
+      statement(connection)
+    })
+  })
+}
+
+/// Runs one of character select's requests.
+fn select(
+  pool: pog.Connection,
+  request: SelectRequest,
+) -> Result(SelectAnswer, Nil) {
+  case request {
+    ListCharacters(account_id:) ->
+      list_characters(pool, account_id)
+      |> result.map(Listed)
+    CreateCharacter(account_id:, character:, character_slots:) ->
+      create_character(pool:, account_id:, character:, character_slots:)
+      |> result.map(Created)
+    DeleteCharacter(account_id:, character_id:) ->
+      delete_character(pool:, account_id:, character_id:)
+      |> result.map(Deleted)
+    RenameCharacter(account_id:, character_id:, name:) ->
+      rename_character(pool:, account_id:, character_id:, name:)
+      |> result.map(Renamed)
+  }
+}
+
+/// The account with the login name, if there is one; `Error(Nil)` when the
+/// database is away.
+fn find_account(
+  pool: pog.Connection,
+  login_name: String,
+) -> Result(FindAccountAnswer, Nil) {
+  use rows <- result.map(query(fn() { sql.find_account(pool, login_name) }))
+  case rows {
+    [] -> NoSuchAccount
+    [row] -> {
+      let assert Ok(game_account_id) = guid.from_text(row.game_account_id)
+        as "the database holds game account ids that are GUIDs"
+      AccountFound(Account(
+        account_id: AccountId(row.account_id),
+        login_name: row.login_name,
+        srp_salt: row.srp_salt,
+        srp_verifier: row.srp_verifier,
+        game_account_id:,
+      ))
+    }
+    _ ->
+      panic as "a login name is unique, so the query returns at most one account"
+  }
+}
+
+/// Runs one of world entry's requests.
+fn world(
+  pool: pog.Connection,
+  request: WorldRequest,
+) -> Result(WorldAnswer, Nil) {
+  case request {
+    LoadCharacter(account_id:, character_id:, now_unix_ms:) ->
+      load_character(pool:, account_id:, character_id:, now_unix_ms:)
+    FillCharges(account_id:, character_id:, session_epoch:, fills:) ->
+      fill_charges(pool:, account_id:, character_id:, session_epoch:, fills:)
+  }
+}
+
+/// Stores the charges of the items that hold none: fill_character_item_charges.sql under the
+/// character's row lock, answered `ChargesFilled(ItemsSaved)` when it set as many rows as the
+/// request has fills and `ChargesFilled(ItemsNotSaved)` when it set none (a stale epoch, a row
+/// that is not the character's or no longer unset: a replay).
+fn fill_charges(
+  pool pool: pog.Connection,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  fills fills: List(ItemFill),
+) -> Result(WorldAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.fill_character_item_charges(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      list.map(fills, fn(fill) { fill.item_guid }),
+      list.map(fills, fn(fill) { fill.charges }),
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case list.length(rows) == list.length(fills) {
+      True -> ItemsSaved
+      False -> panic as "the statement fills every item of the request or none"
+    }
+  })
+  |> result.map(ChargesFilled)
+}
+
+/// Runs one of the player's movement's requests: a save is one transaction, the
+/// character's row lock (lock_character_for_save.sql) and then one statement that
+/// names the account, the character, the epoch and the save's sequence
+/// (save_place.sql), so two saves of a character never overlap and the later one
+/// reads the quest rows the earlier one committed, answering `PlaceSaved` when it changed a row and
+/// `NothingSaved` when it matched none, `HealthRefused` when the table's
+/// `character_health_is_not_negative` refused the health, `ExperienceRefused` when
+/// `character_experience_is_not_negative` refused the experience, `QuestLogRefused`
+/// when a check of the character_quest table refused a quest row, `ActionSetRefused` when a
+/// check or the unique key of the character_action_slot table refused a slot and `PlaceRefused` when
+/// another check of the table refused the place; `Error(Nil)` when the database
+/// is away.
+fn move(pool: pog.Connection, request: MoveRequest) -> Result(MoveAnswer, Nil) {
+  let SavePlace(account_id: AccountId(account_id), character_id:, ..) = request
+  let character_id = store.character_id_number(character_id)
+  case
+    locked(pool:, account_id:, character_id:, statement: save_place(_, request))
+  {
+    Ok([_]) -> Ok(PlaceSaved)
+    Ok([]) -> Ok(NothingSaved)
+    Ok(_) -> panic as "a character id is unique, so a save changes at most one"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..))
+      if constraint == character_health_is_not_negative
+    -> Ok(HealthRefused)
+    Error(Refused(constraint:, ..))
+      if constraint == character_experience_is_not_negative
+    -> Ok(ExperienceRefused)
+    Error(Refused(constraint:, ..)) ->
+      case
+        list.contains(quest_checks, constraint),
+        list.contains(action_set_checks, constraint)
+      {
+        True, _ -> Ok(QuestLogRefused(constraint:))
+        _, True -> Ok(ActionSetRefused(constraint:))
+        False, False -> Ok(PlaceRefused(constraint:))
+      }
+    Error(Unexpected(error:)) -> exit_with(error)
+  }
+}
+
+/// save_place.sql for the save on the connection of a transaction that holds the
+/// character's row lock.
+fn save_place(
+  connection: pog.Connection,
+  request: MoveRequest,
+) -> Result(pog.Returned(sql.SavePlaceRow), pog.QueryError) {
+  let SavePlace(
+    account_id: AccountId(account_id),
+    character_id:,
+    session_epoch:,
+    save_sequence:,
+    place:,
+    health:,
+    experience:,
+    level:,
+    quests:,
+    action_sets:,
+  ) = request
+  let character_id = store.character_id_number(character_id)
+  let facing = start_place.facing(place)
+  // squirrel cannot type a parameter that may be NULL (save_place.sql): the
+  // health goes as a number and whether to keep it.
+  let #(health, keeps_health) = case health {
+    Some(health) -> #(health, True)
+    None -> #(0, False)
+  }
+  sql.save_place(
+    connection,
+    character_id,
+    account_id,
+    store.session_epoch_number(session_epoch),
+    start_place.world_id(place),
+    start_place.world_zone_id(place),
+    start_place.x(place),
+    start_place.y(place),
+    start_place.z(place),
+    facing.yaw,
+    facing.pitch,
+    facing.roll,
+    save_sequence,
+    health,
+    keeps_health,
+    experience,
+    level,
+    quests_json(quests),
+    rows_json(rows: action_sets.slots, fields: fn(slot) {
+      [
+        #("action_set", json.int(slot.action_set)),
+        #("slot", json.int(slot.slot)),
+        #("spell4_base_id", json.nullable(slot.spell4_base_id, json.int)),
+      ]
+    }),
+    rows_json(rows: action_sets.tiers, fields: fn(tier) {
+      [
+        #("action_set", json.int(tier.action_set)),
+        #("spell4_base_id", json.int(tier.spell4_base_id)),
+        #("tier", json.int(tier.tier)),
+      ]
+    }),
+    rows_json(rows: action_sets.amps, fields: fn(amp) {
+      [
+        #("action_set", json.int(amp.action_set)),
+        #("eldan_augmentation_id", json.int(amp.eldan_augmentation_id)),
+      ]
+    }),
+  )
+}
+
+/// The account's characters in creation order; an account with none, or no
+/// such account, has an empty list. `Error(Nil)` when the database is away.
+fn list_characters(
+  pool: pog.Connection,
+  account_id: AccountId,
+) -> Result(List(ListedCharacter), Nil) {
+  let AccountId(account_id) = account_id
+  query(fn() { sql.list_characters(pool, account_id) })
+  |> result.map(
+    list.map(_, fn(row) {
+      ListedCharacter(
+        character: character(row),
+        worn: list.map(row.worn_item2_ids, Item2Id),
+      )
+    }),
+  )
+}
+
+/// The rows of one kind (items, quests, currencies, action slots) of the character a
+/// load found: `read` runs only when the load found exactly one character, and no
+/// character gives no rows. A failed read is passed on, so the transaction ends.
+fn of_the_loaded(
+  characters characters: List(a),
+  read read: fn() -> Result(pog.Returned(b), pog.QueryError),
+) -> Result(pog.Returned(b), pog.QueryError) {
+  case characters {
+    [_] -> read()
+    _ -> Ok(pog.Returned(count: 0, rows: []))
+  }
+}
+
+/// The account's character with the id, taken in one transaction: one statement
+/// names the account too, so another account's character is never taken, and
+/// raises the session epoch, which locks the character's row; the read of the
+/// character's items then runs on the same connection before the commit, so a
+/// delete of the character waits for the lock and an answer never holds a
+/// character without the items it had. `NotTheAccounts` when the account has no
+/// such character, and `Error(Nil)` when the database is away. Between the raise and the read
+/// of the items it deletes the items that ran out at `now_unix_ms` or earlier
+/// (delete_expired_character_items.sql).
+fn load_character(
+  pool pool: pog.Connection,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  now_unix_ms now_unix_ms: Int,
+) -> Result(WorldAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let transaction = fn() {
+    in_transaction(pool, fn(connection) {
+      use loaded <- result.try(sql.load_character(
+        connection,
+        character_id,
+        account_id,
+      ))
+      use item_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          use _ <- result.try(sql.delete_expired_character_items(
+            connection,
+            character_id,
+            now_unix_ms,
+          ))
+          sql.load_character_items(connection, character_id)
+        }),
+      )
+      use quest_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_quest_log(connection, character_id)
+        }),
+      )
+      use currency_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_currencies(connection, character_id)
+        }),
+      )
+      use action_slot_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_action_slots(connection, character_id)
+        }),
+      )
+      use ability_tier_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_ability_tiers(connection, character_id)
+        }),
+      )
+      use action_amp_rows <- result.map(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_action_amps(connection, character_id)
+        }),
+      )
+      pog.Returned(
+        ..loaded,
+        rows: list.map(loaded.rows, fn(row) {
+          LoadedRow(
+            row:,
+            items: item_rows.rows,
+            quests: quest_rows.rows,
+            currencies: currency_rows.rows,
+            action_slots: action_slot_rows.rows,
+            ability_tiers: ability_tier_rows.rows,
+            action_amps: action_amp_rows.rows,
+          )
+        }),
+      )
+    })
+  }
+  use rows <- result.map(query(transaction))
+  case rows {
+    [
+      LoadedRow(
+        row:,
+        items: item_rows,
+        quests: quest_rows,
+        currencies: currency_rows,
+        action_slots: action_slot_rows,
+        ability_tiers: ability_tier_rows,
+        action_amps: action_amp_rows,
+      ),
+    ] -> {
+      let assert Ok(epoch) = store.session_epoch(row.session_epoch)
+        as "a load raises the epoch by one, so it is 1 or more"
+      let held = held_items(item_rows)
+      CharacterLoaded(
+        character: Character(
+          character_id: store.character_id(row.character_id),
+          name: row.name,
+          gender: row.gender,
+          race_id: RaceId(row.race_id),
+          class_id: ClassId(row.class_id),
+          faction_id: row.faction_id,
+          level: row.level,
+          path: row.path,
+          place: saved_place(
+            world_id: row.world_id,
+            world_zone_id: row.world_zone_id,
+            position_x: row.position_x,
+            position_y: row.position_y,
+            position_z: row.position_z,
+            rotation_yaw: row.rotation_yaw,
+            rotation_pitch: row.rotation_pitch,
+            rotation_roll: row.rotation_roll,
+          ),
+          look: store.look(labels: row.look_labels, values: row.look_values),
+          bones: row.bones,
+          naming: naming(row.needs_rename),
+        ),
+        session_epoch: epoch,
+        saved_health: row.health,
+        saved_experience: row.experience,
+        items: held.0,
+        unset: held.1,
+        quests: quest_rows_of(quest_rows),
+        currencies: list.map(currency_rows, fn(row) {
+          HeldCurrency(
+            currency_type_id: row.currency_type_id,
+            amount: row.amount,
+          )
+        }),
+        action_sets: action_sets_of(
+          slots: action_slot_rows,
+          tiers: ability_tier_rows,
+          amps: action_amp_rows,
+        ),
+      )
+    }
+    [] -> NotTheAccounts
+    _ -> panic as "a character id is unique, so a read returns at most one"
+  }
+}
+
+/// The one row a load's transaction gives: the character whose epoch the
+/// update raised, with its items, quest log, currencies, action slots, ability tiers and AMPs.
+type LoadRow {
+  LoadedRow(
+    row: sql.LoadCharacterRow,
+    items: List(sql.LoadCharacterItemsRow),
+    quests: List(sql.LoadQuestLogRow),
+    currencies: List(sql.LoadCharacterCurrenciesRow),
+    action_slots: List(sql.LoadCharacterActionSlotsRow),
+    ability_tiers: List(sql.LoadCharacterAbilityTiersRow),
+    action_amps: List(sql.LoadCharacterActionAmpsRow),
+  )
+}
+
+/// The action sets a load's rows hold, in the order the queries gave them (set, then slot;
+/// set, then Spell4Base; set, then EldanAugmentation).
+fn action_sets_of(
+  slots slots: List(sql.LoadCharacterActionSlotsRow),
+  tiers tiers: List(sql.LoadCharacterAbilityTiersRow),
+  amps amps: List(sql.LoadCharacterActionAmpsRow),
+) -> store.ActionSets {
+  store.ActionSets(
+    slots: list.map(slots, fn(row) {
+      ActionSlotRow(
+        action_set: row.action_set,
+        slot: row.slot,
+        spell4_base_id: row.spell4_base_id,
+      )
+    }),
+    tiers: list.map(tiers, fn(row) {
+      AbilityTierRow(
+        action_set: row.action_set,
+        spell4_base_id: row.spell4_base_id,
+        tier: row.tier,
+      )
+    }),
+    amps: list.map(amps, fn(row) {
+      AmpRow(
+        action_set: row.action_set,
+        eldan_augmentation_id: row.eldan_augmentation_id,
+      )
+    }),
+  )
+}
+
+/// The rows of one table as the JSON array save_place.sql unpacks: one object for each row,
+/// whose keys are the table's columns, which `fields` gives (a null for an empty slot).
+fn rows_json(
+  rows rows: List(row),
+  fields fields: fn(row) -> List(#(String, Json)),
+) -> Json {
+  json.array(from: rows, of: fn(row) { json.object(fields(row)) })
+}
+
+/// The rows of a character's quest log as the rows the store hands the quest log's
+/// decode, in the order the query gave them (quest id). A row's completed time is
+/// read only for state 3, and its active columns only for states 1 and 2, where
+/// the table's checks hold them all (`character_quest_completed_has_a_time`,
+/// `character_quest_active_has_its_entry`). The objects counted are the two arrays that
+/// `character_quest_used_match` holds to one length, read together.
+fn quest_rows_of(rows: List(sql.LoadQuestLogRow)) -> List(QuestRow) {
+  list.map(rows, fn(row) {
+    let completed_at = case row.state {
+      3 -> Some(row.completed_at)
+      _ -> None
+    }
+    let active = case
+      row.placeholder_objective_id,
+      row.tracked,
+      row.done_mask,
+      row.progress,
+      row.quest_ms_left,
+      row.objective_ms_left,
+      row.kill_mask
+    {
+      Some(placeholder_objective_id),
+        Some(tracked),
+        Some(done_mask),
+        Some(progress),
+        Some(quest_ms_left),
+        Some(objective_ms_left),
+        Some(kill_mask)
+      ->
+        Some(ActiveQuest(
+          placeholder_objective_id:,
+          tracked:,
+          done_mask:,
+          progress:,
+          quest_ms_left:,
+          objective_ms_left:,
+          kill_mask:,
+          used: list.map(
+            list.zip(row.used_objective, row.used_spawn),
+            fn(entry) { UsedSpawn(objective_index: entry.0, spawn_id: entry.1) },
+          ),
+        ))
+      None, None, None, None, None, None, None -> None
+      _, _, _, _, _, _, _ ->
+        panic as "character_quest_active_has_its_entry holds all the active columns or none"
+    }
+    let assert Ok(quest) =
+      store.quest_row(
+        quest_id: row.quest_id,
+        state: row.state,
+        completed_at:,
+        active:,
+      )
+      as "character_quest_state_is_known, character_quest_completed_has_a_time and character_quest_active_has_its_entry hold the state and its columns together"
+    quest
+  })
+}
+
+/// The quest log's rows as the JSON array save_place.sql unpacks, one object for
+/// each row whose keys are the character_quest columns, a completed time in whole
+/// Unix seconds and the active columns null for a row without an active entry.
+fn quests_json(quests: List(QuestRow)) -> Json {
+  json.array(from: quests, of: fn(quest) {
+    let #(state, completed_at, active_entry) = store.quest_columns(quest)
+    json.object([
+      #("quest_id", json.int(quest.quest_id)),
+      #("state", json.int(state)),
+      #("completed_at", json.nullable(completed_at, json.int)),
+      #(
+        "placeholder_objective_id",
+        json.nullable(active_entry, fn(active) {
+          json.int(active.placeholder_objective_id)
+        }),
+      ),
+      #(
+        "tracked",
+        json.nullable(active_entry, fn(active) { json.bool(active.tracked) }),
+      ),
+      #(
+        "done_mask",
+        json.nullable(active_entry, fn(active) { json.int(active.done_mask) }),
+      ),
+      #(
+        "progress",
+        json.nullable(active_entry, fn(active) {
+          json.array(active.progress, json.int)
+        }),
+      ),
+      #(
+        "quest_ms_left",
+        json.nullable(active_entry, fn(active) {
+          json.int(active.quest_ms_left)
+        }),
+      ),
+      #(
+        "objective_ms_left",
+        json.nullable(active_entry, fn(active) {
+          json.array(active.objective_ms_left, json.int)
+        }),
+      ),
+      #(
+        "kill_mask",
+        json.nullable(active_entry, fn(active) {
+          json.array(active.kill_mask, json.int)
+        }),
+      ),
+      #(
+        "used_objective",
+        json.array(used_of(active: active_entry), fn(used) {
+          json.int(used.objective_index)
+        }),
+      ),
+      #(
+        "used_spawn",
+        json.array(used_of(active: active_entry), fn(used) {
+          json.int(used.spawn_id)
+        }),
+      ),
+    ])
+  })
+}
+
+/// The objects a row's quest has counted: none for a row without an active entry, whose
+/// two arrays are empty, never null (`character_quest_used_only_when_active`).
+fn used_of(active active: Option(ActiveQuest)) -> List(UsedSpawn) {
+  case active {
+    Some(active) -> active.used
+    None -> []
+  }
+}
+
+/// The rows of a character's items as the items they hold, in the order the query gave
+/// them, and apart from those the rows that hold no charges (`UnsetItem`). A moment is read
+/// as the row holds it: a timed row saved before the column has none and never runs out.
+fn held_items(
+  rows: List(sql.LoadCharacterItemsRow),
+) -> #(List(HeldItem), List(UnsetItem)) {
+  list.fold_right(rows, #([], []), fn(kept, row) {
+    let #(set, unset) = kept
+    case row.charges {
+      Some(charges) -> #(
+        [
+          HeldItem(
+            item_guid: row.item_guid,
+            item2_id: Item2Id(row.item2_id),
+            location: row.location,
+            bag_index: row.bag_index,
+            stack_count: row.stack_count,
+            words: ItemWords(
+              random_stats: row.random_stats,
+              charges:,
+              item_flags: row.item_flags,
+              expires_at_unix_ms: row.expires_at_unix_ms,
+            ),
+          ),
+          ..set
+        ],
+        unset,
+      )
+      None -> #(set, [
+        UnsetItem(
+          item_guid: row.item_guid,
+          item2_id: Item2Id(row.item2_id),
+          location: row.location,
+          bag_index: row.bag_index,
+          stack_count: row.stack_count,
+          random_stats: row.random_stats,
+          item_flags: row.item_flags,
+          expires_at_unix_ms: row.expires_at_unix_ms,
+        ),
+        ..unset
+      ])
+    }
+  })
+}
+
+/// Stores the new character's items on the transaction's connection.
+fn store_items(
+  connection connection: pog.Connection,
+  character_id character_id: Int,
+  items items: List(NewItem),
+) -> Result(Nil, pog.QueryError) {
+  sql.create_character_items(
+    connection,
+    character_id,
+    list.map(items, fn(item) { item.item2_id.value }),
+    list.map(items, fn(item) { item.location }),
+    list.map(items, fn(item) { item.bag_index }),
+    list.map(items, fn(item) { item.stack_count }),
+    list.map(items, fn(item) { item.charges }),
+  )
+  |> result.replace(Nil)
+}
+
+/// The words of the stacks a statement makes, as one list for each word in the stacks' order,
+/// which its parallel `unnest` lists take. A moment that never comes is -1 (a list cannot
+/// hold a missing value); the statement stores it as NULL, and `minus_one_as_never` reads it
+/// back.
+fn word_lists(words: List(ItemWords)) -> WordLists {
+  WordLists(
+    random_stats: list.map(words, fn(word) { word.random_stats }),
+    charges: list.map(words, fn(word) { word.charges }),
+    item_flags: list.map(words, fn(word) { word.item_flags }),
+    expires_at_unix_ms: list.map(words, fn(word) {
+      option.unwrap(word.expires_at_unix_ms, -1)
+    }),
+  )
+}
+
+/// One list for each of the four words of the stacks a statement makes.
+type WordLists {
+  WordLists(
+    random_stats: List(Int),
+    charges: List(Int),
+    item_flags: List(Int),
+    expires_at_unix_ms: List(Int),
+  )
+}
+
+/// The moment a statement returned for an item (-1 when it never comes) as the item's own.
+fn minus_one_as_never(expires_at_unix_ms: Int) -> Option(Int) {
+  case expires_at_unix_ms {
+    -1 -> None
+    moment -> Some(moment)
+  }
+}
+
+/// One row as the character it holds.
+fn character(row: sql.ListCharactersRow) -> Character {
+  Character(
+    character_id: store.character_id(row.character_id),
+    name: row.name,
+    gender: row.gender,
+    race_id: RaceId(row.race_id),
+    class_id: ClassId(row.class_id),
+    faction_id: row.faction_id,
+    level: row.level,
+    path: row.path,
+    place: saved_place(
+      world_id: row.world_id,
+      world_zone_id: row.world_zone_id,
+      position_x: row.position_x,
+      position_y: row.position_y,
+      position_z: row.position_z,
+      rotation_yaw: row.rotation_yaw,
+      rotation_pitch: row.rotation_pitch,
+      rotation_roll: row.rotation_roll,
+    ),
+    look: store.look(labels: row.look_labels, values: row.look_values),
+    bones: row.bones,
+    naming: naming(row.needs_rename),
+  )
+}
+
+/// The place a row saves: `None` for world 0, which is no World row, so its
+/// zone, position and facing mean nothing (opcode.0xad).
+fn saved_place(
+  world_id world_id: Int,
+  world_zone_id world_zone_id: Int,
+  position_x position_x: Float,
+  position_y position_y: Float,
+  position_z position_z: Float,
+  rotation_yaw rotation_yaw: Float,
+  rotation_pitch rotation_pitch: Float,
+  rotation_roll rotation_roll: Float,
+) -> Option(Place) {
+  start_place.place(
+    world_id:,
+    world_zone_id:,
+    x: position_x,
+    y: position_y,
+    z: position_z,
+    facing: Facing(
+      yaw: rotation_yaw,
+      pitch: rotation_pitch,
+      roll: rotation_roll,
+    ),
+  )
+  |> option.from_result
+}
+
+/// Whether the row's rename mark is set.
+fn naming(needs_rename: Bool) -> Naming {
+  use <- bool.guard(needs_rename, NeedsRename)
+  NameStands
+}
+
+/// Makes the character in one transaction: the account's row lock, which finds
+/// no row for an account that does not exist, then the insert, which makes no row
+/// once the account has its slots. The name's unique index refusing the row is
+/// `NameTaken`, and its rule-0 check refusing it is `NameBreaksRule`.
+fn create_character(
+  pool pool: pog.Connection,
+  account_id account_id: AccountId,
+  character character: NewCharacter,
+  character_slots character_slots: Int,
+) -> Result(CreateAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let transaction = fn() {
+    in_transaction(pool, fn(connection) {
+      use locked <- result.try(sql.lock_account(connection, account_id))
+      use <- bool.guard(
+        locked.rows == [],
+        Ok(pog.Returned(count: 1, rows: [NoAccountRow])),
+      )
+      use made <- result.try(sql.create_character(
+        connection,
+        account_id,
+        character.name,
+        character.gender,
+        character.race_id.value,
+        character.class_id.value,
+        character.faction_id,
+        character.path,
+        list.map(character.look, fn(entry) { entry.label.value }),
+        list.map(character.look, fn(entry) { entry.value }),
+        character.bones,
+        character_slots,
+        start_place.world_id(character.place),
+        start_place.world_zone_id(character.place),
+        start_place.x(character.place),
+        start_place.y(character.place),
+        start_place.z(character.place),
+        character.level,
+        start_place.facing(character.place).yaw,
+        start_place.facing(character.place).pitch,
+        start_place.facing(character.place).roll,
+        character.experience,
+        character.starting_credits,
+      ))
+      use Nil <- result.map(case made.rows {
+        [row] ->
+          store_items(
+            connection:,
+            character_id: row.character_id,
+            items: character.starting_items,
+          )
+        _ -> Ok(Nil)
+      })
+      pog.Returned(
+        ..made,
+        rows: list.map(made.rows, fn(row) { MadeRow(row.character_id) }),
+      )
+    })
+  }
+  case attempt(transaction) {
+    Ok([MadeRow(character_id:)]) ->
+      Ok(CharacterCreated(store.character_id(character_id)))
+    Ok([NoAccountRow]) -> Ok(CreateForNoSuchAccount)
+    Ok([]) -> Ok(NoFreeSlot)
+    Ok(_) -> panic as "one insert of one row makes at most one character"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) if constraint == character_name_unique ->
+      Ok(NameTaken)
+    Error(Refused(constraint:, ..))
+      if constraint == character_name_follows_rule_0
+    -> Ok(NameBreaksRule)
+    Error(Refused(error:, ..)) | Error(Unexpected(error:)) -> exit_with(error)
+  }
+}
+
+/// Runs the work on one connection of the pool in a transaction: it commits when
+/// the work gives rows and rolls back when it gives an error, which is the
+/// error given.
+fn in_transaction(
+  pool: pog.Connection,
+  work: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
+) -> Result(pog.Returned(row), pog.QueryError) {
+  pog.transaction(pool, work)
+  |> result.map_error(fn(error) {
+    case error {
+      pog.TransactionQueryError(error) | pog.TransactionRolledBack(error) ->
+        error
+    }
+  })
+}
+
+/// The one row a create's transaction gives: the character it made, or the
+/// account's lock finding no account.
+type CreateRow {
+  MadeRow(character_id: Int)
+  NoAccountRow
+}
+
+/// Deletes the account's character with the id in one statement, which names
+/// the account too; `Error(Nil)` when the database is away.
+fn delete_character(
+  pool pool: pog.Connection,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+) -> Result(DeleteAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  use rows <- result.map(
+    query(fn() { sql.delete_character(pool, character_id, account_id) }),
+  )
+  case rows {
+    [_] -> CharacterDeleted
+    [] -> NoSuchCharacter
+    _ -> panic as "a character id is unique, so a delete removes at most one"
+  }
+}
+
+/// Gives the account's marked character the name and clears the mark in one
+/// update. The name's unique index refusing the row is `NewNameTaken` and its
+/// rule-0 check refusing it is `NewNameBreaksRule`; `Error(Nil)` when the
+/// database is away.
+fn rename_character(
+  pool pool: pog.Connection,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  name name: String,
+) -> Result(RenameAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  case
+    attempt(fn() { sql.rename_character(pool, character_id, account_id, name) })
+  {
+    Ok([row]) -> Ok(CharacterRenamed(name: row.name))
+    Ok([]) -> Ok(store.NotRenamable)
+    Ok(_) -> panic as "a character id is unique, so a rename changes at most one"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) if constraint == character_name_unique ->
+      Ok(NewNameTaken)
+    Error(Refused(constraint:, ..))
+      if constraint == character_name_follows_rule_0
+    -> Ok(NewNameBreaksRule)
+    Error(Refused(error:, ..)) | Error(Unexpected(error:)) -> exit_with(error)
+  }
+}
+
+/// Why a unit of work on the pool gave no rows.
+type Failure {
+  /// The pool is not running, no connection can be had or the query timed out.
+  Unreachable
+  /// The database refused a change for a constraint, whose name and error are
+  /// here.
+  Refused(constraint: String, error: pog.QueryError)
+  /// The database failed the query in a way no request expects, with its error:
+  /// a bug in the query or the schema, which `query` ends the worker for. Only
+  /// the probe's read of `schema_migration` reads it, to tell a database
+  /// without the table, or one it cannot read, from a database that is away.
+  Unexpected(error: pog.QueryError)
+}
+
+/// Runs one read on the pool and gives its rows, or `Error(Nil)` for the
+/// failures that answer `Unavailable`. Any other error is a bug in the query
+/// or the schema, and ends the worker.
+fn query(
+  run: fn() -> Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Nil) {
+  case attempt(run) {
+    Ok(rows) -> Ok(rows)
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(error:, ..)) | Error(Unexpected(error:)) -> exit_with(error)
+  }
+}
+
+/// Runs one unit of work on the pool and gives its rows, or why it gave none:
+/// the pool not running, as when it restarts, a connection that cannot be had
+/// and a query that timed out are `Unreachable`, a constraint the database
+/// refused is `Refused`, and any other error is `Unexpected`, which every
+/// caller but the probe's read of the record ends the worker with.
+fn attempt(
+  run: fn() -> Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  case unless_pool_not_running(run) {
+    Error(Nil) -> Error(Unreachable)
+    Ok(Error(pog.ConnectionUnavailable)) | Ok(Error(pog.QueryTimeout)) ->
+      Error(Unreachable)
+    Ok(Ok(pog.Returned(rows:, ..))) -> Ok(rows)
+    Ok(Error(pog.ConstraintViolated(constraint:, ..) as error)) ->
+      Error(Refused(constraint:, error:))
+    Ok(Error(pog.PostgresqlError(..) as error))
+    | Ok(Error(pog.UnexpectedArgumentCount(..) as error))
+    | Ok(Error(pog.UnexpectedArgumentType(..) as error))
+    | Ok(Error(pog.UnexpectedResultType(..) as error)) ->
+      Error(Unexpected(error:))
+  }
+}
+
+@external(erlang, "genesis_prime_store_worker_ffi", "unless_pool_not_running")
+fn unless_pool_not_running(run: fn() -> a) -> Result(a, Nil)
+
+/// Ends the worker with the error as its exit reason. A query failing in the
+/// database or in decoding its rows is a bug in the query or the schema, and
+/// the asker gets `EndedBeforeAnswer`.
+@external(erlang, "erlang", "exit")
+fn exit_with(reason: pog.QueryError) -> a

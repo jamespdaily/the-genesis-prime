@@ -1,4 +1,4 @@
-//// The client's 0x015C and 0x00DE on the game connection (`genesis_prime/game/connection`): the
+//// The client's 0x015C and 0x00DE on the game connection (`genesis_prime/connection/connection`): the
 //// payment of the dash and what the player's client is told, what is dropped, what ends
 //// the connection, and the refill's timer. The rule's decisions are `dash_test`'s and
 //// `class_resource_test`'s; this tests the connection's own job, one case per path.
@@ -16,13 +16,15 @@
 
 import connection_rule_support as support
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange.{AskStore} as _
-import genesis_prime/game/connection as game_connection
-import genesis_prime/message/float32
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/float32
 import genesis_prime/message/unit_float_stat_changed.{UnitFloatStatChanged}
-import genesis_prime/shared/class_resource
-import genesis_prime/step.{type ConnectionStep, OwnEvent, TimerFired}
-import genesis_prime/store.{Move, SavePlace}
+import genesis_prime/platform/socket/exchange.{AskStore} as _
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, OwnEvent, TimerFired,
+}
+import genesis_prime/platform/store/store.{Move, SavePlace}
+import genesis_prime/shared/spell/class_resource
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import owned_test

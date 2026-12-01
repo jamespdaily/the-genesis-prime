@@ -10,8 +10,8 @@
 //// listed in `schema.toml` with the client's evidence, and the fact file's
 //// `opcode.0x90b` names the message.
 
-import genesis_prime/gap
-import genesis_prime/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/gap
+import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/message/vendor_item.{type VendorItem}
 import genesis_prime/message/vendor_tab.{type VendorTab}
 import gleam/result

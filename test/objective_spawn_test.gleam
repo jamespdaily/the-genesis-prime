@@ -1,5 +1,5 @@
 //// The creatures the content load places for the kill objectives whose creature
-//// has no stored spawn (`genesis_prime/world_map/objective_spawn`). Expected
+//// has no stored spawn (`genesis_prime/map/objective_spawn`). Expected
 //// values come from these places.
 //// - `WorldLocation2.npe_battle_markers`: the training simulation's markers, read
 ////   with `gleam run -m tools/table_rows -- WorldLocation2 51744 51740
@@ -43,28 +43,27 @@ import content_support
 import database_support
 import envoy
 import fixture_tables
-import genesis_prime/content/refusal
-import genesis_prime/game/click_objective
-import genesis_prime/game/kill_objective
-import genesis_prime/game/place_objective
-import genesis_prime/game/target_group
-import tools/import_world_data
-import genesis_prime/shared/activate
-import genesis_prime/shared/creature_faction
-import genesis_prime/shared/creature_unit_type
-import genesis_prime/shared/quest_row
-import genesis_prime/shared/spawn.{type Row}
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/place_objective
+import genesis_prime/data/content/refusal
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/checklist_index.{Candidate}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/target_group
+import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/map/objective_spawn.{type Placed}
+import genesis_prime/platform/address/spawn_source
+import genesis_prime/root/table_loader/server_table
+import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/creature/spawn.{type Row}
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/activate
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Creature2Id, QuestObjectiveId}
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store
 import genesis_prime/table/quest_objective
 import genesis_prime/table/world_location2
-import genesis_prime/terrain.{type Ground}
-import genesis_prime/world_map/checklist_index.{Candidate}
-import genesis_prime/world_map/objective_spawn.{type Placed}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/spawn_source
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -80,6 +79,7 @@ import qcheck
 import rating_support
 import spawn_support
 import terrain_support
+import tools/import_world_data
 import unitest
 
 const world = 3460
@@ -93,7 +93,7 @@ const turret = 74_862
 const filler = 4064
 
 /// The id of the first spawn the server places for a quest: a placed spawn's id is this
-/// plus the rank of its kind, marker, creature and nth (genesis_prime/world_map/objective_spawn).
+/// plus the rank of its kind, marker, creature and nth (genesis_prime/map/objective_spawn).
 const first_placed_id = 1_000_000_000
 
 /// The largest id `spawn.id` and a used spawn hold: both are 32-bit integers (migrations

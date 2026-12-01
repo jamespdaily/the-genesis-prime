@@ -1,6 +1,6 @@
 //// Rows of the decisions that tests of the combined connection rule in `experience_test`,
 //// `interaction_test` and the item tests made, each at the rule that decides it: the
-//// experience of a credit (`genesis_prime/game/experience`). Expected values come from these
+//// experience of a credit (`genesis_prime/character/experience`). Expected values come from these
 //// places.
 //// - `opcode.0x1ac` and `opcode.0x1ac.fields`: the gain is the amount the client adds to its
 ////   experience, the kind is 2 for a kill (`CombatFloater.CodeEnumExpReason`, KillCreature) and
@@ -23,20 +23,19 @@ import character_support
 import character_tables
 import facts_support
 import fixture_tables
-import genesis_prime/character/message as character_message
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/character.{type State, State}
-import genesis_prime/game/character_ask
-import genesis_prime/game/character_rule.{
+import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Draw, ToLink, ToUnit,
 }
-import genesis_prime/game/experience.{
+import genesis_prime/character/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
-import genesis_prime/game/intent
-import genesis_prime/game/intent/character as intent_character
-import genesis_prime/game/quest_log
-import genesis_prime/game/shown
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/quest_log
+import genesis_prime/connection/intent
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/message as link_message
 import genesis_prime/message/buyback_list.{BuybackList}
 import genesis_prime/message/buyback_removed
@@ -57,22 +56,23 @@ import genesis_prime/message/vendor_items.{VendorItems}
 import genesis_prime/message/vendor_price_slot.{VendorPriceSlot}
 import genesis_prime/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/message/vendor_sale.{VendorSale}
-import genesis_prime/shared/copy
-import genesis_prime/shared/creature_combat.{Hostile}
-import genesis_prime/shared/deadline_timer
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/place_save
-import genesis_prime/shared/unit_facts
-import genesis_prime/step.{LogError, LogWarning}
-import genesis_prime/store.{
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{LogError, LogWarning}
+import genesis_prime/platform/store/store.{
   type HeldItem, type QuestRow, ForItems, HeldItem, NewStack, TurnInQuest,
   TurnedIn,
 }
+import genesis_prime/shared/combat/kill_credit.{Credit}
+import genesis_prime/shared/creature/creature_combat.{Hostile}
+import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/player/place_save
+import genesis_prime/shared/unit/copy
+import genesis_prime/shared/unit/unit_facts
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/table/item2
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/unit/message as unit_message
-import genesis_prime/world_map/unit_address
+import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/int
 import gleam/list

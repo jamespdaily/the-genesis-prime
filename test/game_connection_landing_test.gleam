@@ -1,5 +1,5 @@
 //// What the game connection does with a heal another player's connection tells it
-//// (`genesis_prime/game/connection/landing`), as the connection's rule takes it with no
+//// (`genesis_prime/unit/life/landing`), as the connection's rule takes it with no
 //// socket. Expected values come from these places.
 //// - A level 1 Engineer has 736 health and 450 shield; the Beast's 12 Physical strike
 ////   leaves 448 and 735 (`game_connection_held_map_test`, `game_connection_fight_test`).
@@ -16,19 +16,19 @@
 
 import connection_rule_support as rule_support
 import game_connection_support as support
-import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/map/message as map_message
 import genesis_prime/message/player_health.{type PlayerHealth, PlayerHealth}
 import genesis_prime/message/unit_stat_change
 import genesis_prime/message/unit_stat_changed.{type UnitStatChanged}
 import genesis_prime/message/unit_stat_shield.{UnitStatShield}
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/heal_parts.{Split}
-import genesis_prime/shared/strike_tell.{
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/shared/combat/heal_parts.{Split}
+import genesis_prime/shared/combat/strike_tell.{
   HealLanded, HealsLanded, Key, PlayerAnswered,
 }
-import genesis_prime/shared/unit_news
-import genesis_prime/step.{type ConnectionStep}
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list

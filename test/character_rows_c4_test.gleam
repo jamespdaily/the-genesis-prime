@@ -38,25 +38,22 @@ import character_tables
 import facts_support
 import fixture_tables
 import game_connection_support
-import genesis_prime/character/message as character_message
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/character.{type State}
-import genesis_prime/game/character_ask
-import genesis_prime/game/character_rule.{
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/character.{type State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
   type Out, type Rules, StartsQuestResetTimer, ToLink, ToUnit,
 }
-import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/copy as connection_copy
-import genesis_prime/game/connection/prerequisite_player
-import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
-import genesis_prime/game/intent/character as intent_character
-import genesis_prime/game/limited_action_set
-import genesis_prime/game/objective
-import genesis_prime/game/quest_log
-import genesis_prime/game/start_place
-import genesis_prime/game/world_entry
+import genesis_prime/character/experience.{
+  Credited, GainSent, LevelRose, Progress,
+}
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_log
+import genesis_prime/character/world_entry
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/message/item_place.{ItemPlace}
@@ -70,26 +67,31 @@ import genesis_prime/message/quest_periodic_reset.{
 import genesis_prime/message/quest_state
 import genesis_prime/message/unit_properties_changed
 import genesis_prime/message/unit_property.{type UnitProperty}
-import genesis_prime/shared/after_save
-import genesis_prime/shared/copy.{LevelChanged, LevelKind}
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{LogWarning, Now}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/deadline_timer
-import genesis_prime/shared/faction_level
-import genesis_prime/shared/kill_credit.{Credit}
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/unit_facts
-import genesis_prime/shared/unit_news
-import genesis_prime/shared/unit_report
-import genesis_prime/step.{LogWarning, Now}
-import genesis_prime/store
+import genesis_prime/shared/player/after_save
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/copy.{LevelChanged, LevelKind}
+import genesis_prime/shared/unit/faction_level
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_facts
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_report
 import genesis_prime/table/id.{Creature2Id, Faction2Id, Item2Id, Spell4BaseId}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/player/copy as connection_copy
+import genesis_prime/unit/player/prerequisite_player
 import genesis_prime/unit/rules as unit_rules
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/unit_address
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set

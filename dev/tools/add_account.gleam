@@ -1,6 +1,6 @@
 //// Adds an account a client can log in with: the login name in lower case, as
 //// the client sends it, a fresh 32-byte salt, the SRP verifier of the name
-//// and password (genesis_prime/login/srp), and a fresh game account GUID. The
+//// and password (genesis_prime/platform/login/srp), and a fresh game account GUID. The
 //// password is never kept.
 ////
 //// `gleam run -m tools/add_account -- <login name> <password>`
@@ -11,15 +11,15 @@
 //// (`account_login_name_is_unique`, `account_login_name_is_not_empty`).
 
 import argv
-import tools/add_account/sql
-import tools/dev_database
-import genesis_prime/login/guid
-import genesis_prime/login/srp
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/login/srp
 import gleam/crypto
 import gleam/int
 import gleam/result
 import gleam/string
 import pog
+import tools/add_account/sql
+import tools/dev_database
 
 /// Why the account was not added.
 type Failure {

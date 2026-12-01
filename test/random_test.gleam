@@ -1,12 +1,12 @@
 //// The random values a rule draws, all from one connection's seed
-//// (`genesis_prime/random`). Expected values come from the module's own
+//// (`genesis_prime/platform/random`). Expected values come from the module's own
 //// definition: block n is HMAC-SHA256(key: seed, data: n as a 64-bit
 //// big-endian counter), each draw takes whole 32-byte blocks and drops the
 //// bytes it does not use (RFC 2104 for HMAC; `gleam/crypto` computes it in
 //// `connection_rule_support.block`).
 
 import connection_rule_support as support
-import genesis_prime/random
+import genesis_prime/platform/random
 import gleam/bit_array
 import owned_test
 

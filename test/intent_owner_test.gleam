@@ -1,5 +1,5 @@
 //// The one list that gives each message of the client its owner
-//// (`genesis_prime/game/intent/reader`). Expected values come from these
+//// (`genesis_prime/link/intent/reader`). Expected values come from these
 //// places.
 //// - The messages are `client_message_test`'s samples: one of each kind the
 ////   schema says the client sends, so a message the client gains is a sample
@@ -14,12 +14,12 @@
 ////   the unit's and the character's alike).
 
 import client_message_test
-import genesis_prime/connection/frame
-import genesis_prime/game/intent
-import genesis_prime/game/intent/reader.{
+import genesis_prime/connection/intent
+import genesis_prime/link/intent/reader.{
   Character, Link, NotDecoded, NotTheOwners, Unit, Wire,
 }
 import genesis_prime/message/client_message
+import genesis_prime/platform/socket/frame
 import gleam/list
 import owned_test
 

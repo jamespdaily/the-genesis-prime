@@ -1,4 +1,4 @@
-//// The auth login's rule (`genesis_prime/login/auth_connection`), run as the
+//// The auth login's rule (`genesis_prime/platform/login/auth_connection`), run as the
 //// pure function it is: inputs in, new state and effects out, with the
 //// client's login request built by `scripted_client`. Expected values come
 //// from these places.
@@ -19,38 +19,38 @@
 ////   big-endian); the session key is the first 16 bytes of block 0.
 //// - The rule's doc comment, as approved on the login card.
 
-import connection_rule_support as support
 import bots/frame_reader
 import bots/game_client
-import genesis_prime/connection/cipher
-import genesis_prime/connection/exchange.{AskHandOff, FromHandOff} as _
-import genesis_prime/connection/frame.{type Frame, Frame}
-import tools/coverage/sent_message
-import genesis_prime/hand_off.{
-  AlreadyHeld, GameToken, Holder, Kept, NoHolder, Put, SessionKey, Take, Taken,
-}
-import genesis_prime/login/auth_connection.{Settings}
-import genesis_prime/login/guid
-import genesis_prime/message/bit_stream.{Endpoint}
+import bots/login_client
+import bots/scripted_client.{StsLogin}
+import connection_rule_support as support
+import genesis_prime/data/message/bit_stream.{Endpoint}
 import genesis_prime/message/game_server_handoff.{GameServerHandoff}
 import genesis_prime/message/login_accepted.{LoginAccepted}
 import genesis_prime/message/login_refused
 import genesis_prime/message/login_request.{LoginRequest}
 import genesis_prime/message/server_hello.{ServerHello}
-import genesis_prime/step.{
+import genesis_prime/platform/hand_off.{
+  AlreadyHeld, GameToken, Holder, Kept, NoHolder, Put, SessionKey, Take, Taken,
+}
+import genesis_prime/platform/login/auth_connection.{Settings}
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/socket/cipher
+import genesis_prime/platform/socket/exchange.{AskHandOff, FromHandOff} as _
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{
   type ConnectionEvent, type ConnectionStep, type Event, type Outcome,
   ConnectionId, EndedBeforeAnswer, LogError, LogWarning, NoAnswerInTime,
   NotRunning, StoppedWaiting,
 }
-import genesis_prime/store.{AccountId}
+import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/unit/exchange.{type Answer, type Request}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import bots/login_client
 import login_settings_support
 import owned_test
-import bots/scripted_client.{StsLogin}
+import tools/coverage/sent_message
 import unitest
 
 fn settings(planted planted: Option(Frame)) -> auth_connection.Settings {

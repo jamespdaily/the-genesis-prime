@@ -22,9 +22,9 @@
 //// `start` starts counting the lines logged at warning level or
 //// above; every sample after it carries the count.
 
-import genesis_prime/server.{type Settings}
-import genesis_prime/step/runtime
-import genesis_prime/store/worker
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/worker
+import genesis_prime/root/server.{type Settings}
 import gleam/erlang/process.{type Name, type Pid}
 import gleam/int
 import gleam/list

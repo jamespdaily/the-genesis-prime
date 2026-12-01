@@ -1,13 +1,13 @@
 //// The result a press is refused with for the cooldowns it meets
-//// (`genesis_prime/game/cast/cost.cooldown_refusal`). Expected values come from
+//// (`genesis_prime/unit/cast/cost.cooldown_refusal`). Expected values come from
 //// `0x1403b14c0`, the client's press check: it records the kinds that run in the order
 //// global (14), own (15), group (16) and returns the last it recorded once the longest
 //// time left is past the queue window of 500 ms (`cast_state.queue_window_ms`); the time
 //// left of each kind decides only whether the press is refused, never which result.
 
-import genesis_prime/game/cast/cost.{CooldownsLeft}
-import genesis_prime/game/cast/state as cast_state
 import genesis_prime/message/cast_result
+import genesis_prime/unit/cast/cost.{CooldownsLeft}
+import genesis_prime/unit/cast/state as cast_state
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

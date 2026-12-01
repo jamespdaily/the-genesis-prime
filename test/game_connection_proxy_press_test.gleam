@@ -16,9 +16,9 @@
 
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/table/loader/store
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/table/loader/store
 import gleam/list
 import gleam/option.{None}
 import owned_test

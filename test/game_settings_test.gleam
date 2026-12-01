@@ -1,4 +1,4 @@
-//// The game's settings (`genesis_prime/game_settings`), read from variables a
+//// The game's settings (`genesis_prime/platform/game_settings`), read from variables a
 //// test supplies as a list. Expected values come from these places.
 //// - The camp countdown's default, 10,000 ms: the server's choice, with no retail
 ////   record and none in the client (opcode.0x92.countdown_source).
@@ -13,7 +13,9 @@
 //// - The module's doc comment: a variable that is set replaces its default, a
 ////   refused value names the variable, the value and the range.
 
-import genesis_prime/game_settings.{GameSettings, NotAWholeNumber, OutOfRange}
+import genesis_prime/platform/game_settings.{
+  GameSettings, NotAWholeNumber, OutOfRange,
+}
 import gleam/list
 import owned_test
 

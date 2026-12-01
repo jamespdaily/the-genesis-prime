@@ -1,4 +1,4 @@
-//// The development commands on the game connection (`genesis_prime/game/connection/dev_command`),
+//// The development commands on the game connection (`genesis_prime/connection/dev_command`),
 //// run as the pure rule it is: a line said on Say in, the frames and effects out. Expected
 //// values come from these places.
 //// - `opcode.0x1ac`: the client takes experience only by message, adding the first value to
@@ -20,18 +20,18 @@
 ////   float bits 0xc5f0a7c4, 0xc46b4091, 0xc424d2a8. WorldZone 1189 is in top zone 483 by
 ////   parentZoneId (1530, 495, 1215). The reply is the Design's choice (a System line).
 
+import bots/game_client
 import character_tables
 import connection_rule_support as rule_support
 import departures_support
 import experience_support
-import bots/game_client
 import game_connection_dev_command_support as dev_support
 import game_connection_support as support
-import genesis_prime/connection/exchange.{AskGame, AskStore, FromStore} as connection_exchange
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/dev_command as connection_dev_command
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/start_place.{type Place}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/dev_command as connection_dev_command
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/float32
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/message/disconnect_reason.{
@@ -39,18 +39,18 @@ import genesis_prime/message/disconnect_reason.{
 }
 import genesis_prime/message/enter_world
 import genesis_prime/message/experience_gained.{ExperienceGained}
-import genesis_prime/message/float32
 import genesis_prime/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
-import genesis_prime/shared/strike_tell
-import genesis_prime/step.{
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/platform/socket/exchange.{AskGame, AskStore, FromStore} as connection_exchange
+import genesis_prime/platform/step/step.{
   type ConnectionEvent, type Event, type Outcome, CancelTimer, OwnEffect,
   OwnEvent, StoppedWaiting, TimerId,
 }
-import genesis_prime/store.{Move, SavePlace}
+import genesis_prime/platform/store/store.{Move, SavePlace}
+import genesis_prime/shared/combat/strike_tell
 import genesis_prime/unit/exchange.{type Answer, type Request, AskMap, TellMoved}
-import genesis_prime/world_map/map_id.{type MapId, MapId}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

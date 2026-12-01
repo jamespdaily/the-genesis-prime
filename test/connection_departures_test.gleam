@@ -12,11 +12,13 @@
 import connection_rule_support as support
 import departures_support
 import game_connection_support as connection_support
-import genesis_prime/account_session.{Claimed}
-import genesis_prime/connection/exchange.{FromSessions}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/shared/departures
-import genesis_prime/step.{OwnEvent, TimerFired, TimerId, WatchEnded, WatchId}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/platform/account_session.{Claimed}
+import genesis_prime/platform/socket/exchange.{FromSessions}
+import genesis_prime/platform/step/step.{
+  OwnEvent, TimerFired, TimerId, WatchEnded, WatchId,
+}
+import genesis_prime/shared/player/departures
 import gleam/option.{None}
 import owned_test
 

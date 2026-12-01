@@ -6,7 +6,7 @@
 //// with the client's evidence, and the fact file's `opcode.0x247` names the
 //// union.
 
-import genesis_prime/message/bit_stream.{
+import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
 }
 import genesis_prime/message/combat_log_cc_state.{type CombatLogCcState}

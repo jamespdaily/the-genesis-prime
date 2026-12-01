@@ -1,4 +1,4 @@
-//// The cast rule's procs (`genesis_prime/game/cast` `State.procs`, `settled`, `died`,
+//// The cast rule's procs (`genesis_prime/unit/cast/cast` `State.procs`, `settled`, `died`,
 //// `combat_left`): a Proc effect a cast holds on the caster casts its spell at the caster
 //// when its trigger happens. The Stalker's passive is the client's own, from the real
 //// plans where the client is present; every other holder is planted by hand
@@ -29,13 +29,8 @@
 import cast_support as support
 import client_tables
 import crowd_control_support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/gate as cast_gate
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/movement
-import genesis_prime/game/player_address
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/message/cast_result
 import genesis_prime/message/combat_result
 import genesis_prime/message/crowd_control_state
@@ -44,35 +39,40 @@ import genesis_prime/message/spell_cast_confirmed
 import genesis_prime/message/spell_go
 import genesis_prime/message/spell_started
 import genesis_prime/message/spell_targets_removed
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/damage
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/held_tier
-import genesis_prime/shared/hit
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/player_change
-import genesis_prime/shared/proc_event
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/platform/step/step.{type Now, type TimerId, LogDebug}
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/proc_event
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/held_tier
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan.{
   type Plans, type ProcRow, type Spell, AliveOrDead, Always, AnySpell, AtHolder,
   BrokenByDamage, Died, EnteredStealth, InWindow, KeepsStealth, KeptOnDamage,
   LeftCombat, LeftStealth, ProcRow, RemoveStealthRow, Spell,
 }
-import genesis_prime/shared/spell_tier
-import genesis_prime/shared/spend
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/ticking
-import genesis_prime/shared/unit_news
-import genesis_prime/shared/unit_properties
-import genesis_prime/step.{type Now, type TimerId, LogDebug}
+import genesis_prime/shared/spell/spell_tier
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/ticking
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/shared/unit/unit_properties
 import genesis_prime/table/id.{
   type Spell4BaseId, type Spell4Id, Spell4BaseId, Spell4EffectsId, Spell4Id,
   UnitProperty2Id,
 }
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/spell4_effects
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/gate as cast_gate
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/sight/player_address
 import gleam/bool
 import gleam/dict
 import gleam/int

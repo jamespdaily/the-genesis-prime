@@ -2,30 +2,30 @@
 //// connection's rule takes its inputs with no socket: its snapshot for a viewer the map
 //// names, and the news a heal's landing makes. Expected values come from these places.
 //// - The map is the one sender of a player's unit to its viewers
-////   (`genesis_prime/world_map/map`): a connection told `SeenBy(by, stay, unit, g)`
+////   (`genesis_prime/map/map`): a connection told `SeenBy(by, stay, unit, g)`
 ////   answers the map with one `TellSnapshot` of that generation, and tells its own news as
 ////   `TellBroadcast`; it never tells a viewer's connection, and its camp is no removal:
 ////   the map's `PlayerUnseen` is.
 //// - The create flags of a stealthed player are 16 (`opcode.0x262.unit_fields`), and a
 ////   0x262 lists the casts the unit holds (`opcode.0x262`).
 //// - A heal's answer is told before the target's own news, as a creature's is
-////   (`genesis_prime/game/connection/landing`).
+////   (`genesis_prime/unit/life/landing`).
 
 import fixture_tables
 import game_connection_support as support
-import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/heal_parts.{Split}
-import genesis_prime/shared/strike_tell.{
+import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/shared/combat/heal_parts.{Split}
+import genesis_prime/shared/combat/strike_tell.{
   HealLanded, HealsLanded, Key, PlayerAnswered,
 }
-import genesis_prime/shared/unit_news.{type PeerNews, Appeared, PeerNews}
-import genesis_prime/step.{type ConnectionStep}
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/unit/unit_news.{type PeerNews, Appeared, PeerNews}
 import genesis_prime/table/id.{Spell4EffectsId}
 import genesis_prime/unit/exchange.{type Request}
-import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/int
 import gleam/list
 import map_support

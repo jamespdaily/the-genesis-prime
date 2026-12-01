@@ -1,4 +1,4 @@
-//// The class innate in a loadout (`genesis_prime/shared/loadout`), on the client's
+//// The class innate in a loadout (`genesis_prime/shared/item/loadout`), on the client's
 //// tables. Expected values come from these places.
 //// - `lua.ActionBarFrame.ActionBarInnate`: the innate button finds the class's
 ////   slot-0 active spell by its Spell4Base in the ability bag (`0x14077dfa0`), so
@@ -12,9 +12,9 @@
 ////   20684, 20325. The innate bases are the Class rows' (`innate_test`).
 
 import client_tables
-import genesis_prime/shared/ability_book
-import genesis_prime/shared/innate.{Passive}
-import genesis_prime/shared/loadout
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/spell/ability_book
+import genesis_prime/shared/spell/innate.{Passive}
 import genesis_prime/table/id.{ClassId, Spell4BaseId, Spell4Id}
 import gleam/int
 import gleam/list

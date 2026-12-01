@@ -1,7 +1,7 @@
 //// What reaches a connection shell from other processes, and the effects that
 //// name them, proven on the signalling rule. Expected values come from these
 //// places.
-//// - The shell's contract in the doc comment of `genesis_prime/connection/shell`:
+//// - The shell's contract in the doc comment of `genesis_prime/platform/socket/shell`:
 ////   a connection joins the registry as it is accepted; a message delivered to
 ////   it reaches the rule as `Woken`; a watch's end comes back once as
 ////   `WatchEnded` with the watch's id (the watches themselves are tested in
@@ -20,14 +20,15 @@
 //// never reaches.
 
 import ask_support
+import bots/socket_read
 import driven_time
 import event_wait
-import genesis_prime/connection/registry
-import genesis_prime/service
-import genesis_prime/step.{type Address, ConnectionId, Sessions}
-import genesis_prime/step/runtime
-import genesis_prime/step/watch
-import genesis_prime/world_map/map_id
+import genesis_prime/platform/address/map_id
+import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/registry
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{type Address, ConnectionId, Sessions}
+import genesis_prime/platform/step/watch
 import gleam/erlang/atom
 import gleam/erlang/process.{type Pid}
 import gleam/int
@@ -35,13 +36,12 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
-import tools/log_capture
 import mailbox_support
 import mug
-import tools/open_wait
 import owned_test
 import signalling_rule
-import bots/socket_read
+import tools/log_capture
+import tools/open_wait
 import unitest
 
 /// The time the tests give a timer they advance the clock past.

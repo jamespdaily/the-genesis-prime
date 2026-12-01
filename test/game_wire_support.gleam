@@ -5,28 +5,25 @@
 //// in that file.
 
 import ask_support
+import bots/fight_bot
+import bots/game_client
+import bots/item_bot
+import bots/socket_read
 import character_support
 import character_tables
 import connection_rule_support as support
 import content_support
 import driven_time
-import bots/fight_bot
 import fixture_tables
-import bots/game_client
 import genesis_prime
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/content
-import genesis_prime/content/projector_landing as content_projector_landing
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/content/terrain as content_terrain
-import genesis_prime/content/tutorial_quest as content_tutorial_quest
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/vendor
-import genesis_prime/hand_off.{Holder, Put, SessionKey}
-import tools/import_world_data
-import genesis_prime/login/guid
+import genesis_prime/character/vendor/vendor
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/spawn_id
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
+import genesis_prime/map/registry as world_map_registry
 import genesis_prime/message/character_list
 import genesis_prime/message/character_list_entry
 import genesis_prime/message/create_character.{CreateCharacter}
@@ -35,20 +32,24 @@ import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/message/unit_create_creature
 import genesis_prime/message/unit_create_player
 import genesis_prime/message/unit_destroyed
-import genesis_prime/readiness
-import genesis_prime/server
-import genesis_prime/service
-import genesis_prime/shared/creature_faction
-import genesis_prime/shared/creature_spawn
-import genesis_prime/shared/spawn
-import genesis_prime/shared/unit_fields
-import genesis_prime/store.{type AccountId, AccountId}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/world_map/creature_registry
-import genesis_prime/world_map/game_number.{type GameNumbers}
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/registry as world_map_registry
-import genesis_prime/world_map/spawn_id
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/hand_off.{Holder, Put, SessionKey}
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/readiness
+import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{type AccountId, AccountId}
+import genesis_prime/root/content/content
+import genesis_prime/root/content/projector_landing as content_projector_landing
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
+import genesis_prime/root/server
+import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/unit/creature/creature_registry
 import gleam/dict
 import gleam/erlang/process
 import gleam/float
@@ -60,18 +61,17 @@ import gleam/otp/system
 import gleam/result
 import gleam/set
 import gleam_community/maths
-import bots/item_bot
 import late_sends_support
 import login_support
-import tools/open_wait
 import owned_key
 import place_support
 import planted_table
 import pog
 import rating_support
-import bots/socket_read
 import spawn_support
 import terrain_support
+import tools/import_world_data
+import tools/open_wait
 
 /// The 16 bytes the client shows as its session key: the wire bytes of the
 /// GUID the hand-off holds.
@@ -1122,7 +1122,7 @@ pub fn world_with_spawns_respawning(
 
 /// The run of the world 1387 map and the process of the Dagun's creature, unit
 /// `dagun`. The first player's connection takes the map's watch 1, so the first
-/// creature has life 2 (genesis_prime/world_map/map `joined_new`).
+/// creature has life 2 (genesis_prime/map/map `joined_new`).
 pub fn the_dagun_and_its_map(
   started started: login_support.Started,
   dagun dagun: Int,

@@ -6,7 +6,7 @@
 //// fields are listed in `schema.toml` with the client's evidence, and the fact
 //// file's `opcode.0x761` names the message.
 
-import genesis_prime/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/message/realm_entry.{type RealmEntry}
 import genesis_prime/message/text_group.{type TextGroup}
 import gleam/result

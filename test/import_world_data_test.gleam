@@ -15,11 +15,7 @@
 
 import content_support
 import database_support
-import genesis_prime/digest
-import tools/import_world_data.{
-  type Counts, BadField, Counts, FileRefused, RepeatedId, RowRefused,
-  UnequalStats, WrongFieldCount, WrongHeader,
-}
+import genesis_prime/platform/digest
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -27,6 +23,10 @@ import gleam/string
 import owned_test
 import recording_support
 import simplifile
+import tools/import_world_data.{
+  type Counts, BadField, Counts, FileRefused, RepeatedId, RowRefused,
+  UnequalStats, WrongFieldCount, WrongHeader,
+}
 
 /// The text of the planted file.
 fn fixture() -> String {

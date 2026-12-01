@@ -1,4 +1,4 @@
-//// Raising a player's experience to a target (`genesis_prime/game/experience`
+//// Raising a player's experience to a target (`genesis_prime/character/experience`
 //// `raised`), as the development commands `!level` and `!xp` ask. Expected
 //// values come from these places.
 //// - `opcode.0x1ac`: the client takes experience only by adding, so a target at
@@ -10,11 +10,11 @@
 ////   dataint0 makes 50 the highest level.
 
 import fixture_tables
-import genesis_prime/game/experience.{
+import genesis_prime/character/experience.{
   type NotRaised, type Progress, Already, Credited, GainSent, LevelRose,
   Lowering, Progress, ToExperience, ToLevel,
 }
-import genesis_prime/shared/level
+import genesis_prime/shared/player/level
 import genesis_prime/table/id.{XpPerLevelId}
 import genesis_prime/table/xp_per_level
 import gleam/int

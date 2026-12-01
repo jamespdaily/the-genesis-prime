@@ -8,14 +8,14 @@
 //// zero, and a timer opens the key `timer_key_base` more than its number when
 //// it fires.
 
-import genesis_prime/step.{
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{
   type Address, type CallerId, type CreatureStart, type Effect,
   type QuietServiceInput, type QuietServiceStep, type ServiceEffect, Asked,
   CancelServiceTimer, CreatureNotStarted, Effects, Input, OwnEffect, OwnEvent,
   Reply, Send, ServiceTimerFired, StartCreature, StartServiceTimer, StartUnit,
   Started, Stop, Stopping, TimerId, Told, Watch, WatchEnded, WatchId,
 }
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/set.{type Set}

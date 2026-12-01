@@ -8,17 +8,17 @@
 //// - A cast of a spell with propertyFlags 0x100 keeps its buff when its caster's unit is
 ////   removed (`cast.target_node_end`).
 //// - A player's moves are the one thing its connection tells a viewer itself, stamped with the
-////   generation of the sight (`genesis_prime/shared/move_stamp`): while the map's 0x262 is late
+////   generation of the sight (`genesis_prime/shared/unit/move_stamp`): while the map's 0x262 is late
 ////   a viewer holds them, and writes them in order after the 0x262.
 
+import bots/game_client
 import client_tables
 import driven_time
-import bots/game_client
 import game_wire_support.{
   TwoEntered, started_with_the_maps_sends_delayed, two_players_enter, unit_of,
   walk_to,
 }
-import genesis_prime/connection/frame.{type Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, Some}

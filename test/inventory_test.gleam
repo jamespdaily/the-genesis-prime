@@ -1,4 +1,4 @@
-//// The player's item moves (`genesis_prime/game/inventory`): the client's 0x182,
+//// The player's item moves (`genesis_prime/character/item/inventory`): the client's 0x182,
 //// taken against the held items, and the store's answer to the move it asked
 //// for. Expected values come from these places.
 //// - `opcode.0x182`, 0x1403ad100, 0x1403aecd0 and 0x1403b11b0: the checks the
@@ -40,13 +40,13 @@ import character_support
 import equip_requirement_support
 import fixture_tables
 import game_connection_support
-import genesis_prime/game/ability_book_frame
-import genesis_prime/game/equip_requirement.{type Wearer, Wearer}
-import genesis_prime/game/inventory.{
+import genesis_prime/character/ability/ability_book_frame
+import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
+import genesis_prime/character/item/inventory.{
   type Effect, type Moving, type Taken, Asks, EquipCheckBroken, Log, NoItemRow,
   Refused, Send,
 }
-import genesis_prime/game/player_life.{type Life}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/message/item_action_failed.{ItemActionFailed}
 import genesis_prime/message/item_added
 import genesis_prime/message/item_count_changed.{ItemCountChanged}
@@ -58,16 +58,16 @@ import genesis_prime/message/item_place
 import genesis_prime/message/item_removed.{ItemRemoved}
 import genesis_prime/message/item_split
 import genesis_prime/message/items_swapped.{ItemsSwapped}
-import genesis_prime/shared/item_frame
-import genesis_prime/step
-import genesis_prime/store.{
+import genesis_prime/platform/step/step
+import genesis_prime/platform/store/store.{
   type HeldItem, AccountId, HeldItem, ItemMade, ItemMove, ItemPlace,
   ItemsNotSaved, ItemsSaved, MergeItems, MoveItems, SaveRefused, SplitItem,
 }
+import genesis_prime/root/table_loader/derivation
+import genesis_prime/root/table_loader/server_table
+import genesis_prime/shared/item/item_frame
 import genesis_prime/table/id.{Item2Id, Spell4BaseId}
-import genesis_prime/table/loader/derivation
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/life/player_life.{type Life}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}

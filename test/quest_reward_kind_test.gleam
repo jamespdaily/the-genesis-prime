@@ -1,5 +1,5 @@
 //// The decode of a Quest2Reward row's type and object into one kind
-//// (genesis_prime/game/quest_reward_kind). Expected values and their sources:
+//// (genesis_prime/character/quest/quest_reward_kind). Expected values and their sources:
 //// - `Quest2Reward.quest2RewardTypeId`: the type of a row is 1 an item, 2 reputation, 3
 ////   money whose object is a currency type, 4 tradeskill experience, 5 a new tradeskill, 7
 ////   an account currency, 10 rotation essence; types 6, 8 and 9 have no rows. The client's
@@ -9,11 +9,11 @@
 ////   type 1, 228 of 2, 691 of 3, 378 of 4, 1 of 5, 10 of 7 and 86 of 10.
 
 import client_tables
-import genesis_prime/game/currency_kind.{Credits, NoCurrency, Other, Renown}
-import genesis_prime/game/quest_reward_kind.{
+import genesis_prime/character/quest/quest_reward_kind.{
   type Kind, AccountCurrency, Item, Money, Reputation, RotationEssence,
   TradeskillExperience, TradeskillGrant, Unread,
 }
+import genesis_prime/data/kind/currency_kind.{Credits, NoCurrency, Other, Renown}
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/quest2_reward
 import gleam/dict

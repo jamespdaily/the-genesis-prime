@@ -1,5 +1,5 @@
 //// A character's body visuals from its stored look, and the bone count a race
-//// and sex have (`genesis_prime/shared/appearance`). Expected values come from
+//// and sex have (`genesis_prime/shared/item/appearance`). Expected values come from
 //// these places.
 //// - The client's rule: PickCustomizationDisplays 0x140031c90 and the emulator
 ////   vector vector.0x140031c90 (the most label-value pairs win, the earliest
@@ -16,9 +16,10 @@
 import character_tables
 import client_tables
 import fixture_tables
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/message/item_visual.{type ItemVisual, ItemVisual}
-import genesis_prime/shared/appearance
-import genesis_prime/store.{LookEntry}
+import genesis_prime/platform/store/store.{LookEntry}
+import genesis_prime/shared/item/appearance
 import genesis_prime/table/character_customization.{
   type CharacterCustomization, CharacterCustomization,
 }
@@ -30,7 +31,6 @@ import genesis_prime/table/customization_parameter_map
 import genesis_prime/table/id.{
   CharacterCustomizationId, CharacterCustomizationLabelId, RaceId,
 }
-import genesis_prime/table/loader/store as table_store
 import gleam/int
 import gleam/list
 import owned_test

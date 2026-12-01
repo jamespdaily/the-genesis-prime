@@ -1,4 +1,4 @@
-//// The plans a press reads when the player holds tiers above 1 (`genesis_prime/shared/held_tier`).
+//// The plans a press reads when the player holds tiers above 1 (`genesis_prime/shared/spell/held_tier`).
 //// Expected values come from these places.
 //// - `table_rows -- Spell4 spell4BaseIdBaseSpell=26543`: Paralytic Surge's tiers 1 to 9 are Spell4
 ////   42352, 51979 to 51984, 51988 and 51989; `-- Spell4Effects spellId=51979` and `spellId=42352`:
@@ -13,9 +13,9 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/shared/held_tier
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/spell_tier
+import genesis_prime/shared/spell/held_tier
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/spell_tier
 import genesis_prime/table/id.{Spell4BaseId, Spell4Id}
 import gleam/dict
 import gleam/int

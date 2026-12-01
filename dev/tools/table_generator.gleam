@@ -16,18 +16,9 @@
 import argv
 import envoy
 import filepath
-import tools/dev_exit
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store
-import genesis_prime/table/loader/tbl_file
-import tools/table_folder
-import tools/table_generator/column_sign.{type ColumnSign}
-import tools/table_generator/difference.{type Difference}
-import tools/table_generator/id_text
-import tools/table_generator/module_text
-import tools/table_generator/naming
-import tools/table_generator/reference.{type Table, Table}
-import tools/table_generator/registry_text
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/loader/tbl_file
+import genesis_prime/root/table_loader/server_table
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -37,6 +28,15 @@ import gleam/result
 import gleam/string
 import shellout
 import simplifile
+import tools/dev_exit
+import tools/table_folder
+import tools/table_generator/column_sign.{type ColumnSign}
+import tools/table_generator/difference.{type Difference}
+import tools/table_generator/id_text
+import tools/table_generator/module_text
+import tools/table_generator/naming
+import tools/table_generator/reference.{type Table, Table}
+import tools/table_generator/registry_text
 
 /// Why the code could not be generated.
 pub type GenerateError {
@@ -381,9 +381,7 @@ pub fn main() -> Nil {
         report_write,
       )
     _ -> {
-      io.println(
-        "usage: gleam run -m tools/table_generator write | check",
-      )
+      io.println("usage: gleam run -m tools/table_generator write | check")
       dev_exit.halt(2)
     }
   }
@@ -430,9 +428,7 @@ fn report_check(checked: Checked) -> Nil {
     [] -> io.println("generated tables match the client's headers")
     differences -> {
       io.println(report(differences))
-      io.println(
-        "regenerate with: gleam run -m tools/table_generator write",
-      )
+      io.println("regenerate with: gleam run -m tools/table_generator write")
       dev_exit.halt(1)
     }
   }

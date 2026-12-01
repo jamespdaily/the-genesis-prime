@@ -31,9 +31,38 @@
 import character_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/cast/frame as cast_frame
-import genesis_prime/game/start_place
+import genesis_prime/data/message/float32
+import genesis_prime/data/world/start_place
+import genesis_prime/map/message.{Gone, ObjectsSeen, ObjectsUnseen, UnitUnseen}
+import genesis_prime/message/relayed_movement
+import genesis_prime/message/unit_create_creature
+import genesis_prime/message/unit_create_player
+import genesis_prime/message/unit_death_state.{UnitDeathState}
+import genesis_prime/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/message/unit_health.{UnitHealth}
+import genesis_prime/message/unit_movement.{UnitMovement}
+import genesis_prime/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/telegraph_entries
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_news.{PeerNews, Removed}
+import genesis_prime/table/id.{Spell4BaseId}
+import genesis_prime/unit/cast/frame as cast_frame
+import genesis_prime/unit/exchange.{
+  type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,
+}
+import gleam/bool
+import gleam/dict
+import gleam/erlang/process.{type Pid}
+import gleam/int
+import gleam/list
+import gleam/option
+import gleam/set
+import legal_order_support
 import load/load_deadline.{type Closure, type Deadline, Deadline}
 import load/load_judged.{type Judged, Judged, Respawns}
 import load/load_move_delay.{Probed}
@@ -46,35 +75,6 @@ import load/load_round.{
 }
 import load/load_sample
 import load/load_sight
-import genesis_prime/map/message.{Gone, ObjectsSeen, ObjectsUnseen, UnitUnseen}
-import genesis_prime/message/float32
-import genesis_prime/message/relayed_movement
-import genesis_prime/message/unit_create_creature
-import genesis_prime/message/unit_create_player
-import genesis_prime/message/unit_death_state.{UnitDeathState}
-import genesis_prime/message/unit_destroyed.{UnitDestroyed}
-import genesis_prime/message/unit_health.{UnitHealth}
-import genesis_prime/message/unit_movement.{UnitMovement}
-import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/shared/creature_unit
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/telegraph_entries
-import genesis_prime/shared/unit_news.{PeerNews, Removed}
-import genesis_prime/table/id.{Spell4BaseId}
-import genesis_prime/unit/exchange.{
-  type StaySent, SentByFoe, SentByMap, SentByPeer, SentByTarget,
-}
-import genesis_prime/world_map/generation
-import gleam/bool
-import gleam/dict
-import gleam/erlang/process.{type Pid}
-import gleam/int
-import gleam/list
-import gleam/option
-import gleam/set
-import legal_order_support
 import owned_test
 import place_support
 import spawn_support

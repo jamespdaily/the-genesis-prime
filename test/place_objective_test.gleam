@@ -1,4 +1,4 @@
-//// The objectives the place pass reads (`genesis_prime/game/place_objective`), over
+//// The objectives the place pass reads (`genesis_prime/character/quest/place_objective`), over
 //// the client's whole tables and the units of the world database. Expected values come
 //// from these places.
 //// - `QuestObjective.type.22`: the marker of a place objective is its
@@ -26,19 +26,19 @@
 import client_tables
 import content_support
 import database_support
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/game/place_objective
-import tools/import_world_data
-import genesis_prime/shared/creature_faction
-import genesis_prime/shared/quest_row
-import genesis_prime/shared/rating
-import genesis_prime/shared/spawn
+import genesis_prime/character/quest/place_objective
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/combat/rating
+import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/quest/quest_row
 import genesis_prime/table/quest_objective
 import gleam/int
 import gleam/list
 import gleam/set
 import owned_test
 import spawn_support
+import tools/import_world_data
 import unitest
 
 /// The marker ids of every QuestObjective row, read as the client's columns name them

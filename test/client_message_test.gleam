@@ -6,10 +6,10 @@
 //// - An empty body ends inside the login request's first field, a build of 32
 ////   bits (opcode.0x592).
 
+import genesis_prime/data/message/bit_stream
 import genesis_prime/message/ability_hold.{AbilityHold}
 import genesis_prime/message/action_set_save.{ActionSetSave}
 import genesis_prime/message/action_set_tier_change.{ActionSetTierChange}
-import genesis_prime/message/bit_stream
 import genesis_prime/message/camp_finished.{CampFinished}
 import genesis_prime/message/camp_request.{CampRequest}
 import genesis_prime/message/cancel_cast.{CancelCast}
@@ -89,11 +89,11 @@ import genesis_prime/message/watchdog_report.{WatchdogReport}
 import genesis_prime/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/message/world_message.{WorldMessage}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
-import tools/message_schema
 import gleam/int
 import gleam/list
 import owned_test
 import simplifile
+import tools/message_schema
 import unitest
 
 pub fn every_message_the_client_sends_reaches_its_own_decoder_test() -> Nil {

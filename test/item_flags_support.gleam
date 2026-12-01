@@ -7,14 +7,16 @@
 import equip_requirement_support
 import fixture_tables
 import game_connection_support
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/inventory.{type Effect, type Moving, type Taken, Send}
-import genesis_prime/game/player_life
+import genesis_prime/character/item/inventory.{
+  type Effect, type Moving, type Taken, Send,
+}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/message/item_move.{ItemMove}
 import genesis_prime/message/item_place
-import genesis_prime/store.{type HeldItem, HeldItem}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/life/player_life
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import planted_table.{Integer}

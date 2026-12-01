@@ -1,6 +1,6 @@
 //// The server's table list: the tables the server loads are the tables its
 //// rules read. The list is the generated table modules whose `entry()`
-//// `genesis_prime/table/loader/server_table` calls; a table is read by a
+//// `genesis_prime/root/table_loader/server_table` calls; a table is read by a
 //// module of `src/` outside `genesis_prime/table/` that imports its module,
 //// and a type-only import counts as a read, so it only loads an extra table.
 
@@ -12,13 +12,19 @@ import gleam/set
 import gleam/string
 
 /// The path of the module that lists the server's tables.
-pub const list_path = "src/genesis_prime/table/loader/server_table.gleam"
+pub const list_path = "src/genesis_prime/root/table_loader/server_table.gleam"
 
 /// The path of the generated module that imports every table module of the
 /// client.
 pub const registry_path = "src/genesis_prime/table.gleam"
 
 const table_folder = "genesis_prime/table/"
+
+/// The folders of the table loader's modules, which hold the list and the readers of the tables.
+const loader_folders = [
+  "src/genesis_prime/data/table/loader/",
+  "src/genesis_prime/root/table_loader/",
+]
 
 /// Each import of a table module in `src/` outside `genesis_prime/table/`
 /// whose table the list does not hold, and each table the list holds that no
@@ -124,6 +130,7 @@ fn reads(
   |> list.filter(fn(file) {
     string.starts_with(file.path, "src/")
     && !string.starts_with(file.path, "src/" <> table_folder)
+    && !list.any(loader_folders, string.starts_with(file.path, _))
     && file.path != registry_path
   })
   |> list.flat_map(fn(file) {

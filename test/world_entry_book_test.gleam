@@ -1,5 +1,5 @@
 //// The ability book a character holds on entering the world at a level
-//// (`genesis_prime/game/world_entry`, `genesis_prime/shared/ability_book`). Expected values
+//// (`genesis_prime/character/world_entry`, `genesis_prime/shared/spell/ability_book`). Expected values
 //// come from these places.
 //// - `opcode.0x111.ability_level_up`: an ability is added by a 0x0111 of location 4 whose
 ////   bag index is the slot a press names; reason 49 raises no event, as the entry's does.
@@ -14,7 +14,7 @@
 import ability_book_support as support
 import genesis_prime/message/action_set
 import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/shared/loadout
+import genesis_prime/shared/item/loadout
 import gleam/list
 import owned_test
 import world_entry_support

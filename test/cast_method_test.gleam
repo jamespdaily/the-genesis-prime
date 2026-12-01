@@ -1,4 +1,4 @@
-//// The cast rule (`genesis_prime/game/cast`) for the abilities of the Multiphase,
+//// The cast rule (`genesis_prime/unit/cast/cast`) for the abilities of the Multiphase,
 //// Channeled, RapidTap and ChargeRelease methods: what each press sends, on a
 //// clock the test drives, as a trace of the frames the caster is written, each cast
 //// named k1, k2 and so on in the order its id first appears. The expected traces
@@ -15,10 +15,6 @@
 
 import cast_support as support
 import class_resource_support
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/strike
 import genesis_prime/message/cast_result.{
   type CastResult, CasterVitalCostResource1, CasterVitalCostResource3,
   CasterVitalCostResource5, Other, SpellCancelled,
@@ -31,10 +27,14 @@ import genesis_prime/message/spell_targets_removed
 import genesis_prime/message/spell_threshold_closed
 import genesis_prime/message/spell_threshold_index
 import genesis_prime/message/spell_threshold_opened
-import genesis_prime/shared/spell_plan.{AtFirstGo, Spell}
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news.{CastFinished}
-import genesis_prime/step.{type TimerId, LogDebug}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type TimerId, LogDebug}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/spell_plan.{AtFirstGo, Spell}
+import genesis_prime/shared/unit/unit_news.{CastFinished}
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/spell/strike
 import gleam/int
 import gleam/list
 import gleam/string

@@ -1,19 +1,18 @@
-//// The game connection's rule (`genesis_prime/game/connection`), run as the
+//// The game connection's rule (`genesis_prime/connection/connection`), run as the
 //// pure function it is: inputs in, new state and effects out, with the
 //// client's messages built by `game_client`. These tests cover a player's death
 //// and coming back.
 
+import bots/game_client
 import cast_support
 import character_tables
 import connection_rule_support as support
 import fixture_tables
-import bots/game_client
 import game_connection_support.{Appears}
-import genesis_prime/connection/exchange.{AskGame, AskStore, FromGame} as connection_exchange
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/game/start_place
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state.{Settings}
+import genesis_prime/data/message/float32
+import genesis_prime/data/world/start_place
 import genesis_prime/map/message.{Join, Left, SeenBy} as map_message
 import genesis_prime/message/cast_result
 import genesis_prime/message/client_control_granted.{ClientControlGranted}
@@ -23,7 +22,6 @@ import genesis_prime/message/combat_log_entry
 import genesis_prime/message/combat_log_resurrect.{CombatLogResurrect}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/enter_world
-import genesis_prime/message/float32
 import genesis_prime/message/player_health.{PlayerHealth}
 import genesis_prime/message/resurrection_window.{ResurrectionWindow}
 import genesis_prime/message/spell_cast_refused
@@ -37,16 +35,18 @@ import genesis_prime/message/unit_health.{UnitHealth}
 import genesis_prime/message/unit_stat_change
 import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/message/unit_stat_shield.{UnitStatShield}
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_news.{type News, Appeared, PeerNews}
-import genesis_prime/step.{
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/socket/exchange.{AskGame, AskStore, FromGame} as connection_exchange
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/step/step.{
   type ConnectionStep, ConnectionId, LogError, LogWarning, Map, NoAnswerInTime,
   OwnEffect, Unwatch, Watch, WatchEnded, WatchId,
 }
-import genesis_prime/store.{AccountId, ListCharacters, Select}
+import genesis_prime/platform/store/store.{AccountId, ListCharacters, Select}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news.{type News, Appeared, PeerNews}
 import genesis_prime/unit/exchange.{type Request, AskMap, FromMap, TellMoved}
-import genesis_prime/world_map/map_id.{MapId}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

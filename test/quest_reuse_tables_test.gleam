@@ -33,8 +33,8 @@
 ////   The ids and counts are `table_rows -- QuestObjective <id>...`.
 
 import client_tables
-import genesis_prime/game/objective_kind
-import genesis_prime/game/objective_units
+import genesis_prime/character/quest/objective_units
+import genesis_prime/data/kind/objective_kind
 import genesis_prime/table/quest_objective
 import gleam/dict
 import gleam/list

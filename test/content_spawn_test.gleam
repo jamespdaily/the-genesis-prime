@@ -1,4 +1,4 @@
-//// The spawn table as the server reads it (`genesis_prime/content/spawn`): the
+//// The spawn table as the server reads it (`genesis_prime/root/content/spawn`): the
 //// one query and the persistent term of each world. Expected values come from
 //// these places.
 //// - Migration 0008 (`priv/migrations/0008_spawn.sql`): a migrated database holds
@@ -11,9 +11,9 @@
 
 import content_support
 import database_support
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/shared/spawn.{Selection}
-import genesis_prime/world_map/spawn_id.{SpawnId}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/creature/spawn.{Selection}
 import gleam/dict
 import gleam/int
 import gleam/list

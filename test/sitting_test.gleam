@@ -1,11 +1,11 @@
-//// What a sitting (genesis_prime/sitting) changes in the server's settings: each
+//// What a sitting (genesis_prime/root/sitting) changes in the server's settings: each
 //// STS, auth and game connection is recorded on the wire when
 //// `GENESIS_RECORD_DIR` names a folder, and nothing is recorded when it is not
 //// set. Expected values come from these places.
 //// - The switch's contract: `GENESIS_RECORD_DIR` names the folder, `GENESIS_PLAY_ACCOUNT`
 ////   the account whose rows the fixture keeps; the lookup is planted here, since the
 ////   environment is shared by every test.
-//// - The recording's layout in `genesis_prime/wire_recording`: one file for
+//// - The recording's layout in `genesis_prime/platform/recording/wire_recording`: one file for
 ////   each connection, named after its rule, whose header names the rule and
 ////   whose closing line ends it when the server stops. A header holds what its
 ////   rule reads or writes: the game rule reads the game tables (their digest),
@@ -16,27 +16,28 @@
 //// - The scripted client's login (`login_client`, `game_client`), written from
 ////   the fact file's records, which is what puts a connection on each listener.
 
+import bots/game_client
+import bots/login_client
+import bots/socket_read
 import character_tables
 import content_support
 import database_support
 import driven_time
-import bots/game_client
 import genesis_prime
-import genesis_prime/game/connection as game_connection
-import genesis_prime/login/auth_connection
-import genesis_prime/login/sts_connection
-import genesis_prime/login/sts_xml
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/message/game_server_handoff
-import genesis_prime/server
-import genesis_prime/sitting
-import genesis_prime/wire_recording.{Recording}
-import genesis_prime/wire_recording/fixture
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/login/sts_xml
+import genesis_prime/platform/recording/fixture
+import genesis_prime/platform/recording/wire_recording.{Recording}
+import genesis_prime/root/server
+import genesis_prime/root/sitting
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
-import bots/login_client
 import login_support
 import login_vectors as vector
 import mug
@@ -44,7 +45,6 @@ import owned_test
 import pog
 import recording_support
 import simplifile
-import bots/socket_read
 import unitest
 
 pub fn a_sitting_records_each_sts_auth_and_game_connection_test() -> Nil {

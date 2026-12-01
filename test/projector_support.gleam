@@ -3,7 +3,7 @@
 //// landings of no rows, which a connection made for another test is given.
 
 import character_tables
-import genesis_prime/game/projector.{type Landings, Row}
+import genesis_prime/unit/movement/projector.{type Landings, Row}
 
 /// The eight rows: each projector for each faction, with the objective that asks for it
 /// and the WorldLocation2 row it lands at.

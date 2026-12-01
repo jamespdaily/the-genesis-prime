@@ -1,13 +1,13 @@
 //// What the service shell does for a rule that starts creatures and timers,
 //// proven on the gate. Expected values come from these places.
-//// - The doc comments of `genesis_prime/step` (`StartCreature`,
+//// - The doc comments of `genesis_prime/platform/step/step` (`StartCreature`,
 ////   `CreatureNotStarted`, `StartServiceTimer`, `CancelServiceTimer`,
-////   `ServiceTimerFired`) and of `genesis_prime/service/shell`: a creature that
+////   `ServiceTimerFired`) and of `genesis_prime/platform/service/shell`: a creature that
 ////   runs is watched at the address its unit gives, so its end comes back once
 ////   as `WatchEnded` with the watch's id; one that does not start comes back as
 ////   `CreatureNotStarted` with the watch's id, and no watch is opened for it; a
 ////   timer's firing comes back once, and a cancelled timer gives none.
-//// - The failure table of the creature step (`genesis_prime/world_map/map`):
+//// - The failure table of the creature step (`genesis_prime/map/map`):
 ////   a creature start that fails leaves its spawn empty, so the rule must
 ////   be told, and told once.
 //// Every wait is for an event, with a deadline a passing test never reaches.
@@ -15,16 +15,16 @@
 import ask_support
 import driven_time
 import gate_rule
-import genesis_prime/service
-import genesis_prime/step.{type Address, Creature, CreatureStart}
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/spawn_source
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/service/service
+import genesis_prime/platform/step/step.{type Address, Creature, CreatureStart}
 import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/otp/supervision.{type ChildSpecification}
-import tools/open_wait
 import owned_test
+import tools/open_wait
 
 /// The creature the gate is asked to start: unit 7 of the first run of World
 /// 3460, standing at spawn 1.
@@ -146,7 +146,7 @@ pub fn a_timer_of_the_step_that_started_a_creature_fires_after_the_creatures_fai
   let time = driven_time.new()
   // The map answers a development summon by the timer it starts with the
   // creature: the failure of the start is the rule's next input after the step
-  // (`genesis_prime/service/shell` `take`), so the timer, even one of 0 ms, is
+  // (`genesis_prime/platform/service/shell` `take`), so the timer, even one of 0 ms, is
   // the first input that says the start did not fail.
   let target = process.spawn_unlinked(process.sleep_forever)
   let gate = process.new_name("gate")
@@ -338,7 +338,7 @@ pub fn a_creature_that_exits_before_the_shell_watches_it_comes_back_as_watch_end
   use <- owned_test.run(10_000)
   // The supervisor started the creature (`Ok`) and it had left its address by the time the
   // shell looked for it: no process holds the address, so the watch's end is the rule's next
-  // input after the step's effects (`genesis_prime/service/shell` `take`), as for a creature
+  // input after the step's effects (`genesis_prime/platform/service/shell` `take`), as for a creature
   // that ends later. A map takes it as a creature that ended while live.
   let time = driven_time.new()
   let gate = process.new_name("gate")

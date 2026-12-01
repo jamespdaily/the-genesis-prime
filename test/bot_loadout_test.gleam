@@ -16,16 +16,15 @@
 ////   (`0x14064faa0`); 100.0 x 0.25 = 25, 41.0 x 0.25 = 10.25 shows 10, and a
 ////   health of 735.97 is cut to 735.
 
+import bots/game_client.{Loadout, Sheet}
 import character_support
 import character_tables
 import fixture_tables
-import bots/game_client.{Loadout, Sheet}
-import genesis_prime/connection/frame.{type Frame, Frame}
+import genesis_prime/data/message/float32
 import genesis_prime/message/ability_tier.{AbilityTier}
 import genesis_prime/message/ability_tiers.{AbilityTiers}
 import genesis_prime/message/action_set.{ActionSet}
 import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/message/float32
 import genesis_prime/message/held_item.{HeldItem}
 import genesis_prime/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/message/item_added
@@ -33,7 +32,8 @@ import genesis_prime/message/shared_item.{type SharedItem, SharedItem}
 import genesis_prime/message/unit_create_player
 import genesis_prime/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/message/unit_property.{UnitProperty}
-import genesis_prime/shared/player_unit
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/unit/player_unit
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

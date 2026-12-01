@@ -6,30 +6,28 @@
 import ask_support
 import client_tables
 import driven_time
-import genesis_prime/client_archive
-import genesis_prime/connection/cipher
-import genesis_prime/connection/encrypted_frame
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/connection/script.{type Scripts}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/login/auth_connection
-import genesis_prime/login/recorded_realm
-import genesis_prime/login/sts_connection
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/message/world_message.{WorldMessage}
-import tools/recorded_message.{type Received, type Unread, FramesRead}
-import genesis_prime/seed.{type Seed}
-import genesis_prime/server
-import genesis_prime/service
-import genesis_prime/shared/zone_welcome
-import genesis_prime/step.{type Now}
-import genesis_prime/table/loader/store as table_store
-import genesis_prime/wire_recording.{
+import genesis_prime/platform/client_archive
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/platform/login/recorded_realm
+import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/recording/fixture
+import genesis_prime/platform/recording/recorder
+import genesis_prime/platform/recording/wire_recording.{
   type Input, type Recording, type Side, Closing, Header, Took, Wrote,
 }
-import genesis_prime/wire_recording/fixture
-import genesis_prime/wire_recording/recorder
-import tools/wire_replay.{type Action, type Failure, type Session}
+import genesis_prime/platform/seed.{type Seed}
+import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/cipher
+import genesis_prime/platform/socket/encrypted_frame
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/socket/script.{type Scripts}
+import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/root/server
+import genesis_prime/shared/player/zone_welcome
 import gleam/bit_array
 import gleam/dict
 import gleam/erlang/process
@@ -40,6 +38,8 @@ import gleam/string
 import login_support
 import pog
 import simplifile
+import tools/recorded_message.{type Received, type Unread, FramesRead}
+import tools/wire_replay.{type Action, type Failure, type Session}
 import zone_welcome_support
 
 /// One connection of a session written by hand: the rule it ran, its seed and

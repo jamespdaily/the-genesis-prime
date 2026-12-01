@@ -1,15 +1,15 @@
-//// The top zone of each WorldZone (genesis_prime/shared/top_zone): the walk up
+//// The top zone of each WorldZone (genesis_prime/shared/player/top_zone): the walk up
 //// `parentZoneId` to the row whose parent is 0, from the client's own rows
 //// (the shared load), and from the whole table where the client is present.
 
 import client_tables
 import fixture_tables
-import genesis_prime/shared/top_zone
+import genesis_prime/data/table/loader/store
+import genesis_prime/root/table_loader/derivation
+import genesis_prime/root/table_loader/requirement
+import genesis_prime/root/table_loader/server_table
+import genesis_prime/shared/player/top_zone
 import genesis_prime/table/id.{WorldZoneId}
-import genesis_prime/table/loader/derivation
-import genesis_prime/table/loader/requirement
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store
 import genesis_prime/table/world_zone
 import gleam/list
 import gleam/result

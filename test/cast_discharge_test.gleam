@@ -1,4 +1,4 @@
-//// A Medic's Discharge on the client's own rows (`genesis_prime/game/cast` with the
+//// A Medic's Discharge on the client's own rows (`genesis_prime/unit/cast/cast` with the
 //// plans of the real tables): each pulse starts 80382, whose Proxies start Power
 //// Charge 42569 while the caster holds fewer than 2 stacks of it and 80383 at exactly 2
 //// stacks; 80383 gives 1 Actuator and takes the 3 stacks off. Expected values come from
@@ -12,11 +12,11 @@
 
 import cast_support as support
 import client_tables
-import genesis_prime/game/cast/state.{type Effect} as cast_state
 import genesis_prime/message/spell_effect_info.{type SpellEffectInfo}
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/spell_plan.{type Plans, Spell}
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/spell_plan.{type Plans, Spell}
 import genesis_prime/table/id.{Spell4BaseId}
+import genesis_prime/unit/cast/state.{type Effect} as cast_state
 import gleam/list
 import owned_test
 import unitest

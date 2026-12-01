@@ -22,20 +22,10 @@
 import client_tables
 import coverage_support
 import fixture_tables
-import tools/coverage
-import tools/coverage/checklist
-import tools/coverage/effect_row
-import tools/coverage/engine.{
-  type EngineDeclaration, EngineDeclaration, Listed, Missing,
-}
-import tools/coverage/level_one_gate
-import tools/coverage/measurement.{
-  type Measurement, HandledWithGap, Measured,
-}
-import tools/coverage/starting_ability.{MissingRow}
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_plan.{Spell}
+import genesis_prime/data/table/loader/store
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan.{Spell}
 import genesis_prime/table/class
 import genesis_prime/table/creature2
 import genesis_prime/table/eldan_augmentation
@@ -49,7 +39,6 @@ import genesis_prime/table/item_display
 import genesis_prime/table/item_slot
 import genesis_prime/table/item_special
 import genesis_prime/table/level_up_unlock
-import genesis_prime/table/loader/store
 import genesis_prime/table/positional_requirement
 import genesis_prime/table/prerequisite as prerequisite_table
 import genesis_prime/table/spell4
@@ -68,6 +57,15 @@ import gleam/string
 import owned_test
 import planted_table
 import spell_tables
+import tools/coverage
+import tools/coverage/checklist
+import tools/coverage/effect_row
+import tools/coverage/engine.{
+  type EngineDeclaration, EngineDeclaration, Listed, Missing,
+}
+import tools/coverage/level_one_gate
+import tools/coverage/measurement.{type Measurement, HandledWithGap, Measured}
+import tools/coverage/starting_ability.{MissingRow}
 import unitest
 
 /// The tables the plan's decision about an effect row reads (`spell_plan.sources_of`

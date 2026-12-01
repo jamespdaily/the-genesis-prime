@@ -1,16 +1,16 @@
 //// The typed asks of the character from a body, for the tests that drive a
 //// character's rule directly: the body is read by the intent module
-//// (`genesis_prime/game/intent/character`) as the connection reads it, and the
+//// (`genesis_prime/character/intent/character`) as the connection reads it, and the
 //// helper gives the rule's own ask. A body the client's reader refuses is a
 //// failed test here, since the rules no longer see bytes.
 
-import genesis_prime/game/chat
-import genesis_prime/game/intent
-import genesis_prime/game/intent/character
-import genesis_prime/game/interaction
-import genesis_prime/game/inventory
-import genesis_prime/game/quest
-import genesis_prime/game/vendor_sale
+import genesis_prime/character/chat/chat
+import genesis_prime/character/intent/character
+import genesis_prime/character/interaction
+import genesis_prime/character/item/inventory
+import genesis_prime/character/quest/quest
+import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/connection/intent
 import genesis_prime/message/action_set_save.{type ActionSetSave}
 import genesis_prime/message/quest_abandon
 import genesis_prime/message/quest_turn_in.{type QuestTurnIn} as quest_turn_in_message

@@ -13,14 +13,14 @@ import connection_rule_support as rule_support
 import game_connection_dev_command_store_support as store_support
 import game_connection_dev_command_support as dev_support
 import game_connection_support as support
-import genesis_prime/connection/exchange.{AskStore, FromStore} as _
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/start_place.{type Place}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/item_added
-import genesis_prime/step.{type ConnectionStep}
-import genesis_prime/store.{
+import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
+import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/platform/store/store.{
   CharacterLoaded, ForItems, ForMove, ForWorld, LoadCharacter, Move, PlaceSaved,
   SavePlace, World,
 }

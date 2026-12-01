@@ -1,0 +1,897 @@
+//// What a rule asks the store and what the store answers. The store runs each
+//// ask in a worker of its own (genesis_prime/platform/store/worker); these types are
+//// the ask's contract, so a rule can hold them.
+
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/login/guid.{type Guid}
+import genesis_prime/table/id.{
+  type CharacterCustomizationLabelId, type ClassId, type Item2Id, type RaceId,
+  CharacterCustomizationLabelId,
+}
+import gleam/bool
+import gleam/list
+import gleam/option.{type Option, None, Some}
+
+/// An account, keyed by the account table's id.
+pub type AccountId {
+  AccountId(Int)
+}
+
+/// An account as the STS login needs it.
+pub type Account {
+  Account(
+    account_id: AccountId,
+    /// The login name, in lower case, as the client sends it in LoginStart.
+    login_name: String,
+    /// The SRP salt and verifier the password is checked against; the
+    /// password itself is never kept.
+    srp_salt: BitArray,
+    srp_verifier: BitArray,
+    /// The game account's GUID, which the STS login names in the client's
+    /// list of game accounts.
+    game_account_id: Guid,
+  )
+}
+
+/// A character, keyed by the character table's id. Only the store's rows and
+/// a recorded value make one, through `character_id`.
+pub opaque type CharacterId {
+  CharacterId(Int)
+}
+
+/// The id with this number: the character table's id from a row, or a
+/// recorded or test value.
+pub fn character_id(number number: Int) -> CharacterId {
+  CharacterId(number)
+}
+
+/// The id's number, as the database holds it.
+pub fn character_id_number(id id: CharacterId) -> Int {
+  let CharacterId(number) = id
+  number
+}
+
+/// How many logins have taken a character: the character's `session_epoch`.
+/// Each login that loads the character raises it by one and is told the new
+/// value, and a save names the value its login was told, so a save made by an
+/// older login finds the epoch moved on and changes nothing. A login's epoch is
+/// 1 or more, and only `session_epoch` makes one, so no character id or count
+/// passes as an epoch.
+pub opaque type SessionEpoch {
+  SessionEpoch(Int)
+}
+
+/// The epoch with this number, `Error(Nil)` for a number below 1, which no
+/// login is told.
+pub fn session_epoch(number number: Int) -> Result(SessionEpoch, Nil) {
+  use <- bool.guard(when: number < 1, return: Error(Nil))
+  Ok(SessionEpoch(number))
+}
+
+/// The epoch's number, as the database holds it.
+pub fn session_epoch_number(epoch epoch: SessionEpoch) -> Int {
+  let SessionEpoch(number) = epoch
+  number
+}
+
+/// One label of a character's look with the value it was given: the client's
+/// own customisation of its model (a label of CharacterCustomizationLabel and
+/// one of the values CharacterCustomization lists for it, opcode.0x25b).
+pub type LookEntry {
+  LookEntry(label: CharacterCustomizationLabelId, value: Int)
+}
+
+/// The look of parallel lists of label ids and values, as the client's create
+/// request and the character's row hold them, each label with the value at
+/// its position; the longer list's extra items are left out.
+pub fn look(
+  labels labels: List(Int),
+  values values: List(Int),
+) -> List(LookEntry) {
+  list.zip(labels, values)
+  |> list.map(fn(pair) {
+    LookEntry(label: CharacterCustomizationLabelId(pair.0), value: pair.1)
+  })
+}
+
+/// Whether a character's name stands or its player must pick another before
+/// playing it. The client offers a rename, not play, for a character whose
+/// list entry carries the needs-a-rename bit (bRequiresRename; opcode.0x117,
+/// lua.CharacterSelection.OnSelectCharacter), and a rename clears it
+/// (opcode.0x14b).
+pub type Naming {
+  NameStands
+  NeedsRename
+}
+
+/// A character as the character list needs it: what the client's list shows
+/// of it (lua.CharacterSelection.OnLoadFromCharacter.list) and what the list's
+/// entry carries (opcode.0x117). Each id keys the client table of its name,
+/// except `faction_id`, a Faction2 id the CharacterCreation table does not
+/// name as one; `gender` and `path` are the client's own numbers (the client
+/// shows paths 0 to 3). `place` is where the character is saved, `None` for a
+/// row with world 0, which a character made before create wrote its start
+/// place has: world 0 is no World row, so its zone and position mean nothing
+/// and are not read (opcode.0xad). `look` and `bones` are what the create
+/// request carried: the look's labels with their values, and each bone value as
+/// the 32 bits of its float. `naming` is the entry's rename bit.
+pub type Character {
+  Character(
+    character_id: CharacterId,
+    name: String,
+    gender: Int,
+    race_id: RaceId,
+    class_id: ClassId,
+    faction_id: Int,
+    level: Int,
+    path: Int,
+    place: Option(Place),
+    look: List(LookEntry),
+    bones: List(Int),
+    naming: Naming,
+  )
+}
+
+/// The four words an item carries beside its place, as the character_item table keeps them.
+/// `random_stats` is the item's random-stat word as the client reads it
+/// (`opcode.0x111.shared_item_random_stats`): chosen when the item was made, sent as it is
+/// with the item, and 0 for an item with no roll. `charges` are the charges the item has
+/// left as the client reads them (`opcode.0x111.charges`): its row's maxCharges when it is
+/// made, 0 for a row with none, and the source's for a split. `item_flags` is the item's
+/// flags byte as the client reads it (`opcode.0x111.shared_item_unnamed`): bit 0 is
+/// soulbound and bit 3 no refund; it is 0 when the item is made, and the source's for a
+/// split. `expires_at_unix_ms` is the moment a timed item runs out, in Unix milliseconds
+/// (`Item2.expirationTimeMinutes` after the item was made, genesis_prime/shared/item/item_expiry):
+/// `None` for an item that does not, the source's for a split and the earlier of the two for
+/// a merge. A stack made, held, sold and bought back carries the same record at each step.
+pub type ItemWords {
+  ItemWords(
+    random_stats: Int,
+    charges: Int,
+    item_flags: Int,
+    expires_at_unix_ms: Option(Int),
+  )
+}
+
+/// The words of an item made with no roll, no charges, no flags and no time limit.
+pub const plain_words =
+  ItemWords(
+    random_stats: 0,
+    charges: 0,
+    item_flags: 0,
+    expires_at_unix_ms: None,
+  )
+
+/// An item a character holds in its equipped slots, inventory or bank, as the
+/// character_item table keeps it. `item_guid` is the item's identity for every
+/// later message about it: the database made it with the row, never makes it
+/// again, and it stays with the item when the item changes place
+/// (opcode.0x111.guid). `location` is 0 (equipped), 1 (inventory) or 2 (bank)
+/// and `bag_index` the slot in it (the client's own numbers; the table's checks
+/// hold the ranges); ability items (location 4) are not stored. `stack_count` is
+/// 1 or more. `words` are the item's four stored words.
+pub type HeldItem {
+  HeldItem(
+    item_guid: Int,
+    item2_id: Item2Id,
+    location: Int,
+    bag_index: Int,
+    stack_count: Int,
+    words: ItemWords,
+  )
+}
+
+/// A held item the database holds with no charges recorded: a row saved before the
+/// character_item table had the column. It has no `charges` field, so it cannot be mistaken
+/// for an item that holds none; world entry gives it its row's charges and stores them
+/// (`FillCharges`).
+pub type UnsetItem {
+  UnsetItem(
+    item_guid: Int,
+    item2_id: Item2Id,
+    location: Int,
+    bag_index: Int,
+    stack_count: Int,
+    random_stats: Int,
+    item_flags: Int,
+    expires_at_unix_ms: Option(Int),
+  )
+}
+
+/// The held item an unset one becomes once it has `charges`: the same item with the words
+/// the row holds and these charges.
+pub fn filled(unset unset: UnsetItem, charges charges: Int) -> HeldItem {
+  HeldItem(
+    item_guid: unset.item_guid,
+    item2_id: unset.item2_id,
+    location: unset.location,
+    bag_index: unset.bag_index,
+    stack_count: unset.stack_count,
+    words: ItemWords(
+      random_stats: unset.random_stats,
+      charges:,
+      item_flags: unset.item_flags,
+      expires_at_unix_ms: unset.expires_at_unix_ms,
+    ),
+  )
+}
+
+/// One quest of a character's log as the character_quest table keeps it, read
+/// and written whole, in the variant of its lua QuestState: an active quest (state 1
+/// or 2) holds the active entry, a completed one (3) the Unix seconds it was
+/// completed at, and a quest the client holds only a state of (4 to 7) neither. The
+/// quest's id is 15 bits. The table's checks hold the same pairing
+/// (`character_quest_state_is_known`, `character_quest_completed_has_a_time`,
+/// `character_quest_active_has_its_entry`) and `quest_row` builds a row from the
+/// columns under it; the quest log (genesis_prime/character/quest/quest_log) decodes each row
+/// against the client's tables and builds the rows it saves.
+pub type QuestRow {
+  ActiveRow(quest_id: Int, state: ActiveState, active: ActiveQuest)
+  CompletedRow(quest_id: Int, at: Int)
+  KnownRow(quest_id: Int, state: KnownState)
+}
+
+/// The two states the client's active list holds (lua QuestState 1 and 2; any other
+/// crashes it, opcode.0x35f.active_state_crash).
+pub type ActiveState {
+  Accepted
+  Achieved
+}
+
+/// The states of the client's second list (lua QuestState 4 to 7).
+pub type KnownState {
+  Botched
+  Mentioned
+  Abandoned
+  Ignored
+}
+
+/// The row of a quest from the columns the table keeps, or `Error(Nil)` for a state
+/// outside 1 to 7 and for columns that do not go with the state: the completed time
+/// for state 3 and no other, the active entry for states 1 and 2 and no other
+/// (`priv/migrations/0021_character_quest.sql`).
+pub fn quest_row(
+  quest_id quest_id: Int,
+  state state: Int,
+  completed_at completed_at: Option(Int),
+  active active: Option(ActiveQuest),
+) -> Result(QuestRow, Nil) {
+  case state, completed_at, active {
+    1, None, Some(active) -> Ok(ActiveRow(quest_id:, state: Accepted, active:))
+    2, None, Some(active) -> Ok(ActiveRow(quest_id:, state: Achieved, active:))
+    3, Some(at), None -> Ok(CompletedRow(quest_id:, at:))
+    4, None, None -> Ok(KnownRow(quest_id:, state: Botched))
+    5, None, None -> Ok(KnownRow(quest_id:, state: Mentioned))
+    6, None, None -> Ok(KnownRow(quest_id:, state: Abandoned))
+    7, None, None -> Ok(KnownRow(quest_id:, state: Ignored))
+    _, _, _ -> Error(Nil)
+  }
+}
+
+/// The columns a quest row is saved as: its lua QuestState, the completed time and
+/// the active entry (the columns `quest_row` builds a row from).
+pub fn quest_columns(
+  quest: QuestRow,
+) -> #(Int, Option(Int), Option(ActiveQuest)) {
+  case quest {
+    ActiveRow(state:, active:, ..) -> #(
+      active_state_number(state:),
+      None,
+      Some(active),
+    )
+    CompletedRow(at:, ..) -> #(3, Some(at), None)
+    KnownRow(state:, ..) -> #(known_state_number(state:), None, None)
+  }
+}
+
+/// The lua QuestState of an active quest.
+pub fn active_state_number(state state: ActiveState) -> Int {
+  case state {
+    Accepted -> 1
+    Achieved -> 2
+  }
+}
+
+/// The lua QuestState of a quest of the second list.
+pub fn known_state_number(state state: KnownState) -> Int {
+  case state {
+    Botched -> 4
+    Mentioned -> 5
+    Abandoned -> 6
+    Ignored -> 7
+  }
+}
+
+/// One slot of an action set's bar as the character_action_slot table keeps it:
+/// the set (0 to 3), the slot (0 to 11) and the Spell4Base id of the ability in it
+/// (18 bits, `None` for an empty slot). The table's checks hold the ranges; the
+/// ability builder's rule (genesis_prime/character/ability/limited_action_set) reads rows into
+/// the bars a player holds and writes the rows it saves.
+pub type ActionSlotRow {
+  ActionSlotRow(action_set: Int, slot: Int, spell4_base_id: Option(Int))
+}
+
+/// One ability held above tier 1 in an action set as the character_ability_tier table
+/// keeps it: the set (0 to 3), the Spell4Base id of the ability (18 bits) and the tier it
+/// is held at (2 to 15, the 4 bits of the ability book's message, `opcode.0x1a0`). The
+/// table's checks hold the ranges; which tiers a base has and the level and points allow is
+/// the ability builder's rule (genesis_prime/character/ability/limited_action_set).
+pub type AbilityTierRow {
+  AbilityTierRow(action_set: Int, spell4_base_id: Int, tier: Int)
+}
+
+/// One AMP held in an action set: the set (0 to 3) and the EldanAugmentation id (the 16 bits
+/// of the AMP lists of messages 0x00B1 and 0x01A3, `opcode.0x1a3`). Which AMPs a level, a class
+/// and the power allow is the ability builder's rule (genesis_prime/shared/spell/amp_spec).
+pub type AmpRow {
+  AmpRow(action_set: Int, eldan_augmentation_id: Int)
+}
+
+/// What a character has saved of its action sets: the slots of every set it has placed a
+/// bar in, whole sets in set then slot order, twelve rows for each (none for a character that
+/// never saved a bar), the tiers it holds above tier 1, in set then Spell4Base order, and the
+/// AMPs it holds, in set then EldanAugmentation order. Every list is whole: a save that carries
+/// a shorter tier list deletes the tier rows it leaves out (a tier returned to 1 is no row),
+/// and an empty one deletes them all, so every request that saves the place carries the whole
+/// held list. A save is refused by name only for a row the table's checks refuse. Two rows for
+/// one slot or for one ability of one set, or a set, slot or tier beyond 16 bits (an AMP's set
+/// included), fail the statement with an error no check names, which crashes the worker; two
+/// rows for one AMP of one set are written once. `limited_action_set.rows` never builds any.
+pub type ActionSets {
+  ActionSets(
+    slots: List(ActionSlotRow),
+    tiers: List(AbilityTierRow),
+    amps: List(AmpRow),
+  )
+}
+
+/// The entry the client's active list carries for a quest (opcode.0x35f): the
+/// placeholder objective's id (0 for none), whether the quest is tracked, the done
+/// mask (a bit for each of the six objectives), the progress of each objective, the
+/// quest's time left and each objective's time left, in milliseconds. There is one
+/// timer for each progress value (`character_quest_timers_match_progress`). `kill_mask`
+/// is the creatures of a named group already killed, one 7-bit value for each of the
+/// six objective slots (`character_quest_kill_mask_fits_7_bits`,
+/// `character_quest_kill_mask_has_six_slots`). `used` is the objects the quest's objectives
+/// have counted, in objective then spawn order (`UsedSpawn`); the table keeps them as two
+/// arrays of one length (`character_quest_used_match`), each entry an objective index 0 to 5
+/// and a spawn id above 0 (`character_quest_used_objective_in_six`,
+/// `character_quest_used_spawn_is_positive`); a row that is not active holds none
+/// (`character_quest_used_only_when_active`).
+pub type ActiveQuest {
+  ActiveQuest(
+    placeholder_objective_id: Int,
+    tracked: Bool,
+    done_mask: Int,
+    progress: List(Int),
+    quest_ms_left: Int,
+    objective_ms_left: List(Int),
+    kill_mask: List(Int),
+    used: List(UsedSpawn),
+  )
+}
+
+/// One object the objective at `objective_index` of an active quest has counted: the id
+/// of the spawn table's row of the object or creature, which the world's import keeps when
+/// it runs again. The quest log decodes the id against the loaded world.
+pub type UsedSpawn {
+  UsedSpawn(objective_index: Int, spawn_id: Int)
+}
+
+/// The amount of one currency a character holds, as the character_currency table
+/// keeps it: the client's currency type id (1 credits, 2 to 14 the others the client
+/// keeps; opcode.0x25e) and the amount, 0 or more. A currency with no row is 0 and is
+/// not listed.
+pub type HeldCurrency {
+  HeldCurrency(currency_type_id: Int, amount: Int)
+}
+
+/// A held item before its row gives it a guid: the same place and stack as a
+/// `HeldItem`, which the store writes in the same transaction as the character
+/// that holds it.
+pub type NewItem {
+  NewItem(
+    item2_id: Item2Id,
+    location: Int,
+    bag_index: Int,
+    stack_count: Int,
+    charges: Int,
+  )
+}
+
+/// A character to make, from a create request and the CharacterCreation row it
+/// names: the row gives the gender (its sex), race, class and faction, its
+/// start the place (genesis_prime/data/world/start_place) and its experience, which
+/// the character is stored with and which makes its level
+/// (genesis_prime/shared/player/level). `starting_items` are the items the
+/// character holds from its first entry, stored with the character, and
+/// `starting_credits` the credits it holds from its first entry (a row of
+/// character_currency when above 0).
+pub type NewCharacter {
+  NewCharacter(
+    name: String,
+    gender: Int,
+    race_id: RaceId,
+    class_id: ClassId,
+    faction_id: Int,
+    level: Int,
+    experience: Int,
+    path: Int,
+    place: Place,
+    look: List(LookEntry),
+    bones: List(Int),
+    starting_items: List(NewItem),
+    starting_credits: Int,
+  )
+}
+
+/// What a rule asks the store, grouped by who asks: the STS login's request,
+/// character select's, world entry's, the player's movement's and the player's
+/// items', so a rule names only the groups it does not ask as a mismatch.
+pub type Request {
+  Login(request: LoginRequest)
+  Select(request: SelectRequest)
+  World(request: WorldRequest)
+  Move(request: MoveRequest)
+  Items(request: ItemsRequest)
+}
+
+/// What world entry asks the store.
+pub type WorldRequest {
+  /// The account's character with this id, with its saved place, taken by this
+  /// login: the character's `session_epoch` is raised by one in the same
+  /// statement and returned. The account's id is in the statement, so no other
+  /// account's character is taken. The same transaction deletes the character's
+  /// items whose `expires_at_unix_ms` is `now_unix_ms` or earlier before it reads
+  /// them, so an item that ran out while its owner was away is not in the answer.
+  LoadCharacter(
+    account_id: AccountId,
+    character_id: CharacterId,
+    now_unix_ms: Int,
+  )
+  /// Stores the charges of the character's items that hold none (`CharacterLoaded.unset`):
+  /// each `fills` entry is an item's guid and the charges to give it, and the statement
+  /// (fill_character_item_charges.sql) changes rows, all or none, only while the character's
+  /// `session_epoch` is still `session_epoch`, the one the load told, and only while every
+  /// row named is the character's and still unset, so a replay changes nothing. Answered
+  /// `ChargesFilled`.
+  FillCharges(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    fills: List(ItemFill),
+  )
+}
+
+/// The charges to store for one unset item.
+pub type ItemFill {
+  ItemFill(item_guid: Int, charges: Int)
+}
+
+/// What the player's movement asks the store.
+pub type MoveRequest {
+  /// Saves where the character stands, only while its `session_epoch` is still
+  /// `session_epoch`, the one the login that saves was told when it loaded the
+  /// character, and only when `save_sequence` is above the last one stored for
+  /// that login. A login numbers its saves from 1, in the order it asks them,
+  /// so a save that reaches the database after a newer one of its own changes
+  /// nothing. The account's id is in the statement, as for a load. The
+  /// character's `health` is written by the same statement: `Some` the health
+  /// the player has, 0 while it is dead, and `None` when there is none to keep,
+  /// which leaves nothing saved, so the next entry is alive at full health. A
+  /// health the table refuses, below 0, is `HealthRefused`. The character's
+  /// `experience` and the `level` it makes are written by the same statement, so
+  /// the two stand together after a camp and a new login; an experience the
+  /// table refuses, below 0, is `ExperienceRefused`. The character's quest log,
+  /// `quests`, is the whole log: the same statement writes the rows
+  /// that changed and deletes the rows it no longer holds, both under the same
+  /// fence, so a refused save changes no quest row. A row a check of the
+  /// character_quest table refuses is `QuestLogRefused`, which no log the rule
+  /// keeps breaks. The character's `action_sets` are the slots of the bars it has
+  /// saved, the tiers it holds above tier 1 and the AMPs it holds: the statement
+  /// writes the slots that changed and no other, under the same fence, and none
+  /// for an empty record; the tiers and the AMPs are the whole lists, so the
+  /// statement also deletes the rows it leaves out. A slot, tier or AMP a check of
+  /// the character_action_slot, character_ability_tier or character_action_amp
+  /// table refuses, or an ability twice in one set, is `ActionSetRefused`, which
+  /// nothing the rule keeps breaks.
+  SavePlace(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    save_sequence: Int,
+    place: Place,
+    health: Option(Int),
+    experience: Int,
+    level: Int,
+    quests: List(QuestRow),
+    action_sets: ActionSets,
+  )
+}
+
+/// A place in the character's held items: the client's location (0 equipped, 1
+/// inventory, 2 bank) and the slot in it, as `HeldItem` keeps them.
+pub type ItemPlace {
+  ItemPlace(location: Int, bag_index: Int)
+}
+
+/// One item's move: the item `item_guid`, held at `from`, goes to `to`, and the bits
+/// `flags_set` are set in its flags byte (0 sets none; a move never clears a bit). A swap
+/// is two moves, each item to the other's place.
+pub type ItemMove {
+  ItemMove(item_guid: Int, from: ItemPlace, to: ItemPlace, flags_set: Int)
+}
+
+/// What the player's items ask the store. Each request changes the character's
+/// item rows in one statement, only while the character's `session_epoch` is
+/// still `session_epoch`, the one the login that asks was told when it loaded the
+/// character, and only when each row it names is as the request holds it (its
+/// guid, place, count and, for a spend or a delete, charges). The account's id is in the
+/// statement, as for a load.
+pub type ItemsRequest {
+  /// Moves the character's items, all or none, only when each item is at the
+  /// place its move leaves, and sets each move's `flags_set` bits in its item's flags byte in
+  /// the same statement. The statement is one UPDATE under the character_item table's
+  /// deferrable unique key, so the moves of a swap pass it together.
+  MoveItems(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    moves: List(ItemMove),
+  )
+  /// Takes `count` off the stack `source` and makes a new stack of them at `to`,
+  /// which holds no item: one statement that lowers the source's count and
+  /// inserts the new row, answered by `ItemMade` with the new row's guid.
+  SplitItem(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    source: HeldItem,
+    count: Int,
+    to: ItemPlace,
+  )
+  /// Puts `count` of the stack `source` onto the stack `target`, of the same
+  /// Item2: one statement that adds them to the target and takes them off the
+  /// source, deleting the source when none are left.
+  MergeItems(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    source: HeldItem,
+    target: HeldItem,
+    count: Int,
+  )
+  /// Destroys the whole stack `item`: one statement that deletes its row while it holds
+  /// `item`'s count and charges. The last charge or the last of a stack a use spends is
+  /// this request too.
+  DeleteItem(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    item: HeldItem,
+  )
+  /// Lowers the stack `item` to `stack_count` and its charges to `charges`, the spend of
+  /// one use (genesis_prime/shared/item/item_charge): one statement that changes the row only
+  /// while it is held as `item` holds it, answered by `ItemsSaved`. A use that takes the
+  /// last charge or the last of a stack is `DeleteItem`.
+  SpendItem(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    item: HeldItem,
+    stack_count: Int,
+    charges: Int,
+  )
+  /// A purchase from a vendor, all or none, only while the character holds exactly
+  /// `held` of the currency `currency_type_id` (the total the connection holds; a missing
+  /// row reads as 0) and at least `cost`: one statement that takes `cost` off that
+  /// currency, raises each stack of `grow` from its `held_count` to its `new_count`, and
+  /// inserts a stack of the Item2 `item2_id` for each of `make`. Answered by `Bought` with
+  /// the amount of that currency left and the rows made.
+  BuyFromVendor(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    currency_type_id: Int,
+    held: Int,
+    cost: Int,
+    grow: List(StackGrowth),
+    make: List(NewStack),
+    item2_id: Item2Id,
+  )
+  /// A sale to a vendor, all or none, only while the character holds exactly `held` of
+  /// the currency `currency_type_id` (the total the connection holds; a missing row
+  /// reads as 0) and each stack of `sold` is held with its `held_count` at its
+  /// `location`: one statement that sets that currency to `after` (making its row when
+  /// none is held), deletes each stack sold whole and lowers each stack sold in part.
+  /// Answered by `Sold` with the amount held after and the word of each stack sold.
+  SellToVendor(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    currency_type_id: Int,
+    held: Int,
+    after: Int,
+    sold: List(SoldStack),
+  )
+  /// A currency set to a total, for a development command (genesis_prime/character/chat/dev_command):
+  /// one statement that sets the currency `currency_type_id` to `after` (making its row when
+  /// none is held, and lowering the total when `after` is below it), only while the character
+  /// holds exactly `held` of it (the total the connection holds; a missing row reads as 0).
+  /// Answered by `CurrencySet` with the amount held after.
+  SetCurrency(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    currency_type_id: Int,
+    held: Int,
+    after: Int,
+  )
+  /// A quest turned in, all or none: the place, experience, level, quest rows and action
+  /// sets saved as `SavePlace` saves them (the quest log then holds the quest Completed, and
+  /// the action sets are the whole held list, as a place save's), and then
+  /// the credits set to `credits_after` only while the character holds exactly
+  /// `credits_held` of them (a missing row reads as 0) and each stack of `placed` raised and
+  /// made as `BuyFromVendor` does it, in one transaction. Answered by `TurnedIn` with the
+  /// credits held after and the rows made.
+  TurnInQuest(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    save_sequence: Int,
+    place: Place,
+    health: Option(Int),
+    experience: Int,
+    level: Int,
+    quests: List(QuestRow),
+    action_sets: ActionSets,
+    credits_held: Int,
+    credits_after: Int,
+    placed: List(Placed),
+  )
+}
+
+/// The stacks that grow and the stacks that are made to hold one Item2 a turn-in gives.
+pub type Placed {
+  Placed(item2_id: Item2Id, grow: List(StackGrowth), make: List(NewStack))
+}
+
+/// A held stack a sale sells from: the item `item_guid`, at `location`, held with
+/// `held_count`, has `sold_count` of its items sold; all of them when the two are equal.
+pub type SoldStack {
+  SoldStack(item_guid: Int, location: Int, held_count: Int, sold_count: Int)
+}
+
+/// A held stack that a purchase fills: the item `item_guid`, held with `held_count`,
+/// holds `new_count` after the purchase.
+pub type StackGrowth {
+  StackGrowth(item_guid: Int, held_count: Int, new_count: Int)
+}
+
+/// A stack a purchase or a reward makes, at a place that holds no item: the place, the
+/// count and the words of the new row, whose Item2 is the request's.
+pub type NewStack {
+  NewStack(location: Int, bag_index: Int, stack_count: Int, words: ItemWords)
+}
+
+/// The words of a stack a sale sold, as the database held them: the random-stat word is what
+/// the buyback entry carries to the client (`opcode.0xba.random_stats`).
+pub type SoldWord {
+  SoldWord(item_guid: Int, words: ItemWords)
+}
+
+/// What the STS login asks the store.
+pub type LoginRequest {
+  /// The account with this login name.
+  FindAccount(login_name: String)
+}
+
+/// What character select asks the store.
+pub type SelectRequest {
+  /// The account's characters, in the order they were created.
+  ListCharacters(account_id: AccountId)
+  /// Makes the character for the account unless it already has
+  /// `character_slots` characters, and stores its `starting_items` in the same
+  /// transaction, so a refused create leaves no item. The name must be a full
+  /// name by the client's text rule 0 and unique ignoring case, and the
+  /// account's creates run one at a time, all held by the database.
+  CreateCharacter(
+    account_id: AccountId,
+    character: NewCharacter,
+    character_slots: Int,
+  )
+  /// Deletes the account's character. The account's id is in the delete, so
+  /// no other account's character can be touched.
+  DeleteCharacter(account_id: AccountId, character_id: CharacterId)
+  /// Gives the account's character the name and clears its rename mark, in
+  /// one update, when the account has the character and it is marked. The name
+  /// must be a full name by the client's text rule 0 and unique ignoring case,
+  /// held by the database.
+  RenameCharacter(
+    account_id: AccountId,
+    character_id: CharacterId,
+    name: String,
+  )
+}
+
+/// What the store answers: the failure every request shares, or the answer to
+/// the group of the request asked, so a rule that asks one group takes only
+/// that group's answers and names the other group once.
+pub type Answer {
+  /// The database could not be reached, or a read waited longer than its
+  /// query's timeout for a connection (pog's query timeout bounds that wait,
+  /// not the query's run). A list changed nothing, and a load raised the
+  /// epoch at most once more than the asker learned, so asking again is safe;
+  /// a save that did not run leaves the place saved before it. A
+  /// create's statements run on the one connection its transaction holds and
+  /// have no query timeout: the asker's deadline bounds them. A create ran in
+  /// one transaction, which committed or did not, and the account's list on its
+  /// next login shows which.
+  Unavailable
+  ForLogin(answer: FindAccountAnswer)
+  ForSelect(answer: SelectAnswer)
+  ForWorld(answer: WorldAnswer)
+  ForMove(answer: MoveAnswer)
+  ForItems(answer: ItemsAnswer)
+}
+
+/// What the store answers world entry. `items` hold the rows whose charges are recorded and
+/// `unset` the rows that are not (`UnsetItem`), each list by location then bag index.
+pub type WorldAnswer {
+  /// The account's character, taken by this login, whose `session_epoch` is
+  /// `session_epoch` after the raise, the health its last save kept
+  /// (`saved_health`: `None` when none was saved), the experience its last save
+  /// or its creation kept (`saved_experience`: `None` when none was saved, which
+  /// enters at the least experience of its level) and the items it holds, by
+  /// location then bag index (none for a character with no stored items) and
+  /// the rows of its quest log, in quest id order (none for a character with no
+  /// quest) and the currencies it holds, by type (none for a character that holds
+  /// none). The rows are read in the transaction that raised the epoch, so no
+  /// delete lands between them, and the slots and tiers of the action sets it has saved
+  /// (none for a character that never saved a bar or bought a tier). Asking again takes the
+  /// character again and raises it again.
+  CharacterLoaded(
+    character: Character,
+    session_epoch: SessionEpoch,
+    saved_health: Option(Int),
+    saved_experience: Option(Int),
+    items: List(HeldItem),
+    unset: List(UnsetItem),
+    quests: List(QuestRow),
+    currencies: List(HeldCurrency),
+    action_sets: ActionSets,
+  )
+  /// The account has no character with the id.
+  NotTheAccounts
+  /// The answer to `FillCharges`: `ItemsSaved` when every fill changed its row,
+  /// `ItemsNotSaved` when a row was not unset any more or a later login raised the
+  /// character's `session_epoch` past the request's (the statement cannot tell them
+  /// apart), and `SaveRefused` when a check refused a value, which no fill the rule asks
+  /// breaks.
+  ChargesFilled(answer: ItemsAnswer)
+}
+
+/// What the store answers the player's movement.
+pub type MoveAnswer {
+  /// The place was saved: the character's `session_epoch` was the save's.
+  PlaceSaved
+  /// Nothing was saved, for one of three causes the statement cannot tell
+  /// apart: a later login raised the character's `session_epoch` past the
+  /// save's, a newer save of the same login was stored first, or the account
+  /// has no such character.
+  NothingSaved
+  /// The database refused the place for the check constraint of this name,
+  /// which no place the rule keeps breaks: a bug of the server's, so nothing
+  /// was saved.
+  PlaceRefused(constraint: String)
+  /// The database refused a quest row of the log for the check constraint of this
+  /// name, which no log the rule keeps breaks: a bug of the server's, so nothing
+  /// was saved, neither the quest rows nor the place beside them.
+  QuestLogRefused(constraint: String)
+  /// The database refused a slot, a tier or an AMP of the action sets for the check
+  /// constraint or the unique key of this name, which nothing the rule keeps breaks: a
+  /// bug of the server's, so nothing was saved, neither the slots, tiers and AMPs nor
+  /// the place beside them.
+  ActionSetRefused(constraint: String)
+  /// The database refused the health (`character_health_is_not_negative`),
+  /// which the rule never asks to keep below 0: a bug of the server's, so
+  /// nothing was saved, neither the health nor the place beside it.
+  HealthRefused
+  /// The database refused the experience (`character_experience_is_not_negative`),
+  /// which the rule never asks to keep below 0: a bug of the server's, so
+  /// nothing was saved, neither the experience nor the place beside it.
+  ExperienceRefused
+}
+
+/// What the store answers the player's items.
+pub type ItemsAnswer {
+  /// Every row the request changes is changed: the character's `session_epoch`
+  /// was the request's and each row was as the request held it.
+  ItemsSaved
+  /// A split's rows are saved, the new stack's row having this guid, the
+  /// database's identity for it.
+  ItemMade(item_guid: Int)
+  /// A purchase's rows are saved: `amount` is what the character holds of the
+  /// purchase's currency after the cost was taken, and `made` the new stacks, each with
+  /// the guid the database gave it.
+  Bought(amount: Int, made: List(HeldItem))
+  /// A sale's rows are saved: `amount` is what the character holds of the sale's
+  /// currency after it, and `words` the random-stat word each stack sold held, by guid.
+  Sold(amount: Int, words: List(SoldWord))
+  /// A turn-in's rows are saved: `credits` is what the character holds of credits after
+  /// the turn-in, and `made` the new stacks, each with the guid the database gave it.
+  TurnedIn(credits: Int, made: List(HeldItem))
+  /// A currency's total is set: `amount` is what the character holds of the request's
+  /// currency after it.
+  CurrencySet(amount: Int)
+  /// Nothing was saved, for one of three causes the statement cannot tell apart:
+  /// a later login raised the character's `session_epoch` past the request's, a
+  /// row was not as the request held it, or the account has no such character.
+  ItemsNotSaved
+  /// The database refused the change for the check constraint or unique key of
+  /// this name, which no change the rule asks for breaks: a bug of the server's,
+  /// so nothing was saved.
+  SaveRefused(constraint: String)
+}
+
+/// One character of the account's list with the Item2 ids of the items it holds
+/// at location 0 (worn), in bag order, which the select screen draws on it.
+pub type ListedCharacter {
+  ListedCharacter(character: Character, worn: List(Item2Id))
+}
+
+/// What the store answers character select, one variant for each of its
+/// requests.
+pub type SelectAnswer {
+  /// The account's characters, in the order they were created; none when it
+  /// has none, or when no such account exists.
+  Listed(characters: List(ListedCharacter))
+  Created(answer: CreateAnswer)
+  Deleted(answer: DeleteAnswer)
+  Renamed(answer: RenameAnswer)
+}
+
+/// What the store answers a `FindAccount`.
+pub type FindAccountAnswer {
+  AccountFound(account: Account)
+  NoSuchAccount
+}
+
+/// What the store answers a `CreateCharacter`.
+pub type CreateAnswer {
+  /// The character was made, with this id.
+  CharacterCreated(character_id: CharacterId)
+  /// Another character has the name, in any case; nothing was made.
+  NameTaken
+  /// The name is no full name by the client's text rule 0, which the table's
+  /// `character_name_follows_rule_0` holds; nothing was made.
+  NameBreaksRule
+  /// The account already has as many characters as its slots; nothing was
+  /// made.
+  NoFreeSlot
+  /// The account has no row, so no character was made for it.
+  CreateForNoSuchAccount
+}
+
+/// What the store answers a `DeleteCharacter`.
+pub type DeleteAnswer {
+  /// The character was deleted.
+  CharacterDeleted
+  /// The account has no such character; nothing was deleted.
+  NoSuchCharacter
+}
+
+/// What the store answers a `RenameCharacter`.
+pub type RenameAnswer {
+  /// The character has the name, as stored, and is no longer marked.
+  CharacterRenamed(name: String)
+  /// Another character has the name, in any case; nothing changed, and the
+  /// character is still marked.
+  NewNameTaken
+  /// The name is no full name by the client's text rule 0, which the table's
+  /// `character_name_follows_rule_0` holds; nothing changed, and the character
+  /// is still marked.
+  NewNameBreaksRule
+  /// The account has no such character, or it is not marked; nothing changed.
+  NotRenamable
+}

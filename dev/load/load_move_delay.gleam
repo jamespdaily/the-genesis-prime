@@ -35,19 +35,17 @@
 //// its last 0x262 of another player after its entry is the time it took to be shown them
 //// all.
 
-import exception
 import bots/game_client
-import genesis_prime/connection/frame.{type Frame}
-import load/load_player.{type Account}
-import load/load_sample
-import load/load_sight.{type Sight}
-import load/load_step
+import bots/item_bot
+import bots/login_client.{type Ports}
+import exception
 import genesis_prime/message/item_added
 import genesis_prime/message/item_count_changed
 import genesis_prime/message/relayed_movement
 import genesis_prime/message/unit_movement
 import genesis_prime/message/vendor_item.{type VendorItem}
-import genesis_prime/step/runtime
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/runtime
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Subject}
@@ -57,8 +55,10 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
-import bots/item_bot
-import bots/login_client.{type Ports}
+import load/load_player.{type Account}
+import load/load_sample
+import load/load_sight.{type Sight}
+import load/load_step
 import mug
 
 /// How often a probe sends a move: the walkers' and the client's.

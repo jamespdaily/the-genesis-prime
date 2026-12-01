@@ -1,4 +1,4 @@
-//// Whether the communicator may turn a quest in (`genesis_prime/game/communicator`): the
+//// Whether the communicator may turn a quest in (`genesis_prime/character/quest/communicator`): the
 //// conditions of a CommunicatorMessages row that delivers it. Expected values come from
 //// these places, and never from the helpers that build the input.
 //// - `0x14043d1f0` (mode 1: some row of the quest, flags bit 0 clear, whose conditions
@@ -14,13 +14,13 @@
 ////   delivers 3741); Quest2 3673 and 3741 have flags 0x10000.
 
 import character_tables
-import genesis_prime/game/communicator.{
+import genesis_prime/character/quest/communicator.{
   NoDeliveringRow, ReputationCondition, Unread,
 }
-import genesis_prime/game/vendor_trade.{Log}
-import genesis_prime/shared/prerequisite
+import genesis_prime/character/vendor/vendor_trade.{Log}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/table/id.{Quest2Id}
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/quest2
 import gleam/dict
 import gleam/list

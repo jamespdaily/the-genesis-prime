@@ -6,31 +6,31 @@ import ask_support
 import cast_support
 import driven_time
 import event_wait
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/start_place.{type Place}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
+import genesis_prime/map/registry.{type MapProcess} as world_map_registry
 import genesis_prime/message/unit_create_creature.{type UnitCreateCreature}
-import genesis_prime/service
-import genesis_prime/service/shell
-import genesis_prime/shared/creature_path.{type Path}
-import genesis_prime/shared/forced_move
-import genesis_prime/shared/hit.{Blow, Offence, Rolls, Worked}
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/strike_tell.{Key, Strike}
-import genesis_prime/shared/unit_news.{
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/recording/wire_recording
+import genesis_prime/platform/service/service
+import genesis_prime/platform/service/shell
+import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/store/store.{type Character}
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
+import genesis_prime/shared/combat/strike_tell.{Key, Strike}
+import genesis_prime/shared/creature/creature_path.{type Path}
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_news.{
   type PeerNews, CreatureAppeared, CreatureMoved, PeerNews,
 }
-import genesis_prime/shared/unit_properties.{Change}
-import genesis_prime/step.{ConnectionId}
-import genesis_prime/store.{type Character}
+import genesis_prime/shared/unit/unit_properties.{Change}
 import genesis_prime/table/id.{UnitProperty2Id}
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/creature/creature
+import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/exchange.{SentByMap, SentByPeer}
-import genesis_prime/wire_recording
-import genesis_prime/world_map/creature
-import genesis_prime/world_map/creature_registry
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/registry.{type MapProcess} as world_map_registry
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/dict
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
@@ -38,9 +38,9 @@ import gleam/list
 import gleam/set
 import join_support
 import map_support
-import tools/open_wait
 import place_support
 import spawn_support
+import tools/open_wait
 import world_support.{type Message, type World, ForUnit, Marker}
 
 pub const ship = MapId(world_id: 3460, instance: 0)

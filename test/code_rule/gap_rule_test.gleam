@@ -11,13 +11,13 @@ import code_rule/planted
 import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
-import tools/message_generator
 import gleam/list
 import gleam/string
 import owned_test
+import tools/message_generator
 import unitest
 
-const module_path = "src/genesis_prime/game/planted_module.gleam"
+const module_path = "src/genesis_prime/unit/planted_module.gleam"
 
 const registry_path = "dev/tools/coverage/gaps.gleam"
 
@@ -48,7 +48,7 @@ fn registry_importing(import_line: String, body: String) -> SourceFile {
   ])
 }
 
-const plain_import = "import genesis_prime/game/planted_module"
+const plain_import = "import genesis_prime/unit/planted_module"
 
 fn not_called(line: Int) -> Breach {
   Breach(path: module_path, line:, rule: gap_rule.registry_rule_name)
@@ -158,11 +158,10 @@ const generated_path = "src/genesis_prime/message/planted_message.gleam"
 
 fn generated_module() -> SourceFile {
   planted.file(generated_path, [
-    message_generator.generated_marker
-      <> " by `tools/generate_messages`;",
+    message_generator.generated_marker <> " by `tools/generate_messages`;",
     "//// never edited by hand.",
     "",
-    "import genesis_prime/gap",
+    "import genesis_prime/data/gap",
     "",
     "/// What this message's codec leaves unhandled, which the coverage measure prints.",
     "pub fn gaps() -> List(gap.Entry) {",

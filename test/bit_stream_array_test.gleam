@@ -7,7 +7,7 @@
 //// no count of their own) and `opcode.0x117`'s character (a 4-bit count, then
 //// 32-bit labels, then as many 32-bit values).
 
-import genesis_prime/message/bit_stream
+import genesis_prime/data/message/bit_stream
 import gleam/result
 import message_support
 import owned_test

@@ -1,5 +1,5 @@
-//// The game connection's rule (`genesis_prime/game/connection`) on an item move
-//// (`genesis_prime/game/inventory`): the client's 0x182 asks the store and the
+//// The game connection's rule (`genesis_prime/connection/connection`) on an item move
+//// (`genesis_prime/character/item/inventory`): the client's 0x182 asks the store and the
 //// connection waits for its answer. Expected values come from these places.
 //// - `opcode.0x182`: the client sends one move at a time and refuses the others
 ////   with PlayerBusy until 0x569, 0x568, 0x56A or 0x17F clears its wait, so the
@@ -18,13 +18,13 @@
 import character_support
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/connection/exchange.{AskStore, FromStore} as _
-import genesis_prime/message/bit_stream
+import genesis_prime/data/message/bit_stream
 import genesis_prime/message/item_moved.{ItemMoved}
 import genesis_prime/message/item_place
 import genesis_prime/message/send_chat_line.{SendChatLine}
-import genesis_prime/step.{OwnEvent}
-import genesis_prime/store.{
+import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
+import genesis_prime/platform/step/step.{OwnEvent}
+import genesis_prime/platform/store/store.{
   AccountId, ForItems, ItemMove, ItemPlace, Items, ItemsSaved, MoveItems,
 }
 import genesis_prime/unit/exchange

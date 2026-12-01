@@ -1,4 +1,4 @@
-//// The rule that takes a character into a world (`genesis_prime/game/world_entry`):
+//// The rule that takes a character into a world (`genesis_prime/character/world_entry`):
 //// how a rejoin after a departures terminal's move takes the player's health and
 //// readiness, and where a saved departure enters. Expected values come from these
 //// places.
@@ -9,17 +9,19 @@
 ////   whose choice objectives are QuestObjective 21328 and 21329 of Quest2 10528.
 
 import character_tables
-import genesis_prime/game/character
-import genesis_prime/game/currency
-import genesis_prime/game/movement
-import genesis_prime/game/player_life
-import genesis_prime/game/start_place.{type Place}
-import genesis_prime/game/world_entry
+import genesis_prime/character/character
+import genesis_prime/character/item/currency
+import genesis_prime/character/world_entry
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/buyback
-import genesis_prime/step.{ConnectionId}
-import genesis_prime/store.{type Character, type QuestRow, Character}
+import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/store/store.{
+  type Character, type QuestRow, Character,
+}
+import genesis_prime/shared/item/buyback
 import genesis_prime/table/id.{Item2Id}
+import genesis_prime/unit/life/player_life
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/readiness
 import genesis_prime/unit/state as unit_state
 import gleam/dict

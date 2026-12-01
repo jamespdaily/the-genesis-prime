@@ -5,7 +5,7 @@
 //// the same bytes as 0x1F), so a value that does not fit is a mistake the
 //// server would otherwise hide. The widths are each field's in the schema.
 
-import genesis_prime/message/bit_stream.{Endpoint}
+import genesis_prime/data/message/bit_stream.{Endpoint}
 import genesis_prime/message/client_wrapper.{ClientWrapper}
 import genesis_prime/message/enter_world.{EnterWorld}
 import genesis_prime/message/game_hello_reply.{GameHelloReply}

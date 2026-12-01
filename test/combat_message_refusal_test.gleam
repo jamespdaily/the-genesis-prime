@@ -15,9 +15,9 @@
 ////   client sends, cut anywhere, fail as the client's reader fails
 ////   (0x80070026), which the client message module reports as malformed.
 
+import genesis_prime/data/message/bit_stream
 import genesis_prime/message/action_set.{ActionSet}
 import genesis_prime/message/action_shortcut.{ActionShortcut}
-import genesis_prime/message/bit_stream
 import genesis_prime/message/cancel_cast
 import genesis_prime/message/cast_ability
 import genesis_prime/message/cast_result

@@ -10,8 +10,8 @@
 //// lowest first, and a 5-bit value 1 is the byte 0x01 (as the 5-bit reason of
 //// vector.opcode.0x594.body).
 
+import genesis_prime/data/message/bit_stream
 import genesis_prime/message/account_entitlements.{AccountEntitlements}
-import genesis_prime/message/bit_stream
 import genesis_prime/message/held_entitlement.{HeldEntitlement}
 import genesis_prime/message/premium_tier.{PremiumTier}
 import message_support

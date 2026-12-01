@@ -1,5 +1,5 @@
 //// The sessions rule, pure. Expected values come from the rule's own contract
-//// in the doc comment of `genesis_prime/account_session`, as approved on the one
+//// in the doc comment of `genesis_prime/platform/account_session`, as approved on the one
 //// login per account card: one slot per account, the newest login (the
 //// highest `ConnectionId`) keeps it whichever order claims arrive in, the
 //// connection it replaced is sent `TakenOver`, a claim older than the holder
@@ -9,12 +9,14 @@
 //// a watch by its `WatchId`; the effects name both.
 
 import connection_rule_support as support
-import genesis_prime/account_session.{type State, Claim, Claimed, TakenOver}
-import genesis_prime/step.{
+import genesis_prime/platform/account_session.{
+  type State, Claim, Claimed, TakenOver,
+}
+import genesis_prime/platform/step/step.{
   Asked, CallerId, Connection, ConnectionId, Effects, OwnEffect, OwnEvent, Reply,
   Send, Stopping, Watch, WatchEnded, WatchId,
 }
-import genesis_prime/store.{AccountId}
+import genesis_prime/platform/store/store.{AccountId}
 import owned_test
 
 const first = ConnectionId(1)

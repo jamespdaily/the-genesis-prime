@@ -3,8 +3,7 @@
 //// off it, its property changes, its end, and the bot's own vitals. The frames are
 //// the server's own writers'; each expected line states the rule it checks.
 
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/cast/frame as cast_frame
+import bots/sitting_bot/effects
 import genesis_prime/message/combat_result
 import genesis_prime/message/damage_type.{type DamageType}
 import genesis_prime/message/player_health.{PlayerHealth}
@@ -26,7 +25,8 @@ import genesis_prime/message/unit_property.{UnitProperty}
 import genesis_prime/message/unit_stat_absorption.{UnitStatAbsorption}
 import genesis_prime/message/unit_stat_change
 import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
-import bots/sitting_bot/effects
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/unit/cast/frame as cast_frame
 import gleam/list
 import owned_test
 

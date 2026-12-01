@@ -5,15 +5,15 @@
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
 import ask_support
+import bots/game_client
 import driven_time
 import event_wait
-import bots/game_client
 import game_wire_support.{type Seat, Seat, new_player, send_play, wait_for_frame}
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/connection/registry
-import genesis_prime/message/bit_stream
+import genesis_prime/data/message/bit_stream
 import genesis_prime/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/message/whisper_failed
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/socket/registry
 import gleam/erlang/process
 import gleam/list
 import login_support

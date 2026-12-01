@@ -8,7 +8,7 @@
 //// `schema.toml` with the client's evidence, and the fact file's
 //// `opcode.0x1d4` names the message.
 
-import genesis_prime/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/message/chat_format.{type ChatFormat}
 import gleam/result
 

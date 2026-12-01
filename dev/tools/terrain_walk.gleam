@@ -25,13 +25,12 @@
 
 import envoy
 import genesis_prime
-import genesis_prime/content/spawn as content_spawn
-import genesis_prime/content/terrain as content_terrain
-import tools/dev_database
-import genesis_prime/shared/spawn.{type Row}
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store
-import genesis_prime/terrain.{type Ground}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/root/table_loader/server_table
+import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/float
@@ -40,6 +39,7 @@ import gleam/io
 import gleam/list
 import gleam/result
 import gleam/string
+import tools/dev_database
 
 @external(erlang, "erlang", "monotonic_time")
 fn monotonic_time(unit: Microsecond) -> Int

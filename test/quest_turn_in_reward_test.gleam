@@ -1,4 +1,4 @@
-//// What a turn-in does with each kind of Quest2Reward row (`genesis_prime/game/quest_turn_in`).
+//// What a turn-in does with each kind of Quest2Reward row (`genesis_prime/character/quest/quest_turn_in`).
 //// Expected values come from these places, and never from the helpers that build the input.
 //// - `Quest2Reward.quest2RewardTypeId`: the type of a row is 1 an item, 2 reputation, 3 money
 ////   whose object is a currency type, 4 tradeskill experience, 5 a new tradeskill, 7 an
@@ -16,12 +16,12 @@
 ////   added here, each a copy of Quest2Reward 2471 with the cells named.
 
 import fixture_tables
-import genesis_prime/game/quest_turn_in
-import genesis_prime/game/vendor_trade.{Log}
-import genesis_prime/step.{LogWarning}
-import genesis_prime/store.{NewStack, Placed}
+import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/vendor/vendor_trade.{Log}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/store/store.{NewStack, Placed}
 import genesis_prime/table/id.{Item2Id}
-import genesis_prime/table/loader/store as table_store
 import gleam/list
 import gleam/option
 import gleam/set

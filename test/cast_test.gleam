@@ -1,4 +1,4 @@
-//// A player's casts as a pure rule (`genesis_prime/game/cast`): what a 0x9a is
+//// A player's casts as a pure rule (`genesis_prime/unit/cast/cast`): what a 0x9a is
 //// answered with, what the cast tells the players who see the caster, its go and
 //// finish on a clock the test drives, its child casts, its cooldowns and the
 //// client's 0x801. Expected values come from the client's facts, each named at the
@@ -16,11 +16,6 @@
 import cast_support as support
 import character_tables
 import fixture_tables
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/cast/tick as cast_tick
-import genesis_prime/game/connection/casting
 import genesis_prime/message/cast_result.{
   CasterCannotBeDead, IllegalSpellCast, Other, SpellAlreadyCasting,
   SpellCancelled, SpellCooldown, SpellGlobalCooldown, SpellUnknown, WeaponSlot,
@@ -29,13 +24,18 @@ import genesis_prime/message/spell_cast_confirmed
 import genesis_prime/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/message/spell_go
 import genesis_prime/message/spell_started.{type SpellStarted}
-import genesis_prime/shared/class_resource.{Gain}
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/spend
-import genesis_prime/shared/unit_news.{CastFinished, CastStarted, CastWent}
-import genesis_prime/step.{LogDebug}
-import genesis_prime/store.{HeldItem}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{LogDebug}
+import genesis_prime/platform/store/store.{HeldItem}
+import genesis_prime/shared/spell/class_resource.{Gain}
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/unit/unit_news.{CastFinished, CastStarted, CastWent}
 import genesis_prime/table/id.{Spell4EffectsId}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/spell/casting
 import gleam/bool
 import gleam/dict
 import gleam/int
@@ -961,7 +961,7 @@ pub fn the_player_leaving_the_world_cancels_every_timer_and_writes_nothing_test(
   let #(_, effects) = cast_tick.left(cast: state)
   assert support.cancelled_timers(effects:) == [go_timer]
   assert support.writes(effects:) == [] && support.tells(effects:) == []
-    as "the viewers' connections write each cast's 0x7fe before the unit's 0x355 (genesis_prime/game/connection)"
+    as "the viewers' connections write each cast's 0x7fe before the unit's 0x355 (genesis_prime/connection/connection)"
 }
 
 // ------------------------------------------- a dead caster

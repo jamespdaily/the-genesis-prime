@@ -9,7 +9,7 @@
 //// named beside each vector. The bytes decode to the values, the values encode
 //// back to them, and every shorter run of the bytes ends inside a field.
 
-import genesis_prime/message/bit_stream
+import genesis_prime/data/message/bit_stream
 import genesis_prime/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/message/chat_channel_result
 import genesis_prime/message/chat_format.{

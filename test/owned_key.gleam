@@ -19,7 +19,7 @@
 //// - **The limit:** a key made in a process the body started is that process's,
 ////   and the body is not asked about it.
 
-import genesis_prime/table/loader/store
+import genesis_prime/data/table/loader/store
 import gleam/erlang/process.{type Pid}
 
 /// A new store key for a content table (`store.put_content`), made by the

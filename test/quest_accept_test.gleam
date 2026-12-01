@@ -1,5 +1,5 @@
 //// A player's request to accept a quest, 0x035B, and to retry a botched one, 0x0365
-//// (`genesis_prime/game/quest`). Expected values come from these places, and never from
+//// (`genesis_prime/character/quest/quest`). Expected values come from these places, and never from
 //// the helpers that build the input.
 //// - `CanAcceptQuest` (`0x140552550`) checks in this order, and the first that fails
 ////   gives the code the client shows: 11 not mentioned, 2 already held, 14 faction, 4
@@ -33,21 +33,21 @@ import character_intent_support
 import character_tables
 import facts_support
 import fixture_tables
-import genesis_prime/game/quest.{
+import genesis_prime/character/quest/quest.{
   type Asker, type Taken, type Verdict, Acceptable, Asker, NotRead, Refused,
 }
-import genesis_prime/game/quest_log
-import genesis_prime/game/shown.{type Picture}
+import genesis_prime/character/quest/quest_log
 import genesis_prime/message/quest_accept
 import genesis_prime/message/quest_retry.{QuestRetry}
-import genesis_prime/shared/creature_combat.{Hostile}
-import genesis_prime/shared/prerequisite.{Factions, Player}
-import genesis_prime/step.{LogDebug, LogWarning}
-import genesis_prime/store.{
+import genesis_prime/platform/step/step.{LogDebug, LogWarning}
+import genesis_prime/platform/store/store.{
   type HeldItem, type QuestRow, Accepted, ActiveQuest, ActiveRow, HeldItem,
 }
+import genesis_prime/shared/creature/creature_combat.{Hostile}
+import genesis_prime/shared/quest/prerequisite.{Factions, Player}
 import genesis_prime/table/id.{Item2Id, Quest2Id}
 import genesis_prime/table/quest2.{type Quest2, Quest2}
+import genesis_prime/unit/sight/shown.{type Picture}
 import gleam/dict
 import gleam/int
 import gleam/list

@@ -10,8 +10,8 @@
 import client_tables
 import coverage_support
 import genesis_prime/shared/column_reading
-import genesis_prime/shared/damage
-import genesis_prime/shared/spell_plan
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/table/spell4_effects.{type Spell4Effects}
 import gleam/int
 import gleam/list

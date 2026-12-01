@@ -1,0 +1,1950 @@
+//// A player's strikes, a feature of the game connection's rule as the cast rule
+//// is: when a go asks for its targets, which units it strikes, the tell each one is
+//// sent with the caster's rolls, the answers that come back and the round that
+//// closes when each is in or its deadline has passed. The creature that owns a
+//// struck unit decides what the strike does to it (genesis_prime/unit/creature/creature_life);
+//// this rule decides who is struck and when the go is written.
+////
+//// ```
+//// cast rule                      this rule (the caster's connection)                       creature Ci
+//// go timer ─▶ Effect Strike(GoAsked k, phase, spell, primary)
+////   select(asked, attacker, picture, areas) ─▶ Selection: the units, in the area row's order
+////   the connection draws 12 bytes of its seed for each unit
+////   begin: a round for (k, phase), its deadline now + 1 s
+////     for each unit in selection order, the spell having damage, states or a gated row:
+////       Strike(Ci, key, from, offence, rolls, controls, gates), via the map ─────────▶ gates checked
+////                                                                                        (of_creature), then
+////                                                                                        the hit rule
+////     StartTimer(strike timer) to the earliest open deadline, when it is not set
+////   ◀── Answered(key, Landed(.., gates_passed) | Immune(.., gates_passed) | Deflected(gates_passed) | Refused) ◀──┘
+////   answered: the unit's place in the round is filled, with the effect ids its gates passed
+////   the round closes: all answered, or the deadline passed, and every earlier round of k closed
+////   a heal aimed at the primary target when it is a player in sight, or at the allies a friendly
+////   area selected (caster's connection C, healed T); an ally selected only to start a child on
+////   (a Proxy at the area) is answered at once as a hit, with nothing told:
+////     TellPlayerStrike(T, PlayerStrike(key, C, stay, outgoing, heals)) ──▶ T applies each row, answers
+////   ◀── PlayerAnswered(key, HealsLanded(splits) | PlayerDead) ◀── T
+////   player_answered: the player's place in the round is filled, as a creature's is
+////     the timer's effects (cancel, start) first, since the go may begin a round of its own
+////     Went(asked, struck, gates_passed) ─▶ the connection calls cast.went(k, phase, struck, gates_passed)
+////     Released(unit, news) for the health news held for the round's units
+////   forget(unit): the client's 0x355 for a unit drops the news held for it
+//// cast rule tick timer ─▶ Effect TickStrike(TickAsked k, row, unit, tick)
+////   the connection draws 12 bytes of its seed for the unit
+////   begin_tick: a round of one unit for (k, row, tick), its deadline now + 1 s
+////       Strike(Ci, key AtTick, from, offence, rolls), via the map ─────────────────────▶ hit rule
+////   ◀──────────────────────────── Answered(key, Landed | Deflected | Refused) ◀─────────┘
+////   the round closes as a go's does
+////     Ticked(asked, struck) ─▶ the connection calls cast.ticked(asked, struck)
+//// a tick of a periodic heal on a player in sight (no seed bytes drawn):
+////   begin_tick: TellPlayerStrike(T, PlayerStrike(key AtTick, from, stay, outgoing, the row's heal))
+////   ◀── PlayerAnswered(key, HealsLanded | PlayerDead) ◀── T; the round closes as above
+////     Released(unit, news) for the health news held for the unit
+//// cast rule tick timer ─▶ Effect FindProxyTickUnits(ProxyTickAsked k, row, phase, start pose)
+////   select_proxy_tick(asked, attacker, picture, areas) ─▶ the unit ids inside the area now
+////   the connection answers in the same input: cast.proxy_tick_units_found(asked, units)
+////   (no round, no creature asked, no timer: the cast rule starts a child cast on each unit)
+//// ```
+////
+//// - **Selection** reads the picture of the units the client shows
+////   (genesis_prime/unit/sight/shown) and the spell's area (genesis_prime/shared/spell/spell_area): the
+////   phase's centre is the caster's place and facing, or, for a child cast on a struck
+////   unit (Crush's 42297), that unit's shown place, and for a child cast on an ally
+////   (Warden's 36660) the ally's place with no facing (`shown.strike_centre_of`); the primary target is added for an
+////   effect aimed at it, and a unit is struck once for a go. A phase that selects no
+////   unit has an empty round, which waits behind the cast's earlier rounds like any.
+////   A cast that spent points above its base cost (`GoAsked.spent`) strikes with the
+////   damage effects its points choose and selects the units those effects aim at
+////   (genesis_prime/shared/spell/spend).
+//// - **The units of a periodic Proxy aimed at the area** are found at each tick, over the
+////   picture as it is then, by the same area selection as a go's (`area_selection`): the hit
+////   shape and the area row around the pose the cast started at, or the pose the target
+////   stood in at the go for an area fixed at its target (`ProxyTickAsked`); an area that
+////   follows the caster or its target reads the pose now. The order of a Random row is a
+////   server choice seeded by the cast and the tick (`proxy_tick_seed`). A spell with no area
+////   row, no hit row naming the phase, or a primary target the picture lost finds nobody.
+//// - **Crowd-control states** of the phase (`Selection.controls`) are told to each unit
+////   their aim names, with the damage or alone: a phase with a stun and no damage still
+////   tells its units and waits for their answers. Each state gets an instance id from
+////   the caster's own count of the states it told (genesis_prime/shared/spell/crowd_control
+////   `instance_id`), and the creature that takes the state answers with it, so the
+////   go lists only the states that landed (genesis_prime/unit/creature/creature_control).
+//// - **Gated rows** (`Selection.gates`, from `spell_plan.struck_gates_in_phase`): a row of
+////   the phase aimed at struck units whose target apply prerequisite reads the struck
+////   creature's own state is told to each unit its aim names as a `strike_tell.Gate`, with
+////   the damage and states or alone, and the creature checks it against its own state
+////   (genesis_prime/unit/creature/creature). A unit's place holds the effect ids it passed,
+////   and `Went.gates_passed` lists them by unit, so `cast.went` applies a gated row on a unit
+////   only when that unit's entry lists it: this holds for a row aimed at the primary target
+////   too, which `cast.went` reaches whatever the round's outcome. A unit that deflected
+////   still lists what it passed; a unit that refused, never answered by the deadline or
+////   answered after the round closed has no entry and passes no gate. A round has no new
+////   process, call or timer: its one deadline covers the check. Failure rows:
+////   - a creature killed before the strike arrives, as one that died between the picture and
+////     the strike, answers `Refused(Dead)` and reads no gate, so none of its gated rows apply;
+////   - a creature restarted or stalled before it answers is dropped from the go at the
+////     deadline, so none of its gated rows apply;
+////   - two strikes of one cast at once are answered in turn, each checked against the
+////     creature as the earlier left it;
+////   - an answer that comes after the deadline is dropped with its passed gates, and the unit
+////     is left out of the go as for any late answer;
+////   - a gated go row aimed at the primary target applies when the creature deflected and
+////     passed the gate, and does not when it refused or timed out;
+////   - a gate that reads something the subject does not hold fails (`prerequisite.NotRead`).
+//// - **A heal aimed at the primary target when it is a player in sight, or at the area of a
+////   spell whose area finds the caster's allies** (`Selection.players`, `Selection.heals`;
+////   `Spell4Effects.effectType.10` and `.118`, targetFlags bit 2 or 4, no tickTime, no delay)
+////   is gated once for each player its aim names, here, with the strike's own gate
+////   and roll bytes taken after the states', then told in one `TellPlayerStrike` to each
+////   player's connection with the rows that passed, in the plan's order, each with the amount
+////   the caster's formula gives (`damage.amount_on_caster`) and the caster's
+////   HealingMultiplierOutgoing. The healed player's connection applies them
+////   (genesis_prime/unit/life/landing) and answers, and the player's place fills with
+////   what it applied, listed in the go with the description of each heal (`cast_heal.healed_on`).
+////   When a heal row of the phase is aimed at the area alone and none names the caster, the
+////   caster is one more candidate of the area, ranked by the health its vitals miss: at
+////   distance 0 with no shape test when the area is centred on it (`area.select_ordered_with_caster`),
+////   and tested with the area's own shape from where it stands when the area is centred on
+////   an ally a child cast was started on (`area.Centre.on_the_caster`); it is told nothing, its
+////   place is answered at once with the rows that passed its gates (`cast_state.HitCaster`),
+////   and the go applies them itself. A row a gate fails or
+////   cannot tell is left out with a debug line; a player no row reaches has no place and no
+////   tell. A target gate on such a row is read from what the caster holds of the player
+////   (`gaps`).
+//// - **One round for each go and for each tick.** The key of a strike is (cast,
+////   occasion, unit): the occasion is the go's phase or the tick's row and number
+////   (genesis_prime/shared/combat/strike_tell `Occasion`). A go's round holds a place for each
+////   selected unit, filled in the order of the selection whatever order the answers
+////   arrive in; the go lists them in that order. A tick's round holds its one unit.
+//// - **A periodic damage row** (genesis_prime/shared/spell/spell_area `TickingDamage`) is told
+////   with the go to the units its aim names, as a crowd-control state is, and a unit it
+////   reaches is struck even when the phase has no other damage: a deflected unit gets
+////   no ticks, so the go needs its answer. The hit that lands carries the rows
+////   (`cast.Hit.ticking`), and the cast rule arms their ticks.
+//// - **A selected creature that refuses** (it died after the picture was taken) or
+////   never answers is left out of the go, and the count is not refilled from the
+////   candidates that were not selected.
+//// - **Rounds of one cast close in the order they began**, gos and ticks alike. A round
+////   waits for every earlier round of its cast, empty ones included, so a later phase is
+////   never written first (Stagger's gos), nor a tick before the go that armed it.
+//// - **The deadline** is 1 second for each round. One strike timer for the connection
+////   is set to the earliest open deadline and set again only after it fired or the round
+////   it waited for closed: the shell refuses to start a timer that is running.
+//// - **An answer for a round that is closed**, or for a place already filled, is dropped,
+////   a healed player's answer too (`player_answered`), and a creature's 0x937 shows its
+////   health with no number: the client never saw the hit. An answer taken before the round's
+////   timer is processed is listed, whatever the clock says.
+//// - **The caster's 0x801 while a round is open** ends the cast; the round closes as
+////   always and `cast.went` finds no live cast, so nothing is written and the hits stand.
+//// - **The caster's offence** is its blows (each effect's value by the client's formula,
+////   rounded), and its critical hit chance, severity and strikethrough from the rating
+////   formulas at its level, with the base of a player and a rating of 0: a Novice's gear
+////   gives none of the three (`player.level1_gear_properties`).
+//// - **The caster's rolls** come from its seeded random, 12 bytes for each selected unit,
+////   so a recording replays them and the creature keeps no random state.
+//// - **A creature's health news for a unit of an open round** is held until that round's
+////   go is written, so the caster's client shows the number before the death or the
+////   health bar it caused: a creature sends its answer before its news, one sender in
+////   one order. A news held for a unit the client then stops showing (its 0x355) is
+////   dropped, since the unit may stand again under the same id (`forget`). Another
+////   watcher's connection is told the news and the cast's 0x7f4 by two senders, which
+////   no order holds; the live sitting checks it.
+
+import genesis_prime/data/gap
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{
+  type LogLevel, type Now, type TimerId, TimerId,
+}
+import genesis_prime/shared/combat/area.{type Pose}
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/rating.{type Formulas}
+import genesis_prime/shared/combat/strike_tell.{
+  type Answered, type PlayerAnswered, type Tell,
+}
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_area.{type Areas}
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
+import genesis_prime/shared/unit/unit_news.{type News}
+import genesis_prime/shared/unit/unit_properties.{type Properties}
+import genesis_prime/table/id.{type Spell4EffectsId}
+import genesis_prime/unit/cast/gate as cast_gate
+import genesis_prime/unit/cast/state.{
+  type GoAsked, type ProxyTickAsked, type Struck, type TickAsked,
+} as cast_state
+import genesis_prime/unit/life/heal_split
+import genesis_prime/unit/sight/player_address.{
+  type PlayerAddress, PlayerAddress,
+}
+import genesis_prime/unit/sight/shown.{type Picture}
+import gleam/bit_array
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+
+/// The one strike timer of a connection: the connection's own timers are below the
+/// cast rule's, which start at 1000 (genesis_prime/unit/cast/state `first_timer`).
+pub const strike_timer = TimerId(3)
+
+/// The seed bytes a strike takes for each selected unit: 4 for each of the three
+/// rolls (genesis_prime/shared/combat/hit `rolls_of`).
+const bytes_per_unit = hit.roll_bytes
+
+/// The caster as a selection and a strike take it: who it is, where it stands and
+/// faces, its place with the move sequence number, its unit address, which its heals
+/// (genesis_prime/shared/combat/strike_tell `PlayerStrike`) and its
+/// strikes on a creature name as their sender (`PlayerStriker`), its hit radius and
+/// player faction, what its damage formulas read (`stats`), its health and shield when
+/// the go or the tick is asked (`vitals`), its properties, whose BaseCritChance,
+/// CriticalHitSeverityMultiplier and BaseAvoidReduceChance values, a modifier's
+/// included, are the bases of its hit chances (`offence_of`), and the players in its
+/// sight by unit id (genesis_prime/unit/sight/player_address), which a heal is told to.
+pub type Attacker {
+  Attacker(
+    unit_id: Int,
+    address: UnitAddress,
+    pose: Pose,
+    place: start_place.Place,
+    move_seq: Int,
+    hit_radius: Float,
+    faction: PlayerFaction,
+    stats: damage.Attacker,
+    vitals: damage.Vitals,
+    properties: Properties,
+    players_in_sight: Dict(Int, PlayerAddress),
+  )
+}
+
+/// A unit a go selected: its id and the life its address needs.
+pub type Aimed {
+  Aimed(unit_id: Int, life: Int)
+}
+
+/// What a go strikes: the units, in the area row's order (Closest, Furthest or Random by the
+/// cast id) with the primary target after the area's, which of them the area selected, the
+/// damage each is struck with, the periodic damage rows each is reached by and the
+/// crowd-control states each is told,
+/// both by the aim of their row, and the gates of its rows that the struck creature
+/// checks (`gates`: damage, state and go rows alike, each told to the units its aim
+/// names). A spell with no damage effect, no state and no gate in the phase selects units
+/// and tells none of them. The players the heal rows are told to (`players`) are the primary
+/// target when it is a player in sight and an instant heal row aims at it, then the allies
+/// a friendly area selected when a row aims at the area (`heals`, the phase's rows when
+/// `players` is not empty, else none): a player is not among the units, since the picture
+/// gives it no life a creature's strike is told for, and the allies are among `area`.
+pub type Selection {
+  Selection(
+    asked: GoAsked,
+    units: List(Aimed),
+    area: List(Int),
+    blows: List(spell_area.DamageEffect),
+    ticking: List(spell_area.TickingDamage),
+    controls: List(spell_plan.CrowdControl),
+    gates: List(spell_plan.StruckGate),
+    players: List(PlayerAddress),
+    heals: List(spell_area.InstantHeal),
+    /// Whether the phase acts on each ally the area selected, by a child cast started on each
+    /// (a Proxy aimed at the area) or a property change of each (a modifier aimed at the area),
+    /// so each ally the area selected is a hit of the go whatever rows reach it.
+    acts_on_each_unit: Bool,
+  )
+}
+
+/// What a round strikes for: a go of the cast, or one tick of a periodic row on one
+/// unit.
+pub type Asked {
+  ForGo(asked: GoAsked)
+  ForTick(asked: TickAsked)
+}
+
+/// What the rule asks the connection to do, in order.
+pub type Effect {
+  /// Tell the creature the strike, through the caster's map (genesis_prime/map/map
+  /// `TellCreature`): the connection names the creature by the unit and life here.
+  TellStrike(unit_id: Int, life: Int, tell: Tell)
+  /// Tell the heal rows to the player's unit its notice named
+  /// (genesis_prime/shared/combat/strike_tell `PlayerStrike`); the answer comes back to this
+  /// connection (`player_answered`).
+  TellPlayerStrike(address: PlayerAddress, strike: strike_tell.PlayerStrike)
+  StartTimer(timer: TimerId, after_ms: Int)
+  CancelTimer(timer: TimerId)
+  /// A round closed: the connection answers the cast rule with `cast.went`.
+  /// `gates_passed` is, by unit id, the effect ids of the gates a struck unit passed
+  /// (`strike_tell.Landed`, `Immune` and `Deflected` carry them), for the units that passed
+  /// any: the go applies a gated row on a unit only when its entry lists the row, and a unit
+  /// that refused, never answered or passed none has no entry.
+  Went(asked: GoAsked, struck: List(Struck), gates_passed: Dict(Int, List(Int)))
+  /// A tick's round closed: the connection answers the cast rule with `cast.ticked`.
+  /// `None` when the unit refused or never answered.
+  Ticked(asked: TickAsked, struck: Option(Struck))
+  /// A news of a unit of a round that closed, held until now: the connection takes it
+  /// as it would have when it came.
+  Released(unit_id: Int, news: News)
+  Log(level: LogLevel, text: String)
+}
+
+/// The rounds of a player's strikes that are open, in the order they began, the
+/// monotonic time the strike timer is set to, the health news held for units of
+/// open rounds, and how many crowd-control states the player has told, which the
+/// instance ids are made from (genesis_prime/shared/spell/crowd_control `instance_id`).
+pub opaque type State {
+  State(
+    rounds: List(Round),
+    armed_for_ms: Option(Int),
+    held: List(#(Int, News)),
+    controls_told: Int,
+  )
+}
+
+/// One open round: the go or the tick it strikes for, a place for each selected unit
+/// in the order of the selection and the time its deadline passes.
+pub type Round {
+  Round(asked: Asked, places: List(Place), deadline_ms: Int)
+}
+
+/// A selected unit's place in a round.
+pub type Place {
+  /// The unit has not answered the strike it was told.
+  Waiting(unit_id: Int, awaits: Awaited)
+  /// The creature answered, or the unit needed no strike: the strike's outcome as a hit,
+  /// and the effect ids of the gates the creature passed (`[]` when none).
+  Answered(struck: Struck, gates_passed: List(Int))
+  /// The creature refused, or the deadline passed: the unit is left out of the go.
+  LeftOut(unit_id: Int)
+}
+
+/// What a waiting place waits for: the answer of a creature or of a player.
+pub type Awaited {
+  /// A creature in its life `life`; a hit that lands carries the periodic rows that reach it
+  /// (`ticking`).
+  AwaitedCreature(life: Int, ticking: List(spell_area.TickingDamage))
+  /// A player a heal was told to, which has no life and no rows here.
+  AwaitedPlayer
+}
+
+/// A player that has struck nothing.
+pub fn new() -> State {
+  State(rounds: [], armed_for_ms: None, held: [], controls_told: 0)
+}
+
+/// Whether the timer is the strike timer.
+pub fn owns(timer timer: TimerId) -> Bool {
+  timer == strike_timer
+}
+
+/// The units a go strikes: the spell's phase from the areas, the candidates from the
+/// picture, the centre by the primary target. A spell or a phase with no area strikes
+/// nobody, and so does a child cast on a unit the client no longer shows.
+pub fn select(
+  asked asked: GoAsked,
+  attacker attacker: Attacker,
+  picture picture: Picture,
+  areas areas: Areas,
+  now_ms now_ms: Int,
+) -> Selection {
+  let empty =
+    Selection(
+      asked:,
+      units: [],
+      area: [],
+      blows: [],
+      ticking: [],
+      controls: [],
+      gates: [],
+      players: [],
+      heals: [],
+      acts_on_each_unit: False,
+    )
+  case
+    spell_area.of_spell(areas:, spell4_id: asked.spell4_id)
+    |> result.try(fn(area) {
+      spell_area.phase(spell: area, phase: asked.phase, spent: asked.spent)
+      |> result.map(fn(phase) { #(area, phase) })
+    })
+  {
+    Error(Nil) -> empty
+    Ok(#(spell_area_found, phase)) -> {
+      let centre =
+        centre_of_cast(
+          anchor: spell_area_found.anchor,
+          attacker:,
+          picture:,
+          primary_target: asked.primary_target,
+          started_at: asked.started_at,
+          primary_pose: None,
+          now_ms:,
+        )
+      let from_area = case phase.selects_area, spell_area_found.row, centre {
+        True, Some(row), Ok(centre) ->
+          area_selection(
+            attacker:,
+            picture:,
+            area: spell_area_found,
+            phase: asked.phase,
+            row:,
+            centre:,
+            seed: asked.cast_id,
+            caster_candidate: caster_candidate_of(attacker:, heals: phase.heals),
+            now_ms:,
+          )
+        _, _, _ -> []
+      }
+      let with_primary = case
+        phase.strikes_primary_target
+        && asked.primary_target != attacker.unit_id
+        && !list.contains(from_area, asked.primary_target)
+      {
+        True -> list.append(from_area, [asked.primary_target])
+        False -> from_area
+      }
+      let players =
+        players_of_the_phase(
+          attacker:,
+          asked:,
+          heals: phase.heals,
+          acts_on_each_unit: phase.acts_on_each_unit,
+          allies: case spell_area_found.finds_allies {
+            True -> from_area
+            False -> []
+          },
+        )
+      Selection(
+        asked:,
+        units: list.filter_map(with_primary, fn(unit_id) {
+          shown.life_of(picture:, unit_id:)
+          |> result.map(fn(life) { Aimed(unit_id:, life:) })
+        }),
+        area: from_area,
+        blows: phase.damage,
+        ticking: phase.ticking,
+        controls: phase.controls,
+        gates: phase.gates,
+        players:,
+        heals: case players {
+          [] -> []
+          [_, ..] -> phase.heals
+        },
+        acts_on_each_unit: phase.acts_on_each_unit,
+      )
+    }
+  }
+}
+
+/// The players a go tells its heal rows to or starts a child on, with the player the cast
+/// names first: the primary target when it is a player in sight and a row aims at it, and the
+/// allies the area selected (`allies`, in selection order) when a row aims at the area or the
+/// phase acts on each ally of the area (`acts_on_each_unit`), each once. A player the
+/// caster has no address for is left out; none when the phase has neither.
+fn players_of_the_phase(
+  attacker attacker: Attacker,
+  asked asked: GoAsked,
+  heals heals: List(spell_area.InstantHeal),
+  acts_on_each_unit acts_on_each_unit: Bool,
+  allies allies: List(Int),
+) -> List(PlayerAddress) {
+  let primary = case
+    list.any(heals, fn(heal) {
+      spell_plan.reaches_primary_target(aim: heal.aim)
+    }),
+    dict.get(attacker.players_in_sight, asked.primary_target)
+  {
+    True, Ok(address) -> [address]
+    True, Error(Nil) | False, _ -> []
+  }
+  let in_the_area = case
+    acts_on_each_unit
+    || list.any(heals, fn(heal) { spell_plan.reaches_area(aim: heal.aim) })
+  {
+    True ->
+      list.filter_map(allies, fn(unit_id) {
+        case unit_id == attacker.unit_id {
+          True -> Ok(PlayerAddress(address: attacker.address, unit_id:))
+          False -> dict.get(attacker.players_in_sight, unit_id)
+        }
+      })
+    False -> []
+  }
+  case primary {
+    [] -> in_the_area
+    [_, ..] ->
+      list.append(
+        primary,
+        list.filter(in_the_area, fn(address) {
+          address.unit_id != asked.primary_target
+        }),
+      )
+  }
+}
+
+/// Where a cast's area is centred (`area.centre_of`): on the pose the cast started at, the
+/// caster now, or the primary target, which is the caster or another unit the picture shows,
+/// at the place and facing the picture gives it (`shown.strike_centre_of`: a player's place
+/// has no facing). An area fixed at its target stays at `primary_pose`, the pose, facing
+/// included, the target stood in when the cast went, when there is one. A primary target the
+/// picture does not show gives no centre. The area is centred on the caster for an anchor on
+/// the caster and for a primary target that is the caster (`area.Centre.on_the_caster`).
+fn centre_of_cast(
+  anchor anchor: area.Anchor,
+  attacker attacker: Attacker,
+  picture picture: Picture,
+  primary_target primary_target: Int,
+  started_at started_at: Pose,
+  primary_pose primary_pose: Option(Pose),
+  now_ms now_ms: Int,
+) -> Result(area.Centre, Nil) {
+  use primary <- result.map(case primary_target == attacker.unit_id {
+    True -> Ok(area.TheCaster)
+    False ->
+      shown.strike_centre_of(
+        picture:,
+        unit_id: primary_target,
+        now_ms:,
+        viewer: shown.Viewer(unit_id: attacker.unit_id, place: attacker.place),
+      )
+      |> result.map(fn(pose) { area.AnotherUnit(pose:) })
+  })
+  area.centre_of(
+    anchor:,
+    caster: attacker.pose,
+    started_at:,
+    primary:,
+    stood_at: primary_pose,
+  )
+}
+
+/// The units inside the area of a periodic Proxy's tick as the picture shows them now, in
+/// the area row's order: the spell's area around the pose the cast started at, or the pose
+/// the target stood in at the go for an area fixed at its target, in the area of the phase
+/// that armed the row. Nobody for a spell with no area row, a phase no hit row names or a
+/// primary target the picture lost. It strikes no blow and rolls nothing.
+pub fn select_proxy_tick(
+  asked asked: ProxyTickAsked,
+  attacker attacker: Attacker,
+  picture picture: Picture,
+  areas areas: Areas,
+  now_ms now_ms: Int,
+) -> List(Int) {
+  case spell_area.of_spell(areas:, spell4_id: asked.spell4_id) {
+    Error(Nil) -> []
+    Ok(found) ->
+      case
+        found.row,
+        centre_of_cast(
+          anchor: found.anchor,
+          attacker:,
+          picture:,
+          primary_target: asked.primary_target,
+          started_at: asked.started_at,
+          primary_pose: asked.primary_pose,
+          now_ms:,
+        )
+      {
+        Some(row), Ok(centre) ->
+          area_selection(
+            attacker:,
+            picture:,
+            area: found,
+            phase: asked.phase,
+            row:,
+            centre:,
+            seed: proxy_tick_seed(asked:),
+            caster_candidate: None,
+            now_ms:,
+          )
+        _, _ -> []
+      }
+  }
+}
+
+/// The seed of a tick's random order: the cast and the tick mixed, not added, so one cast's
+/// tick 2 and the next cast's tick 1 do not share it. A server choice: the client names the
+/// Random order and ranks nothing.
+fn proxy_tick_seed(asked asked: ProxyTickAsked) -> Int {
+  asked.cast_id * 0x10000 + asked.tick
+}
+
+/// The units of the area at go `phase`, none for a go whose phase no hit row names
+/// (`spell_area.inside`). An area that finds the caster's allies selects the players the
+/// caster has an address for, which its valid targets allow (`spell_area.finds_players`); any
+/// other area selects creatures, which they allow (`spell_area.strikes_creatures`).
+fn area_selection(
+  attacker attacker: Attacker,
+  picture picture: Picture,
+  area area: spell_area.SpellArea,
+  phase phase: Int,
+  row row: area.Row,
+  centre centre: area.Centre,
+  seed seed: Int,
+  caster_candidate caster_candidate: Option(area.Candidate),
+  now_ms now_ms: Int,
+) -> List(Int) {
+  let valid_targets = area.spell.targeting.valid_targets
+  let candidates = case area.finds_allies {
+    True ->
+      case spell_area.finds_players(valid_targets:) {
+        True ->
+          list.filter(
+            shown.ally_candidates(picture:, caster_unit_id: attacker.unit_id),
+            fn(candidate) {
+              dict.has_key(attacker.players_in_sight, candidate.unit_id)
+            },
+          )
+        False -> []
+      }
+    False ->
+      case spell_area.strikes_creatures(valid_targets:) {
+        True ->
+          shown.candidates(
+            picture:,
+            faction: attacker.faction,
+            caster_unit_id: attacker.unit_id,
+            now_ms:,
+          )
+        False -> []
+      }
+  }
+  case spell_area.inside(spell: area, phase:), caster_candidate {
+    None, _ -> []
+    Some(inside), None ->
+      area.select_ordered(
+        candidates:,
+        centre: centre.pose,
+        row:,
+        inside:,
+        seed:,
+      )
+    Some(inside), Some(caster) ->
+      case centre.on_the_caster {
+        True ->
+          area.select_ordered_with_caster(
+            candidates:,
+            caster:,
+            centre: centre.pose,
+            row:,
+            inside:,
+            seed:,
+          )
+        False ->
+          area.select_ordered(
+            candidates: [caster, ..candidates],
+            centre: centre.pose,
+            row:,
+            inside:,
+            seed:,
+          )
+      }
+  }
+}
+
+/// The caster as a candidate of the area of a phase with a heal row aimed at the area alone
+/// (targetFlags 4) and no row that reaches the caster another way: such a row names no caster
+/// of its own, so the area counts it among the allies it heals ("yourself and N allies",
+/// Triage's text 195454). A row that names the caster (flags 1, 3, 5, 7) heals it by that flag,
+/// and one aimed at the primary target and the area (flags 6) reaches it as the primary
+/// target of a spell on itself, so in either case the area finds the others only.
+fn caster_candidate_of(
+  attacker attacker: Attacker,
+  heals heals: List(spell_area.InstantHeal),
+) -> Option(area.Candidate) {
+  let names_caster =
+    list.any(heals, fn(heal) {
+      spell_plan.reaches_caster(aim: heal.aim)
+      || heal.aim == spell_plan.AimsAtPrimaryTargetAndArea
+    })
+  let leaves_it_to_the_area =
+    list.any(heals, fn(heal) { heal.aim == spell_plan.AimsAtArea })
+  case leaves_it_to_the_area && !names_caster {
+    True ->
+      Some(area.Candidate(
+        unit_id: attacker.unit_id,
+        at: attacker.pose.at,
+        hit_radius: attacker.hit_radius,
+        missing_health: int.max(
+          attacker.vitals.max_health - attacker.vitals.health,
+          0,
+        ),
+      ))
+    False -> None
+  }
+}
+
+/// The seed bytes the selection's strikes take: 12 for each unit, then 4 for each roll
+/// the gates of its rows may take (`cast_gate.strike_rolls_needed`), counted for every selected
+/// unit a row may reach, then 8 for each draw of a throw (`forced_move.draw_bytes`): one
+/// for each state row that throws its creature (`CrowdControl.move`) and each selected
+/// unit, whether or not the row reaches the unit (the number of units the aim names is
+/// known only after the gates, so the bytes are a bound that does not depend on them). A
+/// gate the creature checks (`Selection.gates`) takes no roll but still tells its unit a
+/// strike, so a phase of such gates alone takes the 12 bytes.
+pub fn entropy_needed(selection selection: Selection) -> Int {
+  let Selection(
+    asked: _,
+    units:,
+    area: _,
+    blows:,
+    ticking:,
+    controls:,
+    gates:,
+    players: _,
+    heals:,
+    acts_on_each_unit: _,
+  ) = selection
+  case blows, ticking, controls, gates, heals {
+    [], [], [], [], [] -> 0
+    _, _, _, _, _ ->
+      list.length(units)
+      * bytes_per_unit
+      + rolls_needed(selection:)
+      * prerequisite.roll_bytes
+      + list.length(throwing_rows(selection:))
+      * list.length(units)
+      * forced_move.draw_bytes
+  }
+}
+
+/// The rolls the gates of the selection's rows may take, counted for every selected unit
+/// a row may reach, and for the player the heal rows are told to
+/// (`cast_gate.strike_rolls_needed`).
+fn rolls_needed(selection selection: Selection) -> Int {
+  let conditions =
+    list.flatten([
+      list.map(selection.blows, fn(row) { row.condition }),
+      list.map(selection.ticking, fn(row) { row.damage.condition }),
+      list.map(selection.controls, fn(row) { row.condition }),
+    ])
+  let units = list.length(selection.units)
+  let players = list.length(selection.players)
+  int.sum(list.append(
+    list.map(conditions, fn(condition) {
+      cast_gate.strike_rolls_needed(condition:, units:)
+    }),
+    list.map(selection.heals, fn(row) {
+      cast_gate.strike_rolls_needed(condition: row.condition, units: players)
+    }),
+  ))
+}
+
+/// The state rows of the selection that throw their creature, in row order.
+fn throwing_rows(
+  selection selection: Selection,
+) -> List(spell_plan.CrowdControl) {
+  list.filter(selection.controls, fn(row) { option.is_some(row.move) })
+}
+
+/// The seed bytes a tick takes: one unit's rolls for a blow, none for a heal, which a
+/// periodic heal row never rolls (no heal row has a chance gate).
+pub fn tick_entropy_needed(asked asked: TickAsked) -> Int {
+  case asked.what {
+    cast_state.StrikeWithBlow(..) -> bytes_per_unit
+    cast_state.TellHeal(..) -> 0
+  }
+}
+
+/// A selection begins its round: the rows of the phase that reach each unit past their
+/// apply prerequisites (`gate`), a strike told to each unit one of them reaches with
+/// `entropy`'s rolls, the strike timer set to the earliest deadline when it is not set,
+/// and the round closed at once when nothing waits for it and no earlier round of its
+/// cast is open. A unit no row reaches is a place of the round already answered.
+pub fn begin(
+  strike strike: State,
+  selection selection: Selection,
+  attacker attacker: Attacker,
+  formulas formulas: Formulas,
+  entropy entropy: BitArray,
+  gate gate: cast_state.StrikeGate,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  let reach = reach_of(selection:, attacker:, entropy:, gate:)
+  let #(strike, told) =
+    controls_told(
+      strike:,
+      selection:,
+      attacker:,
+      entropy:,
+      reached: reach.controls,
+    )
+  let gates = gates_told(selection:, attacker:)
+  let #(places, tells) =
+    list.index_fold(selection.units, #([], []), fn(so_far, aimed, index) {
+      let #(places, tells) = so_far
+      let unit_id = aimed.unit_id
+      let blows = rows_reaching_unit(rows: reach.blows, unit_id:)
+      let ticking = rows_reaching_unit(rows: reach.ticking, unit_id:)
+      let controls = list.key_find(told, unit_id) |> result.unwrap([])
+      let unit_gates = list.key_find(gates, unit_id) |> result.unwrap([])
+      case blows, ticking, controls, unit_gates {
+        [], [], [], [] -> #(
+          [
+            Answered(
+              struck: cast_state.Hit(
+                unit_id:,
+                unit: cast_state.HitCreature(life: aimed.life),
+                descriptions: [],
+                controls: [],
+                armor_removed: 0,
+                ticking: [],
+              ),
+              gates_passed: [],
+            ),
+            ..places
+          ],
+          tells,
+        )
+        _, _, _, _ ->
+          case rolls_at(entropy:, index:) {
+            Ok(rolls) -> #(
+              [
+                Waiting(
+                  unit_id:,
+                  awaits: AwaitedCreature(life: aimed.life, ticking:),
+                ),
+                ..places
+              ],
+              [
+                TellStrike(
+                  unit_id:,
+                  life: aimed.life,
+                  tell: tell_of(
+                    key: strike_tell.Key(
+                      cast_id: selection.asked.cast_id,
+                      occasion: strike_tell.AtGo(phase: selection.asked.phase),
+                      unit_id:,
+                    ),
+                    attacker:,
+                    rolls:,
+                    offence: offence_of(blows:, attacker:, formulas:),
+                    controls:,
+                    gates: unit_gates,
+                  ),
+                ),
+                ..tells
+              ],
+            )
+            Error(Nil) -> #([LeftOut(unit_id:), ..places], [
+              no_seed_bytes,
+              ..tells
+            ])
+          }
+      }
+    })
+  let #(player_places, player_tells) =
+    players_told(selection:, attacker:, reach:)
+  opened(
+    strike:,
+    asked: ForGo(asked: selection.asked),
+    places: list.append(list.reverse(places), player_places),
+    tells: list.flatten([reach.logs, list.reverse(tells), player_tells]),
+    now:,
+  )
+}
+
+/// The player a go tells its heal rows to: a place that waits for its answer and the tell
+/// of the rows that reach it, in the plan's order, each with the amount its formula gives
+/// for the caster as it is now. A player no row reaches past its gates has no place and no
+/// tell, and is not in the go, unless the phase acts on each ally the area selected
+/// (`Selection.acts_on_each_unit`): such an ally is a hit of the go, answered at once with
+/// nothing landed (`cast_state.HitOtherPlayer`), so the go starts the child on it or changes
+/// it. The
+/// caster, when the area took it as a candidate, is told nothing: its place is already
+/// answered, with the rows that reached it, and the go applies them itself
+/// (`cast_state.HitCaster`).
+fn players_told(
+  selection selection: Selection,
+  attacker attacker: Attacker,
+  reach reach: Reach,
+) -> #(List(Place), List(Effect)) {
+  let told =
+    list.filter_map(selection.players, fn(address) {
+      let unit_id = address.unit_id
+      let selected_for_the_phase =
+        selection.acts_on_each_unit
+        && unit_id != attacker.unit_id
+        && list.contains(selection.area, unit_id)
+      case rows_reaching_unit(rows: reach.heals, unit_id:) {
+        [] if selected_for_the_phase ->
+          Ok(#(
+            Answered(
+              struck: cast_state.Hit(
+                unit_id:,
+                unit: cast_state.HitOtherPlayer(heals: []),
+                descriptions: [],
+                controls: [],
+                armor_removed: 0,
+                ticking: [],
+              ),
+              gates_passed: [],
+            ),
+            None,
+          ))
+        [] -> Error(Nil)
+        rows if unit_id == attacker.unit_id ->
+          Ok(#(
+            Answered(
+              struck: cast_state.Hit(
+                unit_id:,
+                unit: cast_state.HitCaster(
+                  heals: list.map(rows, fn(row) { row.effect_id }),
+                ),
+                descriptions: [],
+                controls: [],
+                armor_removed: 0,
+                ticking: [],
+              ),
+              gates_passed: [],
+            ),
+            None,
+          ))
+        rows ->
+          Ok(#(
+            Waiting(unit_id:, awaits: AwaitedPlayer),
+            Some(TellPlayerStrike(
+              address:,
+              strike: strike_tell.PlayerStrike(
+                key: strike_tell.Key(
+                  cast_id: selection.asked.cast_id,
+                  occasion: strike_tell.AtGo(phase: selection.asked.phase),
+                  unit_id:,
+                ),
+                from: attacker.address,
+                outgoing: heal_split.scaling_of(properties: attacker.properties).outgoing,
+                heals: list.map(rows, fn(row) {
+                  heal_tell(
+                    effect_id: row.effect_id,
+                    vital: row.vital,
+                    formula: row.formula,
+                    passed_in: None,
+                    attacker:,
+                  )
+                }),
+              ),
+            )),
+          ))
+      }
+    })
+  #(
+    list.map(told, fn(entry) { entry.0 }),
+    list.filter_map(told, fn(entry) { option.to_result(entry.1, Nil) }),
+  )
+}
+
+/// The tell of one heal row: the row, its vital and the amount its formula gives for the
+/// caster as it is now, with the item's passed-in value when the cast has one. The go and
+/// each tick tell their rows by this one function.
+fn heal_tell(
+  effect_id effect_id: Spell4EffectsId,
+  vital vital: effect_kind.Vital,
+  formula formula: damage.Formula,
+  passed_in passed_in: Option(Float),
+  attacker attacker: Attacker,
+) -> strike_tell.HealTell {
+  strike_tell.HealTell(
+    effect_id:,
+    vital:,
+    amount: damage.amount_on_caster(
+      formula:,
+      caster: damage.on_caster_with(
+        stats: attacker.stats,
+        vitals: attacker.vitals,
+        passed_in:,
+      ),
+    ),
+  )
+}
+
+/// The rows of a go that reach units, each with the units that pass its apply
+/// prerequisites, and a debug line for each check the server cannot tell.
+type Reach {
+  Reach(
+    blows: List(#(spell_area.DamageEffect, List(Int))),
+    ticking: List(#(spell_area.TickingDamage, List(Int))),
+    controls: List(#(spell_plan.CrowdControl, List(Int))),
+    heals: List(#(spell_area.InstantHeal, List(Int))),
+    logs: List(Effect),
+  )
+}
+
+/// The units each row of the go reaches past its gates, checked row by row (the damage
+/// rows, the periodic rows, the states, then the heals) and for each row its caster side once, then
+/// each unit its aim names in selection order; each check takes the rolls of its type 37
+/// conditions in turn from the seed bytes after the units' own (`cast_gate.strike_rolls_needed`).
+/// A damage row names every selected unit, as its blow is told to each; a periodic row and
+/// a state name the units their aim names; a heal row names the player the go tells it to.
+fn reach_of(
+  selection selection: Selection,
+  attacker attacker: Attacker,
+  entropy entropy: BitArray,
+  gate gate: cast_state.StrikeGate,
+) -> Reach {
+  let own = list.length(selection.units) * bytes_per_unit
+  let rolls =
+    bit_array.slice(
+      entropy,
+      own,
+      int.min(
+        bit_array.byte_size(entropy) - own,
+        rolls_needed(selection:) * prerequisite.roll_bytes,
+      ),
+    )
+    |> result.map(fn(bytes) { prerequisite.rolls_of(bytes:) })
+    |> result.unwrap([])
+  let everyone = list.map(selection.units, fn(aimed) { aimed.unit_id })
+  let aimed_at = fn(aim) { selected_aimed_at(selection:, attacker:, aim:) }
+  let #(blows, blow_logs, rolls) =
+    gated(
+      rows: selection.blows,
+      condition: fn(row: spell_area.DamageEffect) { row.condition },
+      what: fn(row: spell_area.DamageEffect) {
+        "damage effect " <> int.to_string(row.effect_id.value)
+      },
+      units: fn(_) { everyone },
+      gate:,
+      rolls:,
+    )
+  let #(ticking, ticking_logs, rolls) =
+    gated(
+      rows: selection.ticking,
+      condition: fn(row: spell_area.TickingDamage) { row.damage.condition },
+      what: fn(row: spell_area.TickingDamage) {
+        "periodic damage effect " <> int.to_string(row.damage.effect_id.value)
+      },
+      units: fn(row: spell_area.TickingDamage) { aimed_at(row.damage.aim) },
+      gate:,
+      rolls:,
+    )
+  let #(controls, control_logs, rolls) =
+    gated(
+      rows: selection.controls,
+      condition: fn(row: spell_plan.CrowdControl) { row.condition },
+      what: fn(row: spell_plan.CrowdControl) {
+        "crowd-control effect " <> int.to_string(row.effect_id.value)
+      },
+      units: fn(row: spell_plan.CrowdControl) { aimed_at(row.aim) },
+      gate:,
+      rolls:,
+    )
+  let players = list.map(selection.players, fn(address) { address.unit_id })
+  let #(heals, heal_logs, _) =
+    gated(
+      rows: selection.heals,
+      condition: fn(row: spell_area.InstantHeal) { row.condition },
+      what: fn(row: spell_area.InstantHeal) {
+        "heal effect " <> int.to_string(row.effect_id.value)
+      },
+      units: fn(row: spell_area.InstantHeal) {
+        let named =
+          spell_plan.units_aimed_at(
+            aim: row.aim,
+            caster: attacker.unit_id,
+            primary_target: selection.asked.primary_target,
+            area: selection.area,
+          )
+        list.filter(players, fn(unit_id) { list.contains(named, unit_id) })
+      },
+      gate:,
+      rolls:,
+    )
+  Reach(
+    blows:,
+    ticking:,
+    controls:,
+    heals:,
+    logs: list.flatten([blow_logs, ticking_logs, control_logs, heal_logs]),
+  )
+}
+
+/// Each row with the units of its candidates that pass its gates, the debug lines of the
+/// checks the server cannot tell, and the rolls left. A row whose caster side fails or
+/// cannot be told reaches none of them. Not `cast_gate.gated`: a strike draws the rolls of the
+/// caster, then of each unit, row by row, where a cast draws every caster gate first.
+fn gated(
+  rows rows: List(row),
+  condition condition: fn(row) -> spell_plan.Condition,
+  what what: fn(row) -> String,
+  units units: fn(row) -> List(Int),
+  gate gate: cast_state.StrikeGate,
+  rolls rolls: List(Int),
+) -> #(List(#(row, List(Int))), List(Effect), List(Int)) {
+  let #(reached, logs, rolls) =
+    list.fold(rows, #([], [], rolls), fn(so_far, row) {
+      let #(reached, logs, rolls) = so_far
+      let condition = condition(row)
+      let what = what(row)
+      let #(caster_side, rolls) =
+        gate(condition, cast_state.CasterSide, what, rolls)
+      case caster_side {
+        cast_state.Starts -> {
+          let #(passing, unit_logs, rolls) =
+            passing_units(units: units(row), condition:, what:, gate:, rolls:)
+          #(
+            [#(row, passing), ..reached],
+            list.append(list.reverse(unit_logs), logs),
+            rolls,
+          )
+        }
+        cast_state.GateFails -> #([#(row, []), ..reached], logs, rolls)
+        cast_state.CannotTell(why:) -> #(
+          [#(row, []), ..reached],
+          [debug(why), ..logs],
+          rolls,
+        )
+      }
+    })
+  #(list.reverse(reached), list.reverse(logs), rolls)
+}
+
+/// The units of a row that pass its target gate, in order, a debug line for each the server
+/// cannot tell, and the rolls left. Not `cast_gate.reaching`, for the same roll order as `gated`.
+fn passing_units(
+  units units: List(Int),
+  condition condition: spell_plan.Condition,
+  what what: String,
+  gate gate: cast_state.StrikeGate,
+  rolls rolls: List(Int),
+) -> #(List(Int), List(Effect), List(Int)) {
+  let #(passing, logs, rolls) =
+    list.fold(units, #([], [], rolls), fn(so_far, unit_id) {
+      let #(passing, logs, rolls) = so_far
+      let #(verdict, rolls) =
+        gate(condition, cast_state.UnitSide(unit_id:), what, rolls)
+      case verdict {
+        cast_state.Starts -> #([unit_id, ..passing], logs, rolls)
+        cast_state.GateFails -> #(passing, logs, rolls)
+        cast_state.CannotTell(why:) -> #(passing, [debug(why), ..logs], rolls)
+      }
+    })
+  #(list.reverse(passing), list.reverse(logs), rolls)
+}
+
+fn debug(text: String) -> Effect {
+  Log(level: step.LogDebug, text:)
+}
+
+/// The rows that reach a unit, in the rows' order.
+fn rows_reaching_unit(
+  rows rows: List(#(row, List(Int))),
+  unit_id unit_id: Int,
+) -> List(row) {
+  list.filter_map(rows, fn(entry) {
+    case list.contains(entry.1, unit_id) {
+      True -> Ok(entry.0)
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// The log of a unit left out for want of seed bytes, which the connection always draws.
+const no_seed_bytes =
+  Log(
+    level: step.LogError,
+    text: "a strike had no seed bytes for its unit, which is left out",
+  )
+
+/// A round begins after the cast's open rounds, its deadline 1 second on, and every
+/// round that is ready closes.
+fn opened(
+  strike strike: State,
+  asked asked: Asked,
+  places places: List(Place),
+  tells tells: List(Effect),
+  now now: Now,
+) -> #(State, List(Effect)) {
+  let round =
+    Round(
+      asked:,
+      places:,
+      deadline_ms: now.monotonic_ms + strike_tell.deadline_ms,
+    )
+  let state = State(..strike, rounds: list.append(strike.rounds, [round]))
+  let #(state, settled) = settle(state:, now:)
+  #(state, list.append(tells, settled))
+}
+
+/// The strike the player tells a unit: answered to the player's connection, from where it
+/// stands, with its rolls, its offence, the states it tells and the gates the unit checks.
+fn tell_of(
+  key key: strike_tell.Key,
+  attacker attacker: Attacker,
+  rolls rolls: hit.Rolls,
+  offence offence: hit.Offence,
+  controls controls: List(strike_tell.ControlTell),
+  gates gates: List(strike_tell.Gate),
+) -> Tell {
+  strike_tell.Strike(
+    key:,
+    from: step.Unit(attacker.address),
+    striker: strike_tell.PlayerStriker(
+      unit_id: attacker.unit_id,
+      place: attacker.place,
+      seq: attacker.move_seq,
+      hit_radius: attacker.hit_radius,
+      rolls:,
+    ),
+    offence:,
+    controls:,
+    gates:,
+  )
+}
+
+/// The selected units an effect aimed by `aim` names, in selection order
+/// (`spell_plan.units_aimed_at`).
+fn selected_aimed_at(
+  selection selection: Selection,
+  attacker attacker: Attacker,
+  aim aim: spell_plan.Aim,
+) -> List(Int) {
+  let named =
+    spell_plan.units_aimed_at(
+      aim:,
+      caster: attacker.unit_id,
+      primary_target: selection.asked.primary_target,
+      area: selection.area,
+    )
+  list.filter_map(selection.units, fn(aimed) {
+    case list.contains(named, aimed.unit_id) {
+      True -> Ok(aimed.unit_id)
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// The gates each selected unit is told: for each unit, the gates of the selection that
+/// name it, as the prerequisite parsed and the row's effect id, in the selection's order; a
+/// unit no gate names has none. A gate names the units its row's aim names
+/// (`spell_plan.units_aimed_at`), but a gate of a damage row names every selected unit, as
+/// the row's blow is told to each (`reach_of`). A gate takes no roll: the creature's subject
+/// holds none. A selection with no gate tells none.
+fn gates_told(
+  selection selection: Selection,
+  attacker attacker: Attacker,
+) -> List(#(Int, List(strike_tell.Gate))) {
+  let named =
+    list.map(selection.gates, fn(gate) {
+      let blow = fn(row: spell_area.DamageEffect) {
+        row.effect_id == gate.effect_id
+      }
+      let units = case list.any(selection.blows, blow) {
+        True -> list.map(selection.units, fn(aimed) { aimed.unit_id })
+        False -> selected_aimed_at(selection:, attacker:, aim: gate.aim)
+      }
+      #(gate, units)
+    })
+  list.filter_map(selection.units, fn(aimed) {
+    let told =
+      list.filter_map(named, fn(entry) {
+        case list.contains(entry.1, aimed.unit_id) {
+          True ->
+            Ok(strike_tell.Gate(
+              effect_id: { entry.0 }.effect_id.value,
+              prerequisite: { entry.0 }.prerequisite,
+            ))
+          False -> Error(Nil)
+        }
+      })
+    case told {
+      [] -> Error(Nil)
+      [_, ..] -> Ok(#(aimed.unit_id, told))
+    }
+  })
+}
+
+/// A tick of a periodic row begins its round of one unit, keyed by the tick and the go whose
+/// schedule it is (`strike_tell.AtTick`), its deadline 1 second on, and closed in order with
+/// the cast's other rounds as a go's is. A damage row strikes the creature with `entropy`'s
+/// rolls and the row's damage alone. A heal row is told to the player's connection with the
+/// amount of the formula for the caster as it is now and its outgoing multiplier now, which
+/// applies it and answers (`player_answered`); a player no longer in the caster's sight is
+/// told nothing and its place is empty at once, so its ticks end (`cast_tick.tick_outcome`).
+pub fn begin_tick(
+  strike strike: State,
+  asked asked: TickAsked,
+  attacker attacker: Attacker,
+  formulas formulas: Formulas,
+  entropy entropy: BitArray,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  let key =
+    strike_tell.Key(
+      cast_id: asked.cast_id,
+      occasion: strike_tell.AtTick(
+        effect_id: asked.effect_id,
+        go: asked.go,
+        tick: asked.tick,
+      ),
+      unit_id: asked.unit_id,
+    )
+  let #(place, tells) = case asked.what {
+    cast_state.StrikeWithBlow(blow:) ->
+      case rolls_at(entropy:, index: 0) {
+        Ok(rolls) -> #(
+          Waiting(
+            unit_id: asked.unit_id,
+            awaits: AwaitedCreature(life: asked.life, ticking: []),
+          ),
+          [
+            TellStrike(
+              unit_id: asked.unit_id,
+              life: asked.life,
+              tell: tell_of(
+                key:,
+                attacker:,
+                rolls:,
+                offence: offence_of(blows: [blow], attacker:, formulas:),
+                controls: [],
+                gates: [],
+              ),
+            ),
+          ],
+        )
+        Error(Nil) -> #(LeftOut(unit_id: asked.unit_id), [no_seed_bytes])
+      }
+    cast_state.TellHeal(vital:, formula:, passed_in:) ->
+      case dict.get(attacker.players_in_sight, asked.unit_id) {
+        Ok(address) -> #(
+          Waiting(unit_id: asked.unit_id, awaits: AwaitedPlayer),
+          [
+            TellPlayerStrike(
+              address:,
+              strike: strike_tell.PlayerStrike(
+                key:,
+                from: attacker.address,
+                outgoing: heal_split.scaling_of(properties: attacker.properties).outgoing,
+                heals: [
+                  heal_tell(
+                    effect_id: asked.effect_id,
+                    vital:,
+                    formula:,
+                    passed_in:,
+                    attacker:,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        )
+        Error(Nil) -> #(LeftOut(unit_id: asked.unit_id), [
+          debug(
+            "the heal tick "
+            <> int.to_string(asked.tick)
+            <> " of the effect "
+            <> int.to_string(asked.effect_id.value)
+            <> " is aimed at the unit "
+            <> int.to_string(asked.unit_id)
+            <> ", which is no longer a player in the caster's sight, so it is told nothing and the unit's ticks end",
+          ),
+        ])
+      }
+  }
+  opened(strike:, asked: ForTick(asked:), places: [place], tells:, now:)
+}
+
+/// The crowd-control states each selected unit is told: each row of the phase to the
+/// units that pass its gates and its aim names (`reached`: the primary target, the units
+/// the area selected, or both: a primary target outside the area is told only by a row
+/// aimed at it), each with the next instance id of the caster's own count
+/// (genesis_prime/shared/spell/crowd_control `instance_id`, `controls_told`), the delay,
+/// duration and armor of its row, the state, and for a row that throws its creature
+/// (`CrowdControl.move`) the throw: the move, the draws of the 8 seed bytes the row and
+/// the unit own (`throw_slot`) and the striker's place and hit radius as they are now. A
+/// phase with no state tells none.
+fn controls_told(
+  strike strike: State,
+  selection selection: Selection,
+  attacker attacker: Attacker,
+  entropy entropy: BitArray,
+  reached reached: List(#(spell_plan.CrowdControl, List(Int))),
+) -> #(State, List(#(Int, List(strike_tell.ControlTell)))) {
+  let slots = throw_slots_of(selection:)
+  let #(strike, told) =
+    list.index_map(selection.units, fn(aimed, unit_index) {
+      #(aimed, unit_index)
+    })
+    |> list.map_fold(from: strike, with: fn(strike, entry) {
+      let #(aimed, unit_index) = entry
+      let rows = rows_reaching_unit(rows: reached, unit_id: aimed.unit_id)
+      let #(strike, controls) =
+        list.map_fold(over: rows, from: strike, with: fn(strike, row) {
+          let count = strike.controls_told + 1
+          #(
+            State(..strike, controls_told: count),
+            strike_tell.ControlTell(
+              effect_id: row.effect_id.value,
+              instance_id: crowd_control.instance_id(
+                caster_unit_id: attacker.unit_id,
+                count:,
+              ),
+              row: row.row,
+              throw: throw_of(slots:, attacker:, entropy:, row:, unit_index:),
+            ),
+          )
+        })
+      #(strike, #(aimed.unit_id, controls))
+    })
+  #(strike, list.filter(told, fn(entry) { entry.1 != [] }))
+}
+
+/// Where the seed holds the draws of a selection's throws: the byte of the first slot,
+/// the rows that throw (in row order) and the number of selected units, each of which
+/// has a slot for each row.
+type ThrowSlots {
+  ThrowSlots(first_byte: Int, rows: List(spell_plan.CrowdControl), units: Int)
+}
+
+/// The slots of the selection's throws: after the units' 12 bytes and the gates' rolls
+/// (`entropy_needed`), one for each throwing row and each selected unit.
+fn throw_slots_of(selection selection: Selection) -> ThrowSlots {
+  let units = list.length(selection.units)
+  ThrowSlots(
+    first_byte: units
+      * bytes_per_unit
+      + rolls_needed(selection:)
+      * prerequisite.roll_bytes,
+    rows: throwing_rows(selection:),
+    units:,
+  )
+}
+
+/// The throw a state row gives the unit at `unit_index` of the selection: none for a row
+/// with no move, else its move, the draws of the row's 8 seed bytes for that unit
+/// (`throw_slot`, `forced_move.draws_of`) and the striker's place and hit radius. The
+/// connection draws `entropy_needed` bytes, so a seed without the slot is a fault of its
+/// caller and ends the strike's process.
+fn throw_of(
+  slots slots: ThrowSlots,
+  attacker attacker: Attacker,
+  entropy entropy: BitArray,
+  row row: spell_plan.CrowdControl,
+  unit_index unit_index: Int,
+) -> Option(forced_move.Throw) {
+  use move <- option.map(row.move)
+  let assert Ok(bytes) =
+    bit_array.slice(
+      entropy,
+      throw_slot(slots:, row:, unit_index:),
+      forced_move.draw_bytes,
+    )
+    as "the connection draws entropy_needed bytes"
+  forced_move.Throw(
+    move:,
+    draws: forced_move.draws_of(bytes:),
+    reference: forced_move.Reference(
+      place: attacker.place,
+      radius: attacker.hit_radius,
+    ),
+  )
+}
+
+/// Where the 8 draw bytes of a throwing row and a unit start in the seed: the slot of
+/// the row's place among the throwing rows and the unit's place among the units.
+fn throw_slot(
+  slots slots: ThrowSlots,
+  row row: spell_plan.CrowdControl,
+  unit_index unit_index: Int,
+) -> Int {
+  let row_index =
+    slots.rows
+    |> list.take_while(fn(other) { other.effect_id != row.effect_id })
+    |> list.length
+  slots.first_byte
+  + { row_index * slots.units + unit_index }
+  * forced_move.draw_bytes
+}
+
+/// The player's offence with these blows, each worked out from the player as it is now,
+/// or as far as the player's side goes when its formula names a kind of the target's.
+fn offence_of(
+  blows blows: List(spell_area.DamageEffect),
+  attacker attacker: Attacker,
+  formulas formulas: Formulas,
+) -> hit.Offence {
+  let level = attacker.stats.level
+  let caster =
+    damage.OnCaster(attacker: attacker.stats, vitals: attacker.vitals)
+  hit.Offence(
+    blows: list.map(blows, fn(effect) {
+      hit.Blow(
+        spell4_effects_id: effect.effect_id.value,
+        damage_type: effect.damage_type,
+        damage: case damage.names_target_kind(formula: effect.formula) {
+          True -> hit.ByTarget(damage.partial(formula: effect.formula, caster:))
+          // No kind of the target's: the caster's own vitals at the go are all it reads
+          // (0x140566ad0 cases 8, 14, 16, 23, 25 and 26 of param_1).
+          False ->
+            hit.Worked(
+              float.round(damage.value_on_caster(
+                formula: effect.formula,
+                caster:,
+              )),
+            )
+        },
+        delay_ms: effect.delay_ms,
+        threat_multiplier: effect.threat_multiplier,
+      )
+    }),
+    crit_chance: rating.to_fraction(
+      formula: formulas.crit_chance,
+      level:,
+      base: unit_properties.value(
+        properties: attacker.properties,
+        property: unit_properties.base_crit_chance,
+      ),
+      rating: 0.0,
+    ),
+    crit_severity: rating.to_fraction(
+      formula: formulas.crit_severity,
+      level:,
+      base: unit_properties.value(
+        properties: attacker.properties,
+        property: unit_properties.critical_hit_severity_multiplier,
+      ),
+      rating: 0.0,
+    ),
+    strikethrough: rating.to_fraction(
+      formula: formulas.strikethrough,
+      level:,
+      base: unit_properties.value(
+        properties: attacker.properties,
+        property: unit_properties.base_avoid_reduce_chance,
+      ),
+      rating: 0.0,
+    ),
+  )
+}
+
+fn rolls_at(
+  entropy entropy: BitArray,
+  index index: Int,
+) -> Result(hit.Rolls, Nil) {
+  bit_array.slice(entropy, index * bytes_per_unit, bytes_per_unit)
+  |> result.try(fn(bytes) { hit.rolls_of(bytes:) })
+}
+
+/// A creature's answer: the unit's place in its round is filled; an answer for a
+/// round that is closed is dropped. A round that has every answer closes.
+pub fn answered(
+  strike strike: State,
+  answer answer: Answered,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  filed(
+    strike:,
+    key: answer.key,
+    now:,
+    answering: ByCreature(place_of: fn(unit_id, life, ticking) {
+      filled(unit_id:, life:, ticking:, outcome: answer.outcome)
+    }),
+  )
+}
+
+/// A healed player's answer to the heal strike of its key: the player's place in its round
+/// is filled with the rows it applied, or left out when the player was dead; an answer for a
+/// round that is closed or a place that is filled is dropped, as a creature's is, and the
+/// round closes only when its timer is processed or every place is in, so an answer taken
+/// before the timer is listed whatever the clock says. The answer fills only a place that
+/// waits for a player, so it cannot fill a creature's.
+pub fn player_answered(
+  strike strike: State,
+  answer answer: PlayerAnswered,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  filed(
+    strike:,
+    key: answer.key,
+    now:,
+    answering: ByPlayer(place_of: fn(unit_id) {
+      case answer.outcome {
+        strike_tell.HealsLanded(heals:) ->
+          Answered(
+            struck: cast_state.Hit(
+              unit_id:,
+              unit: cast_state.HitOtherPlayer(heals:),
+              descriptions: [],
+              controls: [],
+              armor_removed: 0,
+              ticking: [],
+            ),
+            gates_passed: [],
+          )
+        strike_tell.PlayerDead -> LeftOut(unit_id:)
+      }
+    }),
+  )
+}
+
+/// Who answers a strike, and the place its answer makes of the waiting place it fills.
+type Answering {
+  /// A creature: the place from its unit id, life and periodic rows.
+  ByCreature(place_of: fn(Int, Int, List(spell_area.TickingDamage)) -> Place)
+  /// A player a heal was told to: the place from its unit id.
+  ByPlayer(place_of: fn(Int) -> Place)
+}
+
+/// The answer of the strike of `key` filed in its round: the waiting place of the key's
+/// unit, when it waits for this kind of answer, becomes the place `answering` makes of it,
+/// and the round closes when it is complete. A key whose round is closed or whose place is
+/// not waiting for this kind of answer is dropped.
+fn filed(
+  strike strike: State,
+  key key: strike_tell.Key,
+  now now: Now,
+  answering answering: Answering,
+) -> #(State, List(Effect)) {
+  let found =
+    list.any(strike.rounds, fn(round) {
+      is_round_of(round:, key:)
+      && list.any(round.places, is_waiting(
+        place: _,
+        unit_id: key.unit_id,
+        answering:,
+      ))
+    })
+  use <- bool.guard(when: !found, return: #(strike, []))
+  let rounds =
+    list.map(strike.rounds, fn(round) {
+      use <- bool.guard(when: !is_round_of(round:, key:), return: round)
+      Round(
+        ..round,
+        places: list.map(round.places, fn(place) {
+          fill(place:, unit_id: key.unit_id, answering:)
+        }),
+      )
+    })
+  settle(state: State(..strike, rounds:), now:)
+}
+
+/// Whether the round is the go or the tick the strike's key names.
+fn is_round_of(round round: Round, key key: strike_tell.Key) -> Bool {
+  cast_id_of(round.asked) == key.cast_id
+  && case round.asked, key.occasion {
+    ForGo(asked:), strike_tell.AtGo(phase:) -> asked.phase == phase
+    ForTick(asked:), strike_tell.AtTick(effect_id:, go:, tick:) ->
+      asked.effect_id == effect_id
+      && asked.go == go
+      && asked.tick == tick
+      && asked.unit_id == key.unit_id
+    ForGo(..), strike_tell.AtTick(..) | ForTick(..), strike_tell.AtGo(..) ->
+      False
+  }
+}
+
+/// The cast a round strikes for.
+fn cast_id_of(asked: Asked) -> Int {
+  case asked {
+    ForGo(asked:) -> asked.cast_id
+    ForTick(asked:) -> asked.cast_id
+  }
+}
+
+/// Whether the place waits for this unit's answer of this kind.
+fn is_waiting(
+  place place: Place,
+  unit_id unit_id: Int,
+  answering answering: Answering,
+) -> Bool {
+  case place, answering {
+    Waiting(unit_id: waiting, awaits: AwaitedCreature(..)), ByCreature(..)
+    | Waiting(unit_id: waiting, awaits: AwaitedPlayer), ByPlayer(..)
+    -> waiting == unit_id
+    Waiting(..), ByCreature(..)
+    | Waiting(..), ByPlayer(..)
+    | Answered(..), ByCreature(..)
+    | Answered(..), ByPlayer(..)
+    | LeftOut(..), ByCreature(..)
+    | LeftOut(..), ByPlayer(..)
+    -> False
+  }
+}
+
+/// The place, filled as `answering` fills it when it is the one waiting for this unit's
+/// answer of this kind.
+fn fill(
+  place place: Place,
+  unit_id unit_id: Int,
+  answering answering: Answering,
+) -> Place {
+  case place, answering {
+    Waiting(unit_id: waiting, awaits: AwaitedCreature(life:, ticking:)),
+      ByCreature(place_of:)
+      if waiting == unit_id
+    -> place_of(unit_id, life, ticking)
+    Waiting(unit_id: waiting, awaits: AwaitedPlayer), ByPlayer(place_of:)
+      if waiting == unit_id
+    -> place_of(unit_id)
+    Waiting(..), ByCreature(..)
+    | Waiting(..), ByPlayer(..)
+    | Answered(..), ByCreature(..)
+    | Answered(..), ByPlayer(..)
+    | LeftOut(..), ByCreature(..)
+    | LeftOut(..), ByPlayer(..)
+    -> place
+  }
+}
+
+/// A creature's answer as the unit's place: a landed strike is a hit on the life the
+/// strike was told to, with the periodic rows that reach it.
+fn filled(
+  unit_id unit_id: Int,
+  life life: Int,
+  ticking ticking: List(spell_area.TickingDamage),
+  outcome outcome: strike_tell.Outcome,
+) -> Place {
+  case outcome {
+    strike_tell.Landed(descriptions:, controls:, armor_removed:, gates_passed:) ->
+      Answered(
+        struck: cast_state.Hit(
+          unit_id:,
+          unit: cast_state.HitCreature(life:),
+          descriptions:,
+          controls:,
+          armor_removed:,
+          ticking:,
+        ),
+        gates_passed:,
+      )
+    strike_tell.Immune(controls:, armor_removed:, gates_passed:) ->
+      Answered(
+        struck: cast_state.Immune(
+          unit_id:,
+          unit: cast_state.HitCreature(life:),
+          controls:,
+          armor_removed:,
+          ticking:,
+        ),
+        gates_passed:,
+      )
+    strike_tell.Deflected(gates_passed:) ->
+      Answered(struck: cast_state.Deflected(unit_id:), gates_passed:)
+    strike_tell.Refused(..) -> LeftOut(unit_id:)
+  }
+}
+
+/// The strike timer fired: each round whose deadline has passed closes with the
+/// units that answered, and the timer is set to the next open deadline.
+pub fn timer_fired(
+  strike strike: State,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  let rounds =
+    list.map(strike.rounds, fn(round) {
+      case round.deadline_ms <= now.monotonic_ms {
+        False -> round
+        True ->
+          Round(
+            ..round,
+            places: list.map(round.places, fn(place) {
+              case place {
+                Waiting(unit_id:, ..) -> LeftOut(unit_id:)
+                Answered(..) | LeftOut(..) -> place
+              }
+            }),
+          )
+      }
+    })
+  settle(state: State(..strike, rounds:, armed_for_ms: None), now:)
+}
+
+/// The player left the world with rounds open: the timer is cancelled and nothing is
+/// written; the creatures keep what the strikes did.
+pub fn left(strike strike: State) -> #(State, List(Effect)) {
+  #(new(), case strike.armed_for_ms {
+    Some(_) -> [CancelTimer(timer: strike_timer)]
+    None -> []
+  })
+}
+
+/// Whether a unit is in a round that is open: its health news waits for the round's
+/// go.
+pub fn holds(strike strike: State, unit_id unit_id: Int) -> Bool {
+  list.any(strike.rounds, fn(round) { in_round(round:, unit_id:) })
+}
+
+fn in_round(round round: Round, unit_id unit_id: Int) -> Bool {
+  list.any(round.places, fn(place) {
+    case place {
+      Waiting(unit_id: held, ..) | LeftOut(unit_id: held) -> held == unit_id
+      Answered(struck:, ..) -> unit_of(struck) == unit_id
+    }
+  })
+}
+
+fn unit_of(struck: Struck) -> Int {
+  case struck {
+    cast_state.Hit(unit_id:, ..)
+    | cast_state.Immune(unit_id:, ..)
+    | cast_state.Deflected(unit_id:) -> unit_id
+  }
+}
+
+/// Drops the news held for a unit the client no longer shows (its 0x355): the unit may
+/// stand again under the same id, and a death or health meant for the unit that was
+/// removed is not its news.
+pub fn forget(strike strike: State, unit_id unit_id: Int) -> State {
+  State(
+    ..strike,
+    held: list.filter(strike.held, fn(held) { held.0 != unit_id }),
+  )
+}
+
+/// Holds a news of a unit of an open round until the round's go is written.
+pub fn hold(
+  strike strike: State,
+  unit_id unit_id: Int,
+  news news: News,
+) -> State {
+  State(..strike, held: list.append(strike.held, [#(unit_id, news)]))
+}
+
+/// Closes every round that is complete and has no earlier round of its cast open,
+/// in the order they began, releases the news held for the units of a closed round
+/// that no open round holds, and sets the strike timer to the earliest deadline of
+/// a round still waiting for an answer. The timer's effects come first: a closed
+/// round's go may begin a round of its own, whose timer would otherwise be set before
+/// the cancel that follows it.
+fn settle(state state: State, now now: Now) -> #(State, List(Effect)) {
+  let #(open, closed) = close_ready(rounds: state.rounds, open: [], closed: [])
+  let state = State(..state, rounds: open)
+  let went =
+    list.map(closed, fn(round) {
+      let struck =
+        list.filter_map(round.places, fn(place) {
+          case place {
+            Answered(struck:, ..) -> Ok(struck)
+            Waiting(..) | LeftOut(..) -> Error(Nil)
+          }
+        })
+      let gates_passed =
+        list.filter_map(round.places, fn(place) {
+          case place {
+            Answered(struck:, gates_passed: [_, ..] as passed) ->
+              Ok(#(unit_of(struck), passed))
+            Answered(gates_passed: [], ..) | Waiting(..) | LeftOut(..) ->
+              Error(Nil)
+          }
+        })
+        |> dict.from_list
+      case round.asked {
+        ForGo(asked:) -> Went(asked:, struck:, gates_passed:)
+        ForTick(asked:) ->
+          Ticked(asked:, struck: list.first(struck) |> option.from_result)
+      }
+    })
+  let units =
+    list.flat_map(closed, fn(round) {
+      list.map(round.places, fn(place) {
+        case place {
+          Waiting(unit_id:, ..) | LeftOut(unit_id:) -> unit_id
+          Answered(struck:, ..) -> unit_of(struck)
+        }
+      })
+    })
+  let #(released, kept) =
+    list.partition(state.held, fn(held) {
+      list.contains(units, held.0) && !holds(strike: state, unit_id: held.0)
+    })
+  let state = State(..state, held: kept)
+  let #(state, timers) = timer_effects(state:, now:)
+  #(
+    state,
+    list.flatten([
+      timers,
+      went,
+      list.map(released, fn(held) { Released(unit_id: held.0, news: held.1) }),
+    ]),
+  )
+}
+
+fn close_ready(
+  rounds rounds: List(Round),
+  open open: List(Round),
+  closed closed: List(Round),
+) -> #(List(Round), List(Round)) {
+  case rounds {
+    [] -> #(list.reverse(open), list.reverse(closed))
+    [round, ..rest] -> {
+      let complete =
+        list.all(round.places, fn(place) {
+          case place {
+            Waiting(..) -> False
+            Answered(..) | LeftOut(..) -> True
+          }
+        })
+      let earlier_open =
+        list.any(open, fn(other) {
+          cast_id_of(other.asked) == cast_id_of(round.asked)
+        })
+      case complete && !earlier_open {
+        True -> close_ready(rounds: rest, open:, closed: [round, ..closed])
+        False -> close_ready(rounds: rest, open: [round, ..open], closed:)
+      }
+    }
+  }
+}
+
+/// The strike timer's effects: set when a round waits and none is set, moved when
+/// the round it waited for closed, cancelled when none waits.
+fn timer_effects(state state: State, now now: Now) -> #(State, List(Effect)) {
+  let earliest =
+    list.filter(state.rounds, fn(round) {
+      list.any(round.places, fn(place) {
+        case place {
+          Waiting(..) -> True
+          Answered(..) | LeftOut(..) -> False
+        }
+      })
+    })
+    |> list.map(fn(round) { round.deadline_ms })
+    |> list.reduce(int.min)
+    |> option.from_result
+  case state.armed_for_ms, earliest {
+    None, None -> #(state, [])
+    None, Some(deadline) -> #(State(..state, armed_for_ms: earliest), [
+      StartTimer(
+        timer: strike_timer,
+        after_ms: int.max(1, deadline - now.monotonic_ms),
+      ),
+    ])
+    Some(_), None -> #(State(..state, armed_for_ms: None), [
+      CancelTimer(timer: strike_timer),
+    ])
+    Some(armed), Some(deadline) if armed == deadline -> #(state, [])
+    Some(_), Some(deadline) -> #(State(..state, armed_for_ms: earliest), [
+      CancelTimer(timer: strike_timer),
+      StartTimer(
+        timer: strike_timer,
+        after_ms: int.max(1, deadline - now.monotonic_ms),
+      ),
+    ])
+  }
+}
+
+/// What a strike does not do that the client's does, in the areas its entries fall in:
+/// the order of news at a watcher's connection (Strikes), and the heal a go lists for a
+/// player and the gates a heal told to a player reads (Casting).
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Strikes",
+      missing: "the order, at another watcher's connection, between a creature's health news and the cast's damage message: two senders tell them, and no order holds between them",
+    ),
+    gap.Entry(
+      area: "Strikes",
+      missing: "the order of the units a tick of a periodic Proxy aimed at the area finds when its area row picks at random: the client names the order and ranks nothing, so the server seeds it by the cast and the tick; the units of such a tick are those inside the area over the picture at the tick, since the client runs no Proxy",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A periodic heal on another player ends at the first tick with no answer, a dead player or a player gone from the caster's picture, and does not resume; a heal applied after its round closed still lands, unlisted.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A target gate on a heal row told to another player is read from what the caster holds of that player; a condition about the player's own state is not read, and the row is left out of the tell with a debug line.",
+    ),
+  ]
+}

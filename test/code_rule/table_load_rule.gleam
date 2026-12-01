@@ -68,8 +68,8 @@ const folder_function = "folder"
 
 pub const loading_modules = [
   "genesis_prime/table",
-  "genesis_prime/table/loader/store",
-  "genesis_prime/table/loader/server_table",
+  "genesis_prime/data/table/loader/store",
+  "genesis_prime/root/table_loader/server_table",
 ]
 
 pub const loading_functions = [
@@ -245,7 +245,7 @@ const key_exempt_paths = [
   "test/table_load_test.gleam",
 ]
 
-const store_module = "genesis_prime/table/loader/store"
+const store_module = "genesis_prime/data/table/loader/store"
 
 /// Each reference to the store's `new_key`, each to `reference.new` in a module
 /// that loads tables or writes content terms with the store, and each to the

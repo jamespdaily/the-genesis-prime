@@ -1,4 +1,4 @@
-//// The cast rule's disguise rows (`genesis_prime/game/cast` `CasterChangeStarts` with a
+//// The cast rule's disguise rows (`genesis_prime/unit/cast/cast` `CasterChangeStarts` with a
 //// `Look` change, `CasterChangeEnds`): a DisguiseOutfit row is timed as a property
 //// modifier is (`cast_modifier_test`). Expected values come from these places:
 //// - `Spell4Effects.effectType.112`: the Eradication ExoSuit's rows 112543 (ItemDisplay
@@ -17,19 +17,19 @@
 ////   holding and the caster's death end it and cancel its timers; leaving ends none.
 
 import cast_support as support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state.{type Effect} as cast_state
-import genesis_prime/game/cast/tick as cast_tick
 import genesis_prime/message/spell_go
-import genesis_prime/shared/lasting.{LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/look.{type Disguise}
-import genesis_prime/shared/player_change
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan.{type Spell, Always}
-import genesis_prime/shared/spend
-import genesis_prime/shared/unit_properties.{type Source}
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/item/look.{type Disguise}
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/lasting.{LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{type Spell, Always}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/unit/unit_properties.{type Source}
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state.{type Effect} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import gleam/list
 import gleam/option.{Some}
 import owned_test

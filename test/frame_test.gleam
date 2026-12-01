@@ -10,7 +10,7 @@
 import ask_support
 import body_generator
 import bots/frame_reader
-import genesis_prime/connection/frame.{Frame}
+import genesis_prime/platform/socket/frame.{Frame}
 import gleam/bit_array
 import gleam/int
 import gleam/string

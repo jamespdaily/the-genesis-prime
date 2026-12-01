@@ -2,6 +2,9 @@
 //// Every game table of the client, loaded together: one entry per table file
 //// and the load that reads them all.
 
+import genesis_prime/data/table/loader/store
+import genesis_prime/root/table_loader/derivation
+import genesis_prime/root/table_loader/requirement
 import genesis_prime/table/account_currency_type
 import genesis_prime/table/account_item
 import genesis_prime/table/account_item_cooldown_group
@@ -151,9 +154,6 @@ import genesis_prime/table/level_up_unlock
 import genesis_prime/table/level_up_unlock_type
 import genesis_prime/table/live_event
 import genesis_prime/table/live_event_display_item
-import genesis_prime/table/loader/derivation
-import genesis_prime/table/loader/requirement
-import genesis_prime/table/loader/store
 import genesis_prime/table/loading_screen_tip
 import genesis_prime/table/localized_enum
 import genesis_prime/table/localized_text
@@ -784,7 +784,7 @@ pub fn entries() -> List(store.Entry) {
 /// files on the caller's heap, checking each against its generated schema and
 /// the rows the server requires, and builds the values the server derives from
 /// them. The server itself loads only the tables its rules read
-/// (`genesis_prime/table/loader/server_table`).
+/// (`genesis_prime/root/table_loader/server_table`).
 pub fn read(from folder: String) -> Result(store.Tables, store.LoadError) {
   store.read(
     from: folder,

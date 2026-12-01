@@ -1,34 +1,27 @@
-//// The game connection's rule (`genesis_prime/game/connection`), run as the
+//// The game connection's rule (`genesis_prime/connection/connection`), run as the
 //// pure function it is: inputs in, new state and effects out, with the
 //// client's messages built by `game_client`. These tests cover other players'
 //// units, what an owner sends and what a viewer writes, and the messages of an
 //// earlier stay.
 
+import bots/game_client
 import cast_support
 import character_tables
 import connection_rule_support as support
 import fixture_tables
-import bots/game_client
 import game_connection_support.{
   type Step, Appears, AppearsLater, MapSaysGone, Moves, MovesLater, Removes,
 }
 import game_wire_support
-import genesis_prime/connection/exchange.{AskGame, FromGame, FromStore} as connection_exchange
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/client_casts
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/casting
-import genesis_prime/game/connection/viewers
-import genesis_prime/game/held_changes
-import genesis_prime/game/held_state
-import genesis_prime/game/player_address.{PlayerAddress, Viewer}
-import genesis_prime/game/shown
-import genesis_prime/game/start_place.{type Place}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/float32
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/map
 import genesis_prime/map/message.{
   Left, ObjectsSeen, ObjectsUnseen, SeenBy, UnseenBy,
 } as map_message
 import genesis_prime/message/crowd_control_state
-import genesis_prime/message/float32
 import genesis_prime/message/item_place
 import genesis_prime/message/movement_command
 import genesis_prime/message/movement_float_vector.{MovementFloatVector}
@@ -65,35 +58,44 @@ import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
 import genesis_prime/message/unit_stat_change
 import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
-import genesis_prime/server
-import genesis_prime/shared/creature_path
-import genesis_prime/shared/creature_unit
-import genesis_prime/shared/creature_unit_type.{NonPlayer}
-import genesis_prime/shared/faction_level
-import genesis_prime/shared/move_stamp
-import genesis_prime/shared/objective_event.{SpawnedUnit}
-import genesis_prime/shared/player_change
-import genesis_prime/shared/player_unit
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_casts
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_news.{
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/socket/exchange.{AskGame, FromGame, FromStore} as connection_exchange
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{
+  LogDebug, LogError, LogInfo, LogWarning, Map, OwnEffect, OwnEvent,
+}
+import genesis_prime/platform/store/store.{
+  Character, ForItems, ForSelect, ItemsSaved, Listed,
+}
+import genesis_prime/root/server
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
+import genesis_prime/shared/quest/objective_event.{SpawnedUnit}
+import genesis_prime/shared/unit/faction_level
+import genesis_prime/shared/unit/move_stamp
+import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_casts
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news.{
   type PeerNews, Appeared, CastFinished, LookChanged, PeerNews,
   PropertiesChanged, Removed,
 }
-import genesis_prime/shared/unit_properties
-import genesis_prime/step.{
-  LogDebug, LogError, LogInfo, LogWarning, Map, OwnEffect, OwnEvent,
-}
-import genesis_prime/store.{Character, ForItems, ForSelect, ItemsSaved, Listed}
+import genesis_prime/shared/unit/unit_properties
 import genesis_prime/table/id.{ClassId, Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/creature/creature
+import genesis_prime/unit/creature/creature_fight
 import genesis_prime/unit/exchange.{FromMap, SentByPeer, TellMoved}
+import genesis_prime/unit/sight/held_changes
+import genesis_prime/unit/sight/held_state
+import genesis_prime/unit/sight/player_address.{PlayerAddress, Viewer}
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/sight/viewers
+import genesis_prime/unit/spell/casting
+import genesis_prime/unit/spell/client_casts
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/creature
-import genesis_prime/world_map/creature_fight
-import genesis_prime/world_map/generation
-import genesis_prime/world_map/map
-import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -128,7 +130,7 @@ import world_watch_support
 // no world, so a send for another unit is dropped and nothing is written; an
 // accepted 0x637 tells the map where the movement rule says the player stands,
 // which is `start_place.moved` of the last position in the world's frame
-// (genesis_prime/game/movement).
+// (genesis_prime/unit/movement/movement).
 
 // ---- the viewer: what it writes ----
 
@@ -161,7 +163,7 @@ pub fn a_viewer_writes_a_0x262_only_for_a_unit_its_client_does_not_hold_and_a_0x
   let create_and_held_move = [0x0262, 0x0638]
   let remove = [0x0355]
   // A move of the sight the 0x262 has not come for is held, and the 0x262 of that sight
-  // writes it after itself (genesis_prime/shared/move_stamp).
+  // writes it after itself (genesis_prime/shared/unit/move_stamp).
   // Each sequence is what two senders can produce for one unit: the owner's
   // messages in the order it sent them, and the map's Gone after the owner's
   // end, anywhere among them. A player's removal is the map's PlayerUnseen, so each row
@@ -1402,7 +1404,7 @@ pub fn a_viewer_that_leaves_between_the_save_and_the_news_is_dropped_like_other_
       outcome: step.Answer(FromStore(ForItems(ItemsSaved))),
     )
   // The map's UnseenBy of viewer 2 comes while the ask is out, and the shell takes it
-  // only after the answer's step (genesis_prime/game/connection/viewers.map_sent), so
+  // only after the answer's step (genesis_prime/unit/sight/viewers.map_sent), so
   // the news goes to both viewers held when the answer comes, and viewer 2's removal
   // follows it.
   let #(_, unseen) =
@@ -3418,7 +3420,7 @@ pub fn a_failed_write_while_a_viewer_takes_a_relayed_burst_ends_the_connection_a
   // Expected values: a write of a step that failed leaves the later effects of the step
   // uncarried and ends the connection (`step.WriteFailed`); a connection that ends is the
   // watch's end for the map, which removes the player and tells each creature it had a
-  // relation with `Unseen` (the doc comment of `genesis_prime/world_map/map`).
+  // relation with `Unseen` (the doc comment of `genesis_prime/map/map`).
   let beast = spawn_support.battle_beast(number: 1, x: 0.0)
   let #(map_state, joined) =
     map_spawn_support.join(
@@ -3551,7 +3553,7 @@ pub fn a_failed_write_while_a_viewer_takes_a_relayed_burst_ends_the_connection_a
 
 // ---- a player's move at its viewer: the sight number it is stamped with
 //
-// Expected values: the rule of genesis_prime/shared/move_stamp (a viewer applies a move only
+// Expected values: the rule of genesis_prime/shared/unit/move_stamp (a viewer applies a move only
 // for the generation it holds, drops an older one, holds a newer one until the map's notice
 // of its generation, and remembers a unit that left by the last generation that ended).
 // Each move is made by the mover's own rule from a copy that holds the viewer at the sight
@@ -3663,7 +3665,7 @@ fn viewing_move_sent(
   connection_exchange.Continue(state, support.effects_of(taken))
 }
 
-/// The unit `unit_id` removed from what the player's client shows (genesis_prime/game/connection/
+/// The unit `unit_id` removed from what the player's client shows (genesis_prime/unit/sight/
 /// viewers `unit_removed`), the casts in `keeping` held with no caster: the connection, what was
 /// written to the client and what the player's own casts asked.
 fn viewing_unit_removed(

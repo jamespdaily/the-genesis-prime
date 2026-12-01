@@ -1,5 +1,5 @@
 //// A press of a RapidTap or ChargeRelease ability whose thresholdTime is 0 casts the first
-//// Proxy its caster passes (`genesis_prime/game/cast`). Expected values come from these
+//// Proxy its caster passes (`genesis_prime/unit/cast/cast`). Expected values come from these
 //// places, each named at its assertion:
 //// - ResolveProxyByCasterApply `0x1403d3520`: the press walks the ability's effects in row
 ////   order, skips every row that is not a Proxy or whose caster apply prerequisite is 0
@@ -35,15 +35,15 @@
 ////     (comparison 6, value 50), which draws one roll
 ////     (`table_rows -- Spell4Effects 97000`, `-- Prerequisite 4585`).
 
+import bots/game_client
 import cast_support as support
 import fixture_tables
-import bots/game_client
-import genesis_prime/game/cast
-import genesis_prime/game/cast/gate as cast_gate
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/shared/spell_plan.{type Plans, type Spell}
+import genesis_prime/data/table/loader/store
+import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell}
 import genesis_prime/table/id.{type Spell4BaseId, Spell4BaseId}
-import genesis_prime/table/loader/store
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/gate as cast_gate
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/dict
 import gleam/list
 import gleam/option.{Some}

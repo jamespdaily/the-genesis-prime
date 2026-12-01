@@ -32,37 +32,30 @@
 //// - What follows a save or a leave that got no answer, or the wrong one: a
 ////   save goes on, a leave of a map that is gone is done, any other is the
 ////   server's bug and ends the connection with reason 8 (the failure table of
-////   the game connection's save and camp tests, `genesis_prime/game/character_ask`).
+////   the game connection's save and camp tests, `genesis_prime/character/character_ask`).
 
+import bots/game_client
 import character_rule_driver_support as driver
 import character_tables
 import connection_rule_support as support
 import dropped_support.{type Recorded, Recorded}
-import bots/game_client
 import game_connection_support as connection_support
-import genesis_prime/character/message as character_message
-import genesis_prime/client_connection.{type Link, Flow}
-import genesis_prime/connection/exchange.{Asking, Continue, Done}
-import genesis_prime/connection/frame.{type Frame, type FrameError}
-import genesis_prime/game/camp
-import genesis_prime/game/character
-import genesis_prime/game/character_ask
-import genesis_prime/game/character_rule.{
+import genesis_prime/character/character
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
   AskMap, Ends, SaveDone, StopsWaiting, ToLink, WaitsForTheStop,
 }
-import genesis_prime/game/character_select
-import genesis_prime/game/connection/movement as connection_movement
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/dev_command
-import genesis_prime/game/intent
-import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/link.{Do, InCharacterSelect, Log as LinkLog, TimerDue} as game_link
-import genesis_prime/game/movement
-import genesis_prime/game/routing.{
+import genesis_prime/character/chat/dev_command
+import genesis_prime/character/message as character_message
+import genesis_prime/connection/intent
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/world/start_place
+import genesis_prime/link/character_select
+import genesis_prime/link/link.{Do, InCharacterSelect, Log as LinkLog, TimerDue} as game_link
+import genesis_prime/link/message as link_message
+import genesis_prime/link/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, InsideWorldMessage, OnItsOwn,
 }
-import genesis_prime/game/start_place
-import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/message/camp_countdown.{CampCountdown}
 import genesis_prime/message/camp_finished.{CampFinished}
@@ -76,20 +69,27 @@ import genesis_prime/message/movement_mode.{MovementMode}
 import genesis_prime/message/movement_state_flags.{MovementStateFlags}
 import genesis_prime/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/message/world_zone_changed.{WorldZoneChanged}
-import genesis_prime/shared/after_save
-import genesis_prime/shared/unit_carried
-import genesis_prime/shared/unit_report
-import genesis_prime/step.{
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/client_connection.{type Link, Flow}
+import genesis_prime/platform/socket/exchange.{Asking, Continue, Done}
+import genesis_prime/platform/socket/frame.{type Frame, type FrameError}
+import genesis_prime/platform/step/step.{
   Effects, EffectsThenAsk, Log, LogError, LogInfo, LogLine, LogWarning, Stop,
   TimerId,
 }
-import genesis_prime/store.{
+import genesis_prime/platform/store/store.{
   ForMove, NothingSaved, PlaceRefused, PlaceSaved, Unavailable,
 }
+import genesis_prime/shared/player/after_save
+import genesis_prime/shared/unit/unit_carried
+import genesis_prime/shared/unit/unit_report
 import genesis_prime/table/id.{Creature2Id}
+import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out
+import genesis_prime/unit/player/camp
 import genesis_prime/unit/state as unit_state
-import genesis_prime/world_map/unit_address
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -453,7 +453,7 @@ fn taken(
   message_id message_id: Int,
   body body: BitArray,
 ) -> #(unit_state.State, List(out.Out)) {
-  connection_movement.take(
+  movement_step.take(
     entered:,
     rules: world_entry_support.unit_rules(),
     now: world_entry_support.now(),

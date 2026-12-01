@@ -1,4 +1,4 @@
-//// The quest conditions of the prerequisite rule (`genesis_prime/shared/prerequisite`):
+//// The quest conditions of the prerequisite rule (`genesis_prime/shared/quest/prerequisite`):
 //// types 6, 68, 43, 94 and 22 (with 23, 33, 34, 35 and 36, which are type 22 on
 //// objective 1 to 5). Expected values come from these places, each named at its
 //// assertion:
@@ -29,23 +29,23 @@ import cast_support as support
 import character_support
 import character_tables
 import fixture_tables
-import genesis_prime/game/cast/state.{type Caster, type Effect} as cast_state
-import genesis_prime/game/character
-import genesis_prime/game/connection/casting
-import genesis_prime/game/copies
-import genesis_prime/game/quest_log
+import genesis_prime/character/character
+import genesis_prime/character/quest/quest_log
 import genesis_prime/message/spell_started
-import genesis_prime/shared/prerequisite.{
+import genesis_prime/platform/store/store.{type QuestRow}
+import genesis_prime/shared/quest/prerequisite.{
   type Prerequisite, type Subject, type Verdict, Fails, NotRead, Passes, Subject,
 }
-import genesis_prime/shared/quest_row
-import genesis_prime/shared/quest_view.{type QuestView}
-import genesis_prime/shared/spell_plan.{
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/spell_plan.{
   type Plans, CastGate, GatedOnCasterAndTarget, Proxy, Spell,
 }
-import genesis_prime/shared/spend
-import genesis_prime/store.{type QuestRow}
+import genesis_prime/shared/spell/spend
 import genesis_prime/table/id.{PrerequisiteId, Spell4EffectsId}
+import genesis_prime/unit/cast/state.{type Caster, type Effect} as cast_state
+import genesis_prime/unit/player/copies
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/int

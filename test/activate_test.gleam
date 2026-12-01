@@ -1,19 +1,19 @@
-//// The activate cast's pick of a spell (genesis_prime/shared/activate): which of a creature's
+//// The activate cast's pick of a spell (genesis_prime/shared/spell/activate): which of a creature's
 //// four activate columns the client casts when the player right-clicks it. Expected values
 //// come from the client's pick, `0x14046c580` (fact `opcode.0x97.pick`), and the rows of the
 //// Seaspine Mollusk, Creature2 26462, in the client's tables.
 
 import client_tables
 import fixture_tables
-import genesis_prime/shared/activate.{
+import genesis_prime/data/table/loader/store
+import genesis_prime/shared/quest/prerequisite.{Fails, NotRead, Passes}
+import genesis_prime/shared/spell/activate.{
   ActivateEffect, CannotBePlanned, Column, Creature, NoActivateSpell, Picked,
   Planned, Unread,
 }
-import genesis_prime/shared/prerequisite.{Fails, NotRead, Passes}
-import genesis_prime/shared/spell_plan
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Creature2Id, Spell4EffectsId}
-import genesis_prime/table/loader/store
 import genesis_prime/table/spell4
 import genesis_prime/table/spell4_base
 import gleam/int

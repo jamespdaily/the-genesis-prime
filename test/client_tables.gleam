@@ -5,9 +5,9 @@
 import database_support
 import envoy
 import genesis_home
+import genesis_prime/data/table/loader/store
+import genesis_prime/root/table_loader/server_table
 import genesis_prime/table
-import genesis_prime/table/loader/server_table
-import genesis_prime/table/loader/store
 import gleam/list
 import simplifile
 import table_cache

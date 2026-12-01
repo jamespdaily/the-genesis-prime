@@ -1,13 +1,13 @@
-//// The creature_kind table's checks (`genesis_prime/shared/creature_kind`), on
+//// The creature_kind table's checks (`genesis_prime/shared/creature/creature_kind`), on
 //// the client's committed rows. Expected values come from these places.
 //// - Migration 0009 and the shared pattern of the content tables
-////   (`genesis_prime/content`): row 0 is the default every creature without a row
+////   (`genesis_prime/root/content/content`): row 0 is the default every creature without a row
 ////   takes, a table without it stops the start, a row for a Creature2 id the
 ////   client does not hold or a respawn time below 1 is refused, and every refusal
 ////   is collected and named by its table, its id and its rule.
 //// - A respawn time below the strike deadline (1000 ms) is refused: a creature that
 ////   stood again before the round it was struck in closed could take that round's
-////   held news (`genesis_prime/shared/strike_tell.deadline_ms`).
+////   held news (`genesis_prime/shared/combat/strike_tell.deadline_ms`).
 //// - The default is 60 000 ms, a server choice: the client holds no respawn time
 ////   (`death.creature_respawn`).
 //// - The Virtual Battle Beast is Creature2 73464 (`Creature2.73464`).
@@ -20,15 +20,15 @@
 import content_support
 import database_support
 import fixture_tables
-import genesis_prime/content/creature_kind as content_creature_kind
-import genesis_prime/content/refusal.{Refusal, RowId}
-import genesis_prime/content/sql
+import genesis_prime/data/content/refusal.{Refusal, RowId}
 import genesis_prime/message/crowd_control_state
-import genesis_prime/shared/creature_auto_attack
-import genesis_prime/shared/creature_guard_spells as guard_spells
-import genesis_prime/shared/creature_kind.{Kind, Kinds, Row}
-import genesis_prime/shared/creature_special
-import genesis_prime/shared/strike_tell
+import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/sql
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_auto_attack
+import genesis_prime/shared/creature/creature_guard_spells as guard_spells
+import genesis_prime/shared/creature/creature_kind.{Kind, Kinds, Row}
+import genesis_prime/shared/creature/creature_special
 import genesis_prime/table/id.{Spell4Id}
 import genesis_prime/table/spell4
 import gleam/dict

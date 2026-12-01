@@ -22,19 +22,19 @@ import gleam/string
 
 const connection = "genesis_prime/unit/exchange"
 
-const platform_connection = "genesis_prime/connection/exchange"
+const platform_connection = "genesis_prime/platform/socket/exchange"
 
-const news = "genesis_prime/shared/unit_news"
+const news = "genesis_prime/shared/unit/unit_news"
 
 const map_message = "genesis_prime/map/message"
 
-const creature = "genesis_prime/world_map/creature"
+const creature = "genesis_prime/unit/creature/creature"
 
-const fight = "genesis_prime/world_map/creature_fight"
+const fight = "genesis_prime/unit/creature/creature_fight"
 
-const guard = "genesis_prime/world_map/creature_guard"
+const guard = "genesis_prime/unit/creature/creature_guard"
 
-const the_connection = "genesis_prime/game/connection"
+const the_connection = "genesis_prime/connection/connection"
 
 /// The types whose every variant has a row in `rows`: `#(module, type name)`.
 pub fn told() -> List(#(String, String)) {

@@ -7,7 +7,7 @@
 //// the client's evidence, and the fact file's `opcode.0x117` names the
 //// message.
 
-import genesis_prime/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/message/character_list_entry.{type CharacterListEntry}
 import gleam/result
 

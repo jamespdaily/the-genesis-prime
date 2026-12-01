@@ -3,25 +3,22 @@
 //// and the types the client's code was read for that it does not handle. The
 //// coverage measure reads these declarations.
 ////
-//// A rule that decodes its type once for its dispatch (genesis_prime/shared/effect_kind,
-//// genesis_prime/shared/prerequisite) hands the measure that decode: a type is
+//// A rule that decodes its type once for its dispatch (genesis_prime/shared/spell/effect_kind,
+//// genesis_prime/shared/quest/prerequisite) hands the measure that decode: a type is
 //// handled when the decode does not give its unread case, so a rule and the
 //// measure cannot disagree. An engine with no such decode lists the ids its rules
 //// name.
 
-import genesis_prime/client_connection
-import tools/coverage/effect_row
-import tools/coverage/sent_message
-import tools/coverage/starting_ability
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/objective_kind
-import genesis_prime/login/auth_connection
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/prerequisite as game_prerequisite
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/spend
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/loader/store
+import genesis_prime/platform/client_connection
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/shared/quest/prerequisite as game_prerequisite
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/spend
 import genesis_prime/table/creature2
-import genesis_prime/table/loader/store
 import genesis_prime/table/prerequisite
 import genesis_prime/table/quest2_reward
 import genesis_prime/table/quest_objective
@@ -30,6 +27,9 @@ import genesis_prime/table/spell4_effects
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import tools/coverage/effect_row
+import tools/coverage/sent_message
+import tools/coverage/starting_ability
 
 /// Where the types an engine must handle are found in the client.
 pub type Source {
@@ -127,7 +127,7 @@ pub fn handles(
 /// (`game_table.schema`); each names a PrerequisiteType row, and the client's
 /// handler of type 71 is fact 0x1404a4e48. No fact records the code that reads
 /// the three columns. A type is handled when the prerequisite rule's decode reads
-/// it (genesis_prime/shared/prerequisite `is_read`).
+/// it (genesis_prime/shared/quest/prerequisite `is_read`).
 fn prerequisites() -> EngineDeclaration {
   EngineDeclaration(
     name: "Prerequisites",
@@ -172,11 +172,11 @@ fn quest_objectives() -> EngineDeclaration {
         list.map(quest_objective.all(tables), fn(row) { row.type_ })
       },
     ),
-    // The handled types are genesis_prime/game/objective_kind `is_counted`, the types a
+    // The handled types are genesis_prime/data/kind/objective_kind `is_counted`, the types a
     // rule advances; the comment below names each rule.
     // Talk (type 3) and use (type 12) objectives count a talk to a creature or a use of
     // one, and kill objectives count a kill: type 2 by the creature, types 8 and 16 by a
-    // TargetGroup (genesis_prime/game/objective). Types 15 and 46 need a unit's cluster
+    // TargetGroup (genesis_prime/character/quest/objective). Types 15 and 46 need a unit's cluster
     // and rank the server does not hold, so no kill advances them. Collect
     // (types 4 and 33) objectives take the held count and visit (type 17) objectives the
     // player's zone chain, both after every change of either. A use of a creature whose
@@ -185,15 +185,15 @@ fn quest_objectives() -> EngineDeclaration {
     // 14 and 18 by a TargetGroup, types 27 and 28 by a PathSoldierActivate row) count a talk to or
     // an activate of a target as the target's bit of the objective's 32-bit mask, and the
     // objective is done at its count of bits
-    // (genesis_prime/game/objective; the index of each target is
-    // genesis_prime/world_map/checklist_index). A finish (type 24) objective takes the
+    // (genesis_prime/character/quest/objective; the index of each target is
+    // genesis_prime/data/world/checklist_index). A finish (type 24) objective takes the
     // completion of the quest its data names, now or earlier in its repeat period. A cast
     // of the spell of a type 11 objective completes it (objective_test
     // a_cast_of_the_objective_spell_completes_it_test), which the partial list states the
     // reasons of. Types 10 and 13 are not counted. A use of a unit of the TargetGroup of a
     // type 23 objective counts one for each unit, once (the once is the server's choice),
     // and a departures choice objective counts only its own terminal
-    // (genesis_prime/game/objective).
+    // (genesis_prime/character/quest/objective).
     handled: Decoded(is_read: objective_kind.is_counted),
     partial: [
       Missing(
@@ -227,7 +227,7 @@ fn quest_objectives() -> EngineDeclaration {
 /// The quest reward engine: the `quest2RewardTypeId` column of Quest2Reward, the client's
 /// own column name (`game_table.schema`). The client reads the type when it splits a quest's
 /// rewards (`0x140551ac0`). Items (type 1) and credits (type 3, currency 1) are given by the
-/// turn-in (genesis_prime/game/quest_turn_in).
+/// turn-in (genesis_prime/character/quest/quest_turn_in).
 fn quest_rewards() -> EngineDeclaration {
   let not_given = fn(type_number, reason) {
     Missing(type_number:, reason:, fact_key: "Quest2Reward.quest2RewardTypeId")
@@ -297,7 +297,7 @@ const conversion_gap =
 /// The spell effect engine: the `effectType` column of Spell4Effects, the
 /// client's own column name (`game_table.schema`). No fact records the code that
 /// reads the column. A type is handled when the effect rule's decode reads it
-/// (genesis_prime/shared/effect_kind `is_read`). A row is read when the plan applies it
+/// (genesis_prime/shared/spell/effect_kind `is_read`). A row is read when the plan applies it
 /// (tools/coverage/effect_row); a spell the plan refuses for a column of its own
 /// (a cost, a requirement, a cycle) is left out of the counts, and each of its rows is
 /// counted by its own columns.
@@ -468,7 +468,7 @@ fn spell_effects() -> EngineDeclaration {
 /// column holds the EMM id of the cost beside it, so every non-zero value of the two
 /// is one use of an id, except one beside no cost. The client reads neither column (`Spell4.innateCostEMMId0`),
 /// so the id's meaning is the server's. An id is handled when the spend rule's decode
-/// reads it (genesis_prime/shared/spend `is_read`).
+/// reads it (genesis_prime/shared/spell/spend `is_read`).
 fn spend_scaled_costs() -> EngineDeclaration {
   let unread = fn(type_number) {
     Missing(
@@ -506,7 +506,7 @@ fn spend_scaled_costs() -> EngineDeclaration {
 /// hold 18 where the unit type is 19, and the rows spawned as type 32
 /// (SimpleCollidable) hold 20 (`Creature2.CreationTypeEnum`, from the world
 /// database). So only the types whose two numbers agree are handled, those the
-/// server creates and sends (genesis_prime/shared/static_object): 4, 8, 10,
+/// server creates and sends (genesis_prime/shared/creature/static_object): 4, 8, 10,
 /// 11, 12, 13 and 14. Type 32's rows are counted under 20, which no rule
 /// names, so 20 stays unhandled until the client's own code pairs the two.
 fn unit_types() -> EngineDeclaration {
@@ -536,11 +536,11 @@ fn unit_types() -> EngineDeclaration {
 /// sites. The messages the client only receives are not this engine's.
 ///
 /// An id is handled when a rule names it: the auth rule
-/// (genesis_prime/login/auth_connection), the game rule
-/// (genesis_prime/game/connection), or the shared connection code, for the
-/// network layer's ids and the wrapper 0x244 (genesis_prime/client_connection).
+/// (genesis_prime/platform/login/auth_connection), the game rule
+/// (genesis_prime/connection/connection), or the shared connection code, for the
+/// network layer's ids and the wrapper 0x244 (genesis_prime/platform/client_connection).
 /// Each names its ids in the one table its dispatch reads. The STS rule names
-/// no id: its requests are text paths (genesis_prime/login/sts_connection).
+/// no id: its requests are text paths (genesis_prime/platform/login/sts_connection).
 fn messages() -> EngineDeclaration {
   EngineDeclaration(
     name: "Client message routing",

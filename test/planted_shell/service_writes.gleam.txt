@@ -1,7 +1,7 @@
-import genesis_prime/service
-import genesis_prime/service/shell
+import genesis_prime/platform/service/service
+import genesis_prime/platform/service/shell
 import gleam/option.{None}
-import genesis_prime/step.{Effects, OwnEffect, Rule, Write}
+import genesis_prime/platform/step/step.{Effects, OwnEffect, Rule, Write}
 
 /// A service rule that writes to a socket, handed to the service shell.
 pub fn settings() {

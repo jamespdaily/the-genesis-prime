@@ -24,7 +24,7 @@
 ////
 //// - **Time.** An input line holds the time the shell's clock gave it; a write
 ////   line holds none, and takes the time of the input before it, whose step
-////   wrote it (genesis_prime/wire_recording).
+////   wrote it (genesis_prime/platform/recording/wire_recording).
 //// - **The platform login** is printed as its clear requests; its bytes after
 ////   the KeyData request are ciphered under a key the recording does not hold,
 ////   and its replies have no decoder, so each such line is printed as `not
@@ -43,18 +43,14 @@
 //// reads.
 
 import argv
-import genesis_prime/connection/frame
-import tools/dev_exit
-import genesis_prime/login/sts_connection
 import genesis_prime/message/client_message
 import genesis_prime/message/server_message
-import tools/message_generator
-import tools/named_fields.{type Names}
-import tools/recorded_message.{
-  type Direction, type Failure, type Opened, ClientToServer, ServerToClient,
+import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/recording/recorder
+import genesis_prime/platform/recording/wire_recording.{
+  type Recording, Took, Wrote,
 }
-import genesis_prime/wire_recording.{type Recording, Took, Wrote}
-import genesis_prime/wire_recording/recorder
+import genesis_prime/platform/socket/frame
 import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int
@@ -64,6 +60,12 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import simplifile
+import tools/dev_exit
+import tools/message_generator
+import tools/named_fields.{type Names}
+import tools/recorded_message.{
+  type Direction, type Failure, type Opened, ClientToServer, ServerToClient,
+}
 
 /// One printed line: a message, a line that could not be read as messages, or
 /// the reason a connection's bytes stopped reading.

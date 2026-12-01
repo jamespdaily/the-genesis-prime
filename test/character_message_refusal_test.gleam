@@ -5,7 +5,7 @@
 //// is a mistake the server would otherwise hide. The widths are each field's in
 //// the schema.
 
-import genesis_prime/message/bit_stream
+import genesis_prime/data/message/bit_stream
 import genesis_prime/message/character_list_entry.{CharacterListEntry}
 import genesis_prime/message/create_character.{CreateCharacter}
 import genesis_prime/message/create_character_result.{CreateCharacterResult}

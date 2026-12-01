@@ -1,5 +1,5 @@
 //// The abilities a class gains above level 1 and the plans of them
-//// (`genesis_prime/shared/spell_plan` `unplanned`, `refusal_of`; `genesis_prime/shared/loadout`).
+//// (`genesis_prime/shared/spell/spell_plan` `unplanned`, `refusal_of`; `genesis_prime/shared/item/loadout`).
 //// Expected values come from these places.
 //// - `SpellLevel.spell4Id.no_prerequisite`: each of the six classes has 27 rows with no
 ////   prerequisite, 3 at level 1 and 24 above it, 162 in all, none naming a class's innate
@@ -14,29 +14,29 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/game/effect_row_read
-import genesis_prime/shared/area
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/held_tier
-import genesis_prime/shared/lasting
-import genesis_prime/shared/lasts
-import genesis_prime/shared/loadout
-import genesis_prime/shared/spell_area
-import genesis_prime/shared/spell_effect
-import genesis_prime/shared/spell_plan.{type PlanError}
-import genesis_prime/shared/spell_tier
-import genesis_prime/shared/target_mechanic
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/held_tier
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_effect
+import genesis_prime/shared/spell/spell_plan.{type PlanError}
+import genesis_prime/shared/spell/spell_tier
+import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/table/id.{
   type Spell4BaseId, type Spell4Id, ClassId, Spell4BaseId, Spell4EffectsId,
   Spell4Id, TelegraphDamageId,
 }
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/spell4
 import genesis_prime/table/spell4_base
 import genesis_prime/table/spell4_effects
 import genesis_prime/table/spell4_telegraph
 import genesis_prime/table/spell_level
 import genesis_prime/table/telegraph_damage
+import genesis_prime/unit/spell/effect_row_read
 import gleam/dict
 import gleam/int
 import gleam/list

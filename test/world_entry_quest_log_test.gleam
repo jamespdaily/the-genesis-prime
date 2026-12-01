@@ -1,5 +1,5 @@
 //// What world entry sends in 0x035F, the player's quest log
-//// (`genesis_prime/game/world_entry`, `genesis_prime/game/quest_log`). Expected
+//// (`genesis_prime/character/world_entry`, `genesis_prime/character/quest/quest_log`). Expected
 //// values come from these places.
 //// - `opcode.0x35f.entry_order` and `lua.event.QuestInit`: the client takes the
 ////   quest log once per play, after the player's own state (0x25E), and the log
@@ -20,17 +20,17 @@
 
 import cast_support
 import character_tables
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/objective
-import genesis_prime/game/quest_log
-import genesis_prime/game/world_entry
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_log
+import genesis_prime/character/world_entry
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/message/quest_active.{QuestActive}
 import genesis_prime/message/quest_completed.{QuestCompleted}
 import genesis_prime/message/quest_known.{QuestKnown}
 import genesis_prime/message/quest_log as quest_message
-import genesis_prime/store.{HeldItem}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{HeldItem}
 import genesis_prime/table/id.{Item2Id, Spell4Id}
-import genesis_prime/world_map/spawn_id.{SpawnId}
 import gleam/list
 import gleam/option
 import gleam/set

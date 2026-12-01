@@ -1,4 +1,4 @@
-//// The class resource on the game connection (`genesis_prime/game/connection/resource`):
+//// The class resource on the game connection (`genesis_prime/unit/life/resource`):
 //// a cast's cost paid at its first go and written to the player's own client as
 //// 0x935, and the refill's timer run by the connection. Expected values come from
 //// the client (`opcode.0x935`: a 32-bit unit, a 5-bit stat, a float; stat n + 2
@@ -6,34 +6,36 @@
 //// (`table_rows -- Spell4 38779`: Impale costs 35 of type 8, slot 3) and the step's
 //// design (issue 403: the Stalker's 100 Suit Power, +7 each second) and its
 //// Impale, which goes at once and pays at its accept, and Gamma Rays (a cast time of
-//// 1250 ms), which pays at its go (`Spell4.innateCost0.timing`). The seed's draws are those of `genesis_prime/random` (each draw takes
+//// 1250 ms), which pays at its go (`Spell4.innateCost0.timing`). The seed's draws are those of `genesis_prime/platform/random` (each draw takes
 //// whole 32-byte blocks of HMAC-SHA256 of the seed), and a strike's rolls are 12
 //// bytes (`hit.roll_bytes`).
 
+import bots/game_client
 import cast_support
 import connection_rule_support as support
-import bots/game_client
 import game_connection_support
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/casting
-import genesis_prime/message/float32
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/float32
 import genesis_prime/message/unit_float_stat_changed.{
   type UnitFloatStatChanged, UnitFloatStatChanged,
 }
-import genesis_prime/random
-import genesis_prime/server
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/hit
-import genesis_prime/shared/lasting
-import genesis_prime/shared/lasts
-import genesis_prime/shared/spell_plan
-import genesis_prime/shared/strike_tell
-import genesis_prime/step.{type ConnectionStep, Now, OwnEvent, TimerFired}
-import genesis_prime/store.{Character}
+import genesis_prime/platform/random
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, Now, OwnEvent, TimerFired,
+}
+import genesis_prime/platform/store/store.{Character}
+import genesis_prime/root/server
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/table/id.{ClassId}
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/result

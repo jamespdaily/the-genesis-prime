@@ -2,7 +2,7 @@
 //// `game_connection_login_test` and `game_connection_select_test` made, each at the layer
 //// that decides it: the shared frame opening (`client_connection.open`), the shared inputs
 //// (`client_connection.hear`), the frame loop (`client_connection.settle`), the link
-//// (`genesis_prime/game/link`), character select and the world entry. Expected values come
+//// (`genesis_prime/link/link`), character select and the world entry. Expected values come
 //// from these places.
 //// - The client's network layer: a ping gets a bare pong with its number, a ping of 20 or
 ////   more is no message the client sends (opcode.0x0, opcode.0x1), and the wrapper 0x0244
@@ -22,29 +22,23 @@
 ////   (opcode.0xad needs a World row; opcode.0x162); CharacterCreation row 539 is a Level50 row
 ////   that costs currency the account lacks (lua.Character.OnCreateCharacterFailed: 4).
 
+import bots/frame_reader
+import bots/game_client
 import character_support
 import character_tables
 import client_connection_test
 import connection_rule_support as support
-import bots/frame_reader
-import bots/game_client
 import game_connection_support as connection_support
-import genesis_prime/client_connection.{type Opened, Broken, Inside, Settled}
-import genesis_prime/connection/cipher.{type Cipher}
-import genesis_prime/connection/encrypted_frame.{GameWrapper}
-import genesis_prime/connection/exchange.{AskStore, Continue, Done, FromStore}
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/character_select
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/intent
-import genesis_prime/game/intent/reader as intent_reader
-import genesis_prime/game/limited_action_set
-import genesis_prime/game/link.{
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/world_entry
+import genesis_prime/connection/intent
+import genesis_prime/connection/state as connection_state
+import genesis_prime/link/character_select
+import genesis_prime/link/intent/reader as intent_reader
+import genesis_prime/link/link.{
   type Out, type Stage, AskAnswered, ClientSent, Do, InCharacterSelect,
   Log as LinkLog,
 } as game_link
-import genesis_prime/game/world_entry
-import genesis_prime/hand_off.{type Holder}
 import genesis_prime/message/character_list
 import genesis_prime/message/character_list_entry.{CharacterListEntry}
 import genesis_prime/message/create_character.{CreateCharacter}
@@ -53,12 +47,22 @@ import genesis_prime/message/delete_character
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/play_character.{PlayCharacter}
 import genesis_prime/message/rename_character
-import genesis_prime/step.{
+import genesis_prime/platform/client_connection.{
+  type Opened, Broken, Inside, Settled,
+}
+import genesis_prime/platform/hand_off.{type Holder}
+import genesis_prime/platform/socket/cipher.{type Cipher}
+import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
+import genesis_prime/platform/socket/exchange.{
+  AskStore, Continue, Done, FromStore,
+}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{
   Effects, EffectsThenAsk, EndedBeforeAnswer, LogError, LogLine, LogWarning,
   NoAnswerInTime, NotRunning, OwnEffect, OwnEvent, Stop, StoppedWaiting,
   Stopping, Write,
 }
-import genesis_prime/store.{
+import genesis_prime/platform/store/store.{
   AccountId, ForSelect, ListCharacters, Listed, Select, Unavailable,
 }
 import gleam/list

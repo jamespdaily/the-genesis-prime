@@ -1,4 +1,4 @@
-//// An Esper's Spectral Form on the game connection (`genesis_prime/game/connection`), on
+//// An Esper's Spectral Form on the game connection (`genesis_prime/connection/connection`), on
 //// the client's tables: the Interrupt Armor its child gives, what the player's client
 //// and its viewers are told, and what a viewer that arrives while it holds is created
 //// with. Expected values come from these places.
@@ -17,20 +17,20 @@
 
 import client_tables
 import game_connection_support as support
-import genesis_prime/connection/frame.{type Frame}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/message/float32
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/data/message/float32
 import genesis_prime/message/unit_properties_changed
 import genesis_prime/message/unit_property.{type UnitProperty, UnitProperty}
 import genesis_prime/message/unit_stat_change
 import genesis_prime/message/unit_stat_changed
 import genesis_prime/message/unit_stat_interrupt_armor.{UnitStatInterruptArmor}
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_news.{
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news.{
   type News, InterruptArmor, PropertiesChanged,
 }
-import genesis_prime/step.{type ConnectionStep}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None}

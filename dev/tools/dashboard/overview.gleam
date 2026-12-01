@@ -19,13 +19,6 @@
 ////   state that passes by itself (starting, a lock being taken) warns, and a
 ////   state with nothing to do is idle.
 
-import tools/dashboard/host
-import tools/dashboard/host_reading.{
-  type ContainerState, type LiveLock, type Reading, type Section,
-}
-import tools/dashboard/page.{type Page, OverviewKey, Page}
-import tools/dashboard/read_poll
-import tools/dashboard/subscription
 import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/list
@@ -36,6 +29,13 @@ import lustre/attribute
 import lustre/effect.{type Effect}
 import lustre/element.{type Element}
 import lustre/element/html
+import tools/dashboard/host
+import tools/dashboard/host_reading.{
+  type ContainerState, type LiveLock, type Reading, type Section,
+}
+import tools/dashboard/page.{type Page, OverviewKey, Page}
+import tools/dashboard/read_poll
+import tools/dashboard/subscription
 
 /// What the Overview holds: the latest reading, once there is one.
 pub type Model {

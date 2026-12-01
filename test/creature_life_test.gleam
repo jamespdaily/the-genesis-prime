@@ -1,4 +1,4 @@
-//// A creature's health, death, corpse and respawn (`genesis_prime/world_map/creature_life`),
+//// A creature's health, death, corpse and respawn (`genesis_prime/unit/creature/creature_life`),
 //// run as the pure rule it is. Expected values come from these places.
 //// - The Virtual Battle Beast: 52 health (Base Health 52.6205 truncated,
 ////   `Creature2.creature2ArcheTypeId`, `opcode.0x262.creature`), a deflect chance of
@@ -26,16 +26,16 @@
 ////   at its respawn, as a corpse does (the effect's removal is the client's 0x355,
 ////   `opcode.0x355`; the respawn time is the kind's, `death.creature_respawn`).
 
-import genesis_prime/shared/creature_combat
-import genesis_prime/shared/damage
-import genesis_prime/shared/hit.{Blow, Offence, Rolls, Worked}
-import genesis_prime/shared/shield
-import genesis_prime/shared/strike_tell.{
+import genesis_prime/platform/step/step
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
+import genesis_prime/shared/combat/shield
+import genesis_prime/shared/combat/strike_tell.{
   Answered, Dead, Deflected, Despawned, Key, Landed, Refused, Strike,
 }
-import genesis_prime/step
+import genesis_prime/shared/creature/creature_combat
 import genesis_prime/table/id.{Spell4EffectsId}
-import genesis_prime/world_map/creature_life.{
+import genesis_prime/unit/creature/creature_life.{
   type Life, Body, CancelShieldTimer, Died, Health, Shield, StartShieldTimer,
   StopAtRespawn, StopNow,
 }

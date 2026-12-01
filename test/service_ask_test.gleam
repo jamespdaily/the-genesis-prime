@@ -1,7 +1,7 @@
 //// The service shell's asks, proven on a service of the asking rule
 //// (`asking_service_rule`) and the gate. Expected values come from these places.
-//// - The ask contract in the doc comments of `genesis_prime/step/asking` and
-////   `genesis_prime/service/shell`: the step's effects first, then the ask; the
+//// - The ask contract in the doc comments of `genesis_prime/platform/step/asking` and
+////   `genesis_prime/platform/service/shell`: the step's effects first, then the ask; the
 ////   outcome as the next input, `ServiceAnswered`; what reaches the service
 ////   meanwhile waits in its mailbox in arrival order.
 //// - The connection shell's asks, which `ask_test` proves and these rows repeat
@@ -21,21 +21,21 @@ import asking_service_rule.{
 import driven_time
 import event_wait
 import gate_rule
-import genesis_prime/service
-import genesis_prime/step.{
+import genesis_prime/platform/service/service
+import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{
   Answer, AskId, Asked, CallerId, CreatureNotStarted, EndedBeforeAnswer,
   NoAnswerInTime, NotRunning, OwnEvent, ServiceAnswered, ServiceTimerFired,
   Started, StoppedWaiting, Stopping, Told, WatchEnded, WatchId,
 }
-import genesis_prime/step/runtime
 import gleam/erlang/process.{type Name, type Pid}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import mailbox_support
-import tools/open_wait
 import owned_test
 import service_ask_support.{type Observed}
 import service_shell_creature_test
+import tools/open_wait
 
 /// How long an ask whose deadline is meant to pass allows, in milliseconds.
 const short = 300

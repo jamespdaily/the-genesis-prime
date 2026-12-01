@@ -22,19 +22,19 @@
 //// complete when it holds every creature the same sources name, and unique.
 
 import client_tables
-import genesis_prime/game/objective as rule
-import genesis_prime/game/objective_kind
-import genesis_prime/game/objective_units.{Listed}
-import genesis_prime/game/target_group
-import genesis_prime/shared/departures
-import genesis_prime/shared/objective_event
-import genesis_prime/shared/objective_link
-import genesis_prime/shared/quest_row
+import genesis_prime/character/quest/objective as rule
+import genesis_prime/character/quest/objective_units.{Listed}
+import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/target_group
+import genesis_prime/shared/player/departures
+import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/quest_row
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{
   Creature2Id, Faction2Id, TargetGroupId, UnitRaceId,
 }
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/quest2
 import genesis_prime/table/target_group as target_group_row
 import gleam/dict.{type Dict}

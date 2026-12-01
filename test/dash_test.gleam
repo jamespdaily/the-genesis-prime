@@ -1,4 +1,4 @@
-//// The dash's rows and rule (`genesis_prime/game/dash`): the Spell4 each direction of 0x015C
+//// The dash's rows and rule (`genesis_prime/unit/movement/dash`): the Spell4 each direction of 0x015C
 //// and of 0x00DE names, what each costs, and that both messages are paid by one rule. Expected values come from the client's rows
 //// (`gleam run -m tools/table_rows -- GameFormula 477 478 479 480` and
 //// `-- Spell4 28770 28771 28772 28773`) and from the client's own code, which maps the
@@ -6,15 +6,15 @@
 
 import class_resource_support
 import fixture_tables
-import genesis_prime/connection/client_refusal.{Unwritten}
-import genesis_prime/game/dash
-import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/player_life
-import genesis_prime/shared/class_resource
-import genesis_prime/shared/spell_plan
+import genesis_prime/platform/socket/client_refusal.{Unwritten}
+import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/table/game_formula
 import genesis_prime/table/id.{GameFormulaId, Spell4Id}
 import genesis_prime/table/spell4
+import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/life/player_life
+import genesis_prime/unit/movement/dash
 import gleam/list
 import owned_test
 

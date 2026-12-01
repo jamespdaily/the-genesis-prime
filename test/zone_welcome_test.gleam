@@ -1,4 +1,4 @@
-//// The zones' welcomes (genesis_prime/shared/zone_welcome): which Tutorial row a zone
+//// The zones' welcomes (genesis_prime/shared/player/zone_welcome): which Tutorial row a zone
 //// shows when a player lands in it (the client's terrain loaded, 0xf2) or walks into it
 //// (the client's zone changed, 0x63a), from the client's own WorldZone rows (the parent
 //// chain) and Tutorial rows (the category), and the rows the load refuses.
@@ -8,9 +8,9 @@
 //// first, so Tutorial 332 is 0x14C and goes as 4c 01 00 00, and 233 is 0xE9.
 
 import character_tables
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/content/refusal.{RowId}
-import genesis_prime/shared/zone_welcome.{Row}
+import genesis_prime/data/content/refusal.{RowId}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/player/zone_welcome.{Row}
 import gleam/list
 import gleam/string
 import owned_test

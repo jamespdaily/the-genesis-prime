@@ -18,7 +18,7 @@
 //// 1473, supply satchel 1479, gear score 9671, is a PvP server 9703, the
 //// matching word 9704, entitlements' count 9736, the end 9768.
 
-import genesis_prime/message/bit_stream
+import genesis_prime/data/message/bit_stream
 import genesis_prime/message/character_entitlement.{CharacterEntitlement}
 import genesis_prime/message/held_item.{HeldItem}
 import genesis_prime/message/player_character_state.{PlayerCharacterState}

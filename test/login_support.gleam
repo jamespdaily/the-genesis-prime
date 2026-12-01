@@ -5,6 +5,7 @@
 //// library's vector inserted.
 
 import ask_support
+import bots/login_client.{type Ports, Ports}
 import character_tables
 import connection_rule_support as support
 import database_support
@@ -14,34 +15,33 @@ import event_wait
 import fixed_seed
 import game_connection_support
 import genesis_prime
-import tools/add_account/sql
-import genesis_prime/client_connection.{type Bucket}
-import genesis_prime/connection/listener
-import genesis_prime/connection/registry
-import genesis_prime/connection/script.{type Players, type Scripts}
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/group_registry
-import genesis_prime/login/auth_connection
-import genesis_prime/login/guid
-import genesis_prime/login/sts_connection
-import genesis_prime/server
-import genesis_prime/service/shell.{type ServiceTime}
-import genesis_prime/step.{type ConnectionStep}
-import genesis_prime/table/loader/store.{type Key}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/table/loader/store.{type Key}
+import genesis_prime/platform/client_connection.{type Bucket}
+import genesis_prime/platform/group_registry
+import genesis_prime/platform/login/auth_connection
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/recording/recorder.{type WireRecorder}
+import genesis_prime/platform/service/shell.{type ServiceTime}
+import genesis_prime/platform/socket/listener
+import genesis_prime/platform/socket/registry
+import genesis_prime/platform/socket/script.{type Players, type Scripts}
+import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/root/server
+import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/registry as unit_registry
-import genesis_prime/wire_recording/recorder.{type WireRecorder}
-import genesis_prime/world_map/creature_registry
 import gleam/erlang/process.{type Pid}
 import gleam/function
 import gleam/option.{None, Some}
-import bots/login_client.{type Ports, Ports}
 import login_settings_support
 import login_vectors as vector
 import pog
 import readiness_support
 import spawn_support
+import tools/add_account/sql
 
 /// The most connections each test listener holds, a different number for each
 /// so a listener given another's setting shows.

@@ -2,17 +2,17 @@
 //// record decoder and the functions that read the table from a load. The text
 //// is unformatted; the generator runs `gleam format` over what it writes.
 
-import genesis_prime/table/loader/tbl_file
-import tools/table_generator/column_sign.{type ColumnSign}
-import tools/table_generator/difference
-import tools/table_generator/naming
-import tools/table_generator/reference.{type Table}
+import genesis_prime/data/table/loader/tbl_file
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
+import tools/table_generator/column_sign.{type ColumnSign}
+import tools/table_generator/difference
+import tools/table_generator/naming
+import tools/table_generator/reference.{type Table}
 
 /// Why a table's module could not be written.
 pub type ModuleError {
@@ -226,8 +226,8 @@ fn imports(
   string.join(
     [
       "import genesis_prime/table/id.{" <> string.join(id_items, ", ") <> "}",
-      "import genesis_prime/table/loader/store",
-      "import genesis_prime/table/loader/tbl_file",
+      "import genesis_prime/data/table/loader/store",
+      "import genesis_prime/data/table/loader/tbl_file",
       ..case converts {
         True -> ["import gleam/result"]
         False -> []

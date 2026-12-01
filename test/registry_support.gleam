@@ -2,7 +2,7 @@
 //// ended with the test.
 
 import ask_support
-import genesis_prime/connection/registry.{type Registry}
+import genesis_prime/platform/socket/registry.{type Registry}
 import gleam/erlang/process
 import gleam/otp/static_supervisor as supervisor
 

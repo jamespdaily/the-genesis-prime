@@ -1,10 +1,10 @@
-//// What the load derives for the communicator (`genesis_prime/game/communicator`): the
+//// What the load derives for the communicator (`genesis_prime/character/quest/communicator`): the
 //// CommunicatorMessages rows of each quest they deliver, and the creatures that receive
 //// each quest. Expected values come from the client's rows.
 
 import character_tables
 import client_tables
-import genesis_prime/game/communicator
+import genesis_prime/character/quest/communicator
 import genesis_prime/table/id.{Quest2Id}
 import genesis_prime/table/quest2
 import gleam/int

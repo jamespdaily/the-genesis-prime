@@ -1,13 +1,13 @@
 //// The test client's frame reader. Its expected values are the client's own
 //// framing: a frame may span reads and one read may hold several
 //// (ReadConnectionMessages 0x1403321a0, ReadMessageFrame 0x140331990; the
-//// module doc of `genesis_prime/connection/frame`), so the frames a server
+//// module doc of `genesis_prime/platform/socket/frame`), so the frames a server
 //// wrote are the same however the network cut its bytes. A server that writes
 //// two frames in two writes is read in two reads on a machine that is slower
 //// than the one that wrote the test, which is how login_tcp_test failed on CI.
 
 import bots/frame_reader
-import genesis_prime/connection/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/bit_array
 import gleam/erlang/process.{type Subject}
 import gleam/int

@@ -3,22 +3,22 @@
 
 import connection_rule_support as support
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/creature_turn
-import genesis_prime/shared/strike_tell.{
-  Answered, Attacks, Landed, Refused, Released, Threatened,
-}
-import genesis_prime/shared/unit_news.{
-  type News, CastFinished, CastStarted, CastWent, CombatState, CreatureAppeared,
-  CreatureMoved, CreaturePlaced, Health, PeerNews, Targeting, Threat,
-}
-import genesis_prime/step.{
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{
   type ConnectionId, type QuietServiceStep, Connection, ConnectionId, Effects,
   OwnEffect, Send, Stop,
 }
+import genesis_prime/shared/combat/strike_tell.{
+  Answered, Attacks, Landed, Refused, Released, Threatened,
+}
+import genesis_prime/shared/creature/creature_turn
+import genesis_prime/shared/unit/unit_news.{
+  type News, CastFinished, CastStarted, CastWent, CombatState, CreatureAppeared,
+  CreatureMoved, CreaturePlaced, Health, PeerNews, Targeting, Threat,
+}
+import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange.{SentByPeer}
-import genesis_prime/world_map/creature
-import genesis_prime/world_map/generation
-import genesis_prime/world_map/unit_address.{type UnitAddress}
 import gleam/int
 import gleam/list
 import map_support
@@ -240,7 +240,7 @@ pub fn at_each_player(
 /// What the creature's step tells the player of connection `connection` once its map has
 /// relayed it, in order, for a player whose relation with the creature is relaying: the
 /// items of a snapshot for it, every broadcast and each relay that names it. The map's checks
-/// are the map's own (`genesis_prime/world_map/map`), tested there.
+/// are the map's own (`genesis_prime/map/map`), tested there.
 pub fn relayed_to(
   taken taken: QuietServiceStep(creature.Outgoing),
   connection connection: ConnectionId,

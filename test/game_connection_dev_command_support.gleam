@@ -6,20 +6,24 @@ import character_support
 import connection_rule_support as rule_support
 import departures_support
 import game_connection_support as support
-import genesis_prime/connection/exchange.{AskGame, AskStore, FromGame, FromStore} as connection_exchange
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game/start_place.{type Place}
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/map
 import genesis_prime/map/message as map_message
-import genesis_prime/step.{type ConnectionStep, type Outcome, OwnEvent}
-import genesis_prime/store
+import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/socket/exchange.{
+  AskGame, AskStore, FromGame, FromStore,
+} as connection_exchange
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, type Outcome, OwnEvent,
+}
+import genesis_prime/platform/store/store
 import genesis_prime/table/id.{ClassId}
 import genesis_prime/unit/exchange.{
   type Answer, type Request, AskMap, FromMap, SentByMap,
 }
-import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/map
-import genesis_prime/world_map/unit_address
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import place_support

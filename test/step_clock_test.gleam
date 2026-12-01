@@ -1,4 +1,4 @@
-//// The clock a step reads (`genesis_prime/step`): `Now.filetime` as the Unix
+//// The clock a step reads (`genesis_prime/platform/step/step`): `Now.filetime` as the Unix
 //// milliseconds the quest resets are counted in. Expected values come from the
 //// calendar and from the FILETIME definition: it counts 100-nanosecond
 //// intervals from 1601-01-01, and 11,644,473,600 seconds (369 years, 89 of
@@ -6,7 +6,7 @@
 //// 116,444,736,000,000,000 intervals in. 2025-04-24 20:26:40 UTC is 1,745,526,400
 //// Unix seconds, read off a calendar.
 
-import genesis_prime/step.{Now}
+import genesis_prime/platform/step/step.{Now}
 import owned_test
 
 pub fn the_filetime_of_the_unix_epoch_is_unix_millisecond_0_test() -> Nil {

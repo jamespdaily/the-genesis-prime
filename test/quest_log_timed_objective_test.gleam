@@ -1,5 +1,5 @@
 //// The quest log's rule for an objective with a time limit (`quest_log`, with
-//// `genesis_prime/game/objective`): the deadline an objective starts with, the quest it
+//// `genesis_prime/character/quest/objective`): the deadline an objective starts with, the quest it
 //// botches and what is saved. Expected values come from these places.
 //// - `QuestObjective.maxTimeAllowedMS` (`table_rows -- QuestObjective`): the time limit of
 ////   an objective, in milliseconds, which the client counts from when the objective is
@@ -37,13 +37,13 @@
 //// - The times are the tests' choice: a connection's monotonic milliseconds.
 
 import character_tables
-import genesis_prime/game/objective
-import genesis_prime/game/quest_log.{type QuestLog}
-import genesis_prime/game/target_group
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/data/world/target_group
+import genesis_prime/platform/step/step.{Now}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer
-import genesis_prime/shared/objective_event.{Killed}
-import genesis_prime/step.{Now}
-import genesis_prime/store
+import genesis_prime/shared/quest/objective_event.{Killed}
 import genesis_prime/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import gleam/list
 import gleam/option.{None, Some}

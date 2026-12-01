@@ -5,7 +5,7 @@
 //// y and z as 16-bit half floats. Its fields are listed in `schema.toml` with
 //// the client's evidence, and the fact file's `0x140c1f070` names the record.
 
-import genesis_prime/message/bit_stream.{
+import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
 }
 import gleam/result

@@ -32,48 +32,48 @@
 //// The tree, the logins and the players come from `game_wire_support`.
 
 import ask_support
+import bots/game_client
+import bots/login_client
+import bots/socket_read
 import cast_support
 import character_support
 import connection_rule_support as support
 import driven_time
 import event_wait
-import bots/game_client
 import game_wire_support.{
   account_number, bot_countdown_ms, burst_length, create_request, created_result,
   health_in, hold_session_key, in_select, listed_entries, send_move, send_play,
   session_key, start,
 }
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/connection/state as connection_state
-import genesis_prime/game_settings.{GameSettings}
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/float32
+import genesis_prime/map/registry as world_map_registry
 import genesis_prime/message/camp_countdown
 import genesis_prime/message/character_list
 import genesis_prime/message/create_result
 import genesis_prime/message/disconnect_notice.{DisconnectNotice}
 import genesis_prime/message/disconnect_reason.{LostUserServer}
 import genesis_prime/message/enter_world
-import genesis_prime/message/float32
 import genesis_prime/message/movement_rotation.{MovementRotation}
 import genesis_prime/message/start_movement
 import genesis_prime/message/unit_create_player
 import genesis_prime/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/server
-import genesis_prime/shared/unit_fields
-import genesis_prime/store.{type AccountId, AccountId}
-import genesis_prime/world_map/map_id.{MapId}
-import genesis_prime/world_map/registry as world_map_registry
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/game_settings.{GameSettings}
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/store/store.{type AccountId, AccountId}
+import genesis_prime/root/server
+import genesis_prime/shared/unit/unit_fields
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
-import bots/login_client
 import login_support
 import mailbox_support
-import tools/open_wait
 import owned_test
 import pog
-import bots/socket_read
+import tools/open_wait
 
 /// Puts the session key in the tree's hand-off, held for the account.
 fn put_session_key(started: login_support.Started, account: AccountId) -> Nil {
@@ -151,7 +151,7 @@ pub fn an_open_game_connection_gets_0x036a_reason_8_when_the_server_stops_test()
 }
 
 /// The stop closes the STS, auth and game listeners to new sockets before it
-/// stops any connection (`genesis_prime/connection/closer`). The game
+/// stops any connection (`genesis_prime/platform/socket/closer`). The game
 /// connection is held, so it takes no exit until the test lets it. The held
 /// connection's own listener stops it only after that listener's socket is
 /// closed and after the closer has ended, so the exit reaching it means the

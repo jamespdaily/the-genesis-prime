@@ -1,5 +1,5 @@
 //// The decode of a Creature2 row's `CreationTypeEnum` into one kind
-//// (genesis_prime/world_map/creation_type). Expected values and their sources:
+//// (genesis_prime/data/kind/creation_type). Expected values and their sources:
 //// - The client refuses a creature whose creation type is 26 or higher
 ////   (`ValidateCreatureRows 0x140485790`, `Creature2.CreationTypeEnum`).
 //// - Its chooser `0x140479560` keys behaviour on 4 (door), 8 (collectible) and 12
@@ -9,10 +9,10 @@
 //// - The client's table: no Creature2 row (56,369) has a creation type of 26 or more.
 
 import client_tables
-import genesis_prime/table/creature2
-import genesis_prime/world_map/creation_type.{
+import genesis_prime/data/kind/creation_type.{
   BindPoint, NonPlayer, Other, Refused, SimpleCollidable, Turret,
 }
+import genesis_prime/table/creature2
 import gleam/int
 import gleam/list
 import owned_test

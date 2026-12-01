@@ -9,7 +9,7 @@
 //// type 0, offset 0 and blend 0. Its fields are listed in `schema.toml` with
 //// the client's evidence, and the fact file's `0x140c1f070` names the record.
 
-import genesis_prime/message/bit_stream.{
+import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
 }
 import genesis_prime/message/movement_float_vector.{type MovementFloatVector}

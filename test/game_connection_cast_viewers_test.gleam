@@ -5,7 +5,7 @@
 ////   the viewers it sees at that point, and the change the cast lands on the ally T to T's
 ////   connection, which tells the map the cast's start for the viewers of T, each of which
 ////   writes it only when its own ledger holds the cast in no state
-////   (`genesis_prime/game/connection/landing`).
+////   (`genesis_prime/unit/life/landing`).
 //// - A viewer's client is written a cast's start once, by the first connection that tells
 ////   it (`opcode.0x7ff`: a cast id the client holds restarts that cast), and the cast's end
 ////   by the connection it holds the cast from: its caster's 0x7fe, or the ally's 0x811
@@ -22,10 +22,9 @@ import client_tables
 import connection_rule_support as rule_support
 import fixture_tables
 import game_connection_support as connection_support
-import genesis_prime/connection/exchange as connection_exchange
-import genesis_prime/game/connection as game_connection
-import genesis_prime/game/connection/state.{Settings}
-import genesis_prime/game/tell_route
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state.{Settings}
+import genesis_prime/connection/tell_route
 import genesis_prime/map/message.{SeenBy}
 import genesis_prime/message/spell_go.{type SpellGo}
 import genesis_prime/message/spell_started.{type SpellStarted}
@@ -33,11 +32,12 @@ import genesis_prime/message/spell_target_info
 import genesis_prime/message/unit_create_cast
 import genesis_prime/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/shared/unit_news.{type News, Appeared, PeerNews}
-import genesis_prime/step.{type ConnectionStep, OwnEffect}
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/platform/step/step.{type ConnectionStep, OwnEffect}
+import genesis_prime/shared/unit/unit_news.{type News, Appeared, PeerNews}
 import genesis_prime/unit/exchange.{type Request, SentByPlayer}
-import genesis_prime/world_map/generation
-import genesis_prime/world_map/unit_address
 import gleam/list
 import gleam/option.{None}
 import map_support

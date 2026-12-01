@@ -1,7 +1,7 @@
 //// What a viewer of a creature is written in every order the BEAM may deliver the map's,
 //// the creature's and the viewer's messages (`legal_order_support`). Expected values come
 //// from these places.
-//// - The relation protocol of the map (the doc comment of `genesis_prime/world_map/map`):
+//// - The relation protocol of the map (the doc comment of `genesis_prime/map/map`):
 ////   the map relays a creature's news to a viewer only after it relayed that viewer's
 ////   snapshot of the generation it holds, and tells the viewer `Unseen` when the pair leaves
 ////   sight, so a viewer has one sender for a creature and writes nothing for a unit after
@@ -14,21 +14,21 @@
 
 import exception
 import game_connection_support
-import genesis_prime/connection/frame.{type Frame, Frame}
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_create_creature
 import genesis_prime/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/message/unit_movement.{UnitMovement}
-import genesis_prime/shared/creature_spawn.{type Spawn}
-import genesis_prime/shared/creature_unit
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news.{CreatureAppeared, Removed}
-import genesis_prime/step.{
+import genesis_prime/platform/address/generation
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{
   Asked, CallerId, ConnectionId, OwnEvent, ServiceTimerFired, TimerId, Told,
 }
-import genesis_prime/world_map/creature
-import genesis_prime/world_map/generation
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_spawn.{type Spawn}
+import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/unit/unit_news.{CreatureAppeared, Removed}
+import genesis_prime/unit/creature/creature
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

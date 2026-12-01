@@ -10,13 +10,13 @@
 //// reads the body is the message. A number no such message has is reported as
 //// unknown.
 
+import genesis_prime/data/message/bit_stream.{type DecodeError}
 import genesis_prime/message/ability_points.{type AbilityPoints}
 import genesis_prime/message/ability_tiers.{type AbilityTiers}
 import genesis_prime/message/account_entitlements.{type AccountEntitlements}
 import genesis_prime/message/action_set.{type ActionSet}
 import genesis_prime/message/action_set_amps.{type ActionSetAmps}
 import genesis_prime/message/action_set_saved.{type ActionSetSaved}
-import genesis_prime/message/bit_stream.{type DecodeError}
 import genesis_prime/message/buyback_added.{type BuybackAdded}
 import genesis_prime/message/buyback_list.{type BuybackList}
 import genesis_prime/message/buyback_removed.{type BuybackRemoved}

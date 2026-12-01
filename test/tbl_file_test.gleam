@@ -18,9 +18,9 @@
 
 import client_tables
 import envoy
+import genesis_prime/data/table/loader/tbl_file.{Column, Description, Field}
 import genesis_prime/table/creature2
 import genesis_prime/table/item2
-import genesis_prime/table/loader/tbl_file.{Column, Description, Field}
 import genesis_prime/table/localized_text
 import genesis_prime/table/spell4
 import genesis_prime/table/spline2_node

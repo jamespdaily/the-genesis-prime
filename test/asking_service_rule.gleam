@@ -21,7 +21,7 @@
 //// Every input but an outcome gives the step no effect beyond its reply.
 
 import gate_rule
-import genesis_prime/step.{
+import genesis_prime/platform/step/step.{
   type Address, type CallerId, type CreatureStart, type Outcome,
   type ServiceInput, type ServiceStep, Ask as AskOf, AskId, Asked, Effects,
   EffectsThenAsk, OwnEffect, OwnEvent, Reply, Send, ServiceAnswered,

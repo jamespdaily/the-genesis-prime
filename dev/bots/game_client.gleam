@@ -13,14 +13,15 @@
 //// every message from the server arrives inside 0x3DC under it.
 
 import bots/frame_reader
-import genesis_prime/connection/cipher.{type Cipher}
-import genesis_prime/connection/encrypted_frame.{ClientWrapper}
-import genesis_prime/connection/frame.{type Frame, Frame}
-import genesis_prime/game/link as game_link
+import bots/login_client
+import bots/socket_read.{type Limit}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/float32
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/link/link as game_link
 import genesis_prime/message/ability_hold
 import genesis_prime/message/ability_tiers
 import genesis_prime/message/action_set
-import genesis_prime/message/bit_stream
 import genesis_prime/message/cast_ability
 import genesis_prime/message/cast_result
 import genesis_prime/message/chat_channel_joined
@@ -28,7 +29,6 @@ import genesis_prime/message/chat_line
 import genesis_prime/message/chat_line_accepted.{type ChatLineAccepted}
 import genesis_prime/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/message/combat_result
-import genesis_prime/message/float32
 import genesis_prime/message/game_hello_reply.{GameHelloReply}
 import genesis_prime/message/innate_index_set
 import genesis_prime/message/item_added
@@ -82,11 +82,13 @@ import genesis_prime/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/message/unit_target
 import genesis_prime/message/unit_threat
 import genesis_prime/message/world_message.{WorldMessage}
-import genesis_prime/shared/area.{Point}
-import genesis_prime/shared/static_object
+import genesis_prime/platform/socket/cipher.{type Cipher}
+import genesis_prime/platform/socket/encrypted_frame.{ClientWrapper}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/combat/area.{Point}
+import genesis_prime/shared/creature/static_object
 import genesis_prime/table/game_formula
 import genesis_prime/table/id.{GameFormulaId}
-import genesis_prime/table/loader/store as table_store
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -96,10 +98,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import bots/login_client
 import mug
 import tools/open_wait
-import bots/socket_read.{type Limit}
 
 /// A connection that has sent 0x58F: the socket and the cipher the session
 /// key made, and `kept`, a mailbox of the process that made the connection,

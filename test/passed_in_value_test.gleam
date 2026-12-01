@@ -1,4 +1,4 @@
-//// The passed-in value of an effect (`genesis_prime/game/passed_in_value`). Expected values
+//// The passed-in value of an effect (`genesis_prime/unit/spell/passed_in_value`). Expected values
 //// come from these places.
 //// - The client's family-33 budget curve (`0x14041f1b0`, GameFormula 991, 65 and 253),
 ////   emulated: level 1 gives 5.3 (0x40a9999a), 20 gives 11.0, 50 gives 20.0 and 130 gives
@@ -9,14 +9,14 @@
 
 import client_tables
 import fixture_tables
-import genesis_prime/game/passed_in_value
-import genesis_prime/message/float32
-import genesis_prime/shared/damage
-import genesis_prime/shared/item_property
+import genesis_prime/data/message/float32
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/item/item_property
 import genesis_prime/table/id.{Item2Id}
 import genesis_prime/table/item2
 import genesis_prime/table/item_special
 import genesis_prime/table/spell4_effects
+import genesis_prime/unit/spell/passed_in_value
 import gleam/float
 import gleam/int
 import gleam/list

@@ -9,8 +9,8 @@
 //// mode. Its fields are listed in `schema.toml` with the client's evidence,
 //// and the fact file's `movement_command.kind_4` names the record.
 
-import genesis_prime/gap
-import genesis_prime/message/bit_stream.{
+import genesis_prime/data/gap
+import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
 }
 import genesis_prime/message/movement_float_vector.{type MovementFloatVector}

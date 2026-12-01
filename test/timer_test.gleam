@@ -1,12 +1,12 @@
-//// The timers a shell keeps for its rule (`genesis_prime/step/timer`). Expected
+//// The timers a shell keeps for its rule (`genesis_prime/platform/step/timer`). Expected
 //// values come from its doc comment: a timer's id is unique among the running
 //// timers; a firing whose reference is the current timer's of that id gives the
 //// id once and forgets the timer; any other firing, such as one queued before the
 //// timer was cancelled or one of an earlier timer of the same id, gives none;
 //// cancelling runs the timer's way to cancel.
 
-import genesis_prime/step.{TimerId}
-import genesis_prime/step/timer
+import genesis_prime/platform/step/step.{TimerId}
+import genesis_prime/platform/step/timer
 import gleam/erlang/process
 import gleam/erlang/reference.{type Reference}
 import owned_test

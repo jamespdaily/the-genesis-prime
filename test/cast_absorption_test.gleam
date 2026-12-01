@@ -1,4 +1,4 @@
-//// The cast rule's Absorption rows (`genesis_prime/game/cast` `CasterChangeStarts` of an
+//// The cast rule's Absorption rows (`genesis_prime/unit/cast/cast` `CasterChangeStarts` of an
 //// `Absorb`, `CasterChangeEnds`): a row is a pool the caster's life holds
 //// (`player_life_absorb_test`). Expected values come from these places.
 //// - `Spell4Effects.effectType.29`: an Absorption row gives the unit it lands on a pool of
@@ -23,19 +23,19 @@
 
 import attacker_support
 import cast_support as support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/state.{type Effect} as cast_state
 import genesis_prime/message/spell_effect_bit.{SpellEffectBit}
 import genesis_prime/message/spell_effect_result
 import genesis_prime/message/spell_go
-import genesis_prime/shared/damage.{Formula, Parameter}
-import genesis_prime/shared/lasting.{type LastingRow, LastingRow}
-import genesis_prime/shared/lasts
-import genesis_prime/shared/player_change
-import genesis_prime/shared/spell_plan.{Absorption, AimsAtCaster, Always}
-import genesis_prime/shared/spend
-import genesis_prime/shared/unit_properties.{type Source, Change}
+import genesis_prime/shared/combat/damage.{Formula, Parameter}
+import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/spell/lasting.{type LastingRow, LastingRow}
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{Absorption, AimsAtCaster, Always}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/unit/unit_properties.{type Source, Change}
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state.{type Effect} as cast_state
 import gleam/list
 import gleam/option.{None, Some}
 import owned_test

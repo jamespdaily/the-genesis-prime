@@ -1,4 +1,4 @@
-//// The gates a go checks against the caster (`genesis_prime/game/cast`): a Proxy
+//// The gates a go checks against the caster (`genesis_prime/unit/cast/cast`): a Proxy
 //// behind a caster apply prerequisite or one named by its dataBits06 starts its
 //// child only when the gate passes (a Proxy's target gate is `cast_position_test`'s), a
 //// gain behind a prerequisite of a vital reads the caster's vitals, and
@@ -21,24 +21,28 @@
 //// cast time and one Proxy.
 
 import cast_support as support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/control as cast_control
-import genesis_prime/game/cast/gate as cast_gate
-import genesis_prime/game/cast/state as cast_state
-import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
-import genesis_prime/shared/activate
-import genesis_prime/shared/class_resource.{Gain}
-import genesis_prime/shared/damage
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/heal_parts
-import genesis_prime/shared/lasting
-import genesis_prime/shared/lasts
-import genesis_prime/shared/prerequisite
-import genesis_prime/shared/spell_plan.{type Proxy, type Spell, Proxy, Spell}
-import genesis_prime/shared/spend
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/ticking
+import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/heal_parts
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/class_resource.{Gain}
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_plan.{
+  type Proxy, type Spell, Proxy, Spell,
+}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/ticking
 import genesis_prime/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/control as cast_control
+import genesis_prime/unit/cast/gate as cast_gate
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/sight/player_address.{
+  type PlayerAddress, PlayerAddress,
+}
 import gleam/dict
 import gleam/int
 import gleam/list

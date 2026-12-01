@@ -11,7 +11,7 @@
 //// the client's evidence, and the fact file's `opcode.0x7f4` names the
 //// message.
 
-import genesis_prime/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/message/spell_initial_position.{type SpellInitialPosition}
 import genesis_prime/message/spell_missile_info.{type SpellMissileInfo}
 import genesis_prime/message/spell_position.{type SpellPosition}

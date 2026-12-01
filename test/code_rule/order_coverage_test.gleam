@@ -228,7 +228,7 @@ pub fn the_connections_timers_are_read_from_the_arms_that_tell_them_apart_test()
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let file =
-    planted.file(path: "src/genesis_prime/game/connection.gleam", lines: [
+    planted.file(path: "src/genesis_prime/connection/connection.gleam", lines: [
       "pub fn timer_due(session, now, timer) {",
       "  case timer {",
       "    _ if timer == connection_state.save_timer -> first(session)",
@@ -268,7 +268,7 @@ pub fn a_failure_row_naming_no_type_or_variant_is_a_breach_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let file =
-    planted.file(path: "src/genesis_prime/world_map/thing.gleam", lines: [
+    planted.file(path: "src/genesis_prime/map/thing.gleam", lines: [
       "//// | Point | What happens |",
       "//// |---|---|",
       "//// | `Seen(V, g)` reaches it | `Alpha` is dropped, `Missing` is not, `True` is the prelude's |",
@@ -285,7 +285,7 @@ pub fn a_failure_row_naming_no_type_or_variant_is_a_breach_test() -> Nil {
     as "a CamelCase name in a backtick that no file of src declares is found once; a single capital, a prelude name, a declared variant and a lowercase name are not, and a table of another shape is not read"
 }
 
-const map_path = "src/genesis_prime/world_map/map.gleam"
+const map_path = "src/genesis_prime/map/map.gleam"
 
 fn real_sources() -> List(SourceFile) {
   repository.sources(under: ["src", "test"])

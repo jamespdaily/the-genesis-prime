@@ -32,15 +32,7 @@
 ////   has bit 31 clear reads the same either way.
 
 import client_tables
-import genesis_prime/table/loader/tbl_file.{type Schema, Column, Schema}
-import tools/table_generator
-import tools/table_generator/column_sign
-import tools/table_generator/difference.{
-  type Difference, Changed, Extra, Missing,
-}
-import tools/table_generator/module_text
-import tools/table_generator/naming
-import tools/table_generator/reference.{type Table, Table}
+import genesis_prime/data/table/loader/tbl_file.{type Schema, Column, Schema}
 import gleam/dict
 import gleam/list
 import gleam/option.{Some}
@@ -49,6 +41,14 @@ import gleam/string
 import owned_test
 import planted_table.{Integer}
 import simplifile
+import tools/table_generator
+import tools/table_generator/column_sign
+import tools/table_generator/difference.{
+  type Difference, Changed, Extra, Missing,
+}
+import tools/table_generator/module_text
+import tools/table_generator/naming
+import tools/table_generator/reference.{type Table, Table}
 import unitest
 
 pub fn a_table_name_in_camel_case_is_a_snake_case_module_name_test() -> Nil {
@@ -360,7 +360,10 @@ pub fn a_file_the_repository_wrote_by_hand_is_not_a_difference_test() -> Nil {
   let committed =
     dict.from_list([
       #("genesis_prime/table/a.gleam", text),
-      #("genesis_prime/table/loader/store.gleam", "//// Reads the tables.\n"),
+      #(
+        "genesis_prime/data/table/loader/store.gleam",
+        "//// Reads the tables.\n",
+      ),
     ])
   assert difference.between(generated:, committed:) == []
     as "a committed file without the marker is the repository's own"

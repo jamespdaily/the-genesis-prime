@@ -6,7 +6,6 @@
 
 import bots/bot_frames
 import bots/game_client.{type Game}
-import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/message/buyback_added
 import genesis_prime/message/buyback_entry.{type BuybackEntry}
 import genesis_prime/message/buyback_removed
@@ -27,6 +26,7 @@ import genesis_prime/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/message/vendor_items.{type VendorItems}
 import genesis_prime/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/message/vendor_sale.{VendorSale}
+import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/int
 import gleam/list
 import gleam/result

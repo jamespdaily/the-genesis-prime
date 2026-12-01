@@ -1,4 +1,4 @@
-//// A player's absorb pool on the game connection (`genesis_prime/game/connection/absorption`,
+//// A player's absorb pool on the game connection (`genesis_prime/unit/life/absorption`,
 //// `casting`, `viewers`, `frames`): Spectral Form's Absorption row gives the player a pool
 //// for 5000 ms, its client and each viewer's are written stat 22 of 0x938 at the start,
 //// after each blow the pool soaks and at the end, and a viewer that first sees the player
@@ -22,15 +22,15 @@
 ////   (`support.settings()`): the innate of the Esper, Spell4 58586, at bag index 3.
 
 import game_connection_support as support
-import genesis_prime/game/connection as game_connection
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/map/message as map_message
 import genesis_prime/message/unit_stat_absorption.{UnitStatAbsorption}
 import genesis_prime/message/unit_stat_change
 import genesis_prime/message/unit_stat_changed.{UnitStatChanged}
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_fields
-import genesis_prime/shared/unit_news.{Absorption}
-import genesis_prime/step.{type ConnectionStep}
+import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_news.{Absorption}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None}

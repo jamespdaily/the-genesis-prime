@@ -19,9 +19,7 @@
 
 import client_tables
 import coverage_support
-import tools/coverage/level_one_gate
-import tools/coverage/starting_ability.{InnateSlotClosed}
-import genesis_prime/shared/spell_plan
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/table/class
 import genesis_prime/table/id
 import genesis_prime/table/prerequisite as prerequisite_table
@@ -29,6 +27,8 @@ import gleam/int
 import gleam/list
 import gleam/set
 import owned_test
+import tools/coverage/level_one_gate
+import tools/coverage/starting_ability.{InnateSlotClosed}
 import unitest
 
 fn reached_ids() -> set.Set(Int) {

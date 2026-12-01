@@ -5,17 +5,17 @@
 //// Quest2, QuestObjective, Creature2, ItemSpecial and Item2 tables, which each assert names.
 
 import client_tables
-import genesis_prime/game/objective
-import genesis_prime/game/objective_action
-import genesis_prime/game/target_group
-import genesis_prime/shared/activate
-import genesis_prime/shared/item_property
-import genesis_prime/shared/objective_event
-import genesis_prime/shared/quest_row
-import genesis_prime/shared/spell_plan
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/objective_action
+import genesis_prime/data/table/loader/store.{type Tables}
+import genesis_prime/data/world/target_group
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/table/creature2
 import genesis_prime/table/id.{Faction2Id}
-import genesis_prime/table/loader/store.{type Tables}
 import genesis_prime/table/quest2
 import genesis_prime/table/spell4_effects.{type Spell4Effects}
 import gleam/dict

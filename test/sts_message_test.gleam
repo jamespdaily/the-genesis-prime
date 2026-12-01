@@ -8,11 +8,11 @@
 //// (LoginFinish), `0x180004950` (the game accounts), `0x180004ac0` (the token),
 //// `0x18002de60` (an error), and the vector's own reply to sequence 5.
 
-import genesis_prime/login/sts_message.{
+import genesis_prime/platform/login/sts_message.{
   Connect, ConnectionOpened, GameAccount, KeyData, ListMyAccounts, LoginFinish,
   LoginStart, Ping, RequestGameToken, Transaction,
 }
-import genesis_prime/login/sts_wire.{Request}
+import genesis_prime/platform/login/sts_wire.{Request}
 import gleam/bit_array
 import gleam/int
 import gleam/list

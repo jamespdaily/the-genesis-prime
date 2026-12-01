@@ -1,5 +1,5 @@
 //// Which entries of the game connection send 0x025E, the player character's own
-//// state, run as the pure rule it is (`genesis_prime/game/connection`).
+//// state, run as the pure rule it is (`genesis_prime/connection/connection`).
 //// Expected values come from these places.
 //// - `opcode.0x25e.entry_order`: a second world entry from character select
 ////   (a character switch, a new 0xAD) makes the client a new game object, so its
@@ -12,7 +12,7 @@
 
 import game_connection_support
 import genesis_prime/message/player_character_state
-import genesis_prime/store
+import genesis_prime/platform/store/store
 import genesis_prime/table/id.{ClassId}
 import gleam/list
 import owned_test

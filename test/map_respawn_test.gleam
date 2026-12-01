@@ -1,4 +1,4 @@
-//// A creature's next life, started by its map (`genesis_prime/world_map/map`), run as the
+//// A creature's next life, started by its map (`genesis_prime/map/map`), run as the
 //// pure rule it is: inputs in, new state and effects out, the clock driven through the
 //// inputs' times. Expected values come from these places.
 //// - The Design of run A (issue 1410), 4.1 and 4.2: a creature that lay dead until its
@@ -7,7 +7,7 @@
 ////   players who see the spawn then, with fresh relations under generations it never gave
 ////   before, and the ring of the spawn in the start (`CreatureStart.ring`), so one fight
 ////   starts over every player of it.
-//// - The ring (the doc comment of `genesis_prime/world_map/map`): a ready, living,
+//// - The ring (the doc comment of `genesis_prime/map/map`): a ready, living,
 ////   unstealthed player within the creature's aggro range of its spawn, 10 units
 ////   (migration 0010), of a faction the creature is hostile to; the tests' players are
 ////   Dominion, which the Virtual Defense Dagun (Creature2 73465) is hostile to
@@ -21,15 +21,15 @@
 ////   instead of its kind's respawn time when a player's use released its creature.
 
 import connection_rule_support as support
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/creature_spawn.{type Spawn}
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/unit_news
-import genesis_prime/step.{LogError, WatchId}
-import genesis_prime/world_map/generation.{type Generation}
-import genesis_prime/world_map/map.{type State}
-import genesis_prime/world_map/spawn_id.{SpawnId}
-import genesis_prime/world_map/unit_address.{type UnitAddress}
+import genesis_prime/platform/address/generation.{type Generation}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/step/step.{LogError, WatchId}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_spawn.{type Spawn}
+import genesis_prime/shared/unit/unit_news
 import gleam/dict
 import gleam/int
 import gleam/list

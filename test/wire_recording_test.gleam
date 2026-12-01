@@ -1,4 +1,4 @@
-//// The wire recording's file format (genesis_prime/wire_recording): one JSON
+//// The wire recording's file format (genesis_prime/platform/recording/wire_recording): one JSON
 //// line for the header, one for each input the shell took and each write, and
 //// a closing line saying which side closed. Expected values come from these
 //// places.
@@ -13,14 +13,14 @@
 //// - The seed's size: the 32 bytes the server draws for each connection
 ////   (`step.Accepted`).
 
-import genesis_prime/seed
-import genesis_prime/step.{Now}
-import genesis_prime/wire_recording.{
+import genesis_prime/platform/recording/wire_recording.{
   Accepted, Answer, Answered, Client, Closing, Cut, EndedBeforeAnswer, Header,
   NoAnswerInTime, NotALine, NotRunning, OtherFormat, PeerClosed, Read,
   ReadFailed, Recording, Server, StoppedWaiting, Stopping, TimerFired, Took,
   WatchEnded, Woken, WriteFailed, Wrote,
 }
+import genesis_prime/platform/seed
+import genesis_prime/platform/step/step.{Now}
 import gleam/bit_array
 import gleam/list
 import gleam/option.{None, Some}
@@ -41,7 +41,7 @@ fn header() -> wire_recording.Header {
   let assert Ok(seed) = seed.from_bytes(seed_bytes()) as "32 bytes are a seed"
   Header(
     format: 1,
-    rule: "genesis_prime/login/sts_connection",
+    rule: "genesis_prime/platform/login/sts_connection",
     client_build: 16_042,
     tables_digest: Some("52E6"),
     seed:,
@@ -59,7 +59,7 @@ fn at() -> step.Now {
 pub fn the_header_is_one_json_line_with_its_keys_in_order_test() -> Nil {
   use <- owned_test.run(30_000)
   assert wire_recording.encode_header(header())
-    == "{\"format\":1,\"rule\":\"genesis_prime/login/sts_connection\",\"client_build\":16042,\"tables_digest\":\"52E6\",\"seed\":\""
+    == "{\"format\":1,\"rule\":\"genesis_prime/platform/login/sts_connection\",\"client_build\":16042,\"tables_digest\":\"52E6\",\"seed\":\""
     <> seed_hex()
     <> "\",\"accept_ordinal\":3,\"realm\":null}\n"
     as "the header's keys are format, rule, client_build, tables_digest, seed, accept_ordinal and realm, the seed in lower-case hex"

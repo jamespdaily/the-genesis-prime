@@ -1,4 +1,4 @@
-//// The game connection's rule (`genesis_prime/game/connection`), run as the
+//// The game connection's rule (`genesis_prime/connection/connection`), run as the
 //// pure function it is: inputs in, new state and effects out, with the
 //// client's messages built by `game_client`. These tests cover a create's
 //// round trip with the store and a play the map refuses to join; every other
@@ -17,17 +17,17 @@ import character_support
 import character_tables
 import connection_rule_support as support
 import game_connection_support
-import genesis_prime/connection/exchange.{AskStore, FromGame, FromStore} as _
-import genesis_prime/connection/frame.{Frame}
-import genesis_prime/game/connection as game_connection
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/map/message as map_message
 import genesis_prime/message/create_character
 import genesis_prime/message/create_character_result.{CreateCharacterResult}
 import genesis_prime/message/create_result
 import genesis_prime/message/play_character_refused.{PlayCharacterRefused}
 import genesis_prime/message/play_refusal
-import genesis_prime/step.{type ConnectionStep, LogWarning}
-import genesis_prime/store.{
+import genesis_prime/platform/socket/exchange.{AskStore, FromGame, FromStore} as _
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/step/step.{type ConnectionStep, LogWarning}
+import genesis_prime/platform/store/store.{
   AccountId, CharacterCreated, Created, ForSelect, ListCharacters, LookEntry,
   NewCharacter, Select,
 }
@@ -109,7 +109,7 @@ pub fn message_0x025c_with_a_valid_0x025b_asks_the_store_to_make_the_character_a
   assert support.asked(taken) == None
 }
 
-// Kept: the host's `refused` (genesis_prime/game/connection/world) hands the
+// Kept: the host's `refused` (genesis_prime/connection/world) hands the
 // refusal to the link and opens no watch; the refusal's warning is `world_entry`'s
 // (`departures_rows_1_test`) and the 0x0162 and the new list are the link's (`link_rule_test`).
 pub fn a_join_the_map_refuses_hands_the_client_back_to_character_select_with_no_watch_test() -> Nil {

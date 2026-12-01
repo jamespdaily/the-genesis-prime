@@ -1,5 +1,5 @@
 //// The unit a bag press names as its target: the cast rule judges it by the spell's targeting
-//// kind and starts the cast on it (`genesis_prime/game/cast/press` `at_a_unit`), for the
+//// kind and starts the cast on it (`genesis_prime/unit/cast/press` `at_a_unit`), for the
 //// press (0x9a), the held key (0x4db), a repeat and a press queued behind the current cast.
 //// Expected values come from these places.
 //// - `opcode.0x9a` and `opcode.0x4db`: the client sends the target it chose with the press,
@@ -23,13 +23,6 @@
 
 import cast_support as support
 import class_resource_support
-import genesis_prime/game/cast
-import genesis_prime/game/cast/heal as cast_heal
-import genesis_prime/game/cast/proc as cast_proc
-import genesis_prime/game/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/game/intent/unit as intent_unit
-import genesis_prime/game/player_address.{type PlayerAddress, PlayerAddress}
-import genesis_prime/game/player_state.{type PlayerState, PlayerState}
 import genesis_prime/message/cast_result
 import genesis_prime/message/combat_result
 import genesis_prime/message/damage_type
@@ -41,18 +34,27 @@ import genesis_prime/message/spell_effect_tick.{
   type SpellEffectTick, SpellEffectTick,
 }
 import genesis_prime/message/spell_finished
-import genesis_prime/shared/activate
-import genesis_prime/shared/effect_kind
-import genesis_prime/shared/faction_level
-import genesis_prime/shared/heal_parts
-import genesis_prime/shared/spell_plan.{type Plans, type Spell, Spell}
-import genesis_prime/shared/spend
-import genesis_prime/shared/strike_tell
-import genesis_prime/shared/target_mechanic.{Targeted, Targeting}
-import genesis_prime/shared/ticking.{Schedule, Ticks}
-import genesis_prime/shared/unit_news.{CastTicked}
-import genesis_prime/step.{LogWarning}
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/combat/heal_parts
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_plan.{type Plans, type Spell, Spell}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/target_mechanic.{Targeted, Targeting}
+import genesis_prime/shared/spell/ticking.{Schedule, Ticks}
+import genesis_prime/shared/unit/faction_level
+import genesis_prime/shared/unit/unit_news.{CastTicked}
 import genesis_prime/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/heal as cast_heal
+import genesis_prime/unit/cast/proc as cast_proc
+import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
+import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/sight/player_address.{
+  type PlayerAddress, PlayerAddress,
+}
+import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list

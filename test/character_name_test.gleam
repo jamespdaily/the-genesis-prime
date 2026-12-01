@@ -1,4 +1,4 @@
-//// A character's name as the game folds it (`genesis_prime/game/character_name`).
+//// A character's name as the game folds it (`genesis_prime/character/character_name`).
 //// The rule that says which texts are names is the table's
 //// (`character_name_follows_rule_0`, migration 0014), tested against Postgres in
 //// `account_store_test` with the emulator vector vector.0x1403e1170.names; this
@@ -6,7 +6,7 @@
 //// the unique index's.
 
 import database_support
-import genesis_prime/game/character_name
+import genesis_prime/character/character_name
 import gleam/int
 import gleam/list
 import gleam/string

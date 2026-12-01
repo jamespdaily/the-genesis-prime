@@ -17,26 +17,26 @@
 //// never reaches.
 
 import ask_support
+import bots/login_client
+import bots/socket_read
 import connection_rule_support as support
 import driven_time
-import genesis_prime/hand_off
-import genesis_prime/login/guid
-import genesis_prime/login/sts_xml
 import genesis_prime/message/game_server_handoff
 import genesis_prime/message/login_accepted.{LoginAccepted}
 import genesis_prime/message/server_hello.{ServerHello}
-import genesis_prime/service
-import genesis_prime/store.{AccountId}
+import genesis_prime/platform/hand_off
+import genesis_prime/platform/login/guid
+import genesis_prime/platform/login/sts_xml
+import genesis_prime/platform/service/service
+import genesis_prime/platform/store/store.{AccountId}
 import gleam/bit_array
 import gleam/erlang/process
 import gleam/list
-import bots/login_client
 import login_settings_support
 import login_support
 import login_vectors as vector
-import tools/open_wait
 import owned_test
-import bots/socket_read
+import tools/open_wait
 
 pub fn the_sts_login_runs_plain_to_m2_and_then_both_ways_on_rc4_under_k_one_state_per_direction_test() -> Nil {
   use <- owned_test.run(60_000)

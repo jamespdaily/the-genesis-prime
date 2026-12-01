@@ -1,5 +1,5 @@
 //// A listener's port and its closing to new sockets
-//// (`genesis_prime/connection/listener`). Expected values come from these
+//// (`genesis_prime/platform/socket/listener`). Expected values come from these
 //// places.
 //// - Ranch: `ranch:get_port/1` gives the listener's port, and `undefined` once
 ////   `ranch:suspend_listener/1` has closed its socket (the address is set to
@@ -16,7 +16,7 @@
 
 import ask_support
 import driven_time
-import genesis_prime/connection/listener.{
+import genesis_prime/platform/socket/listener.{
   ListenerNotListening, ListenerNotRunning,
 }
 import gleam/erlang/process

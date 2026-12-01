@@ -1,5 +1,5 @@
-//// What a character's join tells the map to hide (`genesis_prime/game/world_entry`
-//// `loaded`, `genesis_prime/shared/visibility` `hidden_at_entry`). Expected values come
+//// What a character's join tells the map to hide (`genesis_prime/character/world_entry`
+//// `loaded`, `genesis_prime/shared/quest/visibility` `hidden_at_entry`). Expected values come
 //// from these places (`table_rows -- Prerequisite 19 41795 41803`):
 //// - Prerequisite 19: type 250 (the base faction) equal to 167, the Exiles
 ////   (Faction2 167; 166 is the Dominion, the faction of a Dominion character's row in
@@ -14,9 +14,9 @@
 ////   73707) and 41795 (the hologram 73619).
 
 import character_tables
-import genesis_prime/game/world_entry
+import genesis_prime/character/world_entry
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/table/id.{PrerequisiteId}
 import gleam/dict
 import gleam/list

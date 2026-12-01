@@ -8,16 +8,16 @@
 ////   that reaches the recorder after the firing is one the shell made before it took the
 ////   firing: the answer closed the round, and the deadline did not.
 
-import load/load_deadline.{type Closure, Cancelled, Fired, Open}
-import load/load_round.{type Rounds, Answer, Closed, Rounds}
-import genesis_prime/step.{TimerId}
-import genesis_prime/world_map/creature
+import genesis_prime/platform/step/step.{TimerId}
+import genesis_prime/unit/creature/creature
 import gleam/dict
 import gleam/erlang/process
 import gleam/erlang/reference
 import gleam/list
-import tools/open_wait
+import load/load_deadline.{type Closure, Cancelled, Fired, Open}
+import load/load_round.{type Rounds, Answer, Closed, Rounds}
 import owned_test
+import tools/open_wait
 
 /// The timer a creature's shell arms for its strike deadline of generation 1.
 const strike_deadline = TimerId(9)

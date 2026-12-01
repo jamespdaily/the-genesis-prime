@@ -1,4 +1,4 @@
-//// The charges of the items a character holds at world entry (`genesis_prime/game/world_entry`).
+//// The charges of the items a character holds at world entry (`genesis_prime/character/world_entry`).
 //// Expected values come from these places.
 //// - `opcode.0x111.charges`: the client keeps the charges of a held item and refuses to use
 ////   an item whose Item2 row has maxCharges above 0 while it holds none, so every held item
@@ -17,12 +17,14 @@ import character_intent_support
 import character_support
 import equip_requirement_support
 import fixture_tables
-import genesis_prime/game/inventory
-import genesis_prime/game/player_life
-import genesis_prime/game/world_entry
+import genesis_prime/character/item/inventory
+import genesis_prime/character/world_entry
 import genesis_prime/message/item_split
-import genesis_prime/store.{AccountId, FillCharges, ItemFill, ItemMade, Placed}
+import genesis_prime/platform/store/store.{
+  AccountId, FillCharges, ItemFill, ItemMade, Placed,
+}
 import genesis_prime/table/id.{Item2Id}
+import genesis_prime/unit/life/player_life
 import gleam/int
 import gleam/list
 import gleam/order

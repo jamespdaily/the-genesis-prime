@@ -1,4 +1,4 @@
-//// The level an amount of experience is (`genesis_prime/shared/level`).
+//// The level an amount of experience is (`genesis_prime/shared/player/level`).
 //// Expected values come from these places.
 //// - The client's GetLevelForExperience 0x140029820 (fact `0x140029820`): the
 ////   highest level is GameFormula row 145's dataint0 (50); the level is the
@@ -8,13 +8,13 @@
 ////   -3, which is no level.
 //// - The client's XpPerLevel records (the shared load): minXpForLevel 0, 655,
 ////   1710, ..., 26360090 (ID 50), 2147483647 from ID 51 on.
-//// - The load's requirement (`genesis_prime/table/loader/store`): a missing
+//// - The load's requirement (`genesis_prime/data/table/loader/store`): a missing
 ////   GameFormula row 145 or a missing XpPerLevel record fails the table load.
 
 import fixture_tables
-import genesis_prime/shared/level
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/player/level
 import genesis_prime/table/game_formula
-import genesis_prime/table/loader/store as table_store
 import genesis_prime/table/xp_per_level
 import gleam/int
 import gleam/list
