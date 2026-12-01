@@ -75,12 +75,16 @@ import genesis_prime/store.{
 }
 import genesis_prime/table/id.{Creature2Id, Item2Id}
 import genesis_prime/table/loader/store as table_store
+import genesis_prime/unit/entry as unit_entry
+import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/readiness.{
   ClientLoading, ClientReady, InWorldLoading, Placed,
 }
+import genesis_prime/unit/start.{UnitStart}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/take as unit_take
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/world_map/spawn_id.{SpawnId}
 import genesis_prime/world_map/unit_address
@@ -1021,6 +1025,108 @@ pub fn inventory_rows_6_test() -> Nil {
         name
         <> ": an unequip ends the equip spell's cast with its 0x7fe, after the gear's frames"
       }
+  })
+}
+
+// ---- inventory_rows_7: the standing spells a unit starts when it begins ----
+
+/// The unit's begin starts its standing spells after the burst: the class's passive first
+/// (`Class.spell4IdInnateAbilityPassive00`: the Engineer's is 45000; Classes 3, 4 and 7 hold
+/// none), then the equip spell of each worn item (`ItemSpecial.spell4IdOnEquip`), once, with the
+/// item's level (Item2 91747's powerLevel 5, `opcode.0x7ff.caster_item_level`), whether the
+/// player enters alive or saved dead.
+pub fn inventory_rows_7_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let rows = [
+    // #(reason, class, the health the last save kept, the slot-0 passive)
+    #("an Engineer saved alive", 2, None, Some(45_000)),
+    #(
+      "an Engineer saved dead: a standing spell starts at each join, alive or dead",
+      2,
+      Some(0),
+      Some(45_000),
+    ),
+    #("a class 3 with no passive", 3, None, None),
+    #("a class 4 with no passive", 4, None, None),
+    #("a class 7 with no passive", 7, None, None),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, class_id, saved_health, passive) = row
+    let character =
+      world_entry_support.character(class: class_id, faction: 166, level: 1)
+    let items =
+      list.append(
+        list.filter(world_entry_support.novice_items(character:), fn(item) {
+          item.bag_index != 15
+        }),
+        [worn_item_support.deflector_at(location: 0, bag_index: 15)],
+      )
+    let world_entry_support.Played(
+      character: played,
+      start:,
+      placement:,
+      block:,
+      ..,
+    ) =
+      world_entry_support.played_in(world_entry_support.answered_at(
+        tables:,
+        character:,
+        items:,
+        quests: [],
+        now: world_entry_support.now(),
+      ))
+    let assert Ok(unit) =
+      unit_entry.start(
+        start: UnitStart(..start, saved_health:),
+        placement:,
+        rules: world_entry_support.unit_rules(),
+      )
+      as "the tables hold the level's rows"
+    let #(_, outs) =
+      unit_take.take(
+        state: unit,
+        rules: world_entry_support.unit_rules(),
+        now: world_entry_support.now(),
+        input: unit_input.FromCharacter(message: unit_message.Begin(
+          from: played.address,
+          block:,
+          quests: played.sent_quests,
+        )),
+      )
+    let frames = unit_out.frames(outs:)
+    let started = game_connection_support.started_spells(frames:)
+    assert list.last(game_connection_support.started_item_levels(frames:))
+      == Ok(#(worn_item_support.deflector_spell, 5))
+      as {
+        name
+        <> ": opcode.0x7ff.caster_item_level: the equip spell's 0x7ff tells the deflector's level"
+      }
+    case passive {
+      Some(passive) -> {
+        assert list.first(started) == Ok(passive)
+          as {
+            name <> ": the class's passive is the first cast the begin starts"
+          }
+        assert list.last(started) == Ok(worn_item_support.deflector_spell)
+          as {
+            name
+            <> ": the equip spell of the worn item is started after the passive's"
+          }
+        assert list.count(started, fn(spell4_id) {
+            spell4_id == worn_item_support.deflector_spell
+          })
+          == 1
+          as { name <> ": and once" }
+      }
+      None -> {
+        assert started == [worn_item_support.deflector_spell]
+          as {
+            name
+            <> ": with no passive the worn item's spell is the begin's only cast"
+          }
+      }
+    }
   })
 }
 
