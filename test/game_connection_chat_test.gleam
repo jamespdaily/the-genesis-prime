@@ -123,7 +123,7 @@ pub fn a_say_line_in_the_world_writes_the_accept_and_tells_the_map_once_test() -
   assert support.logs(taken) == [] && !support.stops(taken)
 }
 
-// Kept: the order of the unit's tells to the map across two inputs is the host's (host, until 11b).
+// Kept: the order of the unit's tells to the map across two inputs is the host's.
 pub fn the_speaker_tells_its_map_its_snapshot_and_its_line_in_the_order_it_took_them_whatever_the_order_of_seen_and_the_line_test() -> Nil {
   use <- owned_test.run(10_000)
   // The line first: the player 2 is no viewer yet, so the map relays it nothing.
@@ -170,7 +170,7 @@ pub fn the_speaker_tells_its_map_its_snapshot_and_its_line_in_the_order_it_took_
     as "the snapshot and then the line go to the map, from the one sender, so the viewer is relayed them in that order (test 32)"
 }
 
-// Kept: the hold of a send while an ask is out is the host's (host, until 11b).
+// Kept: the hold of a send while an ask is out is the host's.
 
 /// A line for the viewer's current stay that arrives while an ask the connection made
 /// (the periodic place save) is out is taken when the answer returns the player to the
@@ -208,7 +208,7 @@ pub fn a_line_for_the_viewers_stay_that_arrives_during_the_place_save_is_written
     as "the save's answer returns the player to the world, and the line that arrived during it is written"
 }
 
-// Kept: that a send for a stay finds no unit in character select is the host's (host, until 11b); the zone line's drop is a row of `character_rule_test`.
+// Kept: that a send for a stay finds no unit in character select is the host's; the zone line's drop is a row of `character_rule_test`.
 pub fn a_chat_tell_with_no_player_in_the_world_is_dropped_and_the_connection_goes_on_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each(
@@ -265,7 +265,7 @@ pub fn a_format_of_type_12_ends_the_connection_with_nothing_written_test() -> Ni
     as "the last good place is saved and the connection ends (CLAUDE.md: bytes the client's reader refuses end the connection)"
 }
 
-// Kept: the once-for-each-channel log is a set the host holds (host, until 11b); the refusal is `chat_test`'s.
+// Kept: the once-for-each-channel log is a set the host holds; the refusal is `chat_test`'s.
 pub fn support_and_instance_are_logged_as_unhandled_once_for_each_channel_on_a_connection_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, first) =
@@ -323,7 +323,7 @@ fn group_effects(
   })
 }
 
-// Kept: the once-for-each-zone warning is a set the host holds (host, until 11b); the rest is `chat_test`'s.
+// Kept: the once-for-each-zone warning is a set the host holds; the rest is `chat_test`'s.
 pub fn a_report_of_a_zone_with_no_row_is_no_zone_with_one_warning_for_each_such_zone_and_the_connection_goes_on_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) =
@@ -414,7 +414,7 @@ fn whisper_watch_effects(
   })
 }
 
-// Kept: what the connection takes while it waits to claim again is the host's (host, until 11b).
+// Kept: what the connection takes while it waits to claim again is the host's.
 pub fn a_pending_whisper_and_a_whisper_to_the_player_are_taken_while_the_connection_claims_again_after_sessions_ended_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, _) =
@@ -437,7 +437,7 @@ pub fn a_pending_whisper_and_a_whisper_to_the_player_are_taken_while_the_connect
     as "a whisper to the player is written while it waits to claim, since its client holds the world"
 }
 
-// Kept: the whisper counter and the watch numbers the connection carries across its stays are the host's (host, until 11b).
+// Kept: the whisper counter and the watch numbers the connection carries across its stays are the host's.
 pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_new_entry_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, first) =
@@ -535,7 +535,7 @@ fn summoning() -> #(game_connection.State, ConnectionStep(Request)) {
   )
 }
 
-// Kept: the ask's deadline is the host's (host, until 11b); the line's frames and ask are rows of `character_rows_c1_test`.
+// Kept: the ask's deadline is the host's; the line's frames and ask are rows of `character_rows_c1_test`.
 pub fn with_the_setting_on_a_summon_line_is_answered_told_to_no_viewer_and_asks_the_map_test() -> Nil {
   use <- owned_test.run(10_000)
   let state =
@@ -576,7 +576,7 @@ pub fn a_longest_line_of_digits_gets_a_system_answer_that_encodes_whole_test() -
     as "the answer names all 494 digits of the level and fits the 32,767-unit field"
 }
 
-// Kept: the hold of the client's frames while an ask is out is the host's (host, until 11b).
+// Kept: the hold of the client's frames while an ask is out is the host's.
 pub fn a_line_the_client_sent_while_the_summon_was_asked_is_taken_when_the_answer_comes_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) = summoning()
@@ -597,7 +597,7 @@ pub fn a_line_the_client_sent_while_the_summon_was_asked_is_taken_when_the_answe
     as "opcode.0x1c2: the held line is taken once the player is back in the world, and answered"
 }
 
-// Kept: the save a stop makes while an ask is out is the host's (host, until 11b).
+// Kept: the save a stop makes while an ask is out is the host's.
 pub fn the_server_stopping_during_the_summon_ends_the_connection_as_a_stop_does_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) = summoning()
@@ -613,7 +613,7 @@ pub fn the_server_stopping_during_the_summon_ends_the_connection_as_a_stop_does_
     as "a stop saves the player in the world, as in any status that holds one"
 }
 
-// Kept: the end of a connection on a bug, its save and its 0x036A, is the host's (host, until 11b).
+// Kept: the end of a connection on a bug, its save and its 0x036A, is the host's.
 pub fn an_answer_that_is_none_a_summon_asked_for_ends_the_connection_as_a_bug_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each(
@@ -644,7 +644,7 @@ pub fn an_answer_that_is_none_a_summon_asked_for_ends_the_connection_as_a_bug_te
   )
 }
 
-// Kept: the save at a peer's close during an ask is the host's (host, until 11b).
+// Kept: the save at a peer's close during an ask is the host's.
 pub fn a_connection_that_ends_while_the_summon_is_asked_still_saves_the_player_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, _) = summoning()

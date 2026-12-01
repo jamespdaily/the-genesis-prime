@@ -29,7 +29,6 @@ import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/connection/report
 import genesis_prime/game/connection/unit_sent
 import genesis_prime/game/connection/unit_timer
-import genesis_prime/game/dash
 import genesis_prime/game/innate_choice
 import genesis_prime/game/intent/character as intent_character
 import genesis_prime/game/intent/unit as intent_unit
@@ -531,13 +530,13 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       "Dashing",
       unit,
       unit_input.Intended(intent: intent_unit.Dashing(
-        kind: dash.Press,
+        kind: intent_unit.Press,
         direction: 1,
       )),
       connection_dash.take_message(
         entered: unit,
         rules:,
-        kind: dash.Press,
+        kind: intent_unit.Press,
         direction: 1,
       ),
     ),

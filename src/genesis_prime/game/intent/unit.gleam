@@ -10,7 +10,6 @@
 //// genesis_prime/game/movement, `Camp`, `Cast`), so a feature cannot
 //// be given another feature's message.
 
-import genesis_prime/game/dash.{type Kind}
 import genesis_prime/message/ability_hold.{type AbilityHold}
 import genesis_prime/message/camp_finished.{type CampFinished}
 import genesis_prime/message/camp_request.{type CampRequest}
@@ -34,6 +33,14 @@ import genesis_prime/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/message/world_zone_changed.{type WorldZoneChanged}
+
+/// Which message the client sent a dash in: both are paid by the same rule.
+pub type Kind {
+  /// 0x00DE, the ordinary dash press.
+  Press
+  /// 0x015C, the dash out of a knockdown.
+  Knockdown
+}
 
 /// A message the unit takes, with what it says.
 pub type Intent {

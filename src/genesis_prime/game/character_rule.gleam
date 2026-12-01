@@ -171,7 +171,7 @@ pub type Out {
   /// A log line; the host says whom it is about.
   Log(level: LogLevel, text: String)
   /// The host draws `count` values of the connection's random stream and answers `Drawn`: the
-  /// turn-in's rewards need them (the stream stays the host's until part 11a).
+  /// turn-in's rewards need them.
   Draw(count: Int)
   /// The character's ask: the host waits for its answer and the character's next message is
   /// `Answered`. It ends the step: nothing follows it.
@@ -194,7 +194,7 @@ pub type Out {
   AskMap(message: map_message.Message, kind: character_ask.Kind)
   /// The old unit has ended after a map change's leave: the host asks the map of `place`'s
   /// world to take the player there (`world_entry.rejoining`: the unit's own movement is the
-  /// host's until part 8) and waits for the answer in `Joining`. It ends the step.
+  /// connection's) and waits for the answer in `Joining`. It ends the step.
   Joins(place: Place, health: Option(Int), told: Option(String))
   /// The character's four timers (the save, the quest reset, the quest deadline and the item
   /// expiry) are cancelled: the stay is ending (the Design of #1483, 4.2: they are the
@@ -459,7 +459,7 @@ fn taken(
     character_message.Pause -> #(State(..state, paused: True), [])
     character_message.Resume -> #(State(..state, paused: False), [])
     character_message.Start(..) | character_message.Stop(..) ->
-      panic as "the connection's rest takes the link's messages until part 8"
+      panic as "link_host.to_character takes Start and Stop; the character takes neither"
   }
 }
 

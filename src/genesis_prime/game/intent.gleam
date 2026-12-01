@@ -16,7 +16,6 @@
 
 import genesis_prime/connection/client_refusal
 import genesis_prime/game/chat
-import genesis_prime/game/dash as dash_rule
 import genesis_prime/game/dropped
 import genesis_prime/game/intent/character
 import genesis_prime/game/intent/link
@@ -193,9 +192,9 @@ fn taken(message message: ClientMessage) -> Taken {
     client_message.InnateIndexChosen(message: chosen) ->
       ByUnit(unit.InnateChosen(chosen:))
     client_message.Dash(message: dash) ->
-      ByUnit(unit.Dashing(kind: dash_rule.Knockdown, direction: dash.direction))
+      ByUnit(unit.Dashing(kind: unit.Knockdown, direction: dash.direction))
     client_message.DashPress(message: press) ->
-      ByUnit(unit.Dashing(kind: dash_rule.Press, direction: press.direction))
+      ByUnit(unit.Dashing(kind: unit.Press, direction: press.direction))
     client_message.SendChatLine(message: line) ->
       ByCharacter(character.Chat(chat.LineAsked(line:)))
     client_message.SendWhisper(message: whisper) ->

@@ -15,7 +15,7 @@ import gleam/option.{Some}
 import owned_test
 import unitest
 
-// Kept: the list feeds the coverage measure and the wire replay (`taken_message_ids`), and no rule test holds it (host, until 11b).
+// Kept: the list feeds the coverage measure and the wire replay (`taken_message_ids`), and no rule test holds it.
 pub fn the_game_rule_names_the_client_messages_it_takes_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("registry")
@@ -43,7 +43,7 @@ pub fn the_game_rule_names_the_client_messages_it_takes_test() -> Nil {
     as "the movement, camp, chat, cast, death, innate, interaction, quest, inventory and dropped report and request messages are taken only with the player in the world"
 }
 
-// Kept: a sweep of every id the client sends through the combined rule; the link rule rows pin a few ids, not each one (host, until 11b).
+// Kept: a sweep of every id the client sends through the combined rule; the link rule rows pin a few ids, not each one.
 pub fn character_select_takes_exactly_the_ids_the_rule_names_and_logs_every_other_client_id_as_unhandled_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, _) = game_connection_support.listed(characters: [])
@@ -72,7 +72,7 @@ pub fn character_select_takes_exactly_the_ids_the_rule_names_and_logs_every_othe
   })
 }
 
-// Kept: a sweep of every id inside 0x025C; the link rule rows pin the create frame alone (host, until 11b).
+// Kept: a sweep of every id inside 0x025C; the link rule rows pin the create frame alone.
 pub fn the_create_carrier_takes_only_the_message_the_rule_names_as_carried_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, _) = game_connection_support.listed(characters: [])

@@ -13,7 +13,6 @@
 ////   field (`character_message_vector_test`), so a body cut short is refused,
 ////   except where the body is empty (a row says so).
 
-import genesis_prime/game/dash as dash_rule
 import genesis_prime/game/intent
 import genesis_prime/game/intent/unit
 import genesis_prime/game/routing.{InsideWorldMessage}
@@ -274,13 +273,13 @@ fn rows() -> List(Row) {
     row(
       message_id: 0x015C,
       encoded: dash.encode(Dash(direction: 1)),
-      expected: unit.Dashing(kind: dash_rule.Knockdown, direction: 1),
+      expected: unit.Dashing(kind: unit.Knockdown, direction: 1),
       why: "0x015C is the dash out of a knockdown",
     ),
     row(
       message_id: 0x00DE,
       encoded: dash_press.encode(DashPress(direction: 2)),
-      expected: unit.Dashing(kind: dash_rule.Press, direction: 2),
+      expected: unit.Dashing(kind: unit.Press, direction: 2),
       why: "0x00DE is the dash key press",
     ),
   ]

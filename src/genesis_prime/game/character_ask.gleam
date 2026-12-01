@@ -35,7 +35,6 @@
 ////   not for a kind whose own request holds the place (a turn-in, a save), the kinds that leave
 ////   the stay (`LeavingMap`) or hold no player yet (`Loading`, `Joining`). It replaces the
 ////   connection's status list `holds_a_player`.
-//// - **The settle deadline is read from this table** at part 11a: each kind's longest wait.
 
 import genesis_prime/game/dev_command
 import genesis_prime/game/inventory

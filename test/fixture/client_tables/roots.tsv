@@ -1,8 +1,8 @@
 table	id	name	used_by
 Spell4	41276	Electrocute	spell_plan
 Spell4	58586	Spectral Form	fixture_tables_test
-Spell4	42148	Volatility proxy spell	game_connection_volatility
-Spell4	42276	Pulse Blast	game_connection_volatility
+Spell4	42148	Volatility proxy spell	game_connection_volatility_test
+Spell4	42276	Pulse Blast	game_connection_volatility_test
 Spell4	41714	Esper Moxie's proc	spell_plan_absorption_test
 Spell4	30724	absorb of 100 with no multiplier	spell_plan_absorption_test
 WorldLocation2	51596	start place	start_place.requirement
@@ -330,12 +330,12 @@ Prerequisite	41795	type 15 on spell 85562: a tutorial unit shown while the spell
 Prerequisite	19	type 250: the player's base faction is 167, the Exiles	visibility_test
 Quest2	10527	the first quest the Start Arrow's prerequisite reads	visibility_test
 Quest2	10532	the second quest the Start Arrow's prerequisite reads	visibility_test
-Creature2	73707	the Start Arrow, whose row gives visibility prerequisite 41803	tutorial_visibility_wire_test
-Creature2	73619	the tutorial hologram, whose row gives visibility prerequisite 41795	tutorial_visibility_wire_test
-Creature2	74781	an Exile mount display, whose row gives visibility prerequisite 19	tutorial_visibility_wire_test
-Creature2	74782	an Exile mount display, whose row gives visibility prerequisite 19	tutorial_visibility_wire_test
-Creature2	74783	an Exile mount display, whose row gives visibility prerequisite 19	tutorial_visibility_wire_test
-Creature2	74784	an Exile mount display, whose row gives visibility prerequisite 19	tutorial_visibility_wire_test
+Creature2	73707	the Start Arrow, whose row gives visibility prerequisite 41803	world_entry_visibility_test
+Creature2	73619	the tutorial hologram, whose row gives visibility prerequisite 41795	world_entry_visibility_test
+Creature2	74781	an Exile mount display, whose row gives visibility prerequisite 19	world_entry_visibility_test
+Creature2	74782	an Exile mount display, whose row gives visibility prerequisite 19	world_entry_visibility_test
+Creature2	74783	an Exile mount display, whose row gives visibility prerequisite 19	world_entry_visibility_test
+Creature2	74784	an Exile mount display, whose row gives visibility prerequisite 19	world_entry_visibility_test
 Item2	85531	(a bag priced in credits in its buy columns, with no sell columns set)	item_price_test
 Item2	23318	(a tradeskill additive row with no currency columns, sellable)	item_price_test
 Creature2	12484	a creature the open type 3 objective 4744 of quest 3668 names	objective_test, interaction_test, game_connection_objective_test
@@ -352,7 +352,7 @@ Quest2	4290	quest whose one objective 5763 is type 12, flags 0, count 5	quest_lo
 QuestObjective	5763	the type 12 objective of quest 4290, which needs five uses	quest_log_progress_test
 Quest2	5622	quest whose objective 0 is 10263 (type 3, flags 0x20, count 1) and objectives 1 and 2 are 8742 and 8305 (type 3, flags 3)	quest_log_progress_test
 QuestObjective	10263	the optional type 3 objective of quest 5622	quest_log_progress_test
-Creature2	74787	a unit beside the mounts whose row gives no visibility prerequisite	tutorial_visibility_wire_test
+Creature2	74787	a unit beside the mounts whose row gives no visibility prerequisite	world_entry_visibility_test
 Quest2	2909	quest whose choice reward 2368 names Item2 13005, a row the client lacks	quest_turn_in_tables_test
 Creature2	12919	quest-anim collectible whose questAnim columns name quest 3741 objective index 0 (type 32)	objective_test, game_connection_objective_test
 Quest2	3741	quest whose type 32 objective 4813 the creature 12919 advances	objective_test, game_connection_objective_test
@@ -366,7 +366,7 @@ Item2	8829	(a shield whose ItemBudget 47 shares 0.5, 0, 0.75 and 0.75 on the shi
 Item2	71653	(ItemStat 226: kind-1 entries on Rating Focus Recovery and Base Health)	gear_test
 Item2	5312	(a PvP weapon, flags 0x8000)	item_property_test
 Item2	13394	(a level-scaled armor piece, flags bit 3, ItemBudget 3, ItemStat 6, power level 1)	item_property_test, gear_test
-Item2	27106	(a level-scaled heavy armor chest, flags bit 3, ItemBudget 3, ItemStat 4, power level 1)	experience_flow_test, game_connection_inventory_test
+Item2	27106	(a level-scaled heavy armor chest, flags bit 3, ItemBudget 3, ItemStat 4, power level 1)	character_rows_c4_test, game_connection_inventory_test
 Item2	29495	(armor at power level 49, ItemBudget 0, one below the armor curve's change at level 50)	item_property_test
 Item2	16078	(armor at power level 78, from GameFormula 1286)	item_property_test
 Item2	1700	(armor at power level 52 whose band-two armor differs between single and double precision)	item_property_test
@@ -426,19 +426,19 @@ Creature2	11066	creature of CommunicatorMessages 1907, receiver of 3741	communic
 Quest2	10523	quest whose objective 0 is the type 14 checklist 21307 for the Primal Manifestations (Creature2 73500)	checklist_index_test
 Quest2	10525	quest whose objective 1 is the type 18 checklist 21319 for Creature2 73422, after the type 17 objective 0	checklist_index_test, objective_checklist_test
 Quest2	10526	quest whose objective 1 is the type 18 checklist 21378, again for Creature2 73422	checklist_index_test
-Quest2	5855	quest whose objective 1 is the type 14 checklist 8782 for Creature2 26016, which casts an activate spell	checklist_index_test, game_wire_checklist_test
+Quest2	5855	quest whose objective 1 is the type 14 checklist 8782 for Creature2 26016, which casts an activate spell	
 QuestObjective	21307	type 14 checklist, TargetGroup 14425, count 3	checklist_index_test, objective_checklist_test
 QuestObjective	21319	type 18 checklist, TargetGroup 14368, count 2	checklist_index_test, objective_checklist_test
 QuestObjective	21378	type 18 checklist, TargetGroup 14368, count 2	checklist_index_test
-QuestObjective	8781	objective 0 of quest 5855	game_wire_checklist_test
-QuestObjective	8782	type 14 checklist, TargetGroup 2766, count 5	checklist_index_test, game_wire_checklist_test
+QuestObjective	8781	objective 0 of quest 5855	
+QuestObjective	8782	type 14 checklist, TargetGroup 2766, count 5	
 TargetGroup	14425	type 1 group of Creature2 73500	checklist_index_test
 TargetGroup	14368	type 1 group of Creature2 73422	checklist_index_test, objective_checklist_test
 TargetGroup	14369	type 1 group of Creature2 73662, the targets of the type 18 objective 21332 of quest 10525	game_wire_quest_test
-TargetGroup	2766	type 1 group of Creature2 26016	checklist_index_test, game_wire_checklist_test
+TargetGroup	2766	type 1 group of Creature2 26016	
 Creature2	73500	Primal Manifestation, three spawns in World 3460, no activate spell	checklist_index_test
 Creature2	73422	creature of the type 18 objectives 21319 and 21378	checklist_index_test, objective_checklist_test
-Creature2	26016	creature of the type 14 objective 8782, activate spell 1817	game_wire_checklist_test
+Creature2	26016	creature of the type 14 objective 8782, activate spell 1817	
 Creature2	34758	first activate column Spell4 38925 behind Prerequisite 13244, a type 94 condition on quest 7153's objective 13230	cast_activate_test, cast_activate_unit_test
 Quest2	7153	quest whose only objective is a type 14 checklist of Creature2 34758, read by Prerequisite 13244	cast_activate_test, cast_activate_unit_test
 QuestObjective	13230	type 14 objective of TargetGroup 4233, count 10	cast_activate_test, cast_activate_unit_test
@@ -496,12 +496,12 @@ Quest2	9494	quest named by a gated type 24 objective	objective_test
 Quest2	10502	yearly quest whose objectives are type 24 naming a yearly quest	objective_test
 Quest2	10503	yearly quest named by a type 24 objective	objective_test
 WorldLocation2	46118	marker of the type 22 objective 18249	objective_test
-Creature2	73494	Dominion Turret - NPEU - Part 2 (the turret Exiles fight, faction 1441)	spawn_test, objective_spawn_test, tutorial_turret_test
-QuestObjective	21288	kill both Dominion Turrets (an Exile objective)	objective_spawn_test, tutorial_turret_test
-Spell4	85469	Charging - Dominion Turret, castTime 8000	spawn_test, creature_kind_test, tutorial_turret_test
+Creature2	73494	Dominion Turret - NPEU - Part 2 (the turret Exiles fight, faction 1441)	spawn_test, objective_spawn_test
+QuestObjective	21288	kill both Dominion Turrets (an Exile objective)	content_load_test, game_wire_creature_test, objective_spawn_test, quest_log_progress_test
+Spell4	85469	Charging - Dominion Turret, castTime 8000	spawn_test, creature_kind_test
 Spell4	86978	Charging - Exile Turret, castTime 8000	spawn_test, creature_kind_test
-Spell4	85474	Turret Immune, the Sim-Turret's guard (one effect of type 79)	creature_kind_test, creature_test, creature_guard_test
-Spell4	85472	Moment of Opportunity, the Sim-Turret's opening (states 9 and 12, a Proxy back to 85474)	creature_kind_test, creature_test, creature_guard_test
+Spell4	85474	Turret Immune, the Sim-Turret's guard (one effect of type 79)	creature_kind_test, creature_test, creature_fight_test
+Spell4	85472	Moment of Opportunity, the Sim-Turret's opening (states 9 and 12, a Proxy back to 85474)	creature_kind_test, creature_test, creature_fight_test
 Faction2	1441	faction of the turrets Exiles fight	spawn_test, objective_spawn_test
 Faction2	1442	faction of the turrets Dominion fight	objective_spawn_test
 Faction2Relationship	2943	1441 to 167 level 0	spawn_test
@@ -526,9 +526,9 @@ Spell4	33300	cast objective spell of quest 6372	objective_test
 Spell4	70503	cast objective spell of castMethod 5 (quest 9161)	cast_shortcut_test
 Spell4	34448	cast objective spell whose prerequisiteIdCasterCast is 11700	cast_shortcut_test
 Spell4	30173	cast objective spell with targetType 1	cast_shortcut_test
-Creature2	73606	the Northern Wilds departures terminal: activate spell 34680, anim prerequisite 41793	departures_test, game_connection_departures_test
+Creature2	73606	the Northern Wilds departures terminal: activate spell 34680, anim prerequisite 41793	departures_test, connection_departures_test, character_rows_c2_test
 Creature2	74773	the Levian Bay departures terminal: activate spell 50279, anim prerequisite 42982	departures_test
-Creature2	74772	the Crimson Isle departures terminal: activate spell 37270, anim prerequisite 42982	departures_test, game_connection_departures_test
+Creature2	74772	the Crimson Isle departures terminal: activate spell 37270, anim prerequisite 42982	departures_test, connection_departures_test, character_rows_c2_test
 Quest2	10530	the Dominion quest Bon Voyage: objectives 21347 to 21351	departures_test, objective_test
 QuestObjective	21347	talk before the Dominion travel objective	departures_test
 QuestObjective	21348	the Dominion travel objective, a type 23 of TargetGroup 14387	departures_test, objective_test
@@ -551,13 +551,13 @@ Quest2	5922	What Must Be Done: objective 8908 is a type 15 kill of the pane {261
 Creature2	38117	Raken, first creature of TargetGroup 4793 (Strange Brew)	game_connection_objective_test
 Creature2	38125	Elja, second creature of TargetGroup 4793	game_connection_objective_test
 Creature2	40502	Meloth, third creature of TargetGroup 4793	game_connection_objective_test
-Creature2	11070	Trapped Survivor, a quest creature that walks a path: activate spell 1817, linked to quest 3480 by Prerequisite 2672	game_connection_objective
-QuestObjective	4470	type 12 objective of quest 3480, Creature2 11070, count 3	game_connection_objective
-Quest2	3480	quest whose objective 0 is a use of Creature2 11070	game_connection_objective
-Creature2	11070	Trapped Survivor, a quest creature that walks a path: activate spell 1817, linked to quest 3480 by Prerequisite 2672	game_connection_objective, game_wire_quest_test
-QuestObjective	4470	type 12 objective of quest 3480, Creature2 11070, count 3	game_connection_objective, game_wire_quest_test
-Quest2	3480	quest whose objective 0 is a use of Creature2 11070	game_connection_objective, game_wire_quest_test
-Prerequisite	2672	anim state of Creature2 11070: type 43 on quests 3479 and 3480	game_connection_objective
+Creature2	11070	Trapped Survivor, a quest creature that walks a path: activate spell 1817, linked to quest 3480 by Prerequisite 2672	game_connection_objective_test
+QuestObjective	4470	type 12 objective of quest 3480, Creature2 11070, count 3	game_connection_objective_test
+Quest2	3480	quest whose objective 0 is a use of Creature2 11070	game_connection_objective_test
+Creature2	11070	Trapped Survivor, a quest creature that walks a path: activate spell 1817, linked to quest 3480 by Prerequisite 2672	game_connection_objective_test, game_wire_quest_test
+QuestObjective	4470	type 12 objective of quest 3480, Creature2 11070, count 3	game_connection_objective_test, game_wire_quest_test
+Quest2	3480	quest whose objective 0 is a use of Creature2 11070	game_connection_objective_test, game_wire_quest_test
+Prerequisite	2672	anim state of Creature2 11070: type 43 on quests 3479 and 3480	game_connection_objective_test
 Quest2	3886	Northern Wilds quest: use 13630, use three 13623, turn in at 11066	game_wire_quest_test
 QuestObjective	5053	type 12 objective of quest 3886, Creature2 13630	game_wire_quest_test
 QuestObjective	5052	type 14 objective of quest 3886, TargetGroup 1460	game_wire_quest_test
@@ -728,92 +728,92 @@ Spell4	46055	the ungated first activate spell of Creature2 33885 (castTime 4000)
 Creature2	48113	a Fuel Canister whose first activate spell is Spell4 47134, whose target Spell4CCConditions row 1 masks Stun and Sleep	cast_activate_test
 Spell4	47134	the activate spell of Creature2 48113 (castTime 2000), whose target Spell4CCConditions row 1 masks Stun and Sleep	cast_activate_test
 Creature2	46497	a creature whose four activate columns are all gated by Exile-only (base faction 166) prerequisites and whose activateSpellCastTime is 3000	cast_activate_test
-Creature2	5417	receiver of quest 2042, 2043, 2044, 2045, 2046, 2047, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	9611	receiver of quest 3167, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	10001	receiver of quest 3244, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	10278	receiver of quest 3297, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	12207	receiver of quest 3655, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	12737	receiver of quest 3668, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	13800	receiver of quest 3915, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	13802	receiver of quest 3918, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	13823	receiver of quest 4743, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	14391	receiver of quest 4705, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	16206	receiver of quest 4361, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	16814	receiver of quest 4512, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	17035	receiver of quest 4628, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	17364	receiver of quest 4294, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	17422	receiver of quest 4628, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	17744	receiver of quest 4791, 5259, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	17946	receiver of quest 4961, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	18028	receiver of quest 4851, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	18029	receiver of quest 4832, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	18415	receiver of quest 5261, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	18435	receiver of quest 4975, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	18476	receiver of quest 5261, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	20303	receiver of quest 4743, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	21780	receiver of quest 4975, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	21844	receiver of quest 4975, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	22453	receiver of quest 5364, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	22464	receiver of quest 5452, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	23103	receiver of quest 3297, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	24031	receiver of quest 5531, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	24064	receiver of quest 5718, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	24363	receiver of quest 5578, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	26025	receiver of quest 5857, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	26071	receiver of quest 5859, 6789, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	26119	receiver of quest 5922, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	26963	receiver of quest 7415, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	27697	receiver of quest 9682, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	27725	receiver of quest 6305, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	28005	receiver of quest 6372, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	28742	receiver of quest 6431, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	28789	receiver of quest 6306, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	29738	receiver of quest 6276, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	30343	receiver of quest 6607, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	30683	receiver of quest 6723, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	30691	receiver of quest 6674, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	32475	receiver of quest 6961, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	33929	receiver of quest 5622, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	34754	receiver of quest 7153, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	34936	receiver of quest 4294, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	36247	receiver of quest 7540, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	36309	receiver of quest 7426, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	37338	receiver of quest 7617, 7618, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	37927	receiver of quest 7908, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	37993	receiver of quest 7833, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	38363	receiver of quest 7757, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	38380	receiver of quest 8539, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	38410	receiver of quest 7667, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	43059	receiver of quest 7413, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	49595	receiver of quest 8935, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	53435	receiver of quest 9110, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	53532	receiver of quest 10528, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	53533	receiver of quest 10528, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	53619	receiver of quest 10530, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	53620	receiver of quest 10530, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	54236	receiver of quest 9122, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	54240	receiver of quest 9161, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	58369	receiver of quest 9376, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	58486	receiver of quest 9207, 9299, 9428, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	59930	receiver of quest 9494, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	62909	receiver of quest 9578, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	66068	receiver of quest 9713, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	66069	receiver of quest 9714, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	66070	receiver of quest 9715, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	66251	receiver of quest 9682, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	66253	receiver of quest 6276, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	68802	receiver of quest 9793, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	72021	receiver of quest 7540, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	72417	receiver of quest 10415, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	73057	receiver of quest 10502, 10503, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	73421	receiver of quest 10525, 10526, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	74958	receiver of quest 10502, 10503, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	74959	receiver of quest 10502, 10503, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	74960	receiver of quest 10502, 10503, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Creature2	74961	receiver of quest 10502, 10503, so the server does not complete it	quest_turn_in_test, game_connection_departures_test
-Quest2	10521	first Dominion tutorial quest, no giver	tutorial_test, game_connection_tutorial_test
-Quest2	10529	fourth Exile tutorial quest, no giver, objective 21341 on Creature2 73491	tutorial_test, game_connection_tutorial_test
-Quest2	10533	fourth Dominion tutorial quest, no giver	tutorial_test, game_connection_tutorial_test
+Creature2	5417	receiver of quest 2042, 2043, 2044, 2045, 2046, 2047, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	9611	receiver of quest 3167, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	10001	receiver of quest 3244, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	10278	receiver of quest 3297, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	12207	receiver of quest 3655, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	12737	receiver of quest 3668, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	13800	receiver of quest 3915, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	13802	receiver of quest 3918, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	13823	receiver of quest 4743, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	14391	receiver of quest 4705, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	16206	receiver of quest 4361, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	16814	receiver of quest 4512, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	17035	receiver of quest 4628, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	17364	receiver of quest 4294, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	17422	receiver of quest 4628, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	17744	receiver of quest 4791, 5259, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	17946	receiver of quest 4961, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	18028	receiver of quest 4851, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	18029	receiver of quest 4832, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	18415	receiver of quest 5261, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	18435	receiver of quest 4975, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	18476	receiver of quest 5261, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	20303	receiver of quest 4743, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	21780	receiver of quest 4975, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	21844	receiver of quest 4975, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	22453	receiver of quest 5364, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	22464	receiver of quest 5452, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	23103	receiver of quest 3297, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	24031	receiver of quest 5531, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	24064	receiver of quest 5718, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	24363	receiver of quest 5578, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	26025	receiver of quest 5857, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	26071	receiver of quest 5859, 6789, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	26119	receiver of quest 5922, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	26963	receiver of quest 7415, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	27697	receiver of quest 9682, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	27725	receiver of quest 6305, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	28005	receiver of quest 6372, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	28742	receiver of quest 6431, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	28789	receiver of quest 6306, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	29738	receiver of quest 6276, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	30343	receiver of quest 6607, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	30683	receiver of quest 6723, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	30691	receiver of quest 6674, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	32475	receiver of quest 6961, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	33929	receiver of quest 5622, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	34754	receiver of quest 7153, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	34936	receiver of quest 4294, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	36247	receiver of quest 7540, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	36309	receiver of quest 7426, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	37338	receiver of quest 7617, 7618, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	37927	receiver of quest 7908, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	37993	receiver of quest 7833, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	38363	receiver of quest 7757, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	38380	receiver of quest 8539, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	38410	receiver of quest 7667, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	43059	receiver of quest 7413, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	49595	receiver of quest 8935, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	53435	receiver of quest 9110, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	53532	receiver of quest 10528, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	53533	receiver of quest 10528, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	53619	receiver of quest 10530, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	53620	receiver of quest 10530, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	54236	receiver of quest 9122, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	54240	receiver of quest 9161, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	58369	receiver of quest 9376, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	58486	receiver of quest 9207, 9299, 9428, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	59930	receiver of quest 9494, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	62909	receiver of quest 9578, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	66068	receiver of quest 9713, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	66069	receiver of quest 9714, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	66070	receiver of quest 9715, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	66251	receiver of quest 9682, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	66253	receiver of quest 6276, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	68802	receiver of quest 9793, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	72021	receiver of quest 7540, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	72417	receiver of quest 10415, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	73057	receiver of quest 10502, 10503, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	73421	receiver of quest 10525, 10526, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	74958	receiver of quest 10502, 10503, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	74959	receiver of quest 10502, 10503, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	74960	receiver of quest 10502, 10503, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Creature2	74961	receiver of quest 10502, 10503, so the server does not complete it	quest_turn_in_test, connection_departures_test, character_rows_c2_test
+Quest2	10521	first Dominion tutorial quest, no giver	tutorial_test, character_rows_c4_test
+Quest2	10529	fourth Exile tutorial quest, no giver, objective 21341 on Creature2 73491	tutorial_test, character_rows_c4_test
+Quest2	10533	fourth Dominion tutorial quest, no giver	tutorial_test, character_rows_c4_test
 Creature2	73735	Combat Projector of the training simulation, casts Spell4 87061	projector_test, game_connection_projector_test, content_load_test
 Creature2	73741	Housing Projector of the training simulation, casts Spell4 87061	projector_test, game_connection_projector_test, content_load_test
 Creature2	73743	Mission Projector of the training simulation, casts Spell4 87061	projector_test, game_connection_projector_test, content_load_test
@@ -826,7 +826,7 @@ WorldLocation2	51658	Exile Docking Bay landing, zone 5998	projector_test, game_c
 WorldLocation2	51657	Dominion Docking Bay landing, zone 5999	projector_test, game_connection_projector_test, content_load_test
 Quest2	10540	Exile mission quest, objective 1 is the Mission Projector's zone objective 21373	projector_test, game_connection_projector_test, content_load_test
 Quest2	10541	Dominion mission quest, objective 1 is 21376	projector_test, game_connection_projector_test, content_load_test
-Creature2	73419	the tutorial hoverboard, whose activate spell 86744 casts the ride 85563 that restricts the caster	cast_activate_test, game_connection_tutorial_test, game_wire_quest_test
+Creature2	73419	the tutorial hoverboard, whose activate spell 86744 casts the ride 85563 that restricts the caster	cast_activate_test, character_rows_c4_test, game_wire_quest_test
 Creature2	73662	creature of the type 18 objective 21332 of quest 10525	game_wire_quest_test
 Creature2	73663	creature of the type 3 objective 21333 of quest 10525	game_wire_quest_test
 Creature2	73664	creature of the type 3 objective 21334 of quest 10525	game_wire_quest_test
@@ -1458,12 +1458,12 @@ Item2	49372	(Basic Medishot: Instant Healing at power level 60)	passed_in_value_
 Item2	461	(a Targeted-kind item spell, Spell4 28, with no rows)	cast_item_use_test
 Item2	7117	(an item of Spell4 25306, which a quest objective also names; Spell4 25306 holds an Activate row)	shortcut_spell_test
 WorldLocation2	8300	place in World 870, zone 1227	dev_command_test, game_connection_dev_command_test, game_connection_held_map_test
-Quest2	5972	quest with no objectives, flags 0x200000, the prerequisite of quest 5918	game_connection_dev_command
-Quest2	2910	timed quest, 30000 ms	game_connection_dev_command
-Quest2	9497	quest whose objective 18604 is a type 24 on quest 9695	game_connection_dev_command
-Quest2	9695	quest the type 24 objective of quest 9497 waits on	game_connection_dev_command
-QuestObjective	18252	type 3 objective of quest 9497	game_connection_dev_command
-QuestObjective	18604	type 24 objective of quest 9497 on quest 9695	game_connection_dev_command
+Quest2	5972	quest with no objectives, flags 0x200000, the prerequisite of quest 5918	game_connection_dev_command_test
+Quest2	2910	timed quest, 30000 ms	game_connection_dev_command_test
+Quest2	9497	quest whose objective 18604 is a type 24 on quest 9695	game_connection_dev_command_test
+Quest2	9695	quest the type 24 objective of quest 9497 waits on	game_connection_dev_command_test
+QuestObjective	18252	type 3 objective of quest 9497	game_connection_dev_command_test
+QuestObjective	18604	type 24 objective of quest 9497 on quest 9695	game_connection_dev_command_test
 Spell4	52448	a fixed 240 degree cone rotated -90 degrees (row 7182, flag 0x1000 only)	telegraph_entries_test, creature_fight_test, spawn_test
 Spell4	52504	a spell whose fixed rows hold an offset and a rotation of 215 degrees (row 7195)	telegraph_entries_test, spawn_test
 Spell4	54838	two fixed caster rows on one unit (rows 7814 and 7815)	telegraph_entries_test, spell_area_test
