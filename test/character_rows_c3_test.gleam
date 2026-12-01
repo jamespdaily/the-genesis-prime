@@ -31,15 +31,19 @@ import genesis_prime/game/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
 import genesis_prime/game/intent
+import genesis_prime/game/quest_log
 import genesis_prime/link/message as link_message
+import genesis_prime/message/generic_error.{GenericError}
 import genesis_prime/message/item_added
 import genesis_prime/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
 import genesis_prime/shared/copy
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/unit_facts
+import genesis_prime/step.{LogError, LogWarning}
 import genesis_prime/store.{
-  type QuestRow, ForItems, HeldItem, NewStack, TurnInQuest, TurnedIn,
+  type HeldItem, type QuestRow, ForItems, HeldItem, NewStack, TurnInQuest,
+  TurnedIn,
 }
 import genesis_prime/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/table/loader/store as table_store
@@ -48,6 +52,7 @@ import genesis_prime/world_map/unit_address
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import item_expiry_support
 import message_support
 import owned_test
@@ -332,6 +337,16 @@ fn answered_turn_in(
   unit unit: unit_address.UnitAddress,
   asked asked: store.ItemsRequest,
 ) -> List(Out) {
+  answered_turn_in_state(state:, rules:, unit:, asked:).1
+}
+
+/// The state after the answer and the unit's applying of the copies it sent, and the outs.
+fn answered_turn_in_state(
+  state state: State,
+  rules rules: Rules,
+  unit unit: unit_address.UnitAddress,
+  asked asked: store.ItemsRequest,
+) -> #(State, List(Out)) {
   let assert TurnInQuest(credits_after:, placed:, ..) = asked
     as "the ask is a turn-in"
   let made =
@@ -369,8 +384,9 @@ fn answered_turn_in(
         _ -> Error(Nil)
       }
     })
-  let #(_, released) = driver.steps(state: answered, rules:, messages: applied)
-  list.append(outs, released)
+  let #(applied_state, released) =
+    driver.steps(state: answered, rules:, messages: applied)
+  #(applied_state, list.append(outs, released))
 }
 
 pub fn quest_turn_in_rows_1_test() -> Nil {
@@ -593,4 +609,325 @@ pub fn a_timed_reward_is_made_with_its_lifetime_and_starts_the_expiry_timer_test
     })
   assert times_left == [#(900, 60_000), #(901, 0)]
     as "opcode.0x111.time_left: the timed reward is sent with its whole lifetime, the other with 0"
+}
+
+/// A turn-in the store did not save leaves the quest Achieved and the player in the world: a
+/// line (a warning for a change that did nothing, an error for a refused save), nothing
+/// written, the intent settled, and the same turn-in asks again with the next save number. A
+/// store that cannot say what it did ends the connection with an error line and writes
+/// nothing; the server stopping ends the ask and no second save of the old log follows
+/// (the turn-in's own save carries the place).
+pub fn the_outcomes_of_a_turn_in_ask_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let #(player, rules, facts, _) =
+    a_player_at_dorian(tables:, class: 5, race: 3, faction: 167, quests: [
+      quest_turn_in_support.achieved(quest_id: 10_520),
+    ])
+  let message =
+    turn_in_message(quest_id: 10_520, reward_id: 0, by_communicator: 0, facts:)
+  let #(waiting, first) = the_turn_in_ask(state: player, rules:, message:)
+  let assert TurnInQuest(save_sequence: first_sequence, ..) = first
+    as "the ask is a turn-in"
+  let answering = fn(outcome) {
+    driver.steps(state: waiting, rules:, messages: [
+      character_message.Answered(outcome:),
+    ])
+  }
+  let items = fn(answer) { character_ask.Answered(answer: ForItems(answer:)) }
+  // not saved: the level of the one line
+  list.each(
+    [
+      #("a change that did nothing", items(store.ItemsNotSaved), LogWarning),
+      #(
+        "a refused save",
+        items(store.SaveRefused(constraint: "character_item_one_per_slot")),
+        LogError,
+      ),
+    ],
+    fn(row) {
+      let #(name, outcome, level) = row
+      let #(after, outs) = answering(outcome)
+      assert list.filter_map(outs, fn(out) {
+          case out {
+            character_rule.Log(level:, ..) -> Ok(level)
+            _ -> Error(Nil)
+          }
+        })
+        == [level]
+        as { name <> ": one line, of its level" }
+      assert written(outs:) == []
+        as { name <> ": nothing is sent, no 0x106, no experience, no state" }
+      assert list.any(outs, fn(out) {
+        case out {
+          ToLink(link_message.Settled(seq: 1, ..)) -> True
+          _ -> False
+        }
+      })
+        as { name <> ": the client's intent is settled" }
+      assert after.asking == None && after.quests == player.quests
+        as { name <> ": the quest is Achieved still and the ask is over" }
+      let #(_, again) = the_turn_in_ask(state: after, rules:, message:)
+      let assert TurnInQuest(save_sequence: second_sequence, quests:, ..) =
+        again
+        as { name <> ": the same turn-in asks again" }
+      assert second_sequence == first_sequence + 1
+        as { name <> ": the save the store did not make is not reused" }
+      assert list.map(quests, fn(row: QuestRow) { quest_support.state_of(row) })
+        == [3]
+        as { name <> ": the ask saves the quest completed" }
+    },
+  )
+  // cannot say what it did
+  list.each(
+    [
+      #(
+        "the store is unavailable",
+        character_ask.Answered(answer: store.Unavailable),
+        "the store is unavailable",
+      ),
+      #(
+        "the store is not running",
+        character_ask.NotRunning,
+        "the store was not running",
+      ),
+      #(
+        "no answer in time",
+        character_ask.NoAnswerInTime,
+        "the store gave no answer in time",
+      ),
+      #(
+        "the store ended before it answered",
+        character_ask.EndedBeforeAnswer,
+        "the store ended before it answered",
+      ),
+    ],
+    fn(row) {
+      let #(name, outcome, why) = row
+      let #(ended, outs) = answering(outcome)
+      assert outs
+        == [
+          character_rule.Ends(
+            level: LogError,
+            text: "the turn-in of quest 10520: " <> why,
+          ),
+        ]
+        as { name <> ": an error line and the end, nothing written" }
+      assert ended.quests == player.quests
+        as { name <> ": the log is as the store holds it" }
+    },
+  )
+  let #(_, stopped) = answering(character_ask.StoppedWaiting)
+  assert stopped == [character_rule.StopsWaiting]
+    as "a stop while the turn-in is out ends the wait and asks the store nothing more"
+}
+
+// ---- quest_turn_in_rows_3: the quests the server completes ----
+
+/// A player of class 1 at level 4 holding these quest rows and these items beside the Novice
+/// set, as the world entry builds it on these tables: its character, the rules and its unit.
+fn a_player_holding(
+  tables tables: table_store.Tables,
+  quests quests: List(QuestRow),
+  items items: List(HeldItem),
+) -> #(State, Rules, unit_address.UnitAddress) {
+  let character =
+    world_entry_support.character(class: 1, faction: 166, level: 4)
+  let #(_, played, unit) =
+    world_entry_support.entry_at_played(
+      tables:,
+      character:,
+      items: list.append(world_entry_support.novice_items(character:), items),
+      quests:,
+      now: world_entry_support.now(),
+    )
+  #(
+    played,
+    world_entry_support.character_rules(character: played, tables:),
+    unit.address,
+  )
+}
+
+/// The ids and states of the quest rows a turn-in saves.
+fn saved_states(request request: store.ItemsRequest) -> List(#(Int, Int)) {
+  let assert TurnInQuest(quests:, ..) = request as "the ask is a turn-in"
+  list.map(quests, fn(row) { #(row.quest_id, quest_support.state_of(row)) })
+}
+
+/// A quest no creature receives is completed by the server, in the order the kills achieved
+/// them, each as a turn-in is. Quest 5859 (no receiver once Creature2 26071's is cleared) gives
+/// the fixed Item2 81917 and 29661 and, at level 4, 145 credits (GameFormula 530, `0x1405542b0`).
+/// Quest 1857 (flags 0, no receiver) has one objective, 1961, a kill of one creature, made here
+/// the Beast (Creature2 73464); quest 1854's objective 1959 is made a kill of one Beast too, so
+/// one kill achieves both. A refusal sends nothing to the store and leaves the quest Achieved.
+pub fn the_server_completion_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let beast = 73_464
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    quest_turn_in_support.unreceived_5859(),
+    #("QuestObjective", 1961, [#("data", Integer(beast))]),
+    #("QuestObjective", 1959, [
+      #("type", Integer(2)),
+      #("data", Integer(beast)),
+      #("count", Integer(1)),
+    ]),
+  ])
+  let completing = character_message.Completing(facts: facts_support.none())
+  let killed = fn(unit) {
+    character_message.Event(
+      from: unit,
+      facts: facts_support.none(),
+      event: character_message.Killed(credit: Credit(
+        unit_id: 7,
+        creature_id: Creature2Id(beast),
+        faction_id: Faction2Id(0),
+        level: 1,
+      )),
+    )
+  }
+  // A saved Achieved quest is completed after the entry, with the frames of a turn-in.
+  let #(relogged, rules, unit) =
+    a_player_holding(
+      tables:,
+      quests: [quest_turn_in_support.achieved(quest_id: 5859)],
+      items: [],
+    )
+  assert relogged.completing == [5859]
+    as "the entry owes the player the completion of the quest it was saved Achieved"
+  let #(waiting, asked) =
+    the_turn_in_ask(state: relogged, rules:, message: completing)
+  let assert TurnInQuest(placed:, credits_after:, credits_held:, ..) = asked
+    as "the ask is a turn-in"
+  assert saved_states(request: asked) == [#(5859, 3)]
+  assert list.map(placed, fn(one) { one.item2_id })
+    == [id.Item2Id(81_917), id.Item2Id(29_661)]
+    as "the fixed items of its reward rows"
+  assert credits_held == 0 && credits_after == 145
+  let frames =
+    written(outs: answered_turn_in(state: waiting, rules:, unit:, asked:))
+  assert cast_support.ids(frames:)
+    == [0x0111, 0x0111, 0x01AC, 0x0919, 0x00DD, 0x035C]
+    as "the frames of a turn-in at a creature of the same quest, the quest's state last"
+  let assert Ok(last) = list.last(frames)
+  assert last.body == message_support.packed([#(15, 5859), #(32, 3), #(32, 0)])
+    as "opcode.0x35c: the quest in state 3 with objective 0"
+  // A store that cannot say what it did ends the connection, as for a turn-in.
+  let #(_, lost) =
+    driver.steps(state: waiting, rules:, messages: [
+      character_message.Answered(outcome: character_ask.NotRunning),
+    ])
+  assert lost
+    == [
+      character_rule.Ends(
+        level: LogError,
+        text: "the turn-in of quest 5859: the store was not running",
+      ),
+    ]
+    as "an error line and the end, nothing written, no save of the old log"
+  // One kill achieves two quests; they are completed one after the other.
+  let #(player, rules, unit) =
+    a_player_holding(
+      tables:,
+      quests: [
+        quest_support.accepted(quest_id: 1854, progress: [0]),
+        quest_support.accepted(quest_id: 1857, progress: [0]),
+      ],
+      items: [],
+    )
+  let #(killed_state, outs) =
+    driver.steps(state: player, rules:, messages: [killed(unit)])
+  assert cast_support.ids(frames: written(outs:))
+    == [0x01AC, 0x0361, 0x035C, 0x0361, 0x035C]
+    as "the experience and each quest's progress and state 2, as before the server completes them"
+  assert killed_state.completing == [1854, 1857]
+    as "both quests are owed, in id order"
+  let #(first_waiting, first) =
+    the_turn_in_ask(state: killed_state, rules:, message: completing)
+  assert saved_states(request: first) == [#(1854, 3), #(1857, 2)]
+    as "the first ask saves quest 1854 Completed; quest 1857 is Achieved still"
+  let assert TurnInQuest(credits_after: first_credits, ..) = first
+    as "the ask is a turn-in"
+  let #(first_done, outs) =
+    answered_turn_in_state(state: first_waiting, rules:, unit:, asked: first)
+  assert !list.any(outs, is_ask)
+    as "the next completion waits for the shell's probe of the unit's facts, taken as Completing"
+  let #(_, second) =
+    the_turn_in_ask(state: first_done, rules:, message: completing)
+  let assert TurnInQuest(credits_held:, ..) = second as "the ask is a turn-in"
+  assert saved_states(request: second) == [#(1854, 3), #(1857, 3)]
+    as "the second ask saves both Completed"
+  assert credits_held == first_credits
+    as "the second completion reads the credits the first one gave"
+  // A reward the rule refuses is a warning and nothing asked; the quest stays Achieved and the
+  // player in the world. Quest 1857's reward row 4819 is a fixed TradeSkillXp row (Quest2Reward
+  // type 4), which the rule refuses for every player.
+  use refusing <- quest_turn_in_support.with_changes(changes: [
+    #("QuestObjective", 1961, [#("data", Integer(beast))]),
+    #("Quest2Reward", 4819, [
+      #("quest2Id", Integer(1857)),
+      #("quest2RewardTypeId", Integer(4)),
+    ]),
+  ])
+  let #(player, rules, _) =
+    a_player_holding(
+      tables: refusing,
+      quests: [quest_turn_in_support.achieved(quest_id: 1857)],
+      items: [],
+    )
+  let #(refused, outs) =
+    driver.steps(state: player, rules:, messages: [completing])
+  assert !list.any(outs, is_ask) && written(outs:) == []
+    as "nothing is asked of the store and nothing is sent"
+  let assert [character_rule.Log(level: LogWarning, text:)] = outs
+    as "one warning says why"
+  assert string.contains(text, "tradeskill")
+    as "the warning names the tradeskill reward, so no other check made the refusal"
+  assert refused.asking == None
+    && quest_log.stored_state(log: refused.quests, quest_id: 1857) == 2
+    as "the quest is Achieved still and the player is in the world"
+}
+
+fn is_ask(out: Out) -> Bool {
+  case out {
+    Ask(..) -> True
+    _ -> False
+  }
+}
+
+/// A full bag refuses the server's completion with the client's 0x106 code 27 (Item_InventoryFull)
+/// and asks the store nothing; the quest stays Achieved for a later login. Item2 179 holds one to
+/// a stack, so a bag of 15 of them has no room in its stacks, and quest 5859 gives two stacks.
+pub fn a_full_bag_refuses_the_server_completion_with_0x106_code_27_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    quest_turn_in_support.unreceived_5859(),
+  ])
+  let filler =
+    list.index_map(list.repeat(Nil, 15), fn(_, index) {
+      quest_turn_in_support.in_bag(
+        guid: 700 + index,
+        item2_id: 179,
+        index:,
+        count: 1,
+      )
+    })
+  let #(player, rules, _) =
+    a_player_holding(
+      tables:,
+      quests: [quest_turn_in_support.achieved(quest_id: 5859)],
+      items: filler,
+    )
+  let #(refused, outs) =
+    driver.steps(state: player, rules:, messages: [
+      character_message.Completing(facts: facts_support.none()),
+    ])
+  assert !list.any(outs, is_ask)
+    as "the completion is refused before the store is asked"
+  let assert [refusal] = written(outs:)
+  assert refusal.message_id == 0x0106
+    && generic_error.decode(refusal.body) == Ok(GenericError(code: 27))
+    as "opcode.0x106: code 27, Item_InventoryFull"
+  assert refused.asking == None
+    && quest_log.stored_state(log: refused.quests, quest_id: 5859) == 2
+    as "the quest is Achieved still, to be completed on a later login"
 }
