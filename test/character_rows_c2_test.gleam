@@ -46,6 +46,7 @@ import genesis_prime/game/objective
 import genesis_prime/game/shown
 import genesis_prime/game/start_place
 import genesis_prime/game/target_group
+import genesis_prime/game/vendor_purchase
 import genesis_prime/game/vendor_sale
 import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
@@ -57,6 +58,7 @@ import genesis_prime/message/item_place
 import genesis_prime/message/item_split.{ItemSplit}
 import genesis_prime/message/player_health
 import genesis_prime/message/player_movement.{PlayerMovement}
+import genesis_prime/message/quest_accept.{QuestAccept}
 import genesis_prime/message/quest_objective_progress.{QuestObjectiveProgress}
 import genesis_prime/message/quest_state.{QuestState}
 import genesis_prime/message/unit_item_visuals_changed
@@ -64,11 +66,12 @@ import genesis_prime/message/unit_properties_changed
 import genesis_prime/message/unit_stat_change
 import genesis_prime/message/unit_stat_changed
 import genesis_prime/message/unit_stat_shield
-import genesis_prime/shared/copy.{GearKind, ItemsKind, Quests}
+import genesis_prime/shared/copy.{GearKind, ItemsKind, Quests, QuestsKind}
 import genesis_prime/shared/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature_path
 import genesis_prime/shared/departures
 import genesis_prime/shared/gear
+import genesis_prime/shared/kill_credit.{Credit}
 import genesis_prime/shared/objective_event
 import genesis_prime/shared/unit_news
 import genesis_prime/step.{ConnectionId, LogError, TimerId}
@@ -98,7 +101,9 @@ import gleam/set
 import item_flags_support
 import owned_test
 import place_support
+import planted_table
 import quest_support
+import quest_turn_in_support
 import spawn_support
 import tutorial_support
 import unit_take_support
@@ -1408,6 +1413,358 @@ pub fn objective_rows_2_test() -> Nil {
       ToUnit(unit_message.Release(from: entered.character.address, unit_id: 40)),
     )
     as "the use that sets a checklist bit releases the unit after its 0x361: the release is the last out"
+}
+
+// ---- objective_rows_3: what the character tells of a kill ----
+
+/// The kills in order, each as `#(creature, faction)`, taken by the character of a player holding
+/// `rows` on these tables: the ids of the frames each writes, and the frames after the
+/// experience's.
+fn kills_told(
+  tables tables: table_store.Tables,
+  rows rows: List(store.QuestRow),
+  kills kills: List(#(Int, Int)),
+) -> List(#(List(Int), List(#(Int, BitArray)))) {
+  let #(entered, rules) = driver.a_player_in(tables:, level: 3, quests: rows)
+  let #(_, told) =
+    list.fold(kills, #(entered.character, []), fn(so_far, kill) {
+      let #(state, told) = so_far
+      let #(state, outs) =
+        driver.steps(state:, rules:, messages: [
+          character_message.Event(
+            from: entered.unit.address,
+            facts: facts_support.none(),
+            event: character_message.Killed(credit: Credit(
+              unit_id: 7,
+              creature_id: Creature2Id(kill.0),
+              faction_id: id.Faction2Id(kill.1),
+              level: 1,
+            )),
+          ),
+        ])
+      #(
+        state,
+        list.append(told, [
+          #(
+            driver.written_ids(outs:),
+            list.drop(
+              list.map(link_frames(outs), fn(frame) {
+                #(frame.message_id, frame.body)
+              }),
+              1,
+            ),
+          ),
+        ]),
+      )
+    })
+  told
+}
+
+/// A kill is told as the experience first, then the progress of the objective it counts and,
+/// when that was the quest's last open objective, the quest's Achieved state (0x1ac, 0x361,
+/// 0x35c). A kill of a TargetGroup (type 8) objective counts by the faction the credit carries
+/// (TargetGroup 847 is type 3 with value 248: its members are the units whose current Faction2 is
+/// 248, `0x1403b4a20`); a named group (type 15, Strange Brew's reward pane of the Raken, Elja and
+/// Meloth in that order, `0x140551840`) shows no progress until its last member is dead. The
+/// scenes are quest 1857's objective 1961 as type 2 on the Beast (Creature2 73464) and as type 8
+/// on group 847, and quest 7908's objective 14233.
+pub fn objective_rows_3_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let beast = [quest_support.accepted(quest_id: 1857, progress: [0])]
+  let done = [
+    progress_of(quest: 1857, index: 0, count: 1),
+    state_of(quest: 1857, state: 2),
+  ]
+  let experience_and_done = [0x01AC, 0x0361, 0x035C]
+  let type_2 = {
+    use tables <- fixture_tables.changed(
+      table: "QuestObjective",
+      id: 1961,
+      with: [#("data", planted_table.Integer(73_464))],
+    )
+    kills_told(tables:, rows: beast, kills: [#(73_464, 0)])
+  }
+  assert type_2 == [#(experience_and_done, done)]
+    as "a kill of the creature the objective names: the experience, the progress, the Achieved state"
+  let type_8 = {
+    use tables <- fixture_tables.changed(
+      table: "QuestObjective",
+      id: 1961,
+      with: [
+        #("type", planted_table.Integer(8)),
+        #("data", planted_table.Integer(847)),
+      ],
+    )
+    kills_told(tables:, rows: beast, kills: [#(73_464, 249), #(73_464, 248)])
+  }
+  assert type_8 == [#([0x01AC], []), #(experience_and_done, done)]
+    as "a kill of Faction2 249 is no member of group 847, so only the experience is told; one of 248 is a member and finishes the objective"
+  let strange_brew = 7908
+  let named =
+    kills_told(
+      tables: character_tables.shared(),
+      rows: [quest_support.accepted(quest_id: strange_brew, progress: [0])],
+      kills: [#(38_117, 0), #(38_125, 0), #(40_502, 0)],
+    )
+  assert named
+    == [
+      #([0x01AC], []),
+      #([0x01AC], []),
+      #(experience_and_done, [
+        progress_of(quest: strange_brew, index: 0, count: 1),
+        state_of(quest: strange_brew, state: 2),
+      ]),
+    ]
+    as "the named group's first two members leave the objective at 0 and tell only the experience; the third completes it"
+}
+
+// ---- objective_rows_4: what the character tells when the items it holds change ----
+
+/// A held stack of Item2 14838 (quest 1854's objective 1959 once its data is changed to it,
+/// type 4, count 3), the guid differing between the stacks.
+fn stack_of_14838(slot slot: Int, count count: Int) -> store.HeldItem {
+  HeldItem(
+    item_guid: 3_993_000 + slot,
+    item2_id: Item2Id(14_838),
+    location: 1,
+    bag_index: slot,
+    stack_count: count,
+    words: ItemWords(
+      random_stats: 0,
+      charges: 0,
+      item_flags: 0,
+      expires_at_unix_ms: None,
+    ),
+  )
+}
+
+/// A player holding `quests` and `items` on these tables, and the rules for it.
+fn holding(
+  tables tables: table_store.Tables,
+  quests quests: List(store.QuestRow),
+  items items: List(store.HeldItem),
+) -> #(State, Rules, unit_address.UnitAddress) {
+  let character =
+    world_entry_support.character(class: engineer, faction: 166, level: 3)
+  let #(_, played, unit) =
+    world_entry_support.entry_at_played(
+      tables:,
+      character:,
+      items:,
+      quests:,
+      now: world_entry_support.now(),
+    )
+  #(
+    played,
+    world_entry_support.character_rules(character: played, tables:),
+    unit.address,
+  )
+}
+
+/// The ids of the frames the unit writes ahead of its copies (the move's 0x569, a delete's 0x148,
+/// a split's 0x17f and 0x111), in order.
+fn copy_before_ids(outs outs: List(Out)) -> List(Int) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(before:, ..)) ->
+        list.map(before, fn(frame) { frame.message_id })
+      _ -> []
+    }
+  })
+}
+
+fn ids_and_quest_frames(
+  outs outs: List(Out),
+) -> #(List(Int), List(#(Int, BitArray))) {
+  #(
+    list.append(copy_before_ids(outs:), driver.written_ids(outs:)),
+    list.filter_map(link_frames(outs), fn(frame) {
+      case frame.message_id == 0x0361 || frame.message_id == 0x035C {
+        True -> Ok(#(frame.message_id, frame.body))
+        False -> Error(Nil)
+      }
+    }),
+  )
+}
+
+/// A held collect objective (type 4) counts the items of the locations 0, 1, 8 and 9 (`0x140552550`)
+/// and is told when the items change: a destroy that leaves 2 of the 3 takes the Achieved quest
+/// back to Accepted (0x148, then 0x361, then 0x35c 1: the client counts nothing for a collect
+/// objective and sets it done when the value reaches the count, `0x1406115a0`), and one that leaves
+/// none tells 0 with no state; a buy that finishes the objective tells 0x361 and 0x35c 2 after the
+/// new stack's 0x111; accepting the quest counts the held items, and a visit (type 17) counts the
+/// zone the player is in (prerequisite 26, `0x1403c92e0`). The scenes are quest 1854 (objective
+/// 1959 with its data changed to Item2 14838, Dorian Walker given it as `questIdReceive01`) and
+/// quest 1862 (objective 1965 with its data changed to zone 6009).
+pub fn objective_rows_4_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- quest_turn_in_support.with_changes(changes: [
+    #("QuestObjective", 1959, [#("data", planted_table.Integer(14_838))]),
+    #("QuestObjective", 1965, [#("data", planted_table.Integer(6009))]),
+    #("Creature2", 74_812, [
+      #("questIdReceive01", planted_table.Integer(1854)),
+    ]),
+    #("Quest2", 1854, [#("flags", planted_table.Integer(4))]),
+    #("Quest2", 1862, [#("flags", planted_table.Integer(4))]),
+  ])
+  let forwarded = fn(intent) {
+    character_message.Forwarded(seq: 1, intent:, facts: facts_support.none())
+  }
+  let destroyed = fn(slot) {
+    let assert Ok(body) =
+      item_delete.encode(
+        item_delete.ItemDelete(place: item_place.ItemPlace(
+          location: 1,
+          bag_index: slot,
+        )),
+      )
+    forwarded(
+      intent_character.Inventory(asked: character_intent_support.inventory(
+        message_id: item_delete.message_id,
+        body:,
+      )),
+    )
+  }
+  let accepts = fn(quest_id) {
+    let assert Ok(body) =
+      quest_accept.encode(QuestAccept(
+        item: item_place.ItemPlace(location: 300, bag_index: 4_294_967_295),
+        quest_id:,
+      ))
+    forwarded(
+      intent_character.Quest(asked: character_intent_support.quest(
+        message_id: quest_accept.message_id,
+        body:,
+      )),
+    )
+  }
+  // The player holds 1 + 2 of the item, so quest 1854 is Achieved as the log saved it.
+  let #(entry, rules, _) =
+    holding(
+      tables:,
+      quests: [
+        quest_support.active(
+          quest_id: 1854,
+          state: 2,
+          placeholder: 0,
+          tracked: False,
+          done_mask: 1,
+          progress: [3],
+        ),
+      ],
+      items: [
+        stack_of_14838(slot: 0, count: 1),
+        stack_of_14838(slot: 1, count: 2),
+      ],
+    )
+  let #(_, first) =
+    driver.steps(state: entry, rules:, messages: [destroyed(0), saved()])
+  assert ids_and_quest_frames(first)
+    == #([0x0148, 0x0361, 0x035C], [
+      progress_of(quest: 1854, index: 0, count: 2),
+      state_of(quest: 1854, state: 1),
+    ])
+    as "a destroy leaves 2 of 3: the count is lowered and the quest is Accepted"
+  let #(after_first, _) =
+    driver.steps(state: entry, rules:, messages: [destroyed(0), saved()])
+  let #(_, second) =
+    driver.steps(state: after_first, rules:, messages: [destroyed(1), saved()])
+  assert ids_and_quest_frames(second)
+    == #([0x0148, 0x0361], [progress_of(quest: 1854, index: 0, count: 0)])
+    as "no held item is no count, and an Accepted quest has no state to send"
+  // The quest comes by the communicator: accepted holding 2 of the 3 items, and 1862 in its zone.
+  let #(known, rules, unit) =
+    holding(
+      tables:,
+      quests: [quest_support.known(1854, 5), quest_support.known(1862, 5)],
+      items: [stack_of_14838(slot: 0, count: 2)],
+    )
+  let #(_, accepted) =
+    driver.steps(state: known, rules:, messages: [
+      accepts(1854),
+      applied(unit:, kind: QuestsKind),
+    ])
+  assert { ids_and_quest_frames(accepted) }.1
+    == [
+      state_of(quest: 1854, state: 1),
+      progress_of(quest: 1854, index: 0, count: 2),
+    ]
+    as "the accept, then the 2 of 3 held"
+  let #(_, visited) =
+    driver.steps(state: known, rules:, messages: [
+      accepts(1862),
+      applied(unit:, kind: QuestsKind),
+    ])
+  assert { ids_and_quest_frames(visited) }.1
+    == [
+      state_of(quest: 1862, state: 1),
+      progress_of(quest: 1862, index: 0, count: 1),
+      state_of(quest: 1862, state: 2),
+    ]
+    as "a quest accepted in the zone counts its visit at once, then the state it finishes"
+  // A buy of the item that finishes the objective, whose count is made 1.
+  use one <- quest_turn_in_support.with_changes(changes: [
+    #("QuestObjective", 1959, [
+      #("data", planted_table.Integer(14_838)),
+      #("count", planted_table.Integer(1)),
+    ]),
+  ])
+  let #(fresh, rules, unit) =
+    holding(
+      tables: one,
+      quests: [quest_support.accepted(quest_id: 1854, progress: [0])],
+      items: [],
+    )
+  let made = stack_of_14838(slot: 0, count: 1)
+  let buying =
+    character.State(
+      ..fresh,
+      asking: Some(character_ask.Buying(
+        purchase: vendor_purchase.Purchase(
+          kind: vendor_purchase.Bought,
+          unit_id: 7,
+          item2_id: Item2Id(14_838),
+          items_bought: 1,
+          cost: 33,
+          currency_type_id: 1,
+          held: 100,
+          grow: [],
+          make: [
+            store.NewStack(
+              location: 1,
+              bag_index: 0,
+              stack_count: 1,
+              words: made.words,
+            ),
+          ],
+        ),
+        facts: facts_support.none(),
+        seq: Some(4),
+      )),
+    )
+  let #(bought, answered) =
+    driver.steps(state: buying, rules:, messages: [
+      character_message.Answered(
+        outcome: character_ask.Answered(
+          answer: ForItems(answer: store.Bought(amount: 67, made: [made])),
+        ),
+      ),
+    ])
+  let #(_, settled) =
+    driver.steps(state: bought, rules:, messages: [
+      applied(unit:, kind: ItemsKind),
+    ])
+  assert list.drop_while(
+      list.flatten([
+        copy_before_ids(outs: answered),
+        driver.written_ids(outs: answered),
+        driver.written_ids(outs: settled),
+      ]),
+      fn(id) { id != 0x0111 },
+    )
+    |> list.filter(fn(id) { id == 0x0111 || id == 0x0361 || id == 0x035C })
+    == [0x0111, 0x0361, 0x035C]
+    as "the new stack's 0x111, then 0x361 and 0x35c"
 }
 
 // ---- departures_rows_3: the use that starts a terminal's move ----
