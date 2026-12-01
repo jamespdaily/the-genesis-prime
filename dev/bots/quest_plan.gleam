@@ -40,14 +40,12 @@ import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id, SpellCoolDownId,
-  WorldLocation2Id,
+  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
-import genesis_prime/data/table/spell_cool_down
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -59,6 +57,7 @@ import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/movement/projector
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -92,11 +91,13 @@ pub type QuestState {
 
 /// What the bot has heard of its quests: each quest in the order it was told, with its
 /// state and the stored progress of its slots; the reads heard since the last action was
-/// sent; and whether the departure was sent and its arrival heard.
+/// sent; the reads heard since a quest was last told or a wait for the grant was sent; and
+/// whether the departure was sent and its arrival heard.
 pub opaque type Log {
   Log(
     quests: List(Held),
     reads_since_sent: Int,
+    reads_since_told: Int,
     departure_sent: Bool,
     departed: Bool,
   )
@@ -178,7 +179,13 @@ pub const awaiting_reads = 3
 
 /// The log of a bot that has heard nothing.
 pub fn new() -> Log {
-  Log(quests: [], reads_since_sent: 0, departure_sent: False, departed: False)
+  Log(
+    quests: [],
+    reads_since_sent: 0,
+    reads_since_told: 0,
+    departure_sent: False,
+    departed: False,
+  )
 }
 
 /// The log after one read of these frames: a 0x35C sets its quest's state, a 0x361 a slot's
@@ -186,7 +193,11 @@ pub fn new() -> Log {
 /// departure's arrival.
 pub fn hear(log log: Log, frames frames: List(Frame)) -> Log {
   let log = list.fold(frames, log, hear_frame)
-  Log(..log, reads_since_sent: log.reads_since_sent + 1)
+  Log(
+    ..log,
+    reads_since_sent: log.reads_since_sent + 1,
+    reads_since_told: log.reads_since_told + 1,
+  )
 }
 
 fn hear_frame(log log: Log, frame frame: Frame) -> Log {
@@ -237,6 +248,7 @@ fn told_state(
   quest_id quest_id: Int,
   state state: QuestState,
 ) -> Log {
+  let log = Log(..log, reads_since_told: 0)
   case list.any(log.quests, fn(held) { held.quest_id == quest_id }) {
     True ->
       Log(
@@ -283,6 +295,10 @@ pub fn sent(log log: Log, action action: Action) -> Log {
   Log(
     ..log,
     reads_since_sent: 0,
+    reads_since_told: case action {
+      AwaitUpdate(Grant) -> 0
+      _ -> log.reads_since_told
+    },
     departure_sent: log.departure_sent || is_departure(action:),
   )
 }
@@ -336,6 +352,13 @@ pub fn departed(log log: Log) -> Bool {
 /// Whether the reads since the last action sent are past the bound.
 fn exhausted(log log: Log) -> Bool {
   log.reads_since_sent > awaiting_reads
+}
+
+/// Whether the reads since a quest was last told, or the wait for the grant was sent, are
+/// past the bound: the wait for the next quest has its own count, since the action before it
+/// may have been credited late in its own.
+fn grant_exhausted(log log: Log) -> Bool {
+  log.reads_since_told > awaiting_reads
 }
 
 /// The next action, in the order of the module's doc.
@@ -432,7 +455,7 @@ fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
     Ok(last) -> last.state == Completed
   }
   use <- bool.guard(
-    when: waiting && !exhausted(log:),
+    when: waiting && !grant_exhausted(log:),
     return: AwaitUpdate(Grant),
   )
   case log.quests {
@@ -731,28 +754,44 @@ fn activation_cast_ms(
   }
 }
 
-/// How long the creature's activate spell holds the next press back: the cooldown of its
-/// global cooldown row (`SpellCoolDown` of `spellCoolDownIdGlobal`, which a spell of
-/// `globalCooldownEnum` 0 or 1 starts, `0x14046afc0`), 0 when it starts none; none for a creature
-/// with no activate spell.
+/// Why the cooldown of a creature's activate spell is not known.
+pub type CooldownError {
+  /// The creature has no activate spell.
+  NoActivateSpell(creature: Int)
+  /// The spell's tables do not give its global cooldown.
+  Unreadable(error: spell_plan.PlanError)
+}
+
+/// The words of the reason a cooldown is not known.
+pub fn describe_cooldown(error error: CooldownError) -> String {
+  case error {
+    NoActivateSpell(creature:) ->
+      "the creature " <> int.to_string(creature) <> " has no activate spell"
+    Unreadable(error:) ->
+      "the activate spell's global cooldown is not read: "
+      <> spell_plan.describe(error:)
+  }
+}
+
+/// How long the creature's activate spell holds the next press back: the cooldown its
+/// global cooldown row starts (`spell_plan.global_cooldown_of`), 0 when it starts none.
 pub fn activation_cooldown_ms(
   tables tables: table_store.Tables,
   creature creature: Int,
-) -> Result(Int, Nil) {
-  use #(_, spell4_id) <- result.try(activation_of(tables:, creature:))
-  use spell <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
-  let starts_cooldown =
-    { spell.global_cooldown_enum == 0 || spell.global_cooldown_enum == 1 }
-    && spell.spell_cool_down_id_global != 0
-  case starts_cooldown {
-    False -> Ok(0)
-    True ->
-      spell_cool_down.get(
-        tables:,
-        id: SpellCoolDownId(spell.spell_cool_down_id_global),
-      )
-      |> result.map(fn(row) { row.cooldown_time })
-  }
+) -> Result(Int, CooldownError) {
+  use #(_, spell4_id) <- result.try(result.replace_error(
+    activation_of(tables:, creature:),
+    NoActivateSpell(creature:),
+  ))
+  use spell <- result.try(
+    spell4.get(tables:, id: Spell4Id(spell4_id))
+    |> result.replace_error(
+      Unreadable(spell_plan.NoRow(table: "Spell4", id: spell4_id)),
+    ),
+  )
+  spell_plan.global_cooldown_of(tables:, row: spell)
+  |> result.map(fn(cooldown) { option.unwrap(cooldown.starts_for_ms, or: 0) })
+  |> result.map_error(Unreadable)
 }
 
 /// The press of a projector the objective names, to its landing.

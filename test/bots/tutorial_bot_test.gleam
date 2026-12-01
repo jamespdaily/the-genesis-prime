@@ -43,6 +43,7 @@ import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/unit/cast/frame as cast_frame
@@ -50,11 +51,11 @@ import gleam/dict
 import gleam/erlang/process
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/set
 import gleam/string
+import support/already_there
 import support/fixture_tables
-import support/mailbox_support
 import support/message_support
 import support/planted_table.{Integer}
 import support/quest_plan_support
@@ -341,7 +342,11 @@ pub fn a_refused_press_in_a_fight_keeps_the_fights_frames_in_the_played_run_test
       rows: tutorial_bot_support.fight_rows(),
     )
     as "the Medic's bag plans"
-  assert list.first(mailbox_support.drain(advances)) == Ok(plan.killer.wait_ms)
+  assert list.first(already_there.drained(
+      from: advances,
+      because: "the run advanced the clock itself, in this process",
+    ))
+    == Ok(plan.killer.wait_ms)
     as "the fight's first wait is the killer's wait in the plan"
 }
 
@@ -563,11 +568,31 @@ fn run_over_peer(
   route_start route_start: Int,
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> PeerRun {
+  run_over_peer_knowing(
+    spawns: None,
+    peer:,
+    entry:,
+    sources:,
+    route_start:,
+    answer:,
+  )
+}
+
+/// `run_over_peer` with the loaded spawns the caller knows: a creature missing from them is a
+/// stop at once, not a search without end.
+fn run_over_peer_knowing(
+  spawns spawns: Option(set.Set(Int)),
+  peer peer: tutorial_bot_support.Peer,
+  entry entry: List(Frame),
+  sources sources: quest_plan.Sources,
+  route_start route_start: Int,
+  answer answer: fn(List(Frame)) -> List(Frame),
+) -> PeerRun {
   let reads = process.new_subject()
   let advances = process.new_subject()
   let env =
     tutorial_bot_support.env_with(
-      spawns: None,
+      spawns:,
       sources:,
       advance: fn(ms) { process.send(advances, ms) },
       reading: fn(_, have) {
@@ -588,8 +613,14 @@ fn run_over_peer(
   PeerRun(
     ended:,
     sent: tutorial_bot_support.all_sent(peer),
-    reads: list.length(mailbox_support.drain(reads)),
-    advances: mailbox_support.drain(advances),
+    reads: list.length(already_there.drained(
+      from: reads,
+      because: "the run read through its own environment, in this process",
+    )),
+    advances: already_there.drained(
+      from: advances,
+      because: "the run advanced the clock itself, in this process",
+    ),
   )
 }
 
@@ -613,6 +644,49 @@ fn first_visit_run() -> PeerRun {
       }
     },
   )
+}
+
+pub fn a_credit_read_in_the_entrys_answer_is_in_the_log_before_the_first_action_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The server answers the control grant with the credit of 10513 slot 0 (the marker of
+  // WorldLocation2 51735): the plan goes to the next slot and never visits that marker.
+  let credit = quest_plan_support.credited(quest: 10_513, slot: 0, progress: 1)
+  let run =
+    run_over_peer(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: tutorial_bot_support.entry_with(
+        quest_id: 10_513,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      sources: quest_plan_support.sources(),
+      route_start: 10_513,
+      answer: fn(sent) {
+        case list.any(sent, fn(frame) { frame.message_id == 0x0635 }) {
+          True -> [credit]
+          False -> []
+        }
+      },
+    )
+  let place = quest_plan_support.place_of(location_id: 51_735)
+  let visited_the_credited_marker =
+    list.any(
+      list.filter(run.sent, fn(frame) { frame.message_id == 0x0637 }),
+      fn(frame) {
+        let assert Ok(report) = player_movement.decode(frame.body)
+          as "the 0x637 decodes"
+        list.contains(
+          report.commands,
+          movement_command.Position(UnitPositionCommand(
+            x: float32.to_bits(start_place.x(place)),
+            y: float32.to_bits(start_place.y(place)),
+            z: float32.to_bits(start_place.z(place)),
+            blends: 0,
+          )),
+        )
+      },
+    )
+  assert !visited_the_credited_marker
+    as "slot 0 was credited in the entry's answer, so its marker is not visited again"
 }
 
 pub fn an_action_with_no_relevant_change_is_stuck_after_the_bounded_wait_and_never_resent_test() -> Nil {
@@ -825,8 +899,11 @@ pub fn the_ending_sends_no_turn_in_after_the_destination_is_entered_test() -> Ni
       ),
       [quest_plan_support.credited(quest: 10_528, slot: 0, progress: 1)],
     )
+  // A regressed order would turn 10528 in at its receivers (Creature2 53532, 53533); no
+  // spawn holds them, so the run would stop with a missing creature rather than wait.
   let run =
-    run_over_peer(
+    run_over_peer_knowing(
+      spawns: Some(set.from_list([73_606])),
       peer:,
       entry:,
       sources: quest_plan_support.sources(),
@@ -979,6 +1056,138 @@ pub fn the_turret_fight_consumes_its_guard_data_test() -> Nil {
     )
     == [1500, 1000]
     as "SpellCoolDown 100 holds 1500 and Creature2 73735's cast time is 1000"
+}
+
+/// The advances of a fight against a turret whose opening is the Spell4 85472 record of
+/// `tables`: its charge (cast 50) is open when the fight starts, the interrupting press is
+/// answered with the broken charge, and the turret is never killed, so the fight waits out
+/// the opening.
+fn opening_waits_over(tables tables: store.Tables) -> List(Int) {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let turret = 0x3001
+  tutorial_bot_support.write_frames(peer:, frames: [
+    unit_target_frame(unit_id: turret, target_unit_id: 1),
+  ])
+  let entry =
+    list.flatten([
+      tutorial_bot_support.entry_with(
+        quest_id: 10_518,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      list.map([#(0, 5), #(1, 1), #(2, 1), #(3, 1)], fn(credit) {
+        quest_plan_support.credited(
+          quest: 10_518,
+          slot: credit.0,
+          progress: credit.1,
+        )
+      }),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: turret,
+        creature_id: 73_494,
+      ),
+      [
+        cast_frame.started_frame(start: started(
+          cast_id: 60,
+          spell4_id: 85_474,
+          root: 85_474,
+          caster: turret,
+        )),
+        cast_frame.started_frame(start: started(
+          cast_id: 50,
+          spell4_id: 85_469,
+          root: 85_469,
+          caster: turret,
+        )),
+      ],
+    ])
+  let answered = process.new_subject()
+  let own =
+    started(
+      cast_id: 70,
+      spell4_id: interrupter_spell4,
+      root: interrupter_spell4,
+      caster: player,
+    )
+  let broken = [
+    cast_frame.confirmed_frame(client_cast_id: 1, start: own),
+    cast_frame.started_frame(start: own),
+    cast_frame.started_frame(start: started(
+      cast_id: 71,
+      spell4_id: 140_382,
+      root: interrupter_spell4,
+      caster: player,
+    )),
+    cast_frame.immunity_logged_frame(
+      caster_unit_id: player,
+      unit_id: turret,
+      spell4_id: Spell4Id(interrupter_spell4),
+    ),
+    ..the_break()
+  ]
+  let run =
+    run_over_peer(
+      peer:,
+      entry:,
+      sources: quest_plan.Sources(
+        ..quest_plan_support.sources_over(tables:),
+        kinds: quest_plan_support.kinds_over(tables:, interval_ms: 3000),
+      ),
+      route_start: 10_518,
+      answer: fn(sent) {
+        let pressed = list.any(sent, fn(frame) { frame.message_id == 0x009A })
+        let answered_before =
+          already_there.look(
+            from: answered,
+            because: "this answer sent the flag itself, in this process",
+          )
+        // The killer's press is read to the server's pongs 1 and 3, which the peer writes for each press.
+        case pressed {
+          True ->
+            tutorial_bot_support.write_frames(peer:, frames: [
+              Frame(message_id: 0x0001, body: <<1>>),
+              Frame(message_id: 0x0001, body: <<3>>),
+            ])
+          False -> Nil
+        }
+        case pressed, answered_before {
+          True, Error(Nil) -> {
+            process.send(answered, Nil)
+            broken
+          }
+          True, Ok(Nil) -> {
+            process.send(answered, Nil)
+            // The killer's press strikes the turret and leaves it standing.
+            [go_of(cast_id: 90, units: [turret])]
+          }
+          False, Ok(Nil) -> {
+            process.send(answered, Nil)
+            []
+          }
+          False, Error(Nil) -> []
+        }
+      },
+    )
+  let assert Error(_) = run.ended as "the turret is never killed"
+  run.advances
+}
+
+pub fn the_opening_of_a_turret_fight_is_the_loaded_records_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4Effects 224716, the Proxy of Spell4 85472 that puts the guard back, has delayTime
+  // 15000 (read with `table_rows`): the advances of the fight sum to the opening: the interrupter's
+  // landing and linger, each press, and the wait for the guard's return that is the rest.
+  let opening_of = fn(tables) { int.sum(opening_waits_over(tables:)) }
+  assert opening_of(fixture_tables.shared()) == 15_000
+    as "the interrupter's landing, its linger, the presses and the rest fill the opening"
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 224_716,
+    with: [#("delayTime", Integer(9000))],
+    body: fn(tables) {
+      assert opening_of(tables) == 9000
+        as "the clock runs the record's opening, not a constant"
+    },
+  )
 }
 
 /// The 0x908 that targets the unit `target_unit_id` from the unit, at threat 1: a creature's

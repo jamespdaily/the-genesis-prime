@@ -28,11 +28,12 @@ import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
+import gleam/string
 import mug
+import support/already_there
 import support/fixture_tables
 import support/frame_peer
 import support/loadout_support
-import support/mailbox_support
 import support/message_support
 import support/quest_plan_support
 import support/spell_tables
@@ -301,7 +302,13 @@ pub fn take_sent(peer peer: Peer) -> List(Frame) {
 
 /// Every message the client sent, in order.
 pub fn all_sent(peer peer: Peer) -> List(Frame) {
-  list.append(mailbox_support.drain(peer.sent), unseen(peer:))
+  list.append(
+    already_there.drained(
+      from: peer.sent,
+      because: "the support took each message itself, in this process",
+    ),
+    unseen(peer:),
+  )
 }
 
 fn unseen(peer peer: Peer) -> List(Frame) {
@@ -315,8 +322,16 @@ fn unseen(peer peer: Peer) -> List(Frame) {
 fn frames_of(bytes: BitArray, cipher: Cipher) -> List(Frame) {
   case frame.take(received: bytes) {
     Ok(Some(#(outer, rest))) -> {
-      let assert Ok(wrapped) = encrypted_frame.unwrap(outer:, cipher:)
-        as "the client's frame is in its wrapper"
+      // The client's own ping (0x0) is the one frame it sends outside a wrapper.
+      let wrapped = case encrypted_frame.unwrap(outer:, cipher:) {
+        Ok(wrapped) -> wrapped
+        Error(encrypted_frame.NotAWrapper(message_id: 0x0000)) -> outer
+        Error(error) ->
+          panic as {
+            "the client's frame is not in its wrapper: "
+            <> string.inspect(error)
+          }
+      }
       let sent = case wrapped.message_id {
         0x038C -> {
           let assert Ok(carried) = world_message.decode(wrapped.body)

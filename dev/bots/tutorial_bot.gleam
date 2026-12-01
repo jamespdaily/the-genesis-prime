@@ -756,7 +756,8 @@ fn entered(bot: Bot) -> Result(Bot, Halt) {
     [granted, ..] -> {
       game_client.echo_control(game: bot.game, echo_value: granted.echo_value)
       load_terrain(bot, zone: bot.zone)
-      Ok(settle(bot))
+      let began = list.length(bot.chunks)
+      Ok(heard_since(bot: settle(bot), began:))
     }
     [] -> Error(Blocked("the entry held no 0x636 to answer"))
   }
@@ -1108,9 +1109,12 @@ fn press(
 fn pressed(bot: Bot, creature creature: Int) -> Result(#(Bot, Int), Halt) {
   use #(bot, unit_id, at) <- result.try(find(bot, [creature], StoredSpawn))
   let bot = approach(bot:, at:)
-  let cooldown_ms =
+  use cooldown_ms <- result.try(
     quest_plan.activation_cooldown_ms(tables: bot.env.sources.tables, creature:)
-    |> result.unwrap(or: 0)
+    |> result.map_error(fn(error) {
+      Blocked(quest_plan.describe_cooldown(error:))
+    }),
+  )
   bot.env.advance(cooldown_ms)
   let bot = Bot(..bot, held_ms: cooldown_ms)
   let client_cast_id = bot.cast_id

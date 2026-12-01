@@ -16,6 +16,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_guard_spells.{Guard, Opening}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/spell_plan
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -750,6 +751,28 @@ pub fn a_completion_and_the_next_grant_split_across_reads_wait_for_the_grant_tes
     == UseUnit(10_529, 0, 73_491)
 }
 
+pub fn a_completion_heard_on_the_4th_read_still_waits_for_the_grant_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // 10518 is turned in; its Completed comes on the 4th read, the grant of 10529 on the 5th.
+  // 10525 is eligible already, but the grant wait is its own: it starts with the completion.
+  let turn_in = TurnIn(10_518, [53_532])
+  let sent =
+    quest_plan_support.heard(frames: [
+      quest_plan_support.told(quest: 10_513, state: 3),
+      quest_plan_support.told(quest: 10_518, state: 2),
+    ])
+    |> quest_plan.sent(action: turn_in)
+  let late =
+    after_quiet_reads(log: sent, action: turn_in, reads: 3)
+    |> quest_plan.hear(frames: [
+      quest_plan_support.told(quest: 10_518, state: 3),
+    ])
+  assert quest_plan.next(sources: quest_plan_support.sources(), log: late)
+    == AwaitUpdate(Grant)
+    as "10525 is not accepted ahead of the pending grant of 10529"
+}
+
 pub fn a_completion_and_the_next_grant_coalesced_in_one_read_plan_the_grant_test() -> Nil {
   // deadline: 5 s measured
   use <- owned_test.run(60_000)
@@ -851,4 +874,30 @@ pub fn the_log_folds_state_and_progress_from_the_frames_test() -> Nil {
   assert quest_plan.state_of(log, 10_518) == Some(Completed)
   assert quest_plan.state_of(log, 10_999) == None
   assert quest_plan.quest_ids(log) == [10_513, 10_527, 10_518]
+}
+
+pub fn an_activation_cooldown_the_tables_do_not_give_is_an_error_and_never_a_wait_of_0_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // Creature2 73735's activate spell is Spell4 87061, whose global cooldown row is
+  // SpellCoolDown 100 (1500 ms, read with `table_rows`); edited to name a row no table holds.
+  assert quest_plan.activation_cooldown_ms(
+      tables: fixture_tables.shared(),
+      creature: 73_735,
+    )
+    == Ok(1500)
+  fixture_tables.changed(
+    table: "Spell4",
+    id: 87_061,
+    with: [#("spellCoolDownIdGlobal", Integer(987_654_321))],
+    body: fn(tables) {
+      assert quest_plan.activation_cooldown_ms(tables:, creature: 73_735)
+        == Error(
+          quest_plan.Unreadable(spell_plan.NoRow(
+            table: "SpellCoolDown",
+            id: 987_654_321,
+          )),
+        )
+    },
+  )
 }
