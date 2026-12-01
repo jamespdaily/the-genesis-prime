@@ -22,23 +22,43 @@ import ability_points_support
 import cast_support
 import character_rule_driver_support as driver
 import character_tables
+import facts_support
+import fixture_tables
+import game_connection_support
 import genesis_prime/character/message as character_message
+import genesis_prime/connection/exchange as connection_exchange
 import genesis_prime/connection/frame.{type Frame}
 import genesis_prime/game/character.{type State}
+import genesis_prime/game/character_ask
 import genesis_prime/game/character_rule.{
   type Out, type Rules, StartsQuestResetTimer, ToLink, ToUnit,
 }
+import genesis_prime/game/connection/copy as connection_copy
 import genesis_prime/game/experience.{Credited, GainSent, LevelRose, Progress}
+import genesis_prime/game/world_entry
 import genesis_prime/link/message as link_message
+import genesis_prime/message/player_character_state
 import genesis_prime/message/quest_periodic_reset.{
   type QuestPeriodicReset, QuestPeriodicReset,
 }
+import genesis_prime/message/unit_properties_changed
+import genesis_prime/message/unit_property.{type UnitProperty}
+import genesis_prime/shared/after_save
 import genesis_prime/shared/copy.{LevelChanged, LevelKind}
+import genesis_prime/shared/kill_credit.{Credit}
+import genesis_prime/shared/unit_news
+import genesis_prime/shared/unit_report
 import genesis_prime/step.{Now}
+import genesis_prime/store
+import genesis_prime/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/unit/exchange
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/out as unit_out
+import genesis_prime/world_map/unit_address
 import gleam/list
 import gleam/option.{None, Some}
 import limited_action_set_support as limited
+import map_support
 import message_support
 import owned_test
 import quest_support
@@ -361,4 +381,297 @@ pub fn world_entry_quest_log_rows_1_test() -> Nil {
       }
     }
   })
+}
+
+// ---- a kill's experience across a camp and a second entry ----
+
+/// A kill of the Beast (Creature2 73464, level 1) the unit at `from` tells the character.
+fn killed_by(from from: unit_address.UnitAddress) -> character_message.Message {
+  character_message.Event(
+    from:,
+    facts: facts_support.none(),
+    event: character_message.Killed(credit: Credit(
+      unit_id: 7,
+      creature_id: Creature2Id(73_464),
+      faction_id: Faction2Id(0),
+      level: 1,
+    )),
+  )
+}
+
+/// The asks among the outs.
+fn asks(outs outs: List(Out)) -> List(Out) {
+  list.filter(outs, fn(out) {
+    case out {
+      character_rule.Ask(..) -> True
+      _ -> False
+    }
+  })
+}
+
+pub fn experience_flow_rows_1_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = driver.a_medic_at(level: 1)
+  let unit = entered.unit.address
+  // 650 experience at level 1: a kill of 5 reaches 655, the least experience of level 2
+  // (XpPerLevel.minXpForLevel).
+  let at_650 = character.State(..entered.character, experience: 650)
+  let report =
+    unit_report.Report(
+      revision: 1,
+      place: entered.unit.entered_at,
+      health: Some(100),
+    )
+  // The stay rule: a kill told by the unit of the present stay is a gain (the amount is the
+  // formula of `experience_test`: round(100 x 0.25 x 0.2 x 1) = 5 for a level 1 player and a
+  // level 1 Beast); one told by the unit of an earlier stay, or by the unit a camp is leaving,
+  // changes nothing.
+  let #(gained, outs) =
+    stepped(state: at_650, rules:, messages: [#(0, killed_by(from: unit))])
+  assert cast_support.ids(frames: written(outs)) == [0x01AC]
+    as "the kill of the present stay's unit gives its experience"
+  assert gained.experience == 655
+  let earlier = map_support.address(number: 99)
+  let #(unchanged, outs) =
+    stepped(state: at_650, rules:, messages: [#(0, killed_by(from: earlier))])
+  assert cast_support.ids(frames: written(outs)) == [] && unchanged == at_650
+    as "a credit of an earlier stay's unit writes nothing and changes nothing"
+  let #(camping, _) =
+    stepped(state: at_650, rules:, messages: [
+      #(0, character_message.Save(then: after_save.Camped)),
+    ])
+  let assert Some(character.Pulling(request:, ..)) = camping.pulling
+    as "the camp pulls the unit's report"
+  let #(saving, asked) =
+    stepped(state: camping, rules:, messages: [
+      #(0, character_message.Reported(from: unit, request:, report:)),
+    ])
+  assert list.length(asks(outs: asked)) == 1 as "the camp's report is saved"
+  let #(camped, _) =
+    stepped(state: saving, rules:, messages: [
+      #(
+        0,
+        character_message.Answered(
+          outcome: character_ask.Answered(answer: store.ForMove(
+            answer: store.PlaceSaved,
+          )),
+        ),
+      ),
+    ])
+  let #(after, outs) =
+    stepped(state: camped, rules:, messages: [#(0, killed_by(from: unit))])
+  assert cast_support.ids(frames: written(outs)) == [] && after == camped
+    as "a credit for a player who left writes nothing and changes nothing"
+  // The camp's save keeps the experience and the level the kill made, which the next entry
+  // reads: the 0x25E of an entry carries the experience it is given (`opcode.0x25e`).
+  let #(risen, _) =
+    stepped(state: at_650, rules:, messages: [
+      #(
+        0,
+        character_message.Credited(
+          credited: Credited(
+            progress: Progress(experience: 655, level: 2),
+            effects: [
+              GainSent(gain: 5, kind: 2, unit_id: 7),
+              LevelRose(level: 2),
+            ],
+          ),
+        ),
+      ),
+    ])
+  let #(pulling, _) =
+    stepped(state: risen, rules:, messages: [
+      #(0, character_message.Save(then: after_save.Camped)),
+    ])
+  let assert Some(character.Pulling(request:, ..)) = pulling.pulling
+    as "the camp pulls the unit's report"
+  let #(_, saving) =
+    stepped(state: pulling, rules:, messages: [
+      #(0, character_message.Reported(from: unit, request:, report:)),
+    ])
+  let assert [
+    character_rule.Ask(
+      request: store.Move(store.SavePlace(experience:, level:, ..)),
+      ..,
+    ),
+  ] = asks(outs: saving)
+    as "the camp asks the store to save the place"
+  assert #(experience, level) == #(655, 2)
+    as "the camp's save asks the store to keep the experience and the level the kill made"
+  let tables = character_tables.shared()
+  let character =
+    world_entry_support.character(class: 4, faction: 166, level: 2)
+  let assert #(_, world_entry.Join(state:, ..)) =
+    world_entry_support.loaded_holding(
+      tables:,
+      character:,
+      items: [],
+      saved_experience: Some(655),
+      quests: [],
+    )
+    as "the store's answer leads to the join"
+  let played =
+    world_entry_support.played_in(joined: world_entry_support.joined_state(
+      state:,
+      tables:,
+      character:,
+      place: world_entry_support.join_place(),
+      now: world_entry_support.now(),
+    ))
+  let assert [sent] =
+    game_connection_support.decoded(
+      world_entry_support.frames_of(effects: played.effects),
+      player_character_state.message_id,
+      player_character_state.decode,
+    )
+    as "the second entry sends its one 0x25E"
+  assert sent.experience == 655
+    as "opcode.0x25e: the 0x25E carries the experience the camp saved"
+}
+
+// ---- the properties a level rise moves ----
+
+/// The Engineer of the given level that enters the world holding these items and a rise to
+/// `to`: the properties of the 0x93A its unit writes when it takes the character's level copy,
+/// and the news its viewers are told.
+fn properties_of_a_rise(
+  level level: Int,
+  items items: List(store.HeldItem),
+  to to: Int,
+) -> #(List(List(UnitProperty)), List(unit_news.News)) {
+  let tables = character_tables.shared()
+  let character = world_entry_support.character(class: 2, faction: 166, level:)
+  let #(_, played, entered) =
+    world_entry_support.entry_at_played(
+      tables:,
+      character:,
+      items:,
+      quests: [],
+      now: world_entry_support.now(),
+    )
+  let rules = world_entry_support.character_rules(character: played, tables:)
+  let #(_, outs) =
+    stepped(state: played, rules:, messages: [
+      #(
+        0,
+        character_message.Credited(
+          credited: Credited(
+            progress: Progress(experience: 3000, level: to),
+            effects: [
+              GainSent(gain: 5, kind: 2, unit_id: 7),
+              LevelRose(level: to),
+            ],
+          ),
+        ),
+      ),
+    ])
+  let assert [
+    ToUnit(unit_message.Copy(
+      revision:,
+      change: LevelChanged(..) as change,
+      before:,
+      ..,
+    )),
+  ] = outs
+    as "the rise is one level copy"
+  let assert Ok(done) =
+    connection_copy.applied(
+      entered:,
+      rules: world_entry_support.unit_rules(),
+      now: world_entry_support.now(),
+      revision:,
+      change:,
+      before:,
+    )
+    as "the unit takes the copy"
+  let written =
+    game_connection_support.decoded(
+      unit_out.frames(outs: done.outs),
+      unit_properties_changed.message_id,
+      unit_properties_changed.decode,
+    )
+  let told =
+    list.filter_map(done.outs, fn(out) {
+      case out {
+        unit_out.TellMap(connection_exchange.AskGame(exchange.TellBroadcast(
+          news:,
+          ..,
+        ))) -> Ok(news.news)
+        _ -> Error(Nil)
+      }
+    })
+  #(list.map(written, fn(message) { message.properties }), told)
+}
+
+pub fn level_rows_1_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The Engineer's Base Health (property 7) is the CreatureLevel row of its level plus its worn
+  // items': rows 1 and 2 give 135.97 and 216.533 (`table_rows -- CreatureLevel 1 2`,
+  // unitPropertyValue07), and the Novice set's 600 makes 817 (816.533 rounded) at level 2.
+  let #(written, told) =
+    properties_of_a_rise(
+      level: 1,
+      items: world_entry_support.novice_items(
+        character: world_entry_support.character(
+          class: 2,
+          faction: 166,
+          level: 1,
+        ),
+      ),
+      to: 2,
+    )
+  let base_health = game_connection_support.property(id: 7, number: 817.0)
+  assert written == [[base_health]]
+    as "0x93a {7 = 817}, and nothing else: only the level's property moves"
+  assert list.contains(
+    told,
+    unit_news.PropertiesChanged(properties: [base_health]),
+  )
+    as "the map is told the same entry, to relay to each viewer"
+  // Item2 27106 is a level-scaled heavy armor chest (flags bit 3) worn in the chest slot over
+  // the Novice set without its chest, by a level 3 player who rises to level 4 (XpPerLevel
+  // .minXpForLevel 2860). The 0x93a holds every property the level moved: Base Health, the
+  // armor's budget property 34 and its Assault Rating and Armor, each at level 4. Base Health
+  // is CreatureLevel row 4's 569.698, the Novice set without the chest's 450 and the armor's
+  // 300, rounded: 1320. The armor's values at level 4 are the emulator run `scaled_fill.py
+  // 27106 4 4 0 0 0 0 0 0` (FillItemInfo 0x1404445d0, then BuildItemProperties 0x14040c310 with
+  // the scaling words 0 and 1 set to 4): 34 = 111.25, Assault Rating 18.0 over the set's
+  // 194.0625, Armor 125.0 over its 187.5, Base Health 300.0.
+  let character =
+    world_entry_support.character(class: 2, faction: 166, level: 3)
+  let worn =
+    list.filter(world_entry_support.novice_items(character:), fn(item) {
+      item.bag_index != 0
+    })
+  let #(written, _) =
+    properties_of_a_rise(
+      level: 3,
+      items: [
+        store.HeldItem(
+          item_guid: 9,
+          item2_id: Item2Id(fixture_tables.root(table: "Item2", id: 27_106)),
+          location: 0,
+          bag_index: 0,
+          stack_count: 1,
+          words: store.ItemWords(
+            random_stats: 0,
+            charges: 0,
+            item_flags: 0,
+            expires_at_unix_ms: None,
+          ),
+        ),
+        ..worn
+      ],
+      to: 4,
+    )
+  assert written
+    == [
+      [
+        game_connection_support.property(id: 7, number: 1320.0),
+        game_connection_support.property(id: 34, number: 111.25),
+        game_connection_support.property(id: 35, number: 212.0625),
+        game_connection_support.property(id: 42, number: 312.5),
+      ],
+    ]
+    as "0x93a: Base Health, the budget property, the Assault Rating and the Armor of the level-scaled chest at level 4, and nothing else"
 }
