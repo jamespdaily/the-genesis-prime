@@ -29,7 +29,7 @@ import character_tables
 import dropped_support.{type Recorded, Recorded}
 import game_client
 import genesis_prime/client_connection.{type Link, Flow}
-import genesis_prime/connection/exchange.{Continue, Done}
+import genesis_prime/connection/exchange.{Asking, Continue, Done}
 import genesis_prime/connection/frame.{type Frame, type FrameError}
 import genesis_prime/game/connection/movement as connection_movement
 import genesis_prime/game/intent
@@ -91,7 +91,8 @@ fn first_charge_refused(
       {
         Ok(link) -> first_charge_refused(link:, index: index + 1, times: rest)
         Error(Done(_, effects)) -> Some(#(index, effects))
-        Error(_) -> panic as "a refused charge ends the connection"
+        Error(Continue(..)) | Error(Asking(..)) ->
+          panic as "a refused charge ends the connection"
       }
   }
 }
@@ -219,7 +220,8 @@ pub fn the_bytes_held_rows_test() -> Nil {
         assert level == LogError
           as { name <> ": a client that is no client is an error" }
       }
-      Error(_) -> panic as "a refused read ends the connection"
+      Error(Continue(..)) | Error(Asking(..)) ->
+        panic as "a refused read ends the connection"
     }
   })
 }
