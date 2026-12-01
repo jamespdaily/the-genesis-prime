@@ -1371,3 +1371,17 @@ pub fn no_test_file_breaks_a_row_of_the_real_time_rule_test() -> Nil {
     }),
   )
 }
+
+pub fn the_real_time_exception_covers_only_the_wait_tests_file_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let bot_files =
+    list.filter_map(real_time_rule.genuine_real_time(), fn(exception) {
+      case string.starts_with(exception.path, "test/bots/tutorial_bot") {
+        True -> Ok(exception.path)
+        False -> Error(Nil)
+      }
+    })
+  assert bot_files == ["test/bots/tutorial_bot_wait_test.gleam"]
+    as "only the file of the two tests that plant a read bound is exempt; the file of the bot's other tests is read as every test file is"
+}
