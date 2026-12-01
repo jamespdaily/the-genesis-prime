@@ -359,7 +359,7 @@ pub fn a_sitting_saves_every_configured_account_and_refuses_one_the_database_lac
     )
   let play = #("GENESIS_PLAY_ACCOUNT", "Genesis")
   // Each row: the environment, then what the fixture holds of the play account
-  // and of the bot's (every account of the list, once), or why the sitting is
+  // and of the bot's (the play account and every account of the list, each once), or why the sitting is
   // refused.
   let rows = [
     #([play], Ok(#(1, 0)), "no list: the play account alone"),
@@ -367,6 +367,16 @@ pub fn a_sitting_saves_every_configured_account_and_refuses_one_the_database_lac
       [play, #("GENESIS_RECORD_ACCOUNTS", "genesis,Sitting-Bot")],
       Ok(#(1, 1)),
       "the play account and the bot's, named in any case",
+    ),
+    #(
+      [play, #("GENESIS_RECORD_ACCOUNTS", "sitting-bot")],
+      Ok(#(1, 1)),
+      "a list without the play account adds it: the list is extra accounts",
+    ),
+    #(
+      [#("GENESIS_RECORD_ACCOUNTS", "sitting-bot")],
+      Ok(#(0, 1)),
+      "with no play account set, the list alone is kept",
     ),
     #(
       [play, #("GENESIS_RECORD_ACCOUNTS", "genesis, Genesis ,genesis")],
