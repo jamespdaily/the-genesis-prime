@@ -1,10 +1,15 @@
-//// Quests on the whole server: the objective progress a move, an activated target, a crate, a
-//// mine or a kill sends (0x35c and the objective messages), what a relog keeps of it, a timed
-//// quest botched, the quest bot and the tutorial played to the Northern Wilds landing.
+//// The bot measure on the whole server: a bot of each of the twelve class-and-faction
+//// rows plays the tutorial script on a server and clock of its own, and the table of how
+//// far each got is held to the committed baseline. The Exile Medic plays the script to
+//// the Northern Wilds landing. The conditions are the fixture's, not the real world's:
+//// the planted world of `test/fixture/world_data_tutorial_path` (65 spawn rows), no
+//// Sim-Turret deflect and no recharge of Paralytic Surge
+//// (`on_rows_with_turrets_that_never_deflect`).
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
 import bots/bot_frames
+import bots/bot_measure
 import bots/game_client
 import bots/tutorial_bot
 import genesis_prime/data/message/create_character_result
@@ -15,27 +20,30 @@ import genesis_prime/data/message/quest_objective_progress.{
   QuestObjectiveProgress,
 }
 import genesis_prime/data/message/quest_state.{QuestState}
+import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/player/place_save
 import gleam/dynamic/decode
+import gleam/int
+import gleam/io
 import gleam/list
+import gleam/option.{None, Some}
+import gleam/set.{type Set}
+import gleam/string
 import pog
+import simplifile
 import support/character_support
 import support/driven_time
 import support/event_wait
+import support/fixture_tables
 import support/game_wire_support.{
   created_result, in_select, on_rows_with_turrets_that_never_deflect,
   read_settled, send_play, world_on,
 }
 import support/login_support
 import tools/owned_test
-
-// ---- an objective's progress is saved ----
-
-// ---- two players see each other ----
-
-// ---- a quest bot ----
+import unitest
 
 // The tutorial boss, Creature2 73499 (QuestObjective 21296 and 21310, type 2, count 1,
 // marker 51744). Marker 51744 is at (429.29544, -388.88251, 253.77565) in World 3460,
@@ -47,6 +55,15 @@ import tools/owned_test
 // objective, index 3 (Quest2 objective03 21296), and opens it once the objectives of
 // index 0 and 2 are done (0x140553790: the objectives of index 1 and 4 hold flag 0x21
 // and the visit's 0x3; the objective_test header gives the shape).
+
+/// The planted world the measure runs on, the Exile's training path.
+const world_folder = "test/fixture/world_data_tutorial_path"
+
+/// The committed baseline the measure is held to.
+const baseline_file = "test/fixture/bot_measure/baseline.tsv"
+
+/// The Exile Medic's row (CharacterCreation 477), the one that reaches the landing.
+const exile_medic_creation_id = 477
 
 /// The quest rows the store holds for the character: each quest and its state, by quest.
 fn quest_rows(
@@ -68,11 +85,12 @@ fn quest_rows(
   returned.rows
 }
 
-/// Creates the medic "Zed Qu" on the account of `insert_jim` and plays it into the
-/// tutorial world: the connection, the created result, and the entry's frames up to its
-/// 0x01BC and its 0x035C, with the bytes beyond them.
+/// Creates the character "Zed Qu" of the CharacterCreation row on the account of
+/// `insert_jim` and plays it into the tutorial world: the connection, the created result,
+/// and the entry's frames up to its 0x01BC and its 0x035C, with the bytes beyond them.
 fn enter_the_tutorial(
   started: login_support.Started,
+  creation_id creation_id: Int,
 ) -> #(
   game_client.Game,
   create_character_result.CreateCharacterResult,
@@ -84,7 +102,7 @@ fn enter_the_tutorial(
     in_select(started:, port: login_support.ports(started).game_port, account:)
   game_client.send_create(
     game:,
-    body: character_support.medic_create_request("Zed Qu"),
+    body: character_support.create_request_of_row("Zed Qu", creation_id:),
   )
   let created = created_result(game)
   assert created.result == create_result.CreateOk
@@ -98,27 +116,32 @@ fn enter_the_tutorial(
   #(game, created, entry, have)
 }
 
-pub fn a_bot_creates_an_exile_and_plays_the_tutorial_to_the_northern_wilds_landing_test() -> Nil {
-  use <- owned_test.run(60_000)
+/// The Creature2 ids of the spawn rows of a world data folder (`spawn.tsv`, column
+/// creature_id).
+fn spawned_creatures(folder folder: String) -> Set(Int) {
+  let assert Ok(text) = simplifile.read(folder <> "/spawn.tsv")
+    as "the folder holds spawn.tsv"
+  string.split(text, "\n")
+  |> list.drop(1)
+  |> list.filter_map(fn(line) {
+    case string.split(line, "\t") {
+      [_, _, creature_id, ..] -> int.parse(creature_id)
+      _ -> Error(Nil)
+    }
+  })
+  |> set.from_list
+}
+
+/// Runs one row's bot on a server of its own and a clock of its own, and gives what it
+/// measured. A step the bot cannot tell from a stop fails the test.
+fn run_row(row row: bot_measure.Row) -> bot_measure.Measured {
   use tables <- on_rows_with_turrets_that_never_deflect()
   let time = driven_time.new()
-  let started =
-    world_on(
-      folder: "test/fixture/world_data_tutorial_path",
-      tables:,
-      time:,
-      tutorial: True,
-    )
+  let started = world_on(folder: world_folder, tables:, time:, tutorial: True)
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(game, created, entry, have) = enter_the_tutorial(started)
-  let entry_ids = list.map(entry, fn(frame) { frame.message_id })
-  assert list.filter(entry_ids, fn(id) { id == 0x035F || id == 0x035C })
-    == [0x035F, 0x035C]
-    as "opcode.0x35f.entry_order: the log, then the one grant after it"
-  assert bot_frames.decoded(entry, quest_state.message_id, quest_state.decode)
-    == [QuestState(quest_id: 10_513, state: 1, objective_id: 0)]
-    as "opcode.0x35c.add_unaccepted: the entry into World 3460 gives 10513 in state 1"
-  let assert Ok(played) =
+  let #(game, created, entry, have) =
+    enter_the_tutorial(started, creation_id: row.creation_id)
+  let played =
     tutorial_bot.play(
       game:,
       have:,
@@ -133,9 +156,62 @@ pub fn a_bot_creates_an_exile_and_plays_the_tutorial_to_the_northern_wilds_landi
           )
         },
         reading: fn(game, have) { read_settled(time:, game:, have:) },
+        spawns: Some(spawned_creatures(folder: world_folder)),
       ),
     )
-    as "the bot plays every step of the tutorial's path"
+  let assert Ok(played) = played
+    as { row.key <> ": the bot ran into a step that is no stop" }
+  let measured =
+    bot_measure.Measured(
+      key: row.key,
+      route: bot_measure.route_name,
+      reached: bot_measure.reached(played.frames),
+      ended: case played.stopped {
+        None -> bot_measure.Finished
+        Some(stop) -> bot_measure.Stopped(reason: tutorial_bot.describe(stop))
+      },
+    )
+  case row.creation_id == exile_medic_creation_id {
+    True -> {
+      the_medic_reached_the_landing(entry:, played:)
+      // The quest log is saved with the player when the save timer fires.
+      driven_time.advance(time:, ms: place_save.save_period_ms)
+      event_wait.until("the store holds the quest log the bot played", fn() {
+        quest_rows(pool:, character_id: created.character_id)
+        == [
+          #(10_513, 3),
+          #(10_518, 3),
+          #(10_519, 3),
+          #(10_520, 3),
+          #(10_525, 3),
+          #(10_527, 3),
+          #(10_528, 2),
+          #(10_529, 3),
+          #(10_540, 3),
+        ]
+      })
+    }
+    False -> Nil
+  }
+  game_client.close(game:)
+  login_support.stop(started)
+  measured
+}
+
+/// The checks of the Medic's run: the entry's order and grant, the chain's completions,
+/// 10528's objectives and Achieved state, and the landing's world and place.
+fn the_medic_reached_the_landing(
+  entry entry: List(Frame),
+  played played: tutorial_bot.Played,
+) -> Nil {
+  let entry_ids = list.map(entry, fn(frame) { frame.message_id })
+  assert list.filter(entry_ids, fn(id) { id == 0x035F || id == 0x035C })
+    == [0x035F, 0x035C]
+    as "opcode.0x35f.entry_order: the log, then the one grant after it"
+  assert bot_frames.decoded(entry, quest_state.message_id, quest_state.decode)
+    == [QuestState(quest_id: 10_513, state: 1, objective_id: 0)]
+    as "opcode.0x35c.add_unaccepted: the entry into World 3460 gives 10513 in state 1"
+  assert played.stopped == None as "the Medic's script ends at the landing"
   let states =
     bot_frames.decoded(
       played.frames,
@@ -181,22 +257,22 @@ pub fn a_bot_creates_an_exile_and_plays_the_tutorial_to_the_northern_wilds_landi
     && entered.position_y == float32.to_bits(-665.9780883789062)
     && entered.position_z == float32.to_bits(-5165.10009765625)
     as "WorldLocation2 42074, the landing of Departures Terminal 73606: world 426 at (4098.16015625, -665.9780883789062, -5165.10009765625)"
-  // The quest log is saved with the player when the save timer fires.
-  driven_time.advance(time:, ms: place_save.save_period_ms)
-  event_wait.until("the store holds the quest log the bot played", fn() {
-    quest_rows(pool:, character_id: created.character_id)
-    == [
-      #(10_513, 3),
-      #(10_518, 3),
-      #(10_519, 3),
-      #(10_520, 3),
-      #(10_525, 3),
-      #(10_527, 3),
-      #(10_528, 2),
-      #(10_529, 3),
-      #(10_540, 3),
-    ]
+}
+
+pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
+  use <- owned_test.run(900_000)
+  use <- unitest.tag("bot_measure")
+  let rows = bot_measure.rows(creation_table.all(fixture_tables.shared()))
+  let measured = list.map(rows, fn(row) { run_row(row) })
+  io.println(bot_measure.table(measured))
+  let assert Ok(text) = simplifile.read(baseline_file)
+    as "the committed baseline is readable"
+  let assert Ok(baseline) = bot_measure.parse_baseline(text)
+    as "the committed baseline parses"
+  let failures = bot_measure.compare(baseline:, measured:, rows:)
+  assert failures == [] as { string.join(failures, "\n") }
+  assert list.any(measured, fn(row) {
+    row.key == "Medic Exile" && row.ended == bot_measure.Finished
   })
-  game_client.close(game:)
-  login_support.stop(started)
+    as "the Exile Medic reaches the landing"
 }

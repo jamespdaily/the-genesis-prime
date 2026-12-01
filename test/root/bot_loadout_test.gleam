@@ -22,10 +22,7 @@ import genesis_prime/data/message/ability_tiers.{AbilityTiers}
 import genesis_prime/data/message/action_set.{ActionSet}
 import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/held_item.{HeldItem}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
-import genesis_prime/data/message/item_added
-import genesis_prime/data/message/shared_item.{type SharedItem, SharedItem}
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_property.{UnitProperty}
@@ -36,50 +33,11 @@ import gleam/option.{None, Some}
 import support/character_support
 import support/character_tables
 import support/fixture_tables
+import support/loadout_support.{added, item}
 import support/place_support
 import support/planted_table.{Float}
 import support/unit_support
 import tools/owned_test
-
-fn item(location location: Int, index index: Int, id id: Int) -> SharedItem {
-  SharedItem(
-    item_guid: id,
-    crafter_character_id: 0,
-    item_id: id,
-    location:,
-    bag_index: index,
-    stack_count: 1,
-    charges: 0,
-    random_stats: 0,
-    rune_slots: 0,
-    field_10: 0,
-    durability: float32.to_bits(1.0),
-    dye_channels: 0,
-    item_flags: 0,
-    refund_window_ms: 0,
-    time_left_ms: 0,
-    soulbound_trade_window_ms: 0,
-    refund_cost_0_kind: 0,
-    refund_cost_0_value_a: 0,
-    refund_cost_0_value_b: 0,
-    refund_cost_1_kind: 0,
-    refund_cost_1_value_a: 0,
-    refund_cost_1_value_b: 0,
-    budget_item_id: 0,
-    stat_multipliers: [],
-    socketed_rune_item_ids: [],
-    field_27: 0,
-  )
-}
-
-fn added(item item: SharedItem) -> Frame {
-  let assert Ok(body) =
-    item_added.encode(
-      item_added.ItemAdded(held_item: HeldItem(item:, reason: 49)),
-    )
-    as "0x111 encodes"
-  Frame(message_id: item_added.message_id, body:)
-}
 
 fn tiers(bases bases: List(Int), set set: Int) -> Frame {
   let assert Ok(body) =

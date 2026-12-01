@@ -38,6 +38,7 @@ import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None}
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
@@ -59,18 +60,72 @@ pub type Env {
     /// Reads every frame the server has written once its processes have taken all they
     /// were sent (`quest_bot.Reading`), which a connection's own pong does not wait for.
     reading: quest_bot.Reading,
+    /// The Creature2 ids the loaded spawn rows hold, or None where the caller cannot say.
+    spawns: Option(Set(Int)),
   )
 }
 
 /// The path played to its end: every frame the server wrote, in the order read,
 /// beginning with the entry's.
 pub type Played {
-  Played(frames: List(Frame))
+  Played(frames: List(Frame), stopped: Option(Stop))
 }
 
-/// The step the path stopped at, and why.
+/// A run that could not go on and is no stop: the step it was in, why, and every frame the
+/// server wrote up to it.
 pub type Stuck {
-  Stuck(step: String, reason: String)
+  Stuck(step: String, reason: String, frames: List(Frame))
+}
+
+/// Why the script ends before its landing, each with the evidence that names it.
+pub type Stop {
+  /// The entry granted this quest, the first of the other faction's chain.
+  QuestGranted(quest_id: Int)
+  /// The loadout's bag slot holds this Spell4Base (None: nothing) and not the script's
+  /// ability.
+  AbilityInSlot(bag_index: Int, spell4_base_id: Option(Int))
+  /// The server answered the press with this client cast id with a 0x7fc of these results.
+  PressRefused(client_cast_id: Int, results: List(Int))
+  /// The creature has no row among the loaded spawns.
+  MissingSpawn(creature_id: Int)
+}
+
+/// The words a stop is recorded and printed in.
+pub fn describe(stop _stop: Stop) -> String {
+  panic as "stub"
+}
+
+/// The stop the frames of an entry give: the quest the entry granted when it is not the
+/// script's, else the ability the loadout holds in the script's slot when it is not the
+/// script's.
+pub fn entry_stop(entry _entry: List(Frame)) -> Option(Stop) {
+  panic as "stub"
+}
+
+/// How the server answered one press: its confirmation (0x7fd), the results of its refusal
+/// (0x7fc) matched by the client cast id, or neither.
+pub type PressAnswer {
+  PressConfirmed(server_cast_id: Int)
+  PressRefusedWith(results: List(Int))
+  PressUnanswered
+}
+
+/// The server's answer to the press with this client cast id among the frames.
+pub fn press_answer(
+  frames _frames: List(Frame),
+  client_cast_id _client_cast_id: Int,
+) -> PressAnswer {
+  panic as "stub"
+}
+
+/// The stop of a search for units of these creatures: the first creature that has no row
+/// among the spawns the caller knows. None when a row exists or the spawns are not known,
+/// and the search then waits for the unit.
+pub fn missing_spawn(
+  spawns _spawns: Option(Set(Int)),
+  creatures _creatures: List(Int),
+) -> Option(Stop) {
+  panic as "stub"
 }
 
 /// Why a step cannot go on.
@@ -286,7 +341,7 @@ fn the_fights(
 
 /// Every frame the server wrote to the bot, in order.
 fn played(bot: Bot) -> Played {
-  Played(frames: list.flatten(list.reverse(bot.chunks)))
+  Played(frames: list.flatten(list.reverse(bot.chunks)), stopped: None)
 }
 
 /// The bot standing where the entry placed it, holding the entry's frames.
@@ -329,7 +384,12 @@ fn step(
 ) -> Result(played, Stuck) {
   case open_wait.named(name, fn() { run(bot) }) {
     Ok(bot) -> then(bot)
-    Error(Blocked(reason:)) -> Error(Stuck(step: name, reason:))
+    Error(Blocked(reason:)) ->
+      Error(Stuck(
+        step: name,
+        reason:,
+        frames: list.flatten(list.reverse(bot.chunks)),
+      ))
   }
 }
 
