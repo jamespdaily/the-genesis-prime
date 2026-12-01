@@ -291,6 +291,19 @@ fn faction_broken(
   }
 }
 
+/// The projector a quest objective asks for: its creature, faction enum and landing.
+pub type Projection {
+  Projection(creature_id: Int, faction_enum: Int, place: Place)
+}
+
+/// The projector the objective asks for and where it lands.
+pub fn projector_for(
+  landings _landings: Landings,
+  objective_id _objective_id: Int,
+) -> Result(Projection, Nil) {
+  Error(Nil)
+}
+
 /// The place the projector `creature_id` puts a player of the Faction2 `faction_id` at,
 /// when the client offers the projector (`link` is open).
 pub fn landing(

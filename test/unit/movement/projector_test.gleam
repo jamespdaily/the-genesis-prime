@@ -10,6 +10,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate.{type Link, ClosedLink, OpenLink}
 import genesis_prime/unit/movement/projector.{NotAProjector, NotOffered, Row}
+import gleam/int
 import gleam/list
 import gleam/string
 import shared/player/departures_support
@@ -412,4 +413,48 @@ pub fn the_cryo_projector_is_closed_without_its_objective_or_quest_test() -> Nil
     as "Prerequisite 41957's type 43 condition: the Exile's objective 4 is open once the others are done"
   assert link_of(quests: before_the_use(10_523), creature_id: cryo) == OpenLink
     as "Prerequisite 43093's type 43 condition: the Dominion's objective 4 is open once the others are done"
+}
+
+pub fn projector_for_returns_each_migration_row_and_nothing_else_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Migration 0032's eight rows, by the objective each asks for; the place is the one
+  // `landing` gives the same creature for the row's faction (Faction2 167 Exile, 166
+  // Dominion).
+  list.each(projector_support.rows(), fn(row) {
+    let faction = case row.faction_enum {
+      0 -> exile
+      _ -> dominion
+    }
+    let assert Ok(place) =
+      projector.landing(
+        landings: projector_support.landings(),
+        creature_id: Creature2Id(row.creature_id),
+        faction_id: faction,
+        link: OpenLink,
+      )
+      as "the row's creature lands the row's faction"
+    assert projector.projector_for(
+        landings: projector_support.landings(),
+        objective_id: row.objective_id,
+      )
+      == Ok(projector.Projection(
+        creature_id: row.creature_id,
+        faction_enum: row.faction_enum,
+        place:,
+      ))
+      as { "objective " <> int.to_string(row.objective_id) }
+  })
+  // 21321 is a visit of a place (type 22), no projector's objective; no rows, no projector.
+  assert projector.projector_for(
+      landings: projector_support.landings(),
+      objective_id: 21_321,
+    )
+    == Error(Nil)
+    as "an objective with no row has no projector"
+  assert projector.projector_for(
+      landings: projector_support.none(),
+      objective_id: 21_325,
+    )
+    == Error(Nil)
+    as "landings of no rows hold no objective"
 }

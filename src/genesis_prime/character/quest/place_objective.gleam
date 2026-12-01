@@ -176,9 +176,17 @@ fn never_offered(row row: creature2.Creature2) -> Bool {
   && !objective_link.has_link(row:)
 }
 
+/// The places of a place-counted objective (stub).
+pub fn places(
+  tables _tables: table_store.Tables,
+  objective _objective: QuestObjective,
+) -> List(WorldLocation2) {
+  []
+}
+
 /// The places of a place-counted objective: the WorldLocation2 rows of its
 /// QuestDirection's entries (the entries' inactive rows are not places).
-fn places(
+fn direction_places(
   tables tables: table_store.Tables,
   objective objective: QuestObjective,
 ) -> List(WorldLocation2) {
@@ -258,7 +266,7 @@ fn counted_under_places(
   standing standing: fn() -> List(unit_standing.Standing),
 ) -> List(Int) {
   let reached_places =
-    places(tables:, objective: row)
+    direction_places(tables:, objective: row)
     |> list.filter(fn(location) { reached(location:, place:) })
   use <- bool.guard(when: reached_places == [], return: [])
   let standing =
@@ -298,7 +306,7 @@ pub fn places_without_unit(
   let spawned = spawned_units(tables:, worlds:)
   list.filter_map(place_counted(tables:), fn(objective) {
     let empty =
-      places(tables:, objective:)
+      direction_places(tables:, objective:)
       |> list.filter(fn(location) {
         !list.any(spawned, fn(stand) {
           stand.world_id == location.world_id
